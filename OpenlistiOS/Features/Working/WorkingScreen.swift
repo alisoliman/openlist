@@ -30,6 +30,11 @@ private struct WorkingPage: View {
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var timerSize: CGFloat = 52
+    @ScaledMetric(relativeTo: .largeTitle) private var ringDiameter: CGFloat = 248
+
+    /// The ring's size: smaller on a short screen, growing with Dynamic Type
+    /// as the minutes inside it do, up to where the controls still fit.
+    private var ringSize: CGFloat { isShort ? 196 : min(ringDiameter, 300) }
 
     var body: some View {
         let navigator = env.navigator
@@ -87,26 +92,35 @@ private struct WorkingPage: View {
                 .foregroundStyle(OL.muted)
                 .padding(.top, 4)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(work.minutesLeft)")
-                    .font(OLFont.timer(size: min(timerSize, 72)))
-                    .tracking(OLFont.timerTracking)
-                    .contentTransition(.numericText(countsDown: true))
-                Text("min left")
-                    .font(OLFont.eyebrow)
-                    .foregroundStyle(OL.muted)
+            // The minutes left are what a glance comes for, so they lead at
+            // the ring's centre and the ring shows how far through the block
+            // the work is; paused, the arc greys and holds still.
+            OLProgressRing(value: work.progress(now: now), tint: paused ? OL.lineStrong : OL.accent,
+                           lineWidth: isShort ? 8 : 10) {
+                VStack(spacing: 2) {
+                    Text("\(work.minutesLeft)")
+                        .font(OLFont.timer(size: min(timerSize, 72)))
+                        .tracking(OLFont.timerTracking)
+                        .contentTransition(.numericText(countsDown: true))
+                        .accessibilityLabel(work.leftText)
+                    Text("min left")
+                        .font(OLFont.eyebrow)
+                        .foregroundStyle(OL.muted)
+                        .accessibilityHidden(true)
+                    if let start = work.start, let end = work.end {
+                        Text(OLFormat.range(start, end, calendar: env.settings.calendar))
+                            .font(OLFont.mono)
+                            .foregroundStyle(OL.muted)
+                            .padding(.top, 8)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
-            .padding(.top, 48)
+            .frame(width: ringSize, height: ringSize)
+            .padding(.top, isShort ? 24 : 40)
             .accessibilityElement(children: .combine)
-            OLProgressBar(value: work.progress(now: now))
-                .frame(width: 220)
-                .padding(.top, 14)
-            if let start = work.start, let end = work.end {
-                Text(OLFormat.range(start, end, calendar: env.settings.calendar))
-                    .font(OLFont.mono)
-                    .foregroundStyle(OL.muted)
-                    .padding(.top, 10)
-            }
+            .accessibilityValue(Text(work.progress(now: now), format: .percent.precision(.fractionLength(0))))
             HStack(spacing: 24) {
                 // Before it starts there's nothing to stop: ✕ closes.
                 OLIconButton("xmark", label: work.state == .planned ? "Close" : "Stop", size: .large) {
@@ -120,7 +134,7 @@ private struct WorkingPage: View {
                 OLIconButton("checkmark", label: "Mark done", kind: .success, size: .large) { finish(task) }
                     .accessibilityIdentifier("working.done")
             }
-            .padding(.top, 48)
+            .padding(.top, isShort ? 28 : 40)
             .olFeedback(.impact, trigger: paused)
         }
         .frame(maxWidth: .infinity)

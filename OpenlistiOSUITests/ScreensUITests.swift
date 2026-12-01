@@ -716,7 +716,7 @@ final class ScreensUITests: XCTestCase {
     func testActivityDays() {
         let app = launch()
         openActivityFromToday(in: app)
-        XCTAssertTrue(app.staticTexts["6-day streak · 81 done in 12 weeks"].exists)
+        XCTAssertEqual(app.staticTexts["activity.summary"].label, "6-day streak · 81 done in 12 weeks")
         XCTAssertTrue(app.element(beginningWith: "Started Draft Q3 OKRs").exists)
         // The work running at launch is this session's latest step, with Undo.
         XCTAssertTrue(app.buttons["activity.undo"].exists)

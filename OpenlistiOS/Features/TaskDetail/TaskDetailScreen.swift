@@ -486,9 +486,9 @@ private struct TaskDetailPage: View {
                     if working || env.actions.startWork(task) { env.navigator.open(.working) }
                 } label: {
                     if dynamicTypeSize.isAccessibilitySize {
-                        Text(working ? "Working…" : "Start working")
+                        Text(working ? "Open timer" : "Start working")
                     } else {
-                        Label(working ? "Working…" : "Start working", systemImage: working ? "timer" : "play.fill")
+                        Label(working ? "Open timer" : "Start working", systemImage: working ? "timer" : "play.fill")
                     }
                 }
                 .buttonStyle(.ol(.primary, size: .large, block: true, glows: true))

@@ -317,7 +317,7 @@ private struct TriageCard: View {
         let calendar = env.settings.calendar
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 0) {
-                TriageCardHeader(caps: "Triage", task: task)
+                TriageCardHeader(task: task) { Text(CompactText.captured(task.createdAt, now: now)) }
                 if let editing {
                     editLine(editing)
                 } else {
@@ -335,10 +335,6 @@ private struct TriageCard: View {
                     .accessibilityHint("Edits the title, or adds a date, @list, #label, !priority or ~estimate")
                     .accessibilityIdentifier("triage.title")
                 }
-                Text(CompactText.captured(task.createdAt, now: now))
-                    .font(OLFont.meta)
-                    .foregroundStyle(OL.muted)
-                    .padding(.top, 6)
                 TriageContext(task: task, now: now)
             }
             VStack(alignment: .leading, spacing: 10) {
@@ -469,16 +465,21 @@ private struct TriageCard: View {
     }
 }
 
-/// The top of a triage card: what pass it's on, and Details, which opens
-/// the task's page over triage, Back returning to the card.
-private struct TriageCardHeader: View {
-    let caps: String
+/// The top of a triage card: where the task stands and how long it has
+/// waited, and Details, which opens the task's page over triage, Back
+/// returning to the card. The whole screen is triage, so the card doesn't
+/// name its pass again; the picker above does.
+private struct TriageCardHeader<Detail: View>: View {
     let task: Block
+    @ViewBuilder var detail: Detail
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
         HStack(alignment: .center) {
-            Text(caps).olCaps().foregroundStyle(OL.muted)
+            detail
+                .font(OLFont.meta)
+                .foregroundStyle(OL.muted)
+                .lineLimit(2)
             Spacer(minLength: 8)
             OLIconButton("info.circle", label: "Details", kind: .bare, iconSize: 18) {
                 env.navigator.open(.taskDetail(task.id))
@@ -558,21 +559,19 @@ private struct UndatedTriageCard: View {
         let list = library.list(task.listID)
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 0) {
-                TriageCardHeader(caps: "No date", task: task)
+                // "🏡 Home · added 4 days ago": a nested list by its path.
+                TriageCardHeader(task: task) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if let list { OLListGlyph(icon: list.icon, accent: list.accent.color, size: 13) }
+                        Text([ListsTaskOverview.source(of: task, in: library), CompactText.added(task.createdAt, now: now)]
+                            .compactMap(\.self).joined(separator: " · "))
+                    }
+                }
                 Text(task.displayTitle)
                     .font(OLFont.triageTitle)
                     .foregroundStyle(OL.ink)
                     .padding(.top, 8)
                     .accessibilityAddTraits(.isHeader)
-                // "🏡 Home · added 4 days ago": a nested list by its path.
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if let list { OLListGlyph(icon: list.icon, accent: list.accent.color, size: 13) }
-                    Text([ListsTaskOverview.source(of: task, in: library), CompactText.added(task.createdAt, now: now)]
-                        .compactMap(\.self).joined(separator: " · "))
-                }
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .padding(.top, 6)
                 TriageContext(task: task, now: now)
             }
             VStack(alignment: .leading, spacing: 10) {

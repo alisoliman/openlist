@@ -524,3 +524,31 @@ struct OLProgressBar: View {
             .accessibilityValue(Text(fraction, format: .percent.precision(.fractionLength(0))))
     }
 }
+
+/// `OLProgressBar` as a ring, for a screen whose progress is the thing to
+/// see at a glance, as Working's minutes are: the arc runs clockwise from
+/// twelve on a grey track, with `content` in its middle.
+struct OLProgressRing<Content: View>: View {
+    let value: Double
+    var tint: Color = OL.accent
+    var track: Color = OL.sunken
+    var lineWidth: CGFloat = 10
+    @ViewBuilder var content: Content
+    @Environment(\.olStyle) private var style
+
+    var body: some View {
+        let fraction = min(1, max(0, value.isFinite ? value : 0))
+        ZStack {
+            Circle()
+                .stroke(track, lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(style.animation(OLStyle.progress), value: fraction)
+            content
+                .padding(lineWidth * 2)
+        }
+        .padding(lineWidth / 2)
+    }
+}
