@@ -258,7 +258,11 @@ struct NextTrashScreen: View {
         let held = Set(blocks.compactMap(\.trashID)).union(lists.compactMap(\.trashID))
         let rows = entries.filter { held.contains($0.id) }
         NXPage {
-            NXScreenHeader(tile: .icon("trash.fill"), title: "Trash", subtitle: "Stays here until you erase it")
+            // How much is here, then the fact that matters about it: nothing is
+            // erased on a timer.
+            NXScreenHeader(tile: .icon("trash.fill"), title: "Trash",
+                           subtitle: rows.isEmpty ? "Empty"
+                               : "\(rows.count) \(rows.count == 1 ? "item" : "items") · kept until you erase them")
             VStack(alignment: .leading, spacing: 0) {
                 if !rows.isEmpty {
                     HStack(spacing: 10) {

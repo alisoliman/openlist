@@ -24,8 +24,13 @@ struct NextActivityScreen: View {
 
     var body: some View {
         NXPage(measure: nil) {
+            // The subtitle says what span the page covers; the figures, what
+            // a glance comes for, stand large at the header's end, as the
+            // iPhone's lead its page.
             NXScreenHeader(tile: .icon("square.grid.2x2.fill"), title: "Activity",
-                           subtitle: "What you finished and what changed")
+                           subtitle: heatmap.map(Self.span) ?? "") {
+                if let heatmap { NXActivityFigures(heatmap: heatmap) }
+            }
             Group {
                 if let heatmap {
                     // The panel wraps below only when less than its 260pt minimum
@@ -67,6 +72,11 @@ struct NextActivityScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
         .onChange(of: env.settings.firstWeekday) { refresh() }
+    }
+
+    /// "Since 8 September": the first day the heatmap draws.
+    private static func span(_ heatmap: ActivityHeatmap) -> String {
+        "Since " + heatmap.start.formatted(.dateTime.day().month(.wide))
     }
 
     /// Reads the page again once saves pause: typing saves at each pause and
@@ -217,8 +227,6 @@ private struct NXHeatmapCard: View {
                         .background(NXHeat.band(count, accent: style.accent), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
                 Text("More")
-                Spacer(minLength: 20)
-                Text(summary)
             }
             .font(.system(size: NXType.caption, weight: .medium))
             .foregroundStyle(NX.textTertiary)
@@ -230,16 +238,6 @@ private struct NXHeatmapCard: View {
         .fixedSize()
         .background(NX.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.ink(0.12)))
-    }
-
-    private var summary: String {
-        let total = heatmap.total
-        // The whole history's streak, which the widget shows too, not a
-        // count clipped to the weeks on screen.
-        let streak = heatmap.streak
-        let completions = "\(total) \(total == 1 ? "completion" : "completions")"
-        // No "0-day streak": the streak shows once there is one, as on the iPhone.
-        return streak > 0 ? "\(completions) · \(streak)-day streak" : completions
     }
 
     /// The arrows on the grid: the day picked moves a day up or down its
@@ -278,6 +276,40 @@ private struct NXHeatmapCard: View {
               let end = calendar.date(byAdding: .day, value: 6, to: start) else { return false }
         return calendar.component(.month, from: start) != calendar.component(.month, from: end)
             || calendar.component(.day, from: start) == 1
+    }
+}
+
+/// The streak and the count the heatmap draws, as the page's figures: large
+/// numbers over a quiet label each, read by VoiceOver as one line. No
+/// "0-day streak": the streak shows once there is one, as on the iPhone.
+private struct NXActivityFigures: View {
+    let heatmap: ActivityHeatmap
+
+    var body: some View {
+        // The whole history's streak, which the widget shows too, not a count
+        // clipped to the weeks on screen; the total is the weeks drawn.
+        let weeks = Int((Double(heatmap.days.count) / 7).rounded(.up))
+        let total = "\(heatmap.total) done in \(weeks) weeks"
+        HStack(alignment: .top, spacing: 28) {
+            if heatmap.streak > 0 { figure(heatmap.streak, label: "day streak") }
+            figure(heatmap.total, label: "done in \(weeks) weeks")
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(heatmap.streak > 0 ? "\(heatmap.streak)-day streak, \(total)" : total)
+    }
+
+    private func figure(_ value: Int, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("\(value)")
+                .font(.system(size: NXType.display, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(NX.ink)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(.system(size: NXType.caption, weight: .medium))
+                .foregroundStyle(NX.textTertiary)
+        }
+        .fixedSize()
     }
 }
 

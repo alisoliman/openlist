@@ -488,7 +488,7 @@ private struct NXTasksQueryBar: View {
             // halved, above the first and below the last.
             let footLeading = NXType.caption * 1.3 - NX.lineHeight(NXType.caption)
             HStack(spacing: 8) {
-                Text("Words combine — “kyoto overdue #travel”. Anything else matches the title.")
+                Text("Words combine, as in “kyoto overdue #travel”. Anything else matches the title.")
                     .lineSpacing(footLeading)
                     .padding(.vertical, footLeading / 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
