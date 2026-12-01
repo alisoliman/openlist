@@ -94,33 +94,27 @@ private struct WorkingPage: View {
             }
             // The minutes left are what a glance comes for, so they lead at
             // the ring's centre and the ring shows how far through the block
-            // the work is; paused, the arc greys and holds still.
-            OLProgressRing(value: work.progress(now: now), tint: paused ? OL.lineStrong : OL.accent,
-                           lineWidth: isShort ? 8 : 10) {
-                VStack(spacing: 2) {
-                    Text("\(work.minutesLeft)")
-                        .font(OLFont.timer(size: min(timerSize, 72)))
-                        .tracking(OLFont.timerTracking)
-                        .contentTransition(.numericText(countsDown: true))
-                        .accessibilityLabel(work.leftText)
-                    Text("min left")
-                        .font(OLFont.eyebrow)
-                        .foregroundStyle(OL.muted)
-                        .accessibilityHidden(true)
-                    if let start = work.start, let end = work.end {
-                        Text(OLFormat.range(start, end, calendar: env.settings.calendar))
-                            .font(OLFont.mono)
-                            .foregroundStyle(OL.muted)
-                            .padding(.top, 8)
-                    }
+            // the work is; paused, the arc greys and holds still. At the
+            // accessibility text sizes the words outgrow any ring that fits,
+            // so the minutes stand over a bar instead.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 14) {
+                    remaining(work)
+                    OLProgressBar(value: work.progress(now: now), tint: arcTint(work))
+                        .frame(maxWidth: 220)
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .padding(.top, 40)
+            } else {
+                OLProgressRing(value: work.progress(now: now), tint: arcTint(work), lineWidth: isShort ? 8 : 10) {
+                    remaining(work)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .frame(width: ringSize, height: ringSize)
+                .padding(.top, isShort ? 24 : 40)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(Text(work.progress(now: now), format: .percent.precision(.fractionLength(0))))
             }
-            .frame(width: ringSize, height: ringSize)
-            .padding(.top, isShort ? 24 : 40)
-            .accessibilityElement(children: .combine)
-            .accessibilityValue(Text(work.progress(now: now), format: .percent.precision(.fractionLength(0))))
             HStack(spacing: 24) {
                 // Before it starts there's nothing to stop: ✕ closes.
                 OLIconButton("xmark", label: work.state == .planned ? "Close" : "Stop", size: .large) {
@@ -141,6 +135,31 @@ private struct WorkingPage: View {
         .padding(.bottom, 24)
         .animation(style.animation(.snappy(duration: 0.25)), value: paused)
     }
+
+    /// The minutes left, large, over "min left" and the block's times.
+    private func remaining(_ work: PhoneWork) -> some View {
+        VStack(spacing: 2) {
+            Text("\(work.minutesLeft)")
+                .font(OLFont.timer(size: min(timerSize, 72)))
+                .tracking(OLFont.timerTracking)
+                .contentTransition(.numericText(countsDown: true))
+                .accessibilityLabel(work.leftText)
+            Text("min left")
+                .font(OLFont.eyebrow)
+                .foregroundStyle(OL.muted)
+                .accessibilityHidden(true)
+            if let start = work.start, let end = work.end {
+                Text(OLFormat.range(start, end, calendar: env.settings.calendar))
+                    .font(OLFont.mono)
+                    .foregroundStyle(OL.muted)
+                    .padding(.top, 8)
+            }
+        }
+    }
+
+    /// Ink while the clock runs on the work, its own or its slot's; grey
+    /// while paused, when the arc holds still.
+    private func arcTint(_ work: PhoneWork) -> Color { work.state == .paused ? OL.lineStrong : OL.accent }
 
     private func nextCard(_ next: OLTimelineItem) -> some View {
         Button {

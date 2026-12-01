@@ -535,20 +535,29 @@ struct OLProgressRing<Content: View>: View {
     var lineWidth: CGFloat = 10
     @ViewBuilder var content: Content
     @Environment(\.olStyle) private var style
+    /// The arc as drawn: set apart from `value` so that only its own change
+    /// animates, in a transaction of its own. An implicit animation on the
+    /// arc also caught the layout settling as a cover opened, and the arc
+    /// slid apart from its track.
+    @State private var drawn: Double?
 
     var body: some View {
-        let fraction = min(1, max(0, value.isFinite ? value : 0))
+        let fraction = Self.clamped(value)
         ZStack {
             Circle()
                 .stroke(track, lineWidth: lineWidth)
             Circle()
-                .trim(from: 0, to: fraction)
+                .trim(from: 0, to: drawn ?? fraction)
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(style.animation(OLStyle.progress), value: fraction)
             content
                 .padding(lineWidth * 2)
         }
         .padding(lineWidth / 2)
+        .onChange(of: fraction) { _, new in
+            withAnimation(style.animation(OLStyle.progress)) { drawn = new }
+        }
     }
+
+    private static func clamped(_ value: Double) -> Double { min(1, max(0, value.isFinite ? value : 0)) }
 }
