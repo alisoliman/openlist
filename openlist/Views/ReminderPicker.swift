@@ -42,12 +42,12 @@ struct ReminderPicker: View {
             HStack(spacing: 8) {
                 // A reminder at the due time rings grey, not being one of its own.
                 Image(systemName: block.reminderAt == nil && dueTime == nil ? "bell.slash" : "bell")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(block.reminderAt == nil ? NX.ink(0.4) : NX.ink)
                     .accessibilityHidden(true)
                 // As the Reminder pill that opens it reads, with the time.
                 Text(block.reminderAt.map { NXFormat.dueAndClock($0) } ?? dueTime.map { NXFormat.atDueTime($0) } ?? "No reminder")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                 Spacer(minLength: 6)
                 // Grey, as the design's None clears a date: it can be undone,
@@ -71,7 +71,7 @@ struct ReminderPicker: View {
                     }
                 } else {
                     Text("Add a due date to use relative reminders.")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: NXType.callout))
                         .foregroundStyle(NX.textTertiary)
                 }
             }
@@ -98,7 +98,7 @@ struct ReminderPicker: View {
                 }
                 if refusedPast || (typedTime == nil && customDate <= .now) {
                     Text("That time has passed. Choose a later one.")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: NXType.callout))
                         .foregroundStyle(NX.redText)
                         .accessibilityAddTraits(.isStaticText)
                 }

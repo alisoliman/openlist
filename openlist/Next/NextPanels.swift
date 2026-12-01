@@ -40,7 +40,7 @@ struct NXPanelButtonStyle: ButtonStyle {
         var body: some View {
             let hot = isEnabled && (hovering || configuration.isPressed)
             configuration.label
-                .font(.system(size: size == .small ? 11.5 : 12, weight: isText ? .medium : .semibold))
+                .font(.system(size: NXType.callout, weight: isText ? .medium : .semibold))
                 .lineLimit(1)
                 .foregroundStyle(foreground(hot))
                 .padding(padding)
@@ -112,7 +112,7 @@ struct NXDisclosureButton: View {
             HStack(spacing: 5) {
                 Text(title)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: NXGlyph.disclosure, weight: .bold))
                     .rotationEffect(.degrees(isExpanded ? 0 : -90))
                     .accessibilityHidden(true)
             }
@@ -157,7 +157,7 @@ struct NXPanelRowStyle: ButtonStyle {
                 // Only the check fades, the design's `opacity 120ms ease`; the
                 // row's fill changes at once.
                 Image(systemName: "checkmark")
-                    .font(.system(size: 11.5, weight: .bold))
+                    .font(.system(size: NXType.callout, weight: .bold))
                     .foregroundStyle(NX.ink)
                     .animation(NX.cssEase(120)) { $0.opacity(isOn ? 1 : 0) }
                     .accessibilityHidden(true)
@@ -186,7 +186,7 @@ struct NXPanelTitle: View {
 
     var body: some View {
         Text(text)
-            .font(style.serifTitles ? NX.serif(26) : .system(size: 21, weight: .bold))
+            .font(style.serifTitles ? NX.serif(26) : .system(size: NXType.largeTitle, weight: .bold))
             .foregroundStyle(NX.ink)
             .fixedSize(horizontal: false, vertical: true)
             // The design's 26px/1.1 line box, not the serif's taller metrics.
@@ -208,13 +208,13 @@ struct NXPanelField<Field: View>: View {
         HStack(spacing: 7) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .foregroundStyle(NX.ink(0.38))
                     .accessibilityHidden(true)
             }
             field()
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(NX.ink)
                 .focused($focused)
         }
@@ -231,7 +231,7 @@ struct NXPanelField<Field: View>: View {
 
 /// The banner the window's notices share, from its failures and sync
 /// warnings to its link and reminder notices: an untitled card with a
-/// hairline, a tinted symbol, 12.5pt text and quiet link buttons.
+/// hairline, a tinted symbol, 13pt text and quiet link buttons.
 struct NXNoticeCard<Actions: View>: View {
     enum Tone { case info, warning, error }
 
@@ -245,12 +245,12 @@ struct NXNoticeCard<Actions: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: NXType.callout, weight: .medium))
                 .foregroundStyle(iconColor)
                 .frame(width: 16)
                 .accessibilityHidden(true)
             let text = Text(message)
-                .font(.system(size: 12.5))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textSecondary)
                 .lineLimit(lineLimit)
                 .fixedSize(horizontal: false, vertical: true)
@@ -276,7 +276,7 @@ struct NXNoticeCard<Actions: View>: View {
 }
 
 /// Why an action inside a sheet failed, where the sheet stays open to try
-/// again: the notice cards' warning triangle beside red 12.5pt text, heard
+/// again: the notice cards' warning triangle beside red 13pt text, heard
 /// as one line. Use as template, Merge labels and Move planned work share it.
 struct NXSheetError: View {
     let message: String
@@ -285,10 +285,10 @@ struct NXSheetError: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 12, weight: .medium))
+            Image(systemName: "exclamationmark.triangle").font(.system(size: NXType.callout, weight: .medium))
             Text(message).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: 12.5))
+        .font(.system(size: NXType.body))
         .foregroundStyle(NX.redText)
         .accessibilityElement(children: .combine)
     }

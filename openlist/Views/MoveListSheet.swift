@@ -24,7 +24,7 @@ struct MoveListSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 NXPanelTitle("Move “\(list.displayTitle)”")
                 Text("Its nested lists, tasks, notes and files move with it. It stays pinned in the sidebar if it was.")
-                    .font(.system(size: 12.5))
+                    .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -106,14 +106,14 @@ struct MoveListSheet: View {
                         NXListGlyph(list: list, size: 13)
                     } else {
                         Image(systemName: "square.2.layers.3d")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: NXType.callout, weight: .medium))
                             .foregroundStyle(NX.ink(0.45))
                     }
                 }
                 .frame(width: 16)
                 .accessibilityHidden(true)
                 Text(title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .multilineTextAlignment(.leading)
             }
         }

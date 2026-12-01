@@ -11,19 +11,19 @@ struct CalendarSessionRow: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(session.title).font(.system(size: 13, weight: .medium)).foregroundStyle(NX.ink)
+                Text(session.title).font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.ink)
                 Group {
                     Text(NXFormat.moment(session.startedAt))
                     Text(status)
                 }
-                .font(.system(size: 11.5)).foregroundStyle(NX.textTertiary)
+                .font(.system(size: NXType.caption)).foregroundStyle(NX.textTertiary)
             }
             Spacer(minLength: 12)
             VStack(alignment: .trailing, spacing: 5) {
                 Text("\(env.calendar.recordedMinutes(for: session).formatted(.number.precision(.fractionLength(0)))) min")
-                    .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(NX.ink)
+                    .font(.system(size: NXType.callout, weight: .semibold)).monospacedDigit().foregroundStyle(NX.ink)
                 if session.correctedMinutes != nil {
-                    Text("Corrected").font(.system(size: 11, weight: .semibold)).foregroundStyle(NX.textTertiary)
+                    Text("Corrected").font(.system(size: NXType.caption, weight: .semibold)).foregroundStyle(NX.textTertiary)
                 }
                 if session.endedAt != nil {
                     Button("Correct time…") {
@@ -38,7 +38,7 @@ struct CalendarSessionRow: View {
         .popover(isPresented: $isEditing) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Correct recorded time")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                 NXPanelField {
                     TextField("Minutes", text: $typed)

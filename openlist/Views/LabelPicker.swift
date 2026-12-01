@@ -49,7 +49,7 @@ struct LabelPicker: View {
                                             .frame(width: 8, height: 8)
                                             .frame(width: 16)
                                         Text(label.name)
-                                            .font(.system(size: 13, weight: .medium))
+                                            .font(.system(size: NXType.body, weight: .medium))
                                             .lineLimit(1)
                                     }
                                 }
@@ -76,10 +76,10 @@ struct LabelPicker: View {
                 } label: {
                     HStack(spacing: 9) {
                         Image(systemName: "plus")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: NXType.callout, weight: .semibold))
                             .frame(width: 16)
                         Text("Create “\(name)”")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: NXType.body, weight: .medium))
                             .lineLimit(1)
                     }
                     .foregroundStyle(NX.ink)
@@ -90,7 +90,7 @@ struct LabelPicker: View {
 
             if count == 0 {
                 Text("No labels yet. Type a name to create one.")
-                    .font(.system(size: 12))
+                    .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textTertiary)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 6)

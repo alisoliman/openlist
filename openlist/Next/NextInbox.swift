@@ -53,7 +53,7 @@ struct NextInboxScreen: View {
                            subtitle: Self.subtitle(queue: queue, kept: kept, snoozed: snoozed.count, workbench: workbench)) {
                 if let inbox = library.inbox {
                     Button { env.navigator.setListViewMode(.document, for: inbox.id) } label: {
-                        Image(systemName: "doc.text").font(.system(size: 14, weight: .medium))
+                        Image(systemName: "doc.text").font(.system(size: NXType.headline, weight: .medium))
                     }
                     .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
                                                     padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
@@ -104,7 +104,7 @@ struct NextInboxDocumentScreen: View {
                                                               kept: library.keptInbox(workbench),
                                                               snoozed: library.snoozedInbox().count, workbench: workbench)) {
                 Button { env.navigator.setListViewMode(.tasks, for: inbox.id) } label: {
-                    Image(systemName: "rectangle.stack").font(.system(size: 14, weight: .medium))
+                    Image(systemName: "rectangle.stack").font(.system(size: NXType.headline, weight: .medium))
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
                                                 padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
@@ -146,7 +146,7 @@ private struct NXTriageCard: View {
         let editing = workbench.triageEdit?.taskID == task.id
         // The design's 22/1.3 over SwiftUI's 26pt line: 2.6pt between lines,
         // half of it above the first and below the last.
-        let titleLeading = 22 * 1.3 - NX.lineHeight(22)
+        let titleLeading = NXType.largeTitle * 1.3 - NX.lineHeight(NXType.largeTitle)
         VStack(alignment: .leading, spacing: 0) {
             topLine
             Group {
@@ -154,7 +154,7 @@ private struct NXTriageCard: View {
                     editLine
                 } else {
                     Text(task.displayTitle)
-                        .font(.system(size: 22, weight: .medium))
+                        .font(.system(size: NXType.largeTitle, weight: .medium))
                         .kerning(-0.11)
                         .lineSpacing(titleLeading)
                         .foregroundStyle(NX.ink)
@@ -174,7 +174,7 @@ private struct NXTriageCard: View {
             let note = editing ? "" : NoteMarkdown.plainText(task.note)
             if !note.isEmpty {
                 Text(note)
-                    .font(.system(size: 13))
+                    .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textSecondary)
                     .lineLimit(2)
                     .truncationMode(.tail)
@@ -246,7 +246,7 @@ private struct NXTriageCard: View {
                          text: Binding(get: { workbench.triageEdit?.text ?? "" },
                                        set: { workbench.triageEdit?.text = $0 }))
             .textFieldStyle(.plain)
-            .font(.system(size: 22, weight: .medium))
+            .font(.system(size: NXType.largeTitle, weight: .medium))
             .kerning(-0.11)
             .foregroundStyle(NX.ink)
             .focused($editFocused)
@@ -316,11 +316,11 @@ private struct NXTriageCard: View {
         // 11pt, the count's and age's.
         return HStack(spacing: 10) {
             Text("Triage")
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: NXType.caption, weight: .semibold))
                 .kerning(0.84)
                 .textCase(.uppercase)
                 .foregroundStyle(NX.textTertiary)
-                .padding(.vertical, (10.5 - NX.lineHeight(10.5)) / 2)
+                .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
             HStack(spacing: 3) {
                 ForEach(0..<total, id: \.self) { index in
                     Capsule()
@@ -331,14 +331,14 @@ private struct NXTriageCard: View {
             // The design's `transition: all 300ms ease`.
             .animation(NX.cssEase(300), value: workbench.reviewed)
             Text("\(remaining) to go")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
-                .padding(.vertical, (11 - NX.lineHeight(11)) / 2)
+                .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
             Spacer(minLength: 8)
             Text("Captured \(NXFormat.relative(task.createdAt, now: now))")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
-                .padding(.vertical, (11 - NX.lineHeight(11)) / 2)
+                .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
         }
         .padding(.top, 14)
         .padding(.horizontal, 18)
@@ -377,9 +377,9 @@ private struct NXTriageCard: View {
         let workbench = env.workbench
         let load = Dictionary(grouping: library.open.compactMap { $0.dueDate.map { NXFormat.dayOffset($0, now: now) } }, by: { $0 })
             .mapValues(\.count)
-        // The hint's 10.5/1.4 over a 13pt line: 1.7pt between lines, half of
+        // The hint's 11/1.4 over a 14pt line: 1.4pt between lines, half of
         // it above the first and below the last.
-        let hintLeading = 10.5 * 1.4 - NX.lineHeight(10.5)
+        let hintLeading = NXType.caption * 1.4 - NX.lineHeight(NXType.caption)
         let picked = workbench.triagePickedDay
         return VStack(alignment: .leading, spacing: 0) {
             caps("Or schedule — stays in Inbox")
@@ -397,7 +397,7 @@ private struct NXTriageCard: View {
             }
             Text(picked == nil ? "T today · M tomorrow · ⇧ picks a day to file with"
                  : "A list's number files it with that day · esc unpicks")
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .lineSpacing(hintLeading)
                 .foregroundStyle(NX.textQuaternary)
                 .padding(.top, 8 + hintLeading / 2)
@@ -441,8 +441,8 @@ private struct NXTriageCard: View {
             // The label takes the design's line-height 1 box, so the button
             // is its 28pt: 8 + 12 + 8.
             Button { workbench.triage(task, action: .right) } label: {
-                Text("Keep for later").font(.system(size: 12, weight: .semibold))
-                    .padding(.vertical, (12 - NX.lineHeight(12)) / 2)
+                Text("Keep for later").font(.system(size: NXType.callout, weight: .semibold))
+                    .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 8,
                                             padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12),
@@ -467,10 +467,10 @@ private struct NXTriageCard: View {
     /// 29pt, 7 + 15 + 7, whatever the symbol's height, and the footer its 53pt.
     private func footerLabel(_ title: String, icon: String) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 13, weight: .medium))
+            Image(systemName: icon).font(.system(size: NXType.body, weight: .medium))
                 .frame(height: 15)
-            Text(title).font(.system(size: 12, weight: .medium))
-                .padding(.vertical, (12 - NX.lineHeight(12)) / 2)
+            Text(title).font(.system(size: NXType.callout, weight: .medium))
+                .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
         }
     }
 
@@ -497,7 +497,7 @@ private struct NXTriageListRow: View {
     var body: some View {
         HStack(spacing: 9) {
             Text(key)
-                .font(NX.mono(10, weight: .semibold))
+                .font(NX.mono(NXType.micro, weight: .semibold))
                 .foregroundStyle(NX.textQuaternary)
                 .frame(width: 16, height: 16)
             NXListGlyph(list: list, size: 13)
@@ -506,19 +506,19 @@ private struct NXTriageListRow: View {
             // raised by half the trim so the ink is centred as CSS centres it.
             // Never inside a word: a column too narrow for its longest one
             // gets one truncated line instead.
-            Text(list.displayTitle).font(.system(size: 13, weight: .medium)).foregroundStyle(NX.ink)
-                .lineHeight(.exact(points: 13))
-                .offset(y: (13 - NX.lineHeight(13)) / 2)
-                .nxWordFloor(NX.wordFloor(list.displayTitle, size: 13, weight: .medium))
+            Text(list.displayTitle).font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.ink)
+                .lineHeight(.exact(points: NXType.body))
+                .offset(y: (NXType.body - NX.lineHeight(NXType.body)) / 2)
+                .nxWordFloor(NX.wordFloor(list.displayTitle, size: NXType.body, weight: .medium))
             if suggested {
                 Image(systemName: "sparkle")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: NXType.micro, weight: .semibold))
                     .foregroundStyle(NX.ink(0.5))
                     .help("Suggested from the task's words: 0 files into it")
             }
             // The design's `flex: 1`, so the name can come within two gaps of the count.
             Spacer(minLength: 0)
-            Text("\(count)").font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(NX.textTertiary)
+            Text("\(count)").font(.system(size: NXType.caption, weight: .medium)).monospacedDigit().foregroundStyle(NX.textTertiary)
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 9)
@@ -544,14 +544,14 @@ private struct NXTriageMoreRow: View {
     var body: some View {
         HStack(spacing: 9) {
             Text("L")
-                .font(NX.mono(10, weight: .semibold))
+                .font(NX.mono(NXType.micro, weight: .semibold))
                 .foregroundStyle(NX.textQuaternary)
                 .frame(width: 16, height: 16)
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
                 .frame(width: 13)
-            Text("Other list…").font(.system(size: 13, weight: .medium)).foregroundStyle(NX.textSecondary)
+            Text("Other list…").font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.textSecondary)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 7)
@@ -581,20 +581,20 @@ private struct NXTriageDay: View {
         let date = NXFormat.day(offset: offset, now: now)
         // A button, which Tab reaches with Keyboard navigation on. Both
         // labels take the design's line-height 1 box, so the tile is its
-        // 52.5pt: 8 + 9.5 + 4 + 16 + 4 + 4 + 7.
+        // 52pt: 8 + 10 + 4 + 15 + 4 + 4 + 7.
         Button(action: action) {
             VStack(spacing: 4) {
                 Text(offset == 0 ? "Today" : offset == 1 ? "Tmrw" : date.formatted(.dateTime.weekday(.abbreviated)))
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: NXType.micro, weight: .semibold))
                     .kerning(0.38)
                     .textCase(.uppercase)
                     .foregroundStyle(picked ? NX.ink : NX.textTertiary)
-                    .padding(.vertical, (9.5 - NX.lineHeight(9.5)) / 2)
+                    .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                 Text("\(Calendar.current.component(.day, from: date))")
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: NXType.headline, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(NX.ink)
-                    .padding(.vertical, (16 - NX.lineHeight(16)) / 2)
+                    .padding(.vertical, (NXType.headline - NX.lineHeight(NXType.headline)) / 2)
                 HStack(spacing: 2) {
                     ForEach(0..<min(load, 4), id: \.self) { _ in
                         Circle().fill(load >= 3 ? NX.red : NX.ink(0.3)).frame(width: 4, height: 4)
@@ -636,18 +636,18 @@ private struct NXTriageEmpty: View {
         let untouched = workbench.reviewed == 0 && !hasKept
         // The summary's 13/1.45 over a 16pt line: 2.85pt between lines, half
         // of it above the first and below the last.
-        let summaryLeading = 13 * 1.45 - NX.lineHeight(13)
+        let summaryLeading = NXType.body * 1.45 - NX.lineHeight(NXType.body)
         HStack(spacing: 18) {
             Circle().fill(untouched ? NX.ink(0.05) : NX.green.opacity(0.12))
                 .frame(width: 48, height: 48)
                 .overlay(Image(systemName: untouched ? "tray" : "checkmark")
-                    .font(.system(size: 22, weight: untouched ? .medium : .bold))
+                    .font(.system(size: NXType.largeTitle, weight: untouched ? .medium : .bold))
                     .foregroundStyle(untouched ? NX.ink(0.4) : NX.greenText))
             VStack(alignment: .leading, spacing: 4) {
                 Text(untouched ? "Inbox is empty" : "Inbox triaged")
                     .font(NX.serif(26)).padding(.vertical, NX.serifLeading(26, lineHeight: 1.1)).foregroundStyle(NX.ink)
                 Text(untouched ? "Tasks you capture land here, ready to sort into lists." : "\(workbench.reviewed) reviewed this session.")
-                    .font(.system(size: 13))
+                    .font(.system(size: NXType.body))
                     .lineSpacing(summaryLeading)
                     .foregroundStyle(NX.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -665,8 +665,8 @@ private struct NXTriageEmpty: View {
                 }
             } label: {
                 Text(hasKept ? "Review kept tasks" : "New task")
-                    .font(.system(size: 12, weight: .semibold))
-                    .padding(.vertical, (12 - NX.lineHeight(12)) / 2)
+                    .font(.system(size: NXType.callout, weight: .semibold))
+                    .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.1), rest: NX.ink(0.06), radius: 8,
                                             padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12),

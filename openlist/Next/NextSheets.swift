@@ -26,7 +26,7 @@ struct NXLinkSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 NXPanelTitle(prompt.currentURL.isEmpty ? "Add link" : "Edit link")
                 Text("For “\(prompt.text)”")
-                    .font(.system(size: 12.5))
+                    .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textTertiary)
                     .lineLimit(2)
             }

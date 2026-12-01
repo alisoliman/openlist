@@ -37,7 +37,7 @@ struct TemplateCopySheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 NXPanelTitle("Use as template")
                 Text(sourceTitle)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .lineLimit(3)
             }
@@ -49,20 +49,20 @@ struct TemplateCopySheet: View {
                     .foregroundStyle(NX.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.system(size: 12.5))
+            .font(.system(size: NXType.body))
             .lineSpacing(2)
             if sources.contains(where: { $0.recurrence != nil }) {
                 let hint = "Repeats start with zero completions and no end date. Choose a new due date after copying."
-                // A settings row: the design's 500 13px label and 11.5px hint beside its switch.
+                // A settings row: the design's 500 13px label and 12px hint beside its switch.
                 // The switch speaks for the row. Its words toggle it too, from beside
                 // the switch rather than over it, so one click never toggles twice.
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Keep repeating rules")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: NXType.body, weight: .medium))
                             .foregroundStyle(NX.ink)
                         Text(hint)
-                            .font(.system(size: 11.5))
+                            .font(.system(size: NXType.callout))
                             .foregroundStyle(NX.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

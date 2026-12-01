@@ -67,18 +67,18 @@ MainActor.assumeIsolated {
     // The lines the design's boxes are fitted over, and the leading that gives.
     check(NX.lineHeight(9.5) == 12 && NX.lineHeight(10) == 13 && NX.lineHeight(10.5) == 13
           && NX.lineHeight(11) == 14 && NX.lineHeight(12) == 15 && NX.lineHeight(13) == 16
-          && NX.lineHeight(16) == 19 && NX.lineHeight(22) == 26, "SwiftUI's whole-point lines")
+          && NX.lineHeight(15) == 19 && NX.lineHeight(16) == 19 && NX.lineHeight(17) == 20 && NX.lineHeight(22) == 26, "SwiftUI's whole-point lines")
     // The screen header's sans title, bold 27, past the half points above.
     let header = height(Text("Hg").font(.system(size: 27, weight: .bold)))
     check(header == NX.lineHeight(27) && header == 32, "27pt bold header line", "SwiftUI \(header), helper \(NX.lineHeight(27))")
     check(abs(22 * 1.3 - NX.lineHeight(22) - 2.6) < 0.001, "triage title 22/1.3 leads 2.6")
-    check(abs(10.5 * 1.4 - NX.lineHeight(10.5) - 1.7) < 0.001, "triage hint 10.5/1.4 leads 1.7")
+    check(abs(11 * 1.4 - NX.lineHeight(11) - 1.4) < 0.001, "triage hint 11/1.4 leads 1.4")
     check(abs(13 * 1.45 - NX.lineHeight(13) - 2.85) < 0.001, "triage summary 13/1.45 leads 2.85")
-    check(abs(10.5 * 1.25 - NX.lineHeight(10.5) - 0.125) < 0.001, "block title 10.5/1.25 leads 0.125")
-    check(abs(9.5 * 1.3 - NX.lineHeight(9.5) - 0.35) < 0.001, "block time 9.5/1.3 leads 0.35")
+    check(abs(11 * 1.25 - NX.lineHeight(11) + 0.25) < 0.001, "block title 11/1.25 leads −0.25")
+    check(abs(10 * 1.3 - NX.lineHeight(10)) < 0.001, "block time 10/1.3 leads 0")
 
     // A line-height 1 label padded by (size − line) / 2 is its size tall.
-    for size: CGFloat in [9.5, 10, 10.5, 11, 12, 12.5, 16, 17] {
+    for size: CGFloat in [9.5, 10, 10.5, 11, 12, 12.5, 13, 15, 16, 17, 22] {
         let box = height(Text("Hg").font(.system(size: size)).padding(.vertical, (size - NX.lineHeight(size)) / 2))
         check(box == size.rounded(.up), "\(size)/1 label box", "\(box)")
     }
@@ -90,9 +90,9 @@ MainActor.assumeIsolated {
     // design's size × line-height.
     let boxes: [(size: CGFloat, lineHeight: CGFloat, weight: Font.Weight, name: String)] = [
         (13.8, 1.45, .regular, "row title"), (12, 1.4, .regular, "row note"), (11, 1.2, .semibold, "chip"),
-        (11.5, 1.2, .medium, "quiet chip"), (12.5, 1.4, .regular, "empty text"), (13, 1.45, .regular, "Today is clear text"),
-        (13.5, 1.3, .regular, "add row"), (12, 1, .medium, "query pill"), (11, 1, .semibold, "group action"),
-        (13.5, 1, .semibold, "tab"), (9.5, 1, .semibold, "pill caption"), (10.5, 1.3, .medium, "pill footer"),
+        (11, 1.2, .medium, "quiet chip"), (13, 1.4, .regular, "empty text"), (13, 1.45, .regular, "Today is clear text"),
+        (13, 1.3, .regular, "add row"), (12, 1, .medium, "query pill"), (11, 1, .semibold, "group action"),
+        (13, 1, .semibold, "tab"), (11, 1, .semibold, "pill caption"), (11, 1.3, .medium, "pill footer"),
         (27, 1.1, .bold, "sans header title"), (12, 1.2, .medium, "header subtitle"),
     ]
     for box in boxes {
@@ -131,8 +131,8 @@ MainActor.assumeIsolated {
 
     // A paragraph's leading goes between its lines only, so with half of it
     // above and below, n lines stack at the design's n × size × line-height.
-    let paragraphs: [(CGFloat, CGFloat)] = [(10.5, 1.25), (9.5, 1.3), (22, 1.3), (10.5, 1.4), (13, 1.45),
-                                            (11.5, 1.45), (12, 1.45), (12.5, 1.35)]
+    let paragraphs: [(CGFloat, CGFloat)] = [(11, 1.25), (10, 1.3), (22, 1.3), (11, 1.4), (13, 1.45),
+                                            (12, 1.35), (12, 1.45), (13, 1.35)]
     for (size, lineHeight) in paragraphs {
         let leading = size * lineHeight - NX.lineHeight(size)
         for count in [1, 2, 3] {
@@ -164,7 +164,7 @@ MainActor.assumeIsolated {
     }
     // At a half-point size an exact line sets the baseline at the size, half
     // a point under SwiftUI's own, which it rounds down to a whole point, so
-    // a one-line caps title (NXCapsTitle, 10.5) raised that much more keeps
+    // a one-line label at a half-point size raised that much more keeps
     // the box and ink the padded one had.
     for size in [CGFloat(9.5), 10.5, 11.5, 12.5] {
         let exact = ink(Text("H").font(.system(size: size, weight: .semibold)).lineHeight(.exact(points: size)))
@@ -172,10 +172,11 @@ MainActor.assumeIsolated {
         check(exact != nil && exact?.upperBound == own.map { $0.upperBound + 0.5 }, "an exact \(size)pt line sets its baseline half a point lower",
               "\(String(describing: exact)) against \(String(describing: own))")
     }
-    let capsExact = Text("File into").font(.system(size: 10.5, weight: .semibold)).kerning(0.735).textCase(.uppercase)
-        .lineHeight(.exact(points: 10.5)).offset(y: (10.5 - NX.lineHeight(10.5)) / 2 - 0.5)
-    let capsPadded = Text("File into").font(.system(size: 10.5, weight: .semibold)).kerning(0.735).textCase(.uppercase)
-        .padding(.vertical, (10.5 - NX.lineHeight(10.5)) / 2)
+    // NXCapsTitle: 600 11, the caption step, on an exact line raised by half the trim.
+    let capsExact = Text("File into").font(.system(size: 11, weight: .semibold)).kerning(0.735).textCase(.uppercase)
+        .lineHeight(.exact(points: 11)).offset(y: (11 - NX.lineHeight(11)) / 2)
+    let capsPadded = Text("File into").font(.system(size: 11, weight: .semibold)).kerning(0.735).textCase(.uppercase)
+        .padding(.vertical, (11 - NX.lineHeight(11)) / 2)
     check(height(capsExact) == height(capsPadded) && ink(capsExact) == ink(capsPadded), "a caps title's exact line is its padded one",
           "\(height(capsExact)) against \(height(capsPadded))")
 

@@ -52,10 +52,10 @@ struct DueDatePicker: View {
                 // The switch speaks for the row; its words toggle it too.
                 HStack(spacing: 8) {
                     Image(systemName: "clock")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: NXType.body, weight: .medium))
                         .foregroundStyle(NX.ink(0.55))
                     Text("Include a time")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: NXType.body, weight: .semibold))
                         .foregroundStyle(NX.ink)
                     Spacer(minLength: 6)
                 }
@@ -101,11 +101,11 @@ struct DueDatePicker: View {
                     // when a long phrase outgrows the popover.
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Image(systemName: "arrow.turn.down.right")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.system(size: NXType.micro, weight: .semibold))
                             .accessibilityHidden(true)
                         Text(NXFormat.typedSchedule(date, includesTime: parsed.includesTime,
                                                     repeat: parsed.recurrence?.displayText))
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: NXType.caption, weight: .semibold))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundStyle(NX.textSecondary)
@@ -114,7 +114,7 @@ struct DueDatePicker: View {
                     .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 } else {
                     Text("Not recognised yet")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textQuaternary)
                 }
             }
@@ -171,7 +171,7 @@ struct DueDatePicker: View {
                 load()
             } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "xmark").font(.system(size: 10.5, weight: .medium))
+                    Image(systemName: "xmark").font(.system(size: NXType.caption, weight: .medium))
                     Text("None")
                 }
             }
@@ -190,7 +190,7 @@ struct DueDatePicker: View {
             load()
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 10.5, weight: .medium))
+                Image(systemName: symbol).font(.system(size: NXType.caption, weight: .medium))
                 Text(title)
             }
         }

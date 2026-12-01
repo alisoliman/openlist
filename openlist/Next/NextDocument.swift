@@ -474,12 +474,12 @@ private struct NXLineDragPreview: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 13.8))
+                .font(.system(size: NXEditor.bodyPointSize))
                 .foregroundStyle(NX.ink)
                 .lineLimit(1)
             if count > 1 {
                 Text("+\(count - 1)")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: NXType.caption, weight: .semibold))
                     .foregroundStyle(NX.textTertiary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
@@ -507,7 +507,7 @@ private struct NXDocumentCaret: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: NXType.caption, weight: .semibold))
                 .rotationEffect(.degrees(open ? 90 : 0))
                 .animation(NX.cssEase(180), value: open)
                 .frame(width: 16, height: 16)
@@ -743,10 +743,10 @@ private struct NXDocumentBlock: View {
                 .frame(width: 26)
         case .numbered:
             // The ordinal's baseline on the text's first baseline.
-            let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+            let font = NSFont.monospacedSystemFont(ofSize: NXEditor.ordinalPointSize, weight: .regular)
             let baseline = NXEditor.lineBoxInset(for: .numbered) + NXEditor.baselineOffset(for: .numbered)
             Text("\(row.ordinal).")
-                .font(.system(size: 12.5, design: .monospaced))
+                .font(.system(size: NXEditor.ordinalPointSize, design: .monospaced))
                 .foregroundStyle(NX.textTertiary)
                 .padding(.top, max(0, baseline - font.ascender))
                 .frame(width: 26, alignment: .leading)
@@ -849,7 +849,7 @@ private struct NXDocumentImage: View {
                         if editor.attachingImages.contains(block.id) {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
-                                Text("Attaching…").font(.system(size: 12)).foregroundStyle(NX.textTertiary)
+                                Text("Attaching…").font(.system(size: NXType.callout)).foregroundStyle(NX.textTertiary)
                             }
                             .accessibilityElement(children: .combine)
                         } else {
@@ -888,7 +888,7 @@ private struct NXDocumentImage: View {
         if editing {
             TextField("Caption", text: $draft, prompt: Text("Add a caption…"))
                 .textFieldStyle(.plain)
-                .font(.system(size: 12))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
                 .focused($focused)
                 .onSubmit(commit)
@@ -908,7 +908,7 @@ private struct NXDocumentImage: View {
             // the design's hovers only tint.
             let shown = !block.mediaCaption.isEmpty || hovering || voiceOver
             Text(block.mediaCaption.isEmpty ? "Add a caption…" : block.mediaCaption)
-                .font(.system(size: 12))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(block.mediaCaption.isEmpty ? NX.textQuaternary : NX.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .opacity(shown ? 1 : 0)
@@ -1131,12 +1131,12 @@ private struct NXSlashCard: View {
 
     private func header(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: NXType.caption, weight: .semibold))
             .kerning(0.8)
             .textCase(.uppercase)
             .foregroundStyle(NX.textTertiary)
-            // The design's line-height 1, inside 7/9/6 padding: 23pt.
-            .padding(.vertical, (10 - NX.lineHeight(10)) / 2)
+            // Line-height 1, inside 7/9/6 padding: 24pt.
+            .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
             .padding(.top, 7)
             .padding(.horizontal, 9)
             .padding(.bottom, 6)
@@ -1146,14 +1146,14 @@ private struct NXSlashCard: View {
         Button { editor.applySlashSelection(option.kind) } label: {
             HStack(spacing: 10) {
                 Image(systemName: option.symbol)
-                    .font(.system(size: 13))
+                    .font(.system(size: NXType.body))
                     .foregroundStyle(selected ? NX.ink(0.75) : NX.ink(0.5))
                     .frame(width: 16, height: 16)
                 Text(option.label)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !option.hint.isEmpty {
-                    Text(option.hint).font(NX.mono(10.5)).foregroundStyle(NX.textQuaternary)
+                    Text(option.hint).font(NX.mono(NXType.micro)).foregroundStyle(NX.textQuaternary)
                 }
             }
             .foregroundStyle(NX.ink)
@@ -1207,10 +1207,10 @@ private struct NXDocumentAddRow: View {
             Circle()
                 .strokeBorder(NX.ink(0.24), style: StrokeStyle(lineWidth: 1.5, dash: [2.5, 2]))
                 .frame(width: 15, height: 15)
-            // 400 13.5/1.3.
+            // 400 13/1.3.
             Text(text)
-                .font(.system(size: 13.5))
-                .padding(.vertical, (13.5 * 1.3 - NX.lineHeight(13.5)) / 2)
+                .font(.system(size: NXType.body))
+                .padding(.vertical, (NXType.body * 1.3 - NX.lineHeight(NXType.body)) / 2)
             Spacer(minLength: 0)
         }
         .foregroundStyle(hovering ? NX.textTertiary : NX.textQuaternary)
@@ -1248,9 +1248,9 @@ private struct NXDocumentHints: View {
             ForEach(tasksOnly ? Array(Self.taskHints) : Self.hints, id: \.key) { hint in
                 HStack(spacing: 5) {
                     Text(hint.key)
-                        .font(NX.mono(10))
+                        .font(NX.mono(NXType.micro))
                         // The design's line-height 1, inside 2/5 padding.
-                        .padding(.vertical, 2 + (10 - NX.lineHeight(10)) / 2)
+                        .padding(.vertical, 2 + (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                         .padding(.horizontal, 5)
                         .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 4))
                         .fixedSize()
@@ -1259,7 +1259,7 @@ private struct NXDocumentHints: View {
                 }
             }
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.system(size: NXType.caption, weight: .medium))
         .foregroundStyle(NX.textQuaternary)
         .padding(.top, 10)
         .padding(.horizontal, 10)
