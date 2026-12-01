@@ -73,7 +73,7 @@ struct ListAppearancePicker: View {
 
     private static func cell(_ emoji: String) -> some View {
         Text(emoji)
-            .font(.system(size: 17))
+            .font(.system(size: NXType.title))
             .frame(width: 30, height: 30)
     }
 }
@@ -93,7 +93,7 @@ private struct NXEmojiField: View {
         HStack(spacing: 4) {
             TextField("Any emoji", text: $text, prompt: Text("Type or paste any emoji"))
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(NX.ink)
                 .focused($focused)
                 .accessibilityLabel("Any emoji")
@@ -106,7 +106,7 @@ private struct NXEmojiField: View {
                 focused = true
                 NSApp.orderFrontCharacterPalette(nil)
             } label: {
-                Image(systemName: "face.smiling").font(.system(size: 13, weight: .medium))
+                Image(systemName: "face.smiling").font(.system(size: NXType.body, weight: .medium))
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 6,
                                             padding: EdgeInsets(top: 3, leading: 4, bottom: 3, trailing: 4),

@@ -24,7 +24,7 @@ struct NXLabelSettings: View {
         NXSettingsGroup(title: "Labels") {
             NXSettingLine {
                 Image(systemName: "tag")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .foregroundStyle(NX.ink(0.35))
                 NXSettingField(placeholder: "New label name", text: $newLabelName, onSubmit: create)
                 Button("Add", action: create)
@@ -95,7 +95,7 @@ private struct NXLabelSettingsRow: View {
 
             TextField("Name", text: $nameDraft.value)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: NXType.body, weight: .medium))
                 .foregroundStyle(NX.ink)
                 .focused($isEditing)
                 .accessibilityLabel("Label name")
@@ -109,7 +109,7 @@ private struct NXLabelSettingsRow: View {
                 }
 
             Text("\(usage)")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
                 .monospacedDigit()
 
@@ -120,7 +120,7 @@ private struct NXLabelSettingsRow: View {
             Button {
                 env.workbench.deleteLabel(label)
             } label: {
-                Image(systemName: "trash").font(.system(size: 11, weight: .medium))
+                Image(systemName: "trash").font(.system(size: NXType.caption, weight: .medium))
             }
             // The line's tint stands for its hover, as for the row's other
             // buttons; only the glyph turns red under the pointer.

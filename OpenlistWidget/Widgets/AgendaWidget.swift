@@ -65,14 +65,14 @@ private struct AgendaMetrics {
     var showsDayHeaders: Bool
 
     static let day = AgendaMetrics(blockInset: 5, titleSize: 10.5, showsCurrentRange: true, showsDayHeaders: false)
-    static let week = AgendaMetrics(blockInset: 2, titleSize: 9, showsCurrentRange: false, showsDayHeaders: true)
+    static let week = AgendaMetrics(blockInset: 2, titleSize: 10, showsCurrentRange: false, showsDayHeaders: true)
 
     /// The hour labels' column.
     static let gutter: CGFloat = 30
     /// Hour labels end this far short of the grid.
     static let labelTrailing: CGFloat = 7
     /// The week's "MON 21" row and the air under it.
-    static let dayHeaderHeight: CGFloat = 9.5
+    static let dayHeaderHeight: CGFloat = 10
     static let dayHeaderGap: CGFloat = 6
     /// One line of title, so even a ten-minute block can be read.
     static let minimumBlockHeight: CGFloat = 13
@@ -160,7 +160,7 @@ private struct AgendaGrid: View {
         HStack(spacing: 0) {
             Color.clear.frame(width: AgendaMetrics.gutter)
             ForEach(days) { day in
-                CapsLabel(day.label, color: day.isToday ? style.acc : style.faint, size: 9.5, tracking: 0.05, weight: .semibold)
+                CapsLabel(day.label, color: day.isToday ? style.acc : style.faint, size: 10, tracking: 0.05, weight: .semibold)
                     .widgetAccentable(day.isToday)
                     .padding(.leading, 4)
                     .frame(width: columnWidth, alignment: .leading)
@@ -322,7 +322,7 @@ private struct AgendaBlock: View {
                 Text(range)
                     .foregroundStyle(style.faint)
                     .lineLimit(1)
-                    .textStyle(9.5, .medium, lineHeight: 1.2, monospaced: true)
+                    .textStyle(10, .medium, lineHeight: 1.2, monospaced: true)
             }
         }
         .padding(padding)
@@ -373,7 +373,7 @@ private struct AgendaBlock: View {
     /// The block you should be on shows its times, when it has room for them.
     private var showsRange: Bool {
         metrics.showsCurrentRange && isTask && !isDone && (isCurrent || event.isActive)
-            && size.height >= 3 + titleHeight + 1 + 9.5 * 1.2 + 3
+            && size.height >= 3 + titleHeight + 1 + 10 * 1.2 + 3
     }
 
     private var range: String {

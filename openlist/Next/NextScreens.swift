@@ -149,15 +149,15 @@ private struct NXTodayPage: View {
 
     private func todayClear(done: Int) -> some View {
         HStack(spacing: 18) {
-            Image(systemName: "sun.max.fill").font(.system(size: 34)).foregroundStyle(NX.ink(0.3))
+            Image(systemName: "sun.max.fill").font(.system(size: NXGlyph.hero)).foregroundStyle(NX.ink(0.3))
             VStack(alignment: .leading, spacing: 4) {
                 Text("Today is clear").font(NX.serif(26)).padding(.vertical, NX.serifLeading(26, lineHeight: 1.1)).foregroundStyle(NX.ink)
                 // The design's 13/1.45: the extra leading between lines and,
                 // halved, above the first and below the last.
-                let leading = 13 * 1.45 - NX.lineHeight(13)
+                let leading = NXType.body * 1.45 - NX.lineHeight(NXType.body)
                 Text(done > 0 ? "\(done) finished today. Nothing is overdue, due, planned or starred."
                               : "Nothing is overdue, due, planned or starred.")
-                    .font(.system(size: 13))
+                    .font(.system(size: NXType.body))
                     .lineSpacing(leading)
                     .foregroundStyle(NX.textSecondary)
                     .padding(.vertical, leading / 2)
@@ -167,8 +167,8 @@ private struct NXTodayPage: View {
             // The design's 600 12/1, so the button is its 28pt: 8 + 12 + 8.
             Button { env.workbench.showOnCalendar(NXFormat.day(offset: 1)) } label: {
                 Text("Look at tomorrow")
-                    .font(.system(size: 12, weight: .semibold))
-                    .padding(.vertical, (12 - NX.lineHeight(12)) / 2)
+                    .font(.system(size: NXType.callout, weight: .semibold))
+                    .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.inspector, rest: NX.card, radius: 8,
                                             padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12),
@@ -253,7 +253,7 @@ struct NextListScreen: View {
                         .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
                                                         padding: EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8),
                                                         foreground: NX.textTertiary, hoverForeground: NX.ink))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: NXType.callout, weight: .medium))
                         .fixedSize()
                 }
                 NXListOptions(list: list, rename: { renaming = true }, editAppearance: { appearanceOpen = true }) { describing = true }
@@ -409,7 +409,7 @@ private struct NXListOptions: View {
                 Menu("Cover") { coverItems }
             }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium))
+            Image(systemName: "ellipsis").font(.system(size: NXType.headline, weight: .medium))
         }
         .menuStyle(.button)
         .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
@@ -485,7 +485,7 @@ private struct NXListDescription: View {
 
     var body: some View {
         // The design's 1.45 line box, as the rows' titles have it.
-        let leading = max(0, 13.8 * 1.45 - NX.lineHeight(13.8))
+        let leading = max(0, NXEditor.bodyPointSize * 1.45 - NX.lineHeight(NXEditor.bodyPointSize))
         VStack(alignment: .leading, spacing: 0) {
             if editing || !list.summary.isEmpty || revealsSummary {
                 Group {
@@ -514,7 +514,7 @@ private struct NXListDescription: View {
                             .accessibilityAction { editing = true }
                     }
                 }
-                .font(.system(size: 13.8))
+                .font(.system(size: NXEditor.bodyPointSize))
                 .lineSpacing(leading)
                 .foregroundStyle(list.summary.isEmpty && !editing ? NX.textQuaternary : NX.textSecondary)
                 .padding(.vertical, leading / 2)
@@ -572,13 +572,13 @@ private struct NXParentListLink: View {
         Button { workbench.go(workbench.route(for: parent)) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .frame(width: 14, height: 14)
                 Text("In")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .fixedSize()
                 Text(parent.displayTitle)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: NXType.caption, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -610,10 +610,10 @@ private struct NXChildLists: View {
             if !children.isEmpty {
                 HStack(spacing: 7) {
                     Text("Lists")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: NXType.body, weight: .semibold))
                         .foregroundStyle(NX.ink)
                     Text("\(children.count)")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .monospacedDigit()
                 }
@@ -650,14 +650,14 @@ private struct NXChildListRow: View {
                     .frame(width: 26, alignment: .leading)
                 // 13.8 on the rows' 1.45 line box.
                 Text(list.displayTitle)
-                    .font(.system(size: 13.8))
+                    .font(.system(size: NXEditor.bodyPointSize))
                     .foregroundStyle(NX.ink)
                     .lineLimit(1)
-                    .padding(.vertical, max(0, 13.8 * 1.45 - NX.lineHeight(13.8)) / 2)
+                    .padding(.vertical, max(0, NXEditor.bodyPointSize * 1.45 - NX.lineHeight(NXEditor.bodyPointSize)) / 2)
                 Spacer(minLength: 8)
                 if count > 0 {
                     Text("\(count)")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .monospacedDigit()
                 }

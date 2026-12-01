@@ -49,7 +49,7 @@ struct NXNoteGlyph: View {
 
     /// After a screen row's title, set as `NXStrikeText` sets it at 13.8.
     static func placement(afterTitle title: String, width: CGFloat) -> Placement {
-        let size: CGFloat = 13.8
+        let size = NXEditor.bodyPointSize
         let leading = max(0, size * 1.45 - NX.lineHeight(size))
         let oneLine = NXStrikeText.lineWidth(title, size: size)
         // SwiftUI's line puts the baseline at the rounded ascender.
@@ -67,7 +67,7 @@ struct NXNoteGlyph: View {
         return placement
     }
 
-    private static let titleAscender = NSFont.systemFont(ofSize: 13.8).ascender.rounded()
+    private static let titleAscender = NSFont.systemFont(ofSize: NXEditor.bodyPointSize).ascender.rounded()
     private struct TitleKey: Hashable {
         var title: String
         var width: CGFloat
@@ -89,7 +89,7 @@ struct NXNoteGlyph: View {
             }
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: NXType.micro, weight: .medium))
                 .foregroundStyle(hovering ? NX.ink(0.62) : NX.ink(0.3))
                 .frame(width: Self.box, height: Self.box)
                 // A little more than the glyph to aim at, as a row's icons have.

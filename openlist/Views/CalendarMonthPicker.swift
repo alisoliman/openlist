@@ -25,7 +25,7 @@ struct CalendarMonthPicker: View {
         VStack(spacing: 6) {
             HStack(spacing: 2) {
                 Text(displayedMonth.formatted(.dateTime.month(.wide).year()))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                 Spacer(minLength: 0)
                 monthButton("Previous month", symbol: "chevron.left", by: -1)
@@ -40,7 +40,7 @@ struct CalendarMonthPicker: View {
                     let weekday = (calendar.firstWeekday - 1 + index) % 7
                     // The design's calendar weekday: 600 10px, 0.04em, uppercase.
                     Text(calendar.shortStandaloneWeekdaySymbols[weekday])
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: NXType.micro, weight: .semibold))
                         .kerning(0.4)
                         .textCase(.uppercase)
                         .foregroundStyle(NX.textTertiary)
@@ -64,7 +64,7 @@ struct CalendarMonthPicker: View {
     private func monthButton(_ title: String, symbol: String, by amount: Int) -> some View {
         Button { shiftMonth(amount) } label: {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: NXType.caption, weight: .semibold))
                 .frame(width: 16, height: 16)
         }
         .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .icon))
@@ -82,7 +82,7 @@ struct CalendarMonthPicker: View {
             // The design's calendar day number: 500 weight, tabular. The
             // chosen day is solid ink, today a grey fill: no hue in either.
             Text("\(calendar.component(.day, from: day))")
-                .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                .font(.system(size: NXType.body, weight: isSelected ? .semibold : .medium))
                 .monospacedDigit()
                 .foregroundStyle(isSelected ? NX.onPrimary : isTooEarly ? NX.ink(0.2) : isToday ? NX.ink
                                  : isInMonth ? NX.ink : NX.textQuaternary)

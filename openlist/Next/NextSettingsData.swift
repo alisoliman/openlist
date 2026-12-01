@@ -20,12 +20,12 @@ struct NXICloudDetails: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: state.isEnabled ? "icloud" : "icloud.slash")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text(state.title).font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: NXType.callout, weight: .semibold))
+                    Text(state.title).font(.system(size: NXType.body, weight: .semibold))
                 }
                 .foregroundStyle(NX.ink)
                 Text(state.detail)
-                    .font(.system(size: 12))
+                    .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if state.lastUpload != nil || state.lastDownload != nil {
@@ -49,7 +49,7 @@ struct NXICloudDetails: View {
                         Text("macOS can postpone background transfers on low battery, even while charging. Keep this Mac connected to power until its battery recovers if the initial sync is waiting.")
                         Text("Appearance, shortcuts and other app preferences stay on each Mac. Attachments are imported copies; reattach a file to sync edits made in another app.")
                     }
-                    .font(.system(size: 11.5))
+                    .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -65,13 +65,13 @@ struct NXICloudDetails: View {
             Text(title).foregroundStyle(NX.textTertiary)
             Text(NXFormat.moment(date)).foregroundStyle(NX.textSecondary).monospacedDigit()
         }
-        .font(.system(size: 11.5, weight: .medium))
+        .font(.system(size: NXType.caption, weight: .medium))
     }
 
     private func problem(_ title: String, _ message: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(NX.redText)
-            Text(message).font(.system(size: 11.5)).foregroundStyle(NX.textSecondary)
+            Text(title).font(.system(size: NXType.callout, weight: .semibold)).foregroundStyle(NX.redText)
+            Text(message).font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
@@ -254,7 +254,7 @@ struct NXConfirmationSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .font(.system(size: 12.5))
+            .font(.system(size: NXType.body))
             .lineSpacing(2)
             HStack(spacing: 8) {
                 Spacer()
@@ -290,7 +290,7 @@ private struct LibraryRestorePreview: View {
             VStack(alignment: .leading, spacing: 4) {
                 NXPanelTitle("Restore this backup?")
                 Text("Format \(preview.manifest.version) · \(NXFormat.moment(preview.manifest.createdAt))")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
             }
             Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 6) {
@@ -310,20 +310,20 @@ private struct LibraryRestorePreview: View {
             .background(NX.inspector, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.ink(0.08)))
             Text("This replaces the library shown on this Mac with a local-only restored copy. It does not replace, reset or merge your iCloud library. Your original library and a recovery backup are kept.")
-                .font(.system(size: 13))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Open Openlist again after it quits to finish. Library preferences will be restored; permissions and connections stay on this Mac. Any open work session will be paused at its last recorded time.")
-                .font(.system(size: 11.5))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
             if let error = library.error {
-                Text(error).font(.system(size: 12)).foregroundStyle(NX.redText).textSelection(.enabled)
+                Text(error).font(.system(size: NXType.callout)).foregroundStyle(NX.redText).textSelection(.enabled)
             }
             HStack(spacing: 6) {
                 if library.isBusy {
                     ProgressView().controlSize(.small)
-                    Text("Working with library…").font(.system(size: 11.5)).foregroundStyle(NX.textTertiary)
+                    Text("Working with library…").font(.system(size: NXType.callout)).foregroundStyle(NX.textTertiary)
                 }
                 Spacer()
                 // Still a way out while the restore is prepared: it's dropped
@@ -350,6 +350,6 @@ private struct LibraryRestorePreview: View {
             Text(title).foregroundStyle(NX.textTertiary)
             Text(value).foregroundStyle(NX.ink).monospacedDigit()
         }
-        .font(.system(size: 12.5))
+        .font(.system(size: NXType.body))
     }
 }

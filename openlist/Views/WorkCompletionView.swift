@@ -13,22 +13,22 @@ struct WorkCompletionView: View {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(NX.green).accessibilityHidden(true)
                 Text("Done")
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: NXType.callout, weight: .medium))
             .foregroundStyle(NX.textTertiary)
             Text(summary.title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: NXType.headline, weight: .semibold))
                 .foregroundStyle(NX.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
             Text("\(summary.recordedMinutes.formatted(.number.precision(.fractionLength(0)))) min recorded. Recording stopped.")
-                .font(.system(size: 12.5))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
             if let date = summary.nextDate {
                 // As the tray's "“…” rolls to Wed 30".
                 Text("Rolls to \(NXFormat.dueLabel(date))")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textTertiary)
                     .padding(.top, 4)
             }

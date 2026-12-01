@@ -343,10 +343,10 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                     .transition(.opacity)
             } else if let notice, notice.failed {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10.5, weight: .semibold))
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: NXType.caption, weight: .semibold))
                     Text(notice.text).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.redText)
                 .padding(EdgeInsets(top: 0, leading: 46, bottom: 12, trailing: 18))
                 .transition(.opacity)
@@ -387,7 +387,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             ZStack(alignment: .leading) {
                 TextField("", text: $draft.captureText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 16))
+                    .font(.system(size: NXType.headline))
                     .foregroundStyle(.clear)
                     .modifier(NXAutofocus(refocus: refocus, caretAtEnd: voice?.filledField == true || returnsFromRows))
                     .accessibilityLabel("New task")
@@ -404,7 +404,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 // selection's highlight shows under the text, not over it.
                 // VoiceOver reads the field.
                 styled(parse)
-                    .font(.system(size: 16))
+                    .font(.system(size: NXType.headline))
                     .lineLimit(1)
                     .fixedSize()
                     .offset(x: -scroll)
@@ -417,7 +417,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             .clipped()
             Button(action: toggleNote) {
                 Image(systemName: "text.alignleft")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .foregroundStyle(writesNote ? NX.ink : NX.ink(0.45))
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
@@ -428,7 +428,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             if voice != nil {
                 Button(action: toggleVoice) {
                     Image(systemName: "mic")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: NXType.body, weight: .medium))
                         .foregroundStyle(NX.ink(0.45))
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
@@ -453,7 +453,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         if writesNote {
             TextField("Add a note…", text: $draft.captureNote, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textSecondary)
                 .lineLimit(1...6)
                 .focused($noteFocused)
@@ -502,7 +502,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         VStack(alignment: .leading, spacing: 12) {
             if !draft.captureText.isEmpty {
                 Text("Your typed draft is kept. Add these tasks, then continue typing.")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -514,7 +514,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(task.snapshot.title)
-                            .font(.system(size: 15))
+                            .font(.system(size: NXType.headline))
                             .foregroundStyle(NX.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         let chips = spokenChips(task)
@@ -529,7 +529,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                         draft.spokenTasks.removeAll { $0.id == task.id }
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: NXType.micro, weight: .semibold))
                             .foregroundStyle(NX.ink(0.4))
                             .frame(width: 20, height: 20)
                             .contentShape(Rectangle())
@@ -542,7 +542,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             }
             if voice?.usedIntelligence == true {
                 Label("Read by Apple Intelligence", systemImage: "apple.intelligence")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textQuaternary)
                     .padding(.leading, 28)
             }
@@ -572,7 +572,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
 
     @ViewBuilder private var destinationChips: some View {
         Text("Add to")
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: NXType.caption, weight: .medium))
             .foregroundStyle(NX.textTertiary)
             .padding(.trailing, 2)
             .frame(height: 23)
@@ -587,11 +587,11 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     @ViewBuilder private var hints: some View {
         if let notice, !notice.failed {
             HStack(spacing: 4) {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 10.5, weight: .semibold))
+                Image(systemName: "checkmark.circle.fill").font(.system(size: NXType.caption, weight: .semibold))
                 Text(notice.text)
                 captureUndoButton
             }
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.system(size: NXType.caption, weight: .medium))
             .foregroundStyle(NX.greenText)
             .lineLimit(1)
             .fixedSize()
@@ -600,7 +600,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 Text(hint)
                 captureUndoButton
             }
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textQuaternary)
                 .fixedSize()
         }
@@ -684,7 +684,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         } label: {
             HStack(spacing: 4) {
                 NXListGlyph(list: list, size: 11)
-                Text(list.displayTitle).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                Text(list.displayTitle).font(.system(size: NXType.callout, weight: .medium)).lineLimit(1)
             }
             .padding(.vertical, 5)
             .padding(.horizontal, 8)
@@ -793,9 +793,9 @@ private struct NXCaptureSuggestions: View {
             if let list = library.list(option.listID) {
                 NXListGlyph(list: list, size: 12).frame(width: 16)
             } else {
-                Text("#").font(.system(size: 12, weight: .semibold)).foregroundStyle(NX.textTertiary).frame(width: 16)
+                Text("#").font(.system(size: NXType.callout, weight: .semibold)).foregroundStyle(NX.textTertiary).frame(width: 16)
             }
-            Text(option.name).font(.system(size: 13, weight: .medium)).foregroundStyle(NX.ink).lineLimit(1)
+            Text(option.name).font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.ink).lineLimit(1)
             Spacer(minLength: 8)
         }
         .padding(.vertical, 5)
@@ -824,7 +824,7 @@ private struct NXVoicePanel: View {
                     .fill(style.accent.opacity(0.16))
                     .frame(width: 17 + 12 * listener.level, height: 17 + 12 * listener.level)
                 Image(systemName: "mic.fill")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: NXType.micro, weight: .semibold))
                     .foregroundStyle(style.accent)
             }
             .frame(width: 17, height: 17)
@@ -834,15 +834,15 @@ private struct NXVoicePanel: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 words(listener)
-                    .font(.system(size: 16))
+                    .font(.system(size: NXType.headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
                 status
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                 if let note = voice.intelligence.note {
                     Text(note)
-                        .font(.system(size: 11))
+                        .font(.system(size: NXType.caption))
                         .foregroundStyle(NX.textQuaternary)
                 }
             }
@@ -852,7 +852,7 @@ private struct NXVoicePanel: View {
             let reading = voice.phase == .understanding
             Button(action: stop) {
                 Image(systemName: voice.phase == .listening ? "stop.circle.fill" : reading ? "forward.end.circle.fill" : "xmark.circle.fill")
-                    .font(.system(size: 17))
+                    .font(.system(size: NXType.title))
                     .foregroundStyle(voice.phase == .listening ? style.accent : NX.ink(0.3))
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
@@ -912,7 +912,7 @@ private struct NXVoiceFailureLine: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: "mic.slash.fill").font(.system(size: 10.5, weight: .semibold))
+            Image(systemName: "mic.slash.fill").font(.system(size: NXType.caption, weight: .semibold))
             Text(failure.message).fixedSize(horizontal: false, vertical: true)
             if failure == .microphoneDenied,
                let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
@@ -920,7 +920,7 @@ private struct NXVoiceFailureLine: View {
                     .buttonStyle(.link)
             }
         }
-        .font(.system(size: 11.5, weight: .medium))
+        .font(.system(size: NXType.caption, weight: .medium))
         .foregroundStyle(failure == .nothingHeard ? NX.textTertiary : NX.redText)
     }
 }
@@ -1073,10 +1073,10 @@ private struct NXSearchCard: View {
         let includes = workbench.searchIncludesCompleted
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(NX.ink(0.4))
+                Image(systemName: "magnifyingglass").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
                 TextField("Find a task, note, or list", text: $workbench.searchQuery)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 15.5))
+                    .font(.system(size: NXType.headline))
                     .foregroundStyle(NX.ink)
                     .focused($focus, equals: .field)
                     .onChange(of: workbench.searchQuery) { _, _ in workbench.searchIndex = 0 }
@@ -1084,7 +1084,7 @@ private struct NXSearchCard: View {
                 // Keyboard navigation setting, where Space turns it; a click
                 // turns it and leaves the keys with the field.
                 Text("Include completed")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: NXType.caption, weight: .semibold))
                     .foregroundStyle(includes ? NX.ink : NX.textTertiary)
                     .padding(.vertical, 5)
                     .padding(.horizontal, 8)
@@ -1124,7 +1124,7 @@ private struct NXSearchCard: View {
                         .accessibilityAction { NXSearch.open(hit, env: env, library: library, overlays: overlays) }
                 }
                 Text(footer(hits, session: session, typed: options))
-                    .font(.system(size: 12.5))
+                    .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textQuaternary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -1183,23 +1183,23 @@ private struct NXSearchRow: View {
     var body: some View {
         HStack(spacing: 11) {
             Image(systemName: hit.symbol)
-                .font(.system(size: 14))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(isOn ? NX.ink(0.6) : NX.ink(0.4))
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 3) {
                 Text(highlighted(hit.title))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(NX.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if !hit.snippet.isEmpty {
                     Text(highlighted(hit.snippet))
-                        .font(.system(size: 12))
+                        .font(.system(size: NXType.callout))
                         .foregroundStyle(NX.textSecondary)
                         .lineLimit(2)
                 }
                 context
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -1437,16 +1437,16 @@ private struct NXPaletteCard: View {
         let targets = card.map { [$0] } ?? workbench.targetTasks
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: card == nil ? "bolt" : "arrow.turn.down.right").font(.system(size: 16)).foregroundStyle(NX.ink(0.4))
+                Image(systemName: card == nil ? "bolt" : "arrow.turn.down.right").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
                 TextField(card == nil ? "Type an action or a place…" : "File into a list…", text: $workbench.paletteQuery)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 15.5))
+                    .font(.system(size: NXType.headline))
                     .foregroundStyle(NX.ink)
                     .modifier(NXAutofocus())
                     .onChange(of: workbench.paletteQuery) { _, _ in workbench.paletteIndex = 0 }
                 Text(targets.isEmpty ? "No task focused"
                      : targets.count == 1 ? NXFormat.short(targets[0].displayTitle) : "\(targets.count) selected")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: NXType.caption, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .foregroundStyle(NX.textTertiary)
@@ -1479,7 +1479,7 @@ private struct NXPaletteCard: View {
                     Text(card != nil ? "No list matches “\(NXFormat.short(workbench.paletteQuery))”."
                          : needsTask ? "“\(NXFormat.short(workbench.paletteQuery))” acts on a task. Focus or select one first."
                          : "No actions match “\(NXFormat.short(workbench.paletteQuery))”.")
-                        .font(.system(size: 12.5))
+                        .font(.system(size: NXType.body))
                         .foregroundStyle(NX.textTertiary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
@@ -1537,12 +1537,12 @@ private struct NXPaletteRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: command.icon)
-                .font(.system(size: 14))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(command.tone ?? NX.ink(0.5))
                 .frame(width: 16)
-            Text(command.label).font(.system(size: 13, weight: .medium)).lineLimit(1)
+            Text(command.label).font(.system(size: NXType.body, weight: .medium)).lineLimit(1)
             Spacer(minLength: 8)
-            Text(command.key).font(NX.mono(10.5)).foregroundStyle(NX.textQuaternary)
+            Text(command.key).font(NX.mono(NXType.micro)).foregroundStyle(NX.textQuaternary)
         }
         .foregroundStyle(NX.ink)
         .padding(.vertical, 9)

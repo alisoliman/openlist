@@ -39,7 +39,7 @@ struct NXSelectionBar: View {
         let count = ids.count
         return HStack(spacing: 2) {
             Text("\(count)")
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: NXType.callout, weight: .bold))
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .frame(minWidth: 22, minHeight: 22)
@@ -49,7 +49,7 @@ struct NXSelectionBar: View {
                 .accessibilityLabel("\(count) selected")
             if fit != .icons {
                 Text("selected")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .padding(.leading, 6)
                     .padding(.trailing, 10)
                     .accessibilityHidden(true)
@@ -65,7 +65,7 @@ struct NXSelectionBar: View {
             }
             divider
             Button { workbench.selection = [] } label: {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
+                Image(systemName: "xmark").font(.system(size: NXType.callout, weight: .semibold))
             }
             .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.1), radius: 8,
                                             padding: EdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7),
@@ -83,8 +83,8 @@ struct NXSelectionBar: View {
                            fit: Fit, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
-                if fit != .icons { Text(title).font(.system(size: 12, weight: .medium)) }
+                Image(systemName: icon).font(.system(size: NXType.callout, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                if fit != .icons { Text(title).font(.system(size: NXType.callout, weight: .medium)) }
             }
         }
         .buttonStyle(NXHoverButtonStyle(hover: hover, radius: 8,
@@ -111,12 +111,12 @@ struct NXTray: View {
             // The design's 15pt icon line sets a plain message's height; only
             // Undo or a destination's pill makes the tray taller.
             Image(systemName: message.icon)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: NXType.body, weight: .semibold))
                 .foregroundStyle(tint)
                 .frame(height: 15)
             NXWidthCap(460) {
                 Text(message.text)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .lineLimit(2)
             }
             if let destination = message.destination, workbench.offers(destination) {
@@ -124,13 +124,13 @@ struct NXTray: View {
                     workbench.follow(destination)
                     workbench.dismissTray()
                 }
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: NXType.callout, weight: .semibold))
                 .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.18), rest: .white.opacity(0.1), radius: 7,
                                                 padding: Self.pillPadding, foreground: .white))
             }
             if message.undoable, workbench.canUndo {
                 Button("Undo") { workbench.undoLast() }
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: NXType.callout, weight: .semibold))
                     .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.18), rest: .white.opacity(0.1), radius: 7,
                                                     padding: Self.pillPadding, foreground: .white))
                     .help("Undo (⌘Z)")
@@ -160,10 +160,10 @@ struct NXTray: View {
         .animation(nil, value: message.id)
     }
 
-    /// The design's 6/9 pill around its 600 11.5/1 text, fitted over SwiftUI's
-    /// taller line, so a tray with one is the design's 39.5pt.
+    /// The design's 6/9 pill around its 600 12/1 text, fitted over SwiftUI's
+    /// taller line, so a tray with one is 40pt.
     private static let pillPadding: EdgeInsets = {
-        let vertical = 6 + (11.5 - NX.lineHeight(11.5)) / 2
+        let vertical = 6 + (NXType.callout - NX.lineHeight(NXType.callout)) / 2
         return EdgeInsets(top: vertical, leading: 9, bottom: vertical, trailing: 9)
     }()
 
@@ -238,7 +238,7 @@ struct NXGoHint: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
                 Text("Go to")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .foregroundStyle(.white.opacity(0.55))
                     .fixedSize()
                 stops(Self.stops)
@@ -269,10 +269,10 @@ struct NXGoHint: View {
         ForEach(stops, id: \.key) { stop in
             HStack(spacing: 5) {
                 Text(stop.key)
-                    .font(NX.mono(10.5, weight: .semibold))
+                    .font(NX.mono(NXType.micro, weight: .semibold))
                     .frame(minWidth: 18, minHeight: 18)
                     .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                Text(stop.title).font(.system(size: 12, weight: .medium))
+                Text(stop.title).font(.system(size: NXType.callout, weight: .medium))
             }
             .fixedSize()
         }

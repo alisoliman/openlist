@@ -90,8 +90,8 @@ private struct NXCalendarStepper: View {
             step(-1)
             if !showsToday {
                 Button { move(to: nil) } label: {
-                    Text("Today").font(.system(size: 12, weight: .medium))
-                        .padding(.vertical, (12 - NX.lineHeight(12)) / 2)
+                    Text("Today").font(.system(size: NXType.callout, weight: .medium))
+                        .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
                 }
                 .buttonStyle(buttonStyle(horizontal: 9))
             }
@@ -105,7 +105,7 @@ private struct NXCalendarStepper: View {
         let label = (direction < 0 ? "Previous " : "Next ") + (dates.count == 7 ? "week" : dates.count == 3 ? "3 days" : "day")
         return Button { move(to: CalendarWeek.anchor(stepping: dates, by: direction, now: now, calendar: calendar)) } label: {
             Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: NXType.caption, weight: .semibold))
                 .frame(width: 12, height: 12)
         }
         .buttonStyle(buttonStyle(horizontal: 6))
@@ -130,11 +130,12 @@ private enum NXCal {
     static let hourHeight: CGFloat = 40
     static let gutter: CGFloat = 52
     static let minColumn: CGFloat = 92
-    /// Blocks' and meetings' 10.5/1.25 titles and 9.5/1.3 time and state
-    /// lines over SwiftUI's 13 and 12pt lines: 0.125 and 0.35pt between
-    /// lines, half of it above the first and below the last.
-    static let titleLeading = 10.5 * 1.25 - NX.lineHeight(10.5)
-    static let timeLeading = 9.5 * 1.3 - NX.lineHeight(9.5)
+    /// Blocks' and meetings' 11/1.25 titles and 10/1.3 time and state
+    /// lines, as the Today schedule's, over SwiftUI's 14 and 13pt lines:
+    /// the titles 0.25pt tighter, half of it above the first line and
+    /// below the last, and the times right on SwiftUI's line.
+    static let titleLeading = NXType.caption * 1.25 - NX.lineHeight(NXType.caption)
+    static let timeLeading = NXType.micro * 1.3 - NX.lineHeight(NXType.micro)
 }
 
 private struct NXCalendarBody: View {
@@ -238,35 +239,35 @@ private struct NXCalendarBody: View {
         return NXFlexRow(spacing: 12) {
             NXBreathingDot(color: style.accent, size: 8)
             Text("Planned now")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: NXType.caption, weight: .semibold))
                 .kerning(0.66)
                 .textCase(.uppercase)
                 .foregroundStyle(NX.textTertiary)
-                .lineHeight(.exact(points: 11))
-                .offset(y: (11 - NX.lineHeight(11)) / 2)
-                .nxWordFloor(NX.wordFloor("PLANNED NOW", size: 11, weight: .semibold, kerning: 0.66))
+                .lineHeight(.exact(points: NXType.caption))
+                .offset(y: (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
+                .nxWordFloor(NX.wordFloor("PLANNED NOW", size: NXType.caption, weight: .semibold, kerning: 0.66))
                 .layoutPriority(1)
             Text(task.displayTitle)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: NXType.body, weight: .semibold))
                 .foregroundStyle(NX.ink)
                 .lineHeight(.exact(points: titleLine))
-                .offset(y: (titleLine - NX.lineHeight(13)) / 2)
-                .nxWordFloor(NX.wordFloor(task.displayTitle, size: 13, weight: .semibold))
+                .offset(y: (titleLine - NX.lineHeight(NXType.body)) / 2)
+                .nxWordFloor(NX.wordFloor(task.displayTitle, size: NXType.body, weight: .semibold))
             Text(time)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: NXType.callout, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
-                .lineHeight(.exact(points: 12))
-                .offset(y: (12 - NX.lineHeight(12)) / 2)
-                .nxWordFloor(NX.wordFloor(time, size: 12, weight: .medium))
+                .lineHeight(.exact(points: NXType.callout))
+                .offset(y: (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
+                .nxWordFloor(NX.wordFloor(time, size: NXType.callout, weight: .medium))
                 .layoutPriority(1)
             Button { env.workbench.startWork(task.id) } label: {
                 // The design's 14pt icon box, whatever the symbol's height,
                 // so the button is its 28pt: 7 + 14 + 7.
                 HStack(spacing: 5) {
-                    Image(systemName: "play.fill").font(.system(size: 11))
+                    Image(systemName: "play.fill").font(.system(size: NXType.caption))
                         .frame(height: 14)
-                    Text("Start").font(.system(size: 12, weight: .semibold))
-                        .padding(.vertical, (12 - NX.lineHeight(12)) / 2)
+                    Text("Start").font(.system(size: NXType.callout, weight: .semibold))
+                        .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
                 }
             }
             .buttonStyle(NXHoverButtonStyle(hover: style.accentHover, rest: style.accent, radius: 8,
@@ -409,29 +410,29 @@ private struct NXDayHead: View {
         // 48pt: 9 + 10 + 4 + 17 + 8.
         VStack(alignment: .leading, spacing: 4) {
             Text(isToday ? "Today" : date.formatted(.dateTime.weekday(.abbreviated)))
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: NXType.micro, weight: .semibold))
                 .kerning(0.4)
                 .textCase(.uppercase)
                 .foregroundStyle(isToday ? NX.ink : NX.textTertiary)
                 .lineLimit(1)
-                .padding(.vertical, (10 - NX.lineHeight(10)) / 2)
+                .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
             // The design's grid aligns the date and the load at the foot of their boxes.
             HStack(alignment: .bottom, spacing: 6) {
                 Text("\(cal.component(.day, from: date))")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: NXType.title, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(weekend && !isToday ? NX.textTertiary : NX.ink)
-                    .padding(.vertical, (17 - NX.lineHeight(17)) / 2)
+                    .padding(.vertical, (NXType.title - NX.lineHeight(NXType.title)) / 2)
                 Spacer(minLength: 0)
                 if load > 0 {
                     // Whole hours plain, anything else to a tenth, and never 0h
                     // for a day that has something in it.
                     let fractional = abs(load - load.rounded()) > 0.001
                     Text(fractional ? String(format: "%.1fh", max(0.1, (load * 10).rounded() / 10)) : "\(Int(load.rounded()))h")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: NXType.micro, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)
-                        .padding(.vertical, (10 - NX.lineHeight(10)) / 2)
+                        .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                 }
             }
             if reservesHold {
@@ -455,7 +456,7 @@ private struct NXDayHead: View {
         let names = holds.map { $0.title.isEmpty ? "Busy" : $0.title }
         if let first = names.first {
             Text(names.count > 1 ? "\(first) +\(names.count - 1)" : first)
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: NXType.micro, weight: .semibold))
                 .foregroundStyle(NX.textTertiary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -483,20 +484,20 @@ private struct NXHourGutter: View {
                 // The design's 500 10/1 box (SF Mono has SF's line), so the
                 // label sits where the design's top puts it on its hour line.
                 Text(String(format: "%02d:00", hour))
-                    .font(NX.mono(10))
+                    .font(NX.mono(NXType.micro))
                     .foregroundStyle(NX.textTertiary)
-                    .padding(.vertical, (10 - NX.lineHeight(10)) / 2)
+                    .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                     .padding(.trailing, 8)
                     .offset(y: y - 6)
                     // A label the now pill sits on gives way to it, as on Today.
                     .opacity(nowY.map { abs($0 - y) < 14 } == true ? 0 : 1)
             }
             if let y = nowY {
-                // 600 9.5/1 in its 2pt padding: the design's 13.5pt pill.
+                // 600 10/1 in its 2pt padding: a 14pt pill.
                 Text(NXFormat.clock(now))
-                    .font(NX.mono(9.5, weight: .semibold))
+                    .font(NX.mono(NXType.micro, weight: .semibold))
                     .foregroundStyle(.white)
-                    .padding(.vertical, (9.5 - NX.lineHeight(9.5)) / 2)
+                    .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                     .padding(.vertical, 2)
                     .padding(.horizontal, 4)
                     .background(NX.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -652,12 +653,12 @@ private struct NXDayColumn: View {
         VStack(alignment: .leading, spacing: 1) {
             // The title keeps all its lines, as the design's, whose spans never
             // shrink; the meeting's edge cuts off the time instead.
-            Text(event.title).font(.system(size: 10.5, weight: .semibold))
+            Text(event.title).font(.system(size: NXType.caption, weight: .semibold))
                 .lineSpacing(NXCal.titleLeading)
                 .padding(.vertical, NXCal.titleLeading / 2)
                 .fixedSize(horizontal: false, vertical: true)
             Text("\(NXFormat.clock(event.start))–\(NXFormat.clock(event.end))")
-                .font(.system(size: 9.5, weight: .medium))
+                .font(.system(size: NXType.micro, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
                 .lineSpacing(NXCal.timeLeading)
                 .padding(.vertical, NXCal.timeLeading / 2)
@@ -793,7 +794,7 @@ private struct NXCalendarBlock: View {
                         // The design's `background 200ms ease`, from the accent to
                         // green as the completion settles.
                         Circle().animation(NX.cssEase(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
-                        Image(systemName: "checkmark").font(.system(size: 7, weight: .bold))
+                        Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
                             .foregroundStyle(closing ? style.onAccent : .white)
                     } else {
                         Circle().strokeBorder(look.circle, lineWidth: 1.3)
@@ -807,7 +808,7 @@ private struct NXCalendarBlock: View {
                 .onTapGesture(perform: check)
                 .help(done ? "Reopen" : "Mark as done")
                 Text(title)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: NXType.caption, weight: .semibold))
                     .strikethrough(done)
                     .foregroundStyle(fg)
                     .lineLimit(height < 30 ? 1 : nil)
@@ -821,7 +822,7 @@ private struct NXCalendarBlock: View {
             .fixedSize(horizontal: false, vertical: true)
             if height >= 34 {
                 Text(time + (meta.map { " · " + $0 } ?? ""))
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: NXType.micro, weight: .medium))
                     .foregroundStyle(look.detail)
                     .lineSpacing(NXCal.timeLeading)
                     .padding(.vertical, NXCal.timeLeading / 2)
@@ -1016,14 +1017,14 @@ private struct NXUnplannedColumn: View {
         let tasks = unplanned
         // The design's 12/1.45 empty state: the extra leading between lines
         // and, halved, above the first and below the last.
-        let emptyLeading = 12 * 1.45 - NX.lineHeight(12)
+        let emptyLeading = NXType.callout * 1.45 - NX.lineHeight(NXType.callout)
         VStack(alignment: .leading, spacing: 8) {
-            // 600 12.5/1 and 500 11/1.
+            // 600 13/1 and 500 11/1.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Not planned yet").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(NX.ink)
-                    .padding(.vertical, (12.5 - NX.lineHeight(12.5)) / 2)
-                Text("\(tasks.count)").font(.system(size: 11, weight: .medium)).foregroundStyle(NX.textTertiary)
-                    .padding(.vertical, (11 - NX.lineHeight(11)) / 2)
+                Text("Not planned yet").font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.ink)
+                    .padding(.vertical, (NXType.body - NX.lineHeight(NXType.body)) / 2)
+                Text("\(tasks.count)").font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textTertiary)
+                    .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
             }
             .padding(EdgeInsets(top: 4, leading: 2, bottom: 6, trailing: 2))
             ForEach(tasks) { task in
@@ -1036,7 +1037,7 @@ private struct NXUnplannedColumn: View {
             }
             if tasks.isEmpty {
                 Text("Everything due this week has a slot.")
-                    .font(.system(size: 12))
+                    .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textQuaternary)
                     .multilineTextAlignment(.center)
                     .lineSpacing(emptyLeading)
@@ -1093,14 +1094,14 @@ private struct NXUnplannedColumn: View {
     private func card(_ task: Block) -> some View {
         let overdue = task.dueDate.map { NXFormat.dayOffset($0, now: now) < 0 } ?? false
         let minutes = task.schedulingEstimateMinutes > 0 ? task.schedulingEstimateMinutes : env.workbench.defaultEstimate
-        // The title's 12.5/1.35, as the hint's; the due date and estimate are 10.5/1.
-        let titleLeading = 12.5 * 1.35 - NX.lineHeight(12.5)
-        let chipLine = (10.5 - NX.lineHeight(10.5)) / 2
+        // The title's 13/1.35, as the hint's; the due date and estimate are 11/1.
+        let titleLeading = NXType.body * 1.35 - NX.lineHeight(NXType.body)
+        let chipLine = (NXType.caption - NX.lineHeight(NXType.caption)) / 2
         return VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .top, spacing: 7) {
                 if let list = library.list(task.listID) { NXListGlyph(list: list, size: 12) }
                 Text(task.displayTitle)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(NX.ink)
                     .lineSpacing(titleLeading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1109,17 +1110,17 @@ private struct NXUnplannedColumn: View {
             }
             HStack(spacing: 6) {
                 Text(task.dueDate.map { NXFormat.dueLabel($0, now: now) } ?? "Picked for today")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(overdue ? NX.redText : NX.textTertiary)
                     .padding(.vertical, chipLine)
                 Text(NXCal.estimate(minutes))
-                    .font(.system(size: 10.5, weight: .medium)).foregroundStyle(NX.textTertiary)
+                    .font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textTertiary)
                     .padding(.vertical, chipLine)
                 Spacer(minLength: 4)
                 Button { env.workbench.fit(task.id) } label: {
                     // The design's 13pt icon box, so the button, the row's
                     // tallest, is its 23pt: 5 + 13 + 5.
-                    Image(systemName: "sparkles").font(.system(size: 11))
+                    Image(systemName: "sparkles").font(.system(size: NXType.caption))
                         .frame(height: 13)
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
@@ -1346,7 +1347,7 @@ private struct NXDropGhost: View {
         // Grey where it fits, red where it would clash.
         let color = target.isOpen ? NX.ink : NX.red
         Text("\(NXFormat.clock(target.start))–\(NXFormat.clock(target.end))")
-            .font(.system(size: 9.5, weight: .semibold))
+            .font(.system(size: NXType.micro, weight: .semibold))
             .monospacedDigit()
             .foregroundStyle(target.isOpen ? NX.textSecondary : NX.redText)
             .lineLimit(1)
@@ -1369,11 +1370,11 @@ private struct NXDragPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(task.displayTitle)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: NXType.caption, weight: .semibold))
                 .foregroundStyle(NX.ink)
                 .lineLimit(2)
             Text(NXCal.estimate(minutes))
-                .font(.system(size: 9.5, weight: .medium))
+                .font(.system(size: NXType.micro, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
         }
         .padding(.vertical, 4)

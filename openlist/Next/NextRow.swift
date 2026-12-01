@@ -150,7 +150,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                     // The design's 15 pt icon box inside its 3 pt padding: a
                     // 21 pt button, the chip column's tallest, so a row is 32.
                     Image(systemName: "sidebar.right")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .frame(width: 15, height: 15)
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 6,
@@ -318,7 +318,7 @@ struct NXSelectionMark: View {
         RoundedRectangle(cornerRadius: 5, style: .continuous)
             .fill(NX.ink)
             .frame(width: 16, height: 16)
-            .overlay(Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(NX.paper))
+            .overlay(Image(systemName: "checkmark").font(.system(size: NXGlyph.check, weight: .bold)).foregroundStyle(NX.paper))
             .scaleEffect(risen ? 1 : 0.85)
             .offset(y: risen ? 0 : 3)
             .opacity(shown ? 1 : 0)
@@ -340,7 +340,7 @@ struct NXStrikeText: View {
     let struck: Bool
     let closing: Bool
     let dimmed: Bool
-    var size: CGFloat = 13.8
+    var size: CGFloat = NXEditor.bodyPointSize
 
     var body: some View {
         // The design's 1.45 line height: the extra leading goes between lines
@@ -710,18 +710,18 @@ struct NXGroupView: View {
                             .transition(.identity)
                     }
                     if group.rows.isEmpty, !group.emptyText.isEmpty {
-                        // The design's 12.5/1.4: the extra leading between lines
+                        // 13/1.4: the extra leading between lines
                         // and, halved, above the first and below the last.
-                        let leading = 12.5 * 1.4 - NX.lineHeight(12.5)
+                        let leading = NXType.body * 1.4 - NX.lineHeight(NXType.body)
                         HStack(spacing: 8) {
                             Text(group.emptyText)
-                                .font(.system(size: 12.5))
+                                .font(.system(size: NXType.body))
                                 .foregroundStyle(NX.textTertiary)
                                 .lineSpacing(leading)
                             // A headless group's action has nowhere else to go.
                             if !group.showHead, let label = group.actionLabel, let action = group.action {
                                 Button(label, action: action)
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.system(size: NXType.callout, weight: .semibold))
                                     .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.09), rest: NX.ink(0.05),
                                                                     radius: 6, padding: EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8),
                                                                     foreground: NX.textSecondary, hoverForeground: NX.ink))
@@ -747,25 +747,25 @@ struct NXGroupView: View {
                     if let glyph = group.glyph {
                         NXListGlyph(list: glyph, size: 13)
                     } else if let icon = group.icon {
-                        Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(group.color)
+                        Image(systemName: icon).font(.system(size: NXType.callout, weight: .semibold)).foregroundStyle(group.color)
                     }
                 }
                 .accessibilityHidden(true)
                 Text(group.title)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .lineLimit(1)
                     .fixedSize()
                 if !group.rows.isEmpty {
                     Text("\(group.taskCount ?? group.rows.count)")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                 }
                 if group.collapsible {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: NXType.micro, weight: .semibold))
                         .foregroundStyle(NX.ink(0.36))
                         .rotationEffect(.degrees(open ? 90 : 0))
                         // Only the chevron turns, in the design's 180ms whatever the
@@ -789,9 +789,9 @@ struct NXGroupView: View {
             if let label = group.actionLabel, let action = group.action {
                 Button(action: action) {
                     // The design's 600 11/1, so the button is 21 pt and the head 33.
-                    Text(label).padding(.vertical, (11 - NX.lineHeight(11)) / 2)
+                    Text(label).padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
                 }
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: NXType.caption, weight: .semibold))
                 // Grey, as the page's secondary buttons: the accent is kept for the one primary action.
                 .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.09), rest: NX.ink(0.05), radius: 6,
                                                 padding: EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8),
@@ -820,10 +820,10 @@ struct NXAddRow: View {
             Circle()
                 .strokeBorder(NX.ink(0.24), style: StrokeStyle(lineWidth: 1.5, dash: [2.5, 2]))
                 .frame(width: 15, height: 15)
-            // 400 13.5/1.3, as the document's add row.
+            // 400 13/1.3, as the document's add row.
             Text(text)
-                .font(.system(size: 13.5))
-                .padding(.vertical, (13.5 * 1.3 - NX.lineHeight(13.5)) / 2)
+                .font(.system(size: NXType.body))
+                .padding(.vertical, (NXType.body * 1.3 - NX.lineHeight(NXType.body)) / 2)
             Spacer()
         }
         .foregroundStyle(hovering ? NX.textTertiary : NX.textQuaternary)

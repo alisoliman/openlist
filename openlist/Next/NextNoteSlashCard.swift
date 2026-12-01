@@ -18,15 +18,15 @@ struct NXNoteSlashCard: View {
         let blocks = slash.blocks
         VStack(alignment: .leading, spacing: 1) {
             Text("Blocks")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: NXType.caption, weight: .semibold))
                 .kerning(0.8)
                 .textCase(.uppercase)
                 .foregroundStyle(NX.textTertiary)
-                .padding(.vertical, (10 - NX.lineHeight(10)) / 2)
+                .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
                 .padding(EdgeInsets(top: 7, leading: 9, bottom: 6, trailing: 9))
             if blocks.isEmpty {
                 Text("No blocks match")
-                    .font(.system(size: 13))
+                    .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textQuaternary)
                     .padding(EdgeInsets(top: 6, leading: 9, bottom: 8, trailing: 9))
             }
@@ -50,14 +50,14 @@ struct NXNoteSlashCard: View {
         Button { apply(block) } label: {
             HStack(spacing: 10) {
                 Image(systemName: block.symbol)
-                    .font(.system(size: 13))
+                    .font(.system(size: NXType.body))
                     .foregroundStyle(selected ? NX.ink(0.75) : NX.ink(0.5))
                     .frame(width: 16, height: 16)
                 Text(block.label)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !block.shortcut.isEmpty {
-                    Text(block.shortcut).font(NX.mono(10.5)).foregroundStyle(NX.textQuaternary)
+                    Text(block.shortcut).font(NX.mono(NXType.micro)).foregroundStyle(NX.textQuaternary)
                 }
             }
             .foregroundStyle(NX.ink)

@@ -619,22 +619,21 @@ private struct NXScrollRestoration: ViewModifier {
 }
 
 /// Section title used on Lists, Activity, Settings, the inspector and the
-/// Inbox's triage card: the design's 600 10.5/1, on exact 10.5pt lines,
-/// which trim SwiftUI's 13 from below, so a title that wraps stacks at 10.5
-/// a line. Raised by half the trim, and by the half point lower an exact
-/// line sets a half-point size's baseline, one line inks where it did.
+/// Inbox's triage card: 600 11/1, the caption step, on exact 11pt lines,
+/// which trim SwiftUI's 14 from below, so a title that wraps stacks at 11 a
+/// line. Raised by half the trim, one line inks where SwiftUI's would.
 /// VoiceOver reads it as a heading.
 struct NXCapsTitle: View {
     let text: String
     var body: some View {
         Text(text)
             .accessibilityAddTraits(.isHeader)
-            .font(.system(size: 10.5, weight: .semibold))
+            .font(.system(size: NXType.caption, weight: .semibold))
             .kerning(0.735)
             .textCase(.uppercase)
             .foregroundStyle(NX.textTertiary)
-            .lineHeight(.exact(points: 10.5))
-            .offset(y: (10.5 - NX.lineHeight(10.5)) / 2 - 0.5)
+            .lineHeight(.exact(points: NXType.caption))
+            .offset(y: (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
     }
 }
 
@@ -647,9 +646,9 @@ struct NXDashedEmpty: View {
 
     var body: some View {
         // The extra leading between lines and, halved, above the first and below the last.
-        let leading = 13 * 1.5 - NX.lineHeight(13)
+        let leading = NXType.body * 1.5 - NX.lineHeight(NXType.body)
         Text(text)
-            .font(.system(size: 13))
+            .font(.system(size: NXType.body))
             .foregroundStyle(NX.textQuaternary)
             .multilineTextAlignment(.center)
             .lineSpacing(leading)

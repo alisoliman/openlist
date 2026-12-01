@@ -31,7 +31,7 @@ struct WorkMovePicker: View {
             VStack(alignment: .leading, spacing: 6) {
                 if showsTitle { NXPanelTitle(plans ? "Plan a time" : "Move planned work") }
                 Text(env.store.block(id: block.taskID)?.displayTitle ?? "Task")
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .lineLimit(2)
             }
@@ -44,7 +44,7 @@ struct WorkMovePicker: View {
                 }
                 HStack(spacing: 8) {
                     Text("At")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: NXType.body, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                     NXTimePill(label: "Start time", minute: CalendarMonthGrid.minute(of: date, calendar: calendar)) { minute in
                         date = CalendarMonthGrid.date(date, atMinute: minute, notBefore: .now, calendar: calendar)
@@ -52,11 +52,11 @@ struct WorkMovePicker: View {
                 }
             }
             if !overlaps.isEmpty {
-                Text("It would overlap:").font(.system(size: 12, weight: .medium)).foregroundStyle(NX.textSecondary)
+                Text("It would overlap:").font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.textSecondary)
                 ScrollView { WorkMoveOverlapsView(overlaps: overlaps) }
                     .frame(maxHeight: 200)
             }
-            if let feedback { Text(feedback).font(.system(size: 12)).foregroundStyle(NX.textSecondary) }
+            if let feedback { Text(feedback).font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary) }
             if let saveError { NXSheetError(saveError) }
             HStack(spacing: 8) {
                 Spacer()

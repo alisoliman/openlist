@@ -62,7 +62,7 @@ struct MenuBarView: View {
                 Circle()
                     .strokeBorder(NX.ink(0.24), style: StrokeStyle(lineWidth: 1.5, dash: [2.5, 2]))
                     .frame(width: 15, height: 15)
-                Text("New task…").font(.system(size: 13.5))
+                Text("New task…").font(.system(size: NXType.body))
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,7 +84,7 @@ struct MenuBarView: View {
             HStack(spacing: 6) {
                 NXCapsTitle(text: title)
                 Text("\(tasks.count)")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .monospacedDigit()
                 Spacer(minLength: 0)
@@ -98,7 +98,7 @@ struct MenuBarView: View {
             if tasks.count > showing {
                 // In line with the row titles, past the checkbox.
                 Text("+\(tasks.count - showing) more")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .padding(EdgeInsets(top: 3, leading: 32, bottom: 4, trailing: 8))
             }
@@ -110,16 +110,16 @@ struct MenuBarView: View {
     private func nothingDue(_ style: NextStyle) -> some View {
         VStack(spacing: 6) {
             Image(systemName: "checkmark")
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: NXType.headline, weight: .bold))
                 .foregroundStyle(NX.greenText)
                 .frame(width: 30, height: 30)
                 .background(NX.green.opacity(0.12), in: Circle())
                 .accessibilityHidden(true)
             Text("All clear")
-                .font(style.serifTitles ? NX.serif(21) : .system(size: 16, weight: .semibold))
+                .font(style.serifTitles ? NX.serif(21) : .system(size: NXType.headline, weight: .semibold))
                 .foregroundStyle(NX.ink)
             Text("Nothing due or overdue today")
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
         }
         .frame(maxWidth: .infinity)
@@ -132,21 +132,21 @@ struct MenuBarView: View {
                 openWindow(id: WindowID.main)
                 NSApp.activate(ignoringOtherApps: true)
             }
-            .font(.system(size: 11.5, weight: .medium))
+            .font(.system(size: NXType.callout, weight: .medium))
             .buttonStyle(NXHoverButtonStyle(radius: 6, padding: EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6),
                                             foreground: NX.textSecondary, hoverForeground: NX.ink))
 
             Spacer()
 
             Text("\(InboxPolicy(lists: activeLists).openCount(openTasks)) Inbox · \(activeOpenTasks.count) open")
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
                 .monospacedDigit()
 
             Button {
                 ApplicationQuit.request()
             } label: {
-                Image(systemName: "power").font(.system(size: 10.5, weight: .semibold))
+                Image(systemName: "power").font(.system(size: NXType.caption, weight: .semibold))
             }
             .buttonStyle(NXHoverButtonStyle(radius: 6, padding: EdgeInsets(top: 4, leading: 5, bottom: 4, trailing: 5),
                                             foreground: NX.ink(0.45), hoverForeground: NX.ink))
@@ -223,7 +223,7 @@ struct MenuBarTaskRow: View {
             Button(action: open) {
                 HStack(spacing: 9) {
                     Text(block.displayTitle)
-                        .font(.system(size: 13))
+                        .font(.system(size: NXType.body))
                         .foregroundStyle(NX.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)

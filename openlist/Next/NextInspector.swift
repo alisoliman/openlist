@@ -540,7 +540,7 @@ struct NextInspector: View {
         Menu {
             NXTaskMenu(ids: [task.id])
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 12, weight: .medium)).frame(width: 16, height: 16)
+            Image(systemName: "ellipsis").font(.system(size: NXType.callout, weight: .medium)).frame(width: 16, height: 16)
         }
         .menuStyle(.button)
         .buttonStyle(Self.headerStyle)
@@ -558,9 +558,9 @@ struct NextInspector: View {
         return Button { workbench.toggle(task.id) } label: {
             HStack(spacing: 5) {
                 Image(systemName: done ? "checkmark.circle.fill" : "checkmark.circle")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                 Text(done ? "Completed" : "Complete")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
             }
             .frame(height: 16)
         }
@@ -579,7 +579,7 @@ struct NextInspector: View {
     private func headerButton(_ icon: String, label: String, help: String,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12, weight: .medium)).frame(width: 16, height: 16)
+            Image(systemName: icon).font(.system(size: NXType.callout, weight: .medium)).frame(width: 16, height: 16)
         }
         .buttonStyle(Self.headerStyle)
         .help(help)
@@ -639,7 +639,7 @@ struct NextInspector: View {
             listMenu
             Button { openPicker(.labels) } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "tag").font(.system(size: 11, weight: .medium))
+                    Image(systemName: "tag").font(.system(size: NXType.caption, weight: .medium))
                     ForEach(labels, id: \.id) { label in
                         HStack(spacing: 4) {
                             Circle().fill(label.nxColor).frame(width: 6, height: 6)
@@ -647,7 +647,7 @@ struct NextInspector: View {
                         }
                     }
                 }
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: NXType.callout, weight: .medium))
                 .frame(height: 16)
             }
             .buttonStyle(Self.detailStyle(set: !labels.isEmpty))
@@ -672,7 +672,7 @@ struct NextInspector: View {
             if task.isStarred {
                 Button { workbench.star([task.id]) } label: {
                     Image(systemName: "star.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: NXType.caption, weight: .semibold))
                         .foregroundStyle(NX.amber)
                         .frame(height: 16)
                 }
@@ -696,10 +696,10 @@ struct NextInspector: View {
             }
         } label: {
             HStack(spacing: 5) {
-                if let list { NXListGlyph(list: list, size: 11) } else { Image(systemName: "tray").font(.system(size: 11, weight: .medium)) }
+                if let list { NXListGlyph(list: list, size: 11) } else { Image(systemName: "tray").font(.system(size: NXType.caption, weight: .medium)) }
                 Text(list?.displayTitle ?? "No list").lineLimit(1)
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: NXType.callout, weight: .medium))
             .frame(height: 16)
         }
         .menuStyle(.button)
@@ -727,11 +727,11 @@ struct NextInspector: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: priority == .none ? "flag" : "flag.fill")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(priority == .none ? AnyShapeStyle(.foreground) : AnyShapeStyle(Self.priorityColor(priority)))
                 if priority != .none { Text(Self.priorityTitle(priority)) }
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: NXType.callout, weight: .medium))
             .frame(height: 16)
         }
         .menuStyle(.button)
@@ -747,10 +747,10 @@ struct NextInspector: View {
                               help: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 11, weight: .medium))
+                Image(systemName: icon).font(.system(size: NXType.caption, weight: .medium))
                 if let value { Text(value).lineLimit(1) }
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: NXType.callout, weight: .medium))
             .frame(height: 16)
         }
         .buttonStyle(Self.detailStyle(set: set || value != nil, foreground: foreground))
@@ -864,15 +864,15 @@ struct NextInspector: View {
 
     private func activityRow(icon: String, text: String, date: Date) -> some View {
         // 400 12/1.4, which sets the row's height, as in the design.
-        let leading = 12 * 1.4 - NX.lineHeight(12)
+        let leading = NXType.callout * 1.4 - NX.lineHeight(NXType.callout)
         return HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Image(systemName: icon).font(.system(size: 11.5, weight: .medium)).foregroundStyle(NX.ink(0.4)).frame(width: 14)
-            Text(text).font(.system(size: 12)).lineSpacing(leading).foregroundStyle(NX.textSecondary)
+            Image(systemName: icon).font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.ink(0.4)).frame(width: 14)
+            Text(text).font(.system(size: NXType.callout)).lineSpacing(leading).foregroundStyle(NX.textSecondary)
                 .padding(.vertical, leading / 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             // "just now" moves on while the panel stays open.
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                Text(NXFormat.relative(date, now: context.date)).font(.system(size: 10.5, weight: .medium)).foregroundStyle(NX.textQuaternary)
+                Text(NXFormat.relative(date, now: context.date)).font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textQuaternary)
             }
         }
         .padding(.vertical, 5)
@@ -891,7 +891,7 @@ struct NextInspector: View {
                 NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
                 workbench.trash([task.id])
             } label: {
-                Image(systemName: "trash").font(.system(size: 12.5, weight: .medium)).frame(width: 16, height: 16)
+                Image(systemName: "trash").font(.system(size: NXType.callout, weight: .medium)).frame(width: 16, height: 16)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.red.opacity(0.1), radius: 8,
                                             padding: EdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7),
@@ -899,7 +899,7 @@ struct NextInspector: View {
             .help("Move to Trash")
             .accessibilityLabel("Move to Trash")
             Button { NXTaskFiles(workbench: workbench).choose(for: task) } label: {
-                Image(systemName: "paperclip").font(.system(size: 12.5, weight: .medium)).frame(width: 16, height: 16)
+                Image(systemName: "paperclip").font(.system(size: NXType.callout, weight: .medium)).frame(width: 16, height: 16)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 8,
                                             padding: EdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7),
@@ -921,8 +921,8 @@ struct NextInspector: View {
             if !working { workbench.startWork(task.id) }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: working ? "timer" : "play.fill").font(.system(size: 12, weight: .medium))
-                Text(working ? "Working…" : "Start working").font(.system(size: 12, weight: .semibold))
+                Image(systemName: working ? "timer" : "play.fill").font(.system(size: NXType.callout, weight: .medium))
+                Text(working ? "Working…" : "Start working").font(.system(size: NXType.callout, weight: .semibold))
             }
             .foregroundStyle(working ? NX.textTertiary : style.onAccent)
             .padding(.vertical, 8)
@@ -945,18 +945,18 @@ struct NXInspectorPill<Label: View>: View {
     @Environment(\.nextStyle) private var style
     let isOn: Bool
     var padding = EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8)
-    /// The design's line box, 11.5/1: the label is this tall, and text or a
+    /// The label's line box, 12/1: the label is this tall, and text or a
     /// symbol running taller overflows it evenly, as CSS lays out line-height 1.
     /// A fixed box, not half-leading, as SF Symbols stand taller than the
-    /// design's icons (a 10.5pt bell is 13pt).
-    var line: CGFloat = 11.5
+    /// design's icons.
+    var line: CGFloat = NXType.callout
     let action: () -> Void
     @ViewBuilder var label: () -> Label
 
     var body: some View {
         Button(action: action) {
             label()
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: NXType.callout, weight: .medium))
                 .lineLimit(1)
                 .frame(height: line)
                 .padding(padding)

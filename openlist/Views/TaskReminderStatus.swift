@@ -59,7 +59,7 @@ struct TaskReminderStatus: View {
                         if recovery.isSimulated { Text("Review simulation only. No macOS notification is scheduled or displayed.") }
                     }
                 }
-                .font(.system(size: 11.5))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
                 .buttonStyle(NXPanelButtonStyle(kind: .secondary, size: .small))
                 .fixedSize(horizontal: false, vertical: true)
@@ -72,7 +72,7 @@ struct TaskReminderStatus: View {
     /// heard as one element.
     private static func line(_ title: String, icon: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: icon).font(.system(size: 10.5, weight: .medium)).accessibilityHidden(true)
+            Image(systemName: icon).font(.system(size: NXType.caption, weight: .medium)).accessibilityHidden(true)
             Text(title)
         }
         .accessibilityElement(children: .combine)
@@ -97,9 +97,9 @@ struct TaskReminderStatus: View {
     private func attentionNotice(status: ReminderStatus?, date: Date?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "bell.badge").font(.system(size: 10.5, weight: .medium))
+                Image(systemName: "bell.badge").font(.system(size: NXType.caption, weight: .medium))
                 Text(status.map { recovery.title(for: $0) } ?? "Reminder status unavailable")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: NXType.callout, weight: .semibold))
             }
             .foregroundStyle(NX.amberText)
             .help(date.map { NXFormat.dueAndClock($0) } ?? "Reminder status")
@@ -109,7 +109,7 @@ struct TaskReminderStatus: View {
                 if let error = recovery.authorizationError { Text(error) }
                 if recovery.isSimulated { Text("Review simulation only. No macOS notification is scheduled or displayed.") }
             }
-            .font(.system(size: 11))
+            .font(.system(size: NXType.caption))
             .foregroundStyle(NX.textSecondary)
             HStack(spacing: 6) {
                 // Retrying the status also retries this task's reminder.

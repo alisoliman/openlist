@@ -47,7 +47,7 @@ struct NXAgentSettings: View {
             if settings.mcpEnabled {
                 NXSettingRow(label: "Endpoint", hint: "Where clients reach Openlist on this Mac") {
                     Text(mcp.url)
-                        .font(NX.mono(11, weight: .regular))
+                        .font(NX.mono(NXType.caption, weight: .regular))
                         .foregroundStyle(NX.textSecondary)
                         .lineLimit(1)
                         .textSelection(.enabled)

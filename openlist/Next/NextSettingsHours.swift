@@ -53,14 +53,14 @@ struct NXHoursEditor: View {
                 withAnimation(style.ease(180)) { openDay = isOpen ? nil : weekday }
             } label: {
                 HStack(spacing: 8) {
-                    Text(name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(NX.ink)
+                    Text(name).font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.ink)
                     Spacer(minLength: 8)
                     Text(NXWindows.summary(windows))
-                        .font(.system(size: 12))
+                        .font(.system(size: NXType.callout))
                         .monospacedDigit()
                         .foregroundStyle(NX.textTertiary)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: NXGlyph.disclosure, weight: .bold))
                         .foregroundStyle(NX.ink(0.35))
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
@@ -87,8 +87,8 @@ struct NXHoursEditor: View {
         let date = item.date.formatted(date: .complete, time: .omitted)
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(NXFormat.dayLabel(item.date)).font(.system(size: 12.5, weight: .medium)).foregroundStyle(NX.ink)
-                Text(NXWindows.summary(item.windows)).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(NX.textTertiary)
+                Text(NXFormat.dayLabel(item.date)).font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.ink)
+                Text(NXWindows.summary(item.windows)).font(.system(size: NXType.callout)).monospacedDigit().foregroundStyle(NX.textTertiary)
             }
             Spacer(minLength: 8)
             Button("Edit") {
@@ -154,7 +154,7 @@ private struct NXOverrideEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("\(category.title) hours on")
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(NX.ink)
                 // The shared date pill, which darkens under the pointer as
                 // the From and To pills beside it do.
@@ -173,7 +173,7 @@ private struct NXOverrideEditor: View {
             NXWindowsEditor(title: "Available", windows: $draft.windows)
             NXWindowsEditor(title: "Breaks", windows: $draft.breaks)
             Text(draft.windows.isEmpty ? "This day will be unavailable." : "These hours replace the weekly schedule for this date.")
-                .font(.system(size: 11.5))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
             HStack(spacing: 6) {
                 Spacer()
@@ -253,7 +253,7 @@ private struct NXWindowsEditor: View {
                 Button {
                     windows.append(AvailabilityWindow(startMinute: title == "Breaks" ? 720 : 540, endMinute: title == "Breaks" ? 780 : 1020))
                 } label: {
-                    Image(systemName: "plus").font(.system(size: 9.5, weight: .semibold))
+                    Image(systemName: "plus").font(.system(size: NXType.micro, weight: .semibold))
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
                                                 padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
@@ -265,7 +265,7 @@ private struct NXWindowsEditor: View {
                 HStack(spacing: 6) {
                     NXPopUpPill(value: NXHours.clock(windows[index].startMinute), label: "From", monospacedDigits: true,
                                 custom: customTime("From", index, end: false), entries: startEntries(index))
-                    Text("–").font(.system(size: 12)).foregroundStyle(NX.textQuaternary)
+                    Text("–").font(.system(size: NXType.callout)).foregroundStyle(NX.textQuaternary)
                     NXPopUpPill(value: NXHours.clock(windows[index].endMinute), label: "To", monospacedDigits: true,
                                 custom: customTime("To", index, end: true), entries: endEntries(index))
                     NXRemoveButton(label: "Remove \(title.lowercased()) time") { windows.remove(at: index) }
@@ -273,7 +273,7 @@ private struct NXWindowsEditor: View {
             }
             if windows.isEmpty {
                 Text(title == "Breaks" ? "No breaks" : "Unavailable")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textQuaternary)
             }
         }
@@ -342,7 +342,7 @@ private struct NXHoursCaption: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             NXCapsTitle(text: title)
-            Text(hint).font(.system(size: 11.5)).foregroundStyle(NX.textTertiary).fixedSize(horizontal: false, vertical: true)
+            Text(hint).font(.system(size: NXType.callout)).foregroundStyle(NX.textTertiary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 10)
         .padding(.bottom, 6)
@@ -356,7 +356,7 @@ private struct NXRemoveButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+            Image(systemName: "xmark").font(.system(size: NXType.micro, weight: .semibold))
         }
         .buttonStyle(NXHoverButtonStyle(hover: NX.red.opacity(0.1), radius: 6,
                                         padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),

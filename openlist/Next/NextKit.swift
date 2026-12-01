@@ -80,10 +80,10 @@ struct NXChip: View {
                 Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
             }
             if let icon = chip.icon {
-                Image(systemName: icon).font(.system(size: 9.5, weight: chip.fill ? .bold : .semibold))
+                Image(systemName: icon).font(.system(size: NXType.micro, weight: chip.fill ? .bold : .semibold))
             }
             if !chip.label.isEmpty {
-                let size: CGFloat = quiet ? 11.5 : 11
+                let size = NXType.caption
                 Group {
                     if let list = chip.glyph {
                         // One run, as the design's `emoji + " " + name`, the emoji at the design's size.
@@ -94,7 +94,7 @@ struct NXChip: View {
                     }
                 }
                 .font(.system(size: size, weight: quiet ? .medium : .semibold))
-                // The design's 1.2 line box: a chip is 19.2 pt, a quiet one 13.8.
+                // The design's 1.2 line box: a chip is 19.2 pt, a quiet one 13.2.
                 .padding(.vertical, (size * 1.2 - NX.lineHeight(size)) / 2)
             }
         }
@@ -146,9 +146,9 @@ struct NXChip: View {
 struct NXKey: View {
     let text: String
     var opacity: Double = 0.6
-    var size: CGFloat = 10
+    var size: CGFloat = NXType.micro
 
-    init(_ text: String, opacity: Double = 0.6, size: CGFloat = 10) {
+    init(_ text: String, opacity: Double = 0.6, size: CGFloat = NXType.micro) {
         self.text = text
         self.opacity = opacity
         self.size = size
@@ -321,11 +321,11 @@ struct NXScreenHeader<Trailing: View>: View {
                     // Wraps, as the design's, rather than cut off in a narrow window.
                     // Its 12px/1.2 line box over SwiftUI's line.
                     Text(subtitle)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: NXType.callout, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.numericText())
-                        .padding(.vertical, (12 * 1.2 - NX.lineHeight(12)) / 2)
+                        .padding(.vertical, (NXType.callout * 1.2 - NX.lineHeight(NXType.callout)) / 2)
                 }
             }
             if let progress, progress.total > 0 {
@@ -341,7 +341,7 @@ struct NXScreenHeader<Trailing: View>: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NX.ink(0.05))
             switch tile {
             case let .icon(name):
-                Image(systemName: name).font(.system(size: 19, weight: .semibold)).foregroundStyle(color)
+                Image(systemName: name).font(.system(size: NXGlyph.tile, weight: .semibold)).foregroundStyle(color)
             case let .list(list):
                 NXListGlyph(list: list, size: 24)
             }
@@ -437,7 +437,7 @@ struct NXHeaderTitle: View {
             .fixedSize(horizontal: false, vertical: true)
             // The design's 34px/1.05 line box, not the serif's taller metrics,
             // or its sans 27px/1.1 over SwiftUI's line.
-            .padding(.vertical, style.serifTitles ? NX.serifLeading(34, lineHeight: 1.05) : (27 * 1.1 - NX.lineHeight(27)) / 2)
+            .padding(.vertical, style.serifTitles ? NX.serifLeading(34, lineHeight: 1.05) : (NXType.display * 1.1 - NX.lineHeight(NXType.display)) / 2)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -448,7 +448,7 @@ private struct NXHeaderTitleType: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(style.serifTitles ? NX.serif(34) : .system(size: 27, weight: .bold))
+            .font(style.serifTitles ? NX.serif(34) : .system(size: NXType.display, weight: .bold))
             .kerning(style.serifTitles ? 0 : -0.27)
             .foregroundStyle(NX.ink)
     }
@@ -525,7 +525,7 @@ struct NXProgress: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
                 Text("\(done) of \(total) done")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .monospacedDigit()
                     .contentTransition(.numericText())
@@ -565,9 +565,9 @@ struct NXSegmented<Value: Hashable>: View {
                 Button { onSelect(value) } label: {
                     // The design's 500 12/1, so the control is its 28pt: 2 + 6 + 12 + 6 + 2.
                     Text(label)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: NXType.callout, weight: .medium))
                         .foregroundStyle(selection == value ? NX.ink : NX.textTertiary)
-                        .padding(.vertical, (12 - NX.lineHeight(12)) / 2)
+                        .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background {

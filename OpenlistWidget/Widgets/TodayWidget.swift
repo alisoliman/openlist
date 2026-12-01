@@ -327,7 +327,7 @@ private struct SectionLabel: View {
     @Environment(\.widgetStyle) private var style
 
     var body: some View {
-        CapsLabel(title, color: isLate ? style.red : style.faint, size: 9.5)
+        CapsLabel(title, color: isLate ? style.red : style.faint)
             .accessibilityAddTraits(.isHeader)
     }
 }

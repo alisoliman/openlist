@@ -19,7 +19,7 @@ struct NXInspectorFold: View {
             HStack(spacing: 6) {
                 NXCapsTitle(text: title)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: NXGlyph.disclosure, weight: .bold))
                     .foregroundStyle(NX.ink(0.36))
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     .accessibilityHidden(true)
@@ -45,13 +45,13 @@ struct NXInspectorQuietAction: View {
         Button(action: action) {
             HStack(spacing: 9) {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .frame(width: 15, height: 15)
                     .accessibilityHidden(true)
-                // 500 12.5/1.
+                // 500 13/1.
                 Text(title)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .padding(.vertical, (12.5 - NX.lineHeight(12.5)) / 2)
+                    .font(.system(size: NXType.body, weight: .medium))
+                    .padding(.vertical, (NXType.body - NX.lineHeight(NXType.body)) / 2)
                 if fills { Spacer(minLength: 0) }
             }
         }
@@ -100,7 +100,7 @@ struct NXInspectorPlan: View {
             }
             HStack(spacing: 10) {
                 Image(systemName: "clock")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .accessibilityHidden(true)
                 Slider(value: position(estimate: estimate), in: 0...Double(Self.stops.count - 1)) {
@@ -154,7 +154,7 @@ struct NXInspectorPlan: View {
             let day = offset == 0 ? "Today" : placement.start.formatted(.dateTime.weekday(.abbreviated).day())
             Button { workbench.showOnCalendar(slotOf: task.id, occurrenceID: task.occurrenceID) } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "calendar").font(.system(size: 11, weight: .medium))
+                    Image(systemName: "calendar").font(.system(size: NXType.caption, weight: .medium))
                     Text("\(day) \(NXFormat.clock(placement.start))–\(NXFormat.clock(placement.end))").monospacedDigit()
                 }
             }
@@ -165,7 +165,7 @@ struct NXInspectorPlan: View {
         } else if !task.isCompleted {
             Button { workbench.fit(task.id) } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "sparkles").font(.system(size: 11, weight: .medium))
+                    Image(systemName: "sparkles").font(.system(size: NXType.caption, weight: .medium))
                     Text("Find a slot")
                 }
             }
@@ -225,7 +225,7 @@ struct NXDurationField: View {
                 .help("Type a duration")
             }
         }
-        .font(.system(size: 12, weight: .semibold))
+        .font(.system(size: NXType.callout, weight: .semibold))
         .monospacedDigit()
         .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
         .foregroundStyle(NX.ink)
@@ -275,7 +275,7 @@ struct NXInspectorPlanOptions: View {
                 // Snoozed from triage, which plans nothing, or deferred work.
                 let snoozed = task.selectedForDay == nil
                 HStack(spacing: 6) {
-                    Image(systemName: snoozed ? "moon.zzz" : "arrow.uturn.forward").font(.system(size: 10.5, weight: .semibold))
+                    Image(systemName: snoozed ? "moon.zzz" : "arrow.uturn.forward").font(.system(size: NXType.caption, weight: .semibold))
                     Text("\(snoozed ? "Snoozed" : "Deferred") until \(NXFormat.dueLabel(deferred))")
                     Spacer(minLength: 6)
                     Button("Clear") { env.workbench.clearDeferral(task.id) }
@@ -283,7 +283,7 @@ struct NXInspectorPlanOptions: View {
                         .padding(.trailing, -5)
                         .accessibilityLabel(snoozed ? "Stop snoozing" : "Clear task deferral")
                 }
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
             }
             NXDisclosureButton("More options", isExpanded: $expanded)
@@ -326,10 +326,10 @@ struct NXInspectorPlanOptions: View {
                 env.store.setTracksAway(!task.tracksAwayFromMac, for: task)
             }
             HStack(spacing: 6) {
-                Image(systemName: personal ? "house" : "briefcase").font(.system(size: 10.5))
+                Image(systemName: personal ? "house" : "briefcase").font(.system(size: NXType.caption))
                 Text(personal ? "Personal hours" : "Work hours")
             }
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: NXType.caption, weight: .medium))
             .foregroundStyle(NX.textTertiary)
             HStack(spacing: 6) {
                 if !task.isCompleted {
@@ -339,7 +339,7 @@ struct NXInspectorPlanOptions: View {
                 }
                 Spacer(minLength: 6)
                 Text("\(DurationText.text(for: Int(calendar.trackedMinutes(for: task).rounded()))) recorded")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(NX.textTertiary)
                 Button("History") { showsHistory = true }
@@ -353,7 +353,7 @@ struct NXInspectorPlanOptions: View {
 
     private func toggle(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(NX.textSecondary)
+            Text(title).font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.textSecondary)
             Spacer(minLength: 6)
             NXToggle(isOn: isOn, label: title, action: action)
         }
@@ -395,12 +395,12 @@ struct NXInspectorSubtasks: View {
             HStack(spacing: 8) {
                 NXCapsTitle(text: "Subtasks")
                 // Empty without subtasks, and still spaced, as the design's
-                // count is; in the same 10.5/1 line box as the title.
+                // count is; in the same 11/1 line box as the title.
                 Text(rows.isEmpty ? "" : "\(done)/\(rows.count)")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: NXType.caption, weight: .semibold))
                     .foregroundStyle(NX.textTertiary)
                     .monospacedDigit()
-                    .padding(.vertical, (10.5 - NX.lineHeight(10.5)) / 2)
+                    .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         RoundedRectangle(cornerRadius: 2).fill(NX.ink(0.07))
@@ -458,15 +458,15 @@ private struct NXInspectorSubtaskRow: View {
                 HStack(spacing: 9) {
                     // 400 13/1.3.
                     Text(task.text.trimmingCharacters(in: .whitespacesAndNewlines))
-                        .font(.system(size: 13))
+                        .font(.system(size: NXType.body))
                         .foregroundStyle(filled ? NX.textTertiary : NX.ink)
                         .strikethrough(filled, color: NX.textTertiary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .padding(.vertical, (13 * 1.3 - NX.lineHeight(13)) / 2)
+                        .padding(.vertical, (NXType.body * 1.3 - NX.lineHeight(NXType.body)) / 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: NXType.caption, weight: .semibold))
                         .foregroundStyle(NX.ink(0.3))
                         .frame(width: 14, height: 14)
                 }
@@ -514,19 +514,19 @@ struct NXInspectorParentCrumb: View {
         Button { workbench.inspect(parent.id) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .frame(width: 14, height: 14)
                 Text("Subtask of")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .fixedSize()
                 // As the design, the parent's text as written, blank when it has none.
                 Text(parent.text.trimmingCharacters(in: .whitespacesAndNewlines))
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: NXType.caption, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Text("\(done)/\(subtasks.count)")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .monospacedDigit()
                     .opacity(0.8)
                     .fixedSize()
@@ -573,7 +573,7 @@ struct NXInspectorFiles: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small).frame(width: 28, height: 28)
                         Text(attaching == 1 ? "Attaching…" : "Attaching \(attaching) files…")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.system(size: NXType.body, weight: .medium))
                             .foregroundStyle(NX.textTertiary)
                     }
                     .padding(.horizontal, 6)
@@ -659,7 +659,7 @@ struct NXInspectorHistory: View {
                             Text("Completed \(NXFormat.moment(completedAt))")
                         }
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     NXInspectorHistoryPage(taskID: task.id, limit: limit,
                                            excluded: Array(env.store.uncommittedActivityIDs)) { limit += 50 }
@@ -685,13 +685,13 @@ private struct NXInspectorHistoryPage: View {
     }
 
     /// Activity's 12/1.4, so the saved rows keep the rhythm of the ones above.
-    private var leading: CGFloat { 12 * 1.4 - NX.lineHeight(12) }
+    private var leading: CGFloat { NXType.callout * 1.4 - NX.lineHeight(NXType.callout) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if events.isEmpty {
                 Text("No recorded activity for this task.")
-                    .font(.system(size: 12))
+                    .font(.system(size: NXType.callout))
                     .lineSpacing(leading)
                     .foregroundStyle(NX.textTertiary)
                     .padding(.vertical, 5 + leading / 2)
@@ -715,20 +715,20 @@ private struct NXInspectorHistoryPage: View {
         // Its due dates in the words of the time under them, as recordedDetail writes them.
         let detail = ActivityEvent.recordedDetail(event.kind, detail: event.detail, change: event.change)
         return HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Image(systemName: event.kind.symbol).font(.system(size: 11.5, weight: .medium)).foregroundStyle(NX.ink(0.4)).frame(width: 14)
+            Image(systemName: event.kind.symbol).font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.ink(0.4)).frame(width: 14)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(event.kind.verb) “\(event.title)”")
-                    .font(.system(size: 12))
+                    .font(.system(size: NXType.callout))
                     .lineSpacing(leading)
                     .foregroundStyle(NX.textSecondary)
                     .padding(.vertical, leading / 2)
                 if !detail.isEmpty {
                     Text(detail)
-                        .font(.system(size: 11))
+                        .font(.system(size: NXType.caption))
                         .foregroundStyle(NX.textTertiary)
                 }
                 place(event, when: when)
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textQuaternary)
                     // The line without its list's glyph, which reads as a symbol's name.
                     .accessibilityLabel(spoken)
@@ -747,7 +747,7 @@ private struct NXInspectorHistoryPage: View {
     private func place(_ event: ActivityEvent, when: String) -> Text {
         let title = event.listTitle
         guard !event.listIcon.isEmpty else { return Text(verbatim: title.isEmpty ? when : "\(when) · \(title)") }
-        let glyph = NXListGlyph.text(event.listIcon, size: 10.5)
+        let glyph = NXListGlyph.text(event.listIcon, size: NXType.caption)
         return title.isEmpty ? Text("\(when) · \(glyph)") : Text("\(when) · \(glyph) \(title)")
     }
 }

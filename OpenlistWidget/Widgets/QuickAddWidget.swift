@@ -144,7 +144,7 @@ private struct InboxHeader: View {
             AppLink(.inbox) {
                 HStack(spacing: 6) {
                     Image(systemName: "tray.fill")
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 10))
                         .foregroundStyle(style.blue)
                         .frame(width: 13, height: 13)
                     Text("Inbox")

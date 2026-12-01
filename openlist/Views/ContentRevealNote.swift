@@ -55,10 +55,10 @@ struct ContentRevealNote: View {
 
     /// The design's note type: 13/1.55 in the secondary ink.
     private func note(_ value: AttributedString) -> some View {
-        let font = NSFont.systemFont(ofSize: 13)
-        let leading = max(0, 13 * 1.55 - (font.ascender - font.descender + font.leading))
+        let font = NSFont.systemFont(ofSize: NXType.body)
+        let leading = max(0, NXType.body * 1.55 - (font.ascender - font.descender + font.leading))
         return Text(value)
-            .font(.system(size: 13))
+            .font(.system(size: NXType.body))
             .lineSpacing(leading)
             .foregroundStyle(NX.textSecondary)
             .fixedSize(horizontal: false, vertical: true)

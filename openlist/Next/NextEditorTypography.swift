@@ -26,6 +26,8 @@ enum NXEditor {
     /// 600 13.8/1.45, a Next extra the design has no line for.
     static let heading3PointSize: CGFloat = 13.8
     static let codePointSize: CGFloat = 12.5
+    /// A numbered item's ordinal, in SF Mono beside the item's text.
+    static let ordinalPointSize: CGFloat = 12.5
     /// Heading 1's letter-spacing, −0.01em.
     static let heading1Kern: CGFloat = -0.2
 
