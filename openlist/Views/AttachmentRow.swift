@@ -50,7 +50,7 @@ struct AttachmentRow: View {
                     .frame(width: 28, height: 28)
             } else {
                 Image(systemName: "doc")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(NX.ink(0.5))
                     .frame(width: 28, height: 28)
                     .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -58,11 +58,11 @@ struct AttachmentRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(attachment.displayName)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(NX.ink)
                     .lineLimit(1)
                 Text(attachment.formattedSize)
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
             }
 

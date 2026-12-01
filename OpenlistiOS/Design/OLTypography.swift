@@ -66,6 +66,9 @@ enum OLFont {
     /// 17/22 semibold: a week strip's date.
     static let weekDate = Font.body.weight(.semibold)
 
+    /// 34 medium, tabular: a page's figure, as Activity's streak and count.
+    static let stat = Font.largeTitle.weight(.medium).monospacedDigit()
+
     /// The Working timer's minutes: 52/56 medium, tabular. `size` comes from a
     /// `@ScaledMetric` so it grows with Dynamic Type, capped by the caller.
     static func timer(size: CGFloat = 52) -> Font {

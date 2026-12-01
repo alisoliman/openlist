@@ -214,14 +214,14 @@ private struct NXTasksQueryBar: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(workbench.tasksGrouping.title)
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: NXType.body, weight: .medium))
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: NXType.micro, weight: .semibold))
                             .accessibilityHidden(true)
                     }
                     .fixedSize()
-                    // The design's 13.5/1 line box.
-                    .padding(.vertical, (13.5 - NX.lineHeight(13.5)) / 2)
+                    // The 13/1 line box.
+                    .padding(.vertical, (NXType.body - NX.lineHeight(NXType.body)) / 2)
                     .padding(.bottom, 13)
                     .contentShape(Rectangle())
                 }
@@ -304,16 +304,16 @@ private struct NXTasksQueryBar: View {
             ForEach(TasksStatusFilter.allCases) { status in
                 let on = workbench.tasksStatus == status
                 Button { workbench.tasksStatus = status } label: {
-                    // The design's 13.5/1 and 11/1 line boxes.
+                    // The 13/1 and 11/1 line boxes.
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(status.title).font(.system(size: 13.5, weight: on ? .semibold : .medium))
+                        Text(status.title).font(.system(size: NXType.body, weight: on ? .semibold : .medium))
                             .foregroundStyle(on ? NX.ink : NX.textTertiary)
-                            .padding(.vertical, (13.5 - NX.lineHeight(13.5)) / 2)
+                            .padding(.vertical, (NXType.body - NX.lineHeight(NXType.body)) / 2)
                         Text("\(counts[status] ?? 0)")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: NXType.caption, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(on ? NX.textTertiary : NX.textQuaternary)
-                            .padding(.vertical, (11 - NX.lineHeight(11)) / 2)
+                            .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
                     }
                     .animation(NX.cssEase(160), value: on)
                     .padding(.bottom, 13)
@@ -359,7 +359,7 @@ private struct NXTasksQueryBar: View {
                                 .foregroundStyle(focused ? NX.textQuaternary : NX.textTertiary)
                         }
                     }
-                    .font(.system(size: 13.5))
+                    .font(.system(size: NXType.body))
                     .lineLimit(1)
                     .fixedSize()
                     // The field sets the width, never the text, so `fieldWidth` is the room on offer.
@@ -370,7 +370,7 @@ private struct NXTasksQueryBar: View {
 
                     TextField("", text: Binding(get: { workbench.tasksQuery }, set: { workbench.tasksQuery = $0 }))
                         .textFieldStyle(.plain)
-                        .font(.system(size: 13.5))
+                        .font(.system(size: NXType.body))
                         .foregroundStyle(overflowing ? NX.ink : Color.clear)
                         .focused($fieldFocused)
                         .onSubmit { fieldFocused = false }
@@ -381,7 +381,7 @@ private struct NXTasksQueryBar: View {
                 // The scrolled text ends at the field's edge, so the completion Tab adds still shows after it.
                 if showsGhost, overflowing {
                     Text(parsed.ghost)
-                        .font(.system(size: 13.5))
+                        .font(.system(size: NXType.body))
                         .foregroundStyle(NX.textQuaternary)
                         .lineLimit(1)
                         .fixedSize()
@@ -389,7 +389,7 @@ private struct NXTasksQueryBar: View {
             }
             if hasQuery {
                 Text("\(count)")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(NX.textTertiary)
                     // The design's fadeIn, 160ms ease, whatever the field animates; gone at once.
@@ -400,7 +400,7 @@ private struct NXTasksQueryBar: View {
                     fieldFocused = true
                 } label: {
                     // The design's 14 pt icon box, in a 20 pt target.
-                    Image(systemName: "xmark").font(.system(size: 10.5, weight: .semibold))
+                    Image(systemName: "xmark").font(.system(size: NXType.caption, weight: .semibold))
                         .frame(width: 14, height: 14)
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 5,
@@ -464,12 +464,12 @@ private struct NXTasksQueryBar: View {
             ForEach(rows.filter { !$0.1.isEmpty }, id: \.0) { title, pills in
                 HStack(alignment: .top, spacing: 10) {
                     Text(title)
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: NXType.caption, weight: .semibold))
                         .kerning(0.76)
                         .textCase(.uppercase)
                         .foregroundStyle(NX.textTertiary)
-                        // The design's 9.5/1 line box.
-                        .padding(.vertical, (9.5 - NX.lineHeight(9.5)) / 2)
+                        // The 11/1 line box.
+                        .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
                         .frame(width: 44, alignment: .leading)
                         .padding(.top, 7)
                     NXFlow(spacing: 5) {
@@ -484,17 +484,17 @@ private struct NXTasksQueryBar: View {
                 }
                 .padding(.vertical, 5)
             }
-            // The design's 10.5/1.3: the extra leading between lines and,
+            // 11/1.3: the extra leading between lines and,
             // halved, above the first and below the last.
-            let footLeading = 10.5 * 1.3 - NX.lineHeight(10.5)
+            let footLeading = NXType.caption * 1.3 - NX.lineHeight(NXType.caption)
             HStack(spacing: 8) {
-                Text("Words combine — “kyoto overdue #travel”. Anything else matches the title.")
+                Text("Words combine, as in “kyoto overdue #travel”. Anything else matches the title.")
                     .lineSpacing(footLeading)
                     .padding(.vertical, footLeading / 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text("⇥ complete · esc clear").fixedSize()
             }
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.system(size: NXType.caption, weight: .medium))
             .foregroundStyle(NX.textQuaternary)
             .padding(.top, 9)
             .overlay(alignment: .top) { NXHairline(NX.ink(0.07)) }
@@ -526,8 +526,8 @@ private struct NXQueryPill: View {
             // A symbol taller than the text, as some are, keeps to its 12 pt box.
             if let list { NXListGlyph(list: list, size: 11).frame(height: 12) }
             // The design's 12/1 line box, so the pill is 24 pt.
-            Text(label).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                .padding(.vertical, (12 - NX.lineHeight(12)) / 2)
+            Text(label).font(.system(size: NXType.callout, weight: .medium)).lineLimit(1)
+                .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
         }
         .foregroundStyle(isOn ? NX.ink : NX.textSecondary)
         .padding(.vertical, 6)
@@ -804,7 +804,7 @@ private struct NXTasksSentenceBar: View {
                         workbench.tasksTitleFilter = ""
                         menu = nil
                     }
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.05), radius: 6,
                                                     padding: EdgeInsets(top: 5, leading: 7, bottom: 5, trailing: 7),
                                                     foreground: NX.textTertiary, hoverForeground: NX.ink))
@@ -814,7 +814,7 @@ private struct NXTasksSentenceBar: View {
                     .transition(.asymmetric(insertion: .opacity.animation(NX.cssEase(160)), removal: .identity))
                 }
             }
-            .font(.system(size: 13))
+            .font(.system(size: NXType.body))
             .foregroundStyle(NX.textTertiary)
             .padding(.bottom, 10)
             // An open menu stays over the title field once that wraps below the sentence.
@@ -822,12 +822,12 @@ private struct NXTasksSentenceBar: View {
 
             HStack(spacing: 6) {
                 Image(systemName: "line.3.horizontal.decrease")
-                    .font(.system(size: 13))
+                    .font(.system(size: NXType.body))
                     .foregroundStyle(NX.ink(0.35))
                 TextField("Filter by title", text: Binding(get: { workbench.tasksTitleFilter },
                                                             set: { workbench.tasksTitleFilter = $0 }))
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13))
+                    .font(.system(size: NXType.body))
                     .focused($titleFocused)
                     .onKeyPress(.escape) {
                         workbench.tasksTitleFilter = ""
@@ -836,7 +836,7 @@ private struct NXTasksSentenceBar: View {
                     }
                 if !workbench.tasksTitleFilter.isEmpty {
                     Text("\(count)")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(NX.textTertiary)
                         .accessibilityLabel(count == 1 ? "1 matching task" : "\(count) matching tasks")
@@ -976,10 +976,10 @@ private struct NXTasksSentenceBar: View {
                 }
                 .frame(width: 16)
                 .accessibilityHidden(true)
-                Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(NX.ink).lineLimit(1)
+                Text(label).font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.ink).lineLimit(1)
                 Spacer(minLength: 6)
                 if let count {
-                    Text("\(count)").font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(NX.textTertiary)
+                    Text("\(count)").font(.system(size: NXType.caption, weight: .medium)).monospacedDigit().foregroundStyle(NX.textTertiary)
                 }
             }
         }
@@ -1005,9 +1005,9 @@ private struct NXSentenceToken: View {
                 Group {
                     if let list { Text("\(NXListGlyph.text(list, size: 13)) \(label)") } else { Text(label) }
                 }
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(NX.ink).lineLimit(1)
+                .font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.ink).lineLimit(1)
                 // The design's 14 pt icon box, which spaces the chevron from the label and the edge.
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(NX.ink(0.5))
+                Image(systemName: "chevron.down").font(.system(size: NXType.micro, weight: .semibold)).foregroundStyle(NX.ink(0.5))
                     .frame(width: 14, height: 14)
             }
             .padding(.vertical, 5)

@@ -21,18 +21,19 @@ struct WorkSessionCard: View {
             let quiet = env.calendar.quietUntil[reference.occurrenceID.uuidString].map(Date.init(timeIntervalSince1970:))
             let estimate = env.calendar.estimatedMinutes(for: task)
             VStack(alignment: .leading, spacing: 0) {
-                Text(session != nil ? "Working now" : paused ? "Paused" : plan.map { $0.start > context.date ? "Planned for later" : "Ready when you are" } ?? "Ready when you are")
-                    .font(.system(size: 10.5, weight: .semibold))
+                // Plain states, as the iPhone's Working: on now, paused, its slot now or later, or not started.
+                Text(session != nil ? "Working now" : paused ? "Paused" : plan.map { $0.start > context.date ? "Planned for later" : "Up now" } ?? "Not started")
+                    .font(.system(size: NXType.caption, weight: .semibold))
                     .kerning(0.74)
                     .textCase(.uppercase)
                     .foregroundStyle(NX.textTertiary)
                 Text(task.displayTitle)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: NXType.headline, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
                 Text(env.store.list(id: task.listID)?.displayTitle ?? "Task")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .padding(.top, 2)
 
@@ -42,14 +43,19 @@ struct WorkSessionCard: View {
                         let elapsed = env.calendar.trackedMinutes(for: task, now: tick.date) * 60
                         VStack(alignment: .leading, spacing: 0) {
                             Text(NXFormat.mmss(elapsed))
-                                .font(NX.mono(28, weight: .semibold))
+                                .font(NX.mono(NXType.timer, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(elapsed > estimate * 60 ? NX.amberText : style.accent)
                                 .padding(.top, 14)
+                            // How much of the estimate the recording has used,
+                            // drawn as well as said: full and amber once past it.
+                            NXEstimateBar(fraction: estimate > 0 ? elapsed / (estimate * 60) : 0,
+                                          accent: style.accent)
+                                .padding(.top, 8)
                             Text("Recorded · \(minutes(estimate)) estimated")
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: NXType.caption, weight: .medium))
                                 .foregroundStyle(NX.textTertiary)
-                                .padding(.top, 3)
+                                .padding(.top, 6)
                             Group {
                                 if let conflict = env.calendar.workConflict, conflict.occurrenceID == reference.occurrenceID {
                                     Text("Running into \(env.workbench.conflictLabel(conflict, inSentence: true)). Still recording.")
@@ -61,7 +67,7 @@ struct WorkSessionCard: View {
                                     Text("Past the estimate. Still recording.").foregroundStyle(NX.textSecondary)
                                 }
                             }
-                            .font(.system(size: 12))
+                            .font(.system(size: NXType.callout))
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 10)
                         }
@@ -153,13 +159,13 @@ struct WorkSessionCard: View {
 
     private func detail(_ text: String, icon: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: icon).font(.system(size: 11.5)).foregroundStyle(NX.ink(0.45)).accessibilityHidden(true)
-            Text(text).font(.system(size: 12.5)).foregroundStyle(NX.textSecondary).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: icon).font(.system(size: NXType.callout)).foregroundStyle(NX.ink(0.45)).accessibilityHidden(true)
+            Text(text).font(.system(size: NXType.body)).foregroundStyle(NX.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.system(size: 11.5)).foregroundStyle(NX.textTertiary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.system(size: NXType.caption)).foregroundStyle(NX.textTertiary).fixedSize(horizontal: false, vertical: true)
     }
 
     private func minutes(_ value: Double) -> String { "\(value.formatted(.number.precision(.fractionLength(0)))) min" }
@@ -193,5 +199,27 @@ struct WorkSessionCard: View {
         env.calendar.isWorkPanelPresented = false
         if env.calendar.activeSession?.taskID == task.id { env.navigator.openTask(task.id) }
         else { env.workbench.showOnCalendar(slotOf: task.id, occurrenceID: task.occurrenceID) }
+    }
+}
+
+/// A running session's recorded time against its estimate: a thin bar in the
+/// accent that fills as the minutes go, amber and full once past.
+private struct NXEstimateBar: View {
+    let fraction: Double
+    let accent: Color
+
+    var body: some View {
+        let over = fraction > 1
+        let shown = min(1, max(0, fraction.isFinite ? fraction : 0))
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(NX.ink(0.08))
+                Capsule().fill(over ? NX.amber : accent).frame(width: proxy.size.width * shown)
+            }
+        }
+        .frame(height: 4)
+        .accessibilityElement()
+        .accessibilityLabel("Estimate used")
+        .accessibilityValue(Text(min(fraction, 9.99), format: .percent.precision(.fractionLength(0))))
     }
 }

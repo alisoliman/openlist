@@ -152,7 +152,7 @@ struct ShortcutsSheet: View {
             // Under the window's own title. As in the design, the single keys
             // stand down while a line or field has the caret.
             Text("Single keys work when you’re not writing. Esc stops writing.")
-                .font(.system(size: 12))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 22)
@@ -176,7 +176,7 @@ struct ShortcutsSheet: View {
                             ForEach(group.shortcuts.filter { !$0.readsDates || env.settings.parsesNaturalLanguageDates }) { shortcut in
                                 HStack(spacing: 8) {
                                     Text(shortcut.action)
-                                        .font(.system(size: 12.5))
+                                        .font(.system(size: NXType.body))
                                         .foregroundStyle(NX.textSecondary)
                                     Spacer(minLength: 8)
                                     // The design's key hints: monospaced, on a faint key cap,
@@ -184,7 +184,7 @@ struct ShortcutsSheet: View {
                                     NXKey(shortcut.keys)
                                         .foregroundStyle(NX.ink)
                                         .padding(.horizontal, 5)
-                                        .padding(.vertical, 2 + (10 - NX.lineHeight(10)) / 2)
+                                        .padding(.vertical, 2 + (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                                         .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                                 }
                                 .padding(.vertical, 2)

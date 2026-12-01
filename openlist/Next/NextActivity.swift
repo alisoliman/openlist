@@ -24,8 +24,13 @@ struct NextActivityScreen: View {
 
     var body: some View {
         NXPage(measure: nil) {
+            // The subtitle says what span the page covers; the figures, what
+            // a glance comes for, stand large at the header's end, as the
+            // iPhone's lead its page.
             NXScreenHeader(tile: .icon("square.grid.2x2.fill"), title: "Activity",
-                           subtitle: "What you finished and what changed")
+                           subtitle: heatmap.map(Self.span) ?? "") {
+                if let heatmap { NXActivityFigures(heatmap: heatmap) }
+            }
             Group {
                 if let heatmap {
                     // The panel wraps below only when less than its 260pt minimum
@@ -67,6 +72,11 @@ struct NextActivityScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
         .onChange(of: env.settings.firstWeekday) { refresh() }
+    }
+
+    /// "Since 8 September": the first day the heatmap draws.
+    private static func span(_ heatmap: ActivityHeatmap) -> String {
+        "Since " + heatmap.start.formatted(.dateTime.day().month(.wide))
     }
 
     /// Reads the page again once saves pause: typing saves at each pause and
@@ -174,10 +184,10 @@ private struct NXHeatmapCard: View {
                 ForEach(0..<weeks, id: \.self) { week in
                     // The design's 500 10/1, fitted over SwiftUI's 13pt line.
                     Text(monthLabel(week: week))
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: NXType.micro, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .fixedSize()
-                        .padding(.vertical, (10 - NX.lineHeight(10)) / 2)
+                        .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                         .frame(width: NXHeat.cell, alignment: .leading)
                 }
             }
@@ -187,7 +197,7 @@ private struct NXHeatmapCard: View {
                 VStack(alignment: .leading, spacing: NXHeat.gap) {
                     ForEach(0..<7, id: \.self) { row in
                         Text(row.isMultiple(of: 2) ? weekdaySymbol(row) : "")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: NXType.micro, weight: .medium))
                             .foregroundStyle(NX.textTertiary)
                             .frame(width: NXHeat.cell, height: NXHeat.cell, alignment: .leading)
                     }
@@ -210,17 +220,15 @@ private struct NXHeatmapCard: View {
                 Text("Fewer")
                 ForEach([(0, "0"), (1, "1"), (2, "2–3"), (5, "4–6"), (8, "7+")], id: \.0) { count, label in
                     Text(label)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: NXType.micro, weight: .semibold))
                         .foregroundStyle(NXHeat.words(count, style: style, faint: NX.textTertiary))
                         .padding(.horizontal, 4)
                         .frame(minWidth: 22, minHeight: 16)
                         .background(NXHeat.band(count, accent: style.accent), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
                 Text("More")
-                Spacer(minLength: 20)
-                Text(summary)
             }
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.system(size: NXType.caption, weight: .medium))
             .foregroundStyle(NX.textTertiary)
             .padding(.top, 14)
             .padding(.leading, NXHeat.cell + NXHeat.gap)
@@ -230,16 +238,6 @@ private struct NXHeatmapCard: View {
         .fixedSize()
         .background(NX.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.ink(0.12)))
-    }
-
-    private var summary: String {
-        let total = heatmap.total
-        // The whole history's streak, which the widget shows too, not a
-        // count clipped to the weeks on screen.
-        let streak = heatmap.streak
-        let completions = "\(total) \(total == 1 ? "completion" : "completions")"
-        // No "0-day streak": the streak shows once there is one, as on the iPhone.
-        return streak > 0 ? "\(completions) · \(streak)-day streak" : completions
     }
 
     /// The arrows on the grid: the day picked moves a day up or down its
@@ -281,6 +279,40 @@ private struct NXHeatmapCard: View {
     }
 }
 
+/// The streak and the count the heatmap draws, as the page's figures: large
+/// numbers over a quiet label each, read by VoiceOver as one line. No
+/// "0-day streak": the streak shows once there is one, as on the iPhone.
+private struct NXActivityFigures: View {
+    let heatmap: ActivityHeatmap
+
+    var body: some View {
+        // The whole history's streak, which the widget shows too, not a count
+        // clipped to the weeks on screen; the total is the weeks drawn.
+        let weeks = Int((Double(heatmap.days.count) / 7).rounded(.up))
+        let total = "\(heatmap.total) done in \(weeks) weeks"
+        HStack(alignment: .top, spacing: 28) {
+            if heatmap.streak > 0 { figure(heatmap.streak, label: "day streak") }
+            figure(heatmap.total, label: "done in \(weeks) weeks")
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(heatmap.streak > 0 ? "\(heatmap.streak)-day streak, \(total)" : total)
+    }
+
+    private func figure(_ value: Int, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("\(value)")
+                .font(.system(size: NXType.display, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(NX.ink)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(.system(size: NXType.caption, weight: .medium))
+                .foregroundStyle(NX.textTertiary)
+        }
+        .fixedSize()
+    }
+}
+
 private struct NXHeatCell: View {
     @Environment(\.nextStyle) private var style
     let day: ActivityHeatmapDay?
@@ -295,7 +327,7 @@ private struct NXHeatCell: View {
         let count = day?.count
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         Text(count.map { $0 > 0 ? "\($0)" : "" } ?? "")
-            .font(.system(size: 10.5, weight: .semibold))
+            .font(.system(size: NXType.micro, weight: .semibold))
             .monospacedDigit()
             .foregroundStyle(NXHeat.words(count ?? 0, style: style, faint: NX.textSecondary))
             .frame(width: NXHeat.cell, height: NXHeat.cell)
@@ -350,11 +382,11 @@ private struct NXActivityDayPanel: View {
                 .padding(.vertical, NX.serifLeading(22, lineHeight: 1.1))
                 .foregroundStyle(NX.ink)
                 .accessibilityAddTraits(.isHeader)
-            // The design's 500 11.5/1, fitted over SwiftUI's 14pt line.
+            // 500 12/1, fitted over SwiftUI's 15pt line.
             Text(items.isEmpty ? "No completions recorded" : "\(items.count) \(items.count == 1 ? "task" : "tasks") completed")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: NXType.callout, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
-                .padding(.vertical, (11.5 - NX.lineHeight(11.5)) / 2)
+                .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
                 .padding(.top, 6)
                 .padding(.bottom, 12)
             VStack(spacing: 2) {
@@ -367,13 +399,13 @@ private struct NXActivityDayPanel: View {
                     let open: (() -> Void)? = task.flatMap { env.store.block(id: $0.id) }.map { task in { env.workbench.inspect(task.id) } }
                     let title = item.title.isEmpty ? "Untitled" : item.title
                     HStack(spacing: 9) {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(NX.green)
-                        // The design's 400 12.5/1.3 over SwiftUI's 15pt line.
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: NXType.body)).foregroundStyle(NX.green)
+                        // 400 13/1.3 over SwiftUI's 16pt line.
                         Text(title)
-                            .font(.system(size: 12.5))
+                            .font(.system(size: NXType.body))
                             .foregroundStyle(NX.ink)
                             .lineLimit(1)
-                            .padding(.vertical, (12.5 * 1.3 - NX.lineHeight(12.5)) / 2)
+                            .padding(.vertical, (NXType.body * 1.3 - NX.lineHeight(NXType.body)) / 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if let list {
                             NXListGlyph(list: list, size: 10.5).help(list.displayTitle)
@@ -382,12 +414,12 @@ private struct NXActivityDayPanel: View {
                             NXListGlyph.text(item.listIcon.isEmpty ? "📋" : item.listIcon, size: 10.5)
                                 .foregroundStyle(NX.ink(0.42)).help(item.listTitle)
                         }
-                        Text(NXFormat.clock(item.date)).font(NX.mono(10.5)).foregroundStyle(NX.textTertiary)
+                        Text(NXFormat.clock(item.date)).font(NX.mono(NXType.caption)).foregroundStyle(NX.textTertiary)
                     }
                     .padding(.vertical, 7)
                     .padding(.horizontal, 4)
                     // The design's 0.5pt top border takes its own half point,
-                    // so the row is its 30.75pt.
+                    // so the row is 31.4pt.
                     .padding(.top, 0.5)
                     .overlay(alignment: .top) { NXHairline(NX.ink(0.06)) }
                     .contentShape(Rectangle())
@@ -759,12 +791,12 @@ private struct NXChangesSection: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// The design's 500 11.5/1.3 over SwiftUI's 14pt line, its extra leading
+    /// 500 12/1.3 over SwiftUI's 15pt line, its extra leading
     /// between lines and, halved, around them.
     private var changesSubtitle: some View {
-        let leading = 11.5 * 1.3 - NX.lineHeight(11.5)
+        let leading = NXType.callout * 1.3 - NX.lineHeight(NXType.callout)
         return Text("Every edit, newest first.")
-            .font(.system(size: 11.5, weight: .medium))
+            .font(.system(size: NXType.callout, weight: .medium))
             .lineSpacing(leading)
             .foregroundStyle(NX.textTertiary)
             .padding(.vertical, leading / 2)
@@ -881,13 +913,13 @@ private struct NXChangeRow: View {
             // One line for VoiceOver, as it reads: the change, its list, when.
             HStack(spacing: 11) {
                 Image(systemName: item.icon)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .foregroundStyle(foreground)
                     .frame(width: 26, height: 26)
                     .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .accessibilityHidden(true)
                 Text(item.label)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(NX.ink)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -896,7 +928,7 @@ private struct NXChangeRow: View {
                         NXListGlyph(list: list, size: 11).accessibilityHidden(true)
                         Text(list.displayTitle)
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .lineLimit(1)
                 } else if !item.listTitle.isEmpty {
@@ -910,13 +942,13 @@ private struct NXChangeRow: View {
                             .accessibilityHidden(true)
                         Text(item.listTitle)
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .lineLimit(1)
                 }
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text(NXFormat.relative(item.at, now: context.date))
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)
                         .frame(width: 64, alignment: .trailing)
@@ -927,7 +959,7 @@ private struct NXChangeRow: View {
             .accessibilityHint(item.detail ?? "")
             if item.canUndo {
                 Button { env.workbench.undoLast() } label: {
-                    Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "arrow.uturn.backward").font(.system(size: NXType.caption, weight: .semibold))
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
                                                 padding: EdgeInsets(top: 5, leading: 6, bottom: 5, trailing: 6),

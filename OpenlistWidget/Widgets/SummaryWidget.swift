@@ -151,7 +151,7 @@ private struct SummaryWeekChart: View {
     /// Days still to come.
     private static let stubHeight: CGFloat = 3
     /// The count above a bar and the letter under it, with their gaps.
-    private static let labelsHeight: CGFloat = 9.5 + 5 + 5 + 9.5
+    private static let labelsHeight: CGFloat = 10 + 5 + 5 + 10
 
     var body: some View {
         let days = SummaryWeek.days(activity: state.snapshot.activity, now: state.now, calendar: state.calendar)
@@ -200,14 +200,14 @@ private struct SummaryWeekChart: View {
                     .contentTransition(.numericText(value: Double(count)))
                     .lineLimit(1)
                     .fixedSize()
-                    .textStyle(9.5, .semibold, lineHeight: 1)
+                    .textStyle(10, .semibold, lineHeight: 1)
             }
             bar(for: day, height: barHeight)
             Text(day.letter)
                 .foregroundStyle(labelColor)
                 .lineLimit(1)
                 .fixedSize()
-                .textStyle(9.5, .semibold, lineHeight: 1)
+                .textStyle(10, .semibold, lineHeight: 1)
         }
         .frame(maxWidth: .infinity)
     }

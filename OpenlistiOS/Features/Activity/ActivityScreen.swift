@@ -30,8 +30,10 @@ struct ActivityScreen: View {
         OLScreen(identifier: PhoneRoute.activity.screenIdentifier) {
             OLTopBar { OLBackButton(env.backTitle(for: .activity)) { navigator.pop() } }
         } content: {
-            OLHeader("Activity", sub: heatmap.map(summary))
+            OLHeader("Activity")
             if let heatmap {
+                stats(heatmap)
+                    .padding(.top, 12)
                 ActivityGrid(heatmap: heatmap, today: today, selection: selected, calendar: calendar) { day = $0 == today ? nil : $0 }
                     .padding(.top, OLMetrics.headerGap)
                 dayGroup(heatmap: heatmap, day: selected, today: today, now: now)
@@ -60,6 +62,42 @@ struct ActivityScreen: View {
     private func summary(_ heatmap: ActivityHeatmap) -> String {
         let total = "\(heatmap.total) done in 12 weeks"
         return heatmap.streak > 0 ? "\(heatmap.streak)-day streak · \(total)" : total
+    }
+
+    /// The streak and the twelve weeks' count as the page's figures, large
+    /// over a quiet label each, so the first glance lands on them rather
+    /// than on a grey line under the title. VoiceOver reads them as one
+    /// line, the summary.
+    private func stats(_ heatmap: ActivityHeatmap) -> some View {
+        let figures = Group {
+            if heatmap.streak > 0 { stat(heatmap.streak, label: "day streak") }
+            stat(heatmap.total, label: "done in 12 weeks")
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 36) {
+                figures
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 12) { figures }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(summary(heatmap))
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityIdentifier("activity.summary")
+    }
+
+    private func stat(_ value: Int, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(value)")
+                .font(OLFont.stat)
+                .foregroundStyle(OL.ink)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(OLFont.meta)
+                .foregroundStyle(OL.muted)
+        }
+        .fixedSize()
     }
 
     // MARK: The picked day

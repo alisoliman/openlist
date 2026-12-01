@@ -339,7 +339,7 @@ struct NXSettingsGroup<Content: View>: View {
             if let footer {
                 let leading = NXSettingType.hintLeading
                 Text(footer)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: NXType.callout))
                     .lineSpacing(leading)
                     .foregroundStyle(NX.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -399,12 +399,12 @@ extension EnvironmentValues {
     }
 }
 
-/// The design's settings type, a 500 13/1.25 label over a 400 11.5/1.35
-/// hint, over SwiftUI's 16pt and 14pt lines: the extra leading goes between
+/// The settings type, a 500 13/1.25 label over a 400 12/1.35 hint, over
+/// SwiftUI's 16pt and 15pt lines: the extra leading goes between
 /// lines and, halved, above the first and below the last, as CSS places it.
 private enum NXSettingType {
-    static let labelLeading = max(0, 13 * 1.25 - NX.lineHeight(13))
-    static let hintLeading = max(0, 11.5 * 1.35 - NX.lineHeight(11.5))
+    static let labelLeading = max(0, NXType.body * 1.25 - NX.lineHeight(NXType.body))
+    static let hintLeading = max(0, NXType.callout * 1.35 - NX.lineHeight(NXType.callout))
 }
 
 /// A label and its hint, with the row's control on the trailing edge.
@@ -420,11 +420,11 @@ struct NXSettingRow<Accessory: View>: View {
         NXSettingLine {
             NXSettingRowLayout {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(label).font(.system(size: 13, weight: .medium)).lineSpacing(NXSettingType.labelLeading).foregroundStyle(NX.ink)
+                    Text(label).font(.system(size: NXType.body, weight: .medium)).lineSpacing(NXSettingType.labelLeading).foregroundStyle(NX.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, NXSettingType.labelLeading / 2)
                     if !hint.isEmpty {
-                        let text = Text(hint).font(.system(size: 11.5)).lineSpacing(NXSettingType.hintLeading).foregroundStyle(hintColor)
+                        let text = Text(hint).font(.system(size: NXType.callout)).lineSpacing(NXSettingType.hintLeading).foregroundStyle(hintColor)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, NXSettingType.hintLeading / 2)
                         if selectable { text.textSelection(.enabled) } else { text }
@@ -537,19 +537,19 @@ struct NXValuePill: View {
             Text(text).monospacedDigit(monospacedDigits)
             if let isExpanded {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: NXGlyph.disclosure, weight: .bold))
                     .foregroundStyle(NX.ink(0.4))
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
             } else if popsUp {
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: NXGlyph.disclosure, weight: .bold))
                     .foregroundStyle(NX.ink(0.4))
                     .accessibilityHidden(true)
             }
         }
         // The design's `12px/1` line box, so the pill is 24pt tall.
         .frame(height: 12)
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: NXType.callout, weight: .medium))
         .foregroundStyle(NX.textSecondary)
         .lineLimit(1)
         .padding(.vertical, 6)
@@ -569,7 +569,7 @@ struct NXSettingStatus: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: NXType.callout, weight: .medium))
             .foregroundStyle(NX.textSecondary)
             .lineLimit(1)
     }
@@ -634,7 +634,7 @@ struct NXSettingButtonStyle: ButtonStyle {
             let active = (hovering || configuration.isPressed) && isEnabled && !lineTints
             configuration.label
                 .frame(height: 12)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: NXType.callout, weight: .medium))
                 .lineLimit(1)
                 .foregroundStyle(destructive ? NX.redText : active ? NX.ink : NX.textSecondary)
                 .padding(.vertical, 6)
@@ -682,7 +682,7 @@ struct NXSettingField: View {
     var body: some View {
         TextField(placeholder, text: $text)
             .textFieldStyle(.plain)
-            .font(monospaced ? NX.mono(12, weight: .regular) : .system(size: 12.5))
+            .font(monospaced ? NX.mono(NXType.callout, weight: .regular) : .system(size: NXType.body))
             .foregroundStyle(NX.ink)
             .focused($focused)
             .onSubmit(onSubmit)
@@ -750,7 +750,7 @@ private struct NXCustomValueField: View {
                            width: custom.width, monospaced: custom.monospaced, onSubmit: submit, label: custom.label,
                            focusesOnAppear: true, onBlur: finish, onCancel: { text = nil })
             if let unit = custom.unit {
-                Text(unit).font(.system(size: 12, weight: .medium)).foregroundStyle(NX.textTertiary)
+                Text(unit).font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.textTertiary)
             }
         }
         .preference(key: NXPendingCustomValueKey.self, value: NXPendingCustomValue(id: id, commit: commit))

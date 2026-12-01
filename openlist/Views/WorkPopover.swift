@@ -12,11 +12,11 @@ struct WorkPopover: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Text(choosingTask ? "Choose a task" : movingBlock != nil ? "Move planned work" : "Work")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                 Spacer(minLength: 8)
                 Button(action: close) {
-                    Image(systemName: "xmark").font(.system(size: 10.5, weight: .semibold)).frame(width: 14, height: 14)
+                    Image(systemName: "xmark").font(.system(size: NXType.caption, weight: .semibold)).frame(width: 14, height: 14)
                 }
                 .buttonStyle(NXHoverButtonStyle(radius: 6, padding: EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4),
                                                 foreground: NX.ink(0.45), hoverForeground: NX.ink))
@@ -27,10 +27,10 @@ struct WorkPopover: View {
             }
             if let notice = env.calendar.notice {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "info.circle").font(.system(size: 11.5)).foregroundStyle(NX.ink(0.45))
+                    Image(systemName: "info.circle").font(.system(size: NXType.callout)).foregroundStyle(NX.ink(0.45))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(notice)
-                            .font(.system(size: 12))
+                            .font(.system(size: NXType.callout))
                             .foregroundStyle(NX.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         NXWorkLink("Dismiss notice") { env.calendar.notice = nil }
@@ -57,16 +57,16 @@ struct WorkPopover: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     Image(systemName: "timer")
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.system(size: NXType.title, weight: .medium))
                         .foregroundStyle(NX.ink(0.55))
                         .frame(width: 36, height: 36)
                         .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    Text("What would you like to work on?")
-                        .font(.system(size: 15, weight: .semibold))
+                    Text("Nothing on now")
+                        .font(.system(size: NXType.headline, weight: .semibold))
                         .foregroundStyle(NX.ink)
                         .padding(.top, 12)
-                    Text("No task is planned for now.")
-                        .font(.system(size: 12.5))
+                    Text("Choose a task, and its time is recorded here.")
+                        .font(.system(size: NXType.body))
                         .foregroundStyle(NX.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
@@ -85,11 +85,11 @@ struct WorkPopover: View {
             if let summary = env.calendar.rescheduleSummary {
                 NXHairline(NX.ink(0.08))
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "calendar.badge.clock").font(.system(size: 11.5)).foregroundStyle(NX.ink(0.45))
+                    Image(systemName: "calendar.badge.clock").font(.system(size: NXType.callout)).foregroundStyle(NX.ink(0.45))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(summary.message).font(.system(size: 12, weight: .medium)).foregroundStyle(NX.textSecondary)
+                        Text(summary.message).font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.textSecondary)
                         if let reason = summary.reason {
-                            Text(reason).font(.system(size: 11.5)).foregroundStyle(NX.textTertiary)
+                            Text(reason).font(.system(size: NXType.callout)).foregroundStyle(NX.textTertiary)
                         }
                         HStack(spacing: 14) {
                             NXWorkLink("Review plan", action: openCalendar)

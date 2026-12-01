@@ -19,11 +19,11 @@ struct TaskDeferralPicker: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Defer work")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(block.displayTitle)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .lineLimit(2)
             }
@@ -32,7 +32,7 @@ struct TaskDeferralPicker: View {
                 CalendarMonthPicker(selection: date, calendar: env.settings.calendar, earliest: .now) { date = $0 }
             }
             Text("Its slots come off the calendar until then.")
-                .font(.system(size: 11.5))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {

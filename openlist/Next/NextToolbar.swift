@@ -33,7 +33,7 @@ struct NextToolbar: View {
                 // With the sidebar hidden, the way to show it again by pointer.
                 if !workbench.showsSidebar {
                     Button { workbench.toggleSidebar() } label: {
-                        Image(systemName: "sidebar.left").font(.system(size: 13, weight: .medium))
+                        Image(systemName: "sidebar.left").font(.system(size: NXType.body, weight: .medium))
                             .frame(width: 17, height: 17)
                     }
                     .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
@@ -43,7 +43,7 @@ struct NextToolbar: View {
                     .accessibilityLabel("Show Sidebar")
                 }
                 Button { workbench.goBack() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "chevron.left").font(.system(size: NXType.body, weight: .semibold))
                         .frame(width: 17, height: 17)
                 }
                 // No hover fill, as the design's: only its colour says whether it can go back.
@@ -59,7 +59,7 @@ struct NextToolbar: View {
                 NXWidthFloor(80) {
                     NXWidthCap(working ? 200 : .infinity) {
                         Text(crumb)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: NXType.callout, weight: .medium))
                             .foregroundStyle(NX.textTertiary)
                             .lineLimit(1)
                     }
@@ -85,9 +85,9 @@ struct NextToolbar: View {
 
                 Button { workbench.openCapture() } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "plus").font(.system(size: 11, weight: .bold))
+                        Image(systemName: "plus").font(.system(size: NXType.caption, weight: .bold))
                         if !working {
-                            Text("New task").font(.system(size: 11.5, weight: .semibold))
+                            Text("New task").font(.system(size: NXType.callout, weight: .semibold))
                         }
                     }
                 }
@@ -181,7 +181,7 @@ struct NextToolbar: View {
 
     private func toolButton(icon: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12.5, weight: .medium))
+            Image(systemName: icon).font(.system(size: NXType.body, weight: .medium))
         }
         .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 8,
                                         padding: EdgeInsets(top: 5, leading: 9, bottom: 5, trailing: 9)))
@@ -250,13 +250,13 @@ struct NXWorkNotch: View {
                 NXBreathingDot(color: paused ? NX.amber : style.accent, active: !paused)
                 if !compact {
                     Text(task.displayTitle)
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: NXType.body, weight: .semibold))
                         .foregroundStyle(NX.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
                 Text(NXFormat.mmss(elapsed))
-                    .font(NX.mono(12, weight: .semibold))
+                    .font(NX.mono(NXType.callout, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(over ? NX.amberText : style.accent)
                     .fixedSize()
@@ -326,7 +326,7 @@ struct NXWorkNotch: View {
     /// The chip after the timer: the minutes the work was given, or what it ran into.
     private func extensionChip(_ label: String, color: Color, fill: Color) -> some View {
         Text(label)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: NXType.micro, weight: .semibold))
             .foregroundStyle(color)
             .lineLimit(1)
             .padding(.vertical, 3)
@@ -339,7 +339,7 @@ struct NXWorkNotch: View {
     private func notchButton(_ icon: String, help: String, color: Color, hover: Color, weight: Font.Weight = .semibold,
                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12.5, weight: weight)).frame(width: 28, height: 28)
+            Image(systemName: icon).font(.system(size: NXType.body, weight: weight)).frame(width: 28, height: 28)
         }
         .buttonStyle(NXHoverButtonStyle(hover: hover, radius: 8, padding: EdgeInsets(), foreground: color,
                                         hoverForeground: color == NX.green ? NX.green : NX.ink))

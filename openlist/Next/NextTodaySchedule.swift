@@ -33,8 +33,8 @@ private enum NXDay {
     static let detailsWidth: CGFloat = 248
     /// Sessions' and meetings' 11/1.25 titles and 10/1.3 times over
     /// SwiftUI's lines.
-    static let titleLeading = 11 * 1.25 - NX.lineHeight(11)
-    static let timeLeading = 10 * 1.3 - NX.lineHeight(10)
+    static let titleLeading = NXType.caption * 1.25 - NX.lineHeight(NXType.caption)
+    static let timeLeading = NXType.micro * 1.3 - NX.lineHeight(NXType.micro)
 
     /// "40 min", "1h 20m".
     static func span(_ minutes: Int) -> String { minutes < 60 ? "\(minutes) min" : NXFormat.minutes(minutes) }
@@ -381,16 +381,16 @@ private struct NXTodaySchedule: View {
         HStack(spacing: 7) {
             let title = HStack(spacing: 7) {
                 Image(systemName: "calendar.day.timeline.left")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: NXType.callout, weight: .semibold))
                     .foregroundStyle(NX.ink(0.45))
                     .accessibilityHidden(true)
                 Text("Schedule")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .fixedSize()
                 if collapsible {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: NXType.micro, weight: .semibold))
                         .foregroundStyle(NX.ink(0.36))
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .animation(style.slides ? NX.cssEase(180) : nil, value: open)
@@ -412,7 +412,7 @@ private struct NXTodaySchedule: View {
             Spacer(minLength: 8)
             Button { env.workbench.showOnCalendar(now) } label: {
                 Image(systemName: "calendar")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .frame(width: 15, height: 15)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 6,
@@ -432,12 +432,12 @@ private struct NXTodaySchedule: View {
         let names = holds.map { $0.title.isEmpty ? "Busy" : $0.title }
         return HStack(spacing: 6) {
             Text("All day")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: NXType.micro, weight: .semibold))
                 .kerning(0.4)
                 .textCase(.uppercase)
                 .foregroundStyle(NX.textTertiary)
             Text(names.joined(separator: ", "))
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: NXType.callout, weight: .medium))
                 .foregroundStyle(NX.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -459,7 +459,7 @@ private struct NXTodaySchedule: View {
             // Above the groups, one line: the button's help says the rest.
             HStack(spacing: 10) {
                 Text("Nothing scheduled today.")
-                    .font(.system(size: 12.5))
+                    .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textTertiary)
                 if !connected { connectButton(unavailable: unavailable) }
                 Spacer(minLength: 0)
@@ -474,12 +474,12 @@ private struct NXTodaySchedule: View {
     private func emptyColumn(connected: Bool, unavailable: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Nothing scheduled today.")
-                .font(.system(size: 12.5))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textTertiary)
             if !connected {
                 Text(unavailable ? "Openlist can’t read your calendars. Allow access in System Settings to see your meetings here."
                                  : "Connect a calendar to see your meetings beside your tasks.")
-                    .font(.system(size: 12))
+                    .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textQuaternary)
                     .fixedSize(horizontal: false, vertical: true)
                 connectButton(unavailable: unavailable)
@@ -494,7 +494,7 @@ private struct NXTodaySchedule: View {
     private func connectLine(unavailable: Bool) -> some View {
         HStack(spacing: 8) {
             Text(unavailable ? "Calendars unavailable." : "No calendar connected.")
-                .font(.system(size: 11.5))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textQuaternary)
             connectButton(unavailable: unavailable)
             Spacer(minLength: 0)
@@ -522,9 +522,9 @@ private struct NXTodaySchedule: View {
             }
         } label: {
             Text(unavailable ? "Open Settings" : connecting ? "Connecting…" : "Connect Calendars")
-                .padding(.vertical, (11 - NX.lineHeight(11)) / 2)
+                .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
         }
-        .font(.system(size: 11, weight: .semibold))
+        .font(.system(size: NXType.caption, weight: .semibold))
         .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.09), rest: NX.ink(0.05), radius: 6,
                                         padding: EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8),
                                         foreground: NX.textSecondary, hoverForeground: NX.ink))
@@ -537,15 +537,15 @@ private struct NXTodaySchedule: View {
         Button { toggle(Self.earlierGroup) } label: {
             HStack(spacing: 5) {
                 Text(shown ? "Hide earlier" : "Earlier today")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                 if !shown {
                     Text("\(count)")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(NX.textQuaternary)
                 }
                 Image(systemName: shown ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: NXType.micro, weight: .semibold))
             }
         }
         .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
@@ -561,12 +561,12 @@ private struct NXTodaySchedule: View {
     private func planLine(_ ids: [UUID]) -> some View {
         HStack(spacing: 8) {
             Text(ids.count == 1 ? "1 task for today has no time yet" : "\(ids.count) tasks for today have no time yet")
-                .font(.system(size: 11.5))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
                 .contentTransition(.numericText())
             Spacer(minLength: 4)
             Button { env.workbench.fit(ids) } label: {
-                Image(systemName: "sparkles").font(.system(size: 11)).frame(height: 13)
+                Image(systemName: "sparkles").font(.system(size: NXType.caption)).frame(height: 13)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
                                             padding: EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8),
@@ -622,7 +622,7 @@ private struct NXScheduleSummary: View {
         }
         if !schedule.hasRest {
             Text("Nothing else scheduled today.")
-                .font(.system(size: 12.5))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textTertiary)
                 .padding(.leading, NXDay.gutter - 10)
         }
@@ -641,14 +641,14 @@ private struct NXScheduleSummary: View {
         let startable = current && item.kind == .session && !item.isActive && env.workbench.workTask == nil
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(label)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: NXType.micro, weight: .semibold))
                 .kerning(0.6)
                 .textCase(.uppercase)
                 .foregroundStyle(NX.textTertiary)
                 .frame(width: NXDay.gutter - 10, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
-                    .font(.system(size: 13, weight: current ? .semibold : .medium))
+                    .font(.system(size: NXType.body, weight: current ? .semibold : .medium))
                     .foregroundStyle(NX.ink)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -658,7 +658,7 @@ private struct NXScheduleSummary: View {
                             .accessibilityHidden(true)
                     }
                     Text(detail)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -667,7 +667,7 @@ private struct NXScheduleSummary: View {
             Spacer(minLength: 8)
             if startable, let taskID = item.taskID {
                 Button { env.workbench.startWork(taskID) } label: {
-                    Image(systemName: "play.fill").font(.system(size: 9.5)).frame(width: 12, height: 12)
+                    Image(systemName: "play.fill").font(.system(size: NXType.micro)).frame(width: 12, height: 12)
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 12,
                                                 padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
@@ -798,7 +798,7 @@ private struct NXScheduleGrid: View {
         ZStack(alignment: .topTrailing) {
             ForEach(Array(hours), id: \.self) { hour in
                 Text(String(format: "%02d:00", hour % 24))
-                    .font(NX.mono(9.5))
+                    .font(NX.mono(NXType.micro))
                     .foregroundStyle(NX.textQuaternary)
                     .padding(.trailing, 8)
                     .offset(y: CGFloat(hour - hours.lowerBound) * NXDay.hourHeight - 6)
@@ -808,7 +808,7 @@ private struct NXScheduleGrid: View {
             }
             if let nowY {
                 Text(NXFormat.clock(now))
-                    .font(NX.mono(9.5, weight: .semibold))
+                    .font(NX.mono(NXType.micro, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.vertical, 2)
                     .padding(.horizontal, 4)
@@ -901,7 +901,7 @@ private struct NXScheduleMeeting: View {
         let past = meeting.end <= now
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         let title = Text(meeting.title.isEmpty ? "Busy" : meeting.title)
-            .font(.system(size: 11, weight: emphasis == .current ? .semibold : .medium))
+            .font(.system(size: NXType.caption, weight: emphasis == .current ? .semibold : .medium))
             .foregroundStyle(emphasis == .current ? NX.ink : past ? NX.textTertiary : NX.textSecondary)
         Group {
             if height >= 32 {
@@ -910,7 +910,7 @@ private struct NXScheduleMeeting: View {
                         .lineSpacing(NXDay.titleLeading)
                         .padding(.vertical, NXDay.titleLeading / 2)
                     Text(NXDay.range(meeting.start, meeting.end))
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: NXType.micro, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(NX.textTertiary)
                         .lineSpacing(NXDay.timeLeading)
@@ -923,7 +923,7 @@ private struct NXScheduleMeeting: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if width >= 150 {
                         Text(NXFormat.clock(meeting.start))
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: NXType.micro, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(NX.textTertiary)
                             .fixedSize()
@@ -989,7 +989,7 @@ private struct NXScheduleSession: View {
                     if done {
                         // From the accent to green as the completion settles, as the Calendar's.
                         Circle().animation(NX.cssEase(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
-                        Image(systemName: "checkmark").font(.system(size: 7, weight: .bold))
+                        Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
                             .foregroundStyle(closing ? style.onAccent : .white)
                     } else {
                         Circle().strokeBorder(look.circle, lineWidth: 1.3)
@@ -1003,7 +1003,7 @@ private struct NXScheduleSession: View {
                 .help(done ? "Reopen" : "Mark as done")
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(title)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: NXType.caption, weight: .semibold))
                         .strikethrough(done)
                         .foregroundStyle(look.foreground)
                         .lineLimit(height < 30 ? 1 : nil)
@@ -1014,7 +1014,7 @@ private struct NXScheduleSession: View {
                     // Too short for a second line: its start trails the title.
                     if height < 34, width >= 150 {
                         Text(NXFormat.clock(block.start))
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: NXType.micro, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(look.detail)
                             .fixedSize()
@@ -1024,7 +1024,7 @@ private struct NXScheduleSession: View {
             .fixedSize(horizontal: false, vertical: true)
             if height >= 34 {
                 Text(NXDay.range(block.start, block.end) + (note.map { " · " + $0 } ?? ""))
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: NXType.micro, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(look.detail)
                     .lineSpacing(NXDay.timeLeading)
@@ -1120,16 +1120,16 @@ private struct NXMeetingDetails: View {
         let minutes = Int((meeting.end.timeIntervalSince(meeting.start) / 60).rounded())
         VStack(alignment: .leading, spacing: 6) {
             Text(meeting.title.isEmpty ? "Busy" : meeting.title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: NXType.body, weight: .semibold))
                 .foregroundStyle(NX.ink)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(NXDay.range(meeting.start, meeting.end)) · \(NXDay.span(minutes))")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: NXType.callout, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(NX.textSecondary)
                 Text(Self.when(meeting, now: now))
-                    .font(.system(size: 11.5))
+                    .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textTertiary)
             }
             if meeting.place != nil || meeting.calendarTitle != nil {
@@ -1150,11 +1150,11 @@ private struct NXMeetingDetails: View {
     private func detail(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: symbol)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.ink(0.45))
                 .frame(width: 13)
             Text(text)
-                .font(.system(size: 11.5))
+                .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

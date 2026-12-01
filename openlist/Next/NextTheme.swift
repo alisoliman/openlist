@@ -148,6 +148,56 @@ enum NX {
     }
 }
 
+// MARK: - Type scale
+
+/// The Mac's one type scale, on macOS's own text-style sizes. Each kind of
+/// text takes one step wherever it appears, so a count, a chip or a section
+/// label is the same size on every screen, and hierarchy comes from the clear
+/// steps between them. Nothing that's read goes below `micro`.
+///
+/// Two families stand apart: the list document's text, and the rows that line
+/// up with it, keep the editor's sizes (`NXEditor`), and serif titles keep
+/// `NX.serif`'s display sizes. Tools/TypeScaleChecks keeps literal sizes out
+/// of the views.
+enum NXType {
+    /// Badges, key caps, calendar times and tiny counters: the floor for any text.
+    static let micro: CGFloat = 10
+    /// Metadata: times, counts, a row's chips, crumbs, field and section labels.
+    static let caption: CGFloat = 11
+    /// Secondary text, hints, pills, small buttons and menu rows' details.
+    static let callout: CGFloat = 12
+    /// Rows, menu items, controls, fields, group titles and reading text, as
+    /// macOS's body. A popover's heading is this, semibold.
+    static let body: CGFloat = 13
+    /// Card titles, and the capture, search and command fields.
+    static let headline: CGFloat = 15
+    /// A calendar day's number and other larger single words.
+    static let title: CGFloat = 17
+    /// The sans panel titles and the triage card's task.
+    static let largeTitle: CGFloat = 22
+    /// The sans screen title, where serif titles are off and the serif's 34
+    /// would be.
+    static let display: CGFloat = 27
+    /// A running session's clock, in SF Mono.
+    static let timer: CGFloat = 28
+}
+
+/// SF Symbol sizes drawn to fixed geometry, off the type scale: icons aren't
+/// text, and each of these fills a shape of its own. Symbols beside words
+/// take the words' step on `NXType` instead.
+enum NXGlyph {
+    /// The tick in a calendar block's 12pt done circle.
+    static let tick: CGFloat = 7
+    /// The chevron in a pop-up pill or beside a section label.
+    static let disclosure: CGFloat = 8.5
+    /// The checkmark in a filled 16pt circle.
+    static let check: CGFloat = 9
+    /// The symbol in a screen header's 44pt tile.
+    static let tile: CGFloat = 19
+    /// An empty or failed state's large symbol.
+    static let hero: CGFloat = 34
+}
+
 // MARK: - Hairlines
 
 /// A rule one device pixel thick: half a point on a Retina display and a

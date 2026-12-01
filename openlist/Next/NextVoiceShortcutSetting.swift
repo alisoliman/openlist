@@ -36,7 +36,7 @@ struct NXVoiceShortcutSetting: View {
                 Button("Cancel recording", action: finishRecording)
                     .buttonStyle(.plain)
             }
-            .font(.system(size: 11.5))
+            .font(.system(size: NXType.callout))
             .padding(.horizontal, 18)
             .padding(.bottom, 12)
             .accessibilityIdentifier("settings.voiceShortcutRecording")

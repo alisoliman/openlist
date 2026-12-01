@@ -150,21 +150,21 @@ private struct NXListCard: View {
                 .zIndex(1)
             VStack(alignment: .leading, spacing: 9) {
                 // Long names and paths wrap, as in the design; every card in
-                // the row grows to match. The design's 600 14.5/1.2 is 0.6pt
-                // under SwiftUI's 18pt line, which lineSpacing can't close up
+                // the row grows to match. The title's 600 15/1.2 is a point
+                // under SwiftUI's 19pt line, which lineSpacing can't close up
                 // (lineHeight(.exact) rounds to the screen's pixels and sets
                 // the name half a point low), so half of it comes off above
                 // and below.
                 Text(list.displayTitle)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.system(size: NXType.headline, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .lineLimit(2)
-                    .padding(.vertical, (14.5 * 1.2 - NX.lineHeight(14.5)) / 2)
-                // The design's 500 11.5/1.3 over SwiftUI's 14pt line, its extra
+                    .padding(.vertical, (NXType.headline * 1.2 - NX.lineHeight(NXType.headline)) / 2)
+                // 500 11/1.3 over SwiftUI's 14pt line, its extra
                 // leading between lines and, halved, around them.
-                let metaLeading = max(0, 11.5 * 1.3 - NX.lineHeight(11.5))
+                let metaLeading = max(0, NXType.caption * 1.3 - NX.lineHeight(NXType.caption))
                 Text(path.isEmpty ? stats : "In \(path) · \(stats)")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: NXType.caption, weight: .medium))
                     .lineSpacing(metaLeading)
                     .foregroundStyle(NX.textTertiary)
                     .lineLimit(2)
@@ -185,10 +185,10 @@ private struct NXListCard: View {
                             Circle().strokeBorder(NX.ink(0.28), lineWidth: 1.3).frame(width: 11.6, height: 11.6)
                             // 400 12/1.3, over SwiftUI's 15pt line.
                             Text(task.displayTitle)
-                                .font(.system(size: 12))
+                                .font(.system(size: NXType.callout))
                                 .foregroundStyle(NX.textSecondary)
                                 .lineLimit(1)
-                                .padding(.vertical, max(0, 12 * 1.3 - NX.lineHeight(12)) / 2)
+                                .padding(.vertical, max(0, NXType.callout * 1.3 - NX.lineHeight(NXType.callout)) / 2)
                         }
                     }
                 }
@@ -219,11 +219,11 @@ private struct NXNewListCard: View {
         Button(action: action) {
             VStack(spacing: 8) {
                 Image(systemName: "plus")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: NXType.headline, weight: .semibold))
                     .frame(width: 30, height: 30)
                     .background(hovering ? NX.ink(0.09) : NX.ink(0.05), in: Circle())
                     .foregroundStyle(hovering ? NX.ink : NX.ink(0.45))
-                Text(title).font(.system(size: 12.5, weight: .medium))
+                Text(title).font(.system(size: NXType.body, weight: .medium))
             }
             .foregroundStyle(hovering ? NX.textSecondary : NX.textTertiary)
             .frame(maxWidth: .infinity, minHeight: 150, maxHeight: .infinity)
@@ -258,22 +258,26 @@ struct NextTrashScreen: View {
         let held = Set(blocks.compactMap(\.trashID)).union(lists.compactMap(\.trashID))
         let rows = entries.filter { held.contains($0.id) }
         NXPage {
-            NXScreenHeader(tile: .icon("trash.fill"), title: "Trash", subtitle: "Stays here until you erase it")
+            // How much is here, then the fact that matters about it: nothing is
+            // erased on a timer.
+            NXScreenHeader(tile: .icon("trash.fill"), title: "Trash",
+                           subtitle: rows.isEmpty ? "Empty"
+                               : "\(rows.count) \(rows.count == 1 ? "item" : "items") · kept until you erase them")
             VStack(alignment: .leading, spacing: 0) {
                 if !rows.isEmpty {
                     HStack(spacing: 10) {
-                        // The design's 400 12.5/1.4 over SwiftUI's 15pt line, its extra
+                        // 400 13/1.4 over SwiftUI's 16pt line, its extra
                         // leading between lines and, halved, around them.
-                        let leading = max(0, 12.5 * 1.4 - NX.lineHeight(12.5))
+                        let leading = max(0, NXType.body * 1.4 - NX.lineHeight(NXType.body))
                         Text("Erasing can’t be undone.")
-                            .font(.system(size: 12.5))
+                            .font(.system(size: NXType.body))
                             .lineSpacing(leading)
                             .foregroundStyle(NX.textTertiary)
                             .padding(.vertical, leading / 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
                         NXHoldButton(title: "Hold to empty Trash", icon: "trash.slash",
-                                     size: 11.5, padding: EdgeInsets(top: 7, leading: 11, bottom: 7, trailing: 11),
+                                     padding: EdgeInsets(top: 7, leading: 11, bottom: 7, trailing: 11),
                                      radius: 8, rest: 0.1, confirmation: "Erase everything in Trash?",
                                      confirmLabel: "Empty Trash") {
                             workbench.erase(rows.map(\.id))
@@ -332,44 +336,44 @@ private struct NXTrashRow: View {
         let flying = workbench.flying.contains(entry.id)
         HStack(spacing: 11) {
             Image(systemName: entry.isList ? "square.2.layers.3d" : "circle")
-                .font(.system(size: 15))
+                .font(.system(size: NXType.headline))
                 .foregroundStyle(NX.ink(0.3))
                 .frame(width: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                // The design's 400 13.5/1.3 over a 500 11/1 line: each line box
+                // 400 13/1.3 over a 500 11/1 line: each line box
                 // as CSS draws it over SwiftUI's 16pt and 14pt lines, the extra
                 // leading halved around it.
-                let leading = max(0, 13.5 * 1.3 - NX.lineHeight(13.5))
+                let leading = max(0, NXType.body * 1.3 - NX.lineHeight(NXType.body))
                 Text(title)
-                    .font(.system(size: 13.5))
+                    .font(.system(size: NXType.body))
                     .lineSpacing(leading)
                     .foregroundStyle(NX.textSecondary)
                     .lineLimit(2)
                     .padding(.vertical, leading / 2)
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     meta(now: context.date)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)
                         // The line without its list's glyph, which reads as a symbol's name.
                         .accessibilityLabel(metaText(now: context.date))
                 }
-                .padding(.vertical, (11 - NX.lineHeight(11)) / 2)
+                .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // One element, as it reads; Restore and Hold to erase stay buttons of their own.
             .accessibilityElement(children: .combine)
             Button { workbench.restore(entry) } label: {
                 // The design's 13pt icon box, so the button is its 25pt, 6 + 13 + 6.
-                Image(systemName: "arrow.up.bin").font(.system(size: 12)).frame(height: 13)
+                Image(systemName: "arrow.up.bin").font(.system(size: NXType.callout)).frame(height: 13)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 7,
                                             padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9),
                                             foreground: NX.ink(0.5), hoverForeground: NX.ink))
             .help("Restore")
             .accessibilityLabel("Restore")
-            NXHoldButton(title: "Hold to erase", holdingTitle: "Keep holding…", size: 11,
+            NXHoldButton(title: "Hold to erase", holdingTitle: "Keep holding…",
                          padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9), radius: 7, rest: 0,
                          confirmation: "Erase “\(title)”?") {
                 workbench.erase([entry.id])
@@ -435,7 +439,7 @@ struct NXHoldButton: View {
     /// Replaces the title while held; nil keeps it.
     var holdingTitle: String?
     var icon: String?
-    var size: CGFloat = 11
+    var size: CGFloat = NXType.callout
     var padding = EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9)
     var radius: CGFloat = 7
     /// Red opacity at rest; at least 0.08 under the pointer.
@@ -453,7 +457,7 @@ struct NXHoldButton: View {
 
     var body: some View {
         // A line-height 1 label and the design's 14pt icon box, whatever the
-        // symbol's own height: Hold to erase is its 23pt, Hold to empty Trash 28.
+        // symbol's own height: Hold to erase is 24pt, Hold to empty Trash 28.
         HStack(spacing: 5) {
             if let icon { Image(systemName: icon).font(.system(size: size + 2)).frame(height: 14) }
             Text(holding ? holdingTitle ?? title : title)

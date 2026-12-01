@@ -34,11 +34,11 @@ struct TaskSchedulePicker: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Schedule")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: NXType.body, weight: .semibold))
                         .foregroundStyle(NX.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text(block.displayTitle)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)
                 }

@@ -31,10 +31,10 @@ struct LabelMergeSheet: View {
                                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                                         .fill(label.accent.color).frame(width: 8, height: 8).frame(width: 16)
                                     Text(label.name)
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(.system(size: NXType.body, weight: .medium))
                                         .lineLimit(1)
                                     Text("\(label.accent.title) · created \(NXFormat.moment(label.createdAt))")
-                                        .font(.system(size: 11.5))
+                                        .font(.system(size: NXType.caption))
                                         .foregroundStyle(NX.textTertiary)
                                         .lineLimit(1)
                                 }
@@ -58,14 +58,14 @@ struct LabelMergeSheet: View {
                         HStack(spacing: 5) {
                             Circle().fill(plan.destination.accent.color).frame(width: 6, height: 6)
                             Text("#\(plan.destination.name)")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: NXType.caption, weight: .semibold))
                                 .foregroundStyle(NX.textSecondary)
                         }
                         .padding(.vertical, 5)
                         .padding(.horizontal, 8)
                         .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         Text(plan.destination.accent.title)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: NXType.callout, weight: .medium))
                             .foregroundStyle(NX.textTertiary)
                     }
                     .accessibilityElement(children: .ignore)
@@ -75,7 +75,7 @@ struct LabelMergeSheet: View {
                     Text("The existing label keeps its colour. Tasks using both labels keep one copy. Undo (⌘Z) takes the merge back.")
                         .foregroundStyle(NX.textTertiary)
                 }
-                .font(.system(size: 12.5))
+                .font(.system(size: NXType.body))
                 .fixedSize(horizontal: false, vertical: true)
             }
             if let error { NXSheetError(error) }

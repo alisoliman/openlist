@@ -132,7 +132,7 @@ struct TaskRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if item.isStarred {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 9))
+                    .font(.system(size: 10))
                     .foregroundStyle(style.amber)
                     .padding(.top, 2)
             }

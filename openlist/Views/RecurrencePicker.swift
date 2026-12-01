@@ -45,10 +45,10 @@ struct RecurrencePicker: View {
                 // The switch speaks for the row; its words toggle it too.
                 HStack(spacing: 8) {
                     Image(systemName: "repeat")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: NXType.body, weight: .medium))
                         .foregroundStyle(NX.ink(0.55))
                     Text("Repeat this task")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: NXType.body, weight: .semibold))
                         .foregroundStyle(NX.ink)
                     Spacer(minLength: 6)
                 }
@@ -103,7 +103,7 @@ struct RecurrencePicker: View {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(RecurrenceEngine.upcoming(rule: rule, from: block.dueDate), id: \.self) { date in
                                 Text(NXFormat.dayLabel(date))
-                                    .font(.system(size: 12))
+                                    .font(.system(size: NXType.callout))
                                     .foregroundStyle(NX.textSecondary)
                             }
                         }
@@ -127,7 +127,7 @@ struct RecurrencePicker: View {
                                       @ViewBuilder text: () -> Value) -> some View {
         Stepper(value: value, in: range) {
             text()
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: NXType.callout, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(NX.ink)
                 .contentTransition(.numericText())

@@ -126,8 +126,8 @@ struct NextSidebar: View {
     private var searchField: some View {
         Button { env.navigator.isSearchOpen = true } label: {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12.5, weight: .medium))
-                Text("Search").font(.system(size: 12.5, weight: .medium))
+                Image(systemName: "magnifyingglass").font(.system(size: NXType.callout, weight: .medium))
+                Text("Search").font(.system(size: NXType.body, weight: .medium))
                 Spacer()
             }
             .frame(height: 28)
@@ -179,11 +179,11 @@ struct NextSidebar: View {
                                value: count > 0 ? "\(count) \(count == 1 ? "task" : "tasks")" : "") {
             // Sized to the design's 16px Material glyphs, which draw about 12pt wide.
             Image(systemName: on ? item.filledIcon : item.icon)
-                .font(.system(size: 12, weight: on ? .medium : .regular))
+                .font(.system(size: NXType.callout, weight: on ? .medium : .regular))
                 .foregroundStyle(on ? NX.ink : NX.ink(0.55))
                 .frame(width: 16)
             Text(item.label)
-                .font(.system(size: 13, weight: on ? .semibold : .medium))
+                .font(.system(size: NXType.body, weight: on ? .semibold : .medium))
                 .foregroundStyle(on ? NX.ink : NX.textSecondary)
             Spacer(minLength: 4)
             if count > 0 { countText(count, pulsing: pulsing) }
@@ -203,7 +203,7 @@ struct NextSidebar: View {
 
     private func countText(_ count: Int, pulsing: Bool) -> some View {
         Text("\(count)")
-            .font(.system(size: 11, weight: pulsing ? .bold : .medium))
+            .font(.system(size: NXType.caption, weight: pulsing ? .bold : .medium))
             .foregroundStyle(pulsing ? NX.ink : NX.textTertiary)
             .monospacedDigit()
             .contentTransition(.numericText())
@@ -239,7 +239,7 @@ struct NextSidebar: View {
     private func sectionHeader(for section: SidebarSection, open: Bool, action: @escaping () -> Void) -> some View {
         if renaming == .section(section.id) {
             renameField("Section name", .section(section.id))
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: NXType.caption, weight: .semibold))
                 .foregroundStyle(NX.textSecondary)
                 .padding(.top, 4)
                 .padding(.bottom, 5)
@@ -270,12 +270,12 @@ struct NextSidebar: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Text(title)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: NXType.caption, weight: .semibold))
                     .kerning(0.735)
                     .textCase(.uppercase)
                     .foregroundStyle(NX.textTertiary)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: NXGlyph.disclosure, weight: .bold))
                     .foregroundStyle(NX.ink(0.3))
                     .rotationEffect(.degrees(open ? 90 : 0))
                     // Only the chevron turns, over the design's 160ms whatever the
@@ -310,10 +310,10 @@ struct NextSidebar: View {
                 .frame(width: 16)
             if editing {
                 renameField("List name", .list(list.id))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: NXType.body, weight: .semibold))
             } else {
                 Text(list.displayTitle)
-                    .font(.system(size: 13, weight: on ? .semibold : .medium))
+                    .font(.system(size: NXType.body, weight: on ? .semibold : .medium))
                     .foregroundStyle(on ? NX.ink : NX.textSecondary)
                     .lineLimit(1)
                     // The whole name under the pointer, only when it's cut short.
@@ -442,13 +442,13 @@ struct NextSidebar: View {
                                 .frame(width: 8, height: 8)
                                 .padding(.horizontal, 4)
                             Text(label.name)
-                                .font(.system(size: 12.5, weight: on ? .semibold : .medium))
+                                .font(.system(size: NXType.body, weight: on ? .semibold : .medium))
                                 .foregroundStyle(on ? NX.ink : NX.textSecondary)
                                 .lineLimit(1)
                                 .modifier(NXHelpWhenTruncated(text: label.name))
                             Spacer(minLength: 4)
                             if count > 0 {
-                                Text("\(count)").font(.system(size: 11, weight: .medium)).foregroundStyle(NX.textTertiary).monospacedDigit()
+                                Text("\(count)").font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textTertiary).monospacedDigit()
                             }
                         } action: {
                             workbench.go(.label(label.id))
@@ -473,7 +473,7 @@ struct NextSidebar: View {
     private var footer: some View {
         HStack(spacing: 4) {
             Button { workbench.createList() } label: {
-                Image(systemName: "plus").font(.system(size: 13, weight: .medium))
+                Image(systemName: "plus").font(.system(size: NXType.body, weight: .medium))
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.05), radius: 7,
                                             padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
@@ -484,14 +484,14 @@ struct NextSidebar: View {
             footerButton(on: route == .trash, title: "Trash",
                          value: trashCount > 0 ? "\(trashCount) \(trashCount == 1 ? "item" : "items")" : "") {
                 HStack(spacing: 4) {
-                    Image(systemName: "trash").font(.system(size: 13, weight: .medium))
+                    Image(systemName: "trash").font(.system(size: NXType.body, weight: .medium))
                     if trashCount > 0 {
-                        Text("\(trashCount)").font(.system(size: 10.5, weight: .medium)).foregroundStyle(NX.textTertiary).monospacedDigit()
+                        Text("\(trashCount)").font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textTertiary).monospacedDigit()
                     }
                 }
             } action: { workbench.go(.trash) }
             footerButton(on: route == .settings, title: "Settings", help: "Settings (⌘,)") {
-                Image(systemName: "gearshape").font(.system(size: 13, weight: .medium))
+                Image(systemName: "gearshape").font(.system(size: NXType.body, weight: .medium))
             } action: { workbench.go(.settings) }
         }
         .padding(.vertical, 6)

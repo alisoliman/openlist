@@ -176,7 +176,7 @@ private struct LibraryFailureView: View {
         let returning = unfinished && (try? storage.pending())?.destinationGeneration == nil
         VStack(spacing: 14) {
             Image(systemName: "externaldrive.badge.exclamationmark")
-                .font(.system(size: 34))
+                .font(.system(size: NXGlyph.hero))
                 .foregroundStyle(NX.ink(0.4))
                 .accessibilityHidden(true)
             NXPanelTitle(!unfinished ? "Your saved data could not be opened"
@@ -185,7 +185,7 @@ private struct LibraryFailureView: View {
             Text(unfinished
                  ? "Your current library is unchanged. Cancel the pending restore to keep using it, or quit and open Openlist again to try once more.\n\n\(message)"
                  : "Your existing database has not been replaced. Check available disk space and file permissions, then restart Openlist.\n\n\(message)")
-                .font(.system(size: 12.5))
+                .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

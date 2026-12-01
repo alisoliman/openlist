@@ -29,3 +29,7 @@ output/
 # Python
 __pycache__/
 *.pyc
+
+# Taste skill web kit (photos, shaders, HTML fragments): unused by the native
+# app. `npx skills experimental_install --force` restores it from skills-lock.json.
+.claude/skills/design-taste-frontend/assets/
