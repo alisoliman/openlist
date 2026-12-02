@@ -125,12 +125,48 @@ enum NXEditor {
     }
 
     /// `NX.ink` at an alpha for each appearance: light paper needs more ink
-    /// than dark paper for the same contrast.
+    /// than dark paper for the same contrast. With Increase Contrast on, the
+    /// ink is pure black or white and each strength grows
+    /// (`NXContrast.increasedAlpha`), so placeholders, completed tasks and
+    /// secondary words all gain contrast with the setting.
     nonisolated static func inkColor(light: CGFloat, dark: CGFloat) -> NSColor {
         NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? NSColor(srgbRed: 0xF1 / 255, green: 0xEF / 255, blue: 0xEC / 255, alpha: dark)
-                : NSColor(srgbRed: 0x17 / 255, green: 0x16 / 255, blue: 0x1A / 255, alpha: light)
+            switch NXContrast.match(appearance) {
+            case (true, false):
+                NSColor(srgbRed: 0xF1 / 255, green: 0xEF / 255, blue: 0xEC / 255, alpha: dark)
+            case (true, true):
+                NSColor(srgbRed: 1, green: 1, blue: 1, alpha: NXContrast.increasedAlpha(dark))
+            case (false, true):
+                NSColor(srgbRed: 0, green: 0, blue: 0, alpha: NXContrast.increasedAlpha(light))
+            case (false, false):
+                NSColor(srgbRed: 0x17 / 255, green: 0x16 / 255, blue: 0x1A / 255, alpha: light)
+            }
         }
+    }
+}
+
+/// Which of the four appearances a colour is drawn in: light or dark, and
+/// whether Increase Contrast is on, which AppKit reports as the
+/// high-contrast variants of Aqua and Dark Aqua. Here beside `NXEditor`,
+/// whose ink needs it, so the check suites that build the editor without
+/// `NX` have it too.
+nonisolated enum NXContrast {
+    static func match(_ appearance: NSAppearance) -> (isDark: Bool, isIncreased: Bool) {
+        switch appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
+        case .accessibilityHighContrastAqua: (false, true)
+        case .accessibilityHighContrastDarkAqua: (true, true)
+        // An appearance made for one look (a forced light or dark view, an
+        // `NSAppearance(named:)`) carries no high-contrast variant, so the
+        // system setting decides there.
+        case .darkAqua: (true, NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+        default: (false, NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+        }
+    }
+
+    /// A strength of ink with Increase Contrast on: roughly doubled, so a
+    /// 6% wash becomes 14%, a 30% ring 57% and a 45% symbol 84%, and words
+    /// at 62% or more go solid.
+    static func increasedAlpha(_ alpha: CGFloat) -> CGFloat {
+        min(1, alpha * 1.8 + 0.03)
     }
 }

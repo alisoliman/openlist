@@ -408,7 +408,7 @@ private struct NXTriageCard: View {
     private var footer: some View {
         let workbench = env.workbench
         return HStack(spacing: 6) {
-            footerButton("Already done", icon: "checkmark.circle", key: "E", hover: NX.green.opacity(0.12), hoverText: NX.greenText) {
+            footerButton("Already Done", icon: "checkmark.circle", key: "E", hover: NX.green.opacity(0.12), hoverText: NX.greenText) {
                 workbench.triage(task, action: .done)
             }
             footerButton("Discard", icon: "trash", key: "D", hover: NX.red.opacity(0.1), hoverText: NX.redText) {
@@ -441,14 +441,14 @@ private struct NXTriageCard: View {
             // The label takes the design's line-height 1 box, so the button
             // is its 28pt: 8 + 12 + 8.
             Button { workbench.triage(task, action: .right) } label: {
-                Text("Keep for later").font(.system(size: NXType.callout, weight: .semibold))
+                Text("Keep for Later").font(.system(size: NXType.callout, weight: .semibold))
                     .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 8,
                                             padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12),
                                             foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
-            .help("Keep for later (→)")
-            .accessibilityLabel("Keep for later")
+            .help("Keep for Later (→)")
+            .accessibilityLabel("Keep for Later")
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
@@ -664,14 +664,14 @@ private struct NXTriageEmpty: View {
                     workbench.openCapture(listID: library.inbox?.id, forToday: false)
                 }
             } label: {
-                Text(hasKept ? "Review kept tasks" : "New task")
+                Text(hasKept ? "Review Kept Tasks" : "New Task")
                     .font(.system(size: NXType.callout, weight: .semibold))
                     .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.1), rest: NX.ink(0.06), radius: 8,
                                             padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12),
                                             foreground: NX.textSecondary))
-            .help(hasKept ? "" : "New task (N)")
+            .help(hasKept ? "" : "New Task (N)")
         }
         .padding(.vertical, 34)
         .padding(.horizontal, 28)

@@ -44,11 +44,24 @@ struct OLCheckbox: View {
             OLCheckmark(state: state, size: size)
                 .frame(width: max(44, size + 22), height: max(44, size + 22))
                 .contentShape(.circle)
+                .contentShape(.hoverEffect, .circle)
         }
         .buttonStyle(OLPressStyle(scale: 0.9))
         .frame(width: size, height: size)
         .accessibilityLabel(state == .done ? "Reopen \(title)" : state == .selected ? "Deselect \(title)" : "Complete \(title)")
-        .accessibilityValue(state == .done ? "Completed" : state == .selected ? "Selected" : "Open")
+        .accessibilityValue(spokenValue)
+    }
+
+    /// "Completed", "Selected", or "Open" with what the ring's colour says:
+    /// late, or the task's priority.
+    private var spokenValue: String {
+        switch state {
+        case .done: "Completed"
+        case .selected: "Selected"
+        case .open: "Open"
+        case .late: "Open, late"
+        case let .priority(priority): priority.spokenState
+        }
     }
 }
 
@@ -58,11 +71,12 @@ struct OLCheckmark: View {
     let state: OLCheck
     var size: CGFloat = 22
     @Environment(\.olStyle) private var style
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
 
     var body: some View {
         ZStack {
             Circle().fill(fill)
-            Circle().strokeBorder(ring, lineWidth: 1.8)
+            Circle().strokeBorder(ring, style: StrokeStyle(lineWidth: 1.8, dash: ringDash))
             OLTick()
                 .trim(from: 0, to: state.isFilled ? 1 : 0)
                 .stroke(state == .selected ? OL.onAccent : .white,
@@ -73,6 +87,13 @@ struct OLCheckmark: View {
         .frame(width: size, height: size)
         .animation(style.animation(OLStyle.checkbox), value: state)
         .accessibilityHidden(true)
+    }
+
+    /// With Differentiate Without Color on, a priority shows in the ring's
+    /// shape as well as its hue: high stays solid, medium dashes, low dots.
+    private var ringDash: [CGFloat] {
+        guard differentiatesWithoutColor, case let .priority(priority) = state else { return [] }
+        return priority.ringDash(diameter: size)
     }
 
     /// 14 of 22, 17 of 28: the design's tick on a 24-unit square.
@@ -163,6 +184,9 @@ struct OLTrailing: Equatable {
 
 struct OLTrailingView: View {
     let trailing: OLTrailing
+    /// How far Dynamic Type has grown the value's text, which its glyph
+    /// grows with: a star or a repeat says as much as the words beside it.
+    @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
 
     init(_ trailing: OLTrailing) { self.trailing = trailing }
 
@@ -171,14 +195,14 @@ struct OLTrailingView: View {
             if let symbol = trailing.symbol {
                 // A star alone fills the design's 16 pt box (a glyph of about
                 // 11 pt, which SF draws from a 10 pt star); a repeat alone 15;
-                // beside a date, 13.
+                // beside a date, 13. All at the default text size.
                 if trailing.tone == .star && trailing.text == nil {
                     Image(systemName: symbol)
-                        .font(.system(size: 10, weight: .medium))
-                        .frame(width: 16, height: 16)
+                        .font(.system(size: 10 * scale, weight: .medium))
+                        .frame(width: 16 * scale, height: 16 * scale)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: trailing.text == nil ? 15 : 13, weight: .medium))
+                        .font(.system(size: (trailing.text == nil ? 15 : 13) * scale, weight: .medium))
                 }
             }
             if let text = trailing.text { Text(text) }
@@ -392,11 +416,16 @@ struct OLSeparatorLine: View {
 }
 
 /// A row's press: it dims, and doesn't shrink. Disabled, it dims to 0.4.
+/// Under an iPad's pointer it takes the highlight, which doesn't grow it
+/// either: a row has no room to grow into (Pointing devices › Customizing
+/// pointers).
 struct OLRowPressStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
+        configuration.label
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
+            .hoverEffect(.highlight, isEnabled: isEnabled)
     }
 }
 

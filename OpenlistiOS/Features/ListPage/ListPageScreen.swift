@@ -9,7 +9,8 @@ import SwiftUI
 /// A list's page (mockup 10): its tint band and glyph, the open count, its
 /// tasks as its document orders them with subtasks under their task, the
 /// done ones folded under "N done", and lists nested in it. The check-circle
-/// selects many (mockup 11); the menu renames, sorts, archives or trashes it.
+/// selects many (mockup 11); the menu renames, sorts, archives or trashes it,
+/// trashing at once with Undo, as its long-press menu on Lists does.
 /// The glyph, like the menu's Icon & colour, changes the list's icon and colour.
 struct ListPageScreen: View {
     let listID: UUID
@@ -22,7 +23,6 @@ struct ListPageScreen: View {
     @State private var renaming = false
     @State private var name = ""
     @State private var namesChild = false
-    @State private var confirmsTrash = false
     @State private var editsAppearance = false
     @State private var activeSection: UUID?
     @State private var sectionDrafts: [UUID: String] = [:]
@@ -136,18 +136,10 @@ struct ListPageScreen: View {
         .sheet(isPresented: $editsAppearance) {
             if let list { ListAppearanceSheet(list: list) }
         }
-        .confirmationDialog("Move “\(list?.displayTitle ?? "")” to Trash?", isPresented: $confirmsTrash, titleVisibility: .visible) {
-            Button("Move to Trash", role: .destructive) {
-                if let list, env.actions.trashList(list) { navigator.pop() }
-            }
-        } message: {
-            Text("Its tasks go with it. You can put it back from Trash.")
-        }
         // Somewhere else taking the screen takes its questions with it.
         .onChange(of: env.navigator.arrivals) {
             renaming = false
             namesChild = false
-            confirmsTrash = false
             editsAppearance = false
             activeSection = nil
         }
@@ -205,8 +197,7 @@ struct ListPageScreen: View {
             env.actions.reportCapture(task)
             return true
         } catch {
-            let message = "Task wasn’t added. \(error.localizedDescription)"
-            env.tray.show(message, icon: "exclamationmark.circle", tone: .danger, seconds: 5)
+            env.tray.show("Couldn’t add the task. Try again.", icon: "exclamationmark.circle", tone: .danger, seconds: 5)
             env.haptics.play(.error)
             return false
         }
@@ -240,7 +231,8 @@ struct ListPageScreen: View {
                     namesChild = true
                 }
                 Divider()
-                ListMenuItems(list: list) { confirmsTrash = true }
+                // Gone to Trash, its page goes back to where it came from.
+                ListMenuItems(list: list) { env.navigator.pop() }
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -255,10 +247,14 @@ struct ListPageScreen: View {
 }
 
 /// A list's archive and trash items, in its long-press menu and on its page.
+/// Move to Trash acts at once, with Undo in the tray, rather than asking
+/// first: it's common and undoable (Alerts › Best practices: "Avoid
+/// displaying alerts for common, undoable actions, even when they're
+/// destructive").
 struct ListMenuItems: View {
     let list: TaskList
-    /// Asks before trashing; without it the item trashes at once, with Undo.
-    var confirmTrash: (() -> Void)?
+    /// Runs once the list has gone to Trash: its own page goes back.
+    var trashed: (() -> Void)?
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
@@ -267,7 +263,7 @@ struct ListMenuItems: View {
                 env.actions.setArchived(!list.isArchived, for: list)
             }
             Button("Move to Trash", systemImage: "trash", role: .destructive) {
-                if let confirmTrash { confirmTrash() } else { env.actions.trashList(list) }
+                if env.actions.trashList(list) { trashed?() }
             }
         }
     }

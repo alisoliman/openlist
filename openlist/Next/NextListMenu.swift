@@ -13,7 +13,8 @@ import SwiftUI
 /// sidebar's Rename in place, and the "…" menu's options for the page on
 /// show, after the list's presentation and hours. The Inbox, in the
 /// sidebar, has those a system list can: its presentation, hours, link,
-/// copy and export.
+/// copy and export. The menu bar's List menu has the page's, for the list
+/// on show.
 struct NXListMenu<Options: View>: View {
     enum Surface { case sidebar, gallery, page, childRow }
 
@@ -113,6 +114,35 @@ struct NXListMenu<Options: View>: View {
     private func copyMarkdown() {
         guard MarkdownExporter.copyToPasteboard(list: list, store: env.store) else { return }
         env.workbench.showTray("Copied \(NXFormat.quoted(list.displayTitle)) as Markdown", icon: "doc.on.clipboard")
+    }
+}
+
+/// The List menu's commands with no list on show, dimmed, as a list's own
+/// page would have them: the menu stays to say what it holds (Menus ›
+/// Labels: "If all of a menu's items are unavailable, the menu itself needs
+/// to remain available").
+struct NXListMenuUnavailable: View {
+    var body: some View {
+        Group {
+            Toggle("Show Tasks Only", isOn: .constant(false))
+            Menu("Hours") {}
+            Divider()
+            Button("Move List…") {}
+            Button("New Child List") {}
+            Divider()
+            Button("Copy Link") {}
+            Button("Copy as Markdown") {}
+            Button("Export as Markdown…") {}
+            Divider()
+            Button("Duplicate") {}
+            Button("Use as Template…") {}
+            Divider()
+            Button("Pin to Sidebar") {}
+            Button("Archive List") {}
+            Divider()
+            Button("Delete List") {}
+        }
+        .disabled(true)
     }
 }
 

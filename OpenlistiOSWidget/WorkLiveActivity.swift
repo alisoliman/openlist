@@ -38,14 +38,11 @@ struct WorkLiveActivity: Widget {
                     .padding(.horizontal, 4)
                 }
             } compactLeading: {
-                Image(systemName: "stopwatch")
-                    .foregroundStyle(palette.accentText)
+                CompactLeading(state: context.state, palette: palette)
             } compactTrailing: {
-                CompactMinutes(state: context.state)
-                    .foregroundStyle(context.state.isPaused ? palette.muted : palette.accentText)
+                CompactTrailing(state: context.state, palette: palette)
             } minimal: {
-                Image(systemName: context.state.isPaused ? "pause.fill" : "stopwatch")
-                    .foregroundStyle(palette.accentText)
+                WorkProgressRing(state: context.state, palette: palette)
             }
             .widgetURL(WidgetLink.working.url)
             .keylineTint(palette.accent)
@@ -137,6 +134,71 @@ private struct MinutesLeft: View {
     }
 }
 
+/// The compact island's leading side: the stopwatch beside the minutes, or,
+/// where the island is narrow (an iPhone in landscape), the progress ring
+/// alone, as the HIG asks: "adapt your compact and minimal presentations to
+/// fit inside a 28pt-diameter circle… adopt a leading view only and leave the
+/// trailing view empty" (Live Activities › Creating Live Activity layouts).
+private struct CompactLeading: View {
+    let state: WorkActivityAttributes.ContentState
+    let palette: OLPalette
+    @Environment(\.isDynamicIslandLimitedInWidth) private var isLimitedInWidth
+
+    var body: some View {
+        if isLimitedInWidth {
+            WorkProgressRing(state: state, palette: palette)
+        } else {
+            Image(systemName: "stopwatch")
+                .foregroundStyle(palette.accentText)
+                .accessibilityLabel(state.isPaused ? "Paused" : "Working")
+        }
+    }
+}
+
+private struct CompactTrailing: View {
+    let state: WorkActivityAttributes.ContentState
+    let palette: OLPalette
+    @Environment(\.isDynamicIslandLimitedInWidth) private var isLimitedInWidth
+
+    var body: some View {
+        if !isLimitedInWidth {
+            CompactMinutes(state: state)
+                .foregroundStyle(state.isPaused ? palette.muted : palette.accentText)
+        }
+    }
+}
+
+/// The session's progress as a ring inside 28 points, for the minimal and
+/// narrow compact islands: live, where the stopwatch alone said nothing new
+/// (Live Activities › Minimal presentation: "display updated information
+/// rather than just a logo"). Paused, it holds still with the pause symbol.
+private struct WorkProgressRing: View {
+    let state: WorkActivityAttributes.ContentState
+    let palette: OLPalette
+
+    var body: some View {
+        Group {
+            if state.isPaused || state.endsAt <= .now || state.startedAt >= state.endsAt {
+                ProgressView(value: state.progress(at: .now)) {
+                    Image(systemName: state.isPaused ? "pause.fill" : "stopwatch")
+                }
+            } else {
+                ProgressView(timerInterval: state.startedAt...state.endsAt, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    Image(systemName: "stopwatch")
+                }
+            }
+        }
+        .progressViewStyle(.circular)
+        .tint(palette.accent)
+        .foregroundStyle(palette.accentText)
+        .frame(maxWidth: 28, maxHeight: 28)
+        // The state, not the Pause action the symbol could be read as.
+        .accessibilityLabel(state.isPaused ? "Paused" : "Working")
+    }
+}
+
 private struct CompactMinutes: View {
     let state: WorkActivityAttributes.ContentState
 
@@ -178,7 +240,10 @@ private struct WorkButtons: View {
     var body: some View {
         let taskID = UUID(uuidString: context.attributes.taskID) ?? UUID()
         let occurrenceID = UUID(uuidString: context.attributes.occurrenceID) ?? UUID()
-        HStack(spacing: 8) {
+        // 12 points apart, so a thumb on Pause doesn't land on Done
+        // (Accessibility › Mobility: "about 12 points of padding around
+        // elements that include a bezel").
+        HStack(spacing: 12) {
             if context.state.isPaused {
                 Button(intent: ResumeWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) {
                     Label("Resume", systemImage: "play.fill")
@@ -193,7 +258,9 @@ private struct WorkButtons: View {
             Button(intent: FinishWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) {
                 Label("Done", systemImage: "checkmark")
             }
-            .buttonStyle(WorkButtonStyle(fill: palette.success, ink: .white))
+            // Dark words on the light success green: 8.8:1, where white on
+            // the darker green was 3.6:1, under 4.5:1 for 16-point words.
+            .buttonStyle(WorkButtonStyle(fill: palette.successText, ink: palette.onAccent))
         }
     }
 }

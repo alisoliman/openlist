@@ -10,6 +10,14 @@ import SwiftUI
 /// Tokens for the Openlist Next interface: near-neutral paper surfaces, one
 /// ink colour used at several strengths, grey states, and a small semantic
 /// palette kept for what colour means: overdue, done and priority.
+///
+/// Every colour that carries words, symbols or edges has an Increase
+/// Contrast value too, as the HIG asks of custom colours (Color › Best
+/// practices: "an increased contrast option for each variant that provides a
+/// significantly higher amount of visual differentiation"): the ink goes to
+/// pure black or white, its weaker strengths and hairlines grow stronger
+/// (`NXContrast.increasedAlpha`), and the semantic hues darken or lighten to
+/// 7:1 for words.
 enum NX {
     // MARK: Surfaces
 
@@ -21,7 +29,7 @@ enum NX {
     /// Raised cards, focused rows, popovers.
     static let card = dynamic(light: 0xFFFFFF, dark: 0x2A2A2D)
     /// Ink — every text and hairline colour is this at some opacity.
-    static let ink = dynamic(light: 0x17161A, dark: 0xF1EFEC)
+    static let ink = dynamic(light: 0x17161A, dark: 0xF1EFEC, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
     /// The tray and other inverted surfaces.
     static let inverse = dynamic(light: 0x17161A, dark: 0x39393C)
     /// The one filled primary action on a surface, like triage's "Keep for
@@ -31,7 +39,19 @@ enum NX {
     static let primaryButtonHover = dynamic(light: 0x34333A, dark: 0xD9D7D3)
     static let onPrimary = paper
 
-    static func ink(_ opacity: Double) -> Color { ink.opacity(opacity) }
+    /// The ink at `opacity`, for fills, hairlines and symbols. Increase
+    /// Contrast strengthens it, so every wash, rule and glyph darkens with
+    /// the setting. One colour per strength, made once: SwiftUI compares a
+    /// dynamic colour by identity, and a fresh one each render would redraw
+    /// whatever wears it.
+    static func ink(_ opacity: Double) -> Color {
+        if let shade = inkShades[opacity] { return shade }
+        let shade = Color(nsColor: NXEditor.inkColor(light: opacity, dark: opacity))
+        inkShades[opacity] = shade
+        return shade
+    }
+
+    private static var inkShades: [Double: Color] = [:]
 
     // MARK: States
 
@@ -55,7 +75,7 @@ enum NX {
     /// Native switches and sliders while the accent is Neutral: the ink in
     /// light mode, a lighter grey in dark mode, where a white knob on white
     /// ink would disappear.
-    static let controlTint = dynamic(light: 0x2E2D33, dark: 0x8F8C95)
+    static let controlTint = dynamic(light: 0x2E2D33, dark: 0x8F8C95, increasedLight: 0x17161A, increasedDark: 0xA9A6AF)
 
     // MARK: Text
 
@@ -75,27 +95,42 @@ enum NX {
 
     // MARK: Semantic
 
-    static let green = Color(hex: 0x2F9E6E)
+    static let green = dynamic(light: 0x2F9E6E, dark: 0x2F9E6E, increasedLight: 0x227954, increasedDark: 0x5FAB8D)
     /// The text variants: the design's chip text hexes in light mode, lighter
-    /// in dark mode so they stay legible on their own tinted chip fill.
-    static let greenText = dynamic(light: 0x23865B, dark: 0x5CC596)
-    static let red = Color(hex: 0xD8434B)
-    static let redText = dynamic(light: 0xC03A42, dark: 0xF07A80)
-    static let amber = Color(hex: 0xE8A917)
-    static let amberText = dynamic(light: 0xA87A06, dark: 0xE8B84A)
+    /// in dark mode so they stay legible on their own tinted chip fill. Each
+    /// keeps 4.5:1 on paper, the sidebar and cards; the green and amber went
+    /// a shade darker in light mode to get there (#23865B and #A87A06 were
+    /// 4.4:1 and 3.8:1).
+    static let greenText = dynamic(light: 0x217F56, dark: 0x5CC596, increasedLight: 0x185E40, increasedDark: 0x7DD3AB)
+    static let red = dynamic(light: 0xD8434B, dark: 0xD8434B, increasedLight: 0xA8323A, increasedDark: 0xF27E84)
+    static let redText = dynamic(light: 0xC03A42, dark: 0xF07A80, increasedLight: 0x962D33, increasedDark: 0xF49FA4)
+    static let amber = dynamic(light: 0xE8A917, dark: 0xE8A917, increasedLight: 0x8F6200, increasedDark: 0xF6D07A)
+    static let amberText = dynamic(light: 0x906905, dark: 0xE8B84A, increasedLight: 0x6A4D04, increasedDark: 0xF0CB75)
     /// The Inbox's own colour, which its glyph wears as a list's does.
     static let inbox = Color(hex: ListAccent.inboxHex)
 
-    /// A checkbox's ring by priority: softened, so a list of prioritised
-    /// tasks reads as titles first and a column of colour second.
+    /// A checkbox's ring by priority. Each keeps 3:1 against paper, the
+    /// sidebar and cards in both appearances, as a control's edge needs
+    /// (the softened 70% amber was 1.6:1 on light paper); the medium ring is
+    /// a deeper amber than the chips' fill for it. Colour isn't all a ring
+    /// says: `NXCheckbox` dashes it with Differentiate Without Color on and
+    /// VoiceOver reads the priority.
     static func priorityStroke(_ priority: TaskPriority) -> Color? {
         switch priority {
-        case .high: red.opacity(0.85)
-        case .medium: amber.opacity(0.7)
-        case .low: inbox.opacity(0.7)
+        case .high: red
+        case .medium: priorityAmber
+        case .low: priorityBlue
         case .none: nil
         }
     }
+
+    private static let priorityAmber = dynamic(light: 0xA67200, dark: 0xE8A917, increasedLight: 0x8F6200, increasedDark: 0xF6D07A)
+    private static let priorityBlue = dynamic(light: ListAccent.inboxHex, dark: ListAccent.inboxHex,
+                                              increasedLight: 0x22569F, increasedDark: 0x8DB6F5)
+
+    /// An open checkbox's ring: 3:1 on every surface, as the phone's
+    /// `lineStrong` ring is.
+    static let openRing = ink(0.48)
 
     // MARK: Type
 
@@ -140,10 +175,14 @@ enum NX {
 
     // MARK: Helpers
 
-    static func dynamic(light: UInt32, dark: UInt32) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return NSColor(hex: isDark ? dark : light)
+    /// A colour for each appearance, and for each with Increase Contrast on
+    /// (the light and dark values unless given).
+    static func dynamic(light: UInt32, dark: UInt32, increasedLight: UInt32? = nil, increasedDark: UInt32? = nil) -> Color {
+        let increasedLight = increasedLight ?? light, increasedDark = increasedDark ?? dark
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            let match = NXContrast.match(appearance)
+            return NSColor(hex: match.isDark ? (match.isIncreased ? increasedDark : dark)
+                                             : (match.isIncreased ? increasedLight : light))
         })
     }
 }

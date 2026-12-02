@@ -76,9 +76,10 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(env.mainWindowHasSheet)
 
-            // Open capture takes ⌥⌘V itself, to stop listening.
+            // Open capture takes ⌥⌘R itself, to stop listening. Not ⌥⌘V, the
+            // system's Paste Style (Keyboards › Standard keyboard shortcuts).
             Button("New Tasks by Voice…") { inMainWindow { env.presentVoiceCapture() } }
-                .keyboardShortcut("v", modifiers: [.command, .option])
+                .keyboardShortcut("r", modifiers: [.command, .option])
                 .disabled(env.mainWindowHasSheet)
 
             Button("New List") { besideCapture(newList) }
@@ -107,8 +108,8 @@ struct AppCommands: Commands {
             Button("Export List as Markdown…") { exportCurrentList() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(!env.isMainWindowKey || waits || shownListID == nil)
-            // Trash's Hold to empty Trash, for the keyboard, asking first as
-            // its VoiceOver action does. Off with nothing in Trash.
+            // Trash's Hold to Empty Trash, for the keyboard, asking first as
+            // a click on it does. Off with nothing in Trash.
             Button("Empty Trash…") { besideCapture { env.confirmsEmptyingTrash = true } }
                 .disabled(waits || !hasTrash)
         }
@@ -141,8 +142,11 @@ struct AppCommands: Commands {
             Button("Strikethrough") { sendToResponder("toggleStrikethrough:") }
                 .keyboardShortcut("x", modifiers: [.command, .shift])
                 .disabled(!formats)
+            // No key equivalent: ⌘E is the system's Use Selection for Find,
+            // and the usual stand-in, ⇧⌘C, shows the Colors window
+            // (Keyboards › Standard keyboard shortcuts). Backticks typed
+            // around the words make code too.
             Button("Inline Code") { sendToResponder("toggleInlineCode:") }
-                .keyboardShortcut("e", modifiers: .command)
                 .disabled(!formats)
             Button("Add Link…") { sendToResponder("promptForLink:") }
                 .keyboardShortcut("l", modifiers: .command)
@@ -241,13 +245,14 @@ struct AppCommands: Commands {
             Button("Clear Labels") { env.send(.clearLabels) }
                 .keyboardShortcut("l", modifiers: [.command, .option, .shift])
                 .disabled(targets.isEmpty)
+            // F stars a row; there is no menu key, as ⇧⌘S is the system's
+            // Save As (Keyboards › Standard keyboard shortcuts).
             Button(unstars ? "Unstar" : "Star") { env.send(.toggleStar) }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(targets.isEmpty)
-            Menu("Move to") {
+            Menu("Move To") {
                 // The lists the window last drew, only while there is something to move.
                 if !targets.isEmpty {
-                    ForEach(env.workbench.drawnLists, id: \.id) { list in
+                    ForEach(env.workbench.drawnLibrary.lists, id: \.id) { list in
                         NXListMenuButton(list: list) { act { env.workbench.move($0, to: list.id) } }
                     }
                 }
@@ -268,6 +273,24 @@ struct AppCommands: Commands {
             // task instead of the line the user was editing.
             Button("Move to Trash", role: .destructive) { env.send(.deleteSelection) }
                 .disabled(targets.isEmpty)
+        }
+
+        // List ▸ the list on show's own commands, the same and in the same
+        // order as its "…" menu and a right-click on it elsewhere: the menu
+        // bar holds every command, even those offered elsewhere too (The
+        // menu bar › App-specific menus). Only while the main window is key,
+        // as Export List is. With no list on show the menu stays, its
+        // commands dimmed, so it still says what it holds (Menus › Labels).
+        // Rename is the page's own, in place in its header, so it isn't here.
+        CommandMenu("List") {
+            if let list = env.store.list(id: shownListID) {
+                NXListMenu(list: list, surface: .page)
+                    .environment(env)
+                    .environment(\.nextLibrary, env.workbench.drawnLibrary)
+                    .disabled(!env.isMainWindowKey || waits)
+            } else {
+                NXListMenuUnavailable()
+            }
         }
 
         // View ▸ navigation, in sidebar order.
@@ -308,6 +331,28 @@ struct AppCommands: Commands {
             Button(env.workbench.showsSidebar ? "Hide Sidebar" : "Show Sidebar") { besideCapture { env.workbench.toggleSidebar() } }
                 .keyboardShortcut("s", modifiers: [.control, .command])
                 .disabled(waits)
+            // The details beside the screen, on the key the system gives an
+            // inspector (Keyboards › Standard keyboard shortcuts). Closed,
+            // they open on the one target, as Task ▸ Open Details does.
+            let showsDetails = env.workbench.inspectedTaskID != nil
+            Button(showsDetails ? "Hide Details" : "Show Details") {
+                if env.workbench.inspectedTaskID == nil { env.send(.openDetails) } else { besideCapture { env.navigator.closeTask() } }
+            }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .disabled(showsDetails ? waits : single == nil || env.workbench.isWritingInspectorNote)
+
+            Divider()
+
+            // The Calendar's range, stepped as its header's arrows and Today
+            // step it, while it's on show.
+            let onCalendar = !waits && env.navigator.route == .calendar
+            let range = env.workbench.calendarRangeName
+            Button("Previous \(range)") { besideCapture { env.workbench.stepCalendar(by: -1) } }
+                .disabled(!onCalendar)
+            Button("Next \(range)") { besideCapture { env.workbench.stepCalendar(by: 1) } }
+                .disabled(!onCalendar)
+            Button("Jump to Today") { besideCapture { env.workbench.calendarAnchor = nil } }
+                .disabled(!onCalendar || env.workbench.calendarShows(.now))
 
             Divider()
 

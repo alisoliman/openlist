@@ -20,9 +20,9 @@ struct NXNotificationSettings: View {
                         footer: "Saved reminder times are kept even when scheduling fails. Expired reminders are never replayed. macOS acceptance does not guarantee visible presentation through Focus or system notification settings.") {
             NXSettingRow(label: "Notifications", hint: recovery.isSimulated ? "Simulated authorization" : recovery.authorization.title) {
                 if recovery.authorization == .denied {
-                    Button("Open notification settings…", action: openNotificationSettings)
+                    Button("Open Notification Settings…", action: openNotificationSettings)
                 } else if recovery.authorization == .notDetermined {
-                    Button("Allow notifications") { Task { _ = await recovery.requestPermission() } }
+                    Button("Allow Notifications") { Task { _ = await recovery.requestPermission() } }
                         .disabled(recovery.isRequestingAuthorization)
                 }
             }
@@ -33,7 +33,7 @@ struct NXNotificationSettings: View {
                          hint: recovery.isSimulated
                              ? "\(accepted) simulated pending reminders. \(expired) expired. No macOS notifications are scheduled or displayed."
                              : "\(accepted) pending \(accepted == 1 ? "reminder" : "reminders") accepted by macOS. \(expired) expired.") {
-                Button(recovery.isRefreshing ? "Checking…" : "Retry future reminders") {
+                Button(recovery.isRefreshing ? "Checking…" : "Retry Future Reminders") {
                     env.store.refreshAllReminders()
                     recovery.refresh(retryFailures: true)
                 }

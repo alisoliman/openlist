@@ -34,12 +34,12 @@ struct WorkCompletionView: View {
             }
             HStack(spacing: 8) {
                 if summary.undoID != nil {
-                    Button("Undo completion") { env.calendar.undoWorkCompletion() }
+                    Button("Undo Completion") { env.calendar.undoWorkCompletion() }
                         .buttonStyle(NXPanelButtonStyle())
                         .fixedSize()
                 }
                 Spacer(minLength: 8)
-                Button("Choose next task", action: chooseNext)
+                Button("Choose Next Task", action: chooseNext)
                     .buttonStyle(NXPanelButtonStyle(kind: .primary))
                     .fixedSize()
             }

@@ -163,7 +163,7 @@ struct SettingsScreen: View {
             // A check that failed, or iCloud away for now, can be tried again.
             switch env.sync.state.account {
             case .failed, .temporarilyUnavailable:
-                Button("Check Again") { env.sync.checkAccount() }
+                Button("Check again") { env.sync.checkAccount() }
             default:
                 EmptyView()
             }

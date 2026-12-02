@@ -495,7 +495,7 @@ final class PhoneEnvironment {
                     hasPendingWork: { NotificationService.shared.reminders.isRefreshing },
                     finish: {})
             } catch {
-                store.persistenceError = "Your latest changes could not be saved. \(error.localizedDescription)"
+                store.persistenceError = "Couldn’t save your latest changes. \(error.localizedDescription)"
             }
         }
     }

@@ -16,7 +16,7 @@ extension XCUIApplication {
     /// (OpenlistiOS/Fixtures/PhoneFixture.swift).
     static let mockupNow = "2026-09-23T10:40:00"
 
-    /// A day of September 2026 as Today's eyebrow and Activity name it, in
+    /// A day of September 2026 as the Timeline and Activity name it, in
     /// the device's own order: "Wednesday 23 September", or "Wednesday,
     /// September 23" (`OLFormat.eyebrowDate`).
     static func fixtureDay(_ day: Int) -> String {

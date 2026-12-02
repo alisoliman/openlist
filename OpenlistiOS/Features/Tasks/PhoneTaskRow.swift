@@ -149,7 +149,8 @@ struct PhoneTaskMenu: View {
             }
             let planned = task.isPlanned(on: now, calendar: env.settings.calendar)
             Button(planned ? "Remove from today" : "Plan for today", systemImage: "sun.max") {
-                actions.edit([task], planned ? "Removed from today" : "Planned for today", icon: "sun.max") {
+                actions.edit([task], planned ? "Removed “\(task.displayTitle)” from today" : "Planned “\(task.displayTitle)” for today",
+                             icon: "sun.max") {
                     if planned { store.deselectForToday($0) } else { store.selectForToday($0, now: now) }
                 }
             }

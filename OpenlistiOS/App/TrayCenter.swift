@@ -62,8 +62,11 @@ final class TrayCenter {
     @discardableResult
     func show(_ text: String, icon: String? = nil, tone: TrayMessage.Tone = .success, seconds: Double = 5,
               actionTitle: String? = nil, action: (() -> Void)? = nil) -> TrayMessage {
-        // With VoiceOver, reaching the button takes longer than a glance.
-        let seconds = action != nil && UIAccessibility.isVoiceOverRunning ? max(seconds, 20) : seconds
+        // With VoiceOver or Switch Control, reaching the button takes longer
+        // than a glance (Accessibility › Cognitive: "Minimize use of
+        // time-boxed interface elements").
+        let reachesSlowly = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+        let seconds = action != nil && reachesSlowly ? max(seconds, 20) : seconds
         let message = TrayMessage(text: text, icon: icon, tone: tone, seconds: seconds,
                                   actionTitle: action == nil ? nil : actionTitle ?? "Undo", stays: messagesStay)
         self.message = message

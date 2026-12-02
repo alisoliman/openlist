@@ -38,7 +38,7 @@ struct ActivityScreen: View {
                     .padding(.top, OLMetrics.headerGap)
                 dayGroup(heatmap: heatmap, day: selected, today: today, now: now)
             } else if unreadable {
-                OLLoadFailure("Saved activity could not be read.", retry: reload)
+                OLLoadFailure("Couldn’t read saved activity.", retry: reload)
                     .padding(.top, 40)
                     .accessibilityIdentifier("activity.unreadable")
             }
@@ -298,7 +298,8 @@ private struct ActivityGrid: View {
                 else if isToday { shape.strokeBorder(OL.accentText, lineWidth: 2) }
             }
             .accessibilityElement()
-            .accessibilityLabel("\(OLFormat.eyebrowDate(day.id, calendar: calendar)), \(day.count) done")
+            // Today's ring is told apart by its colour alone, so it's said.
+            .accessibilityLabel("\(OLFormat.eyebrowDate(day.id, calendar: calendar))\(isToday ? ", Today" : ""), \(day.count) done")
             .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { pick(day.id) }
     }

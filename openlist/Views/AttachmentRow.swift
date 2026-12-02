@@ -68,12 +68,12 @@ struct AttachmentRow: View {
 
             Spacer(minLength: 4)
 
-            Button("Open attachment", systemImage: "arrow.up.forward.square", action: openAttachment)
+            Button("Open Attachment", systemImage: "arrow.up.forward.square", action: openAttachment)
                 .labelStyle(.iconOnly)
                 .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .icon))
                 .help("Open")
 
-            Button("Remove attachment", systemImage: "trash", action: onDelete)
+            Button("Remove Attachment", systemImage: "trash", action: onDelete)
                 .labelStyle(.iconOnly)
                 .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .icon))
                 .help("Remove from task")

@@ -84,7 +84,7 @@ struct LabelMergeSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(NXPanelButtonStyle(kind: .secondary))
-                Button("Merge labels", action: merge)
+                Button("Merge Labels", action: merge)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(NXPanelButtonStyle(kind: .primary))
                     .disabled(plan == nil)

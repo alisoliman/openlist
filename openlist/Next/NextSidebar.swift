@@ -136,7 +136,8 @@ struct NextSidebar: View {
         .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.08), rest: NX.ink(0.05), radius: 8, padding: EdgeInsets(),
                                         foreground: NX.textTertiary))
         .help("Search (/)")
-        .pointerStyle(.horizontalText)
+        // The arrow, not an I-beam: this opens Search rather than taking
+        // text itself (Pointing devices › Pointers).
     }
 
     // MARK: Nav
@@ -478,8 +479,8 @@ struct NextSidebar: View {
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.05), radius: 7,
                                             padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
                                             foreground: NX.ink(0.5)))
-            .help("New list (⇧⌘N)")
-            .accessibilityLabel("New list")
+            .help("New List (⇧⌘N)")
+            .accessibilityLabel("New List")
             Spacer()
             footerButton(on: route == .trash, title: "Trash",
                          value: trashCount > 0 ? "\(trashCount) \(trashCount == 1 ? "item" : "items")" : "") {

@@ -42,7 +42,9 @@ private struct WorkingPage: View {
         let scrolls = isShort || dynamicTypeSize.isAccessibilitySize
         OLScreen(identifier: PhoneRoute.working.screenIdentifier, scrolls: scrolls) {
             OLTopBar {
-                OLIconButton("chevron.down", label: "Close", kind: .bare, iconSize: 22) { navigator.dismissCover() }
+                // ✕, as Triage's cover closes: one control for closing either
+                // (Toolbars › Navigation). The timer runs on without it.
+                OLIconButton("xmark", label: "Close", kind: .bare, iconSize: 22) { navigator.dismissCover() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("working.close")
             } trailing: {
@@ -116,8 +118,11 @@ private struct WorkingPage: View {
                 .accessibilityValue(Text(work.progress(now: now), format: .percent.precision(.fractionLength(0))))
             }
             HStack(spacing: 24) {
-                // Before it starts there's nothing to stop: ✕ closes.
-                OLIconButton("xmark", label: work.state == .planned ? "Close" : "Stop", size: .large) {
+                // Before it starts there's nothing to stop: ✕ closes, as the
+                // top bar's does. Once under way it's Stop's square, so ✕
+                // means closing wherever it's seen.
+                OLIconButton(work.state == .planned ? "xmark" : "stop.fill", label: work.state == .planned ? "Close" : "Stop",
+                             size: .large) {
                     if work.state == .planned { env.navigator.dismissCover() } else { stop(task) }
                 }
                 .accessibilityIdentifier("working.stop")

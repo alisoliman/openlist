@@ -115,7 +115,7 @@ private struct PlannedIntervalsDisclosure: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            NXDisclosureButton("Originally planned", isExpanded: $isExpanded)
+            NXDisclosureButton("Originally Planned", isExpanded: $isExpanded)
             if isExpanded {
                 ForEach(Array(intervals.enumerated()), id: \.offset) { _, interval in
                     Text("\(NXFormat.moment(interval.start))–\(NXFormat.clock(interval.end))")

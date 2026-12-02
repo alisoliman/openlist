@@ -76,11 +76,11 @@ struct WorkSessionCard: View {
                         Button("Pause") { env.workbench.toggleWorkPause() }
                             .buttonStyle(NXPanelButtonStyle())
                             .fixedSize()
-                        Button("Stop working", action: stop)
+                        Button("Stop Working", action: stop)
                             .buttonStyle(NXPanelButtonStyle())
                             .fixedSize()
                         Spacer(minLength: 8)
-                        Button("Complete task", action: complete)
+                        Button("Complete Task", action: complete)
                             .buttonStyle(NXPanelButtonStyle(kind: .primary))
                             .fixedSize()
                     }
@@ -116,20 +116,20 @@ struct WorkSessionCard: View {
                     }
                     .padding(.top, 12)
                     HStack(spacing: 8) {
-                        Button(paused ? "Resume working" : plan.map { $0.start > context.date } == true ? "Start now" : "Start working",
+                        Button(paused ? "Resume Working" : plan.map { $0.start > context.date } == true ? "Start Now" : "Start Working",
                                action: start)
                             .buttonStyle(NXPanelButtonStyle(kind: .primary))
                             .fixedSize()
                             .accessibilityIdentifier("work.start")
                         Spacer(minLength: 8)
                         if paused {
-                            Button("Complete task", action: complete)
+                            Button("Complete Task", action: complete)
                                 .buttonStyle(NXPanelButtonStyle())
                                 .fixedSize()
                         } else {
                             Menu {
-                                Button("Remind in 15 minutes") { env.calendar.quietWork(reference) }
-                                if let plan { Button("Move planned time…") { move(plan) } }
+                                Button("Remind in 15 Minutes") { env.calendar.quietWork(reference) }
+                                if let plan { Button("Move Planned Time…") { move(plan) } }
                             } label: {
                                 Text("Later…")
                             }
@@ -143,13 +143,13 @@ struct WorkSessionCard: View {
                 }
                 NXHairline(NX.ink(0.08)).padding(.top, 16)
                 HStack(spacing: 14) {
-                    NXWorkLink(session == nil ? "Choose another task" : "Switch task…", action: chooseTask)
+                    NXWorkLink(session == nil ? "Choose Another Task" : "Switch Task…", action: chooseTask)
                     Spacer(minLength: 8)
-                    NXWorkLink(session == nil ? "View plan" : "Task details", action: openContext)
+                    NXWorkLink(session == nil ? "View Plan" : "Task Details", action: openContext)
                 }
                 .padding(.top, 10)
                 if paused {
-                    NXWorkLink("Stop working", action: stop)
+                    NXWorkLink("Stop Working", action: stop)
                         .padding(.top, 6)
                 }
             }

@@ -38,7 +38,7 @@ final class ShareViewController: UIViewController {
             extensionContext?.completeRequest(returningItems: nil)
         } catch {
             model.failure = error is SharedCaptures.Unavailable ? error.localizedDescription
-                : "It couldn’t be added. \(error.localizedDescription)"
+                : "Couldn’t add it. Try again."
         }
     }
 

@@ -28,10 +28,10 @@ struct CalendarMonthPicker: View {
                     .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                 Spacer(minLength: 0)
-                monthButton("Previous month", symbol: "chevron.left", by: -1)
+                monthButton("Previous Month", symbol: "chevron.left", by: -1)
                     // No month before the earliest day's.
                     .disabled(earliest.map { displayedMonth <= monthStart($0) } ?? false)
-                monthButton("Next month", symbol: "chevron.right", by: 1)
+                monthButton("Next Month", symbol: "chevron.right", by: 1)
             }
             .padding(.bottom, 2)
 

@@ -521,7 +521,7 @@ struct NextInspector: View {
     }
 
     private var closeButton: some View {
-        headerButton("xmark", label: "Close details", help: isPage ? "Close details" : "Close details (Esc)") {
+        headerButton("xmark", label: "Hide Details", help: isPage ? "Hide Details (⌥⌘I)" : "Hide Details (Esc)") {
             env.navigator.closeTask()
         }
     }
@@ -529,8 +529,8 @@ struct NextInspector: View {
     /// Opens the task out over the main pane, or puts it back; Esc puts it back too.
     private var pageButton: some View {
         headerButton(isPage ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                     label: isPage ? "Collapse details" : "Expand details",
-                     help: isPage ? "Collapse details (Esc)" : "Expand details (⇧⌘↩)") {
+                     label: isPage ? "Collapse Details" : "Expand Details",
+                     help: isPage ? "Collapse Details (Esc)" : "Expand Details (⇧⌘↩)") {
             workbench.toggleTaskPage()
         }
     }
@@ -677,7 +677,7 @@ struct NextInspector: View {
                         .frame(height: 16)
                 }
                 .buttonStyle(Self.detailStyle(set: true))
-                .help("Unstar (⇧⌘S)")
+                .help("Unstar (F)")
                 .accessibilityLabel("Starred")
                 .accessibilityHint("Unstars the task")
             }
@@ -922,7 +922,7 @@ struct NextInspector: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: working ? "timer" : "play.fill").font(.system(size: NXType.callout, weight: .medium))
-                Text(working ? "Working…" : "Start working").font(.system(size: NXType.callout, weight: .semibold))
+                Text(working ? "Working…" : "Start Working").font(.system(size: NXType.callout, weight: .semibold))
             }
             .foregroundStyle(working ? NX.textTertiary : style.onAccent)
             .padding(.vertical, 8)

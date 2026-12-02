@@ -34,7 +34,7 @@ struct NXICloudDetails: View {
                         if let date = state.lastDownload { transfer("Last download", date) }
                     }
                 }
-                Button("Check iCloud status") {
+                Button("Check iCloud Status") {
                     env.store.prepareForSync()
                     env.sync.checkAccount()
                     NSApplication.shared.registerForRemoteNotifications()
@@ -113,13 +113,13 @@ struct NXDataSettings: View {
             }
             NXSettingRow(label: "Activity history",
                          hint: "Clears Activity’s Changes and completion heatmap, and each task’s history, on this Mac and, when connected, in iCloud. Tasks are kept.") {
-                Button("Clear all activity history…", role: .destructive) {
+                Button("Clear All Activity History…", role: .destructive) {
                     isConfirmingClearHistory = true
                 }
             }
             NXSettingRow(label: "Reset",
                          hint: "Permanently removes all lists, tasks, labels, and Trash. With iCloud enabled, this also deletes them on your other Macs. This cannot be undone.") {
-                Button("Delete everything…", role: .destructive) {
+                Button("Delete Everything…", role: .destructive) {
                     isConfirmingReset = true
                 }
             }
@@ -127,7 +127,7 @@ struct NXDataSettings: View {
         .sheet(isPresented: $isConfirmingClearHistory) {
             NXConfirmationSheet(title: "Clear all activity history?",
                                 message: "This removes every change in Activity, the completion heatmap and each task’s history, including older events, on synced devices. Your tasks are kept.",
-                                confirm: "Clear history") { env.workbench.clearActivityHistory() }
+                                confirm: "Clear History") { env.workbench.clearActivityHistory() }
         }
         .background {
             // A second sheet, on a view of its own.
@@ -172,21 +172,21 @@ private struct NXLibraryBackupRows: View {
                          hintColor: failure != nil && !library.isBusy ? NX.redText : NX.textTertiary, selectable: true) {
                 if library.isBusy { ProgressView().controlSize(.small) }
                 HStack(spacing: 6) {
-                    Button("Back up library…") {
+                    Button("Back Up Library…") {
                         Task {
                             // Said in the tray too, as an export is.
                             guard let name = await library.exportBackup() else { return }
                             env.workbench.showTray("Backed up the library to \(NXFormat.quoted(name))", icon: "externaldrive")
                         }
                     }
-                    Button("Restore backup…") { Task { await library.chooseBackup() } }
+                    Button("Restore Backup…") { Task { await library.chooseBackup() } }
                 }
                 .disabled(library.isBusy || library.hasPendingRestore)
             }
             if library.isLocalRestore {
                 NXSettingRow(label: "Restored library · Local only",
                              hint: "This copy does not synchronize with iCloud. Your original library is retained separately.") {
-                    Button("Return to original library…") { confirmsReturn = true }
+                    Button("Return to Original Library…") { confirmsReturn = true }
                         .disabled(library.isBusy || library.hasPendingRestore)
                 }
             }
@@ -195,12 +195,12 @@ private struct NXLibraryBackupRows: View {
                              hint: "If quitting was stopped by a save error, save your changes and quit again, or cancel the pending restore.") {
                     HStack(spacing: 6) {
                         Button("Quit Openlist") { library.requestQuit() }
-                        Button("Cancel pending restore") { library.cancelPending() }
+                        Button("Cancel Pending Restore") { library.cancelPending() }
                     }
                 }
             }
             NXSettingRow(label: "Recovery files", hint: "Your original library and the recovery backups a restore keeps") {
-                Button("Show recovery files") { library.showRecoveryFiles() }
+                Button("Show Recovery Files") { library.showRecoveryFiles() }
             }
         }
         .sheet(isPresented: Binding(get: { library.preview != nil }, set: { if !$0 { library.preview = nil } }),
@@ -214,7 +214,7 @@ private struct NXLibraryBackupRows: View {
             Color.clear.sheet(isPresented: $confirmsReturn) {
                 NXConfirmationSheet(title: "Return to the original library?",
                                     message: "Open Openlist again after it quits. The original library and its preferences will return, including its previous iCloud behaviour. This restored copy will be retained separately; its changes are not merged into the original.",
-                                    confirm: "Return to original and quit", isDestructive: false) {
+                                    confirm: "Return to Original and Quit", isDestructive: false) {
                     Task { await library.returnToOriginal() }
                 }
             }
@@ -223,12 +223,13 @@ private struct NXLibraryBackupRows: View {
 }
 
 /// A confirmation in a Next sheet: Settings' own, Delete List's, and
-/// Trash's hold-to-erase when VoiceOver, which can't hold, erases. The
+/// Trash's Hold to Erase and Hold to Empty Trash when clicked rather than
+/// held, or used from the keyboard or VoiceOver, which can't hold. The
 /// question, what it does, a quieter `detail` if any, and Cancel beside the
 /// button that does it. Escape cancels. Return presses the button only when
-/// `returnConfirms`, for what Undo takes back; what can't be undone, as
-/// Settings' and Trash's, it presses neither, and Cancel is the prominent
-/// button there.
+/// `returnConfirms`, for what Undo takes back or what was chosen on purpose,
+/// as Empty Trash; for the rest of what can't be undone, as Settings' and a
+/// Trash row's Erase, it presses neither.
 struct NXConfirmationSheet: View {
     let title: String
     let message: String
@@ -258,9 +259,12 @@ struct NXConfirmationSheet: View {
             .lineSpacing(2)
             HStack(spacing: 8) {
                 Spacer()
+                // Never styled as the default: Return doesn't cancel, and a
+                // filled Cancel would say it does (Alerts › Buttons: "you
+                // don't want to make a Cancel button the default button").
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .buttonStyle(NXPanelButtonStyle(kind: isDestructive && !returnConfirms ? .primary : .secondary))
+                    .buttonStyle(NXPanelButtonStyle(kind: .secondary))
                 Button(confirm, role: isDestructive ? .destructive : nil) {
                     dismiss()
                     action()
@@ -331,7 +335,7 @@ private struct LibraryRestorePreview: View {
                 Button("Cancel", role: .cancel) { library.cancelPreview() }
                     .buttonStyle(NXPanelButtonStyle(kind: .secondary))
                     .keyboardShortcut(.cancelAction)
-                Button("Restore and quit", role: .destructive) { Task { await library.confirmRestore() } }
+                Button("Restore and Quit", role: .destructive) { Task { await library.confirmRestore() } }
                     .buttonStyle(NXPanelButtonStyle(kind: .destructive))
                     .disabled(library.isBusy)
             }

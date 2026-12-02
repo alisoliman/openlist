@@ -34,10 +34,10 @@ struct NXLinkSheet: View {
                 TextField("Link URL", text: $draft, prompt: Text(verbatim: "https://example.com"))
             }
             HStack(spacing: 8) {
-                // Grey, as Remove reminder: it takes the link off the text,
+                // Grey, as Remove Reminder: it takes the link off the text,
                 // which ⌘Z puts back, and red is for deleting things.
                 if !prompt.currentURL.isEmpty {
-                    Button("Remove link") { answer(.remove) }
+                    Button("Remove Link") { answer(.remove) }
                         .buttonStyle(NXPanelButtonStyle(kind: .secondary))
                 }
                 Spacer()

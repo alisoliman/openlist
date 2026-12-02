@@ -13,7 +13,7 @@ struct PhoneNotice: Equatable {
     /// Cleared on dismissal: a one-off refusal. The rest (a failed save,
     /// sync not starting) stay until what caused them changes, and only hide.
     let clears: Clearable?
-    /// A save that failed, which Try Again makes again.
+    /// A save that failed, which Try again makes again.
     var retriesSave = false
 
     enum Clearable: Equatable { case editorNotice, actionError, trashError, labelMaintenanceError }
@@ -21,7 +21,7 @@ struct PhoneNotice: Equatable {
 
 extension PhoneEnvironment {
     var notice: PhoneNotice? {
-        // Try Again only where saving again can mend it: a change that failed
+        // Try again only where saving again can mend it: a change that failed
         // and was put back has nothing left to save.
         if let text = store.persistenceError {
             return PhoneNotice(text: text, clears: nil, retriesSave: store.persistenceErrorIsRetryable)
@@ -48,7 +48,7 @@ extension PhoneEnvironment {
 }
 
 /// The notice as a `dangerSoft` card under the status bar, with a close
-/// button, and Try Again under a save that failed.
+/// button, and Try again under a save that failed.
 struct PhoneNoticeBanner: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
@@ -69,7 +69,7 @@ struct PhoneNoticeBanner: View {
                             .foregroundStyle(OL.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if notice.retriesSave {
-                            Button("Try Again", action: saveAgain)
+                            Button("Try again", action: saveAgain)
                                 .buttonStyle(.olLink(small: true))
                                 // Its words in line with the text's, its 44 pt
                                 // target over the text and the card's padding.

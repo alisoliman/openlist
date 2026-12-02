@@ -53,7 +53,7 @@ struct ReminderPicker: View {
                 // Grey, as the design's None clears a date: it can be undone,
                 // and red is for deleting things.
                 if block.reminderAt != nil {
-                    Button("Remove reminder") {
+                    Button("Remove Reminder") {
                         env.workbench.setReminder(block.id, at: nil)
                     }
                     .buttonStyle(NXPanelButtonStyle(kind: .secondary, size: .small))
@@ -87,7 +87,7 @@ struct ReminderPicker: View {
                         staged = true
                     }
                     Spacer(minLength: 6)
-                    Button("Set reminder") {
+                    Button("Set Reminder") {
                         // A click here while typing sets the time typed, not
                         // the one the pill showed before it.
                         if !setReminder() { NSSound.beep() }

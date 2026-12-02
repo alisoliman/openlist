@@ -939,7 +939,8 @@ final class BlockNSTextView: NSTextView {
         }
     }
 
-    /// ⌘E
+    /// Format ▸ Inline Code, which has no key: ⌘E is the system's Use
+    /// Selection for Find.
     @objc func toggleInlineCode(_ sender: Any?) {
         guard !isUnderSheet else { return }
         applyFormatting { storage, range in
@@ -1063,7 +1064,8 @@ final class BlockNSTextView: NSTextView {
             ("Bold", #selector(toggleBold(_:)), "b", .command),
             ("Italic", #selector(toggleItalic(_:)), "i", .command),
             ("Strikethrough", #selector(toggleStrikethrough(_:)), "x", [.command, .shift]),
-            ("Inline Code", #selector(toggleInlineCode(_:)), "e", .command),
+            // No key, as the Format menu's has none.
+            ("Inline Code", #selector(toggleInlineCode(_:)), "", []),
             ("Add Link…", #selector(promptForLink(_:)), "l", .command),
         ]
         let editing: Set<Selector> = [#selector(NSText.cut(_:)), #selector(NSText.copy(_:)), #selector(NSText.paste(_:)),

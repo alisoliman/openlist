@@ -206,7 +206,7 @@ final class VoiceCapture {
 }
 
 extension VoiceCapture {
-    /// Voice capture's one control, a capture card's mic and ⌥⌘V alike:
+    /// Voice capture's one control, a capture card's mic and ⌥⌘R alike:
     /// starts listening for `draft`, whose capture takes what's heard, read
     /// against `lists` and `labels`; while listening, stops and reads what
     /// was said; while reading it, skips Apple Intelligence; while getting

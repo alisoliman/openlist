@@ -8,9 +8,12 @@ import SwiftUI
 // MARK: - C20 Dock
 
 /// The floating dock: Today, Inbox, Lists and Work in a 64 pt capsule, and the
-/// accent + beside it (`.dock`, `.tabbar`, `.fab`), in Liquid Glass. Icons
-/// only; VoiceOver reads each as a tab ("Inbox, 6 to triage") and the + as
-/// "New task", or "New task in Weekend in Kyoto" on that list's page.
+/// accent + beside it (`.dock`, `.tabbar`, `.fab`), in Liquid Glass. Each tab
+/// shows its symbol over a one-word label, filled while it's on show, as the
+/// HIG asks of tab bars (Tab bars › Best practices: "Include tab labels to
+/// help with navigation", "Prefer filled symbols"). VoiceOver reads each as a
+/// tab ("Inbox, 6 to triage") and the + as "New task", or "New task in
+/// Weekend in Kyoto" on that list's page.
 struct OLDock: View {
     @Binding var tab: PhoneTab
     var inboxCount: Int
@@ -21,6 +24,7 @@ struct OLDock: View {
     let capture: () -> Void
     @Namespace private var namespace
     @Environment(\.olStyle) private var style
+    @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
     @State private var capturePressed = false
 
     var body: some View {
@@ -42,11 +46,14 @@ struct OLDock: View {
         }
         .padding(6)
         .frame(height: OLMetrics.dockHeight)
-        // The surface most of the way under the icons, so rows scrolling
-        // beneath stay a soft shade and don't read through them, as in dark
-        // mode they did; the glass keeps its edge and light.
-        .background(OL.surface.opacity(0.8), in: .capsule)
-        .glassEffect(.regular.tint(OL.surface.opacity(0.55)), in: .capsule)
+        // Regular glass tinted toward the surface, so rows scrolling beneath
+        // stay a soft shade behind the labels; no fill painted under it, which
+        // would replace the material (Layout › Visual hierarchy). Reduce
+        // Transparency gets the opaque surface instead.
+        .background {
+            if reducesTransparency { Capsule(style: .continuous).fill(OL.surface) }
+        }
+        .glassEffect(.regular.tint(OL.surface.opacity(reducesTransparency ? 1 : 0.86)), in: .capsule)
         .olGlassShadow(.float, in: Capsule(), fill: OL.surface)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
@@ -61,23 +68,35 @@ struct OLDock: View {
                 withAnimation(style.animation(.snappy(duration: 0.28))) { tab = item }
             }
         } label: {
-            // 19 pt draws the symbols at about the design's 24 pt icon box
-            // (a 20 pt sun, an 18 pt grid, 1.8 pt strokes).
-            Image(systemName: item.symbol)
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(isOn ? OL.accentText : OL.muted)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background {
-                    if isOn {
-                        Capsule(style: .continuous)
-                            .fill(OL.accentSoft)
-                            .matchedGeometryEffect(id: "tab", in: namespace)
-                    }
+            // The symbol over its one-word label, as a system tab bar draws a
+            // compact tab: 17 pt symbols, filled on the tab on show, and 11 pt
+            // words, the iPhone's smallest text size. They keep their size at
+            // every text size; the Large Content Viewer below shows them large.
+            VStack(spacing: 2) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .symbolVariant(isOn ? .fill : .none)
+                    .frame(height: 22)
+                Text(item.title)
+                    .font(OLFont.tabLabel)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .dynamicTypeSize(.large)
+            .foregroundStyle(isOn ? OL.accentText : OL.muted)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background {
+                if isOn {
+                    Capsule(style: .continuous)
+                        .fill(OL.accentSoft)
+                        .matchedGeometryEffect(id: "tab", in: namespace)
                 }
-                .overlay(alignment: .top) {
-                    if showsBadge { badge }
-                }
-                .contentShape(.capsule)
+            }
+            .overlay(alignment: .top) {
+                if showsBadge { badge }
+            }
+            .contentShape(.capsule)
+            .contentShape(.hoverEffect, .capsule)
         }
         .buttonStyle(OLPressStyle(scale: 0.96))
         .accessibilityElement(children: .ignore)
@@ -93,7 +112,8 @@ struct OLDock: View {
         }
     }
 
-    /// `.badge`: 7 pt from the tab's top, its left edge 5 pt right of centre.
+    /// `.badge`: 3 pt from the tab's top, by the symbol's top right, its left
+    /// edge 5 pt right of centre.
     /// The halves split the tab, so the badge grows rightward from there. In
     /// the ink, as the Inbox has no colour of its own.
     private var badge: some View {
@@ -111,7 +131,7 @@ struct OLDock: View {
                 .padding(.leading, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.top, 7)
+        .padding(.top, 3)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -206,9 +226,9 @@ struct OLBulkBar: View {
 
 // MARK: - C23 Sheet chrome
 
-/// The capture sheet's top: Cancel and a primary button under the grabber
-/// the system draws. Present with `.olSheet()`. With a keyboard, Esc cancels
-/// and ⌘↩ confirms; Return stays the field's.
+/// The capture sheet's top: Cancel and a primary button. Present with
+/// `.olSheet()`. With a keyboard, Esc cancels and ⌘↩ confirms; Return stays
+/// the field's.
 struct OLSheetHeader: View {
     var cancelTitle = "Cancel"
     let confirmTitle: String
@@ -234,11 +254,14 @@ struct OLSheetHeader: View {
 }
 
 extension View {
-    /// The design's sheet: `surface`, 28 pt corners, the grabber.
-    func olSheet() -> some View {
+    /// The design's sheet: `surface`, 28 pt corners, and the grabber when
+    /// it can be dragged to another height. A sheet of one height goes
+    /// without: a grabber says it resizes (Sheets › iOS, iPadOS: "Include a
+    /// grabber in a resizable sheet").
+    func olSheet(grabber: Bool = true) -> some View {
         presentationBackground(OL.surface)
             .presentationCornerRadius(28)
-            .presentationDragIndicator(.visible)
+            .presentationDragIndicator(grabber ? .visible : .hidden)
     }
 }
 
@@ -256,6 +279,7 @@ struct OLTrayView: View {
     var announces = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.olStyle) private var style
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var drained = false
     /// How far it's being swiped down, which it follows; let go short of
     /// dismissing, it settles back.
@@ -268,7 +292,7 @@ struct OLTrayView: View {
             Text(message.text)
                 .font(OLFont.note)
                 .foregroundStyle(OL.canvas)
-                .lineLimit(2)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let title = message.actionTitle {
                 Button(action: action) {
@@ -278,6 +302,7 @@ struct OLTrayView: View {
                         .padding(.horizontal, 14)
                         .frame(minHeight: 36)
                         .background(scheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.14), in: .capsule)
+                        .contentShape(.hoverEffect, .capsule)
                         // A 44 pt target around the 36 pt capsule.
                         .padding(.vertical, 4)
                         .contentShape(.rect)

@@ -33,7 +33,7 @@ struct WorkPopover: View {
                             .font(.system(size: NXType.callout))
                             .foregroundStyle(NX.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        NXWorkLink("Dismiss notice") { env.calendar.notice = nil }
+                        NXWorkLink("Dismiss Notice") { env.calendar.notice = nil }
                     }
                 }
                 .padding(10)
@@ -71,10 +71,10 @@ struct WorkPopover: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
                     HStack(spacing: 8) {
-                        Button("Choose a task", action: chooseTask)
+                        Button("Choose a Task", action: chooseTask)
                             .buttonStyle(NXPanelButtonStyle(kind: .primary))
                             .fixedSize()
-                        Button("Open calendar", action: openCalendar)
+                        Button("Open Calendar", action: openCalendar)
                             .buttonStyle(NXPanelButtonStyle())
                             .fixedSize()
                     }
@@ -92,8 +92,8 @@ struct WorkPopover: View {
                             Text(reason).font(.system(size: NXType.callout)).foregroundStyle(NX.textTertiary)
                         }
                         HStack(spacing: 14) {
-                            NXWorkLink("Review plan", action: openCalendar)
-                            NXWorkLink("Dismiss update") { env.calendar.dismissRescheduleSummary() }
+                            NXWorkLink("Review Plan", action: openCalendar)
+                            NXWorkLink("Dismiss Update") { env.calendar.dismissRescheduleSummary() }
                         }
                         .padding(.top, 2)
                     }

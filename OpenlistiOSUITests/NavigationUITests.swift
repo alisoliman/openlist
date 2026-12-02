@@ -22,7 +22,7 @@ final class NavigationUITests: XCTestCase {
         app.waitForScreen("screen.inbox", timeout: 20)
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        let field = app.textFields["capture.field"]
+        let field = app.textViews["capture.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("Call the plumber")
@@ -33,16 +33,16 @@ final class NavigationUITests: XCTestCase {
         app.waitForScreen("screen.today")
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        XCTAssertEqual(app.textFields["capture.field"].value as? String, "Call the plumber")
+        XCTAssertEqual(app.textViews["capture.field"].value as? String, "Call the plumber")
         XCTAssertEqual(app.buttons["capture.dueDate"].value as? String, "None", "The saved Inbox draft stays undated")
         app.discardCapture()
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        XCTAssertNotEqual(app.textFields["capture.field"].value as? String, "Call the plumber")
+        XCTAssertNotEqual(app.textViews["capture.field"].value as? String, "Call the plumber")
         XCTAssertEqual(app.buttons["capture.dueDate"].value as? String, "Today")
     }
 
-    /// Cancel with a draft asks; Keep for Later closes and the next Capture
+    /// Cancel with a draft asks; Keep for later closes and the next Capture
     /// starts from the draft.
     func testCancelAsksAndCanKeepTheDraft() {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "inbox"])
@@ -50,12 +50,12 @@ final class NavigationUITests: XCTestCase {
         app.waitForScreen("screen.inbox", timeout: 20)
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        let field = app.textFields["capture.field"]
+        let field = app.textViews["capture.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         app.type("Renew the passport", into: field)
         app.screen("screen.capture").buttons["Cancel"].tap()
-        let keep = app.buttons["Keep for Later"]
+        let keep = app.buttons["Keep for later"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Discard"].exists)
         keep.tap()
@@ -63,7 +63,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Renew the passport"].exists, "Keeping a draft must not add it")
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        XCTAssertEqual(app.textFields["capture.field"].value as? String, "Renew the passport")
+        XCTAssertEqual(app.textViews["capture.field"].value as? String, "Renew the passport")
         app.discardCapture()
     }
 

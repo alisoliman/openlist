@@ -157,7 +157,7 @@ extension Workbench {
             try store.setBulkCompletion(false, ids: tasks.map(\.id))
         } catch {
             completionLabel = nil
-            showTray(error.localizedDescription, icon: "exclamationmark.triangle", tone: .red)
+            reportFailure(error.localizedDescription)
             return
         }
         completionLabel = nil
@@ -719,9 +719,10 @@ extension Workbench {
     func erase(_ ids: [UUID]) {
         guard !ids.isEmpty else { return }
         guard store.permanentlyEraseTrash(ids: ids) else {
-            // The shell's Trash notice says why; the tray only when the Store gave no reason.
+            // The shell's Trash notice says why; the window's notices only when
+            // the Store gave no reason.
             if store.trashError == nil {
-                showTray("These items could not be erased.", icon: "exclamationmark.triangle", tone: .red)
+                reportFailure("These items could not be erased.")
             }
             return
         }
@@ -1142,7 +1143,7 @@ extension Workbench {
         spokenTasks = []
     }
 
-    /// Voice capture on the window's card, its mic and ⌥⌘V: starts
+    /// Voice capture on the window's card, its mic and ⌥⌘R: starts
     /// listening, or stops and reads what was said.
     func toggleVoice() {
         voice.toggle(for: self, lists: store.allLists(), labels: store.allLabels()) { [weak self] outcome in
@@ -1425,6 +1426,18 @@ extension Workbench {
         CalendarWeek.shows(day, count: calendarDays, from: calendarStart(now: now), calendar: settings.calendar)
     }
 
+    /// What a step of the Calendar's range covers, as its arrows and View ▸
+    /// Previous and Next name it: "Week", "3 Days" or "Day".
+    var calendarRangeName: String { calendarDays == 7 ? "Week" : calendarDays == 3 ? "3 Days" : "Day" }
+
+    /// Steps the Calendar's range on or back by its own length, from its
+    /// header's arrows and View ▸ Previous and Next.
+    func stepCalendar(by direction: Int, now: Date = .now) {
+        let cal = settings.calendar
+        let dates = CalendarWeek.days(count: calendarDays, from: calendarStart(now: now), calendar: cal)
+        calendarAnchor = CalendarWeek.anchor(stepping: dates, by: direction, now: now, calendar: cal)
+    }
+
     /// Moves the Calendar's range to one that shows `day`, unless it does already.
     func revealOnCalendar(_ day: Date, now: Date = .now) {
         let cal = settings.calendar
@@ -1609,7 +1622,7 @@ extension Workbench {
 
     /// Shows why work did not start: saving failed, or the task or its list went away.
     private func reportStartFailure() {
-        showTray(calendar.notice ?? "Work could not be started.", icon: "calendar.badge.exclamationmark", tone: .neutral)
+        reportFailure(calendar.notice ?? "Work could not be started.")
         calendar.notice = nil
     }
 
@@ -1659,7 +1672,7 @@ extension Workbench {
     @discardableResult
     private func reportPauseFailure() -> Bool {
         guard calendar.activeSession != nil else { return false }
-        showTray(calendar.notice ?? "Work could not be paused. Try again.", icon: "calendar.badge.exclamationmark", tone: .red)
+        reportFailure(calendar.notice ?? "Work could not be paused. Try again.")
         calendar.notice = nil
         return true
     }

@@ -86,7 +86,7 @@ private struct PadSidebar: View {
                 }
             }
             if !library.unsectioned.isEmpty {
-                Section("My Lists") { listRows(library.unsectioned) }
+                Section("My lists") { listRows(library.unsectioned) }
             }
         }
         .listStyle(.sidebar)
@@ -138,9 +138,13 @@ private struct PadSidebar: View {
             content()
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
+                .contentShape(.hoverEffect, .capsule)
                 .foregroundStyle(isSelected ? OL.onAccent : OL.ink)
         }
         .buttonStyle(.plain)
+        // A sidebar row's highlight under the pointer, in the selection's
+        // capsule, as a system sidebar shows it.
+        .hoverEffect(.highlight)
         .listRowBackground(Capsule()
             .fill(isSelected ? OL.accent : .clear)
             .padding(.horizontal, 8)

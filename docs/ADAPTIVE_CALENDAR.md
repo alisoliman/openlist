@@ -105,7 +105,7 @@ are shown rather than represented as a successfully connected calendar.
 
 ## Work must be explicitly started
 
-A calendar block is a plan, not a running timer. Click **Start working** in task
+A calendar block is a plan, not a running timer. Click **Start Working** in task
 details, choose **Task → Start Working**, or use **Start** on Calendar’s
 **Planned now** banner. Starting always records, even outside the list’s
 available hours or during a meeting: hours and busy time shape the plan and its
@@ -293,7 +293,7 @@ normal reconciliation and, if necessary, a recorded-time correction.
   identity, clearing placements, or resetting descendants. Duplicate, reopen, move,
   archive, and deletion paths must preserve these identities appropriately.
 - Generated blocks are disposable and never drawn. Save a `SchedulePlacement` only
-  for explicit planning (Plan, Find a Slot, Move planned time…); the overrun only
+  for explicit planning (Plan, Find a Slot, Move Planned Time…); the overrun only
   moves saved ones. Conflicting placements do not count toward safe deadline coverage.
 - New SwiftData fields have migration defaults; no required external credential or
   calendar permission may block opening an existing local store.

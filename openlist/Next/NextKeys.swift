@@ -170,8 +170,8 @@ final class NextKeyHandler {
             // Edit ▸ Search would close capture and drop the draft. Only ⌘K,
             // whose palette replaces capture in the design too, gets past it.
             if flags == .command && chars == "f" { return true }
-            // ⌥⌘V speaks tasks, or stops listening and reads them.
-            if flags == [.command, .option] && chars == "v" {
+            // ⌥⌘R speaks tasks, or stops listening and reads them.
+            if flags == [.command, .option] && chars == "r" {
                 workbench.toggleVoice()
                 return true
             }

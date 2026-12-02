@@ -65,8 +65,8 @@ struct NextListsGallery: View {
                 // With no list to use, archived ones aside, the first card makes one.
                 if library.destinations.isEmpty {
                     LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 14) {
-                        NXNewListCard(title: "Make your first list") { env.workbench.createList() }
-                            .help("New list (⇧⌘N)")
+                        NXNewListCard(title: "Make Your First List") { env.workbench.createList() }
+                            .help("New List (⇧⌘N)")
                     }
                     .padding(.top, 20)
                 }
@@ -81,8 +81,8 @@ struct NextListsGallery: View {
                             }
                             // Each section ends with a place to start another list in it.
                             if let section = library.sections.first(where: { $0.id.uuidString == shelf.id }) {
-                                NXNewListCard(title: "New list") { env.workbench.createList(in: section) }
-                                    .help("New list in \(section.displayTitle)")
+                                NXNewListCard(title: "New List") { env.workbench.createList(in: section) }
+                                    .help("New List in \(section.displayTitle)")
                             }
                         }
                     }
@@ -276,10 +276,13 @@ struct NextTrashScreen: View {
                             .padding(.vertical, leading / 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
-                        NXHoldButton(title: "Hold to empty Trash", icon: "trash.slash",
+                        // Asked as File ▸ Empty Trash… asks it: Empty Trash is what
+                        // was chosen, so it's the default, on Return, and not in
+                        // the destructive style (Alerts › Buttons).
+                        NXHoldButton(title: "Hold to Empty Trash", icon: "trash.slash",
                                      padding: EdgeInsets(top: 7, leading: 11, bottom: 7, trailing: 11),
                                      radius: 8, rest: 0.1, confirmation: "Erase everything in Trash?",
-                                     confirmLabel: "Empty Trash") {
+                                     confirmLabel: "Empty Trash", confirmsDestructively: false, returnConfirms: true) {
                             workbench.erase(rows.map(\.id))
                         }
                     }
@@ -297,7 +300,7 @@ struct NextTrashScreen: View {
                     VStack(spacing: 12) {
                         NXDashedEmpty(text: unreadable ? "Trash could not be read." : "Trash is empty.")
                         if unreadable {
-                            Button("Try again", action: reload)
+                            Button("Try Again", action: reload)
                                 .buttonStyle(NXPanelButtonStyle(kind: .secondary))
                         }
                     }
@@ -362,7 +365,7 @@ private struct NXTrashRow: View {
                 .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // One element, as it reads; Restore and Hold to erase stay buttons of their own.
+            // One element, as it reads; Restore and Hold to Erase stay buttons of their own.
             .accessibilityElement(children: .combine)
             Button { workbench.restore(entry) } label: {
                 // The design's 13pt icon box, so the button is its 25pt, 6 + 13 + 6.
@@ -373,7 +376,7 @@ private struct NXTrashRow: View {
                                             foreground: NX.ink(0.5), hoverForeground: NX.ink))
             .help("Restore")
             .accessibilityLabel("Restore")
-            NXHoldButton(title: "Hold to erase", holdingTitle: "Keep holding…",
+            NXHoldButton(title: "Hold to Erase", holdingTitle: "Keep Holding…",
                          padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9), radius: 7, rest: 0,
                          confirmation: "Erase “\(title)”?") {
                 workbench.erase([entry.id])
@@ -393,7 +396,7 @@ private struct NXTrashRow: View {
     private var title: String { entry.title.isEmpty ? "Untitled" : entry.title }
 
     /// The line after the entry's kind and where it was: when it was deleted,
-    /// and what a task's Restore and Hold to erase take with it.
+    /// and what a task's Restore and Hold to Erase take with it.
     private func tail(now: Date) -> String {
         let deleted = entry.metadata.map { "deleted \(NXFormat.relative($0.deletedAt, now: now))" } ?? "deleted"
         if entry.isList {
@@ -413,7 +416,7 @@ private struct NXTrashRow: View {
     private func meta(now: Date) -> Text {
         if entry.isList { return Text(verbatim: "List · \(tail(now: now))") }
         // One entry holds a task with its subtasks, so the row says what
-        // Restore and Hold to erase take with it, after the design's line so
+        // Restore and Hold to Erase take with it, after the design's line so
         // a narrow row truncates the summary first.
         let rest = tail(now: now)
         guard let metadata = entry.metadata else { return Text(verbatim: rest.capitalizedFirstLetter) }
@@ -429,11 +432,15 @@ private struct NXTrashRow: View {
     }
 }
 
-/// Press and hold for 900 ms; releasing or leaving early cancels. The fill
-/// grows left to right while held. VoiceOver can't hold, and neither can a
-/// key, so its action, and Space once Tab has reached it with Keyboard
-/// navigation on, ask `confirmation` first, in a Next sheet like Settings'
-/// confirmations.
+/// Press and hold for 900 ms to act at once, the fill growing left to right
+/// while held; leaving early cancels. Anything short of the hold asks
+/// `confirmation` first, in a Next sheet like Settings' confirmations: a
+/// click let go early, VoiceOver's action, and Space or Return once Tab has
+/// reached it with Keyboard navigation on. So the pointer, the keyboard and
+/// VoiceOver all reach the same question, and the hold is only a shortcut
+/// past it (Pointing devices › Best practices: "Provide a consistent
+/// experience ... whether people are using gestures, eyes, a pointing
+/// device, or a keyboard").
 struct NXHoldButton: View {
     let title: String
     /// Replaces the title while held; nil keeps it.
@@ -446,6 +453,10 @@ struct NXHoldButton: View {
     var rest: Double = 0.08
     let confirmation: String
     var confirmLabel = "Erase"
+    /// The confirmation's button in the destructive style, and Return
+    /// pressing it, as `NXConfirmationSheet` takes them.
+    var confirmsDestructively = true
+    var returnConfirms = false
     let action: () -> Void
 
     @State private var holding = false
@@ -457,7 +468,7 @@ struct NXHoldButton: View {
 
     var body: some View {
         // A line-height 1 label and the design's 14pt icon box, whatever the
-        // symbol's own height: Hold to erase is 24pt, Hold to empty Trash 28.
+        // symbol's own height: Hold to Erase is 24pt, Hold to Empty Trash 28.
         HStack(spacing: 5) {
             if let icon { Image(systemName: icon).font(.system(size: size + 2)).frame(height: 14) }
             Text(holding ? holdingTitle ?? title : title)
@@ -481,10 +492,15 @@ struct NXHoldButton: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
-                    let inside = CGRect(origin: .zero, size: bounds).insetBy(dx: -4, dy: -4).contains(value.location)
-                    if !inside { cancel() } else if !holding && timer == nil { start() }
+                    if !isOver(value.location) { cancel() } else if !holding && timer == nil { start() }
                 }
-                .onEnded { _ in cancel() }
+                .onEnded { value in
+                    // Let go before the hold ran its course, on the button:
+                    // a click, which asks first. A finished hold has acted.
+                    let clicked = holding && isOver(value.location)
+                    cancel()
+                    if clicked { confirming = true }
+                }
         )
         .onHover {
             hovering = $0
@@ -501,8 +517,14 @@ struct NXHoldButton: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { confirming = true }
         .sheet(isPresented: $confirming) {
-            NXConfirmationSheet(title: confirmation, message: "This can’t be undone.", confirm: confirmLabel, action: action)
+            NXConfirmationSheet(title: confirmation, message: "This can’t be undone.", confirm: confirmLabel,
+                                isDestructive: confirmsDestructively, returnConfirms: returnConfirms, action: action)
         }
+    }
+
+    /// Whether the pointer is on the button, give or take 4pt.
+    private func isOver(_ point: CGPoint) -> Bool {
+        CGRect(origin: .zero, size: bounds).insetBy(dx: -4, dy: -4).contains(point)
     }
 
     private func start() {

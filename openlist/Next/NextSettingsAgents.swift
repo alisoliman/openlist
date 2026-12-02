@@ -60,10 +60,10 @@ struct NXAgentSettings: View {
                               entries: nxChoices(MCPIntegration.ClientFormat.allCases, selection: $format, title: \.title))
                 NXSettingRow(label: "Connection details", hint: "This includes a private token: never share or commit it.") {
                     HStack(spacing: 6) {
-                        Button("Copy configuration") {
+                        Button("Copy Configuration") {
                             copy("Copied the client configuration") { try mcp.configuration(for: format) }
                         }
-                        Button("Copy token") {
+                        Button("Copy Token") {
                             copy("Copied the access token") { try mcp.accessToken() }
                         }
                     }
@@ -77,7 +77,7 @@ struct NXAgentSettings: View {
                     }
                 }
                 NXSettingRow(label: "Access token", hint: "Resetting stops every existing client configuration") {
-                    Button("Reset access token…", role: .destructive) {
+                    Button("Reset Access Token…", role: .destructive) {
                         confirmsTokenReset = true
                     }
                     .disabled(!settings.mcpEnabled || mcp.status == .starting)
@@ -90,7 +90,7 @@ struct NXAgentSettings: View {
         .sheet(isPresented: $confirmsTokenReset) {
             NXConfirmationSheet(title: "Reset the MCP access token?",
                                 message: "Existing client configurations will stop working. Copy a new configuration for every client you still want to allow.",
-                                confirm: "Reset access token") { mcp.restart(rotatingToken: true) }
+                                confirm: "Reset Access Token") { mcp.restart(rotatingToken: true) }
         }
     }
 

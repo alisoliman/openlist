@@ -198,7 +198,7 @@ private struct LibraryFailureView: View {
             }
             HStack(spacing: 8) {
                 if unfinished {
-                    Button("Cancel pending restore and quit") {
+                    Button("Cancel Pending Restore and Quit") {
                         recoveryError = nil
                         do { try storage.cancelPending(); ApplicationQuit.request() }
                         catch { showRecoveryError(error) }
@@ -206,7 +206,7 @@ private struct LibraryFailureView: View {
                     .buttonStyle(NXPanelButtonStyle(kind: .secondary))
                 }
                 if (try? storage.selection())?.generation != nil {
-                    Button("Return to original and quit") {
+                    Button("Return to Original and Quit") {
                         recoveryError = nil
                         let alert = NSAlert()
                         alert.messageText = "Return to the original library?"

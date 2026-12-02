@@ -95,8 +95,8 @@ final class PaperAppearanceUITests: XCTestCase {
     func testAccessibilityXXXLKeepsEssentialControlsReachable() {
         let app = makeApp(appearance: "light", largeType: true)
         open("today", screen: "today", in: app)
-        let date = app.staticTexts[XCUIApplication.fixtureDay(23)]
-        XCTAssertGreaterThan(date.frame.height, 35, "The accessibility XXXL launch argument must enlarge the date; default-size captures do not verify large text")
+        let count = app.staticTexts["2 of 13 done"]
+        XCTAssertGreaterThan(count.frame.height, 35, "The accessibility XXXL launch argument must enlarge the progress count; default-size captures do not verify large text")
         XCTAssertTrue(app.buttons["today.settings"].isHittable)
         snapshot(app, "paper-xxxl-today-top")
         let add = app.buttons["today.add"]
@@ -105,7 +105,7 @@ final class PaperAppearanceUITests: XCTestCase {
         snapshot(app, "paper-xxxl-today-lower")
         add.tap()
         app.waitForScreen("screen.capture")
-        XCTAssertTrue(app.textFields["capture.field"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
         snapshot(app, "paper-xxxl-capture-open")
         app.buttons["Cancel"].tap()
         app.waitForScreenToClose("screen.capture")
@@ -198,7 +198,7 @@ final class PaperAppearanceUITests: XCTestCase {
         app.launch()
         app.waitForScreen("screen.\(screen)", timeout: 45)
         if route == "today" {
-            let seeded = app.staticTexts[XCUIApplication.fixtureDay(23)].waitForExistence(timeout: 10)
+            let seeded = app.staticTexts["2 of 13 done"].waitForExistence(timeout: 10)
             if !seeded { snapshot(app, "paper-invalid-fixture-launch") }
             XCTAssertTrue(seeded, "The visual review must use the pinned fixture date. \(app.debugDescription)")
             XCTAssertEqual(app.screen("today.progress").value as? String, "2 of 13 done", "Visual review requires the seeded tasks, not an empty library")

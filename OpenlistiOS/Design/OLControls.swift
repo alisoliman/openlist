@@ -32,6 +32,9 @@ struct OLChip: View {
     /// A label's own colour, drawn as a dot before its name: the one colour
     /// a label shows.
     var dot: Color?
+    /// How far Dynamic Type has grown the chip's words, which its glyph
+    /// grows with.
+    @ScaledMetric private var scale: CGFloat = 1
 
     init(_ label: String, symbol: String? = nil, icon: OLIcon? = nil, glyph: String? = nil, style: Style = .plain,
          small: Bool = false, tint: Color? = nil, dot: Color? = nil) {
@@ -43,14 +46,16 @@ struct OLChip: View {
         self.small = small
         self.tint = tint
         self.dot = dot
+        _scale = ScaledMetric(wrappedValue: 1, relativeTo: small || style == .token ? .footnote : .subheadline)
     }
 
     var body: some View {
+        // The glyph's sizes at the default text size, scaled as the words are.
         HStack(spacing: 6) {
             if let dot { OLLabelDot(color: dot) }
-            if let glyph { Text(glyph).font(.system(size: small ? 14 : 17)) }
-            if let icon { OLIconView(icon: icon, size: small ? 16 : 18) }
-            else if let symbol { Image(systemName: symbol).font(.system(size: small ? 14 : 17, weight: .medium)) }
+            if let glyph { Text(glyph).font(.system(size: (small ? 14 : 17) * scale)) }
+            if let icon { OLIconView(icon: icon, size: (small ? 16 : 18) * scale) }
+            else if let symbol { Image(systemName: symbol).font(.system(size: (small ? 14 : 17) * scale, weight: .medium)) }
             if !label.isEmpty { Text(label) }
         }
         .font(small || style == .token ? OLFont.chipSmall : OLFont.chip)
@@ -101,6 +106,7 @@ struct OLChipButton: View {
         let slack = max(0, (44 - chip.height) / 2)
         Button(action: action) {
             chip
+                .contentShape(.hoverEffect, .capsule)
                 .padding(.vertical, slack)
                 .contentShape(.rect)
         }
@@ -244,8 +250,11 @@ struct OLSegmented<Value: Hashable>: View {
                             }
                         }
                         .contentShape(.capsule)
+                        .contentShape(.hoverEffect, .capsule)
                 }
                 .buttonStyle(.plain)
+                // The highlight a system segmented control has under a pointer.
+                .hoverEffect(.highlight)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
@@ -306,8 +315,10 @@ struct OLViewPicker<Value: Hashable>: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(isOn ? OL.surface : .clear, in: .capsule)
                         .contentShape(.capsule)
+                        .contentShape(.hoverEffect, .capsule)
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
                 .accessibilityIdentifier(option.identifier)
             }
@@ -398,6 +409,7 @@ struct OLViewToggle: View {
                             .matchedGeometryEffect(id: "pill", in: namespace)
                     }
                 }
+                .contentShape(.hoverEffect, .capsule)
                 // A 44 pt target around the 32 pt segment, which keeps its
                 // height in the layout.
                 .padding(.vertical, 6)

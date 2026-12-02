@@ -8,11 +8,13 @@ import SwiftUI
 
 /// Trash (mockup 16), pushed inside Settings: what was moved there, newest
 /// first, where from and when. Restore puts one back, with Undo; holding ×
-/// erases one for good, and holding the button below empties Trash.
+/// erases one for good, and holding the button below empties Trash. A tap
+/// on either asks instead, as VoiceOver's activation does: it can't hold.
 struct TrashScreen: View {
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var entries: [TrashEntry] = []
-    /// Trash couldn't be read: it says so, with Try Again, rather than look
+    /// Trash couldn't be read: it says so, with Try again, rather than look
     /// empty.
     @State private var unreadable = false
 
@@ -24,7 +26,7 @@ struct TrashScreen: View {
         } content: {
             OLHeader("Trash", sub: unreadable ? nil : "\(entries.count) \(entries.count == 1 ? "item" : "items") · hold × to erase one for good")
             if unreadable {
-                OLLoadFailure("Trash could not be read.", retry: reload)
+                OLLoadFailure("Couldn’t read Trash.", retry: reload)
                     .padding(.top, 40)
                     .accessibilityIdentifier("trash.unreadable")
             } else if entries.isEmpty {
@@ -49,7 +51,9 @@ struct TrashScreen: View {
                     .foregroundStyle(OL.danger)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(OL.dangerSoft, in: .capsule)
-                    .olHold(Capsule(), confirmation: "Erase everything in Trash for good?", confirmTitle: "Empty Trash") {
+                    // A plain tap asks rather than doing nothing.
+                    .olHold(Capsule(), confirmation: "Erase everything in Trash for good?", confirmTitle: "Empty Trash",
+                            asksOnTap: true) {
                         erase(entries.map(\.id), all: true)
                     }
                     .padding(.top, OLMetrics.cardGap)
@@ -68,11 +72,11 @@ struct TrashScreen: View {
                 Text(entry.title.isEmpty ? "Untitled" : entry.title)
                     .font(OLFont.rowTitle)
                     .foregroundStyle(OL.ink)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 Text(detail(entry, now: now))
                     .font(OLFont.meta)
                     .foregroundStyle(OL.muted)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -89,7 +93,8 @@ struct TrashScreen: View {
                         confirmTitle: "Erase", asksOnTap: true) {
                     erase([entry.id], all: false)
                 }
-                .accessibilityLabel("Hold to erase \(entry.title)")
+                // VoiceOver activates rather than holds, and then asks.
+                .accessibilityLabel("Erase \(entry.title.isEmpty ? "Untitled" : entry.title)")
                 .accessibilityHint("Erases it for good")
         }
         .padding(.vertical, 11)
@@ -127,7 +132,7 @@ struct TrashScreen: View {
             env.tray.show(ids.count == 1 ? "Erased for good" : "Erased \(ids.count) items for good", icon: "trash.slash",
                           tone: .danger, seconds: 4)
         } else {
-            env.tray.show(env.store.trashError ?? "That could not be erased.", icon: "exclamationmark.circle",
+            env.tray.show(env.store.trashError ?? "Couldn’t erase that. Try again.", icon: "exclamationmark.circle",
                           tone: .danger, seconds: 5)
             // Said once, here: the notice would say it again.
             env.store.trashError = nil

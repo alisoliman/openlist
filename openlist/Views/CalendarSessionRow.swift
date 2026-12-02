@@ -26,7 +26,7 @@ struct CalendarSessionRow: View {
                     Text("Corrected").font(.system(size: NXType.caption, weight: .semibold)).foregroundStyle(NX.textTertiary)
                 }
                 if session.endedAt != nil {
-                    Button("Correct time…") {
+                    Button("Correct Time…") {
                         typed = env.calendar.recordedMinutes(for: session).formatted(.number.precision(.fractionLength(0)))
                         isEditing = true
                     }
@@ -50,7 +50,7 @@ struct CalendarSessionRow: View {
                 // Once the popover is on screen, or the focus can miss it.
                 .onAppear { DispatchQueue.main.async { fieldFocused = true } }
                 if session.correctedMinutes != nil {
-                    Button("Restore original duration") {
+                    Button("Restore Original Duration") {
                         env.store.correctSession(session, minutes: nil); env.calendar.storeDidChange(); isEditing = false
                     }
                     .buttonStyle(NXPanelButtonStyle(kind: .secondary, size: .small))

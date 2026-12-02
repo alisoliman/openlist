@@ -71,7 +71,8 @@ final class Store {
     private(set) var persistenceErrorIsRetryable = false
     var editorNotice: String?
     /// Why the last export, Copy as Markdown, cover change, image or file,
-    /// Duplicate, move, Copy Content and Subtasks or paste failed. It stays,
+    /// Duplicate, move, Copy Content and Subtasks or paste failed, or, on the
+    /// Mac, an Undo, Redo, reopen, restore, erase or Work step. It stays,
     /// red, under the toolbar until dismissed; VoiceOver hears it as it
     /// appears.
     var actionError: String?

@@ -63,7 +63,7 @@ final class AppEnvironment {
     var listPendingMove: TaskList?
     /// Format ▸ Add Link…'s question, for the window's link sheet.
     var linkPrompt: LinkPrompt?
-    /// File ▸ Empty Trash… asks first, as Trash's Hold to empty Trash does.
+    /// File ▸ Empty Trash… asks first, as Trash's Hold to Empty Trash does.
     var confirmsEmptyingTrash = false
 
     /// Which picker the inspector should pop open, set by ⇧⌘D / ⇧⌘L.
@@ -293,7 +293,7 @@ final class AppEnvironment {
         workbench.openCapture()
     }
 
-    /// File ▸ New Tasks by Voice… (⌥⌘V): capture, listening for tasks to be
+    /// File ▸ New Tasks by Voice… (⌥⌘R): capture, listening for tasks to be
     /// said, which Apple Intelligence reads into separate tasks where it can.
     func presentVoiceCapture() {
         workbench.openCapture(listens: true)

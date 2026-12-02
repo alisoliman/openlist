@@ -21,13 +21,13 @@ final class PhoneNavigator {
     var inboxPath: [PhoneRoute] = []
     var listsPath: [PhoneRoute] = []
     var workPath: [PhoneRoute] = []
-    /// Today's list, or the same day as a timeline in its place.
+    /// Today's list, or a timeline in its place.
     var todayMode: TodayMode = .list {
         didSet { if todayMode != oldValue { switchedFrom = oldValue } }
     }
     /// The view Today just switched from, until the new one's toggle reads it.
     @ObservationIgnored private var switchedFrom: TodayMode?
-    /// The day shared by Today's list and timeline. Nil follows the current day.
+    /// The Timeline's day; Today's list always shows today. Nil follows the current day.
     var timelineDay: Date?
     var sheet: PhoneSheet? {
         didSet {
@@ -170,11 +170,12 @@ final class PhoneNavigator {
         return !dockHiders.isEmpty
     }
 
-    /// Uses the open list's destination or the selected day in Today and Timeline.
+    /// Uses the open list's destination, today in Today, or the Timeline's day.
     var captureRequest: CaptureRequest {
         switch topRoute ?? tabRoot {
         case let .list(id): CaptureRequest(listID: id)
-        case .today, .timeline: CaptureRequest(dueToday: true, dueDay: timelineDay)
+        case .today: CaptureRequest(dueToday: true)
+        case .timeline: CaptureRequest(dueToday: true, dueDay: timelineDay)
         default: CaptureRequest()
         }
     }
@@ -261,7 +262,7 @@ final class PhoneNavigator {
         open(.timeline)
     }
 
-    /// Changes the presentation of the selected day without choosing a new one.
+    /// Today's list, which always shows today; the Timeline keeps its own day.
     func showTodayList() {
         dismissModals()
         tab = .today

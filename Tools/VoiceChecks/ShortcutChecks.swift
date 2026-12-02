@@ -30,9 +30,9 @@ func runVoiceShortcutChecks() {
     check(CaptureShortcut(keyCode: 49, modifiers: .init(rawValue: 255)).validationFailure == .needsModifiers,
           "Unknown modifier bits are rejected")
     check(CaptureShortcut.typedQuickAdd.validationFailure == .quickAddCollision, "The typed Quick Add combination stays reserved")
-    check(CaptureShortcut(keyCode: 9, modifiers: [.option, .command]).validationFailure == .inAppVoiceCollision,
+    check(CaptureShortcut(keyCode: 15, modifiers: [.option, .command]).validationFailure == .inAppVoiceCollision,
           "The existing in-app voice shortcut stays reserved")
-    check(CaptureShortcut(keyCode: 47, modifiers: [.option, .command], keyLabel: "v").validationFailure == .inAppVoiceCollision,
+    check(CaptureShortcut(keyCode: 47, modifiers: [.option, .command], keyLabel: "r").validationFailure == .inAppVoiceCollision,
           "The in-app voice shortcut also stays reserved on a different keyboard layout")
     check(CaptureShortcut(keyCode: 40, modifiers: [.control, .command]).validationFailure == nil,
           "A user can choose another modified typing key")

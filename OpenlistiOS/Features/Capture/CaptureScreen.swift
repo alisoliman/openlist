@@ -53,7 +53,9 @@ struct CaptureScreen: View {
     /// Lines last taken as rows, and when: the field sends a paste again
     /// while it catches up with the text it kept, and it's taken once.
     @State private var takenPaste: (text: String, at: Date)?
-    @FocusState private var isFocused: Bool
+    /// Whether the field has the keyboard: a UIKit text view, which
+    /// `@FocusState` can't follow.
+    @State private var isFocused = false
     @FocusState private var noteFocused: Bool
 
     init(request: CaptureRequest, draft: CaptureDraft? = nil, spoken: [SpokenTask] = []) {
@@ -92,8 +94,12 @@ struct CaptureScreen: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         .presentationDetents([.height(height)])
         // A swipe down, often meant only to lower the keyboard, would throw
-        // away what's typed or heard; Cancel asks first.
+        // away what's typed or heard, so it asks first, as Cancel does,
+        // rather than springing back without a word.
         .interactiveDismissDisabled(hasDraft || voice.isActive || showsDuePicker)
+        .onDismissAttempt {
+            if hasDraft, !showsDuePicker { confirmsDiscard = true }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("New task")
         .accessibilityIdentifier(PhoneRoute.capture(request).screenIdentifier)
@@ -130,8 +136,8 @@ struct CaptureScreen: View {
         .confirmationDialog(spoken.count > 1 ? "Discard these \(spoken.count) tasks?" : "Discard this task?",
                             isPresented: $confirmsDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive, action: discard)
-            Button("Keep for Later", action: close)
-            Button("Keep Editing", role: .cancel) {}
+            Button("Keep for later", action: close)
+            Button("Keep editing", role: .cancel) {}
         } message: {
             Text("Keep it for later, and it’s back the next time you add a task.")
         }
@@ -192,7 +198,7 @@ struct CaptureScreen: View {
                             Menu {
                                 Button("Keep “\(raw)” as text", systemImage: "textformat") { keepAsText(raw) }
                             } label: {
-                                chip.chip.frame(minHeight: 44).contentShape(.rect)
+                                chip.chip.contentShape(.hoverEffect, .capsule).frame(minHeight: 44).contentShape(.rect)
                             }
                             .buttonStyle(OLPressStyle(scale: 0.96))
                             .accessibilityHint("Keeps “\(raw)” as text in the title")
@@ -383,11 +389,11 @@ struct CaptureScreen: View {
         let result = env.store.saveSpokenTasks(spoken, destinationID: destination?.id)
         spoken = result.unsaved
         if !result.saved.isEmpty { env.actions.reportCapture(result.saved) }
-        guard let error = result.error else {
+        guard result.error != nil else {
             if text.isEmpty { finish() } else { isFocused = true }
             return
         }
-        failed("“\(result.unsaved[0].snapshot.title)” wasn’t added. \(error.localizedDescription)")
+        failed("Couldn’t add “\(result.unsaved[0].snapshot.title)”. Try again.")
     }
 
     private var hasDraft: Bool {
@@ -448,80 +454,61 @@ struct CaptureScreen: View {
 
     // MARK: Field
 
-    /// The typed text drawn tinted under a clear field that takes the typing,
-    /// as the Mac's capture card does, so the tokens show where they are.
+    /// The typed text with its tokens tinted where they are, as the Mac's
+    /// capture card shows them, in the field that takes the typing.
     private func field(_ parse: CaptureParse) -> some View {
-        ZStack(alignment: .topLeading) {
-            tinted(parse)
-                .accessibilityHidden(true)
-            TextField("New task", text: Binding(get: { text }, set: { typed in
-                var typed = typed
-                // Lines pasted at once are a task each, waiting as rows, and the
-                // field stays as it was; one line pasted with its break is words.
-                if let paste = Self.insertion(from: text, to: typed), paste.text.count > 1,
-                   paste.text.contains(where: \.isNewline) {
-                    if let lines = CaptureLines.tasks(in: paste.text) {
-                        if let taken = takenPaste, taken.text == typed, Date.now.timeIntervalSince(taken.at) < 1 { return }
-                        takenPaste = (typed, .now)
-                        takePasted(lines)
-                        return
-                    }
-                    let words = paste.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-                    typed = paste.before + words.filter { !$0.isEmpty }.joined(separator: " ") + paste.after
+        CaptureTextView(text: Binding(get: { text }, set: { typed in
+            var typed = typed
+            // Lines pasted at once are a task each, waiting as rows, and the
+            // field stays as it was; one line pasted with its break is words.
+            if let paste = Self.insertion(from: text, to: typed), paste.text.count > 1,
+               paste.text.contains(where: \.isNewline) {
+                if let lines = CaptureLines.tasks(in: paste.text) {
+                    if let taken = takenPaste, taken.text == typed, Date.now.timeIntervalSince(taken.at) < 1 { return }
+                    takenPaste = (typed, .now)
+                    takePasted(lines)
+                    return
                 }
-                let next = self.parse(typed)
-                dueDate = dueDate.afterEditing(from: parse, to: next)
-                // Typing clears a failed Add's reason; the field's own tidying
-                // of Return, which runs the Add, doesn't.
-                saveError = nil
-                text = typed
-            }), prompt: Text("New task").foregroundStyle(OL.muted), axis: .vertical)
-                .font(OLFont.captureInput)
-                .foregroundStyle(text.isEmpty ? OL.ink : .clear)
-                .tint(OL.accent)
-                .focused($isFocused)
-                .submitLabel(.next)
-                .onSubmit { add(parse, keepsOpen: true) }
-                // A field that wraps takes Return as a new line; here it adds,
-                // and clears the field for the next task.
-                .onChange(of: text) { _, typed in
-                    guard typed.contains("\n") else { return }
-                    text = typed.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-                    add(self.parse(text), keepsOpen: true)
-                }
-                .accessibilityIdentifier("capture.field")
-        }
-    }
-
-    private func tinted(_ parse: CaptureParse) -> Text {
-        var text = AttributedString()
-        for segment in parse.segments {
-            var run = AttributedString(segment.text)
-            if let kind = segment.kind {
-                if dueDate != .automatic, kind == .date || kind == .time {
-                    // Keep the editable words and cursor in place; the chip
-                    // now sets the date instead of these superseded tokens.
-                    run.foregroundColor = OL.muted
-                    run.strikethroughStyle = Text.LineStyle(pattern: .solid, color: OL.muted)
-                } else {
-                    let tone = Self.tone(kind)
-                    run.foregroundColor = tone
-                    run.underlineStyle = Text.LineStyle(pattern: .solid, color: tone)
-                }
-            } else {
-                run.foregroundColor = OL.ink
+                let words = paste.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                typed = paste.before + words.filter { !$0.isEmpty }.joined(separator: " ") + paste.after
             }
-            text += run
+            let next = self.parse(typed)
+            dueDate = dueDate.afterEditing(from: parse, to: next)
+            // Typing clears a failed Add's reason; the field's own tidying
+            // of Return, which runs the Add, doesn't.
+            saveError = nil
+            text = typed
+        }), isFocused: $isFocused, prompt: "New task", runs: runs(parse)) {
+            add(self.parse(text), keepsOpen: true)
         }
-        return Text(text).font(OLFont.captureInput)
+        // Return adds; a break that still arrives, pasted, adds what's there.
+        .onChange(of: text) { _, typed in
+            guard typed.contains("\n") else { return }
+            text = typed.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+            add(self.parse(text), keepsOpen: true)
+        }
+        .accessibilityIdentifier("capture.field")
     }
 
-    static func tone(_ kind: CaptureParse.Kind) -> Color {
+    /// The text's runs: tokens in their tone and underlined, words in ink.
+    private func runs(_ parse: CaptureParse) -> [CaptureTextView.Run] {
+        parse.segments.map { segment in
+            guard let kind = segment.kind else { return .init(text: segment.text, color: OL.Pair.ink.uiColor) }
+            if dueDate != .automatic, kind == .date || kind == .time {
+                // Keep the editable words and cursor in place; the chip
+                // now sets the date instead of these superseded tokens.
+                return .init(text: segment.text, color: OL.Pair.muted.uiColor, mark: .strikethrough)
+            }
+            return .init(text: segment.text, color: Self.toneColor(kind), mark: .underline)
+        }
+    }
+
+    static func toneColor(_ kind: CaptureParse.Kind) -> UIColor {
         switch kind {
-        case .date, .time, .repeatRule, .list: OL.accentText
+        case .date, .time, .repeatRule, .list: OL.Pair.accentText.uiColor
         // A label is grey as its chip is, which shows its colour as a dot.
-        case .estimate, .label: OL.muted
-        case .priority: OL.danger
+        case .estimate, .label: OL.Pair.muted.uiColor
+        case .priority: OL.Pair.danger.uiColor
         }
     }
 
@@ -651,6 +638,7 @@ struct CaptureScreen: View {
         } label: {
             OLChip(dateLabel(snapshot) ?? "Due date", icon: .calendar, small: true,
                    tint: snapshot.date == nil ? OL.muted : OL.accentText)
+                .contentShape(.hoverEffect, .capsule)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }
@@ -771,7 +759,7 @@ struct CaptureScreen: View {
             noteFocused = false
             isFocused = true
         } catch {
-            failed("Task wasn’t added. \(error.localizedDescription)")
+            failed("Couldn’t add the task. Try again.")
         }
     }
 }

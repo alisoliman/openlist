@@ -166,7 +166,7 @@ private struct NXTodayPage: View {
             // In Day view, or on the week's last day, the range moves to it.
             // The design's 600 12/1, so the button is its 28pt: 8 + 12 + 8.
             Button { env.workbench.showOnCalendar(NXFormat.day(offset: 1)) } label: {
-                Text("Look at tomorrow")
+                Text("Look at Tomorrow")
                     .font(.system(size: NXType.callout, weight: .semibold))
                     .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
@@ -417,8 +417,8 @@ private struct NXListOptions: View {
                                         foreground: NX.ink(0.45), hoverForeground: NX.ink))
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("List options")
-        .accessibilityLabel("List options")
+        .help("List Options")
+        .accessibilityLabel("List Options")
     }
 
     /// The cover's own choices: a local image, how it shows, and removing it.

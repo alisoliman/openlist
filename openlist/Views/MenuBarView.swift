@@ -70,9 +70,10 @@ struct MenuBarView: View {
         .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.035), radius: 9,
                                         padding: EdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10),
                                         foreground: NX.textQuaternary, hoverForeground: NX.textTertiary))
-        // Only while it opens capture from any app: off, or held by another
-        // app, it would promise a key that does nothing.
-        .help(QuickCaptureHotKey.shared.isRegistered ? "New task (⇧⌥Space)" : "New task")
+        // Named as File ▸ Quick Add…, which it opens. The key only while it
+        // opens capture from any app: off, or held by another app, it would
+        // promise a key that does nothing.
+        .help(QuickCaptureHotKey.shared.isRegistered ? "Quick Add (⇧⌥Space)" : "Quick Add")
         .padding(6)
     }
 
@@ -148,7 +149,7 @@ struct MenuBarView: View {
             } label: {
                 Image(systemName: "power").font(.system(size: NXType.caption, weight: .semibold))
             }
-            .buttonStyle(NXHoverButtonStyle(radius: 6, padding: EdgeInsets(top: 4, leading: 5, bottom: 4, trailing: 5),
+            .buttonStyle(NXHoverButtonStyle(radius: 6, padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
                                             foreground: NX.ink(0.45), hoverForeground: NX.ink))
             .help("Quit Openlist (⌘Q)")
             .accessibilityLabel("Quit Openlist")

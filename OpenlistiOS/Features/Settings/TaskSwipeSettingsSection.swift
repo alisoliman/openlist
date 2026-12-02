@@ -12,7 +12,7 @@ struct TaskSwipeSettingsSection: View {
                     }
                 }
                 .olCard()
-                Text("Swipe right a little for these shortcuts, or swipe farther to add to Today. Swipe left to move a task to Trash.")
+                Text("Swipe right a little for these shortcuts, or swipe farther to plan a task for today. Swipe left to move a task to Trash.")
                     .font(OLFont.meta)
                     .foregroundStyle(OL.muted)
                     .padding(.horizontal, 4)

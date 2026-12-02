@@ -8,7 +8,8 @@ import SwiftUI
 // MARK: - C29 Week strip
 
 /// Seven days, Monday or the week-start setting's day first: the picked one
-/// in the accent, today on a grey fill.
+/// in the accent, today on a grey fill and with a dot under its date, which
+/// still marks it once it's picked; VoiceOver hears "Today" after it.
 struct OLWeekStrip: View {
     let days: [Date]
     @Binding var selection: Date
@@ -52,15 +53,25 @@ struct OLWeekStrip: View {
             }
             .foregroundStyle(isSelected ? OL.onAccent : OL.ink)
             .frame(maxWidth: .infinity, minHeight: 56)
+            // Drawn over the room under the date, so the day keeps its size.
+            .overlay(alignment: .bottom) {
+                if isToday {
+                    Circle()
+                        .fill(isSelected ? OL.onAccent : OL.accentText)
+                        .frame(width: 4, height: 4)
+                        .padding(.bottom, 4)
+                }
+            }
             .background {
                 if isSelected || isToday {
                     RoundedRectangle(cornerRadius: 16, style: .continuous).fill(isSelected ? OL.accent : OL.accentSoft)
                 }
             }
             .contentShape(.rect(cornerRadius: 16))
+            .contentShape(.hoverEffect, .rect(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(OLPressStyle(scale: 0.95))
-        .accessibilityLabel(OLFormat.eyebrowDate(day, calendar: calendar))
+        .accessibilityLabel(OLFormat.eyebrowDate(day, calendar: calendar) + (isToday ? ", Today" : ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -165,10 +176,15 @@ struct OLTimelineFrame: Equatable {
     var count = 1
 }
 
-/// The hour grid: a rule every hour from 52 pt, the hour in mono beside it.
+/// The hour grid: a rule every hour from the gutter's edge, 52 pt in at the
+/// default text size, the hour in mono beside it.
 struct OLTimelineGrid: View {
     let hours: ClosedRange<Int>
     var hourHeight: CGFloat = 44
+    /// Where the rules start: the hours' column (`OLTimeline.gutter`).
+    var gutter: CGFloat = 52
+    /// The hour's line: 16 pt at the default text size.
+    @ScaledMetric(relativeTo: .caption2) private var labelHeight: CGFloat = 16
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -177,17 +193,18 @@ struct OLTimelineGrid: View {
                 Rectangle()
                     .fill(OL.line)
                     .frame(height: 1)
-                    .padding(.leading, 52)
+                    .padding(.leading, gutter)
                     .offset(y: y)
-                // Kept to the gutter before the rule: at large text sizes
-                // the hour shrinks to fit there rather than run under the blocks.
+                // Kept to the gutter before the rule, which widens as the
+                // text grows, so the hour grows too; only past the gutter's
+                // widest does it shrink to fit rather than run under the blocks.
                 Text(String(format: "%02d:00", hour))
                     .font(OLFont.monoHour)
                     .foregroundStyle(OL.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .frame(width: 52 - 10 - 4, height: 16, alignment: .leading)
-                    .offset(x: 10, y: y - 8)
+                    .frame(width: gutter - 10 - 4, height: labelHeight, alignment: .leading)
+                    .offset(x: 10, y: y - labelHeight / 2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -323,6 +340,22 @@ struct OLTimelineBlock: View {
             }
         }
         .clipShape(shape)
+        .overlay(alignment: .topLeading) { checkTarget }
+    }
+
+    /// The checkbox's 44 pt square from the block's corner, in a block tall
+    /// and wide enough to hold it with room left to open the task by
+    /// (Accessibility › Mobility). A smaller block keeps the checkbox's own
+    /// target, and VoiceOver's Complete action, rather than give a tap meant
+    /// to open it to the checkbox.
+    @ViewBuilder private var checkTarget: some View {
+        if let check, item.kind != .done, height >= 44, width >= Self.trailingRoom {
+            Color.clear
+                .frame(width: 44, height: 44)
+                .contentShape(.interaction, .rect)
+                .onTapGesture(perform: check)
+                .accessibilityHidden(true)
+        }
     }
 
     /// What follows the title on one line: its start, the working block's
@@ -355,7 +388,8 @@ struct OLTimelineBlock: View {
     }
 
     /// The task's checkbox in its list's colour, ticked green once done. A
-    /// tap on it, and a little around it, ticks the task.
+    /// tap on it, and a little around it, ticks the task; a block with room
+    /// for more gives it a whole 44 pt square (`checkTarget`).
     @ViewBuilder private func checkbox(_ look: OLSessionLook) -> some View {
         let circle = ZStack {
             if item.kind == .done {
@@ -493,9 +527,11 @@ struct OLTimelineGhost: View {
     }
 }
 
-/// The red now-line: 2 pt from 52 pt, with an 8 pt dot on its start.
+/// The red now-line: 2 pt from the gutter's edge (52 pt at the default text
+/// size), with an 8 pt dot on its start.
 struct OLNowLine: View {
     let now: Date
+    var gutter: CGFloat = 52
 
     var body: some View {
         Rectangle()
@@ -504,21 +540,22 @@ struct OLNowLine: View {
             .overlay(alignment: .leading) {
                 Circle().fill(OL.danger).frame(width: 8, height: 8).offset(x: -5)
             }
-            .padding(.leading, 52)
+            .padding(.leading, gutter)
             .accessibilityElement()
             .accessibilityLabel("Now, \(now.formatted(date: .omitted, time: .shortened))")
     }
 }
 
 /// The timeline card's canvas: the grid for `hours`, blocks where their times
-/// fall and as tall as they run (at least 22 pt; a due time is a 22 pt
-/// card), side by side where they overlap, in the lanes the Mac's calendar
-/// lays out (`CalendarOverlapLayout`), and the now-line. 44 pt an hour,
-/// blocks from 58 pt to 10 pt short of the edge, 10 pt inside the card top
-/// and bottom. With `drag`, a planned or due block lifts to be dropped at
-/// another time; `ghost` draws where a drop would land. A planned block's
-/// long-press menu moves it a quarter hour or takes it off the calendar; a
-/// meeting's shows its details.
+/// fall and as tall as they run (at least 28 pt, the smallest a target should
+/// be; a due time is a 28 pt card), side by side where they overlap, in the
+/// lanes the Mac's calendar lays out (`CalendarOverlapLayout`), and the
+/// now-line. `hourHeight` an hour, blocks from 6 pt past the hours' gutter to
+/// 10 pt short of the edge, 10 pt inside the card top and bottom. With
+/// `drag`, a planned or due block lifts to be dropped at another time;
+/// `ghost` draws where a drop would land. A planned block's long-press menu
+/// moves it a quarter hour or takes it off the calendar; a meeting's shows
+/// its details.
 struct OLTimeline: View {
     let items: [OLTimelineItem]
     var hours: ClosedRange<Int> = 8...19
@@ -547,26 +584,35 @@ struct OLTimeline: View {
     var open: (OLTimelineItem) -> Void = { _ in }
 
     static let inset: CGFloat = 10
-    static let leading: CGFloat = 58
     static let trailing: CGFloat = 10
+    /// The shortest block: the smallest target the HIG allows (Accessibility
+    /// › Mobility: 28 by 28 pt), however short its time.
+    static let minimumHeight: CGFloat = 28
+
+    /// The hours' column, 52 pt at the default text size, widening with the
+    /// hours as the text grows, up to twice that, so the blocks keep room.
+    @ScaledMetric(relativeTo: .caption2) private var scaledGutter: CGFloat = 52
+    private var gutter: CGFloat { min(scaledGutter, 104) }
+    /// Where the blocks start, 6 pt past the gutter: 58 pt at the default size.
+    private var leading: CGFloat { gutter + 6 }
 
     var body: some View {
         let height = CGFloat(hours.count - 1) * hourHeight
         GeometryReader { proxy in
-            canvas(width: max(0, proxy.size.width - Self.leading - Self.trailing))
+            canvas(width: max(0, proxy.size.width - leading - Self.trailing))
         }
         .frame(height: height, alignment: .topLeading)
         .padding(.vertical, Self.inset)
     }
 
     private func canvas(width: CGFloat) -> some View {
-        let frames = Self.frames(items, top: offset(of:), minimum: 22)
+        let frames = Self.frames(items, top: offset(of:), minimum: Self.minimumHeight)
         return ZStack(alignment: .topLeading) {
-            OLTimelineGrid(hours: hours, hourHeight: hourHeight)
+            OLTimelineGrid(hours: hours, hourHeight: hourHeight, gutter: gutter)
             // The now-line runs between the blocks, not through their words,
             // as the Mac's does; its dot sits in the gutter, clear of them.
             if let now, let y = nowOffset(now) {
-                OLNowLine(now: now).offset(y: y - 1)
+                OLNowLine(now: now, gutter: gutter).offset(y: y - 1)
             }
             ForEach(items) { item in
                 if let frame = frames[item.id] {
@@ -575,8 +621,8 @@ struct OLTimeline: View {
             }
             if let ghost {
                 OLTimelineGhost(item: ghost)
-                    .frame(width: width, height: max(22, offset(of: ghost.end) - offset(of: ghost.start)))
-                    .offset(x: Self.leading, y: offset(of: ghost.start))
+                    .frame(width: width, height: max(Self.minimumHeight, offset(of: ghost.end) - offset(of: ghost.start)))
+                    .offset(x: leading, y: offset(of: ghost.start))
             }
         }
     }
@@ -587,7 +633,7 @@ struct OLTimeline: View {
         return block(item, height: frame.height, width: max(0, column - 2))
             .frame(width: max(0, column - 2), height: frame.height)
             .opacity(faded ? 0.35 : 1)
-            .offset(x: Self.leading + CGFloat(frame.index) * column, y: frame.top)
+            .offset(x: leading + CGFloat(frame.index) * column, y: frame.top)
     }
 
     @ViewBuilder private func block(_ item: OLTimelineItem, height: CGFloat, width: CGFloat) -> some View {

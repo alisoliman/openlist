@@ -166,7 +166,7 @@ struct NXInspectorPlan: View {
             Button { workbench.fit(task.id) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles").font(.system(size: NXType.caption, weight: .medium))
-                    Text("Find a slot")
+                    Text("Find a Slot")
                 }
             }
             .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .small))
@@ -286,7 +286,7 @@ struct NXInspectorPlanOptions: View {
                 .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
             }
-            NXDisclosureButton("More options", isExpanded: $expanded)
+            NXDisclosureButton("More Options", isExpanded: $expanded)
             if expanded {
                 options.transition(.opacity)
             }
@@ -422,7 +422,7 @@ struct NXInspectorSubtasks: View {
             ForEach(rows) { row in
                 NXInspectorSubtaskRow(row: row)
             }
-            NXInspectorQuietAction(icon: "plus", title: "Add subtask", fills: true) { workbench.addSubtask(to: task.id) }
+            NXInspectorQuietAction(icon: "plus", title: "Add Subtask", fills: true) { workbench.addSubtask(to: task.id) }
         }
     }
 
@@ -649,7 +649,7 @@ struct NXInspectorHistory: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NXDisclosureButton("Full history", isExpanded: $expanded)
+            NXDisclosureButton("Full History", isExpanded: $expanded)
             // Queried only when open, so a closed disclosure fetches no history.
             if expanded {
                 VStack(alignment: .leading, spacing: 6) {
@@ -700,7 +700,7 @@ private struct NXInspectorHistoryPage: View {
                     row(event)
                 }
                 if events.count > limit {
-                    Button("Load older activity", action: loadOlder)
+                    Button("Load Older Activity", action: loadOlder)
                         .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .small))
                         .padding(.leading, -5)
                         .padding(.top, 4)

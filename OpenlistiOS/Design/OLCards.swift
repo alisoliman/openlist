@@ -25,7 +25,7 @@ struct OLListCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    OLListGlyph(icon: icon, accent: accent.color, size: 30)
+                    OLListGlyph(icon: icon, accent: accent.color, size: 30, scalesWithText: false)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 14)
@@ -54,8 +54,10 @@ struct OLListCard: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .olCard(shadow: shadow)
             .contentShape(.rect(cornerRadius: 20))
+            .contentShape(.hoverEffect, .rect(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(OLPressStyle(scale: 0.97))
+        // An opaque card lifts under the pointer, in its own corners.
+        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityValue(detail ?? "")
@@ -81,8 +83,10 @@ struct OLNewListCard: View {
                     .strokeBorder(OL.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
             }
             .contentShape(.rect(cornerRadius: 20))
+            .contentShape(.hoverEffect, .rect(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(OLPressStyle(scale: 0.97))
+        // Lifts as the list cards beside it do.
+        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
     }
 }
 
@@ -127,8 +131,10 @@ struct OLListHeaderBand<TopBar: View>: View {
             topBar
             let tile = OLTile(icon: icon, accent: accent.color, size: 60, raised: true, shadow: .softCard)
             if let editAppearance {
-                Button(action: editAppearance) { tile }
-                    .buttonStyle(OLPressStyle())
+                Button(action: editAppearance) {
+                    tile.contentShape(.hoverEffect, .rect(cornerRadius: 16, style: .continuous))
+                }
+                    .buttonStyle(OLPressStyle(hover: .lift))
                     .accessibilityLabel("Icon & colour")
                     .accessibilityValue(ListIcon.isSymbolName(icon) ? "" : icon)
                     .accessibilityIdentifier("list.icon")
@@ -450,7 +456,7 @@ struct OLEmptyState: View {
 }
 
 /// What couldn't be read, in the place of what a screen would show: why, in
-/// a line, and Try Again. Never an empty state, which would say there's
+/// a line, and Try again. Never an empty state, which would say there's
 /// nothing there.
 struct OLLoadFailure: View {
     let message: String
@@ -467,7 +473,7 @@ struct OLLoadFailure: View {
                 .font(OLFont.note)
                 .foregroundStyle(OL.muted)
                 .multilineTextAlignment(.center)
-            Button("Try Again", action: retry).buttonStyle(.olLink())
+            Button("Try again", action: retry).buttonStyle(.olLink())
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)

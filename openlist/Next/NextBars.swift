@@ -70,7 +70,7 @@ struct NXSelectionBar: View {
             .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.1), radius: 8,
                                             padding: EdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7),
                                             foreground: .white.opacity(0.7), hoverForeground: .white))
-            .help("Clear selection (Esc)")
+            .help("Clear Selection (Esc)")
             .accessibilityLabel("Clear selection")
         }
     }
