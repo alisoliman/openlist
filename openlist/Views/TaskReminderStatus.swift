@@ -35,7 +35,7 @@ struct TaskReminderStatus: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if let error = recovery.libraryReadError {
                         Text(error).textSelection(.enabled)
-                        Button("Retry reminder status", action: retryStatus)
+                        Button("Retry Reminder Status", action: retryStatus)
                     }
                     if !matchesSaved {
                         Self.line(recovery.libraryReadError != nil ? "Reminder status unavailable"
@@ -114,7 +114,7 @@ struct TaskReminderStatus: View {
             HStack(spacing: 6) {
                 // Retrying the status also retries this task's reminder.
                 if recovery.libraryReadError != nil {
-                    Button("Retry reminder status", action: retryStatus)
+                    Button("Retry Reminder Status", action: retryStatus)
                 } else if let status {
                     ReminderRecoveryActions(taskID: block.id, status: status)
                 }
@@ -141,12 +141,12 @@ struct ReminderRecoveryActions: View {
     var body: some View {
         switch status {
         case .permissionNeeded:
-            Button("Allow notifications") { Task { _ = await recovery.requestPermission() } }
+            Button("Allow Notifications") { Task { _ = await recovery.requestPermission() } }
                 .disabled(recovery.isRequestingAuthorization)
         case .denied:
-            Button("Open notification settings…", action: openNotificationSettings)
+            Button("Open Notification Settings…", action: openNotificationSettings)
         case .failed:
-            Button("Retry reminder") { env.store.refreshAllReminders(); recovery.retry(taskID) }
+            Button("Retry Reminder") { env.store.refreshAllReminders(); recovery.retry(taskID) }
                 .accessibilityLabel("Retry reminder for \(recovery.intents[taskID]?.title ?? "task")")
                 .disabled(recovery.isRefreshing)
         default: EmptyView()

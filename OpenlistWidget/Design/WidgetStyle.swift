@@ -54,7 +54,13 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
 
     var isVibrant: Bool { mode == .vibrant }
 
-    init(mode: Mode, accentHex: UInt32 = WidgetSnapshot.neutralAccentHex, serifTitles: Bool = true, showsBackground: Bool = true) {
+    /// Text keeps 4.5:1 on the widget in light and dark: `sub` about 5.8:1
+    /// and `faint`, for the quietest words, about 4.7:1 (it was 2.3:1 at 36%).
+    /// With Increase Contrast on (`increasedContrast`) the ink goes to pure
+    /// black or white and both reach 7:1, as the HIG asks of custom colours
+    /// (Color › Best practices).
+    init(mode: Mode, accentHex: UInt32 = WidgetSnapshot.neutralAccentHex, serifTitles: Bool = true, showsBackground: Bool = true,
+         increasedContrast: Bool = false) {
         self.mode = mode
         self.serifTitles = serifTitles
         self.showsBackground = showsBackground
@@ -63,17 +69,19 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
         let neutral = accentHex == WidgetSnapshot.neutralAccentHex
         switch mode {
         case .light:
-            let ink: UInt32 = 0x17161A
+            let ink: UInt32 = increasedContrast ? 0x000000 : 0x17161A
             bg = Self.rgb(0xFFFFFF)
             self.ink = Self.rgb(ink)
-            sub = Self.rgb(ink, 0.58)
-            faint = Self.rgb(ink, 0.36)
-            line = Self.rgb(ink, 0.09)
+            sub = Self.rgb(ink, increasedContrast ? 0.8 : 0.66)
+            faint = Self.rgb(ink, increasedContrast ? 0.72 : 0.6)
+            line = Self.rgb(ink, increasedContrast ? 0.22 : 0.09)
             chip = Self.rgb(ink, 0.05)
             track = Self.rgb(ink, 0.08)
             acc = Self.rgb(accentHex)
-            orange = Self.rgb(0xE0861F)
-            red = Self.rgb(0xD8434B)
+            // Today's weekday is words in this orange: the phone's star text,
+            // 5.3:1, where #E0861F was 2.8:1.
+            orange = Self.rgb(increasedContrast ? 0x783F00 : 0xA65700)
+            red = Self.rgb(increasedContrast ? 0xA8323A : 0xD8434B)
             green = Self.rgb(0x2F9E6E)
             amber = Self.rgb(0xE8A917)
             blue = Self.rgb(ListAccent.inboxHex)
@@ -82,13 +90,13 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
             accShadow = Self.rgb(accentHex, neutral ? 0.2 : 0.32)
             meet = Self.rgb(ink, 0.055)
         case .dark:
-            let ink: UInt32 = 0xF4F2F7
+            let ink: UInt32 = increasedContrast ? 0xFFFFFF : 0xF4F2F7
             let accent = neutral ? ink : Self.darkAccent(accentHex)
             bg = Self.rgb(0x232128)
             self.ink = Self.rgb(ink)
-            sub = Self.rgb(ink, 0.6)
-            faint = Self.rgb(ink, 0.36)
-            line = Self.rgb(ink, 0.1)
+            sub = Self.rgb(ink, increasedContrast ? 0.82 : 0.66)
+            faint = Self.rgb(ink, increasedContrast ? 0.74 : 0.55)
+            line = Self.rgb(ink, increasedContrast ? 0.24 : 0.1)
             chip = Self.rgb(ink, 0.08)
             track = Self.rgb(ink, 0.12)
             acc = Self.rgb(accent)
@@ -105,9 +113,13 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
             let white: UInt32 = 0xFFFFFF
             let accent = Self.rgb(white, 0.95)
             bg = Self.rgb(white, 0.18)
-            ink = Self.rgb(white, 0.97)
-            sub = Self.rgb(white, 0.74)
-            faint = Self.rgb(white, 0.52)
+            // Words in opaque greys, not white at an opacity: the system's
+            // vibrancy reads luminance, and "use opaque grayscale values,
+            // rather than opacities of white, to achieve the best vibrant
+            // material effect" (Widgets › Vibrant). Same steps as before.
+            ink = Self.rgb(increasedContrast ? 0xFFFFFF : 0xF7F7F7)
+            sub = Self.rgb(increasedContrast ? 0xE0E0E0 : 0xBDBDBD)
+            faint = Self.rgb(increasedContrast ? 0xC4C4C4 : 0x858585)
             line = Self.rgb(white, 0.2)
             chip = Self.rgb(white, 0.14)
             track = Self.rgb(white, 0.24)
@@ -128,13 +140,15 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
     ///
     /// Accented (tinted) and vibrant rendering both discard colour, so both use
     /// the white palette; full colour follows the light or dark appearance.
-    init(colorScheme: ColorScheme, renderingMode: WidgetRenderingMode, showsBackground: Bool, snapshot: WidgetSnapshot) {
+    init(colorScheme: ColorScheme, renderingMode: WidgetRenderingMode, showsBackground: Bool, snapshot: WidgetSnapshot,
+         contrast: ColorSchemeContrast = .standard) {
         let mode: Mode = if renderingMode == .vibrant || renderingMode == .accented {
             .vibrant
         } else {
             colorScheme == .dark ? .dark : .light
         }
-        self.init(mode: mode, accentHex: snapshot.accentHex, serifTitles: snapshot.serifTitles, showsBackground: showsBackground)
+        self.init(mode: mode, accentHex: snapshot.accentHex, serifTitles: snapshot.serifTitles, showsBackground: showsBackground,
+                  increasedContrast: contrast == .increased)
     }
 
     static let light = WidgetStyle(mode: .light)

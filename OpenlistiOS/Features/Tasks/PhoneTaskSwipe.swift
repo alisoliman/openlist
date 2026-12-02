@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Swipe actions for card rows, including Inbox's own wording. A short right
-/// swipe exposes two 44-point icon targets; continuing right arms Today. A
-/// short left swipe exposes Trash; continuing left arms it.
+/// swipe exposes two 44-point icon targets; continuing right arms Plan for
+/// today. A short left swipe exposes Trash; continuing left arms it.
 struct PhoneTaskSwipe: ViewModifier {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
@@ -48,7 +48,7 @@ struct PhoneTaskSwipe: ViewModifier {
         .accessibilityIdentifier("task.swipe.\(task.displayTitle)")
         .accessibilityActions {
             if allowsToday, !task.isPlanned(on: env.now, calendar: env.settings.calendar) {
-                Button("Add to Today") {
+                Button("Plan for today") {
                     close()
                     env.actions.addToToday(task)
                 }
@@ -140,8 +140,11 @@ struct PhoneTaskSwipe: ViewModifier {
                 .frame(width: 44, height: 44)
                 .background(fill, in: .circle)
                 .contentShape(.circle)
+                .contentShape(.hoverEffect, .circle)
         }
         .buttonStyle(.plain)
+        // A disc lifts under the pointer, as the icon buttons do.
+        .hoverEffect(.lift)
         .accessibilityLabel(title)
     }
 
@@ -222,7 +225,7 @@ struct PhoneTaskSwipe: ViewModifier {
                 env.actions.trash([task])
             case .shortcuts:
                 settle(at: TaskSwipeMotion.shortcutsWidth)
-                // A full swipe that can't add to Today says why rather than nothing.
+                // A full swipe that can't plan it for today says why rather than nothing.
                 if !allowsToday, TaskSwipeMotion.result(translation: translation, origin: origin, width: width) == .today {
                     explainUnavailable(nil)
                 }

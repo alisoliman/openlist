@@ -82,6 +82,7 @@ struct WidgetEntryView<Content: View>: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
+    @Environment(\.colorSchemeContrast) private var contrast
 
     init(entry: SnapshotEntry, @ViewBuilder content: @escaping (WidgetFamily, WidgetStyle) -> Content) {
         self.entry = entry
@@ -89,7 +90,8 @@ struct WidgetEntryView<Content: View>: View {
     }
 
     var body: some View {
-        let style = WidgetStyle(colorScheme: colorScheme, renderingMode: renderingMode, showsBackground: showsBackground, snapshot: entry.snapshot)
+        let style = WidgetStyle(colorScheme: colorScheme, renderingMode: renderingMode, showsBackground: showsBackground,
+                                snapshot: entry.snapshot, contrast: contrast)
         WidgetCanvas(family: family, style: style) {
             content(family, style)
         }

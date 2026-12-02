@@ -136,7 +136,7 @@ final class PhoneActions {
         if batch.resume != nil { calendar.dismissResume() }
         write(rolls, in: batch)
         // A repeat rolled on in memory only isn't reported done: the notice
-        // says the save failed, with Try Again. Ticks still dwelling keep
+        // says the save failed, with Try again. Ticks still dwelling keep
         // their tray, and Undo.
         if batch.pending.isEmpty, store.persistenceError != nil { return haptics.play(.error) }
         let text = label ?? completionLabel(rolls: rolls, closes: closes)
@@ -170,7 +170,7 @@ final class PhoneActions {
         } catch {
             completionUndoTarget = nil
             changes.endUndoGrouping()
-            return fail(takeError(\.actionError) ?? "The task could not be reopened. \(error.localizedDescription)")
+            return fail(takeError(\.actionError) ?? "Couldn’t reopen the task. Try again.")
         }
         completionUndoTarget = nil
         changes.endUndoGrouping()
@@ -273,7 +273,7 @@ final class PhoneActions {
         let resumes = calendar.resumableTask?.id == task.id
         let running = calendar.activeSession?.id
         guard calendar.start(task: task, now: now), let session = calendar.activeSession else {
-            fail(calendar.notice ?? "Work could not be started.")
+            fail(calendar.notice ?? "Couldn’t start working on it. Try again.")
             return false
         }
         haptics.play(.impact)
@@ -344,7 +344,7 @@ final class PhoneActions {
         let now = clock.now
         // A second swipe leaves the original Undo available.
         guard !task.isPlanned(on: now, calendar: settings.calendar) else { return }
-        edit([task], "Added “\(task.displayTitle)” to Today", icon: "sun.max") { [store] in
+        edit([task], "Planned “\(task.displayTitle)” for today", icon: "sun.max") { [store] in
             store.selectForToday($0, now: now)
         }
     }
@@ -363,7 +363,7 @@ final class PhoneActions {
         return perform(text, icon: "trash", tone: .danger) { [store] changes in
             store.trashBlocks(tasks, undoManager: changes)
         } failure: {
-            takeError(\.trashError) ?? "That could not be moved to Trash."
+            takeError(\.trashError) ?? "Couldn’t move that to Trash. Try again."
         }
     }
 
@@ -376,12 +376,12 @@ final class PhoneActions {
         NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
         cancelClosing(tasks.map(\.id))
         let what = tasks.count == 1 ? "“\(tasks[0].displayTitle)”" : "\(tasks.count) tasks"
-        var failure = "That could not be moved."
+        var failure = "Couldn’t move that. Try again."
         return perform("Moved \(what) to \(list.displayTitle)", icon: "arrow.right.circle", tone: .accent) { [store] changes in
             do {
                 return try !store.moveSelection(tasks.map(\.id), to: list.id, undoManager: changes).isEmpty
             } catch {
-                failure = takeError(\.actionError) ?? "That could not be moved. \(error.localizedDescription)"
+                failure = takeError(\.actionError) ?? "Couldn’t move that. Try again."
                 return false
             }
         } failure: { failure }
@@ -403,7 +403,7 @@ final class PhoneActions {
             if let data = list.trashMetadataData { metadata[list.id] = data }
         }
         guard let recoveries = store.restoreTrashRecoveries(ids: ids) else {
-            fail(takeError(\.trashError) ?? "That could not be restored; it remains in Trash.")
+            fail(takeError(\.trashError) ?? "Couldn’t restore that; it’s still in Trash. Try again.")
             return false
         }
         let changes = Self.makeUndoManager()
@@ -453,8 +453,8 @@ final class PhoneActions {
         let list: TaskList
         if let parent {
             guard let child = store.createChildList(in: parent) else {
-                // A failed save is the notice's to say, with Try Again.
-                if store.persistenceError == nil { fail("That list could not be made here.") } else { haptics.play(.error) }
+                // A failed save is the notice's to say, with Try again.
+                if store.persistenceError == nil { fail("Couldn’t make a list inside an archived list.") } else { haptics.play(.error) }
                 return nil
             }
             store.rename(child, to: name)
@@ -527,7 +527,7 @@ final class PhoneActions {
             }
             return true
         } failure: {
-            takeError(\.trashError) ?? "That list could not be moved to Trash."
+            takeError(\.trashError) ?? "Couldn’t move the list to Trash. Try again."
         }
     }
 
@@ -708,7 +708,7 @@ final class PhoneActions {
             }
             return true
         } failure: {
-            "“\(task.displayTitle)” could not be planned there."
+            "Couldn’t plan “\(task.displayTitle)” there. Try again."
         }
     }
 
@@ -734,7 +734,7 @@ final class PhoneActions {
 
     /// The tray for an action done, with Undo when it recorded any, which
     /// shake-to-undo offers too. A change made but not saved isn't reported
-    /// done: the notice says the save failed, with Try Again. Returns
+    /// done: the notice says the save failed, with Try again. Returns
     /// whether it was reported.
     @discardableResult
     private func report(_ text: String, icon: String?, tone: TrayMessage.Tone, changes: UndoManager) -> Bool {
@@ -833,7 +833,7 @@ final class PhoneActions {
             store.undoableEditorEdit(in: listID, name: text, undoManager: changes, includingNewLabels: true) {
                 store.applyCapture(snapshot, to: task)
             }
-        } failure: { "“\(task.displayTitle)” couldn’t be changed." }
+        } failure: { "Couldn’t change “\(task.displayTitle)”. Try again." }
         if succeeded, store.persistenceError == nil { requestReminderPermissionIfNeeded(for: [task]) }
         return succeeded
     }
@@ -854,13 +854,13 @@ final class PhoneActions {
         } else {
             "“\(task.displayTitle)” \(day ?? "")"
         }
-        var failure = "“\(task.displayTitle)” could not be filed."
+        var failure = "Couldn’t file “\(task.displayTitle)”. Try again."
         let succeeded = perform(text, icon: moves ? "arrow.right.circle" : "calendar", tone: .accent) { [store] changes in
             if moves, let list {
                 do {
                     guard try !store.moveSelection([task.id], to: list.id, undoManager: changes).isEmpty else { return false }
                 } catch {
-                    failure = takeError(\.actionError) ?? "That could not be moved. \(error.localizedDescription)"
+                    failure = takeError(\.actionError) ?? "Couldn’t move that. Try again."
                     return false
                 }
             }

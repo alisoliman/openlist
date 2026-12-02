@@ -218,9 +218,10 @@ final class Workbench {
     /// The list document on show, for the keys and Undo that reach it from
     /// outside its rows.
     @ObservationIgnored weak var document: OutlineEditor?
-    /// The lists in sidebar order as the window last drew them, for Task ▸
-    /// Move to, which would otherwise fetch them on every menu update.
-    @ObservationIgnored var drawnLists: [TaskList] = []
+    /// The library as the window last drew it, for Task ▸ Move To's lists in
+    /// sidebar order and the List menu, which would otherwise fetch them on
+    /// every menu update.
+    @ObservationIgnored var drawnLibrary = NextLibrary()
     /// The task whose note takes the keyboard once its details show, from
     /// ⇧↩ or Edit Note. The details take it up and clear it.
     var noteWritingRequest: UUID? {
@@ -391,6 +392,11 @@ final class Workbench {
     @ObservationIgnored private var flashPending: [String: Set<UUID>] = [:]
     @ObservationIgnored private var trayTask: Task<Void, Never>?
     @ObservationIgnored private var undoObservers: [NSObjectProtocol] = []
+    /// The system's Reduce Motion, kept current while Openlist runs so the
+    /// style follows the setting at once rather than at the next change of
+    /// Openlist's own.
+    private(set) var systemReducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    @ObservationIgnored private var accessibilityObserver: NSObjectProtocol?
     /// The tray up as the latest Redo began, so its steps can tell one they raised.
     @ObservationIgnored private var trayBeforeRedo: UUID?
     /// The route the last navigation reset ran for.
@@ -418,6 +424,13 @@ final class Workbench {
             collapsedGroups = Set((defaults?.stringArray(forKey: Self.sidebarFoldsKey) ?? []).filter(Self.isSidebarGroup))
         }
         watchWork()
+        accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.systemReducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            }
+        }
         calendar.onMacReturn = { [weak self] in self?.macDidReturn() }
         // A refusal, like a drop the document's rules don't allow, passes in
         // the tray as the design's "No free slot" does.
@@ -429,7 +442,7 @@ final class Workbench {
     // MARK: Style
 
     var style: NextStyle {
-        let reduced = settings.reducesMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduced = settings.reducesMotion || systemReducesMotion
         return NextStyle(
             accentChoice: settings.accent,
             motion: reduced ? 0.4 : settings.motion.scale,
@@ -685,6 +698,16 @@ final class Workbench {
         withAnimation(style.ease(200)) { tray = nil }
     }
 
+    /// A failure, in the window's notices under the toolbar, where it stays
+    /// until dismissed, rather than in the tray, which drains away at the
+    /// bottom (Windows › macOS: "Avoid putting critical information or
+    /// actions in a bottom bar"). The tray goes, as the failure would have
+    /// replaced it there: what it said, or its Undo, is no longer the news.
+    func reportFailure(_ message: String) {
+        dismissTray()
+        store.actionError = message
+    }
+
     /// The tray's jump: to its route, and on the Calendar to a range that
     /// shows its day, whichever range the Calendar was stepped or moved to.
     func follow(_ destination: TrayDestination) {
@@ -879,8 +902,8 @@ final class Workbench {
 
     /// The window entry of a change whose Undo or Redo can fail. A step that
     /// did its part moves the batch in or out of the log as `attach` does. One
-    /// that failed changed nothing, so the log stays as it was and the tray
-    /// says so in place of "Undid", while the Store's notice says why. It
+    /// that failed changed nothing, so the log stays as it was and the
+    /// window's notices say so in place of "Undid", as the Store's says why. It
     /// registers nothing, so the entry leaves the stack rather than stay on
     /// top of everything under it.
     private func attach(_ mark: LogMark, restores: Bool, undo: @escaping @MainActor (Workbench) -> Bool,
@@ -891,8 +914,7 @@ final class Workbench {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 guard restores ? redo(self) : undo(self) else {
-                    self.showTray("Could not \(restores ? "redo" : "undo") — \(mark.label)",
-                                  icon: "exclamationmark.triangle", tone: .red)
+                    self.reportFailure("Could not \(restores ? "redo" : "undo") — \(mark.label)")
                     self.undoRevision += 1
                     return
                 }
@@ -1483,10 +1505,11 @@ final class Workbench {
             log.removeAll { $0.batch == restore.mark.batch }
             undoManager?.removeAllActions(withTarget: restore.mark)
             trashUndos.remove(restore.mark)
-            // The notice says why; the tray does only when the Store gave no
-            // reason, and one still saying it's restored goes, as for a trash.
+            // The Trash notice says why; the window's notices say so only when
+            // the Store gave no reason, and a tray still saying it's restored
+            // goes, as for a trash.
             if store.trashError == nil {
-                showTray("This item could not be restored.", icon: "exclamationmark.triangle", tone: .red)
+                reportFailure("This item could not be restored.")
             } else if tray?.text == restore.mark.label {
                 dismissTray()
             }
@@ -1563,11 +1586,11 @@ final class Workbench {
         undoManager.setActionName(restore.mark.label)
     }
 
-    /// An Undo or Redo of a trash or restore that changed nothing; the Store's
-    /// notice says why when it refused.
+    /// An Undo or Redo of a trash or restore that changed nothing, in the
+    /// window's notices; the Store's Trash notice says why when it refused.
     private func trashStepFailed(_ mark: LogMark, redo: Bool) {
         trashUndos.remove(mark)
-        showTray("Could not \(redo ? "redo" : "undo") — \(mark.label)", icon: "exclamationmark.triangle", tone: .red)
+        reportFailure("Could not \(redo ? "redo" : "undo") — \(mark.label)")
         undoRevision += 1
     }
 

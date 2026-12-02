@@ -63,7 +63,9 @@ private struct TaskCheckStyle: ToggleStyle {
         }
         .frame(width: 15, height: 15)
         .scaleEffect(closing ? 1.12 : 1)
-        .contentShape(Circle())
+        // A 23-point target around the 15-point box, above the Mac's 20 by
+        // 20 minimum (Accessibility › Mobility), without moving the title.
+        .contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -189,6 +191,13 @@ struct TaskRow: View {
         if showsList, !item.listName.isEmpty { parts.append(item.listName) }
         if !dueText.isEmpty { parts.append(dueText) }
         if item.isStarred { parts.append("starred") }
+        // The ring says priority in colour only; say it in words too.
+        switch item.priority {
+        case 3...: parts.append("high priority")
+        case 2: parts.append("medium priority")
+        case 1: parts.append("low priority")
+        default: break
+        }
         return parts.joined(separator: ", ")
     }
 }

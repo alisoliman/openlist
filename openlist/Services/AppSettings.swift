@@ -52,9 +52,14 @@ final class AppSettings {
         }
     }
 
-    var appearance: Appearance {
-        didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
-    }
+    /// Light or dark for this run only, from a `-settings.appearance` launch
+    /// argument (UI tests and screenshots); otherwise `.system`. Openlist has
+    /// no appearance setting of its own: it follows the system's, as the HIG
+    /// asks (Dark Mode › Best practices: "Avoid offering an app-specific
+    /// appearance setting"). A choice saved by an earlier version is cleared
+    /// at launch, so nobody is left stuck in one appearance with no control
+    /// to leave it.
+    let appearance: Appearance
     /// Default for list documents and Today; lists may explicitly override it.
     var showsCompletedTasks: Bool {
         didSet { defaults.set(showsCompletedTasks, forKey: Key.showsCompleted) }
@@ -167,7 +172,9 @@ final class AppSettings {
             Key.haptics: true,
         ])
 
-        appearance = Appearance(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
+        let launchAppearance = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.appearance] as? String
+        appearance = Appearance(rawValue: launchAppearance ?? "") ?? .system
+        defaults.removeObject(forKey: Key.appearance)
         showsCompletedTasks = defaults.bool(forKey: Key.showsCompleted)
         parsesNaturalLanguageDates = defaults.bool(forKey: Key.naturalLanguage)
         defaultDestination = DefaultDestination(rawValue: defaults.string(forKey: Key.defaultDestination) ?? "") ?? .inbox
@@ -258,7 +265,7 @@ struct CaptureShortcut: Codable, Equatable {
             case .needsModifiers: "Use at least two modifiers: Control, Option, Shift or Command."
             case .unsupportedKey: "Choose a letter, number, punctuation key, Space or a function key."
             case .quickAddCollision: "⇧⌥Space is reserved for typed Quick Add. Choose a different combination."
-            case .inAppVoiceCollision: "⌥⌘V is reserved for voice capture inside Openlist. Choose a different combination."
+            case .inAppVoiceCollision: "⌥⌘R is reserved for voice capture inside Openlist. Choose a different combination."
             case .systemCollision: "This combination is an enabled macOS system shortcut. Choose a different combination."
             case .menuCollision: "This combination is used by an Openlist menu command. Choose a different combination."
             case .systemUnavailable: "System shortcuts could not be checked. Try recording the shortcut again."
@@ -277,7 +284,7 @@ struct CaptureShortcut: Codable, Equatable {
         guard modifiers.subtracting(.supported).isEmpty, modifiers.rawValue.nonzeroBitCount >= 2 else { return .needsModifiers }
         guard Self.keyNames[keyCode] != nil else { return .unsupportedKey }
         if keyCode == Self.typedQuickAdd.keyCode, modifiers == Self.typedQuickAdd.modifiers { return .quickAddCollision }
-        if modifiers == [.option, .command], keyCode == 9 || keyLabel.lowercased() == "v" { return .inAppVoiceCollision }
+        if modifiers == [.option, .command], keyCode == 15 || keyLabel.lowercased() == "r" { return .inAppVoiceCollision }
         return nil
     }
 

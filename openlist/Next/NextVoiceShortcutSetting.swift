@@ -33,7 +33,7 @@ struct NXVoiceShortcutSetting: View {
                     .foregroundStyle(recordingError == nil ? NX.textSecondary : NX.redText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("Cancel recording", action: finishRecording)
+                Button("Cancel Recording", action: finishRecording)
                     .buttonStyle(.plain)
             }
             .font(.system(size: NXType.callout))

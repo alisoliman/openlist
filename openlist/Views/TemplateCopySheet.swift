@@ -35,7 +35,7 @@ struct TemplateCopySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                NXPanelTitle("Use as template")
+                NXPanelTitle("Use as Template")
                 Text(sourceTitle)
                     .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
@@ -91,7 +91,7 @@ struct TemplateCopySheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(NXPanelButtonStyle(kind: .secondary))
-                Button("Create copy", action: createCopy)
+                Button("Create Copy", action: createCopy)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(NXPanelButtonStyle(kind: .primary))
                     .accessibilityIdentifier("template-create-copy")

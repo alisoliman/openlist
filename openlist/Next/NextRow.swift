@@ -394,6 +394,7 @@ struct NXStrikeText: View {
 /// The round checkbox with its pop, tick and completion ring.
 struct NXCheckbox: View {
     @Environment(\.nextStyle) private var style
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
     let filled: Bool
     let closing: Bool?
     let priority: TaskPriority
@@ -419,9 +420,9 @@ struct NXCheckbox: View {
                         $0.foregroundStyle(filled ? (closing != nil ? style.accent : NX.green) : .clear)
                     }
                 Circle()
-                    .strokeBorder(lineWidth: 1.5)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: ringDash))
                     .animation(pops ? NX.cssEase(160) : nil) {
-                        $0.foregroundStyle(filled ? .clear : (NX.priorityStroke(priority) ?? NX.ink(0.3)))
+                        $0.foregroundStyle(filled ? .clear : (NX.priorityStroke(priority) ?? NX.openRing))
                     }
                 // The design's row tick: a 140ms fade and a 200ms spring, at
                 // those speeds whatever the Motion setting. Its inspector
@@ -448,8 +449,16 @@ struct NXCheckbox: View {
         .buttonStyle(.plain)
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
         .accessibilityLabel("\(filled ? "Reopen" : "Complete") \(title.isEmpty ? "task" : title)")
-        // Its value says it's done: "selected" is for a row's selection.
-        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : "Open")
+        // Its value says it's done, and an open task's priority, which the
+        // ring otherwise shows only in colour: "selected" is for a row's selection.
+        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : priority.spokenState)
+    }
+
+    /// With Differentiate Without Color on, a priority shows in the ring's
+    /// shape as well as its hue: high stays solid, medium dashes and low dots.
+    private var ringDash: [CGFloat] {
+        guard differentiatesWithoutColor, !filled else { return [] }
+        return priority.ringDash(diameter: size)
     }
 }
 
@@ -834,7 +843,7 @@ struct NXAddRow: View {
         .onHover { hovering = $0 }
         .onTapGesture(perform: open)
         .pointerStyle(.horizontalText)
-        .help("New task (N)")
+        .help("New Task (N)")
         .padding(.top, 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
@@ -882,7 +891,7 @@ struct NXTaskMenu: View {
         let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isStarred)
         Button(unstars ? "Unstar" : "Star", systemImage: unstars ? "star.slash" : "star") { workbench.star(ids) }
         // The palette's subdirectory_arrow_right.
-        Menu("Move to", systemImage: "arrow.turn.down.right") {
+        Menu("Move To", systemImage: "arrow.turn.down.right") {
             ForEach(library.lists, id: \.id) { list in
                 NXListMenuButton(list: list) { workbench.move(ids, to: list.id) }
             }

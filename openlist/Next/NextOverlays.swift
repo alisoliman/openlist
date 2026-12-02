@@ -395,8 +395,8 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                     .accessibilityIdentifier("capture.title")
                     .accessibilityActions {
                         if let add {
-                            Button("Add task") { add(false) }
-                            Button("Add task and keep capture open") { add(true) }
+                            Button("Add Task") { add(false) }
+                            Button("Add Task and Keep Capture Open") { add(true) }
                         }
                     }
                 // The tinted copy of the field's text, which scrolls with it
@@ -434,7 +434,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Say tasks (⌥⌘V)")
+                .help("Say Tasks (⌥⌘R)")
                 .accessibilityLabel("Say tasks")
                 .accessibilityHint("Listens for one or more tasks, with their dates, lists and labels.")
             }
@@ -535,7 +535,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Leave out")
+                    .help("Leave Out")
                     .accessibilityLabel("Leave out “\(task.snapshot.title)”")
                 }
                 .accessibilityElement(children: .combine)
@@ -629,7 +629,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         let heard = draft.spokenTasks.count
         if heard > 0 { return "↩ add \(heard == 1 ? "task" : "\(heard) tasks") · esc close" }
         if draft.captureCompletion() != nil { return "↑↓ choose · ⇥ or ↩ complete · esc hide" }
-        return voice == nil ? "⇥ destination · ↩ add · ⇧↩ add another" : "⇥ destination · ↩ add · ⌥⌘V speak"
+        return voice == nil ? "⇥ destination · ↩ add · ⇧↩ add another" : "⇥ destination · ↩ add · ⌥⌘R speak"
     }
 
     /// Whether Settings reads dates from typed text, which the ghost and the
@@ -1301,18 +1301,20 @@ enum NXPalette {
             (.trash, "trash", "Go to Trash", ""),
             (.settings, "gearshape", "Open Settings", "⌘,"),
         ]
+        // Commands, so titled as the menu bar titles the same ones, word for
+        // word where it has them (Writing › Build language patterns).
         var all: [NXCommand] = [
-            NXCommand(id: "done", icon: "checkmark.circle", label: "Mark as done", key: "E", needsTarget: true,
+            NXCommand(id: "done", icon: "checkmark.circle", label: "Mark as Done", key: "E", needsTarget: true,
                       run: act { workbench.complete($0) }),
-            NXCommand(id: "today", icon: "calendar", label: "Due today", key: "T", needsTarget: true,
+            NXCommand(id: "today", icon: "calendar", label: "Due Today", key: "T", needsTarget: true,
                       run: act { workbench.schedule($0, offset: 0) }),
-            NXCommand(id: "tomorrow", icon: "sun.horizon", label: "Due tomorrow", key: "M", needsTarget: true,
+            NXCommand(id: "tomorrow", icon: "sun.horizon", label: "Due Tomorrow", key: "M", needsTarget: true,
                       run: act { workbench.schedule($0, offset: 1) }),
-            NXCommand(id: "plan", icon: "calendar.badge.clock", label: "Plan for today", key: "P", needsTarget: true,
+            NXCommand(id: "plan", icon: "calendar.badge.clock", label: "Plan for Today", key: "P", needsTarget: true,
                       run: act { workbench.plan($0) }),
-            NXCommand(id: "fit", icon: "sparkles", label: "Find a slot in the calendar", needsTarget: true,
+            NXCommand(id: "fit", icon: "sparkles", label: "Find a Slot", needsTarget: true,
                       run: act { workbench.fit($0) }),
-            NXCommand(id: "work", icon: "play.fill", label: "Start working", needsTarget: true,
+            NXCommand(id: "work", icon: "play.fill", label: "Start Working", needsTarget: true,
                       run: act { workbench.startWork($0[0]) }),
             NXCommand(id: "star", icon: "star", label: "Star", key: "F", needsTarget: true,
                       run: act { workbench.star($0) }),
@@ -1320,9 +1322,9 @@ enum NXPalette {
         // Snooze is the Inbox's: elsewhere a task's day or plan says when it's for.
         if env.navigator.route == .inbox {
             all += [
-                NXCommand(id: "snooze", icon: "moon.zzz", label: "Snooze until tomorrow", key: "S", needsTarget: true,
+                NXCommand(id: "snooze", icon: "moon.zzz", label: "Snooze Until Tomorrow", key: "S", needsTarget: true,
                           run: act { workbench.snooze($0, until: Workbench.snoozeDays()[0].day) }),
-                NXCommand(id: "snooze-week", icon: "moon.zzz", label: "Snooze until next week", key: "⇧S", needsTarget: true,
+                NXCommand(id: "snooze-week", icon: "moon.zzz", label: "Snooze Until Next Week", key: "⇧S", needsTarget: true,
                           run: act { workbench.snooze($0, until: Workbench.snoozeDays()[2].day) }),
             ]
         }
@@ -1331,10 +1333,10 @@ enum NXPalette {
                       run: act { workbench.move($0, to: list.id) })
         }
         all += [
-            NXCommand(id: "details", icon: "sidebar.right", label: "Open details", key: "↩", needsTarget: true, navigates: true,
+            NXCommand(id: "details", icon: "sidebar.right", label: "Open Details", key: "↩", needsTarget: true, navigates: true,
                       run: act { workbench.inspect($0[0]) }),
             NXCommand(id: "page", icon: workbench.isTaskPageOpen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                      label: workbench.isTaskPageOpen ? "Collapse details" : "Expand details", key: "⇧⌘↩",
+                      label: workbench.isTaskPageOpen ? "Collapse Details" : "Expand Details", key: "⇧⌘↩",
                       needsTarget: true, navigates: true,
                       run: act { ids in
                           if !workbench.isTaskPageOpen, env.navigator.openTaskID != ids[0] { workbench.inspect(ids[0]) }
@@ -1342,11 +1344,11 @@ enum NXPalette {
                       }),
             NXCommand(id: "trash", icon: "trash", label: "Move to Trash", key: "D", tone: NX.redText, needsTarget: true,
                       navigates: true, run: act { workbench.trash($0) }),
-            NXCommand(id: "new", icon: "plus.circle", label: "New task", key: "N") { workbench.openCapture() },
+            NXCommand(id: "new", icon: "plus.circle", label: "New Task…", key: "N") { workbench.openCapture() },
             NXCommand(id: "search", icon: "magnifyingglass", label: "Search", key: "/") { env.navigator.isSearchOpen = true },
-            NXCommand(id: "undo", icon: "arrow.uturn.backward", label: "Undo last change", key: "⌘Z") { workbench.undoLast() },
+            NXCommand(id: "undo", icon: "arrow.uturn.backward", label: "Undo Last Change", key: "⌘Z") { workbench.undoLast() },
             // A window of its own beside this one, so focus stays where it was.
-            NXCommand(id: "shortcuts", icon: "keyboard", label: "Keyboard shortcuts", key: "⌘/") {
+            NXCommand(id: "shortcuts", icon: "keyboard", label: "Show Keyboard Shortcuts", key: "⌘/") {
                 env.showShortcuts()
             },
         ]
@@ -1367,10 +1369,10 @@ enum NXPalette {
         // A section's name and its removal, which the sidebar offers only on a right-click.
         for section in library.sections {
             let name = NXFormat.quoted(section.displayTitle)
-            all.append(NXCommand(id: "rename-section-\(section.id)", icon: "pencil", label: "Rename section \(name)…",
+            all.append(NXCommand(id: "rename-section-\(section.id)", icon: "pencil", label: "Rename Section \(name)…",
                                  navigates: true) { workbench.renameSectionInSidebar(section.id) })
             if !section.isDefault {
-                all.append(NXCommand(id: "delete-section-\(section.id)", icon: "folder.badge.minus", label: "Delete section \(name)",
+                all.append(NXCommand(id: "delete-section-\(section.id)", icon: "folder.badge.minus", label: "Delete Section \(name)",
                                      tone: NX.redText) { workbench.deleteSection(section) })
             }
         }

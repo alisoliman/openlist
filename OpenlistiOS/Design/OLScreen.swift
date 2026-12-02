@@ -261,13 +261,18 @@ struct OLHeader: View {
     }
 }
 
-/// Instrument Serif at 36 on the design's 40 pt line.
+/// Instrument Serif at 36 on the design's 40 pt line. The face has one
+/// weight, so with Bold Text on the title is the system's bold serif instead,
+/// as custom fonts must answer the setting (Typography › Using custom fonts:
+/// "respond when people turn on accessibility features, such as Bold Text").
 struct OLTitle: View {
     let text: String
     var size: CGFloat = 36
     var lineHeight: CGFloat = 40
     var style: Font.TextStyle = .largeTitle
     @ScaledMetric private var scale: CGFloat = 1
+    @Environment(\.legibilityWeight) private var legibilityWeight
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(_ text: String, size: CGFloat = 36, lineHeight: CGFloat = 40, style: Font.TextStyle = .largeTitle) {
         self.text = text
@@ -278,11 +283,14 @@ struct OLTitle: View {
     }
 
     var body: some View {
-        let overflow = OLFont.serifOverflow(size: size, lineHeight: lineHeight) * scale
+        let boldText = legibilityWeight == .bold
+        let overflow = boldText ? 0 : OLFont.serifOverflow(size: size, lineHeight: lineHeight) * scale
         Text(text)
-            .font(OLSerif.font(size: size, relativeTo: style))
+            .font(boldText ? .system(style, design: .serif, weight: .bold) : OLSerif.font(size: size, relativeTo: style))
             .foregroundStyle(OL.ink)
-            .lineLimit(3)
+            // Whole at the accessibility sizes, where three lines can't hold
+            // a long task's name (Typography › Supporting Dynamic Type).
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
             .padding(.vertical, -overflow)
             .accessibilityAddTraits(.isHeader)
     }

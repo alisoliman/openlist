@@ -408,7 +408,7 @@ private struct NXTasksQueryBar: View {
                                                 foreground: NX.ink(0.4), hoverForeground: NX.ink))
                 // Shows and goes at once, as the design's.
                 .transition(.identity)
-                .help("Clear filter (Esc)")
+                .help("Clear Filter (Esc)")
                 .accessibilityLabel("Clear filter")
             }
         }

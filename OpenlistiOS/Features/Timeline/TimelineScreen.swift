@@ -287,6 +287,7 @@ private struct PlanRow: View {
             // The row's room above and below the 34 pt chip is its target
             // too. Only taps take that room: a drag lifted by it never lands.
             PlanChip(title: task.displayTitle, minutes: minutes)
+                .contentShape(.hoverEffect, .capsule)
                 .padding(.vertical, 5)
                 .contentShape(.interaction, .rect)
         }
@@ -336,7 +337,9 @@ private struct TimelineCard: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.openURL) private var openURL
 
-    private let hourHeight: CGFloat = 44
+    /// 44 pt an hour at the default text size, taller as the blocks' text
+    /// grows, so a quarter hour's block still holds its line.
+    @ScaledMetric(relativeTo: .caption) private var hourHeight: CGFloat = 44
 
     var body: some View {
         @Bindable var planning = planning

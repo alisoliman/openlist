@@ -103,7 +103,10 @@ Run `./Tools/check.sh` before submitting. Add regression checks when changing
 logic, persistence, exports or editing behaviour. For voice capture, also run
 `./Tools/run-voice-audio-checks.sh`, which plays recordings through the real
 speech model and Apple Intelligence (see [voice capture](docs/VOICE_CAPTURE.md)). For UI changes, exercise the
-actual native app and explain what you verified. See `Tools/screenshot.sh` for
+actual native app and explain what you verified. Keep new colours, type and
+controls to [the design review](docs/APPLE_DESIGN_REVIEW.md#keeping-it-this-way)'s rules:
+an Increase Contrast value for every colour, nothing below the platform's minimum
+text and target sizes, and nothing said by colour alone. See `Tools/screenshot.sh` for
 window-scoped capture. Keep fixtures separate from your personal lists.
 
 Describe the problem, resulting behaviour and validation in each PR. Keep changes

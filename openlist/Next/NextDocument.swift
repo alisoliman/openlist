@@ -428,7 +428,8 @@ private struct NXLineGrip: View {
         }
         .frame(width: 14, height: 16)
         .background(hovering ? NX.ink(0.06) : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-        .contentShape(Rectangle())
+        // 20 by 22 to grab, past the Mac's 20-point minimum.
+        .contentShape(Rectangle().inset(by: -3))
         .onHover { hovering = $0 }
         .pointerStyle(.grabIdle)
         .onTapGesture { click() }
@@ -513,7 +514,8 @@ private struct NXDocumentCaret: View {
                 .frame(width: 16, height: 16)
                 .foregroundStyle(hovering ? NX.ink : NX.ink(0.34))
                 .background(hovering ? NX.ink(0.06) : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .contentShape(Rectangle())
+                // A 20-point target, the Mac's minimum, around the 16-point caret.
+                .contentShape(Rectangle().inset(by: -2))
         }
         .buttonStyle(.plain)
         .focusable(false)

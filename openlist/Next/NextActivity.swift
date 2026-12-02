@@ -775,7 +775,7 @@ private struct NXChangesSection: View {
                 if !earlier.isEmpty { group("Earlier", earlier) }
                 // Every edit is there to read on to, as the subtitle says.
                 if history.hasMoreEarlier {
-                    Button("Show earlier changes", action: showEarlier)
+                    Button("Show Earlier Changes", action: showEarlier)
                         .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .small))
                         .padding(.leading, -5)
                 }

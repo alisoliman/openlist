@@ -113,6 +113,7 @@ private struct TaskDetailPage: View {
                         .padding(.vertical, 8)
                         .frame(minHeight: 44)
                         .background(OL.sunken, in: .capsule)
+                        .contentShape(.hoverEffect, .capsule)
                 }
                 .buttonStyle(OLPressStyle(scale: 0.98))
                 .accessibilityLabel("Subtask of \(parent.displayTitle), \(completed) of \(siblings.count) subtasks complete")
@@ -411,6 +412,7 @@ private struct TaskDetailPage: View {
                         .foregroundStyle(OL.accent)
                         .frame(width: 44, height: 44)
                         .contentShape(.circle)
+                        .contentShape(.hoverEffect, .circle)
                 }
                 .buttonStyle(OLPressStyle(scale: 0.9))
                 .accessibilityLabel("Add subtask")
@@ -605,7 +607,7 @@ enum TaskDetailContext {
         if planned {
             env.actions.addToToday(task)
         } else {
-            env.actions.edit([task], "Unplanned: “\(task.displayTitle)”", icon: "sun.max") {
+            env.actions.edit([task], "Removed “\(task.displayTitle)” from today", icon: "sun.max") {
                 env.store.deselectForToday($0)
             }
         }

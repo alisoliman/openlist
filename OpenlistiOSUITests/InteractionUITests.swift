@@ -89,14 +89,14 @@ final class InteractionUITests: XCTestCase {
     func testTrashCrossAsksOnATap() {
         let app = launch("trash")
         XCTAssertTrue(app.staticTexts["3 items · hold × to erase one for good"].exists)
-        app.buttons["Hold to erase Old packing list draft"].tap()
+        app.buttons["Erase Old packing list draft"].tap()
         let erase = app.buttons["Erase"]
         XCTAssertTrue(erase.waitForExistence(timeout: 5), "A tap asks")
         XCTAssertTrue(app.staticTexts["3 items · hold × to erase one for good"].exists, "Nothing is erased yet")
         snapshot(app, "trash-tap-asks")
         erase.tap()
         XCTAssertTrue(app.staticTexts["2 items · hold × to erase one for good"].waitForExistence(timeout: 5))
-        app.buttons["Hold to erase Try the new ramen place"].press(forDuration: 1.4)
+        app.buttons["Erase Try the new ramen place"].press(forDuration: 1.4)
         XCTAssertTrue(app.staticTexts["1 item · hold × to erase one for good"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Erase"].exists, "A hold doesn't ask")
     }

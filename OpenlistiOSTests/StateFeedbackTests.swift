@@ -112,7 +112,7 @@ struct StateFeedbackTests {
         actions.rename(list, to: "Yard")
         #expect(actions.tray.message == nil, "Nor that it was renamed")
 
-        // The notice's Try Again saves what was kept, and the next change
+        // The notice's Try again saves what was kept, and the next change
         // is reported as usual.
         failing.savesFail = false
         store.save()
@@ -124,11 +124,11 @@ struct StateFeedbackTests {
 
     @Test func aFailedSaveIsTheNoticesWithTryAgain() throws {
         let phone = try TestPhone(seeded: true)
-        phone.store.persistenceError = "Your latest changes could not be saved."
+        phone.store.persistenceError = "Couldn’t save your latest changes."
         #expect(phone.env.notice?.retriesSave == true)
         #expect(phone.env.notice?.clears == nil)
         phone.store.persistenceError = nil
-        phone.store.trashError = "That could not be erased."
+        phone.store.trashError = "Couldn’t erase that. Try again."
         #expect(phone.env.notice?.retriesSave == false)
     }
 

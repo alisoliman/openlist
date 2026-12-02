@@ -25,7 +25,7 @@ final class CaptureTriageUITests: XCTestCase {
         let app = launch(route: "inbox")
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        let field = app.textFields["capture.field"]
+        let field = app.textViews["capture.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         UIPasteboard.general.string = "- [ ] Pack the adapter\n- [x] Print the tickets\n- Buy yen tomorrow @Weekend in Kyoto"
         field.press(forDuration: 1.2)
@@ -55,7 +55,7 @@ final class CaptureTriageUITests: XCTestCase {
         let app = launch(route: "inbox")
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        let field = app.textFields["capture.field"]
+        let field = app.textViews["capture.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         app.type("Order a doormat @Ho", into: field)
         let home = app.buttons["List Home"]
@@ -67,8 +67,7 @@ final class CaptureTriageUITests: XCTestCase {
         let added = app.screen("capture.added")
         XCTAssertTrue(added.waitForExistence(timeout: 5))
         XCTAssertEqual(added.label, "Added “Order a doormat” to Home")
-        // An empty field reads its placeholder.
-        XCTAssertEqual(field.value as? String, "New task", "Return clears the field for the next task")
+        XCTAssertEqual(field.value as? String, "", "Return clears the field for the next task")
         app.type("Fix the gate latch\n", into: field)
         let second = NSPredicate(format: "label == %@", "Added “Fix the gate latch” to Home")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: second, object: added)], timeout: 5), .completed,
@@ -87,7 +86,7 @@ final class CaptureTriageUITests: XCTestCase {
         let app = launch(route: "inbox")
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        let field = app.textFields["capture.field"]
+        let field = app.textViews["capture.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         app.type("Buy sun cream", into: field)
         let due = app.buttons["capture.dueDate"]

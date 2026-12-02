@@ -182,7 +182,7 @@ private struct HourLabels: View {
         ZStack(alignment: .topLeading) {
             ForEach(window.labelHours(step: 2), id: \.self) { hour in
                 Text(String(format: "%02d", hour))
-                    .font(style.mono(9))
+                    .font(style.mono(10))
                     .foregroundStyle(style.faint)
                     .lineLimit(1)
                     .frame(width: width, alignment: .trailing)

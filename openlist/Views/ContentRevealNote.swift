@@ -29,7 +29,7 @@ struct ContentRevealNote: View {
                 .accessibilityAddTraits(.isHeader)
             note(highlighted(isWhole ? text : snippet))
             if !isWhole {
-                NXDisclosureButton("Full note", isExpanded: $showsFullNote)
+                NXDisclosureButton("Full Note", isExpanded: $showsFullNote)
                 if showsFullNote { note(AttributedString(text)) }
             }
         }

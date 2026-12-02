@@ -119,7 +119,7 @@ struct TaskHistoryScreen: View {
                 if let loadError {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(loadError).font(OLFont.note).foregroundStyle(OL.muted)
-                        Button("Try Again", action: load).buttonStyle(.olLink())
+                        Button("Try again", action: load).buttonStyle(.olLink())
                     }
                     .padding(.horizontal, 4)
                 } else if events.isEmpty {
@@ -181,7 +181,7 @@ struct TaskHistoryScreen: View {
             events = try env.store.taskActivity(for: taskID, limit: limit)
             loadError = nil
         } catch {
-            loadError = "This task’s history couldn’t be read. \(error.localizedDescription)"
+            loadError = "Couldn’t read this task’s history."
         }
     }
 }
@@ -215,7 +215,7 @@ struct PlanAtSheet: View {
         .padding(.top, 8)
         .padding(.bottom, 16)
         .presentationDetents([.large])
-        .olSheet()
+        .olSheet(grabber: false)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape) { dismiss() }
         .onAppear { start = Self.nextQuarterHour(after: env.now, calendar: env.settings.calendar) }

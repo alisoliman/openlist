@@ -24,16 +24,16 @@ struct DesignTokenTests {
         ("accent-text", OL.Pair.accentText, 0x151417, 0xF2F1F4),
         ("accent-soft", OL.Pair.accentSoft, 0xECECEA, 0x343437),
         ("control-tint", OL.Pair.controlTint, 0x2E2E31, 0x8F8F92),
-        ("star", OL.Pair.star, 0xCF7409, 0xE8891A),
-        ("star-text", OL.Pair.starText, 0xA65700, 0xF0A24A),
-        ("danger", OL.Pair.danger, 0xC23A28, 0xFF7D6E),
+        ("star", OL.Pair.star, 0xC97109, 0xE8891A),
+        ("star-text", OL.Pair.starText, 0xA45600, 0xF0A24A),
+        ("danger", OL.Pair.danger, 0xC03928, 0xFF7D6E),
         ("on-danger", OL.Pair.onDanger, 0xFFFFFF, 0x3A0F0A),
         ("danger-soft", OL.Pair.dangerSoft, 0xFBE5E1, 0x3A2426),
         ("info", OL.Pair.info, 0x2F6FDC, 0x76A6FF),
         ("success", OL.Pair.success, 0x2A9466, 0x3A9772),
         ("success-text", OL.Pair.successText, 0x1C7750, 0x5CC796),
         ("success-soft", OL.Pair.successSoft, 0xE1F2E9, 0x1F3329),
-        ("amber", OL.Pair.amber, 0xC98A00, 0xF2C14E),
+        ("amber", OL.Pair.amber, 0xB57C00, 0xF2C14E),
     ]
 
     /// The surfaces, greys and the accent: no hue in either appearance.
@@ -93,6 +93,65 @@ struct DesignTokenTests {
         #expect(Self.contrast(OL.Pair.lineStrong.dark, OL.Pair.surface.dark) >= 3)
     }
 
+    /// Words in a colour keep AA on every surface, and so do the danger and
+    /// success words on their own soft chips; rings and symbols in a colour
+    /// keep 3:1, as a control's edge needs.
+    @Test func coloursKeepTheirContrast() {
+        let surfaces = [OL.Pair.canvas, OL.Pair.surface, OL.Pair.sunken]
+        for scheme in [ColorScheme.light, .dark] {
+            for background in surfaces {
+                for (name, words) in [("star-text", OL.Pair.starText), ("danger", OL.Pair.danger),
+                                      ("success-text", OL.Pair.successText)] {
+                    #expect(Self.contrast(words.hex(for: scheme), background.hex(for: scheme)) >= 4.5, "\(name) \(scheme)")
+                }
+                for (name, ring) in [("star", OL.Pair.star), ("amber", OL.Pair.amber), ("info", OL.Pair.info),
+                                     ("success", OL.Pair.success), ("line-strong", OL.Pair.lineStrong)] {
+                    #expect(Self.contrast(ring.hex(for: scheme), background.hex(for: scheme)) >= 3, "\(name) \(scheme)")
+                }
+            }
+            #expect(Self.contrast(OL.Pair.danger.hex(for: scheme), OL.Pair.dangerSoft.hex(for: scheme)) >= 4.5)
+            #expect(Self.contrast(OL.Pair.successText.hex(for: scheme), OL.Pair.successSoft.hex(for: scheme)) >= 4.5)
+        }
+    }
+
+    /// Increase Contrast gives every word 7:1 and every ring and symbol 4.5:1
+    /// on the surfaces, and hairlines enough to draw a card's edge: "a
+    /// significantly higher amount of visual differentiation" (HIG, Color).
+    @Test func increasedContrastStrengthensEveryToken() {
+        let surfaces = [OL.Pair.canvas, OL.Pair.surface, OL.Pair.sunken]
+        let words: [(String, OLColorPair)] = [("ink", OL.Pair.ink), ("muted", OL.Pair.muted), ("accent-text", OL.Pair.accentText),
+                                              ("star-text", OL.Pair.starText), ("danger", OL.Pair.danger),
+                                              ("success-text", OL.Pair.successText), ("info", OL.Pair.info)]
+        let rings: [(String, OLColorPair)] = [("line-strong", OL.Pair.lineStrong), ("star", OL.Pair.star),
+                                              ("amber", OL.Pair.amber), ("success", OL.Pair.success),
+                                              ("control-tint", OL.Pair.controlTint)]
+        for scheme in [ColorScheme.light, .dark] {
+            for background in surfaces {
+                let surface = background.hex(for: scheme, contrast: .increased)
+                for (name, pair) in words {
+                    #expect(Self.contrast(pair.hex(for: scheme, contrast: .increased), surface) >= 7, "\(name) \(scheme)")
+                }
+                for (name, pair) in rings {
+                    #expect(Self.contrast(pair.hex(for: scheme, contrast: .increased), surface) >= 4.5, "\(name) \(scheme)")
+                }
+            }
+            let line = OL.Pair.line
+            #expect(Self.contrast(line.hex(for: scheme, contrast: .increased), OL.Pair.surface.hex(for: scheme))
+                    > Self.contrast(line.hex(for: scheme), OL.Pair.surface.hex(for: scheme)) * 1.6)
+        }
+    }
+
+    /// The colours views draw with take the increased values from the trait
+    /// collection, and widgets' palettes from the contrast they're given.
+    @Test func increasedContrastResolvesFromTraits() {
+        for (name, pair, _, _) in Self.tokens {
+            #expect(Self.hex(pair.uiColor, .light, contrast: .high) == pair.increasedLight, "\(name) light")
+            #expect(Self.hex(pair.uiColor, .dark, contrast: .high) == pair.increasedDark, "\(name) dark")
+        }
+        #expect(Self.hex(UIColor(OLPalette(.light, contrast: .increased).muted), .dark) == OL.Pair.muted.increasedLight)
+        #expect(Self.hex(UIColor(OLPalette(.dark).muted), .light) == OL.Pair.muted.dark)
+    }
+
     /// The serif is bundled and registered through UIAppFonts.
     @Test func theSerifIsInstalled() {
         #expect(OLSerif.isAvailable)
@@ -101,8 +160,13 @@ struct DesignTokenTests {
 
     // MARK: Helpers
 
-    static func hex(_ color: UIColor, _ style: UIUserInterfaceStyle) -> UInt32 {
-        let resolved = color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+    static func hex(_ color: UIColor, _ style: UIUserInterfaceStyle,
+                    contrast: UIAccessibilityContrast = .normal) -> UInt32 {
+        let traits = UITraitCollection { traits in
+            traits.userInterfaceStyle = style
+            traits.accessibilityContrast = contrast
+        }
+        let resolved = color.resolvedColor(with: traits)
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
         resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         func byte(_ value: CGFloat) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }

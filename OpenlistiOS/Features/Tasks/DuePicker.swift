@@ -65,7 +65,7 @@ struct DuePickerSheet: View {
                       close: { dismiss() }, onSet: onSet)
             .padding(.bottom, 16)
             .presentationDetents([.large])
-            .olSheet()
+            .olSheet(grabber: false)
     }
 }
 

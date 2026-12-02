@@ -312,7 +312,7 @@ final class QuickCaptureDraft: NXCaptureDraft {
 enum QuickCaptureKey {
     case add(keepOpen: Bool)
     case step(Int)
-    /// ⌥⌘V: speak tasks, or stop listening.
+    /// ⌥⌘R: speak tasks, or stop listening.
     case voice
     case close
     /// ↓ or ↑, through the suggestions.
@@ -323,7 +323,7 @@ enum QuickCaptureKey {
     case paste(String, asOneLine: Bool)
 }
 
-/// Return, Shift-Return, Tab, Escape, ⌥⌘V and ⌘W for the panel's card, and
+/// Return, Shift-Return, Tab, Escape, ⌥⌘R and ⌘W for the panel's card, and
 /// ↑, ↓, ⌥↩ and ⌘V where it has a use for them, taken before its text field
 /// sees them, as the main window's key monitor does for its capture.
 private struct QuickCaptureKeys: NSViewRepresentable {
@@ -396,7 +396,7 @@ private struct QuickCaptureKeys: NSViewRepresentable {
                 guard flags.isEmpty || flags == .shift else { return false }
                 key = .move(event.keyCode == 125 ? 1 : -1)
             default:
-                if flags == [.command, .option], chars == "v" {
+                if flags == [.command, .option], chars == "r" {
                     key = .voice
                 } else if chars == "v", flags == .command || flags == [.command, .shift] {
                     guard let text = NSPasteboard.general.string(forType: .string) else { return false }

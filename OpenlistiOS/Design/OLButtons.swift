@@ -9,8 +9,15 @@ import SwiftUI
 /// or just the lightening under Reduce motion. The design defines no pressed
 /// states; this is the iPhone's answer to the Mac's hover. Disabled, it dims
 /// to 0.4, as a text link does.
+///
+/// Under an iPad's pointer it takes the system's effect, as a standard
+/// button would: the highlight behind a control on a clear background, or
+/// `lift` for one drawn on an opaque fill, such as a card (Pointing devices ›
+/// Standard pointers and effects). A label that isn't a rectangle gives its
+/// shape as `.contentShape(.hoverEffect, …)`, so the effect takes that shape.
 struct OLPressStyle: ButtonStyle {
     var scale: CGFloat = 0.94
+    var hover: HoverEffect = .highlight
     @Environment(\.olStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
 
@@ -19,6 +26,7 @@ struct OLPressStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && !style.reduceMotion ? scale : 1)
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
+            .hoverEffect(hover, isEnabled: isEnabled)
     }
 }
 
@@ -67,6 +75,8 @@ struct OLIconButton: View {
     var iconSize: CGFloat?
     var tint: Color?
     let action: () -> Void
+    /// How far Dynamic Type has grown the text beside it: top bars' links.
+    @ScaledMetric(relativeTo: .body) private var iconScale: CGFloat = 1
 
     init(_ symbol: String, label: String, kind: Kind = .plain, size: Size = .regular, iconSize: CGFloat? = nil,
          tint: Color? = nil, action: @escaping () -> Void) {
@@ -93,18 +103,32 @@ struct OLIconButton: View {
                 .frame(width: size.rawValue, height: size.rawValue)
                 .background { background }
                 .contentShape(.circle)
+                .contentShape(.hoverEffect, .circle)
         }
-        .buttonStyle(OLPressStyle())
+        // A bare glyph takes the pointer's highlight; one on a disc lifts.
+        .buttonStyle(OLPressStyle(hover: kind == .bare ? .highlight : .lift))
         .accessibilityLabel(label)
+        // A glyph that keeps its size at every text size shows large on a
+        // long press, with its label (Accessibility › Vision).
+        .accessibilityShowsLargeContentViewer()
     }
 
     @ViewBuilder private var glyph: some View {
         if let icon {
-            OLIconView(icon: icon, size: iconSize ?? size.icon)
+            OLIconView(icon: icon, size: scaledIcon)
         } else {
             Image(systemName: symbol)
-                .font(.system(size: iconSize ?? size.icon, weight: size == .regular ? .medium : .semibold))
+                .font(.system(size: scaledIcon, weight: size == .regular ? .medium : .semibold))
         }
+    }
+
+    /// The icon's own size at the default text size, growing with the text
+    /// as far as the button's fixed disc leaves it room; the Large Content
+    /// Viewer shows it larger still (Typography › Supporting Dynamic Type:
+    /// "Increase the size of meaningful interface icons").
+    private var scaledIcon: CGFloat {
+        let base = iconSize ?? size.icon
+        return max(base, min(base * iconScale, size.rawValue * 0.7))
     }
 
     private var foreground: Color {
@@ -212,11 +236,14 @@ struct OLButtonStyle: ButtonStyle {
                     Capsule(style: .continuous).fill(background)
                 }
             }
+            // The pointer lifts the capsule it sees, its opaque fill and all.
+            .contentShape(.hoverEffect, Capsule(style: .continuous))
             .padding(.vertical, slack)
             .contentShape(.rect)
             .padding(.vertical, -slack)
             .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.97 : 1)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
+            .hoverEffect(.lift, isEnabled: isEnabled)
     }
 
     // Disabled, any kind is a grey well with muted words, as the system's
@@ -268,6 +295,8 @@ struct OLTextLinkStyle: ButtonStyle {
             .frame(minHeight: 44)
             .contentShape(.rect)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
+            // The highlight behind it under a pointer, as a bar button has.
+            .hoverEffect(.highlight, isEnabled: isEnabled)
     }
 }
 

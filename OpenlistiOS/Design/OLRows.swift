@@ -14,8 +14,13 @@ struct OLListGlyph: View {
     var accent: Color = OL.muted
     /// The design's size: 20 in a tile, 30 on a list card's band, 32 on a page.
     var size: CGFloat = 20
+    /// Beside a list's name in a line of text, it grows as the text does;
+    /// in a tile or a band of fixed size, it keeps its size.
+    var scalesWithText = true
+    @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
 
     var body: some View {
+        let size = scalesWithText ? size * scale : size
         Group {
             if ListIcon.isSymbolName(icon) {
                 Image(systemName: icon)
@@ -42,7 +47,7 @@ struct OLTile: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size >= 60 ? 16 : 12, style: .continuous)
-        OLListGlyph(icon: icon, accent: accent, size: size >= 60 ? 32 : 20)
+        OLListGlyph(icon: icon, accent: accent, size: size >= 60 ? 32 : 20, scalesWithText: false)
             .frame(width: size, height: size)
             .background {
                 if raised { shape.fill(fill).olShadow(shadow).olDarkRing(shape) } else { shape.fill(fill) }
@@ -163,13 +168,16 @@ struct OLRowValue: View {
     }
 }
 
-/// Task detail's field rows: a 76 pt muted label, the value, a chevron.
+/// Task detail's field rows: a 76 pt muted label, the value, a chevron. The
+/// label's column widens with its text, so a larger size doesn't wrap or cut
+/// it short before the value goes under it at the accessibility sizes.
 struct OLFieldRow<Value: View>: View {
     let label: String
     var separator: OLSeparator = .none
     var showsChevron = true
     @ViewBuilder var value: Value
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 76
 
     init(_ label: String, separator: OLSeparator = .none, showsChevron: Bool = true, @ViewBuilder value: () -> Value) {
         self.label = label
@@ -187,7 +195,7 @@ struct OLFieldRow<Value: View>: View {
                 }
             } else {
                 HStack(spacing: 12) {
-                    fieldLabel.frame(width: 76, alignment: .leading)
+                    fieldLabel.frame(width: labelWidth, alignment: .leading)
                     fieldValue
                 }
             }
@@ -265,6 +273,7 @@ struct OLSearchField<Tokens: View>: View {
                         .foregroundStyle(OL.muted)
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
+                        .contentShape(.hoverEffect, .circle)
                 }
                 .buttonStyle(OLPressStyle())
                 .padding(.horizontal, -14)
@@ -318,6 +327,7 @@ struct OLSearchLink: View {
             .frame(minHeight: 44)
             .background(OL.sunken, in: .capsule)
             .contentShape(.capsule)
+            .contentShape(.hoverEffect, .capsule)
         }
         .buttonStyle(OLRowPressStyle())
         .accessibilityLabel("Find")

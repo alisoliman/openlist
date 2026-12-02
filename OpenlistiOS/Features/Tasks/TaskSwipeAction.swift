@@ -1,7 +1,7 @@
 import Foundation
 
 /// The two shortcuts revealed by a short right swipe. A long right swipe
-/// always adds to Today, independently of these choices.
+/// always plans the task for today, independently of these choices.
 enum TaskSwipeAction: String, CaseIterable, Identifiable {
     case moveToList
     case star

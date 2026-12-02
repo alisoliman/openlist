@@ -90,8 +90,13 @@ private struct PhoneShell: View {
         .onChange(of: navigator.place) { _, place in savedPlace = try? JSONEncoder().encode(place) }
     }
 
+    /// The sidebar whenever the window is regular width, whatever the
+    /// device: the layout follows the space it has (Layout › Size classes:
+    /// "Determine layout based on size classes, not device type or
+    /// orientation"), so a wide iPad window, an iPad's Split View at its
+    /// larger size and iPhone Duo's inner display all get it.
     private var usesSidebar: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad && widthClass == .regular
+        widthClass == .regular
     }
 
     private var dockWorkspace: some View {
@@ -226,12 +231,14 @@ private struct PhoneSheetContent: View {
             }
             .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, 0) }
             .overlay(alignment: .top) { PhoneNoticeBanner() }
+            // One height, so no grabber, which would say it resizes.
             .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
+            .presentationDragIndicator(.hidden)
         case let .capture(request):
+            // Sized to its content, which only it changes: no grabber.
             CaptureScreen(request: request, draft: env.navigator.captureDraft,
                           spoken: env.navigator.capturedSpoken)
-                .olSheet()
+                .olSheet(grabber: false)
         }
     }
 }
@@ -261,33 +268,48 @@ private struct PhoneCoverContent: View {
 /// A hardware keyboard's way round: ⌘1–⌘4 for the tabs, ⌘N for a new task,
 /// ⌘F for Find and ⌘, for Settings, as the dock and Lists offer them. They
 /// stand down while a sheet or cover is up, whose own keys (Esc, ⌘↩) work,
-/// and while a mode such as Select has the dock's place.
+/// and while a mode such as Select has the dock's place. On iPad the menu
+/// bar lists them and answers their keys (`PhoneCommands`), but for ⌘,,
+/// which the system's own Settings item keeps; the iPhone, which shows no
+/// menu bar, answers them all with the hidden buttons here, as it did.
 private struct KeyboardShortcuts: View {
     let usesSidebar: Bool
     @Environment(PhoneEnvironment.self) private var env
 
+    /// The iPad's menu bar has the keys; buttons here too would claim each
+    /// twice.
+    private static let menuBarHasThem = UIDevice.current.userInterfaceIdiom == .pad
+
     var body: some View {
         let navigator = env.navigator
+        let usesSidebar = usesSidebar
+        let shortcuts = PhoneShortcuts(
+            isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty,
+            newTask: { navigator.open(.capture(navigator.captureRequest)) },
+            find: { if usesSidebar { navigator.show(.find("")) } else { navigator.open(.find("")) } },
+            select: { navigator.select($0) },
+            settings: { navigator.open(.settings) })
         ZStack {
-            ForEach(Array(PhoneTab.allCases.enumerated()), id: \.element) { index, tab in
-                Button(tab.title) { navigator.select(tab) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+            if !Self.menuBarHasThem {
+                ForEach(Array(PhoneTab.allCases.enumerated()), id: \.element) { index, tab in
+                    Button(tab.title) { shortcuts.select(tab) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+                Button("New task", action: shortcuts.newTask)
+                    .keyboardShortcut("n")
+                Button("Find", action: shortcuts.find)
+                    .keyboardShortcut("f")
+                Button("Settings", action: shortcuts.settings)
+                    .keyboardShortcut(",")
             }
-            Button("New task") { navigator.open(.capture(navigator.captureRequest)) }
-                .keyboardShortcut("n")
-            Button("Find") {
-                if usesSidebar { navigator.show(.find("")) } else { navigator.open(.find("")) }
-            }
-            .keyboardShortcut("f")
-            Button("Settings") { navigator.open(.settings) }
-                .keyboardShortcut(",")
         }
-        .disabled(navigator.sheet != nil || navigator.cover != nil || !navigator.dockHiders.isEmpty)
+        .disabled(!shortcuts.isAvailable)
         .opacity(0)
         .allowsHitTesting(false)
         // Keys only: VoiceOver reaches all of these on screen already.
         .accessibilityElement(children: .ignore)
         .accessibilityHidden(true)
+        .focusedSceneValue(\.phoneShortcuts, shortcuts)
     }
 }
 

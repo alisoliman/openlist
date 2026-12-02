@@ -36,8 +36,8 @@ a line naming a list files the card there, and one naming a day schedules it
 in the Inbox, as the keys would, with the rest of what it says. A click on the
 card's other controls while the line is open takes the edit with it.
 
-**Already done** (E), **Discard** (D, to Trash), **Snooze** (S until tomorrow,
-⇧S until next week, or the menu's weekend and month) and **Keep for later** (→)
+**Already Done** (E), **Discard** (D, to Trash), **Snooze** (S until tomorrow,
+⇧S until next week, or the menu's weekend and month) and **Keep for Later** (→)
 finish the card. **Details** (↩) opens the task in the inspector and leaves its
 card on top, where the triage keys still act on it. The remaining tasks wait
 under **Up next**, kept ones under **Kept for later** and snoozed ones under

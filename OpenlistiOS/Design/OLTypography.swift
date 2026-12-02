@@ -45,6 +45,9 @@ enum OLFont {
     static let buttonSmall = Font.subheadline.weight(.semibold)
     /// 13 semibold: a segment.
     static let segment = Font.footnote.weight(.semibold)
+    /// 11 semibold: a dock tab's label, at the system tab bar's size. The dock
+    /// holds it at the default text size and offers the Large Content Viewer.
+    static let tabLabel = Font.system(size: 11, weight: .semibold)
     /// 11/18 bold: the dock's badge.
     static let badge = Font.caption2.weight(.bold)
     /// 13/18 monospaced: "10:00–11:30".

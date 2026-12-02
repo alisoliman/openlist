@@ -17,7 +17,7 @@ final class TaskSwipeUITests: XCTestCase {
         let app = launch("list:Reading")
         let title = "Start Piranesi"
         drag(row(title, in: app), from: 0.22, to: 0.96)
-        XCTAssertTrue(app.staticTexts["Added “Start Piranesi” to Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Planned “Start Piranesi” for today"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["tray.action"].exists)
         app.buttons[title].tap()
         app.waitForScreen("screen.taskDetail")

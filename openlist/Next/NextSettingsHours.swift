@@ -37,7 +37,7 @@ struct NXHoursEditor: View {
                     withAnimation(style.ease(180)) { draft = nil }
                 }
             } else {
-                Button("Add date override…") {
+                Button("Add Date Override…") {
                     withAnimation(style.ease(180)) { draft = NXOverrideDraft(date: .now, windows: [], breaks: []) }
                 }
                 .padding(.vertical, 10)
@@ -179,7 +179,7 @@ private struct NXOverrideEditor: View {
                 Spacer()
                 Button("Cancel", action: cancel)
                     .buttonStyle(NXPanelButtonStyle(kind: .secondary))
-                Button("Save override", action: save)
+                Button("Save Override", action: save)
                     .buttonStyle(NXPanelButtonStyle(kind: .primary))
             }
         }
@@ -256,7 +256,7 @@ private struct NXWindowsEditor: View {
                     Image(systemName: "plus").font(.system(size: NXType.micro, weight: .semibold))
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
-                                                padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
+                                                padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
                                                 foreground: NX.ink(0.5), hoverForeground: NX.ink))
                 .help("Add \(title.lowercased()) time")
                 .accessibilityLabel("Add \(title.lowercased()) time")
@@ -359,7 +359,7 @@ private struct NXRemoveButton: View {
             Image(systemName: "xmark").font(.system(size: NXType.micro, weight: .semibold))
         }
         .buttonStyle(NXHoverButtonStyle(hover: NX.red.opacity(0.1), radius: 6,
-                                        padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
+                                        padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
                                         foreground: NX.ink(0.4), hoverForeground: NX.redText))
         .help(label)
         .accessibilityLabel(label)
@@ -392,7 +392,7 @@ struct NXPlanningSettings: View {
                         Button("Disconnect") { external.disconnect() }
                     }
                 } else {
-                    Button(isConnecting ? "Connecting…" : "Connect macOS calendars") {
+                    Button(isConnecting ? "Connecting…" : "Connect macOS Calendars") {
                         isConnecting = true
                         Task {
                             await external.requestAccess()

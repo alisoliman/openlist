@@ -101,9 +101,10 @@ private struct NXCalendarStepper: View {
         .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
+    /// Named as View ▸ Previous and Next name the same step.
     private func step(_ direction: Int) -> some View {
-        let label = (direction < 0 ? "Previous " : "Next ") + (dates.count == 7 ? "week" : dates.count == 3 ? "3 days" : "day")
-        return Button { move(to: CalendarWeek.anchor(stepping: dates, by: direction, now: now, calendar: calendar)) } label: {
+        let label = (direction < 0 ? "Previous " : "Next ") + env.workbench.calendarRangeName
+        return Button { env.workbench.stepCalendar(by: direction, now: now) } label: {
             Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
                 .font(.system(size: NXType.caption, weight: .semibold))
                 .frame(width: 12, height: 12)

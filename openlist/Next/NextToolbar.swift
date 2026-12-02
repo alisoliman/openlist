@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// The 52pt bar over the main pane: back, crumb, undo, Actions and New task,
+/// The 52pt bar over the main pane: back, crumb, undo, Actions and New Task,
 /// with the work notch hanging from its top edge. It also presents the Work
 /// panel, whatever opens it: the notch, the Work menu or a notification.
 struct NextToolbar: View {
@@ -72,7 +72,7 @@ struct NextToolbar: View {
 
             HStack(spacing: 6) {
                 // Undo and Actions are symbols alone, named under the pointer,
-                // so New task is the bar's one labelled button.
+                // so New Task is the bar's one labelled button.
                 if let undo = workbench.undoLabel {
                     undoButton(undo)
                         // The design's fadeIn, 200ms ease, as it shows; it goes at
@@ -87,7 +87,7 @@ struct NextToolbar: View {
                     HStack(spacing: 5) {
                         Image(systemName: "plus").font(.system(size: NXType.caption, weight: .bold))
                         if !working {
-                            Text("New task").font(.system(size: NXType.callout, weight: .semibold))
+                            Text("New Task").font(.system(size: NXType.callout, weight: .semibold))
                         }
                     }
                 }
@@ -98,12 +98,13 @@ struct NextToolbar: View {
                                                 padding: EdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10),
                                                 foreground: NX.ink))
                 .fixedSize()
-                .help("New task (N)")
-                .accessibilityLabel("New task")
+                .help("New Task (N)")
+                .accessibilityLabel("New Task")
 
-                toolButton(icon: "mic", help: "Say tasks (⌥⌘V)") { workbench.openCapture(listens: true) }
+                // Named as File ▸ New Tasks by Voice…, which it does.
+                toolButton(icon: "mic", help: "New Tasks by Voice (⌥⌘R)") { workbench.openCapture(listens: true) }
                 .fixedSize()
-                .accessibilityLabel("Say tasks")
+                .accessibilityLabel("New Tasks by Voice")
                 .accessibilityHint("Opens voice capture and starts listening.")
                 .accessibilityIdentifier("toolbar.voice")
             }

@@ -9,9 +9,9 @@ and estimate. Nothing said leaves the device.
 
 | | Mac | iPhone |
 |---|---|---|
-| Capture | the mic at the end of the capture field, or ⌥⌘V | the mic beside the Capture field |
-| Straight into listening | the toolbar mic immediately beside **New task**, or File ▸ **New Tasks by Voice…** (⌥⌘V) | touch and hold the dock's **+**; no menu |
-| Quick Add | ⌥⌘V in the floating card; an optional global voice shortcut, initially **⌃⇧⌥Space** | — |
+| Capture | the mic at the end of the capture field, or ⌥⌘R | the mic beside the Capture field |
+| Straight into listening | the toolbar mic immediately beside **New Task**, or File ▸ **New Tasks by Voice…** (⌥⌘R) | touch and hold the dock's **+**; no menu |
+| Quick Add | ⌥⌘R in the floating card; an optional global voice shortcut, initially **⌃⇧⌥Space** | — |
 | Control | **Say Tasks** in Control Center or the menu bar | **Say Tasks** in Control Center, on the Lock Screen or the Action button |
 | Siri and Shortcuts | "Add tasks in Openlist", "Say tasks in Openlist" | the same |
 
@@ -37,7 +37,7 @@ is active does not stop or restart recording.
 In Settings, turn on **Say tasks from anywhere**. It is **off by default in
 every build**. Its initial combination is **Control-Shift-Option-Space (⌃⇧⌥Space)**.
 Click **Voice shortcut** to record another combination; Escape or **Cancel
-recording** keeps the old one. The choice and enable/disable switch are saved
+Recording** keeps the old one. The choice and enable/disable switch are saved
 on this Mac. Recording a combination does not enable the shortcut by itself.
 Switching away from the recorder's window cancels recording and restores both
 global shortcuts. Existing saved combinations are not replaced by new defaults.
@@ -53,7 +53,7 @@ new global voice capture; the card's mic can still add speech for review.
 Use at least two modifiers (Control, Option, Shift or Command) with a letter,
 number, punctuation key, Space, or function key. Bare typing keys and single
 modifiers are rejected. **Shift-Option-Space (⇧⌥Space)** remains typed Quick Add,
-and **Option-Command-V (⌥⌘V)** remains the in-app voice control; both are reserved.
+and **Option-Command-R (⌥⌘R)** remains the in-app voice control; both are reserved.
 An invalid combination gets feedback without replacing your saved shortcut.
 Enabled macOS symbolic hotkeys (read through `CopySymbolicHotKeys`) and
 Openlist's menu key equivalents are checked before recording or registration.

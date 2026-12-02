@@ -55,91 +55,68 @@ private struct TodayPage: View {
     var body: some View {
         let navigator = env.navigator
         let calendar = env.settings.calendar
-        let day = navigator.selectedDay(now: now, calendar: calendar)
-        let today = calendar.startOfDay(for: now)
-        let isToday = day == today
-        let selection = Binding(get: { day }, set: { navigator.selectDay($0, now: now, calendar: calendar) })
-        let work = isToday ? PhoneWork(env: env, now: now) : nil
-        let schedule = isToday ? PhoneSchedule.make(env: env, now: now, meetings: meetings) : nil
+        // Today is always today: other days are the Timeline's.
+        let day = calendar.startOfDay(for: now)
+        let work = PhoneWork(env: env, now: now)
+        let schedule = PhoneSchedule.make(env: env, now: now, meetings: meetings)
         let slots = PhoneWork.slots(env.calendar, on: day, calendar: calendar)
         let agenda = TodayAgenda(tasks: outline.map(\.block), on: day, now: now, calendar: calendar,
                                  closing: env.actions.closing, order: .schedule, time: { slots[$0.id] })
-        let rows = agenda.nestedRows(in: outline, excluding: work?.task?.id, separateCompleted: true)
+        let rows = agenda.nestedRows(in: outline, excluding: work.task?.id, separateCompleted: true)
         let agendaIDs = Set((agenda.scheduled + agenda.starred).map(\.id))
-        let clear = agenda.isClear && work?.task == nil
+        let clear = agenda.isClear && work.task == nil
         let historyDay = completionHistory.heatmap?.days.first { $0.id == day }
         let additional = agenda.additionalCompletions(in: historyDay)
         let completedCount = rows.doneToday.count + additional.count
-        let historyWindow = HistoryWindow(today: today, calendar: calendar,
-                                          weeks: max(12, -CompactText.dayOffset(from: now, to: day, calendar: calendar) / 7 + 2))
-        let historyUnreadable = day <= today && completionHistoryUnreadable
-        let scrolls = dynamicTypeSize.isAccessibilitySize || !clear || schedule?.hasRest == true
-            || completedCount > 0 || historyUnreadable
+        let historyWindow = HistoryWindow(today: day, calendar: calendar, weeks: 12)
+        let scrolls = dynamicTypeSize.isAccessibilitySize || !clear || schedule.hasRest
+            || completedCount > 0 || completionHistoryUnreadable
         OLScreen(identifier: PhoneRoute.today.screenIdentifier, scrolls: scrolls) {
-            TodayProgressHeader(title: dayTitle(day, calendar: calendar),
+            TodayProgressHeader(title: "Today",
                                 done: agenda.progress.done + additional.count, total: agenda.progress.total + additional.count) {
-                OLIconButton("calendar", label: "Timeline", kind: .bare) { navigator.openTimeline(on: navigator.timelineDay) }
+                OLIconButton("calendar", label: "Timeline", kind: .bare) { navigator.openTimeline(on: nil) }
                     .accessibilityIdentifier("today.timeline")
                 OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
                     .accessibilityIdentifier("today.settings")
             }
-            OLDayStepper(selection: selection, today: now, calendar: calendar,
-                         identifierPrefix: "today", hasHaptics: dynamicTypeSize.isAccessibilitySize)
-                .padding(.top, 12)
-            if !dynamicTypeSize.isAccessibilitySize {
-                ViewThatFits(in: .horizontal) {
-                    OLWeekStrip(days: OLWeekStrip.week(containing: day, calendar: calendar), selection: selection,
-                                today: now, calendar: calendar)
-                        .frame(minWidth: OLWeekStrip.minimumWidth)
-                        .padding(.top, 4)
-                    Color.clear.frame(height: 0).accessibilityHidden(true)
-                }
+            // Today's meetings can still be shown on a clear day.
+            if !clear || schedule.hasRest {
+                TodayScheduleCard(schedule: schedule, work: work, now: now,
+                                  toPlan: PhoneSchedule.unplaced(agenda.scheduled, slotted: { slots[$0] != nil },
+                                                                 workID: work.task?.id, closing: env.actions.closing),
+                                  showsNotes: !clear, folds: true, cardShadow: .softCard)
+                    .padding(.top, OLMetrics.headerGap)
             }
-            if let work, let schedule {
-                // Today's meetings can still be shown on a clear day.
-                if !clear || schedule.hasRest {
-                    TodayScheduleCard(schedule: schedule, work: work, now: now,
-                                      toPlan: PhoneSchedule.unplaced(agenda.scheduled, slotted: { slots[$0] != nil },
-                                                                     workID: work.task?.id, closing: env.actions.closing),
-                                      showsNotes: !clear, folds: true, cardShadow: .softCard)
-                        .padding(.top, OLMetrics.headerGap)
-                }
-            }
-            if clear && (isToday || completedCount == 0) {
+            if clear {
                 if env.awaitsFirstImport(library) {
                     OLLoadingState("Getting your lists from iCloud…")
                         .frame(maxHeight: .infinity)
-                } else if isToday {
+                } else {
                     let first = library.tasks.isEmpty
                     OLEmptyState(symbol: "sun.max", title: "Today is clear", message: "Nothing is overdue, due, planned or starred.",
                                  actionTitle: first ? "Add a task" : "Look at tomorrow") {
                         if first { navigator.open(.capture(CaptureRequest(dueToday: true))) }
-                        else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) { selection.wrappedValue = tomorrow }
+                        else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: day) { navigator.openTimeline(on: tomorrow) }
                     }
                     .padding(.top, scrolls ? OLMetrics.headerGap : 0)
                     .frame(maxHeight: .infinity)
-                } else {
-                    OLEmptyState(symbol: "calendar", title: "No tasks for this day")
-                        .padding(.top, scrolls ? OLMetrics.headerGap : 0)
-                        .frame(maxHeight: .infinity)
                 }
             }
             taskGroup("Overdue", rows: rows.overdue, agendaIDs: agendaIDs, slots: slots, day: day)
-            taskGroup(isToday ? "Due today" : "Due", rows: rows.due, agendaIDs: agendaIDs, slots: slots,
-                      day: day, showsDueToday: !isToday)
+            taskGroup("Due today", rows: rows.due, agendaIDs: agendaIDs, slots: slots, day: day, showsDueToday: false)
             taskGroup("Planned", rows: rows.planned, agendaIDs: agendaIDs, slots: slots, day: day)
-            taskGroup(isToday ? "Tonight" : "Evening", rows: rows.tonight, agendaIDs: agendaIDs, slots: slots, day: day)
+            taskGroup("Tonight", rows: rows.tonight, agendaIDs: agendaIDs, slots: slots, day: day)
             taskGroup("Starred", rows: rows.starred, agendaIDs: agendaIDs, slots: slots, day: day)
             if completedCount > 0 {
-                TodayCompletedSection(rows: rows.doneToday, additional: additional, day: day, isToday: isToday,
+                TodayCompletedSection(rows: rows.doneToday, additional: additional, day: day,
                                       subtitle: subtitle(for:visibleIDs:))
                     .id(day)
             }
-            if historyUnreadable {
-                OLLoadFailure("Saved activity could not be read.") { reloadHistory(historyWindow) }
+            if completionHistoryUnreadable {
+                OLLoadFailure("Couldn’t read saved activity.") { reloadHistory(historyWindow) }
                     .padding(.top, OLMetrics.groupGap)
             }
-            if isToday && !clear {
+            if !clear {
                 Button { navigator.open(.capture(CaptureRequest(dueToday: true))) } label: {
                     Label("Add task", systemImage: "plus")
                         .font(OLFont.rowTitle)
@@ -174,15 +151,6 @@ private struct TodayPage: View {
         } catch {
             completionHistory = ActivityHeatmapCache()
             completionHistoryUnreadable = true
-        }
-    }
-
-    private func dayTitle(_ day: Date, calendar: Calendar) -> String {
-        switch CompactText.dayOffset(from: now, to: day, calendar: calendar) {
-        case -1: "Yesterday"
-        case 0: "Today"
-        case 1: "Tomorrow"
-        default: calendar.weekdaySymbols[calendar.component(.weekday, from: day) - 1]
         }
     }
 

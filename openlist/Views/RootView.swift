@@ -278,7 +278,7 @@ struct NXStatusNotices: View {
                 // the change still not made.
                 if env.store.persistenceErrorIsRetryable, env.store.hasUnsavedChanges {
                     NXNoticeCard(icon: "exclamationmark.triangle", tone: .error, message: "Changes are not saved. \(error)") {
-                        Button("Retry saving") { env.store.save() }
+                        Button("Retry Saving") { env.store.save() }
                             .buttonStyle(NXPanelButtonStyle(kind: .link))
                     }
                     .nxNoticePlacement()
@@ -311,7 +311,7 @@ struct NXStatusNotices: View {
                         Button("Open System Settings") { openAccountSettings() }
                             .buttonStyle(NXPanelButtonStyle(kind: .link))
                     case .failed?, .temporarilyUnavailable?:
-                        Button("Check again") { env.sync.checkAccount() }
+                        Button("Check Again") { env.sync.checkAccount() }
                             .buttonStyle(NXPanelButtonStyle(kind: .link))
                     default:
                         EmptyView()

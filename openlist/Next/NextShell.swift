@@ -50,10 +50,12 @@ struct NextShell: View {
         // The window's name, which VoiceOver, the Window menu and Mission
         // Control read: the crumb, as the toolbar shows it.
         .navigationTitle(NXCrumb.title(env: env, library: library))
-        // File ▸ Empty Trash…'s question, as Trash's Hold to empty Trash asks it.
+        // File ▸ Empty Trash…'s question, as Trash's Hold to Empty Trash asks it.
+        // Empty Trash is what the person chose, so it's the default, on
+        // Return, and not in the destructive style (Alerts › Buttons).
         .sheet(isPresented: Bindable(env).confirmsEmptyingTrash) {
             NXConfirmationSheet(title: "Erase everything in Trash?", message: "This can’t be undone.",
-                                confirm: "Empty Trash", action: emptyTrash)
+                                confirm: "Empty Trash", isDestructive: false, returnConfirms: true, action: emptyTrash)
                 .environment(env)
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.width) {
@@ -80,11 +82,11 @@ struct NextShell: View {
         .onChange(of: env.settings.showsCompletedTasks) { env.workbench.completedFold = nil }
     }
 
-    /// The library the window draws, its lists left on the workbench for
-    /// Task ▸ Move to. Untracked there, so the write doesn't draw again.
+    /// The library the window draws, left on the workbench for Task ▸ Move
+    /// To and the List menu. Untracked there, so the write doesn't draw again.
     private func drawnLibrary() -> NextLibrary {
         let library = NextLibrary(lists: allLists, sections: sections, labels: labels, tasks: tasks)
-        env.workbench.drawnLists = library.lists
+        env.workbench.drawnLibrary = library
         return library
     }
 

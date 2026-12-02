@@ -114,7 +114,7 @@ private struct NXLabelSettingsRow: View {
                 .monospacedDigit()
 
             if hasDuplicates {
-                Button("Merge duplicates") { requestMerge(label.name) }
+                Button("Merge Duplicates") { requestMerge(label.name) }
             }
 
             Button {
@@ -127,7 +127,7 @@ private struct NXLabelSettingsRow: View {
             .buttonStyle(NXHoverButtonStyle(hover: .clear, radius: 6,
                                             padding: EdgeInsets(top: 4, leading: 5, bottom: 4, trailing: 5),
                                             foreground: NX.ink(0.4), hoverForeground: NX.redText))
-            .help("Delete label")
+            .help("Delete Label")
             .accessibilityLabel("Delete label \(label.name)")
         }
         .onAppear {

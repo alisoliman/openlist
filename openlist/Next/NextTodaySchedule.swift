@@ -536,7 +536,7 @@ private struct NXTodaySchedule: View {
     private func earlierToggle(count: Int, shown: Bool) -> some View {
         Button { toggle(Self.earlierGroup) } label: {
             HStack(spacing: 5) {
-                Text(shown ? "Hide earlier" : "Earlier today")
+                Text(shown ? "Hide Earlier" : "Earlier Today")
                     .font(.system(size: NXType.callout, weight: .medium))
                 if !shown {
                     Text("\(count)")
@@ -672,7 +672,7 @@ private struct NXScheduleSummary: View {
                 .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 12,
                                                 padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
                                                 foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
-                .help("Start working")
+                .help("Start Working")
                 .accessibilityLabel("Start working on \(item.title)")
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             }

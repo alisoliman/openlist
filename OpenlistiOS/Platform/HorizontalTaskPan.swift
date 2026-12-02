@@ -3,6 +3,10 @@ import UIKit
 
 /// Recognizes horizontal motion only. A vertical drag fails before beginning,
 /// leaving the enclosing native scroll view and edge-back gesture in charge.
+/// A two-finger swipe across an iPad's trackpad moves the row as a finger
+/// does, as the system's swipe actions answer it (Pointing devices › Best
+/// practices: "Be consistent when responding to mouse and trackpad
+/// gestures").
 struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
     /// The pan's state, how far it has moved across and how fast, in points
     /// a second.
@@ -13,6 +17,8 @@ struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let recognizer = UIPanGestureRecognizer()
         recognizer.maximumNumberOfTouches = 1
+        // Continuous scrolling only: a mouse wheel's steps aren't a swipe.
+        recognizer.allowedScrollTypesMask = .continuous
         recognizer.delegate = context.coordinator
         return recognizer
     }

@@ -88,6 +88,7 @@ contain that token. Connected AI clients may send content to their model provide
 - [Voice capture](docs/VOICE_CAPTURE.md)
 - [Widgets](docs/WIDGETS.md)
 - [Library backups](docs/LIBRARY_BACKUP.md)
+- [Design review against Apple's Human Interface Guidelines](docs/APPLE_DESIGN_REVIEW.md)
 - [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md)
 
 ## License

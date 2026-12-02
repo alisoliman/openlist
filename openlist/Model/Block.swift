@@ -236,4 +236,31 @@ enum TaskPriority: Int, Codable, CaseIterable, Sendable {
         case .high: "High"
         }
     }
+
+    /// What an open checkbox's accessibility value says: "Open", or "Open, high priority".
+    var spokenState: String {
+        switch self {
+        case .none: "Open"
+        case .high: "Open, high priority"
+        case .medium: "Open, medium priority"
+        case .low: "Open, low priority"
+        }
+    }
+
+    /// The ring's dash pattern when colour mustn't carry priority alone
+    /// (Differentiate Without Color on), on both apps' checkboxes:
+    /// solid for high and none, long dashes for medium, dots for low, sized
+    /// so a whole number of them goes round a ring `diameter` across.
+    func ringDash(diameter: CGFloat) -> [CGFloat] {
+        let circumference = CGFloat.pi * diameter
+        switch self {
+        case .none, .high: return []
+        case .medium:
+            let dash = circumference / 8
+            return [dash * 0.62, dash * 0.38]
+        case .low:
+            let dot = circumference / 12
+            return [dot * 0.35, dot * 0.65]
+        }
+    }
 }

@@ -10,7 +10,7 @@ import SwiftUI
 /// CloudKit container, the Mac does, in the same order: the sync monitor
 /// first, so early CloudKit setup errors are seen; then the container; then
 /// the environment, which the delegate bootstraps at launch. A library that
-/// can't open shows why, with Try Again, and never an empty one in its place.
+/// can't open shows why, with Try again, and never an empty one in its place.
 @main
 struct OpenlistiOSApp: App {
     @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var delegate
@@ -67,6 +67,7 @@ struct OpenlistiOSApp: App {
             @unknown default: break
             }
         }
+        .commands { PhoneCommands() }
     }
 
     /// Opens the store and the environment over it, the way launch does.

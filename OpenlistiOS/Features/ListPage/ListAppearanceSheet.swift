@@ -54,6 +54,7 @@ struct ListAppearanceSheet: View {
                                         .fill(accent.color)
                                         .frame(width: 30, height: 30)
                                         .overlay(Circle().strokeBorder(OL.ink, lineWidth: 2).padding(-4).opacity(isOn ? 1 : 0))
+                                        .contentShape(.hoverEffect, Circle().inset(by: -4))
                                         .frame(maxWidth: .infinity, minHeight: 48)
                                         .contentShape(.rect)
                                 }

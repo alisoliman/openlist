@@ -4,7 +4,6 @@ struct TodayCompletedSection: View {
     let rows: [BlockRow]
     let additional: [ActivityCompletion]
     let day: Date
-    let isToday: Bool
     let subtitle: (Block, Set<UUID>) -> String?
     @State private var isExpanded = false
     @Environment(PhoneEnvironment.self) private var env
@@ -12,7 +11,7 @@ struct TodayCompletedSection: View {
     var body: some View {
         let visibleIDs = Set(rows.lazy.map(\.id))
         let items = rows.map(Item.task) + additional.map(Item.savedCompletion)
-        OLFold(isToday ? "completed today" : "completed", count: items.count, identifier: "today.done", isExpanded: $isExpanded) {
+        OLFold("completed today", count: items.count, identifier: "today.done", isExpanded: $isExpanded) {
             OLCardRows(items, depth: \.depth, shadow: .softCard) { item, separator in
                 switch item {
                 case let .task(row):

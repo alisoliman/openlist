@@ -161,7 +161,7 @@ struct ComponentGallery: View {
                 OLIconButton("calendar", label: "Timeline", kind: .bare, iconSize: 22) {}
                 OLIconButton("play.fill", label: "Play", kind: .accent, iconSize: 16) {}
                 OLIconButton("checkmark", label: "Done", kind: .ok, size: .large) {}
-                OLIconButton("trash", label: "Delete", kind: .bad, size: .large) {}
+                OLIconButton("trash", label: "Move to Trash", kind: .bad, size: .large) {}
                 OLIconButton("trash", label: "Trash", kind: .raised, size: .large) {}
             }
             HStack(spacing: 24) {

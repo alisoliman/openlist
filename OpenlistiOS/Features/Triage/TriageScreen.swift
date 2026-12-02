@@ -139,7 +139,8 @@ struct TriageScreen: View {
         let session = env.triage(for: mode)
         let calendar = env.settings.calendar
         return OLActionDock {
-            OLIconButton("trash", label: "Delete", kind: .bad, size: .large) {
+            // Named as everywhere else it goes: it can come back from Trash.
+            OLIconButton("trash", label: "Move to Trash", kind: .bad, size: .large) {
                 if env.actions.trash([task]) { session.finish(task.id) }
             }
             .accessibilityIdentifier("triage.delete")
@@ -170,8 +171,10 @@ struct TriageScreen: View {
                     .frame(width: OLIconButton.Size.large.rawValue, height: OLIconButton.Size.large.rawValue)
                     .background(Circle().fill(OL.sunken))
                     .contentShape(.circle)
+                    .contentShape(.hoverEffect, .circle)
             }
-            .buttonStyle(OLPressStyle())
+            // A disc like the icon buttons beside it, and lifts as they do.
+            .buttonStyle(OLPressStyle(hover: .lift))
             .accessibilityLabel("Snooze")
             .accessibilityHint("Puts the task away until a day, when it comes back by itself")
             .accessibilityIdentifier("triage.snooze")

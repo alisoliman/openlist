@@ -13,9 +13,10 @@ struct TodayWidgetView: View {
     let entry: SnapshotEntry
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let palette = OLPalette(scheme)
+        let palette = OLPalette(scheme, contrast: contrast)
         Group {
             switch family {
             case .systemMedium: TodayMedium(entry: entry, palette: palette)
@@ -26,6 +27,9 @@ struct TodayWidgetView: View {
         .containerBackground(for: .widget) {
             if family == .accessoryCircular { AccessoryWidgetBackground() } else { palette.surface }
         }
+        // Words follow the text size, as widgets should (Widgets › Displaying
+        // text in widgets), up to the largest a small widget's layout holds.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .widgetURL(WidgetLink.today.url)
     }
 }
@@ -41,11 +45,11 @@ private struct TodaySmall: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(shortDay(state.now, calendar: state.calendar))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(palette.muted)
                 Spacer(minLength: 0)
                 Image(systemName: "sun.max")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(palette.muted)
             }
             Spacer(minLength: 0)
@@ -53,14 +57,14 @@ private struct TodaySmall: View {
                 .font(OLSerif.fixed(size: 30))
                 .foregroundStyle(palette.ink)
             Text(entry.isPlaceholder ? "Open Openlist" : "\(progress.done) of \(progress.total) done")
-                .font(.system(size: 13))
+                .font(.footnote)
                 .foregroundStyle(palette.muted)
             Spacer(minLength: 0)
             WidgetBar(value: progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total), palette: palette)
             if let next {
                 let time = Text(next.time).foregroundStyle(palette.accentText).fontWeight(.semibold)
                 Text("\(time) \(Text(next.title).foregroundStyle(palette.ink))")
-                    .font(.system(size: 12))
+                    .font(.caption)
                     .lineLimit(1)
                     .padding(.top, 6)
             }
@@ -83,21 +87,21 @@ private struct TodayMedium: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(WidgetFormat.weekdayName(state.now, calendar: state.calendar))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.muted)
                 Text("Today")
                     .font(OLSerif.fixed(size: 28))
                     .foregroundStyle(palette.ink)
                 Spacer(minLength: 0)
                 Text("\(progress.total - progress.done) open\n\(state.snapshot.overdueCount) overdue")
-                    .font(.system(size: 12))
+                    .font(.caption)
                     .foregroundStyle(palette.muted)
             }
             .frame(width: 96, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 if rows.isEmpty {
                     Text(entry.isPlaceholder ? "Open Openlist to see today." : "Today is clear.")
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(palette.muted)
                         .frame(maxHeight: .infinity)
                 } else {
@@ -128,10 +132,17 @@ private struct TodayWidgetRow: View {
             }
             .buttonStyle(.plain)
             // The circle alone says nothing to VoiceOver; the Mac widget's toggle reads the same.
+            // A late task's red ring is said in words too.
             .accessibilityLabel(check == .open ? "Complete \(item.title)" : "Reopen \(item.title)")
-            text(done: check != .open)
-                .font(.system(size: 13))
-                .lineLimit(2)
+            .accessibilityValue(check == .open && late ? "Overdue" : "")
+            // The title opens its task, as the Mac's rows do (Widgets › Adding
+            // interactivity: "Deep link to details and actions that directly
+            // relate to the widget's content").
+            Link(destination: WidgetLink.task(item.id).url) {
+                text(done: check != .open)
+                    .font(.footnote)
+                    .lineLimit(2)
+            }
             Spacer(minLength: 0)
         }
         .frame(minHeight: 34)
@@ -177,18 +188,19 @@ private struct TodayRing: View {
 struct InboxWidgetView: View {
     let entry: SnapshotEntry
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let palette = OLPalette(scheme)
+        let palette = OLPalette(scheme, contrast: contrast)
         let count = entry.state.snapshot.inboxCount
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Inbox")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(palette.muted)
                 Spacer(minLength: 0)
                 Image(systemName: "tray")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(palette.muted)
             }
             Spacer(minLength: 0)
@@ -197,20 +209,22 @@ struct InboxWidgetView: View {
                 .tracking(-0.8)
                 .foregroundStyle(palette.ink)
                 .contentTransition(.numericText())
-            Text(count == 0 ? "all triaged" : "to triage")
-                .font(.system(size: 13))
+            Text(entry.isPlaceholder ? "Open Openlist" : count == 0 ? "all triaged" : "to triage")
+                .font(.footnote)
                 .foregroundStyle(palette.muted)
             Spacer(minLength: 0)
-            Link(destination: WidgetLink.capture(listID: nil).url) {
-                Label("Capture", systemImage: "plus")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.onAccent)
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
-                    .background(palette.accent, in: .capsule)
+            // A button running the open-URL intent, not a `Link`: a small
+            // widget opens only its own `widgetURL`, so a link here would
+            // open the Inbox, not Capture (Widgets › Adding interactivity:
+            // "Ensure that a widget interaction opens your app at the right
+            // location").
+            Button(intent: OpenURLIntent(WidgetLink.capture(listID: nil).url)) {
+                CaptureCapsule(palette: palette)
             }
+            .buttonStyle(.plain)
         }
         .containerBackground(palette.surface, for: .widget)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .widgetURL(WidgetLink.inbox.url)
     }
 }
@@ -229,16 +243,20 @@ struct UpNextWidgetView: View {
             } else {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(line.map { "\($0.label) · \($0.time)" } ?? "Up next")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .widgetAccentable()
-                    Text(line?.title ?? "Nothing else planned")
-                        .font(.system(size: 14, weight: .semibold))
+                    Text(line?.title ?? (entry.isPlaceholder ? "Open Openlist" : "Nothing else planned"))
+                        .font(.subheadline.weight(.semibold))
                         .lineLimit(2)
+                        // A task's name on the Lock Screen: hidden while the
+                        // phone is locked if the person keeps widget data private.
+                        .privacySensitive()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .containerBackground(for: .widget) { AccessoryWidgetBackground() }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .widgetURL(line?.taskID.map { WidgetLink.task($0).url } ?? WidgetLink.calendar.url)
     }
 }
@@ -277,17 +295,46 @@ private struct WidgetNext {
 
 // MARK: - Pieces
 
-/// The design's 4 pt bar.
+/// The Inbox widget's Capture capsule. Tinted Home Screens draw every
+/// opaque shape in one colour, so there it's an outline, which keeps the
+/// word legible inside it (Widgets › Appearances).
+private struct CaptureCapsule: View {
+    let palette: OLPalette
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        let accented = renderingMode == .accented
+        Label("Capture", systemImage: "plus")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(accented ? palette.ink : palette.onAccent)
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background {
+                if accented {
+                    Capsule().strokeBorder(palette.ink, lineWidth: 1.5).widgetAccentable()
+                } else {
+                    Capsule().fill(palette.accent)
+                }
+            }
+    }
+}
+
+/// The design's 4 pt bar. On a tinted Home Screen, where every shape takes one
+/// colour, the track goes faint and only the fill takes the accent, so the
+/// progress still reads.
 struct WidgetBar: View {
     let value: Double
     let palette: OLPalette
     var track: Color?
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
+        let accented = renderingMode == .accented
         GeometryReader { proxy in
-            Capsule().fill(track ?? palette.sunken)
+            Capsule().fill(accented ? palette.ink.opacity(0.25) : track ?? palette.sunken)
                 .overlay(alignment: .leading) {
                     Capsule().fill(palette.accent).frame(width: proxy.size.width * min(1, max(0, value)))
+                        .widgetAccentable()
                 }
         }
         .frame(height: 4)
@@ -298,17 +345,27 @@ struct WidgetCheckbox: View {
     let done: Bool
     let late: Bool
     let palette: OLPalette
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         ZStack {
-            Circle().fill(done ? palette.success : .clear)
-            Circle().strokeBorder(done ? palette.success : late ? palette.danger : palette.lineStrong, lineWidth: 1.6)
-            if done {
-                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+            if done && renderingMode == .accented {
+                // One tint for every shape: the filled symbol's cut-out tick
+                // stays visible where a white tick on the disc would vanish.
+                Image(systemName: "checkmark.circle.fill")
+                    .resizable()
+                    .widgetAccentable()
+            } else {
+                Circle().fill(done ? palette.success : .clear)
+                Circle().strokeBorder(done ? palette.success : late ? palette.danger : palette.lineStrong, lineWidth: 1.6)
+                if done {
+                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                }
             }
         }
         .frame(width: 18, height: 18)
-        .frame(width: 26, height: 30)
+        // 30 by 34: past the 28-point minimum target (Accessibility › Mobility).
+        .frame(width: 30, height: 34)
         .contentShape(.rect)
     }
 }

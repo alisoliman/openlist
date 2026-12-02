@@ -290,33 +290,28 @@ struct NavigationTests {
 
     // MARK: Restoring
 
-    @Test func todayAndTimelineShareTheirDay() throws {
+    /// Today's list is always today; the Timeline keeps the day it browses,
+    /// and captures from each default to the day they show.
+    @Test func todayIsTodayAndTheTimelineKeepsItsDay() throws {
         let navigator = PhoneNavigator()
         let now = TestClock.mockupNow
         let calendar = TestClock.calendar
         let today = calendar.startOfDay(for: now)
-        let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: now))
-        navigator.selectDay(yesterday, now: now, calendar: calendar)
-        let firstDay = calendar.startOfDay(for: yesterday)
-        #expect(navigator.visibleRoute == .today)
-        #expect(navigator.selectedDay(now: now, calendar: calendar) == firstDay)
-        #expect(navigator.captureRequest.defaultDay(now: now) == firstDay)
-
-        navigator.openTimeline(on: navigator.timelineDay)
+        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: today))
+        navigator.openTimeline(on: tomorrow)
         #expect(navigator.visibleRoute == .timeline)
-        #expect(navigator.selectedDay(now: now, calendar: calendar) == firstDay)
-        #expect(navigator.captureRequest.defaultDay(now: now) == firstDay)
+        #expect(navigator.selectedDay(now: now, calendar: calendar) == tomorrow)
+        #expect(navigator.captureRequest.defaultDay(now: now) == tomorrow)
 
-        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: now))
-        navigator.selectDay(tomorrow, now: now, calendar: calendar)
         navigator.showTodayList()
         #expect(navigator.visibleRoute == .today)
-        #expect(navigator.selectedDay(now: now, calendar: calendar) == calendar.startOfDay(for: tomorrow))
+        #expect(navigator.captureRequest.defaultDay(now: now) == now)
 
         navigator.select(.inbox)
         #expect(navigator.captureRequest.defaultDay(now: now) == nil)
         navigator.select(.today)
 
+        navigator.openTimeline(on: nil)
         navigator.selectDay(now, now: now, calendar: calendar)
         #expect(navigator.timelineDay == nil)
         #expect(navigator.selectedDay(now: now, calendar: calendar) == today)

@@ -103,10 +103,10 @@ struct NextSettingsScreen: View {
                                       value: daily ? "Daily" : "Off",
                                       entries: nxChoices([true, false], selection: $settings.takesDailySnapshots) { $0 ? "Daily" : "Off" } + [
                                           .divider,
-                                          // A one-off failure: the tray says it here, not Data's row below.
+                                          // A one-off failure: the window's notices say it, not Data's row below.
                                           .command("Show Snapshots in Finder") {
                                               do { try maintenance.showSnapshots() } catch {
-                                                  env.workbench.showTray(error.localizedDescription, icon: "exclamationmark.triangle", tone: .red)
+                                                  env.workbench.reportFailure(error.localizedDescription)
                                               }
                                           },
                                       ])
@@ -117,9 +117,10 @@ struct NextSettingsScreen: View {
                 }
                 .id(NXSettingsReveal.library)
                 // Native additions follow the design's groups.
+                // No light or dark choice here: Openlist follows the system's
+                // appearance, as the HIG asks (Dark Mode › Best practices:
+                // "Avoid offering an app-specific appearance setting").
                 NXSettingsGroup(title: "Appearance") {
-                    NXSettingMenu(label: "Appearance", hint: "Light, dark or follow the system", value: settings.appearance.title,
-                                  entries: nxChoices(AppSettings.Appearance.allCases, selection: $settings.appearance, title: \.title))
                     NXSettingMenu(label: "Motion", hint: "How lively completions, triage and transitions feel",
                                   value: settings.motion.title,
                                   entries: nxChoices(NextMotion.allCases, selection: $settings.motion, title: \.title))
