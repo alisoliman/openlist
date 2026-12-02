@@ -117,8 +117,11 @@ struct OLIconButton: View {
         if let icon {
             OLIconView(icon: icon, size: scaledIcon)
         } else {
+            // A glyph that changes (star to filled star, play to pause)
+            // morphs into the next rather than swapping.
             Image(systemName: symbol)
                 .font(.system(size: scaledIcon, weight: size == .regular ? .medium : .semibold))
+                .contentTransition(.symbolEffect(.replace))
         }
     }
 
