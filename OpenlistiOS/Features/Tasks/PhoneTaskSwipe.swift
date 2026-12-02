@@ -21,6 +21,7 @@ struct PhoneTaskSwipe: ViewModifier {
     func body(content: Content) -> some View {
         ZStack(alignment: .leading) {
             controls
+                .animation(style.animation(.spring(duration: 0.3, bounce: 0.35)), value: armed)
             content
                 .background(OL.surface)
                 .offset(x: offset)
@@ -80,6 +81,10 @@ struct PhoneTaskSwipe: ViewModifier {
         .onChange(of: env.navigator.arrivals) { picksList = false }
     }
 
+    /// Past the threshold, the full swipe's word springs in with the tap
+    /// that says so, and the band's colour floods behind it.
+    private static let armedTransition = AnyTransition.scale(scale: 0.6).combined(with: .opacity)
+
     @ViewBuilder private var controls: some View {
         if offset > 0 {
             HStack(spacing: 8) {
@@ -88,6 +93,7 @@ struct PhoneTaskSwipe: ViewModifier {
                         .font(OLFont.meta)
                         .foregroundStyle(OL.onAccent)
                         .padding(.leading, 10)
+                        .transition(Self.armedTransition)
                         .accessibilityHidden(true)
                 } else {
                     actionButton(env.taskSwipes.first, slot: "first")
@@ -106,6 +112,7 @@ struct PhoneTaskSwipe: ViewModifier {
                         .font(OLFont.meta)
                         .foregroundStyle(OL.onDanger)
                         .padding(.trailing, 6)
+                        .transition(Self.armedTransition)
                         .accessibilityHidden(true)
                 } else {
                     circleButton("Move to Trash", symbol: "trash", ink: OL.onDanger, fill: OL.danger) {
