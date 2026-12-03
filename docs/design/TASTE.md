@@ -59,8 +59,11 @@ match its line is the thing to fix.
   phone's `PhoneTab.identity`): Today gold, Inbox copper, Lists olive, Work
   amber, and the Mac's own places take the colour of the phone's place that
   holds them (Activity Today's, Tasks Lists', Calendar straw). A place's
-  glyph wears its colour in the sidebar and on its page's tile; its row on
-  show sits in its wash.
+  glyph wears its colour in the sidebar and on its page's tile. Places
+  select with one honey wash, whichever is on show (`OL.selectionWash`,
+  `NX.selectionWash`: the iPhone's dock, the iPad's sidebar, the Mac's
+  sidebar), as a system sidebar keeps one selection colour; a list's row
+  keeps its own colour's wash.
 - Colour that means something keeps it: overdue and destructive red, done
   green, priority, the star, and each list's or label's own colour, on its
   glyph, its chip (`NXListTone`), its card's figure and progress, and its
