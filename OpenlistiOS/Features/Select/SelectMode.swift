@@ -6,9 +6,11 @@
 import SwiftUI
 
 /// Select many (mockup 11): a mode of a list's page, its open tasks in one
-/// run to pick from, and the bulk bar in the dock's place: Mark done, Move to
-/// today, Move to tomorrow, Move to another list, Move to Trash. Each is one
-/// step with Undo in the tray, and ends the mode.
+/// run to pick from under a large count of those picked, and the bulk bar in
+/// the dock's place with the design DNA's hierarchy: Mark done the one
+/// filled action, Move to today, to tomorrow and to another list as glyphs,
+/// and Move to Trash last, set apart by a rule. Each is one step with Undo
+/// in the tray, and ends the mode.
 struct SelectMode: ViewModifier {
     @Binding var isSelecting: Bool
     let listTitle: String
@@ -18,6 +20,7 @@ struct SelectMode: ViewModifier {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
     @Environment(\.olDockDrop) private var dockDrop
+    @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 52
     @State private var token = UUID()
     @State private var selection: Set<UUID> = []
     @State private var picksList = false
@@ -61,7 +64,7 @@ struct SelectMode: ViewModifier {
                     .accessibilityIdentifier("select.done")
             }
         } content: {
-            OLHeader("\(picked.count) selected", sub: listTitle)
+            count(picked.count)
             if !tasks.isEmpty {
                 OLCardRows(tasks, lazy: true) { task, separator in
                     row(task, separator: separator)
@@ -70,17 +73,22 @@ struct SelectMode: ViewModifier {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            OLBulkBar(actions: [
-                .init(symbol: "checkmark", label: "Mark done", isEnabled: !picked.isEmpty) { finish { env.actions.complete(picked) } },
-                .init(symbol: "sun.max", label: "Move to today", isEnabled: !picked.isEmpty) {
-                    finish { env.actions.schedule(picked, on: PhoneDay.today.date(now: env.now, calendar: env.settings.calendar)) }
+            OLSelectBar(
+                primary: .init(symbol: "checkmark", label: "Mark done", isEnabled: !picked.isEmpty) {
+                    finish { env.actions.complete(picked) }
                 },
-                .init(symbol: "arrow.right", label: "Move to tomorrow", isEnabled: !picked.isEmpty) {
-                    finish { env.actions.schedule(picked, on: PhoneDay.tomorrow.date(now: env.now, calendar: env.settings.calendar)) }
-                },
-                .init(symbol: "square.grid.2x2", label: "Move to another list", isEnabled: !picked.isEmpty) { picksList = true },
-                .init(symbol: "trash", label: "Move to Trash", isEnabled: !picked.isEmpty) { finish { env.actions.trash(picked) } },
-            ])
+                moves: [
+                    .init(symbol: "sun.max", label: "Move to today", isEnabled: !picked.isEmpty) {
+                        finish { env.actions.schedule(picked, on: PhoneDay.today.date(now: env.now, calendar: env.settings.calendar)) }
+                    },
+                    .init(symbol: "arrow.right", label: "Move to tomorrow", isEnabled: !picked.isEmpty) {
+                        finish { env.actions.schedule(picked, on: PhoneDay.tomorrow.date(now: env.now, calendar: env.settings.calendar)) }
+                    },
+                    .init(symbol: "square.grid.2x2", label: "Move to another list", isEnabled: !picked.isEmpty) { picksList = true },
+                ],
+                destructive: .init(symbol: "trash", label: "Move to Trash", isEnabled: !picked.isEmpty) {
+                    finish { env.actions.trash(picked) }
+                })
             // In the dock's place.
             .offset(y: dockDrop)
         }
@@ -92,6 +100,28 @@ struct SelectMode: ViewModifier {
                 finish { env.actions.move(picked, to: list) }
             }
         }
+    }
+
+    /// How many are picked, as the page's figure: "3 selected", the number
+    /// at display size in the brand's words, the list and its open count
+    /// whispering under it.
+    private func count(_ picked: Int) -> some View {
+        let figure = Text("\(picked)")
+            .font(OLFont.hero(size: min(countSize, 80)))
+            .foregroundStyle(OL.accentText)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("\(figure) selected")
+                .font(OLFont.statSmall)
+                .foregroundStyle(OL.ink)
+                .contentTransition(.numericText(value: Double(picked)))
+                .animation(style.animation(.snappy(duration: 0.25)), value: picked)
+                .accessibilityAddTraits(.isHeader)
+            Text("of \(tasks.count) open in \(listTitle)")
+                .font(OLFont.meta)
+                .foregroundStyle(OL.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
     }
 
     private func row(_ task: Block, separator: OLSeparator) -> some View {
