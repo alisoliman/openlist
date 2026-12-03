@@ -68,8 +68,7 @@ final class InteractionUITests: XCTestCase {
         XCTAssertTrue(include.waitForNonExistence(timeout: 5), "No done task matches either")
         snapshot(app, "find-no-results")
         clear.tap()
-        XCTAssertTrue(app.staticTexts["Type words, or add a #label, a list’s name, today, overdue, starred or done."]
-            .waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("find.start").waitForExistence(timeout: 5), "An empty search offers labels and lists")
         XCTAssertFalse(app.buttons["#travel, filter"].exists, "Clearing takes the chips out")
     }
 
@@ -79,8 +78,7 @@ final class InteractionUITests: XCTestCase {
         let app = launch("find:#travel", screen: "find")
         XCTAssertTrue(app.staticTexts["4 tasks"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
-        XCTAssertTrue(app.staticTexts["Type words, or add a #label, a list’s name, today, overdue, starred or done."]
-            .waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("find.start").waitForExistence(timeout: 5), "An empty search offers labels and lists")
         XCTAssertFalse(app.buttons["Clear"].exists)
     }
 

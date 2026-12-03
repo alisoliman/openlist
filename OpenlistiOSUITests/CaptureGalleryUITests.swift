@@ -255,6 +255,29 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app)
     }
 
+    // MARK: Find, more states
+
+    /// Words typed: the list whose name holds them, then the tasks, the
+    /// words lit in each title.
+    func test25_find_words() {
+        let app = open("find:plan", screen: "screen.find")
+        expect(app.screen("find.lists"), "Find's Lists group")
+        snap(app)
+    }
+
+    /// Nothing typed yet: the labels and lists to start from.
+    func test26_find_start() {
+        let app = open("find:", screen: "screen.find")
+        expect(app.screen("find.start"), "Find's labels and lists")
+        snap(app)
+    }
+
+    /// Another list's poster in its own colour, with a high-priority task's
+    /// marks in its rows.
+    func test27_list_priority() {
+        snap(open("list:Q3 planning", screen: "screen.list"))
+    }
+
     // MARK: Helpers
 
     /// `test07_triage_inbox` → `07-triage-inbox`.

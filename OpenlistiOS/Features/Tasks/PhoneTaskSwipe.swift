@@ -9,6 +9,8 @@ struct PhoneTaskSwipe: ViewModifier {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
+    /// The card the row sits in, which its face matches as it slides.
+    @Environment(\.olSurfaceMode) private var surfaceMode
     @State private var width: CGFloat = 320
     @State private var offset: CGFloat = 0
     @State private var origin: CGFloat = 0
@@ -22,7 +24,7 @@ struct PhoneTaskSwipe: ViewModifier {
         ZStack(alignment: .leading) {
             controls
             content
-                .background(OL.surface)
+                .background(surfaceMode.card)
                 .offset(x: offset)
                 // A tap on the shifted row closes its controls instead of
                 // accidentally opening or completing the task underneath.
