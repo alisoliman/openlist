@@ -10,8 +10,8 @@ import SwiftUI
 /// The floating dock: Today, Inbox, Lists and Work in a 64 pt capsule, and the
 /// accent + beside it (`.dock`, `.tabbar`, `.fab`), in Liquid Glass. Each tab
 /// shows its symbol over a one-word label, filled while it's on show and in
-/// its screen's colour (`PhoneTab.identity`) on a wash of that colour
-/// (`OLCollectionColor.wash`), as the HIG asks of tab bars (Tab bars › Best
+/// its screen's colour (`PhoneTab.identity`) on the shell's one selection
+/// wash (`OL.selectionWash`), as the HIG asks of tab bars (Tab bars › Best
 /// practices: "Include tab labels to help with navigation", "Prefer filled
 /// symbols"). VoiceOver reads each as a tab ("Inbox, 6 to triage") and the
 /// + as "New task", or "New task in Weekend in Kyoto" on that list's page.
@@ -93,7 +93,7 @@ struct OLDock: View {
             .background {
                 if isOn {
                     Capsule(style: .continuous)
-                        .fill(item.identity.wash)
+                        .fill(OL.selectionWash)
                         .matchedGeometryEffect(id: "tab", in: namespace)
                 }
             }
@@ -291,8 +291,7 @@ extension View {
 /// bar in the honey draining over the message's time, whatever happened: a
 /// failure says so in words and a glyph, not in the bar's colour. At the
 /// accessibility sizes the task it names keeps to one line and Undo takes a
-/// line of its own, so the tray stays a few lines high. Under a column
-/// (`TrayMessage.column`) it stands as wide as the column, beneath it.
+/// line of its own, so the tray stays a few lines high.
 struct OLTrayView: View {
     let message: TrayMessage
     let action: () -> Void
@@ -303,9 +302,6 @@ struct OLTrayView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var drained = false
-    /// Where its centre falls in the window as laid out, before it moves
-    /// under its column.
-    @State private var laidOutMidX: CGFloat?
     /// How far it's being swiped down, which it follows; let go short of
     /// dismissing, it settles back.
     @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.25))) private var pull: CGFloat = 0
@@ -359,11 +355,6 @@ struct OLTrayView: View {
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityAction(.escape, dismiss)
         .accessibilityIdentifier("tray")
-        // Under its column: as wide as the column inside its margins, its
-        // centre on the column's.
-        .frame(maxWidth: message.column.map { max(280, $0.width - 2 * OLMetrics.gutter) })
-        .offset(x: columnShift)
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { laidOutMidX = $0 }
         .onAppear {
             if announces { AccessibilityNotification.Announcement(message.text).post() }
             guard !message.stays else { return }
@@ -428,12 +419,6 @@ struct OLTrayView: View {
     /// bar is dark in both.
     private func onBar(_ pair: OLColorPair) -> Color {
         pair.resolved(.dark, contrast: contrast)
-    }
-
-    /// How far it moves to stand under its column.
-    private var columnShift: CGFloat {
-        guard let column = message.column, let laidOutMidX else { return 0 }
-        return column.midX - laidOutMidX
     }
 
     private var remaining: CGFloat {

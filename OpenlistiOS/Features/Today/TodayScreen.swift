@@ -15,9 +15,6 @@ import SwiftUI
 struct TodayScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    /// Beside its hours on a wide iPad, the tray stands under this column,
-    /// whose rows its messages are about, not across both.
-    @Environment(\.olPadColumn) private var padColumn
     @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
 
     var body: some View {
@@ -30,7 +27,6 @@ struct TodayScreen: View {
         TimelineView(.periodic(from: .now, by: 20)) { _ in
             TodayPage(outline: outline, parents: parents, now: clock.now)
         }
-        .trayColumn(padColumn == .primary)
     }
 
     /// Task depth already accounts for intervening prose or headings.

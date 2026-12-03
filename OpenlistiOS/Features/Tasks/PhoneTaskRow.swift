@@ -17,7 +17,8 @@ enum PhoneRowContext: Equatable {
 /// A task as a card row (`OLTaskChipRow`): its checkbox ticks through
 /// `PhoneActions`, so it dwells with Undo, its date chip offers other days,
 /// and the rest opens Task detail. Long-pressing offers the task's quick
-/// actions. An open task's priority shows as bars, first among its facts,
+/// actions. Open in an iPad's task column beside it, the row sits in the
+/// shell's selection wash and reads as selected, as a split view's row does. An open task's priority shows as bars, first among its facts,
 /// and only there.
 struct PhoneTaskRow: View {
     let task: Block
@@ -41,10 +42,12 @@ struct PhoneTaskRow: View {
     var highlight: [String] = []
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
+    @Environment(\.olOpenTaskID) private var openTaskID
 
     var body: some View {
         let actions = env.actions
         let closing = actions.isClosing(task.id)
+        let isOpen = openTaskID == task.id
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
                             showsDueToday: showsDueToday, now: env.now, calendar: env.settings.calendar)
@@ -64,7 +67,9 @@ struct PhoneTaskRow: View {
                       separator: separator,
                       onToggle: { actions.toggle(task) },
                       onOpen: { env.navigator.open(.taskDetail(task.id)) },
-                      dueControl: Self.dueMenu(for: task, trailing: trailing, closing: closing, style: .chip))
+                      dueControl: Self.dueMenu(for: task, trailing: trailing, closing: closing, style: .chip),
+                      isOpen: isOpen)
+            .background(isOpen ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)
     }

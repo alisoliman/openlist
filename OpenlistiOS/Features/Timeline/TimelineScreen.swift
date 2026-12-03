@@ -141,7 +141,6 @@ private struct TimelinePage: View {
                 workCards
             }
             .environment(\.olPadColumn, .primary)
-            .trayColumn(true)
             Rectangle()
                 .fill(OL.line)
                 .frame(width: 1)
