@@ -203,9 +203,8 @@ extension EnvironmentValues {
 
 // MARK: - C22 Bulk bar
 
-/// Select's actions in the dock's place: a 64 pt `tray` capsule, the
-/// palette's near-black in light and a lifted well in dark, with five 22 pt
-/// white icons.
+/// Select's actions in the dock's place: a 64 pt `floatingBar` capsule, a
+/// warm dark in both appearances, with five 22 pt white icons.
 struct OLBulkBar: View {
     struct Action: Identifiable {
         let symbol: String
@@ -235,7 +234,7 @@ struct OLBulkBar: View {
         }
         .padding(.horizontal, 8)
         .frame(height: OLMetrics.dockHeight)
-        .background { Capsule(style: .continuous).fill(OL.tray).olShadow(.float) }
+        .background { Capsule(style: .continuous).fill(OL.floatingBar).olShadow(.float) }
         .padding(.horizontal, OLMetrics.gutter)
         .frame(maxWidth: OLMetrics.paperWidth)
         .accessibilityElement(children: .contain)
@@ -287,10 +286,13 @@ extension View {
 
 // MARK: - C24 Tray
 
-/// The tray (`.tray`): a `tray` card (the palette's near-black in light, a
-/// lifted well in dark), 16 pt corners, a message in white, its Undo, and a
-/// 2 pt bar draining over the message's time, coloured by what happened: a
-/// status in its colour, anything else the accent's ring tone.
+/// The tray (`.tray`): a `floatingBar` card (a warm dark in both
+/// appearances), 16 pt corners, a message in white, its Undo, and a 2 pt
+/// bar in the honey draining over the message's time, whatever happened: a
+/// failure says so in words and a glyph, not in the bar's colour. At the
+/// accessibility sizes the task it names keeps to one line and Undo takes a
+/// line of its own, so the tray stays a few lines high. Under a column
+/// (`TrayMessage.column`) it stands as wide as the column, beneath it.
 struct OLTrayView: View {
     let message: TrayMessage
     let action: () -> Void
@@ -299,54 +301,52 @@ struct OLTrayView: View {
     var announces = true
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var drained = false
+    /// Where its centre falls in the window as laid out, before it moves
+    /// under its column.
+    @State private var laidOutMidX: CGFloat?
     /// How far it's being swiped down, which it follows; let go short of
     /// dismissing, it settles back.
     @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.25))) private var pull: CGFloat = 0
 
+    /// Its words and button on their own lines.
+    private var stacks: Bool { dynamicTypeSize.isAccessibilitySize }
+
     var body: some View {
-        // The message and its button, as the design's tray: no glyph; the
-        // drain's colour says what kind of thing happened.
-        HStack(spacing: 12) {
-            Text(message.text)
-                .font(OLFont.note)
-                .foregroundStyle(OL.onTray)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let title = message.actionTitle {
-                Button(action: action) {
-                    Text(title)
-                        .font(OLFont.buttonSmall)
-                        .foregroundStyle(OL.onTray)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .background(OL.onTray.opacity(0.14), in: .capsule)
-                        .contentShape(.hoverEffect, .capsule)
-                        // A 44 pt target around the 36 pt capsule.
-                        .padding(.vertical, 4)
-                        .contentShape(.rect)
+        let shape = RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous)
+        Group {
+            if stacks {
+                VStack(alignment: .leading, spacing: 12) {
+                    words
+                    if let title = message.actionTitle { button(title, fills: true) }
                 }
-                .buttonStyle(OLPressStyle())
-                .padding(.vertical, -4)
-                .accessibilityIdentifier("tray.action")
+                .padding(16)
+            } else {
+                HStack(spacing: 12) {
+                    words
+                    if let title = message.actionTitle { button(title, fills: false) }
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 10)
+                .padding(.vertical, 10)
+                .frame(minHeight: 56)
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 10)
-        .padding(.vertical, 10)
-        .frame(minHeight: 56)
-        .background(OL.tray)
+        .background(OL.floatingBar)
         .overlay(alignment: .bottomLeading) {
             GeometryReader { proxy in
                 Rectangle()
-                    .fill(drainColor)
+                    .fill(onBar(OL.Pair.accentText))
                     .frame(width: proxy.size.width * remaining, height: 2)
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             .accessibilityHidden(true)
         }
-        .clipShape(RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous))
-        .background { RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous).fill(OL.tray).olShadow(.float) }
+        .clipShape(shape)
+        .background { shape.fill(OL.floatingBar).olShadow(.float) }
+        // A hairline to hold its edge against a dark page.
+        .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
         // It goes down with the finger, a little up against it, and a flick
         // down sends it off however short.
         .offset(y: pull > 0 ? pull : pull / 4)
@@ -359,6 +359,11 @@ struct OLTrayView: View {
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityAction(.escape, dismiss)
         .accessibilityIdentifier("tray")
+        // Under its column: as wide as the column inside its margins, its
+        // centre on the column's.
+        .frame(maxWidth: message.column.map { max(280, $0.width - 2 * OLMetrics.gutter) })
+        .offset(x: columnShift)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { laidOutMidX = $0 }
         .onAppear {
             if announces { AccessibilityNotification.Announcement(message.text).post() }
             guard !message.stays else { return }
@@ -367,20 +372,74 @@ struct OLTrayView: View {
         }
     }
 
+    /// The message: a failure's glyph before it, and at the accessibility
+    /// sizes the task it names cut to a line between the words around it.
+    private var words: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if message.tone == .danger {
+                Image(systemName: message.icon ?? "exclamationmark.circle")
+                    .foregroundStyle(onBar(OL.Pair.danger))
+                    .accessibilityHidden(true)
+            }
+            if stacks, let quoted = message.quoted {
+                VStack(alignment: .leading, spacing: 2) {
+                    if !quoted.lead.isEmpty { Text(quoted.lead) }
+                    // The closing mark stays when the name is cut.
+                    HStack(spacing: 0) {
+                        Text("“\(quoted.name)").lineLimit(1)
+                        Text("”").layoutPriority(1)
+                    }
+                    if !quoted.tail.isEmpty { Text(quoted.tail) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(message.text)
+                .accessibilityAddTraits(.isStaticText)
+            } else {
+                Text(message.text)
+                    .lineLimit(stacks ? nil : 2)
+            }
+        }
+        .font(OLFont.note)
+        .foregroundStyle(OL.onTray)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Undo, or the message's action: beside the words, or the tray's
+    /// width under them.
+    private func button(_ title: String, fills: Bool) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(OLFont.buttonSmall)
+                .foregroundStyle(OL.onTray)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: fills ? .infinity : nil, minHeight: fills ? 44 : 36)
+                .background(OL.onTray.opacity(0.14), in: .capsule)
+                .contentShape(.hoverEffect, .capsule)
+                // A 44 pt target around the 36 pt capsule.
+                .padding(.vertical, fills ? 0 : 4)
+                .contentShape(.rect)
+        }
+        .buttonStyle(OLPressStyle())
+        .padding(.vertical, fills ? 0 : -4)
+        .accessibilityIdentifier("tray.action")
+    }
+
+    /// A token as the dark palette draws it, whatever the appearance: the
+    /// bar is dark in both.
+    private func onBar(_ pair: OLColorPair) -> Color {
+        pair.resolved(.dark, contrast: contrast)
+    }
+
+    /// How far it moves to stand under its column.
+    private var columnShift: CGFloat {
+        guard let column = message.column, let laidOutMidX else { return 0 }
+        return column.midX - laidOutMidX
+    }
+
     private var remaining: CGFloat {
         guard !message.stays else { return 1 }
         guard !drained else { return 0 }
         let elapsed = Date.now.timeIntervalSince(message.shownAt)
         return CGFloat(max(0, 1 - elapsed / max(0.1, message.seconds)))
-    }
-
-    private var drainColor: Color {
-        switch message.tone {
-        case .success: OL.success
-        case .danger: OL.danger
-        case .warning: OL.amber
-        case .accent: OL.accentRing
-        case .neutral: OL.onTray.opacity(0.45)
-        }
     }
 }

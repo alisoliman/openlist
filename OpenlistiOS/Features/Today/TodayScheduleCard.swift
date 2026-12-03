@@ -23,11 +23,14 @@ struct TodayScheduleCard: View {
     /// Today's tasks with no time yet, for Fit.
     var toPlan: [Block] = []
     /// The notes under the lines, and the card when it has no line: off on
-    /// the Work tab, whose timeline plans the rest.
+    /// the Work tab, which plans nothing.
     var showsNotes = true
+    /// Only the work in hand, no next or meeting lines: the Work tab's
+    /// card, whose queue below lists what comes next.
+    var showsOnlyWork = false
     /// The chevron that folds the card to one line, which stays folded
-    /// across launches: Today's card has it; the Work tab's, whose timeline
-    /// goes on from its lines, stays open.
+    /// across launches: Today's card has it; the Work tab's, one line
+    /// already, stays open.
     var folds = false
     var cardShadow: OLShadow = .softCard
     @AppStorage(Self.foldedKey, store: ReviewSession.defaults) private var storedFold = false
@@ -48,8 +51,8 @@ struct TodayScheduleCard: View {
     var body: some View {
         let calendar = env.settings.calendar
         let store = env.store
-        let model = TodayNowNext(schedule: schedule, work: work, now: now, calendar: calendar,
-                                 task: { store.block(id: $0) }, list: { library.list($0)?.displayTitle })
+        let model = lines(TodayNowNext(schedule: schedule, work: work, now: now, calendar: calendar,
+                                       task: { store.block(id: $0) }, list: { library.list($0)?.displayTitle }))
         let connection = PhoneSchedule.connection(env.calendar.externalCalendars)
         let isFolded = folds && (folded ?? storedFold)
         let notes = !isFolded && showsNotes && (!toPlan.isEmpty || connection != .connected)
@@ -125,6 +128,14 @@ struct TodayScheduleCard: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("today.schedule")
         }
+    }
+
+    /// The model with the lines this card shows: the work's alone on Work.
+    private func lines(_ model: TodayNowNext) -> TodayNowNext {
+        guard showsOnlyWork else { return model }
+        var model = model
+        model.lines.removeAll { if case .work = $0.kind { false } else { true } }
+        return model
     }
 
     /// The card folded to its first line: what's on now or next and when,

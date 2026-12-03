@@ -165,6 +165,10 @@ nonisolated enum OL {
         static let tray = OLColorPair(light: 0x141413, dark: 0x46423B)
         /// Palette.textPrimary: words on the tray
         static let onTray = OLColorPair(light: 0xFFFFFF, dark: 0xFFFFFF)
+        /// The dark mode's utility card in light, a warm dark a layer off the near-black page, and its well in
+        /// dark; with Increase Contrast a layer further from the page (Palette.cardBackground, a layer above the
+        /// well): the floating bars, the tray and Select's actions. White reads on it at 7:1 in each
+        static let floatingBar = OLColorPair(light: 0x35322D, dark: 0x46423B, increasedLight: 0x24221F, increasedDark: 0x58534A)
         /// Palette.lightItem2 / Palette.item2 at 3:1: a ring's start
         static let ringStart = OLColorPair(light: 0xAB7131, dark: 0xB28555, increasedLight: 0x855826, increasedDark: 0xC9AA88)
         /// Palette.lightItem3 / Palette.item3 at 3:1: a ring's end
@@ -251,6 +255,10 @@ nonisolated enum OL {
     // The tray and bulk bar
     static let tray = Pair.tray.color
     static let onTray = Pair.onTray.color
+    /// The floating bars over a page, the tray and Select's actions: a warm
+    /// dark in both appearances, never the page's near-black, white words
+    /// (`onTray`) on it.
+    static let floatingBar = Pair.floatingBar.color
 
     /// A list's band, behind its glyph on its card and atop its page: a well
     /// whatever the list's colour, which its glyph wears.
