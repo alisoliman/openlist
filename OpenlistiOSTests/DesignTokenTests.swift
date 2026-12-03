@@ -40,6 +40,7 @@ struct DesignTokenTests {
         ("highlight", OL.Pair.highlight, OL.Pair.onHighlight, 4.5, 7),
         ("danger", OL.Pair.danger, OL.Pair.onDanger, 4.5, 7),
         ("tray", OL.Pair.tray, OL.Pair.onTray, 4.5, 7),
+        ("floating-bar", OL.Pair.floatingBar, OL.Pair.onTray, 4.5, 7),
         // A tick: a symbol's 3:1.
         ("success", OL.Pair.success, OL.Pair.onSuccess, 3, 4.5),
         ("danger-soft", OL.Pair.dangerSoft, OL.Pair.danger, 4.5, 7),

@@ -152,7 +152,9 @@ struct TodayNowNext {
         }
     }
 
-    let lines: [Line]
+    /// The work's line, then what else is on now and what's next: the Work
+    /// tab keeps the work's alone.
+    var lines: [Line]
     /// Nothing on the calendar today and no work in hand.
     let isEmpty: Bool
 

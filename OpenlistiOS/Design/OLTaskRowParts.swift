@@ -235,6 +235,9 @@ struct OLTaskChipRow<DueControl: View>: View {
     var onToggle: () -> Void = {}
     let onOpen: () -> Void
     var dueControl: DueControl?
+    /// Its task is open beside the row (an iPad's task column): the row's
+    /// button reads as selected.
+    var isOpen = false
 
     @State private var chipFrame: CGRect?
     /// The chips beside the title rather than under it, as `OLTaskRowLine`
@@ -312,6 +315,7 @@ struct OLTaskChipRow<DueControl: View>: View {
                 .accessibilityLabel(title)
                 .accessibilityValue(spokenMeta)
                 .accessibilityHint("Opens the task")
+                .accessibilityAddTraits(isOpen ? .isSelected : [])
             if let dueControl, let chipFrame, trailing != nil {
                 // Centred on the chip it draws, 44 pt tall at least.
                 let height = max(44, chipFrame.height)
