@@ -1,0 +1,261 @@
+//
+//  CaptureGalleryUITests.swift
+//  OpenlistiOSUITests
+//
+
+import XCTest
+
+/// A screenshot of every screen for design review, which
+/// `Tools/capture-screens.sh` takes in each appearance and on each device.
+/// Skipped unless `OPENLIST_CAPTURE=1` is in the runner's environment
+/// (`TEST_RUNNER_OPENLIST_CAPTURE` through xcodebuild), so the suite's runs
+/// pass over it.
+///
+/// Each test opens one state in a fresh review session on the mockups'
+/// fixture and clock and attaches it as `NN-name`, from the test's own name
+/// (`test07_triage_inbox` is `07-triage-inbox`), so a state that can't be
+/// reached fails alone, with its reason, and the rest still run. Screens are
+/// reached by launch route and accessibility identifier, never by where
+/// something is drawn, so restyling a screen doesn't break its capture.
+/// The script sets the simulator's appearance, contrast and text size; the
+/// runner's `OPENLIST_CAPTURE_ORIENTATION` (`landscape` or `portrait`) turns
+/// an iPad, `OPENLIST_CAPTURE_CONTENT_SIZE` (a `UIContentSizeCategory` name)
+/// also pins the app's text size, and `OPENLIST_CAPTURE_DIR` saves each
+/// screenshot there as it's taken, so a run cut short keeps what it has.
+@MainActor
+final class CaptureGalleryUITests: XCTestCase {
+    private var runner: [String: String] { ProcessInfo.processInfo.environment }
+
+    override func setUpWithError() throws {
+        try XCTSkipUnless(runner["OPENLIST_CAPTURE"] == "1", "Screen capture runs only from Tools/capture-screens.sh")
+        continueAfterFailure = false
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCUIDevice.shared.orientation = runner["OPENLIST_CAPTURE_ORIENTATION"] == "portrait" ? .portrait : .landscapeLeft
+        }
+    }
+
+    /// What the screen showed when a state couldn't be reached, for the
+    /// run's failures.
+    override func tearDown() {
+        if let run = testRun, run.totalFailureCount > 0 {
+            keep(XCUIScreen.main.screenshot(), as: "failed-\(shotName)")
+        }
+        super.tearDown()
+    }
+
+    // MARK: Today
+
+    func test01_today() {
+        let app = open(nil, screen: "screen.today")
+        snap(app)
+    }
+
+    /// A tick, with Undo in the tray while it dwells.
+    func test02_today_undo_tray() {
+        let app = open(nil, screen: "screen.today")
+        let tick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Complete '")).firstMatch
+        require(tick.waitForExistence(timeout: 10), "Today has no open task to tick")
+        tick.tap()
+        require(app.buttons["tray.action"].waitForExistence(timeout: 5), "Ticking a task showed no tray with Undo")
+        snap(app, settle: 0.6)
+    }
+
+    /// Everything done, Working's task first.
+    func test03_today_clear() {
+        let app = open("working", screen: "screen.working")
+        app.buttons["working.done"].tap()
+        app.waitForScreenToClose("screen.working")
+        expect(app.screen("screen.today"), "Today after Working")
+        let unticked = NSPredicate(format: "label BEGINSWITH 'Complete '")
+        var ticked = 0
+        while app.buttons.matching(unticked).count > 0, ticked < 25 {
+            app.buttons.matching(unticked).firstMatch.tap()
+            ticked += 1
+        }
+        require(app.buttons.matching(unticked).count == 0, "Today still has open tasks after \(ticked) ticks")
+        // Each tick dwells before its row goes.
+        _ = app.staticTexts["Today is clear"].waitForExistence(timeout: 15)
+        // The last tick's Undo would cover the page.
+        if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
+            app.dismissTray()
+        }
+        snap(app, settle: 2)
+    }
+
+    func test04_timeline() {
+        snap(open("timeline", screen: "screen.timeline"))
+    }
+
+    func test05_activity() {
+        snap(open("activity", screen: "screen.activity"))
+    }
+
+    func test06_work() {
+        snap(open("work", screen: "screen.work"))
+    }
+
+    func test07_working() {
+        snap(open("working", screen: "screen.working"))
+    }
+
+    // MARK: Inbox and Capture
+
+    func test08_inbox() {
+        snap(open("inbox", screen: "screen.inbox"))
+    }
+
+    func test09_triage_inbox() {
+        snap(open("triage", screen: "screen.triage"))
+    }
+
+    func test10_triage_no_date() {
+        snap(open("triage:undated", screen: "screen.triage"))
+    }
+
+    func test11_capture_empty() {
+        let app = open("capture", screen: "screen.capture")
+        _ = app.waitForKeyboardToShow(timeout: 5)
+        snap(app)
+    }
+
+    /// A typed task, its date, time, estimate and label read as tokens.
+    func test12_capture_typed() {
+        let app = open("capture", environment: ["OpenlistCaptureText": "Buy yen for the trip fri 6pm ~15m #travel"],
+                       screen: "screen.capture")
+        let field = app.textViews["capture.field"]
+        require(field.waitForExistence(timeout: 5), "Capture has no field")
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH 'Buy yen'"), object: field)
+        require(XCTWaiter().wait(for: [typed], timeout: 10) == .completed, "Capture's field never held the typed task")
+        _ = app.waitForKeyboardToShow(timeout: 5)
+        snap(app)
+    }
+
+    // MARK: Lists
+
+    func test13_lists_cards() {
+        let app = open("lists", screen: "screen.lists")
+        let cards = app.buttons["lists.view.cards"]
+        if cards.exists, !cards.isSelected { cards.tap() }
+        snap(app)
+    }
+
+    func test14_lists_tasks() {
+        let app = open("lists", screen: "screen.lists")
+        let tasks = app.buttons["lists.view.tasks"]
+        require(tasks.waitForExistence(timeout: 5), "Lists has no Tasks view switch")
+        tasks.tap()
+        require(tasks.wait(for: \.isSelected, toEqual: true, timeout: 5), "Lists didn't switch to its Tasks view")
+        snap(app)
+    }
+
+    func test15_list_page() {
+        snap(open("list:Weekend in Kyoto", screen: "screen.list"))
+    }
+
+    func test16_list_appearance() {
+        let app = open("list:Weekend in Kyoto", screen: "screen.list")
+        let tile = app.buttons["list.icon"]
+        require(tile.waitForExistence(timeout: 5), "The list page has no icon tile")
+        tile.tap()
+        let sheet = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'appearance.'")).firstMatch
+        expect(sheet, "the Icon & colour sheet")
+        snap(app)
+    }
+
+    func test17_select_mode() {
+        let app = open("list:Weekend in Kyoto", screen: "screen.list")
+        let select = app.buttons["list.select"]
+        for _ in 0..<4 where !(select.exists && select.isHittable) { app.swipeDown() }
+        require(select.exists, "The list page has no Select button")
+        select.tap()
+        expect(app.screen("screen.select"), "Select mode")
+        let rows = app.descendants(matching: .any).matching(identifier: "select.row")
+        var picked = 0
+        for index in 0..<rows.count where picked < 3 {
+            let row = rows.element(boundBy: index)
+            guard row.isHittable else { continue }
+            row.tap()
+            picked += 1
+        }
+        snap(app)
+    }
+
+    // MARK: Tasks
+
+    func test18_task_detail() {
+        snap(open("task:Write interview feedback for Priya", screen: "screen.taskDetail"))
+    }
+
+    func test19_task_history() {
+        let app = open("task:Write interview feedback for Priya", screen: "screen.taskDetail")
+        let history = app.buttons["detail.history"]
+        for _ in 0..<6 where !(history.exists && history.isHittable) { app.swipeUp() }
+        require(history.exists, "Task detail has no History button")
+        history.tap()
+        expect(app.screen("screen.taskHistory"), "the task's History")
+        snap(app)
+    }
+
+    func test20_find() {
+        snap(open("find:#travel", screen: "screen.find"))
+    }
+
+    // MARK: Settings
+
+    func test21_settings() {
+        snap(open("settings", screen: "screen.settings"))
+    }
+
+    func test22_trash() {
+        snap(open("trash", screen: "screen.trash"))
+    }
+
+    // MARK: Helpers
+
+    /// `test07_triage_inbox` → `07-triage-inbox`.
+    private var shotName: String {
+        // XCTest names a test "-[CaptureGalleryUITests test07_triage_inbox]".
+        let method = name.split(separator: " ").last.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "]")) } ?? name
+        return String(method.dropFirst("test".count)).replacingOccurrences(of: "_", with: "-")
+    }
+
+    /// The app in a fresh review session, opened on `route`, once `screen` is up.
+    private func open(_ route: String?, environment: [String: String] = [:], screen: String) -> XCUIApplication {
+        var variables = environment
+        if let route { variables["OpenlistOpenRoute"] = route }
+        let app = XCUIApplication.reviewSession(environment: variables)
+        if let size = runner["OPENLIST_CAPTURE_CONTENT_SIZE"], !size.isEmpty {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", size]
+        }
+        app.launch()
+        // The first launch after the simulator boots can be slow.
+        expect(app.screen(screen), screen, timeout: 45)
+        return app
+    }
+
+    private func expect(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10) {
+        require(element.waitForExistence(timeout: timeout), "\(what) did not appear")
+    }
+
+    private func require(_ condition: Bool, _ reason: String) {
+        if !condition { XCTFail("Couldn't capture \(shotName): \(reason)") }
+    }
+
+    /// The whole screen, status bar included, once springs and the tray settle.
+    private func snap(_ app: XCUIApplication, settle: TimeInterval = 1) {
+        Thread.sleep(forTimeInterval: settle)
+        keep(XCUIScreen.main.screenshot(), as: shotName)
+    }
+
+    private func keep(_ shot: XCUIScreenshot, as name: String) {
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let folder = runner["OPENLIST_CAPTURE_DIR"], !folder.isEmpty {
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? shot.pngRepresentation.write(to: url)
+        }
+    }
+}

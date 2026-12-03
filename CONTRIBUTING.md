@@ -109,6 +109,19 @@ an Increase Contrast value for every colour, nothing below the platform's minimu
 text and target sizes, and nothing said by colour alone. See `Tools/screenshot.sh` for
 window-scoped capture. Keep fixtures separate from your personal lists.
 
+For a design review, `Tools/capture-screens.sh <out-dir> [ios|mac|all]` takes
+every screen of the iPhone (light, dark, AX3 text, dark with Increase
+Contrast), iPad (landscape, portrait) and Mac (light, dark) apps in one run,
+on fixtures, and writes `<out-dir>/<variant>/NN-screen.png` with an
+`index.json` naming each file and any screen it couldn't reach, with why. iOS
+runs `OpenlistiOSUITests/CaptureGalleryUITests` (skipped unless
+`OPENLIST_CAPTURE=1`) on throwaway simulators; the Mac opens each screen of a
+disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
+variable (Debug and Dev review sessions only: `today`, `inbox`, `calendar`,
+`tasks`, `lists`, `activity`, `trash`, `settings`, `list:<title>`,
+`task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`),
+so it needs Screen Recording but no keystrokes or Accessibility.
+
 Describe the problem, resulting behaviour and validation in each PR. Keep changes
 focused and avoid unrelated formatting. Contributions are licensed under the
 repository's MIT license. Be respectful and constructive in discussions.
