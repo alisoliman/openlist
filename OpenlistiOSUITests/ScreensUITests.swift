@@ -23,10 +23,14 @@ final class ScreensUITests: XCTestCase {
         let app = launch()
         let tick = app.buttons["Complete Fix the dripping bathroom tap"]
         XCTAssertTrue(tick.waitForExistence(timeout: 5))
+        // The third late row starts under the dock, below the ring and the
+        // Now card, where a tap lands on the dock; the dock doesn't stop
+        // XCUITest calling it hittable, so it's brought above the dock's top.
+        revealTodayControl(tick, in: app)
         tick.tap()
         let tray = app.screen("tray")
         XCTAssertTrue(tray.waitForExistence(timeout: 5))
-        XCTAssertTrue(tray.staticTexts["Completed “Fix the dripping bathroom tap”"].exists)
+        XCTAssertTrue(tray.staticTexts["Completed “Fix the dripping bathroom tap”"].waitForExistence(timeout: 5))
         snap(app, "today-tray")
         app.buttons["tray.action"].tap()
         XCTAssertTrue(app.buttons["Complete Fix the dripping bathroom tap"].waitForExistence(timeout: 5))

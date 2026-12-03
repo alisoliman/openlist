@@ -202,11 +202,12 @@ private struct WorkingPage: View {
     }
 
     /// What the figure doesn't say, in a line: the minutes left and the
-    /// block's times, "50 min left · 10:00–11:30".
+    /// block's times, "50 min left · 10:00–11:30". At the accessibility
+    /// sizes each has a line of its own, so the times never break at their dash.
     private func sentence(_ work: PhoneWork) -> String {
         let block = work.start.flatMap { start in work.end.map { OLFormat.range(start, $0, calendar: env.settings.calendar) } }
         let left = work.state == .planned ? nil : work.leftText
-        return [left, block].compactMap(\.self).joined(separator: " · ")
+        return [left, block].compactMap(\.self).joined(separator: dynamicTypeSize.isAccessibilitySize ? "\n" : " · ")
     }
 
     private func nextLine(_ next: OLTimelineItem) -> some View {

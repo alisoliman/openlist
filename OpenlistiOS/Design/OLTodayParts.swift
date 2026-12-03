@@ -113,6 +113,8 @@ struct OLNowLead: View {
     @ScaledMetric(relativeTo: .footnote) private var dotLift: CGFloat = 4
 
     var body: some View {
+        // Read here: the guide's closure runs off the main actor.
+        let lift = dotLift
         VStack(alignment: .leading, spacing: 6) {
             OLModuleLabel(label, symbol: symbol, tint: tint)
             Text(title)
@@ -136,7 +138,7 @@ struct OLNowLead: View {
                         if let listColor {
                             Circle().fill(listColor)
                                 .frame(width: 7, height: 7)
-                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotLift }
+                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + lift }
                         }
                         Text(context)
                             .font(OLFont.meta)
@@ -186,21 +188,24 @@ struct OLSectionCard<Item: Identifiable, Row: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // The header's element is its words alone, not the row's empty
+            // end: VoiceOver's ring hugs them, and a point on them finds it.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 OLModuleLabel(title, symbol: symbol, tint: tint)
                 Text("\(count)")
                     .font(OLFont.unit.monospacedDigit())
                     .foregroundStyle(OL.muted)
                     .contentTransition(.numericText(value: Double(count)))
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 2)
+            .contentShape(.rect)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
             .accessibilityValue("\(count)")
             .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 2)
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 row(item, .task(depth: depth(item), previousDepth: index > 0 ? depth(items[index - 1]) : nil))
             }
