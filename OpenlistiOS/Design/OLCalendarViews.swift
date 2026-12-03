@@ -394,7 +394,7 @@ struct OLTimelineBlock: View {
         let circle = ZStack {
             if item.kind == .done {
                 Circle().fill(OL.success)
-                Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundStyle(OL.onSuccess)
             } else {
                 Circle().strokeBorder(look.circle, lineWidth: 1.4)
             }

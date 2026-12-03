@@ -216,6 +216,11 @@ struct CaptureScreen: View {
                             .font(OLFont.meta)
                             .foregroundStyle(OL.successText)
                             .lineLimit(1)
+                            // One element, the words: the tick is decoration, and
+                            // as an element of its own it read "Selected" and took
+                            // the identifier too.
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(added)
                             .accessibilityIdentifier("capture.added")
                         Spacer(minLength: 4)
                         Button("Undo") {

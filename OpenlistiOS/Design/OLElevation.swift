@@ -46,9 +46,12 @@ extension View {
         modifier(OLDarkRing(shape: shape))
     }
 
-    /// A card (`.card`): the surface, radius 20, the card shadow, and in dark
-    /// a 1 pt ring in `line`, with the content clipped to the shape.
-    func olCard(radius: CGFloat = 20, fill: Color = OL.surface, shadow: OLShadow = .card) -> some View {
+    /// A card, with the content clipped to its 16 pt corners. On a utility
+    /// screen: `surface`, the card shadow, and in dark a 1 pt ring in `line`.
+    /// On a dashboard (`OLScreen(mode: .dashboard)`): `card`, floating on the
+    /// ground with no ring, and in light a soft shadow. Increase Contrast
+    /// rings every card. A `fill` or `shadow` given wins over the mode's.
+    func olCard(radius: CGFloat = OLMetrics.cardRadius, fill: Color? = nil, shadow: OLShadow? = nil) -> some View {
         modifier(OLCardModifier(radius: radius, fill: fill, shadow: shadow))
     }
 }
@@ -96,17 +99,24 @@ private struct OLShadowModifier: ViewModifier {
 
 private struct OLCardModifier: ViewModifier {
     let radius: CGFloat
-    let fill: Color
-    let shadow: OLShadow
+    let fill: Color?
+    let shadow: OLShadow?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.olSurfaceMode) private var mode
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let dashboard = mode == .dashboard
+        let cast = shadow ?? (dashboard ? (scheme == .dark ? nil : .softCard) : .card)
+        let ringed = contrast == .increased || (scheme == .dark && !dashboard)
         content
             .clipShape(shape)
-            .background { shape.fill(fill).olShadow(shadow) }
+            .background {
+                if let cast { shape.fill(fill ?? mode.card).olShadow(cast) } else { shape.fill(fill ?? mode.card) }
+            }
             .overlay {
-                if scheme == .dark { shape.strokeBorder(OL.line, lineWidth: 1) }
+                if ringed { shape.strokeBorder(OL.line, lineWidth: 1) }
             }
     }
 }

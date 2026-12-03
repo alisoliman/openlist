@@ -18,6 +18,9 @@ import SwiftUI
 /// `escape` action.
 struct OLScreen<TopBar: View, Content: View>: View {
     var identifier: String?
+    /// Dashboard or utility (`OLSurfaceMode`): which page it draws on, and
+    /// which card `olCard()` draws inside it.
+    var mode: OLSurfaceMode = .utility
     var scrolls = true
     var escape: (() -> Void)?
     @ViewBuilder var topBar: TopBar
@@ -29,9 +32,10 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.isPresented) private var isPresented
     @Environment(\.dismiss) private var dismiss
 
-    init(identifier: String? = nil, scrolls: Bool = true, escape: (() -> Void)? = nil,
-         @ViewBuilder topBar: () -> TopBar, @ViewBuilder content: () -> Content) {
+    init(identifier: String? = nil, mode: OLSurfaceMode = .utility, scrolls: Bool = true,
+         escape: (() -> Void)? = nil, @ViewBuilder topBar: () -> TopBar, @ViewBuilder content: () -> Content) {
         self.identifier = identifier
+        self.mode = mode
         self.scrolls = scrolls
         self.escape = escape
         self.topBar = topBar()
@@ -58,7 +62,8 @@ struct OLScreen<TopBar: View, Content: View>: View {
             }
         }
         .safeAreaPadding(.bottom, dockRoom)
-        .background(OL.canvas.ignoresSafeArea())
+        .background(mode.page.ignoresSafeArea())
+        .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
         .modifier(ScreenIdentifier(identifier: identifier))
         .accessibilityAction(.escape) {
@@ -84,14 +89,18 @@ struct OLScreen<TopBar: View, Content: View>: View {
 }
 
 extension OLScreen where TopBar == EmptyView {
-    init(identifier: String? = nil, scrolls: Bool = true, escape: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
-        self.init(identifier: identifier, scrolls: scrolls, escape: escape, topBar: { EmptyView() }, content: content)
+    init(identifier: String? = nil, mode: OLSurfaceMode = .utility, scrolls: Bool = true, escape: (() -> Void)? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.init(identifier: identifier, mode: mode, scrolls: scrolls, escape: escape, topBar: { EmptyView() },
+                  content: content)
     }
 }
 
-/// The design's layout constants (design-system.css), in points.
+/// The design's layout constants, in points: the design DNA's measurements
+/// (ios-taste, references/apple-design-dna.md) where it has one.
 enum OLMetrics {
-    static let gutter: CGFloat = 20
+    /// Screen edge padding: the DNA's ~18 pt.
+    static let gutter: CGFloat = 18
     /// The maximum width of the reading column, including its gutters.
     static let paperWidth: CGFloat = 760
     /// Between the status bar and the top bar: the mockup's 54 less the
@@ -101,10 +110,22 @@ enum OLMetrics {
     static let screenBottom: CGFloat = 40
     /// Header to the first card.
     static let headerGap: CGFloat = 20
-    static let cardGap: CGFloat = 16
+    /// Between stacked cards: the DNA's ~10 pt.
+    static let cardGap: CGFloat = 10
     /// Between groups (`.group`).
     static let groupGap: CGFloat = 24
-    static let cardRadius: CGFloat = 20
+    /// A card's corners: the DNA's ~16 pt, the same in every card.
+    static let cardRadius: CGFloat = 16
+    /// Inside a card (`OLCard`): 18 pt, as ios-taste's universal measurements
+    /// give it (the DNA's crawl measured 16–18).
+    static let cardPadding: CGFloat = 18
+    /// The DNA's list row: ~54 pt.
+    static let rowHeight: CGFloat = 54
+    /// A monogram or glyph circle in a row, and on a poster.
+    static let monogram: CGFloat = 44
+    static let posterMonogram: CGFloat = 120
+    /// A poster's round action button (call, message: the DNA's ~58 pt).
+    static let posterAction: CGFloat = 58
     /// The dock's bar: 64 high, 28 above the screen's bottom edge.
     static let dockHeight: CGFloat = 64
     static let dockBottom: CGFloat = 28

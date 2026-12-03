@@ -6,8 +6,9 @@
 #if DEBUG
 import SwiftUI
 
-/// Every design component (C1–C30 in design-system.md) on one page, for
-/// review against the mockups in light and dark. Debug builds only: open it
+/// Every design component on one page, for review in light and dark, with
+/// Increase Contrast and at accessibility text sizes: the original C1–C30
+/// and the ios-taste foundation (docs/design/IOS_TASTE.md). Debug builds only: open it
 /// from Settings, or launch with `OpenlistComponentGallery=1`.
 struct ComponentGallery: View {
     let close: () -> Void
@@ -18,6 +19,9 @@ struct ComponentGallery: View {
     @State private var day: Date?
     @State private var search = ""
     @State private var foldOpen = false
+    @State private var pill = true
+    @State private var progress = 0.62
+    @State private var focused = 847
     @Environment(\.appClock) private var clock
 
     var body: some View {
@@ -28,16 +32,19 @@ struct ComponentGallery: View {
                 Button("Done", action: close).buttonStyle(.olLink(strong: true))
             }
         } content: {
-            OLHeader("Components", sub: "C1–C30 from design-system.md")
+            OLHeader("Components", sub: "docs/design/IOS_TASTE.md")
             if page == nil || page == 0 { swatches; rows }
             if page == nil || page == 1 { controls }
             if page == nil || page == 2 { buttons; cards }
             if page == nil || page == 3 { calendarPieces }
             if page == nil || page == 4 { bars }
+            if page == nil || page == 5 { figures; tasteCards }
+            if page == nil || page == 6 { hierarchy; skeletons }
+            if page == nil || page == 7 { poster }
         }
     }
 
-    /// `OpenlistGalleryPage` 0–4 shows one part, for screenshots of each.
+    /// `OpenlistGalleryPage` 0–7 shows one part, for screenshots of each.
     private var page: Int? {
         ProcessInfo.processInfo.environment["OpenlistGalleryPage"].flatMap(Int.init)
     }
@@ -61,16 +68,33 @@ struct ComponentGallery: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous).fill(OL.heat(level)).frame(width: 23, height: 23)
                 }
             }
+            // The analogous collection: each fill with ink on it, then its words.
+            HStack(spacing: 6) {
+                ForEach(OL.collection, id: \.self) { colour in
+                    VStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(colour.fill)
+                            .frame(height: 32)
+                            .overlay { Text("Aa").font(OLFont.meta.weight(.semibold)).foregroundStyle(OL.ink) }
+                        Text("item\(colour.index)").font(OLFont.meta.weight(.semibold)).foregroundStyle(colour.text)
+                    }
+                }
+            }
+            HStack(spacing: 12) {
+                ForEach(PhoneTab.allCases) { tab in
+                    Label(tab.title, systemImage: tab.symbol).font(OLFont.meta.weight(.semibold))
+                        .foregroundStyle(tab.identity.text)
+                }
+            }
         }
     }
 
     private static let tokens: [(String, Color)] = [
-        ("canvas", OL.canvas), ("surface", OL.surface), ("sunken", OL.sunken), ("line", OL.line),
-        ("lineStrong", OL.lineStrong), ("ink", OL.ink), ("muted", OL.muted), ("accent", OL.accent),
-        ("accentText", OL.accentText), ("accentSoft", OL.accentSoft), ("controlTint", OL.controlTint),
-        ("star", OL.star), ("starText", OL.starText), ("danger", OL.danger), ("dangerSoft", OL.dangerSoft),
-        ("info", OL.info), ("success", OL.success), ("successText", OL.successText), ("successSoft", OL.successSoft),
-        ("amber", OL.amber),
+        ("ground", OL.ground), ("card", OL.card), ("canvas", OL.canvas), ("surface", OL.surface),
+        ("sunken", OL.sunken), ("line", OL.line), ("lineStrong", OL.lineStrong), ("ink", OL.ink), ("muted", OL.muted),
+        ("accent", OL.accent), ("accentText", OL.accentText), ("accentSoft", OL.accentSoft),
+        ("accentRing", OL.accentRing), ("highlight", OL.highlight), ("info", OL.info), ("star", OL.star),
+        ("danger", OL.danger), ("dangerSoft", OL.dangerSoft), ("success", OL.success), ("successText", OL.successText),
+        ("successSoft", OL.successSoft), ("amber", OL.amber), ("tray", OL.tray),
     ]
 
     // MARK: Rows
@@ -117,7 +141,10 @@ struct ComponentGallery: View {
             OLSegmented([(0, "System"), (1, "Monday"), (2, "Sunday")], selection: $segment)
             VStack(spacing: 0) {
                 OLSettingsRow("Show done in lists", tile: .symbol("checkmark")) {
-                    Toggle("Show done in lists", isOn: $toggle).labelsHidden().olToggle()
+                    OLPillToggle("Show done in lists", isOn: $pill)
+                }
+                OLSettingsRow("At a time", tile: .symbol("clock"), separator: .settings) {
+                    Toggle("At a time", isOn: $toggle).labelsHidden().olToggle()
                 }
                 OLSettingsRow("Week starts on", tile: .symbol("calendar"), separator: .settings) { OLRowValue("Monday") }
                 OLSettingsRow("Reduce motion", tile: .symbol("water.waves"), separator: .settings) { OLRowValue(nil) }
@@ -220,6 +247,132 @@ struct ComponentGallery: View {
                          message: "1 finished today. Nothing is overdue, due, planned or starred.",
                          actionTitle: "Look at tomorrow") {}
                 .padding(.vertical, 12)
+        }
+    }
+
+    // MARK: Figures
+
+    private var figures: some View {
+        OLGroup("Hero metric · ring · sparkline · composition") {
+            OLCard {
+                OLModuleLabel("Focus this week", symbol: "timer", tint: PhoneTab.work.identity.text)
+                OLHeroMetric(focused, unit: "min", label: "Across 14 sessions", tint: OL.accentText)
+                OLSparkline([35, 80, 52, 0, 120, 95, 140], label: "Minutes focused per day")
+                Button("Add 25 minutes") { focused += 25 }.buttonStyle(.olLink(small: true))
+            }
+            OLCardGrid {
+                OLCard {
+                    OLModuleLabel("Today", symbol: "sun.max", tint: PhoneTab.today.identity.text)
+                    OLProgressRing(value: progress, lineWidth: 12) {
+                        OLHeroMetric(Int(progress * 8), unit: "of 8", scale: .stat, alignment: .center)
+                    }
+                    .frame(width: 132, height: 132)
+                    .frame(maxWidth: .infinity)
+                    Button("Tick one") { progress = min(1, progress + 0.125) }.buttonStyle(.olLink(small: true))
+                }
+                OLCard {
+                    OLModuleLabel("Streak", symbol: "flame")
+                    OLHeroMetric(12, unit: "days", scale: .stat)
+                    Text("Your longest since March.").font(OLFont.meta).foregroundStyle(OL.muted)
+                }
+            }
+            OLCard {
+                OLModuleLabel("Time by list")
+                OLCompositionBar([
+                    .init("Q3 planning", value: 160, color: OL.collection[2].text),
+                    .init("Hiring loop", value: 95, color: OL.collection[3].text),
+                    .init("Home", value: 40, color: OL.collection[5].text),
+                    .init("Kyoto", value: 25, color: OL.collection[1].text),
+                ], label: "Time by list")
+            }
+            OLProgressBar(value: progress)
+        }
+    }
+
+    // MARK: Cards
+
+    private var tasteCards: some View {
+        OLGroup("Cards: plain · material · gradient · brand") {
+            OLCardStack {
+                OLCard {
+                    Text("Plain").font(OLFont.rowTitleStrong)
+                    Text("The mode's card: surface on a utility page, card on a dashboard.")
+                        .font(OLFont.meta).foregroundStyle(OL.muted)
+                }
+                ZStack {
+                    OLMeshFill(PhoneTab.lists.identity)
+                        .clipShape(.rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
+                    OLCard(.material) {
+                        Text("Material").font(OLFont.rowTitleStrong)
+                        Text("Regular material over a gradient: glass on gradient.").font(OLFont.meta)
+                    }
+                    .padding(18)
+                }
+                ForEach(OL.collection, id: \.self) { colour in
+                    OLCard(.gradient(colour)) {
+                        Text("Gradient \(colour.index)").font(OLFont.rowTitleStrong)
+                        Text("Ink on every point of the mesh.").font(OLFont.meta)
+                    }
+                }
+                OLCard(.brand) {
+                    OLHeroMetric(42, unit: "done", label: "This week", scale: .stat)
+                }
+            }
+        }
+    }
+
+    // MARK: Hierarchy
+
+    private var hierarchy: some View {
+        OLGroup("Buttons: primary · secondary · destructive") {
+            Button("Start working") {}.olPrimaryButton(block: true)
+            Button("Plan for later") {}.buttonStyle(.olOutline(block: true))
+            HStack(spacing: 12) {
+                Button("Add") {}.olPrimaryButton()
+                Button("Skip") {}.buttonStyle(.olOutline())
+                Button("Cancel") {}.buttonStyle(.olLink())
+            }
+            OLDestructiveAction("Delete list", symbol: "trash") {}
+        }
+    }
+
+    private var skeletons: some View {
+        OLGroup("Skeleton empty states") {
+            OLSkeletonState(.ring, title: "No goal yet", message: "Set a daily goal and the ring fills as you tick tasks.",
+                            actionTitle: "Set a goal") {}
+            OLSkeletonState(.chart, title: "Nothing to chart",
+                            message: "A week of finished tasks draws your trend here.")
+            OLSkeletonState(.rows(3), title: "Nothing captured", message: "Tasks you capture wait here.")
+            OLSkeletonState(.cards(4), title: "No lists yet", actionTitle: "New list") {}
+        }
+    }
+
+    // MARK: Poster
+
+    private var poster: some View {
+        OLGroup("Entity poster") {
+            VStack(spacing: 14) {
+                OLGlassMonogram("🗻", accent: ListAccent.violet.hex)
+                OLTitle("Weekend in Kyoto")
+                HStack(spacing: 24) {
+                    OLGlassAction("Add", symbol: "plus") {}
+                    OLGlassAction("Share", symbol: "square.and.arrow.up") {}
+                    OLGlassAction("Pin", symbol: "pin") {}
+                }
+                OLCard(.material) {
+                    Text("7 open · 3 done this week").font(OLFont.note)
+                }
+            }
+            .padding(.vertical, 28)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity)
+            .background { OLPosterBackground(accent: ListAccent.violet.hex) }
+            .clipShape(.rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
+            HStack(spacing: 10) {
+                ForEach(ListAccent.allCases) { accent in
+                    OLGlassMonogram(String(accent.title.prefix(1)), accent: accent.hex, size: OLMetrics.monogram)
+                }
+            }
         }
     }
 
