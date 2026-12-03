@@ -16,9 +16,10 @@ enum PhoneRowContext: Equatable {
     case select
 }
 
-/// A task as a card row (`OLTaskRow`): its checkbox ticks through
-/// `PhoneActions`, so it dwells with Undo, its date offers other days, and
-/// the rest opens Task detail. Long-pressing offers the task's quick actions.
+/// A task as a card row (`OLTaskChipRow`): its checkbox ticks through
+/// `PhoneActions`, so it dwells with Undo, its date chip offers other days,
+/// and the rest opens Task detail. Long-pressing offers the task's quick
+/// actions. An open task's priority shows as `!!!` before its title.
 struct PhoneTaskRow: View {
     let task: Block
     var context: PhoneRowContext = .list
@@ -36,6 +37,9 @@ struct PhoneTaskRow: View {
     /// Whether a done task says when it was done: in a fold, not where it
     /// was ticked among open ones.
     var showsCompletion = true
+    /// Words to light in the title, and in a passage of the note when the
+    /// title doesn't hold them all (Find).
+    var highlight: [String] = []
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
 
@@ -46,26 +50,42 @@ struct PhoneTaskRow: View {
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
                             showsDueToday: showsDueToday, now: env.now, calendar: env.settings.calendar)
         let source = subtitle == nil || context == .today ? nil : library.list(task.listID)
-        OLTaskRow(title: task.displayTitle,
-                  state: Self.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar),
-                  depth: depth, subtitle: subtitle,
-                  subtitleIcon: source?.icon,
-                  subtitleAccent: source?.accent.color ?? OL.muted,
-                  emphasizesTitle: emphasizesTitle || context == .today,
-                  trailing: trailing,
-                  separator: separator,
-                  onToggle: { actions.toggle(task) },
-                  onOpen: { env.navigator.open(.taskDetail(task.id)) },
-                  trailingControl: Self.dueMenu(for: task, trailing: trailing, closing: closing))
+        let state = Self.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar)
+        OLTaskChipRow(title: task.displayTitle,
+                      state: state,
+                      priority: task.isCompleted ? .none : task.priority,
+                      depth: depth,
+                      highlight: highlight,
+                      subtitle: subtitle,
+                      subtitleIcon: source?.icon,
+                      subtitleAccent: source.map { OLAccentTone.readable($0.accent) } ?? OL.muted,
+                      note: Self.noteMatch(for: task, words: highlight),
+                      emphasizesTitle: emphasizesTitle || context == .today,
+                      trailing: trailing,
+                      separator: separator,
+                      onToggle: { actions.toggle(task) },
+                      onOpen: { env.navigator.open(.taskDetail(task.id)) },
+                      dueControl: Self.dueMenu(for: task, trailing: trailing, closing: closing, style: .chip))
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)
     }
 
     /// The menu that changes an open task's date from its row, where the row
     /// shows that date. Not while it dwells: ticked, it's on its way out.
-    static func dueMenu(for task: Block, trailing: OLTrailing?, closing: Bool) -> PhoneDueMenu? {
+    static func dueMenu(for task: Block, trailing: OLTrailing?, closing: Bool,
+                        style: PhoneDueMenu.Style = .text) -> PhoneDueMenu? {
         guard let trailing, trailing.isDue, !closing, !task.isCompleted else { return nil }
-        return PhoneDueMenu(task: task, trailing: trailing)
+        return PhoneDueMenu(task: task, trailing: trailing, style: style)
+    }
+
+    /// The passage of the note that holds the words the title doesn't, when
+    /// Find matched the task by its note.
+    static func noteMatch(for task: Block, words: [String]) -> String? {
+        guard !words.isEmpty, !task.note.isEmpty else { return nil }
+        let title = task.displayTitle
+        let missing = words.filter { title.range(of: $0, options: OLMatchHighlight.options) == nil }
+        guard !missing.isEmpty else { return nil }
+        return OLMatchHighlight.snippet(of: task.note, words: missing)
     }
 
     /// Done while it dwells or once written; late ahead of priority, as in

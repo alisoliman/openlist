@@ -7,6 +7,11 @@ import SwiftUI
 
 /// Lists (mockup 09): browse the list cards or one task queue across lists.
 /// Labels open Find and archived lists remain folded away under the cards.
+///
+/// 0.5 s (docs/design/ios-taste/C.md): a shelf of cards, each topped by its
+/// list's own colour, a large open count and a bar of how far through it
+/// is. Cards are a dashboard; the Tasks view is a queue of rows on the
+/// utility canvas.
 struct ListsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -20,7 +25,7 @@ struct ListsScreen: View {
         let navigator = env.navigator
         let lists = library.lists.filter { !$0.isSystemInbox && library.hierarchy.parent(of: $0.id) == nil }
         let archived = library.archivedRoots
-        OLScreen(identifier: PhoneRoute.lists.screenIdentifier) {
+        OLScreen(identifier: PhoneRoute.lists.screenIdentifier, mode: mode == .cards ? .dashboard : .utility) {
             OLTopBar {
                 EmptyView()
             } trailing: {
@@ -28,7 +33,7 @@ struct ListsScreen: View {
                     .accessibilityIdentifier("lists.settings")
             }
         } content: {
-            OLHeader("Lists")
+            OLHeader("Lists", sub: summary(lists))
             OLSearchLink { navigator.open(.find("")) }
                 .padding(.top, OLMetrics.headerGap)
                 .accessibilityIdentifier("lists.find")
@@ -84,10 +89,54 @@ struct ListsScreen: View {
     }
 
     private func card(_ list: TaskList) -> some View {
-        OLListCard(title: list.displayTitle, icon: list.icon, accent: list.accent, detail: library.cardDetail(for: list)) {
-            env.navigator.open(.list(list.id))
-        }
-        .contextMenu { ListMenuItems(list: list) }
+        ListShelfCard(list: list) { env.navigator.open(.list(list.id)) }
+            .contextMenu { ListMenuItems(list: list) }
+    }
+
+    /// "5 lists · 19 open": what the shelf's cards hold. The Tasks view
+    /// counts its own queue, the Inbox's too, so there the line names the
+    /// lists alone.
+    private func summary(_ lists: [TaskList]) -> String? {
+        guard !lists.isEmpty else { return nil }
+        let count = "\(lists.count) \(lists.count == 1 ? "list" : "lists")"
+        guard mode == .cards else { return count }
+        let open = lists.reduce(0) { $0 + library.openCount(in: $1.id) }
+        return "\(count) · \(open) open"
+    }
+}
+
+/// A list's card on the shelf (Lists, and a list's page for the lists inside
+/// it), with its figures from the library.
+struct ListShelfCard: View {
+    let list: TaskList
+    var shadow: OLShadow?
+    let action: () -> Void
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+
+    var body: some View {
+        let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
+        OLListShelfCard(title: list.displayTitle, icon: list.icon, hex: list.isSystemInbox ? ListAccent.inboxHex : list.accent.hex,
+                        open: figures.open, total: figures.total, detail: library.cardDetail(for: list),
+                        note: figures.note(now: env.now, calendar: env.settings.calendar), shadow: shadow, action: action)
+    }
+}
+
+/// What a list holds, for its card and its page: open and all tasks, how
+/// many are late, and the next day one is due.
+struct ListFigures: Equatable {
+    var open = 0
+    var total = 0
+    var late = 0
+    var nextDue: Date?
+
+    /// The card's line: "2 late", "Next due Sat", "All done" or "Empty".
+    func note(now: Date, calendar: Calendar) -> OLListNote? {
+        if late > 0 { return OLListNote(text: "\(late) late", tone: .late) }
+        if let nextDue { return OLListNote(text: "Next due \(CompactText.day(nextDue, now: now, calendar: calendar))") }
+        if total == 0 { return OLListNote(text: "Empty") }
+        if open == 0 { return OLListNote(text: "All done", tone: .done) }
+        return nil
     }
 }
 
@@ -107,6 +156,23 @@ extension NextLibrary {
         let open = openCount(in: list.id)
         if open > 0 { return "\(open) open" }
         return tasks(in: list.id).isEmpty ? "Empty" : "All done"
+    }
+
+    /// A list's figures: its open and all tasks, late ones (due on an
+    /// earlier day) and the next due date from today on.
+    func figures(for list: TaskList, now: Date, calendar: Calendar) -> ListFigures {
+        let today = calendar.startOfDay(for: now)
+        var figures = ListFigures(open: openCount(in: list.id))
+        for task in tasks(in: list.id) {
+            figures.total += 1
+            guard !task.isCompleted, let due = task.dueDate else { continue }
+            if due < today {
+                figures.late += 1
+            } else if figures.nextDue.map({ due < $0 }) ?? true {
+                figures.nextDue = due
+            }
+        }
+        return figures
     }
 
     /// Nothing in it yet but the Inbox every library starts with.
