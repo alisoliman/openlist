@@ -30,9 +30,9 @@ struct CaptureTextView: UIViewRepresentable {
     /// The words' text style: title 3, or larger where the field is a
     /// screen's subject.
     var textStyle: UIFont.TextStyle = .title3
-    /// A line drawn in the empty field instead of `prompt`, tinted as its
-    /// runs say: an example of what can be typed. VoiceOver still hears `prompt`.
-    var example: [Run]?
+    /// A line drawn in the empty field instead of `prompt`, in the prompt's
+    /// grey: an example of what can be typed. VoiceOver still hears `prompt`.
+    var example: String?
     let onReturn: () -> Void
 
     func makeUIView(context: Context) -> FieldView {
@@ -53,8 +53,7 @@ struct CaptureTextView: UIViewRepresentable {
         context.coordinator.parent = self
         view.font = Self.font(for: context.environment, style: textStyle)
         view.tintColor = OL.Pair.accent.uiColor
-        view.placeholder = prompt
-        if let example { view.setPlaceholder(example) }
+        view.placeholder = example ?? prompt
         if view.text != text { Self.replace(view, with: text, keepingFromEnd: 0) }
         Self.style(view, runs: runs)
         view.wantsFocus = isFocused
@@ -177,24 +176,8 @@ struct CaptureTextView: UIViewRepresentable {
                 placeholderLabel.font = font
                 placeholderLabel.textColor = OL.Pair.muted.uiColor
                 placeholderLabel.isHidden = !text.isEmpty
+                setNeedsLayout()
             }
-        }
-
-        /// The placeholder as runs, each in its colour: an example line.
-        func setPlaceholder(_ runs: [Run]) {
-            let font = font ?? .preferredFont(forTextStyle: .title3)
-            let line = NSMutableAttributedString()
-            for run in runs {
-                var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: run.color]
-                if run.mark == .underline {
-                    attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                    attributes[.underlineColor] = run.color
-                }
-                line.append(NSAttributedString(string: run.text, attributes: attributes))
-            }
-            placeholderLabel.attributedText = line
-            placeholderLabel.isHidden = !text.isEmpty
-            setNeedsLayout()
         }
 
         override init(frame: CGRect, textContainer: NSTextContainer?) {

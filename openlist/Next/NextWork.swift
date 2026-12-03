@@ -9,10 +9,12 @@ import SwiftUI
 // MARK: - Work
 
 /// The work in hand as a page, the iPhone's and iPad's Work tab on the Mac:
-/// what's recorded today as a figure over the day's hours, the task on now
-/// (or next) with its timer and controls, and today's sessions, beside the
-/// day's schedule as Today lays it out. The Work panel the notch opens shows
-/// the same task; this is its home in the sidebar.
+/// what's recorded today as a figure over the day's hours and the task on
+/// now (or next) with its timer and controls, beside the queue still
+/// planned for today and the sessions recorded. Today already shows the
+/// day's schedule, so Work doesn't repeat it, and the toolbar's notch
+/// stands down while this page shows the same clock. The Work panel the
+/// notch opens shows the same task; this is its home in the sidebar.
 struct NextWorkScreen: View {
     @Environment(AppEnvironment.self) private var env
     @State private var choosingTask = false
@@ -24,25 +26,30 @@ struct NextWorkScreen: View {
             let sessions = Self.sessions(env.store.workSessions(), on: now)
             let minutes = sessions.reduce(0) { $0 + env.calendar.recordedMinutes(for: $1, now: now) }
             let planned = Self.planned(env.calendar.visibleBlocks, now: now, working: env.calendar.selectedWorkTask?.id)
-            NXTodayLayout(rowIDs: [], now: now, toPlan: []) {
+            NXPage {
                 NXScreenHeader(tile: .icon("timer"), place: .amber, title: "Work",
                                subtitle: now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-            } tasks: {
-                VStack(alignment: .leading, spacing: 16) {
-                    NXWorkRecorded(sessions: sessions, minutes: Int(minutes.rounded()), now: now)
-                        .modifier(NXWorkCard())
-                    VStack(alignment: .leading, spacing: 0) {
-                        if choosingTask || movingBlock != nil {
-                            Text(WorkPanelContent.title(choosingTask: choosingTask, moving: movingBlock != nil))
-                                .font(.system(size: NXType.body, weight: .semibold))
-                                .foregroundStyle(NX.ink)
-                                .padding(.bottom, 12)
+                NXWorkColumns {
+                    VStack(alignment: .leading, spacing: 16) {
+                        NXWorkRecorded(sessions: sessions, minutes: Int(minutes.rounded()), now: now)
+                            .modifier(NXWorkCard())
+                        VStack(alignment: .leading, spacing: 0) {
+                            if choosingTask || movingBlock != nil {
+                                Text(WorkPanelContent.title(choosingTask: choosingTask, moving: movingBlock != nil))
+                                    .font(.system(size: NXType.body, weight: .semibold))
+                                    .foregroundStyle(NX.ink)
+                                    .padding(.bottom, 12)
+                            }
+                            WorkPanelContent(choosingTask: $choosingTask, movingBlock: $movingBlock)
                         }
-                        WorkPanelContent(choosingTask: $choosingTask, movingBlock: $movingBlock)
+                        .modifier(NXWorkCard())
                     }
-                    .modifier(NXWorkCard())
-                    if !planned.isEmpty { NXWorkPlanned(blocks: planned).padding(.top, 8) }
-                    if !sessions.isEmpty { NXWorkSessions(sessions: sessions, now: now).padding(.top, 8) }
+                    VStack(alignment: .leading, spacing: 28) {
+                        NXWorkPlanned(blocks: planned, now: now)
+                        if !sessions.isEmpty { NXWorkSessions(sessions: sessions, now: now) }
+                    }
+                    // In line with the cards' first words, inside their 20pt padding.
+                    .padding(.top, 4)
                 }
                 .padding(.top, 22)
             }
@@ -129,31 +136,30 @@ private struct NXWorkRecorded: View {
     }
 }
 
-/// The rest of today's planned work, each with its start.
+/// The rest of today's planned work, each with its slot and how soon, and
+/// a Start; or that nothing else is planned.
 private struct NXWorkPlanned: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
     let blocks: [PlannedBlock]
+    let now: Date
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             NXCapsTitle(text: "Planned today").padding(.bottom, 8)
+            if blocks.isEmpty {
+                Text("Nothing else planned today")
+                    .font(.system(size: NXType.callout))
+                    .foregroundStyle(NX.textTertiary)
+                    .padding(.vertical, 6)
+            }
             ForEach(blocks, id: \.id) { block in
                 let task = env.store.block(id: block.taskID)
                 let title = task?.displayTitle ?? block.titleSnapshot ?? "Task"
-                HStack(spacing: 10) {
-                    if let list = library.list(task?.listID) {
-                        NXListGlyph(list: list, size: 12).frame(width: 16).accessibilityHidden(true)
-                    }
-                    Text(title)
-                        .font(.system(size: NXType.body, weight: .medium))
-                        .foregroundStyle(NX.ink)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(NXFormat.clock(block.start))–\(NXFormat.clock(block.end))")
-                        .font(NX.mono(NXType.caption))
-                        .foregroundStyle(NX.textTertiary)
+                HStack(alignment: .top, spacing: 10) {
+                    NXWorkRowGlyph(list: library.list(task?.listID))
+                    NXWorkRowText(title: title, detail: detail(block))
                     Button { env.workbench.startWork(block.taskID) } label: {
                         Image(systemName: "play.fill").font(.system(size: NXType.micro)).frame(width: 12, height: 12)
                     }
@@ -163,12 +169,56 @@ private struct NXWorkPlanned: View {
                     .help("Start Working")
                     .accessibilityLabel("Start working on \(title)")
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 7)
                 .contentShape(Rectangle())
                 .onTapGesture { env.workbench.inspect(block.taskID) }
                 .accessibilityElement(children: .contain)
             }
         }
+    }
+
+    /// "11:30–11:50 · in 50 min", or "now" once its slot has begun.
+    private func detail(_ block: PlannedBlock) -> String {
+        let span = "\(NXFormat.clock(block.start))–\(NXFormat.clock(block.end))"
+        let minutes = Int(block.start.timeIntervalSince(now) / 60)
+        if minutes <= 0 { return "\(span) · now" }
+        return "\(span) · in \(minutes < 60 ? "\(minutes) min" : NXFormat.minutes(minutes))"
+    }
+}
+
+/// A Work list row's list glyph, on the title's first line.
+private struct NXWorkRowGlyph: View {
+    let list: TaskList?
+
+    var body: some View {
+        Group {
+            if let list { NXListGlyph(list: list, size: 12) } else { Color.clear }
+        }
+        .frame(width: 16, height: NX.lineHeight(NXType.body))
+        .accessibilityHidden(true)
+    }
+}
+
+/// A Work list row's title, up to two lines in the narrow column, over its
+/// times.
+private struct NXWorkRowText: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: NXType.body, weight: .medium))
+                .foregroundStyle(NX.ink)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(detail)
+                .font(.system(size: NXType.caption, weight: .medium))
+                .foregroundStyle(NX.textTertiary)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -223,7 +273,8 @@ private struct NXWorkDayStrip: View {
     }
 }
 
-/// Today's sessions, newest last, each its task, list and span.
+/// Today's sessions, newest last, each its task, list and span, and the
+/// minutes it recorded.
 private struct NXWorkSessions: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
@@ -232,29 +283,58 @@ private struct NXWorkSessions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NXCapsTitle(text: "Recorded today").padding(.bottom, 8)
+            NXCapsTitle(text: "Sessions").padding(.bottom, 8)
             ForEach(sessions, id: \.id) { session in
-                HStack(spacing: 10) {
-                    if let list = library.list(session.listID) {
-                        NXListGlyph(list: list, size: 12).frame(width: 16).accessibilityHidden(true)
-                    }
-                    Text(session.title.isEmpty ? "Task" : session.title)
-                        .font(.system(size: NXType.body, weight: .medium))
-                        .foregroundStyle(NX.ink)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(NXFormat.clock(session.startedAt))–\(session.endedAt.map(NXFormat.clock) ?? "now")")
-                        .font(NX.mono(NXType.caption))
-                        .foregroundStyle(NX.textTertiary)
+                HStack(alignment: .top, spacing: 10) {
+                    NXWorkRowGlyph(list: library.list(session.listID))
+                    NXWorkRowText(title: session.title.isEmpty ? "Task" : session.title,
+                                  detail: "\(NXFormat.clock(session.startedAt))–\(session.endedAt.map(NXFormat.clock) ?? "now")")
                     Text(NXFormat.minutes(Int(env.calendar.recordedMinutes(for: session, now: now).rounded())))
-                        .font(.system(size: NXType.caption, weight: .semibold))
+                        .font(.system(size: NXType.callout, weight: .semibold))
                         .foregroundStyle(NX.textSecondary)
                         .monospacedDigit()
-                        .frame(minWidth: 44, alignment: .trailing)
+                        .frame(minWidth: 36, alignment: .trailing)
                 }
                 .padding(.vertical, 7)
                 .accessibilityElement(children: .combine)
             }
         }
+    }
+}
+
+/// The Work page's two columns: the cards, and at 288pt beside them the
+/// planned queue and sessions, as Today's schedule sits beside its tasks.
+/// Once both don't fit, the queue and sessions go under the cards.
+private struct NXWorkColumns: Layout {
+    private let main: CGFloat = 400
+    private let side: CGFloat = 288
+    private let gap: CGFloat = 32
+    private let stackedGap: CGFloat = 32
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = frames(width: proposal.width, subviews: subviews)
+        return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(width: CGFloat?, subviews: Subviews) -> [CGRect] {
+        guard subviews.count == 2 else { return [] }
+        let width = width.flatMap { $0.isFinite ? $0 : nil } ?? main + gap + side
+        func height(_ index: Int, _ width: CGFloat) -> CGFloat {
+            subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        }
+        if width >= main + gap + side {
+            let left = width - gap - side
+            return [CGRect(x: 0, y: 0, width: left, height: height(0, left)),
+                    CGRect(x: left + gap, y: 0, width: side, height: height(1, side))]
+        }
+        let top = height(0, width)
+        return [CGRect(x: 0, y: 0, width: width, height: top),
+                CGRect(x: 0, y: top + stackedGap, width: width, height: height(1, width))]
     }
 }

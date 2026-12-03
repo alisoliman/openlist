@@ -115,7 +115,7 @@ struct TriageScreen: View {
                         if centres { decisions(card, mode: mode) }
                     }
                     .padding(.top, 16)
-                    if centres { centred { hand } } else { hand }
+                    if centres { pinned { hand } } else { hand }
                 } else if centres {
                     centred {
                         VStack(spacing: 8) {
@@ -145,15 +145,19 @@ struct TriageScreen: View {
                 // are, so the discs stand where they stood before they were
                 // named and the tray still clears them.
                 .padding(.bottom, -min(12, max(0, bottomInset - 22)))
-                // The page fades in behind the dock, so choices scrolling under
-                // it don't show between its discs.
-                .padding(.top, 16)
+                // The page fades in over the dock's top edge and is solid
+                // behind its discs and names, so the choices scrolling under
+                // it never show between them: at the accessibility sizes
+                // the cards run on under the dock at rest.
+                .padding(.top, Self.dockFade)
                 .background {
-                    LinearGradient(stops: [.init(color: OL.ground.opacity(0), location: 0),
-                                           .init(color: OL.ground, location: 0.3)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .ignoresSafeArea(edges: .bottom)
-                        .accessibilityHidden(true)
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [OL.ground.opacity(0), OL.ground], startPoint: .top, endPoint: .bottom)
+                            .frame(height: Self.dockFade)
+                        OL.ground
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                    .accessibilityHidden(true)
                 }
             }
         }
@@ -210,9 +214,25 @@ struct TriageScreen: View {
         .padding(.bottom, Self.trayRoom - OLMetrics.screenBottom)
     }
 
+    /// The card dealt right under the switch, as in landscape, and taking
+    /// the height the window has spare (up to `TriageRoomLayout.growth`), so
+    /// its choices and decisions follow it down rather than the three
+    /// floating mid-window with the room split above and below (an iPad in
+    /// portrait). Scrolls when it's taller than that.
+    private func pinned(@ViewBuilder _ content: () -> some View) -> some View {
+        TriageRoomLayout {
+            Color.clear.containerRelativeFrame(.vertical) { height, _ in max(0, height - 150 - Self.trayRoom) }
+            content()
+        }
+        .padding(.bottom, Self.trayRoom - OLMetrics.screenBottom)
+    }
+
     /// The tray's place at the foot of the screen: a message 56 high, 76
     /// above the bottom edge of the safe area, and a little air.
     private static let trayRoom: CGFloat = 148
+
+    /// The dock's fade over the page above it.
+    private static let dockFade: CGFloat = 16
 
     /// Closes triage: the cover it's in, or, shown as a page of the window,
     /// back to the page it came from.
@@ -756,6 +776,10 @@ private struct TriageTaskCard<Header: View, Title: View>: View {
         _minHeight = ScaledMetric(wrappedValue: height, relativeTo: .title)
     }
 
+    /// A wide, tall window, an iPad's: a fifth shorter at rest, and taking
+    /// the height the page offers it (`TriageRoomLayout`).
+    private var wideAndTall: Bool { widthClass == .regular && heightClass == .regular }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
@@ -765,10 +789,10 @@ private struct TriageTaskCard<Header: View, Title: View>: View {
         }
         .foregroundStyle(OL.ink)
         .padding(OLMetrics.cardPadding)
-        // A fifth shorter on a wide, tall window, where it's wider too and
-        // the decisions stand under its choices rather than at the thumb.
-        .frame(maxWidth: .infinity, minHeight: min(minHeight * (widthClass == .regular && heightClass == .regular ? 0.8 : 1), 320),
-               alignment: .topLeading)
+        // A fifth shorter at rest on a wide, tall window, where it's wider
+        // too and the decisions stand under its choices rather than at the
+        // thumb; there it grows into the room the page has spare.
+        .frame(maxWidth: .infinity, minHeight: min(minHeight * (wideAndTall ? 0.8 : 1), 320), alignment: .topLeading)
         .background {
             ZStack {
                 if let accent {
@@ -976,8 +1000,6 @@ private struct TriageFinished: View {
     /// the page centres it with its action.
     var fills = true
     @Environment(PhoneEnvironment.self) private var env
-    @Environment(\.horizontalSizeClass) private var widthClass
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.olStyle) private var style
     @State private var closed = 0.0
     /// Whether the tick of a pass with nothing in it has drawn itself in.
@@ -1040,14 +1062,7 @@ private struct TriageFinished: View {
                 }
             }
             if !tally.isEmpty {
-                // Rows of three, or two where three would leave one alone
-                // (four kinds) or not fit the words; one at accessibility
-                // sizes. A wide window holds them all in one row.
-                let across = widthClass == .regular && dynamicTypeSize <= .large ? 6
-                    : tally.count == 4 || dynamicTypeSize > .xLarge ? 2 : 3
-                let columns = Array(repeating: GridItem(.flexible(), spacing: OLMetrics.cardGap, alignment: .top),
-                                    count: dynamicTypeSize.isAccessibilitySize ? 1 : min(tally.count, across))
-                LazyVGrid(columns: columns, spacing: OLMetrics.cardGap) {
+                TriageTileGrid(spacing: OLMetrics.cardGap) {
                     ForEach(tally, id: \.decision) { entry in
                         OLStatTile(entry.count, title: entry.decision.title, symbol: entry.decision.symbol,
                                    tint: tint(entry.decision))
@@ -1065,6 +1080,87 @@ private struct TriageFinished: View {
         case .done: OL.success
         case .trashed: OL.muted
         default: OL.accentRing
+        }
+    }
+}
+
+/// The room a wide window's page has under the switch (the first view, a
+/// container-relative measure) offered to the hand dealt there (the
+/// second), whose task card grows into it, by `growth` at most: a poster,
+/// not a wall. Both stand at the top; the hand's own height wins where
+/// it's taller than the room.
+private struct TriageRoomLayout: Layout {
+    /// How much taller than at rest the card grows.
+    static let growth: CGFloat = 260
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return subviews.first?.sizeThatFits(proposal) ?? .zero }
+        let room = subviews[0].sizeThatFits(proposal).height
+        let hand = subviews[1].sizeThatFits(handProposal(width: proposal.width, room: room, subviews: subviews))
+        return CGSize(width: proposal.width ?? hand.width, height: max(room, hand.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+            return
+        }
+        let room = subviews[0].sizeThatFits(proposal).height
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: room))
+        subviews[1].place(at: bounds.origin, proposal: handProposal(width: bounds.width, room: room, subviews: subviews))
+    }
+
+    private func handProposal(width: CGFloat?, room: CGFloat, subviews: Subviews) -> ProposedViewSize {
+        let natural = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        return ProposedViewSize(width: width, height: max(natural, min(room, natural + Self.growth)))
+    }
+}
+
+/// The finished pass's tiles: all in one row where each holds its name on
+/// one line, else rows of three, or two where three would leave one alone
+/// (four kinds), else one a row. A tile is never narrower than its name, so
+/// no name breaks inside a word ("Snooze-d" on an iPad in portrait). The
+/// tiles in a row stand as tall as its tallest.
+private struct TriageTileGrid: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +)
+            + spacing * CGFloat(subviews.count - 1)
+        let rows = rows(width: width, subviews: subviews)
+        return CGSize(width: width, height: rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(width: bounds.width, subviews: subviews) {
+            for (place, index) in row.indices.enumerated() {
+                let x = bounds.minX + CGFloat(place) * (row.tileWidth + spacing)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: row.tileWidth, height: row.height))
+            }
+            y += row.height + spacing
+        }
+    }
+
+    /// The most columns whose tiles each hold the widest tile's words on
+    /// one line, from those that leave no tile alone on its row.
+    private func columns(width: CGFloat, subviews: Subviews) -> Int {
+        let count = subviews.count
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let candidates = [count] + [3, 2].filter { $0 < count && !($0 == 3 && count == 4) }
+        return candidates.first { columns in
+            (width - spacing * CGFloat(columns - 1)) / CGFloat(columns) >= widest
+        } ?? 1
+    }
+
+    private func rows(width: CGFloat, subviews: Subviews) -> [(indices: Range<Int>, tileWidth: CGFloat, height: CGFloat)] {
+        let columns = max(1, columns(width: width, subviews: subviews))
+        let tileWidth = max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+        return stride(from: 0, to: subviews.count, by: columns).map { start in
+            let indices = start..<min(start + columns, subviews.count)
+            let height = indices.map { subviews[$0].sizeThatFits(ProposedViewSize(width: tileWidth, height: nil)).height }.max() ?? 0
+            return (indices, tileWidth, height)
         }
     }
 }

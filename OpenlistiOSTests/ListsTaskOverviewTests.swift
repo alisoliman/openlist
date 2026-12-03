@@ -15,13 +15,20 @@ struct ListsTaskOverviewTests {
         #expect(Set(tasks.map(\.id)).count == tasks.count)
     }
 
-    /// The queue's count says where the tasks beyond the cards' "19 open" are.
-    @Test func theQueuesCountNamesTheInboxsShare() throws {
+    /// Lists says one sentence over both views, which the queue's own count
+    /// agrees with: the cards' tasks and the Inbox's, adding up to the queue.
+    @Test func listsSummaryAgreesWithTheQueue() throws {
         let phone = try TestPhone(seeded: true)
         let (library, blocks) = try snapshot(phone)
         let tasks = ListsTaskOverview.tasks(in: library, blocks: blocks)
-        #expect(ListsTasksGroup.title(open: tasks.count, inbox: tasks.count(where: library.isInbox)) == "25 open · 6 in Inbox")
-        #expect(ListsTasksGroup.title(open: 5, inbox: 0) == "5 open")
+        #expect(library.open.count == tasks.count)
+        #expect(ListsScreen.summary(open: library.open.count, inbox: library.open.count(where: library.isInbox),
+                                    hasLists: true) == "25 open · 19 in lists · 6 in Inbox")
+        #expect(ListsTasksGroup.title(open: tasks.count) == "25 open")
+        #expect(ListsScreen.summary(open: 5, inbox: 0, hasLists: true) == "5 open")
+        #expect(ListsScreen.summary(open: 2, inbox: 2, hasLists: false) == "2 open, all in Inbox")
+        #expect(ListsScreen.summary(open: 0, inbox: 0, hasLists: true) == "Nothing open")
+        #expect(ListsScreen.summary(open: 0, inbox: 0, hasLists: false) == nil)
     }
 
     @Test func aCombinationOfListsFiltersTheQueueWithoutChangingTaskOwnership() throws {
