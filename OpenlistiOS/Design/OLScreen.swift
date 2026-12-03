@@ -197,6 +197,9 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 44)
+            // The page under a title of its own starts a header's gap down,
+            // as Find's field does under its title.
+            .padding(.bottom, OLMetrics.headerGap - 8)
         } else if sidebar != nil {
             if Trailing.self != EmptyView.self {
                 HStack(spacing: 0) {

@@ -241,7 +241,10 @@ final class PhoneNavigator {
             }
         case .fullScreenCover:
             // Triage already up switches to the cards asked for.
-            if case let .triage(mode) = route { triageMode = mode }
+            if case let .triage(mode) = route {
+                triageMode = mode
+                if usesSidebar { return showTriageInDetail(mode) }
+            }
             present(cover: route == .working ? .working : .triage)
         case .settingsStack:
             if case .settings = sheet {
@@ -272,12 +275,27 @@ final class PhoneNavigator {
         setPath([.settings], for: tab)
     }
 
+    /// Triage beside the sidebar: the Inbox's page in the detail column,
+    /// lit as the Inbox in the sidebar, rather than a cover over the whole
+    /// window; its Close goes back to the Inbox.
+    private func showTriageInDetail(_ mode: TriageMode) {
+        dismissModals()
+        tab = .inbox
+        inboxPath = [.triage(mode)]
+    }
+
     /// The window changed between the sidebar and the dock: Settings moves
     /// with it, from its sheet into the detail column or back, keeping the
-    /// pages pushed inside it.
+    /// pages pushed inside it, and Triage's cover becomes the Inbox's page.
     func layoutChanged(usesSidebar: Bool) {
         self.usesSidebar = usesSidebar
         if usesSidebar {
+            if cover == .triage, coverPath.isEmpty {
+                pendingModal?.cancel()
+                pendingModal = nil
+                cover = nil
+                showTriageInDetail(triageMode)
+            }
             guard case .settings = sheet else { return }
             let inside = settingsPath
             pendingModal?.cancel()
@@ -354,10 +372,11 @@ final class PhoneNavigator {
             tab = route.home
             setPath([route], for: tab)
         case let .triage(mode):
+            triageMode = mode
+            if usesSidebar { return showTriageInDetail(mode) }
             // Whatever is up closes first, inside present(cover:).
             tab = .inbox
             inboxPath = []
-            triageMode = mode
             present(cover: .triage)
         case .working:
             present(cover: .working)

@@ -168,6 +168,8 @@ struct OLActionDock<Content: View>: View {
     var dropsLikeTheDock = false
     @ViewBuilder var content: Content
     @Environment(\.olDockDrop) private var dockDrop
+    @Environment(\.olActionDockHeight) private var reportHeight
+    @State private var id = UUID()
 
     init(dropsLikeTheDock: Bool = false, @ViewBuilder content: () -> Content) {
         self.dropsLikeTheDock = dropsLikeTheDock
@@ -178,10 +180,21 @@ struct OLActionDock<Content: View>: View {
         HStack(spacing: 12) { content }
             .padding(.horizontal, OLMetrics.gutter)
             .padding(.bottom, dropsLikeTheDock ? 0 : 8)
+            // How tall it stands, for the tray to rise above it: at the
+            // accessibility sizes Triage's named discs are twice the
+            // 64 pt the tray otherwise allows for.
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { reportHeight?(id, $0) }
+            .onDisappear { reportHeight?(id, nil) }
             .offset(y: dropsLikeTheDock ? dockDrop : 0)
             .frame(maxWidth: OLMetrics.paperWidth)
             .frame(maxWidth: .infinity)
     }
+}
+
+extension EnvironmentValues {
+    /// Where a screen's `OLActionDock` says how tall it is (nil as it
+    /// goes), so the host's tray can sit above it (`TrayHost`'s callers).
+    @Entry var olActionDockHeight: (@MainActor (UUID, CGFloat?) -> Void)?
 }
 
 // MARK: - C22 Bulk bar

@@ -31,6 +31,19 @@ struct PadWorkspace: View {
                         .frame(maxWidth: OLMetrics.paperWidth)
                         .padding(.bottom, trayBottom)
                 }
+                // Capture hangs from under the bar's + as a popover, as
+                // Calendar's new event does: over the page it came from,
+                // beside the sidebar rather than over it, the keyboard below.
+                // One anchor that's always in the window, whatever opened it
+                // (the +, Say tasks, ⌘N, a link), rather than each page's
+                // toolbar item, which a route can ask for before it's there.
+                .overlay(alignment: .topTrailing) {
+                    Color.clear
+                        .frame(width: 44, height: 1)
+                        .padding(.trailing, 14)
+                        .modifier(PadCapturePopover())
+                        .accessibilityHidden(true)
+                }
         }
         .navigationSplitViewStyle(.balanced)
         // The glass sidebar floats over the page's own warm canvas rather
@@ -86,13 +99,9 @@ struct PadToday<Single: View>: View {
 /// Each pushed page supplies these items to the detail navigation bar: Say
 /// tasks in its own glass, then the + filled in the accent, the window's one
 /// primary action as the dock's + is the phone's. Capture opens as a popover
-/// from the button that asked for it (Calendar's new event on iPad): a small
-/// form beside the + that leaves the sidebar and the page in view, rather
-/// than a sheet over the middle of the window. Only the page on top of the
-/// stack (`isTop`) anchors it.
+/// under the + (`PadCapturePopover`).
 struct PadWorkspaceToolbar: ToolbarContent {
     let navigator: PhoneNavigator
-    var isTop = true
 
     private var newTask: some View {
         Button {
@@ -115,48 +124,40 @@ struct PadWorkspaceToolbar: ToolbarContent {
             }
             .accessibilityIdentifier("sidebar.voiceCapture")
             .disabled(!navigator.dockHiders.isEmpty)
-            .modifier(PadCapturePopover(navigator: navigator, listens: true, isActive: isTop))
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
             // Where the phone hides its dock for a page's own bar (Task
             // detail's Start working, Select's actions), the + steps back to
             // plain glass so the page's action stays the one filled.
-            Group {
-                if navigator.showsScreenBar {
-                    newTask.buttonStyle(.glass)
-                } else {
-                    newTask.buttonStyle(.glassProminent).tint(OL.accent)
-                }
+            if navigator.showsScreenBar {
+                newTask.buttonStyle(.glass)
+            } else {
+                newTask.buttonStyle(.glassProminent).tint(OL.accent)
             }
-            .modifier(PadCapturePopover(navigator: navigator, listens: false, isActive: isTop))
         }
     }
 }
 
-/// Capture in a popover from the toolbar button that opened it: Say tasks
-/// for a request that starts listening, the + for the rest. Dismissing it
-/// is Capture's own (Cancel, or a tap outside that asks first when there's a
-/// draft), as its sheet's is.
+/// Capture in a popover from under the toolbar's +: the navigator's Capture
+/// sheet, which the shell's own sheet leaves to this beside the sidebar.
+/// Dismissing it is Capture's own (Cancel, or a tap outside that asks first
+/// when there's a draft), as its sheet's is.
 private struct PadCapturePopover: ViewModifier {
-    let navigator: PhoneNavigator
-    let listens: Bool
-    let isActive: Bool
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
 
-    /// The popover's width: the capture form's measure, wide enough for its
-    /// field and a row of list chips, narrow enough to sit beside the +.
-    static let width: CGFloat = 540
+    /// The capture form's measure: its field and two rows of list chips,
+    /// narrow enough to hang beside the + clear of the sidebar.
+    static let width: CGFloat = 480
 
     func body(content: Content) -> some View {
-        let navigator = navigator
-        content.popover(item: Binding(get: { request }, set: { if $0 == nil { navigator.sheet = nil } }),
+        let navigator = env.navigator
+        content.popover(item: Binding(get: { request(navigator) }, set: { if $0 == nil { navigator.dismissSheet() } }),
                         arrowEdge: .top) { request in
             CaptureScreen(request: request, draft: navigator.captureDraft, spoken: navigator.capturedSpoken)
                 .frame(width: Self.width)
-                .fixedSize(horizontal: false, vertical: true)
                 .olSheet(grabber: false)
                 .environment(env)
                 .environment(\.phoneLibrary, library)
@@ -165,8 +166,8 @@ private struct PadCapturePopover: ViewModifier {
         }
     }
 
-    private var request: CaptureRequest? {
-        guard isActive, case let .capture(request) = navigator.sheet, request.listens == listens else { return nil }
+    private func request(_ navigator: PhoneNavigator) -> CaptureRequest? {
+        guard case let .capture(request) = navigator.sheet else { return nil }
         return request
     }
 }

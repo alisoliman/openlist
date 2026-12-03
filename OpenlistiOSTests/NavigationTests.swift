@@ -186,6 +186,26 @@ struct NavigationTests {
         #expect(fresh.sheet == nil && fresh.path(for: fresh.tab) == [.settings, .trash])
     }
 
+    /// Beside the sidebar Triage is the Inbox's page, not a cover over the
+    /// window, whether asked for from a screen or a link; a cover asked for
+    /// before the window knew its layout moves there too.
+    @Test func triageIsTheInboxsPageBesideTheSidebar() {
+        let navigator = PhoneNavigator()
+        navigator.layoutChanged(usesSidebar: true)
+        navigator.open(.triage(.undated))
+        #expect(navigator.cover == nil)
+        #expect(navigator.tab == .inbox && navigator.inboxPath == [.triage(.undated)])
+        #expect(navigator.triageMode == .undated)
+        navigator.show(.triage(.inbox))
+        #expect(navigator.cover == nil && navigator.inboxPath == [.triage(.inbox)])
+
+        let launched = PhoneNavigator()
+        launched.show(.triage(.inbox))
+        #expect(launched.cover == .triage)
+        launched.layoutChanged(usesSidebar: true)
+        #expect(launched.cover == nil && launched.inboxPath == [.triage(.inbox)])
+    }
+
     @Test func settingsIsASheetWithItsOwnStack() {
         let navigator = PhoneNavigator()
         navigator.open(.settings)

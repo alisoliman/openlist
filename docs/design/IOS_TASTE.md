@@ -496,11 +496,18 @@ edit mode preserves beauty).
   bottom of the detail's stack is the place lit in the sidebar, so its page
   drops its way back (`OLSidebarTopBar` through `OLTopBar`); Settings is
   such a place, its page in the detail column with a serif title in place
-  of the phone sheet's eyebrow and Done. Capture is a 540 pt popover from
-  the toolbar's + (from Say tasks when it starts listening), beside the
-  button, clear of the sidebar and above the keyboard. Narrower windows
-  without the sidebar keep the phone's sheets; `PhoneNavigator`
-  `layoutChanged(usesSidebar:)` moves Settings between the two.
+  of the phone sheet's eyebrow and Done. Triage is the Inbox's page in the
+  detail column rather than a cover over the sidebar. Capture is a 480 pt
+  popover hanging from under the toolbar's +, clear of the sidebar and above
+  the keyboard, anchored on the workspace itself so a route or a link can
+  open it before any toolbar is drawn. Narrower windows without the sidebar
+  keep the phone's sheets and covers; `PhoneNavigator`
+  `layoutChanged(usesSidebar:)` moves Settings and Triage between the two.
+- **Tray over a screen's own bar** (Task detail's, Select's, Triage's,
+  Working's `OLActionDock`): each dock reports its height
+  (`olActionDockHeight`), and the tray sits 12 pt above the tallest, so at
+  accessibility sizes it never covers the decisions; in a cover it keeps
+  the page's measure (`OLMetrics.paperWidth`) on an iPad.
 
 ### Colour maths
 

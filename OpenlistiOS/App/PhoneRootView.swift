@@ -23,6 +23,8 @@ private struct PhoneShell: View {
     @Environment(\.horizontalSizeClass) private var widthClass
     @State private var bottomSafeArea: CGFloat = 34
     @State private var sidebarVisibility = NavigationSplitViewVisibility.all
+    /// Task detail's and Select's own bars, as tall as their words make them.
+    @State private var screenBars = OLScreenBars()
     /// The keyboard is up: the dock goes behind it, as a tab bar does,
     /// rather than riding above it and taking the rows' room.
     @State private var isKeyboardUp = false
@@ -40,6 +42,7 @@ private struct PhoneShell: View {
                 dockWorkspace
             }
         }
+        .environment(\.olActionDockHeight, screenBars.report)
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts(usesSidebar: usesSidebar) }
         .background {
@@ -68,7 +71,7 @@ private struct PhoneShell: View {
                 .environment(\.olStyle, style)
                 .environment(\.appClock, env.clock)
         }
-        .fullScreenCover(item: $navigator.cover) { cover in
+        .fullScreenCover(item: rootCover) { cover in
             PhoneCoverContent(cover: cover)
                 .environment(env)
                 .environment(\.phoneLibrary, library)
@@ -100,6 +103,15 @@ private struct PhoneShell: View {
         let navigator = env.navigator
         let usesSidebar = usesSidebar
         return Binding(get: { usesSidebar ? nil : navigator.sheet }, set: { navigator.sheet = $0 })
+    }
+
+    /// The navigator's cover, but for Triage beside the sidebar, which is
+    /// the Inbox's page there; until the navigator has moved it, nothing.
+    private var rootCover: Binding<PhoneCover?> {
+        let navigator = env.navigator
+        let usesSidebar = usesSidebar
+        return Binding(get: { usesSidebar && navigator.cover == .triage && navigator.coverPath.isEmpty ? nil : navigator.cover },
+                       set: { navigator.cover = $0 })
     }
 
     /// The sidebar whenever the window is regular width, whatever the
@@ -155,7 +167,7 @@ private struct PhoneShell: View {
     /// above the screen's edge.
     private func trayLift(showsDock: Bool, screenBar: Bool) -> CGFloat {
         if showsDock { return OLMetrics.dockHeight + 12 - dockDrop }
-        if screenBar { return OLMetrics.trayAboveScreenBar - dockDrop }
+        if screenBar { return screenBars.trayLift - dockDrop }
         return max(0, 32 - bottomSafeArea)
     }
 }
@@ -187,7 +199,7 @@ struct PhoneTabStack: View {
             .navigationBarBackButtonHidden(showsWorkspaceToolbar)
             .toolbar {
                 if showsWorkspaceToolbar {
-                    PadWorkspaceToolbar(navigator: env.navigator, isTop: route.map { path.last == $0 } ?? path.isEmpty)
+                    PadWorkspaceToolbar(navigator: env.navigator)
                 }
             }
     }
@@ -284,6 +296,7 @@ private struct PhoneSheetContent: View {
 private struct PhoneCoverContent: View {
     let cover: PhoneCover
     @Environment(PhoneEnvironment.self) private var env
+    @State private var screenBars = OLScreenBars()
 
     var body: some View {
         @Bindable var navigator = env.navigator
@@ -296,8 +309,32 @@ private struct PhoneCoverContent: View {
             }
             .navigationDestination(for: PhoneRoute.self) { PhoneScreen(route: $0) }
         }
-        .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, OLMetrics.trayAboveScreenBar) }
+        .environment(\.olActionDockHeight, screenBars.report)
+        // Above the screen's own bar however tall its words have made it,
+        // and no wider than the page's measure on an iPad.
+        .overlay(alignment: .bottom) {
+            TrayHost(announces: true)
+                .frame(maxWidth: OLMetrics.paperWidth)
+                .padding(.bottom, screenBars.trayLift)
+        }
         .overlay(alignment: .top) { PhoneNoticeBanner() }
+    }
+}
+
+/// The screens' own bottom bars (`OLActionDock`) on show in a stack, as they
+/// report their heights, for the tray to clear the tallest.
+@Observable
+@MainActor
+final class OLScreenBars {
+    private var heights: [UUID: CGFloat] = [:]
+
+    func report(_ id: UUID, _ height: CGFloat?) {
+        if heights[id] != height { heights[id] = height }
+    }
+
+    /// 12 pt above the tallest bar, and never lower than a 64 pt bar asks.
+    var trayLift: CGFloat {
+        max(OLMetrics.trayAboveScreenBar, (heights.values.max() ?? 0) + 12)
     }
 }
 
