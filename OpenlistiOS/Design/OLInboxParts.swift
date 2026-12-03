@@ -162,7 +162,8 @@ struct OLStatTile: View {
                 .accessibilityHidden(true)
             OLHeroMetric(value, label: title, scale: .small)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // As tall as its row, where a grid gives it the row's height.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(14)
         .olCard()
     }
