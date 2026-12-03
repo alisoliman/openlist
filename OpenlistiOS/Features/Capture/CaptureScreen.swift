@@ -60,6 +60,8 @@ struct CaptureScreen: View {
     /// What Return just added, said in the sheet with its Undo, as the
     /// sheet stays for the next task.
     @State private var added: String?
+    /// How many tasks Return has added, which bounces the tick beside them.
+    @State private var addedCount = 0
     /// Lines last taken as rows, and when: the field sends a paste again
     /// while it catches up with the text it kept, and it's taken once.
     @State private var takenPaste: (text: String, at: Date)?
@@ -221,7 +223,14 @@ struct CaptureScreen: View {
                 .accessibilityLabel(details.isEmpty ? "Task details" : "Saves as \(details.joined(separator: ", "))")
                 if let added {
                     HStack(spacing: 8) {
-                        Label(added, systemImage: "checkmark.circle.fill")
+                        Label {
+                            Text(added)
+                        } icon: {
+                            // Each task added ticks off, so a run of them
+                            // feels like progress rather than the same line.
+                            Image(systemName: "checkmark.circle.fill")
+                                .symbolEffect(.bounce, value: addedCount)
+                        }
                             .font(OLFont.meta)
                             .foregroundStyle(OL.successText)
                             .lineLimit(1)
@@ -823,6 +832,7 @@ struct CaptureScreen: View {
             let block = try env.store.saveCapture(snapshot, destinationID: target?.id)
             env.actions.reportCapture(block)
             guard keepsOpen else { return finish() }
+            addedCount += 1
             added = "Added “\(block.displayTitle)” to \(target?.displayTitle ?? "Inbox")"
             AccessibilityNotification.Announcement(added ?? "").post()
             listID = target?.id ?? listID

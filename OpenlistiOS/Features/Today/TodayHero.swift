@@ -16,6 +16,11 @@ struct TodayHero: View {
     let overdue: Int
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.olStyle) private var style
+
+    /// Every task of the day done: "All done" gets its tick, with a success
+    /// tap, the day's one celebration.
+    private var isComplete: Bool { total > 0 && done >= total }
 
     var body: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
@@ -28,6 +33,7 @@ struct TodayHero: View {
             words
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .olFeedback(.success, trigger: isComplete) { _, complete in complete }
     }
 
     private var words: some View {
@@ -36,10 +42,18 @@ struct TodayHero: View {
             Text(OLFormat.eyebrowDate(day, calendar: env.settings.calendar))
                 .font(OLFont.eyebrow)
                 .foregroundStyle(OL.muted)
-            Text(left == 0 ? "All done" : "\(left) to go")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(OL.ink)
-                .contentTransition(.numericText(value: Double(left)))
+            HStack(spacing: 6) {
+                if isComplete {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(OL.successText)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                        .accessibilityHidden(true)
+                }
+                Text(left == 0 ? "All done" : "\(left) to go")
+                    .foregroundStyle(OL.ink)
+                    .contentTransition(.numericText(value: Double(left)))
+            }
+            .font(.title3.weight(.semibold))
             if overdue > 0 {
                 Label("\(overdue) overdue", systemImage: "exclamationmark.circle.fill")
                     .font(OLFont.meta.weight(.semibold))
@@ -48,6 +62,10 @@ struct TodayHero: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+        // What's left rolls as tasks are ticked, and the tick springs in;
+        // the ring animates its own arc.
+        .animation(style.animation(OLStyle.progress), value: done)
+        .animation(style.fading(.snappy(duration: 0.3)), value: isComplete)
         .accessibilityElement(children: .combine)
     }
 }

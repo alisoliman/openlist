@@ -29,6 +29,8 @@ struct OLDayRing: View {
     @ScaledMetric private var diameter: CGFloat
     private let maxDiameter: CGFloat
     @Environment(\.olStyle) private var style
+    /// Set as the ring appears, which bounces an empty ring's symbol once.
+    @State private var hasAppeared = false
 
     /// - Parameter size: the diameter at the default text size; it grows with
     ///   the large title's text style, to `maxSize`.
@@ -60,9 +62,12 @@ struct OLDayRing: View {
 
     @ViewBuilder private func middle(size: CGFloat) -> some View {
         if total == 0, let symbol {
+            // A clear day's sun greets it with a small bounce.
             Image(systemName: symbol)
                 .font(.system(size: size * 0.22, weight: .medium))
                 .foregroundStyle(OL.muted)
+                .symbolEffect(.bounce.up, options: .nonRepeating, value: hasAppeared)
+                .onAppear { hasAppeared = true }
                 .accessibilityHidden(true)
         } else if total > 0 {
             VStack(spacing: 0) {

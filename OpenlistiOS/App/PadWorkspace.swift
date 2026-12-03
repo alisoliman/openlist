@@ -163,6 +163,8 @@ private struct PadCapturePopover: ViewModifier {
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
                 .environment(\.appClock, env.clock)
+                // As the shell's sheet and cover: Reduce motion stills symbols.
+                .symbolEffectsRemoved(style.reduceMotion)
         }
     }
 

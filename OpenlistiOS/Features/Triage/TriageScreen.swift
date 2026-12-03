@@ -978,7 +978,10 @@ private struct TriageFinished: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.olStyle) private var style
     @State private var closed = 0.0
+    /// Whether the tick of a pass with nothing in it has drawn itself in.
+    @State private var tickDrawn = false
     @ScaledMetric(relativeTo: .largeTitle) private var ringSize: CGFloat = 176
 
     var body: some View {
@@ -1010,9 +1013,14 @@ private struct TriageFinished: View {
                             .foregroundStyle(OL.muted)
                     }
                 } else {
+                    // The tick draws itself in as the ring closes round it.
                     OLTick()
+                        .trim(from: 0, to: tickDrawn || style.reduceMotion ? 1 : 0)
                         .stroke(OL.success, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                         .frame(width: 44, height: 44)
+                        .onAppear {
+                            withAnimation(style.animation(.easeOut(duration: 0.35).delay(0.12))) { tickDrawn = true }
+                        }
                 }
             }
             .frame(width: min(ringSize, 260), height: min(ringSize, 260))

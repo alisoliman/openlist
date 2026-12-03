@@ -70,6 +70,7 @@ private struct PhoneShell: View {
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
                 .environment(\.appClock, env.clock)
+                .symbolEffectsRemoved(style.reduceMotion)
         }
         .fullScreenCover(item: rootCover) { cover in
             PhoneCoverContent(cover: cover)
@@ -77,11 +78,15 @@ private struct PhoneShell: View {
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
                 .environment(\.appClock, env.clock)
+                .symbolEffectsRemoved(style.reduceMotion)
         }
         #if DEBUG
         .modifier(ComponentGalleryPresenter())
         #endif
         .environment(\.olStyle, style)
+        // Symbols' bounces and morphs go with the in-app Reduce motion as
+        // they do with the system's.
+        .symbolEffectsRemoved(style.reduceMotion)
         .environment(\.appClock, env.clock)
         .environment(\.calendar, env.settings.calendar)
         .environment(\.olDockDrop, dockDrop)

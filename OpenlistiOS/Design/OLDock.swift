@@ -27,6 +27,8 @@ struct OLDock: View {
     @Environment(\.olStyle) private var style
     @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
     @State private var capturePressed = false
+    /// Taps on each tab, which bounce its symbol.
+    @State private var taps: [PhoneTab: Int] = [:]
 
     var body: some View {
         GlassEffectContainer(spacing: 14) {
@@ -65,6 +67,7 @@ struct OLDock: View {
         let isOn = tab == item
         let showsBadge = item == .inbox && inboxCount > 0
         return Button {
+            taps[item, default: 0] += 1
             if isOn { reselect(item) } else {
                 withAnimation(style.animation(.snappy(duration: 0.28))) { tab = item }
             }
@@ -77,6 +80,7 @@ struct OLDock: View {
                 Image(systemName: item.symbol)
                     .font(.system(size: 17, weight: .medium))
                     .symbolVariant(isOn ? .fill : .none)
+                    .symbolEffect(.bounce.down, value: taps[item, default: 0])
                     .frame(height: 22)
                 Text(item.title)
                     .font(OLFont.tabLabel)

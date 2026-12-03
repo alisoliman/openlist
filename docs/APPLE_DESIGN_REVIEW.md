@@ -369,5 +369,11 @@ rather than part of this pass. Each one names the trade-off.
   values. `DesignTokenTests` checks the iPhone tokens' contrast in all four states.
 - Words stay at least 11 pt on iPhone and 10 pt on the Mac, scale with Dynamic Type on
   iPhone and in iOS widgets, and never rely on colour alone.
+- Motion on iPhone and iPad goes through `OLStyle`: `style.animation(_:)` for movement,
+  which Reduce motion drops, and `style.fading(_:)` for changes that should still be seen.
+  Symbol effects need nothing more, as the root, and the sheets, covers and iPad popover it
+  presents, remove them under either Reduce motion.
+  Keep the playful moments where they reward something (a tick, an add, a finished day),
+  and keep what's seen tens of times a day small and under 300 ms.
 - Re-run the skill's review (`SKILL.md › Review process`) on any new screen. Load
   `accessibility.md`, `layout.md`, `typography.md`, `color.md` and the platform page first.

@@ -86,7 +86,44 @@ struct OLCheckmark: View {
         }
         .frame(width: size, height: size)
         .animation(style.animation(OLStyle.checkbox), value: state)
+        // A tick lands: the box gives under the finger and springs back a
+        // little past full size as a ring of green goes out from it and
+        // fades, the one reward a task list owes every finished task. Under
+        // Reduce motion the tick draws as before, without the pop.
+        .background {
+            Circle()
+                .stroke(OL.success, lineWidth: 1.5)
+                .keyframeAnimator(initialValue: Burst(), trigger: ticks) { ring, burst in
+                    ring.scaleEffect(burst.scale).opacity(burst.opacity)
+                } keyframes: { _ in
+                    KeyframeTrack(\.scale) {
+                        MoveKeyframe(1)
+                        CubicKeyframe(1.9, duration: 0.45)
+                    }
+                    KeyframeTrack(\.opacity) {
+                        MoveKeyframe(0.6)
+                        CubicKeyframe(0, duration: 0.45)
+                    }
+                }
+        }
+        .keyframeAnimator(initialValue: 1.0, trigger: ticks) { box, scale in
+            box.scaleEffect(scale)
+        } keyframes: { _ in
+            MoveKeyframe(0.86)
+            SpringKeyframe(1, duration: 0.4, spring: .init(duration: 0.4, bounce: 0.55))
+        }
+        .onChange(of: state) { old, new in
+            if new == .done, old != .done, !style.reduceMotion { ticks += 1 }
+        }
         .accessibilityHidden(true)
+    }
+
+    /// Each tick of an open box, which plays the pop.
+    @State private var ticks = 0
+
+    private struct Burst {
+        var scale = 1.0
+        var opacity = 0.0
     }
 
     /// With Differentiate Without Color on, a priority shows in the ring's

@@ -29,13 +29,32 @@ for directory in .build/checkouts/swift-atomics/Sources/_AtomicsShims/include \
     FLAGS+=(-I "$directory")
 done
 if [[ "$BIN" == "$PWD/.build/out/Products/"* ]]; then
-    for map in .build/out/Intermediates.noindex/GeneratedModuleMaps/CNIO*.modulemap; do
+    # Swift Build generates maps for C targets without a checked-in map.
+    # Newer swift-nio releases provide their own, so use those when no
+    # generated map exists for that target. Unmatched globs must stay empty.
+    shopt -s nullglob
+    GENERATED_MAPS=.build/out/Intermediates.noindex/GeneratedModuleMaps
+    for map in "$GENERATED_MAPS"/CNIO*.modulemap; do
         FLAGS+=(-Xcc "-fmodule-map-file=$map")
     done
+    shopt -u nullglob
 else
     while IFS= read -r map; do FLAGS+=(-Xcc "-fmodule-map-file=$map"); done \
         < <(find "$BIN" -path '*/C*.build/module.modulemap' -type f)
 fi
+# Swift-nio also ships module maps for some C targets. Add each one only
+# when the selected build system did not generate a map for that target.
+shopt -s nullglob
+for map in .build/checkouts/swift-nio/Sources/CNIO*/include/module.modulemap; do
+    module=$(basename "$(dirname "$(dirname "$map")")")
+    if [[ "$BIN" == "$PWD/.build/out/Products/"* ]]; then
+        [[ ! -f "$GENERATED_MAPS/$module.modulemap" ]] || continue
+    else
+        [[ -z "$(find "$BIN" -path "*/$module.build/module.modulemap" -type f -print -quit)" ]] || continue
+    fi
+    FLAGS+=(-Xcc "-fmodule-map-file=$map")
+done
+shopt -u nullglob
 xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -enable-upcoming-feature MemberImportVisibility "${FLAGS[@]}" "${CHECK_FLAGS[@]}" -o "$OUT/mcp-store-checks" \
     openlist/Model/*.swift Shared/ListAccent.swift Shared/AppGroup.swift Tools/MCPChecks/ReviewSession.swift openlist/Next/NextEditorTypography.swift \
     openlist/Services/Store.swift openlist/Services/Store+Trash.swift openlist/Services/Store+Activity.swift openlist/Services/Store+Blocks.swift openlist/Services/Store+Copies.swift openlist/Services/Store+Sync.swift \

@@ -415,6 +415,8 @@ struct OLEmptyState: View {
     var message: String?
     var actionTitle: String?
     var action: (() -> Void)?
+    @Environment(\.olStyle) private var style
+    @State private var hasAppeared = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -444,14 +446,22 @@ struct OLEmptyState: View {
     }
 
     @ViewBuilder private var glyph: some View {
+        // An empty screen is usually a finished one: its glyph greets it,
+        // the tick drawing itself in and a symbol giving a small bounce.
         if symbol == "checkmark" {
             OLTick()
+                .trim(from: 0, to: hasAppeared || style.reduceMotion ? 1 : 0)
                 .stroke(tint, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
                 .frame(width: 24, height: 24)
+                .onAppear {
+                    withAnimation(style.animation(.easeOut(duration: 0.35).delay(0.12))) { hasAppeared = true }
+                }
         } else {
             Image(systemName: symbol)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(tint)
+                .symbolEffect(.bounce.up, options: .nonRepeating, value: hasAppeared)
+                .onAppear { hasAppeared = true }
         }
     }
 }

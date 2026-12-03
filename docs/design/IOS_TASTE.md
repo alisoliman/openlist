@@ -546,7 +546,9 @@ Non-negotiable, and what the components already do:
   with a cap (`heroMaxSize`, the sparkline's 88); one column at
   accessibility sizes (`OLCardGrid`, `OLListGrid`).
 - Reduce Motion: animate through `OLStyle` (`style.animation(_:)`,
-  `olAnimation`); nothing drifts or shimmers.
+  `olAnimation`); nothing drifts or shimmers. Symbol effects (a tab's bounce,
+  a glyph's replace) are removed at the root and on every sheet, cover and
+  popover it presents, so they need no check of their own.
 - Differentiate Without Color: shapes in `OLCompositionBar`, a tick on the
   picked pill, priority rings dash; never let a collection colour be the only
   cue.
