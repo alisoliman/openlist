@@ -178,16 +178,22 @@ struct PhoneTabStack: View {
     @ViewBuilder private var root: some View {
         switch tab {
         case .today:
-            // The list and the timeline cross-fade as the toggle slides.
-            Group {
-                if env.navigator.todayMode == .timeline { TimelineScreen() } else { TodayScreen() }
-            }
-            .transition(.opacity)
-            .animation(style.fading(.easeInOut(duration: 0.22)), value: env.navigator.todayMode)
+            // A wide iPad window sets the day's tasks and hours side by side.
+            if showsWorkspaceToolbar { PadToday { today } } else { today }
         case .inbox: InboxScreen()
         case .lists: ListsScreen()
         case .work: TimelineScreen(forWork: true)
         }
+    }
+
+    /// Today's list or its timeline, as its switch says. The two cross-fade
+    /// as the toggle slides.
+    private var today: some View {
+        Group {
+            if env.navigator.todayMode == .timeline { TimelineScreen() } else { TodayScreen() }
+        }
+        .transition(.opacity)
+        .animation(style.fading(.easeInOut(duration: 0.22)), value: env.navigator.todayMode)
     }
 }
 

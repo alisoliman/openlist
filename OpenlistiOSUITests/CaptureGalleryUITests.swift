@@ -210,6 +210,14 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(open("trash", screen: "screen.trash"))
     }
 
+    // MARK: Shell
+
+    /// The library that won't open: its failure screen with Try again.
+    func test23_library_failure() {
+        snap(open(nil, environment: ["OpenlistLibraryFailure": "The library file couldn’t be read."],
+                  screen: "screen.libraryFailure"))
+    }
+
     // MARK: Helpers
 
     /// `test07_triage_inbox` → `07-triage-inbox`.
