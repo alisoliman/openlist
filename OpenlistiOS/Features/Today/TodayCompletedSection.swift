@@ -11,8 +11,9 @@ struct TodayCompletedSection: View {
     var body: some View {
         let visibleIDs = Set(rows.lazy.map(\.id))
         let items = rows.map(Item.task) + additional.map(Item.savedCompletion)
-        OLFold("completed today", count: items.count, identifier: "today.done", isExpanded: $isExpanded) {
-            OLCardRows(items, depth: \.depth, shadow: .softCard) { item, separator in
+        // The hero ring already counts them: the fold names them alone.
+        OLFold("Done today", identifier: "today.done", isExpanded: $isExpanded) {
+            OLCardRows(items, depth: \.depth) { item, separator in
                 switch item {
                 case let .task(row):
                     PhoneTaskRow(task: row.block, context: .today, depth: row.depth,

@@ -7,12 +7,14 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Today as a timeline (mockup 03), in Today's place: the week strip, and the
-/// picked day's schedule on the whole day's hour grid, as the calendar draws
-/// it: done blocks, the work on now, planned slots as long as they run,
-/// meetings, and tasks due at a time with no slot. The grid scrolls in its
-/// card, from an hour before now. "N to plan" fits the day's tasks that have
-/// no place on it into free time; each of them is also in a row above the
+/// Today as a timeline (mockup 03), in Today's place, as a dashboard
+/// (docs/design/ios-taste/A.md): the week as a scale, today larger and each
+/// day's load in dots, and the picked day's schedule on the whole day's hour
+/// grid, as the calendar draws it: done blocks, the work on now, planned
+/// slots as long as they run, meetings (a bar down their edge, no checkbox),
+/// and tasks due at a time with no slot. The grid scrolls in its card, from
+/// an hour before now. "N to plan" fits the day's tasks that have no place on
+/// it into free time; each of them is also a chip with a grip above the
 /// card, to hold and drop at a time of its own, and a planned block drops at
 /// another time the same way.
 struct TimelineScreen: View {
@@ -40,6 +42,8 @@ private struct TimelinePage: View {
     @State private var planning = TimelinePlanning()
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
+    /// The week's, for its load, kept apart so the day's stays cached.
+    @State private var weekMeetings = WidgetSnapshotSources.MeetingCache()
 
     var body: some View {
         // Short windows and large text need a scrolling page so the header
@@ -48,13 +52,14 @@ private struct TimelinePage: View {
         let fills = !typeSize.isAccessibilitySize && height >= 500
         let timelineHeight = min(560, max(240, height - 70))
         let showsWeek = !typeSize.isAccessibilitySize
-            && viewport.width - 2 * OLMetrics.gutter >= OLWeekStrip.minimumWidth
+            && viewport.width - 2 * OLMetrics.gutter >= OLWeekScale.minimumWidth
         let navigator = env.navigator
         let calendar = env.settings.calendar
         let today = calendar.startOfDay(for: now)
         let day = forWork ? today : navigator.selectedDay(now: now, calendar: calendar)
         let schedule = TimelineSchedule(env: env, library: library, day: day, now: now, meetings: meetings)
-        OLScreen(identifier: forWork ? PhoneRoute.work.screenIdentifier : PhoneRoute.timeline.screenIdentifier, scrolls: !fills) {
+        OLScreen(identifier: forWork ? PhoneRoute.work.screenIdentifier : PhoneRoute.timeline.screenIdentifier,
+                 mode: .dashboard, scrolls: !fills) {
             OLTopBar {
                 if showsWeek || forWork {
                     OLEyebrow(OLFormat.eyebrowDate(day, calendar: calendar))
@@ -82,8 +87,9 @@ private struct TimelinePage: View {
                 let selection = Binding(get: { day }, set: { navigator.selectDay($0, now: now, calendar: calendar) })
                 Group {
                     if showsWeek {
-                        OLWeekStrip(days: OLWeekStrip.week(containing: day, calendar: calendar),
-                                    selection: selection, today: now, calendar: calendar)
+                        let week = OLWeekStrip.week(containing: day, calendar: calendar)
+                        OLWeekScale(days: week, selection: selection, today: now, load: load(of: week, calendar: calendar),
+                                    calendar: calendar)
                     } else {
                         OLDayStepper(selection: selection, today: now, calendar: calendar, identifierPrefix: "timeline")
                     }
@@ -110,6 +116,31 @@ private struct TimelinePage: View {
     private func open(_ item: OLTimelineItem) {
         guard let taskID = item.taskID else { return }
         env.navigator.open(item.kind == .working ? .working : .taskDetail(taskID))
+    }
+
+    /// What's on each of `days`: its meetings, its planned slots, and the
+    /// open tasks due that day with no slot on it, so one task counts once.
+    private func load(of days: [Date], calendar: Calendar) -> [Date: Int] {
+        guard let first = days.first, let last = days.last,
+              let end = calendar.date(byAdding: .day, value: 1, to: last) else { return [:] }
+        let span = DateInterval(start: first, end: end)
+        var load: [Date: Int] = [:]
+        var slotted: Set<String> = []
+        for block in env.calendar.visibleBlocks where span.contains(block.start) {
+            let day = calendar.startOfDay(for: block.start)
+            load[day, default: 0] += 1
+            slotted.insert("\(block.taskID)|\(day.timeIntervalSinceReferenceDate)")
+        }
+        for meeting in weekMeetings.busyTimes(in: span, from: env.calendar.externalCalendars)
+            where !meeting.isAllDayHold && span.contains(meeting.start) {
+            load[calendar.startOfDay(for: meeting.start), default: 0] += 1
+        }
+        for task in library.open {
+            guard let due = task.dueDate, span.contains(due) else { continue }
+            let day = calendar.startOfDay(for: due)
+            if !slotted.contains("\(task.id)|\(day.timeIntervalSinceReferenceDate)") { load[day, default: 0] += 1 }
+        }
+        return load
     }
 }
 
@@ -264,11 +295,8 @@ private struct PlanRow: View {
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
+        // Each chip's grip says it lifts: no line of instructions.
         VStack(alignment: .leading, spacing: 6) {
-            Text("Hold a task and drag it onto the timeline.")
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .padding(.horizontal, 4)
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(tasks) { task in chip(task) }
@@ -313,11 +341,16 @@ private struct PlanChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
+            Image(systemName: "line.3.horizontal")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(OL.muted)
+                .accessibilityHidden(true)
             Text(title).foregroundStyle(OL.ink).lineLimit(1)
             Text("\(minutes)m").foregroundStyle(OL.accentText).monospacedDigit()
         }
         .font(OLFont.chipSmall)
-        .padding(.horizontal, 12)
+        .padding(.leading, 10)
+        .padding(.trailing, 12)
         .frame(maxWidth: 240, minHeight: 34)
         .fixedSize(horizontal: true, vertical: false)
         .background { Capsule(style: .continuous).fill(OL.surface).olShadow(.card) }
@@ -347,7 +380,7 @@ private struct TimelineCard: View {
         let today = calendar.startOfDay(for: now)
         let takesDrops = day >= today
         ScrollView {
-            OLTimeline(items: schedule.items, hours: schedule.hours, now: day == today ? now : nil,
+            OLDayTimeline(items: schedule.items, hours: schedule.hours, now: day == today ? now : nil,
                        hourHeight: hourHeight, calendar: calendar, day: day, moment: now, ghost: ghost(calendar: calendar),
                        dragging: planning.landing == nil ? nil : planning.lifted?.id,
                        drag: takesDrops ? { lift($0) } : nil, nudge: takesDrops ? { nudge($0, by: $1) } : nil,
