@@ -8,8 +8,10 @@ import UIKit
 
 /// What the app shows when the library can't be opened. Never an empty
 /// library in its place: one saved over it, or synced up, would lose the real
-/// one. Try again opens it afresh; restoring from a backup is on the Mac,
-/// and the advice under it says so.
+/// one. It leads with what this device can do: Try again, which opens it
+/// afresh, and under it restarting the device first. Restoring a backup is
+/// done only by Openlist on a Mac (this device has no restore of its own),
+/// so that's a footnote apart, for whoever has one.
 ///
 /// 0.5 s: the shape of a library (ghost rows) under a warning disc, a serif
 /// line saying what happened, and one filled honey Try again. Someone who
@@ -68,24 +70,39 @@ struct LibraryFailureScreen: View {
             .olPrimaryButton(block: true)
                 .accessibilityIdentifier("libraryFailure.retry")
                 .padding(.top, 28)
+            // The next step here, in ink once Try again has failed.
             Text(Self.advice(device: UIDevice.current.model))
+                .font(OLFont.meta)
+                .foregroundStyle(failedRetries > 0 ? OL.ink : OL.muted)
+                .multilineTextAlignment(.center)
+                .padding(.top, 14)
+            Text("\(Image(systemName: "laptopcomputer"))\u{2002}\(Self.macRestore)")
                 .font(OLFont.meta)
                 .foregroundStyle(OL.muted)
                 .multilineTextAlignment(.center)
-                .padding(.top, 16)
+                .padding(.top, 14)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(OL.line).frame(width: 48, height: 1)
+                }
+                .padding(.top, 24)
+                .accessibilityLabel(Self.macRestore)
+                .accessibilityIdentifier("libraryFailure.mac")
         }
         .frame(maxWidth: 380)
         .padding(.horizontal, OLMetrics.gutter)
         .padding(.vertical, 40)
     }
 
-    /// What to do if Try again keeps failing, on this device: restart it;
-    /// backups are made and restored only by Openlist on a Mac, so say so
-    /// rather than point at a restore this device doesn't have.
+    /// What to do on this device if Try again keeps failing: restart it.
     static func advice(device: String) -> String {
-        "If this keeps happening, restart your \(device) and try again. "
-            + "Backups are restored with Openlist on a Mac, in Settings\u{00A0}›\u{00A0}Data."
+        "If it keeps failing, restart your \(device), then try again."
     }
+
+    /// The other way back, apart: backups are made and restored only by
+    /// Openlist on a Mac, so it's said as that, not as a restore here.
+    static let macRestore = "On a Mac, Openlist can restore a backup in Settings\u{00A0}›\u{00A0}Data."
+
 
     /// Three ghost rows in a card, still and grey, with the warning disc
     /// over its top edge: the library's shape, waiting.

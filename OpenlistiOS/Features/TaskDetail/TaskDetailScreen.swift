@@ -41,7 +41,10 @@ private struct TaskDetailPage: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.olStyle) private var style
+    /// ⋯'s dots grow with the words in the bar beside them, as the star does.
+    @ScaledMetric(relativeTo: .body) private var moreGlyph: CGFloat = 22
     @State private var title = SyncedTextDraft()
     @State private var note = SyncedTextDraft()
     @State private var newSubtask = ""
@@ -69,9 +72,12 @@ private struct TaskDetailPage: View {
         VStack(spacing: 0) {
             OLScreen(identifier: PhoneRoute.taskDetail(task.id).screenIdentifier) {
                 hero(done: done, closing: closing)
-                TextField("Add a note", text: $note.value, axis: .vertical)
+                // The note in ink, as what's written; the prompt for one in
+                // the secondary words' grey (4.5:1, 7:1), as plain as the
+                // system's, so an empty note reads as a place to write.
+                TextField("Note", text: $note.value, prompt: Text("Add a note").foregroundStyle(OL.muted), axis: .vertical)
                     .font(OLFont.note)
-                    .foregroundStyle(OL.muted)
+                    .foregroundStyle(OL.ink)
                     .focused($focus, equals: .note)
                     .accessibilityIdentifier("detail.note")
                     // The empty note is one short line: the room around it, to the
@@ -154,8 +160,11 @@ private struct TaskDetailPage: View {
                 OLCheckbox(PhoneTaskRow.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar),
                            size: 28, title: task.displayTitle) { env.actions.toggle(task) }
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                // The task's name in the serif Working and the triage card
+                // set it in (one face for a task's name wherever it's the
+                // thing on show), at the size a list's poster sets its name.
                 TextField("Task", text: $title.value, axis: .vertical)
-                    .font(OLFont.posterTitle)
+                    .font(OLFont.posterTitle(bold: legibilityWeight == .bold))
                     .foregroundStyle(done ? OL.muted : OL.ink)
                     .strikethrough(done, color: OL.muted)
                     .focused($focus, equals: .title)
@@ -188,7 +197,10 @@ private struct TaskDetailPage: View {
                     .buttonStyle(.olLink(strong: true))
                     .accessibilityIdentifier("detail.doneEditing")
             }
+            // At the accessibility sizes, on the larger disc, which leaves
+            // the star room to grow with the back button's words.
             OLIconButton(task.isStarred ? "star.fill" : "star", label: task.isStarred ? "Unstar" : "Star", kind: .bare,
+                         size: dynamicTypeSize.isAccessibilitySize ? .large : .regular,
                          iconSize: 22, tint: task.isStarred ? OL.star : OL.ink) {
                 env.actions.edit([task], task.isStarred ? "Unstarred “\(task.displayTitle)”" : "Starred “\(task.displayTitle)”",
                                  icon: "star") { env.store.toggleStar($0) }
@@ -401,17 +413,23 @@ private struct TaskDetailPage: View {
     // MARK: Plan
 
     /// Plan for today, as a pill (ios-taste: a toggle in a section is a
-    /// pill), over the estimate's slider.
+    /// pill), over the estimate's slider. An open task due today or earlier
+    /// is on Today whatever's set here, so its pill shows On and can't be
+    /// changed, with why under it, rather than Off beside "it's on Today".
     private var plan: some View {
         let now = env.now
         let planned = task.isPlanned(on: now, calendar: env.settings.calendar)
         let defaultEstimate = max(5, Int(env.calendar.preferences.defaultEstimateMinutes))
-        let blocked = !planned && !env.actions.canAddToToday(task, hierarchy: library.hierarchy)
+        let plannable = env.actions.canAddToToday(task, hierarchy: library.hierarchy)
+        let blocked = !planned && !plannable
+        let onTodayByDate = plannable && dueOffset(now: now).map { $0 <= 0 } == true
+        let onToday = planned || onTodayByDate
+        let caption = blocked ? planBlockedReason : planMeaning(planned: planned, byDate: onTodayByDate, now: now)
         return OLCard(padding: 16, spacing: 0) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    OLModuleLabel("Today", symbol: planned ? "sun.max.fill" : "sun.max",
-                                  tint: planned ? OL.accentText : OL.muted)
+                    OLModuleLabel("Today", symbol: onToday ? "sun.max.fill" : "sun.max",
+                                  tint: onToday ? OL.accentText : OL.muted)
                     Text(planned ? "Planned for today" : "Plan for today")
                         .font(OLFont.rowTitle)
                         .foregroundStyle(OL.ink)
@@ -419,17 +437,23 @@ private struct TaskDetailPage: View {
                 }
                 .accessibilityHidden(true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                OLPillToggle("Plan for today", isOn: Binding(get: { planned }, set: { plan in
-                    TaskDetailContext.setPlanned(plan, for: task, in: env)
-                }))
-                .olPillActivation(isOn: planned)
-                .disabled(blocked)
-                .accessibilityHint(blocked ? planBlockedReason : planMeaning(planned: planned, now: now))
+                Group {
+                    if onTodayByDate {
+                        lockedOn
+                    } else {
+                        OLPillToggle("Plan for today", isOn: Binding(get: { planned }, set: { plan in
+                            TaskDetailContext.setPlanned(plan, for: task, in: env)
+                        }))
+                        .olPillActivation(isOn: planned)
+                        .disabled(blocked)
+                    }
+                }
+                .accessibilityHint(caption)
                 .accessibilityIdentifier("detail.plan")
             }
-            // What the pill does, beside a date that may already say Today;
-            // off with no way to turn it on, why.
-            Text(blocked ? planBlockedReason : planMeaning(planned: planned, now: now))
+            // What the pill does; on by its date, or off with no way to
+            // turn it on, why.
+            Text(caption)
                 .font(OLFont.meta)
                 .foregroundStyle(OL.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -449,17 +473,40 @@ private struct TaskDetailPage: View {
         }
     }
 
-    /// What Plan for today does for this task. A task due today or earlier
-    /// is on Today whatever the pill says, so off reads as no contradiction
-    /// beside a When of "Today, 11:30".
-    private func planMeaning(planned: Bool, now: Date) -> String {
-        let offset = task.dueDate.map { CompactText.dayOffset(from: now, to: $0, calendar: env.settings.calendar) }
-        if let offset, offset <= 0 {
-            return offset < 0 ? "It’s overdue, so it’s on Today already." : "It’s due today, so it’s on Today already."
+    /// Plan for today when the task's date already puts it on Today: the
+    /// pill's On, locked, in the brand's words on its soft well (4.5:1),
+    /// rather than a dimmed pill whose On can't be read. VoiceOver hears the
+    /// pill's switch, on and dimmed.
+    private var lockedOn: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "lock.fill").imageScale(.small)
+            Text("On")
+        }
+        .font(OLFont.segment(picked: true))
+        .foregroundStyle(OL.accentText)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 38)
+        .background(OL.accentSoft, in: .capsule)
+        .accessibilityRepresentation {
+            Toggle("Plan for today", isOn: .constant(true)).disabled(true)
+        }
+    }
+
+    /// What Plan for today does for this task, or, on Today by its date,
+    /// why it's on and stays on.
+    private func planMeaning(planned: Bool, byDate: Bool, now: Date) -> String {
+        if byDate {
+            return (dueOffset(now: now) ?? 0) < 0 ? "It’s overdue, so it’s on Today already."
+                : "It’s due today, so it’s on Today already."
         }
         if planned { return "On Today until it’s done. Its due date stays as it is." }
         return task.dueDate == nil ? "Puts it on Today without giving it a date."
             : "Puts it on Today without changing its due date."
+    }
+
+    /// Days from today to the task's due date: 0 today, negative overdue.
+    private func dueOffset(now: Date) -> Int? {
+        task.dueDate.map { CompactText.dayOffset(from: now, to: $0, calendar: env.settings.calendar) }
     }
 
     /// Why a task can't go on Today: it's done, or its list is archived.
@@ -706,12 +753,15 @@ private struct TaskDetailPage: View {
                 if env.actions.trash([task]) { env.navigator.closeTrashedPage(of: task.id) }
             }
         } label: {
+            // As large as the star beside it, up to its larger disc.
+            let size = min(moreGlyph, 36)
             Image(systemName: "ellipsis")
-                .font(.system(size: 22, weight: .medium))
+                .font(.system(size: size, weight: .medium))
                 .foregroundStyle(OL.ink)
-                .frame(width: 44, height: 44)
+                .frame(width: max(44, size + 20), height: max(44, size + 20))
                 .contentShape(.circle)
         }
+        .accessibilityShowsLargeContentViewer()
         .accessibilityLabel("More")
         .accessibilityIdentifier("detail.more")
     }
