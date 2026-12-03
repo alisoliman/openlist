@@ -276,6 +276,12 @@ final class CaptureGalleryUITests: XCTestCase {
     /// marks in its rows.
     func test27_list_priority() {
         snap(open("list:Q3 planning", screen: "screen.list"))
+    // MARK: Shell
+
+    /// The library that won't open: its failure screen with Try again.
+    func test28_library_failure() {
+        snap(open(nil, environment: ["OpenlistLibraryFailure": "The library file couldn’t be read."],
+                  screen: "screen.libraryFailure"))
     }
 
     // MARK: Helpers

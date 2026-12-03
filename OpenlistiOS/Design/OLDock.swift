@@ -10,11 +10,11 @@ import SwiftUI
 /// The floating dock: Today, Inbox, Lists and Work in a 64 pt capsule, and the
 /// accent + beside it (`.dock`, `.tabbar`, `.fab`), in Liquid Glass. Each tab
 /// shows its symbol over a one-word label, filled while it's on show and in
-/// its screen's colour (`PhoneTab.identity`) on a honey-tinted pill, as the
-/// HIG asks of tab bars (Tab bars › Best practices: "Include tab labels to
-/// help with navigation", "Prefer filled symbols"). VoiceOver reads each as a
-/// tab ("Inbox, 6 to triage") and the + as "New task", or "New task in
-/// Weekend in Kyoto" on that list's page.
+/// its screen's colour (`PhoneTab.identity`) on a wash of that colour
+/// (`OLCollectionColor.wash`), as the HIG asks of tab bars (Tab bars › Best
+/// practices: "Include tab labels to help with navigation", "Prefer filled
+/// symbols"). VoiceOver reads each as a tab ("Inbox, 6 to triage") and the
+/// + as "New task", or "New task in Weekend in Kyoto" on that list's page.
 struct OLDock: View {
     @Binding var tab: PhoneTab
     var inboxCount: Int
@@ -89,7 +89,7 @@ struct OLDock: View {
             .background {
                 if isOn {
                     Capsule(style: .continuous)
-                        .fill(OL.accentSoft)
+                        .fill(item.identity.wash)
                         .matchedGeometryEffect(id: "tab", in: namespace)
                 }
             }
