@@ -210,6 +210,51 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(open("trash", screen: "screen.trash"))
     }
 
+    // MARK: Triage states
+
+    /// A pass through the Inbox, one of each decision, finished: the ring
+    /// and what each decision took.
+    func test23_triage_finished() {
+        let app = open("triage", screen: "screen.triage")
+        let position = app.staticTexts["triage.position"]
+        func card(_ index: Int) {
+            let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "\(index) of 6"), object: position)
+            require(XCTWaiter().wait(for: [shown], timeout: 10) == .completed, "Triage never dealt card \(index)")
+        }
+        card(1)
+        app.buttons["triage.later"].tap()
+        card(2)
+        app.buttons["Tomorrow"].tap()
+        app.buttons["triage.next"].tap()
+        card(3)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Home'")).firstMatch.tap()
+        app.buttons["triage.next"].tap()
+        card(4)
+        app.buttons["triage.done"].tap()
+        card(5)
+        app.buttons["triage.delete"].tap()
+        card(6)
+        app.buttons["triage.snooze"].tap()
+        let tomorrow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tomorrow'")).firstMatch
+        require(tomorrow.waitForExistence(timeout: 5), "Snooze offered no Tomorrow")
+        tomorrow.tap()
+        require(app.staticTexts["Inbox triaged"].waitForExistence(timeout: 10), "Triage didn't finish")
+        if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
+            app.dismissTray()
+        }
+        snap(app, settle: 1.5)
+    }
+
+    /// A list picked on the card: the card takes the list's colour.
+    func test24_triage_picked() {
+        let app = open("triage", screen: "screen.triage")
+        let home = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Home'")).firstMatch
+        require(home.waitForExistence(timeout: 10), "Move to has no Home")
+        home.tap()
+        require(app.buttons["triage.next"].waitForExistence(timeout: 5), "Picking a list didn't offer Next")
+        snap(app)
+    }
+
     // MARK: Helpers
 
     /// `test07_triage_inbox` → `07-triage-inbox`.

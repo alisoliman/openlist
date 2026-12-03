@@ -20,6 +20,45 @@ import Observation
 @Observable
 @MainActor
 final class TriageSession {
+    /// What a card's step decided, for the finished pass's tally.
+    enum Decision: CaseIterable, Hashable {
+        /// Moved to a list, with or without a day.
+        case filed
+        /// Given a day and left where it was.
+        case dated
+        /// Already done.
+        case done
+        /// Away until a day.
+        case snoozed
+        /// Set aside with Later.
+        case later
+        /// Sent to Trash.
+        case trashed
+
+        /// The tile's name: "Filed", "In Trash".
+        var title: String {
+            switch self {
+            case .filed: "Filed"
+            case .dated: "Dated"
+            case .done: "Done"
+            case .snoozed: "Snoozed"
+            case .later: "Later"
+            case .trashed: "In Trash"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .filed: "folder"
+            case .dated: "calendar"
+            case .done: "checkmark"
+            case .snoozed: "moon.zzz"
+            case .later: "arrow.uturn.forward"
+            case .trashed: "trash"
+            }
+        }
+    }
+
     /// Set aside with Later.
     private(set) var later: Set<UUID> = []
     /// Given a day from the card, which leaves them in the Inbox: the date
@@ -31,32 +70,43 @@ final class TriageSession {
     private(set) var finished: Set<UUID> = []
     /// What triage has dealt with since it opened.
     private var dealt: Set<UUID> = []
+    /// What each card dealt with was last decided as.
+    private var decisions: [UUID: Decision] = [:]
 
     /// Triage opening: the count starts over; what was set aside stays aside.
-    func begin() { dealt = [] }
-
-    /// A card filed, done or deleted, or dated from No date's.
-    func finish(_ id: UUID) {
-        finished.insert(id)
-        dealt.insert(id)
+    func begin() {
+        dealt = []
+        decisions = [:]
     }
 
-    /// A card set aside for later: left in the Inbox, or without a date.
-    func keep(_ id: UUID) {
+    /// A card filed, done or deleted, or dated from No date's.
+    func finish(_ id: UUID, as decision: Decision = .filed) {
+        finished.insert(id)
+        deal(id, as: decision)
+    }
+
+    /// A card set aside for later: left in the Inbox, or without a date. A
+    /// repeat marked done that hasn't a date to roll on from is kept too.
+    func keep(_ id: UUID, as decision: Decision = .later) {
         later.insert(id)
-        dealt.insert(id)
+        deal(id, as: decision)
     }
 
     /// A card given a day, which stays in the Inbox, due `date`.
     func schedule(_ id: UUID, due date: Date) {
         scheduled[id] = date
-        dealt.insert(id)
+        deal(id, as: .dated)
     }
 
     /// A repeating card marked done, due `date` until it rolls on.
     func rollOn(_ id: UUID, from date: Date) {
         rolled[id] = date
+        deal(id, as: .done)
+    }
+
+    private func deal(_ id: UUID, as decision: Decision) {
         dealt.insert(id)
+        decisions[id] = decision
     }
 
     /// The tasks off the queue: kept for later, still due the day triage gave
@@ -70,6 +120,21 @@ final class TriageSession {
     /// Cards dealt with since triage opened that haven't come back to `queue`.
     func reviewed(queue: [Block]) -> Int {
         dealt.subtracting(queue.lazy.map(\.id)).count
+    }
+
+    /// How many of `reviewed(queue:)` each decision took, in `Decision`'s
+    /// order, leaving out those none did. A card Undo put back on `queue`
+    /// isn't counted, and one decided again counts as its last decision.
+    func tally(queue: [Block]) -> [(decision: Decision, count: Int)] {
+        tally(queued: Set(queue.lazy.map(\.id)))
+    }
+
+    /// `tally(queue:)` by the queue's IDs.
+    func tally(queued: Set<UUID>) -> [(decision: Decision, count: Int)] {
+        let counted = dealt.subtracting(queued)
+        var counts: [Decision: Int] = [:]
+        for id in counted { counts[decisions[id] ?? .filed, default: 0] += 1 }
+        return Decision.allCases.compactMap { decision in counts[decision].map { (decision, $0) } }
     }
 
     /// Every kept task back on the queue.
