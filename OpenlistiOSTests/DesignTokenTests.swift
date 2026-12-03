@@ -44,6 +44,8 @@ struct DesignTokenTests {
         ("success", OL.Pair.success, OL.Pair.onSuccess, 3, 4.5),
         ("danger-soft", OL.Pair.dangerSoft, OL.Pair.danger, 4.5, 7),
         ("success-soft", OL.Pair.successSoft, OL.Pair.successText, 4.5, 7),
+        // A picked segment's or pill part's words.
+        ("raised", OL.Pair.raised, OL.Pair.ink, 4.5, 7),
     ] + OL.Pair.items.enumerated().map { ("item\($0.offset)", $0.element.fill, OL.Pair.ink, 4.5, 7) }
 
     static let allTokens: [Token] = surfaces + words + graphics
@@ -147,6 +149,16 @@ struct DesignTokenTests {
         }
     }
 
+    /// On a near-black page a mid-tone fill reads lighter than it measures,
+    /// so in dark the accent carries white words at 7:1 in both contrasts.
+    @Test func theDarkAccentIsABronzeWhiteReadsOn() {
+        for contrast in [ColorSchemeContrast.standard, .increased] {
+            #expect(Self.contrast(OL.Pair.onAccent.hex(for: .dark, contrast: contrast),
+                                  OL.Pair.accent.hex(for: .dark, contrast: contrast)) >= 7, "\(contrast)")
+        }
+        #expect(OL.Pair.controlTint == OL.Pair.accent)
+    }
+
     /// A gradient card's mesh blends neighbouring fills; ink reads on the
     /// blend halfway between each pair too.
     @Test func meshesStayReadable() {
@@ -205,19 +217,35 @@ struct DesignTokenTests {
 
     // MARK: Modes
 
-    /// In dark, a dashboard's ground is near-black under its cards, and a
-    /// utility page is lifted, its cards a layer above it; each layer is
+    /// In dark every screen sits on one near-black page, whatever its mode:
+    /// moving between a dashboard and a utility screen never changes the
+    /// ground. A dashboard's cards float a layer above it, a utility
+    /// screen's a layer higher still, and wells above those; each layer is
     /// tellable from the one beneath (CIE76 ΔE at least 3, as the skill's
     /// verifier asks of card and surface).
     @Test func modesLayerTheirSurfaces() {
         let ground = OL.Pair.ground.dark, card = OL.Pair.card.dark
         let canvas = OL.Pair.canvas.dark, surface = OL.Pair.surface.dark, sunken = OL.Pair.sunken.dark
         #expect(OLColorMath.luminance(ground) < 0.01)
-        for (below, above) in [(ground, card), (canvas, surface), (surface, sunken)] {
+        #expect(canvas == ground, "one page in dark")
+        for (below, above) in [(ground, card), (card, surface), (canvas, surface), (surface, sunken)] {
             #expect(OLColorMath.luminance(above) > OLColorMath.luminance(below))
             #expect(Self.deltaE(below, above) >= 3)
         }
-        #expect(OLColorMath.luminance(canvas) > OLColorMath.luminance(ground))
+    }
+
+    /// The picked segment or pill part stands out of its well: lighter than
+    /// the well in both appearances and contrasts, a layer apart at least,
+    /// so the choice reads without its label's weight or outline.
+    @Test func thePickedPartStandsOutOfItsWell() {
+        for scheme in Self.schemes {
+            for contrast in [ColorSchemeContrast.standard, .increased] {
+                let raised = OL.Pair.raised.hex(for: scheme, contrast: contrast)
+                let well = OL.Pair.sunken.hex(for: scheme, contrast: contrast)
+                #expect(OLColorMath.luminance(raised) > OLColorMath.luminance(well), "\(scheme) \(contrast)")
+                #expect(Self.deltaE(raised, well) >= 6, "\(scheme) \(contrast)")
+            }
+        }
     }
 
     // MARK: A person's colours

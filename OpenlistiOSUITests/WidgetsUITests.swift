@@ -200,7 +200,9 @@ final class WidgetsUITests: XCTestCase {
             lockScreenPreviewTitle(at: Date()),
             lockScreenPreviewTitle(at: Date().addingTimeInterval(20)),
         ])
-        try assertRenderedText(["Up next"], anyOf: Array(expectedTitles))
+        // The widget leads with the time and "Next" (the gallery's own
+        // heading says "Up next"), then the task's name, whole.
+        try assertRenderedText(["Next"], anyOf: Array(expectedTitles))
         snap("lock-gallery-openlist-2")
     }
 

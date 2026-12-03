@@ -90,7 +90,8 @@ struct ComponentGallery: View {
 
     private static let tokens: [(String, Color)] = [
         ("ground", OL.ground), ("card", OL.card), ("canvas", OL.canvas), ("surface", OL.surface),
-        ("sunken", OL.sunken), ("line", OL.line), ("lineStrong", OL.lineStrong), ("ink", OL.ink), ("muted", OL.muted),
+        ("sunken", OL.sunken), ("raised", OL.raised), ("line", OL.line), ("lineStrong", OL.lineStrong),
+        ("ink", OL.ink), ("muted", OL.muted),
         ("accent", OL.accent), ("accentText", OL.accentText), ("accentSoft", OL.accentSoft),
         ("accentRing", OL.accentRing), ("highlight", OL.highlight), ("info", OL.info), ("star", OL.star),
         ("danger", OL.danger), ("dangerSoft", OL.dangerSoft), ("success", OL.success), ("successText", OL.successText),

@@ -307,24 +307,15 @@ struct UpNextWidgetView: View {
                 Text(line.map { "\($0.label) · \($0.time) \($0.title)" } ?? "Nothing else planned")
             } else {
                 // The time in the rounded figure, the thing to read at a
-                // glance, and what it is under it. The Lock Screen draws both
-                // in its one vibrant tone, so size and weight carry the order.
-                VStack(alignment: .leading, spacing: 1) {
-                    if let line {
-                        let time = Text(line.time).font(.system(.headline, design: .rounded, weight: .bold).monospacedDigit())
-                        Text("\(time)  \(Text(line.label).font(.caption.weight(.semibold)))")
-                            .widgetAccentable()
-                    } else {
-                        Text("Up next")
-                            .font(.caption.weight(.semibold))
-                            .widgetAccentable()
-                    }
-                    Text(line?.title ?? (entry.isPlaceholder ? "Open Openlist" : "Nothing else planned"))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
-                        // A task's name on the Lock Screen: hidden while the
-                        // phone is locked if the person keeps widget data private.
-                        .privacySensitive()
+                // glance, and what it is under it, whole. The Lock Screen
+                // draws both in its one vibrant tone, so size and weight carry
+                // the order. A name too long for two lines at these sizes
+                // steps both down a size before it's cut short: the widget is
+                // a few lines tall, and "Update the desi…" says nothing.
+                ViewThatFits(in: .vertical) {
+                    rectangular(line, time: .headline, title: .subheadline, whole: true)
+                    rectangular(line, time: .subheadline, title: .footnote, whole: true)
+                    rectangular(line, time: .subheadline, title: .footnote, whole: false)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -332,6 +323,31 @@ struct UpNextWidgetView: View {
         .containerBackground(for: .widget) { AccessoryWidgetBackground() }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .widgetURL(line?.taskID.map { WidgetLink.task($0).url } ?? WidgetLink.calendar.url)
+    }
+
+    /// The rectangular widget at one pair of sizes; `whole` asks for the
+    /// title's full height (up to two lines), so `ViewThatFits` moves on
+    /// rather than truncating it.
+    private func rectangular(_ line: WidgetNext?, time timeStyle: Font.TextStyle, title titleStyle: Font.TextStyle,
+                             whole: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let line {
+                let time = Text(line.time).font(.system(timeStyle, design: .rounded, weight: .bold).monospacedDigit())
+                Text("\(time)  \(Text(line.label).font(.caption.weight(.semibold)))")
+                    .widgetAccentable()
+            } else {
+                Text("Up next")
+                    .font(.caption.weight(.semibold))
+                    .widgetAccentable()
+            }
+            Text(line?.title ?? (entry.isPlaceholder ? "Open Openlist" : "Nothing else planned"))
+                .font(.system(titleStyle, weight: .semibold))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: whole)
+                // A task's name on the Lock Screen: hidden while the
+                // phone is locked if the person keeps widget data private.
+                .privacySensitive()
+        }
     }
 }
 
