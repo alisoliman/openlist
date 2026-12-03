@@ -177,6 +177,25 @@ enum NX {
 
     /// A colour for each appearance, and for each with Increase Contrast on
     /// (the light and dark values unless given).
+    /// What dims the window under the palette, search and capture: the
+    /// ink's wash in light mode, a deeper black in dark mode, where an ink
+    /// wash over charcoal wouldn't show.
+    static let scrim = Color(nsColor: NSColor(name: nil) { appearance in
+        let match = NXContrast.match(appearance)
+        return match.isDark ? NSColor.black.withAlphaComponent(match.isIncreased ? 0.6 : 0.5)
+            : NSColor(hex: 0x17161A).withAlphaComponent(match.isIncreased ? 0.28 : 0.18)
+    })
+    /// An overlay card's drop shadow, deeper in dark mode to lift it off the dimmed window.
+    static let overlayShadow = Color(nsColor: NSColor(name: nil) { appearance in
+        NXContrast.match(appearance).isDark ? NSColor.black.withAlphaComponent(0.6) : NSColor(hex: 0x17161A).withAlphaComponent(0.3)
+    })
+    /// An overlay card's edge: a hairline lighter than the card in dark mode.
+    static let overlayEdge = Color(nsColor: NSColor(name: nil) { appearance in
+        let match = NXContrast.match(appearance)
+        return match.isDark ? NSColor.white.withAlphaComponent(match.isIncreased ? 0.5 : 0.22)
+            : NSColor(hex: 0x17161A).withAlphaComponent(match.isIncreased ? 0.5 : 0.18)
+    })
+
     static func dynamic(light: UInt32, dark: UInt32, increasedLight: UInt32? = nil, increasedDark: UInt32? = nil) -> Color {
         let increasedLight = increasedLight ?? light, increasedDark = increasedDark ?? dark
         return Color(nsColor: NSColor(name: nil) { appearance in

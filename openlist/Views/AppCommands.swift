@@ -63,8 +63,7 @@ struct AppCommands: Commands {
             }
                 .disabled(waits || env.workbench.workTask == nil)
         }
-        // Openlist ▸ Settings… opens the Settings page in the main window;
-        // there is no Settings window.
+        // Openlist ▸ Settings… opens the Settings window.
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { showSettings() }
                 .keyboardShortcut(",", modifiers: .command)
@@ -457,10 +456,10 @@ struct AppCommands: Commands {
         NSApp.sendAction(Selector((selectorName)), to: nil, from: nil)
     }
 
-    /// The main window's Settings page, over search or the palette. With the
-    /// main window key, NextKeyMonitor takes ⌘, before the menu does. From
-    /// elsewhere, over a capture left open there, it only brings the window
-    /// and its draft forward, as New Task… does.
+    /// The Settings window. With the main window key, NextKeyMonitor takes
+    /// ⌘, before the menu does. From elsewhere, over a capture left open in
+    /// the main window, it only brings the window and its draft forward, as
+    /// New Task… does.
     private func showSettings() {
         besideCapture { env.workbench.go(.settings) }
     }

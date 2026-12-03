@@ -306,17 +306,13 @@ After the pass, two changes were made at the owner's request:
 These follow the HIG but would change the product's structure, so they are recommendations
 rather than part of this pass. Each one names the trade-off.
 
-1. **A Mac Settings window** (High).
+1. **A Mac Settings window** (High). Done: ⌘, and the sidebar's gear open a `Settings`
+   scene whose toolbar tabs are General, Appearance, Calendar, Labels, Library and Agents,
+   and which reopens on the last pane. `Workbench.go(.settings)` opens it through SwiftUI's
+   `openSettings`; Edit Hours and the snapshot notice's Show in Settings open it on their
+   pane. The `.settings` route remains only for the checks, which have no window to open.
    - **Why**: `settings.md › Desktop (macOS)`: "When people choose the Settings item in your
-     app's or game's App menu, your custom settings window opens." Today ⌘, navigates the
-     main window to a long Settings page, by design ("Openlist has no separate Settings
-     window").
-   - **Plan**: Add a `Settings { TabView { … } }` scene with one pane per current group
-     (General, Tasks, Calendar, Notifications, Labels, AI Agents, Data). Remember the last
-     pane. Replace `go(.settings)` with `openSettings` plus a pane to reveal, and drop the
-     `.settings` route.
-   - **Trade-off**: The settings views must have the library and style injected outside the
-     shell. The Data sheets would attach to the Settings window.
+     app's or game's App menu, your custom settings window opens."
 2. **System window chrome on the Mac** (High).
    - **What**: `.hiddenTitleBar`, the hand-drawn 52 pt toolbar, the moved traffic lights
      and the fixed 236 pt `HStack` sidebar.

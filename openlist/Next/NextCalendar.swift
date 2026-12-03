@@ -137,6 +137,27 @@ private enum NXCal {
     /// below the last, and the times right on SwiftUI's line.
     static let titleLeading = NXType.caption * 1.25 - NX.lineHeight(NXType.caption)
     static let timeLeading = NXType.micro * 1.3 - NX.lineHeight(NXType.micro)
+
+    /// How many title lines a meeting or block `height` tall has room for
+    /// above its time line, inside its 3pt padding; nil when it has room for
+    /// only one line, which then holds the title and its start.
+    static func titleLines(height: CGFloat) -> Int? {
+        let title = NXType.caption * 1.25, time = NXType.micro * 1.3
+        let room = height - 6 - time - 1
+        guard room >= title else { return nil }
+        return max(1, Int((room / title).rounded(.down)))
+    }
+
+    /// A short meeting's or block's one line: "Team standup · 09:30", cut
+    /// at its tail, so a narrow column keeps the title over the time.
+    static func oneLine(_ title: String, start: Date, color: Color? = nil) -> some View {
+        let time = Text(" · \(NXFormat.clock(start))").font(.system(size: NXType.micro, weight: .medium))
+            .foregroundStyle(color ?? NX.textTertiary)
+        return Text("\(Text(title).font(.system(size: NXType.caption, weight: .semibold)))\(time)")
+            .lineLimit(1)
+            .truncationMode(.tail)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 private struct NXCalendarBody: View {
@@ -418,7 +439,7 @@ private struct NXDayHead: View {
                 .lineLimit(1)
                 .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
             // The design's grid aligns the date and the load at the foot of their boxes.
-            HStack(alignment: .bottom, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 4) {
                 Text("\(cal.component(.day, from: date))")
                     .font(.system(size: NXType.title, weight: .medium))
                     .monospacedDigit()
@@ -426,14 +447,21 @@ private struct NXDayHead: View {
                     .padding(.vertical, (NXType.title - NX.lineHeight(NXType.title)) / 2)
                 Spacer(minLength: 0)
                 if load > 0 {
-                    // Whole hours plain, anything else to a tenth, and never 0h
-                    // for a day that has something in it.
-                    let fractional = abs(load - load.rounded()) > 0.001
-                    Text(fractional ? String(format: "%.1fh", max(0.1, (load * 10).rounded() / 10)) : "\(Int(load.rounded()))h")
-                        .font(.system(size: NXType.micro, weight: .medium))
-                        .foregroundStyle(NX.textTertiary)
-                        .lineLimit(1)
-                        .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
+                    // Said as what it is where the column has room, "1.8h
+                    // booked", and as the figure alone where it hasn't.
+                    let hours = Self.hours(load)
+                    ViewThatFits(in: .horizontal) {
+                        loadText("\(hours) booked")
+                        // A clock says it's time when "booked" has no room.
+                        HStack(spacing: 2) {
+                            Image(systemName: "clock")
+                                .font(.system(size: NXType.micro, weight: .medium))
+                                .foregroundStyle(NX.textTertiary)
+                            loadText(hours)
+                        }
+                        loadText(hours)
+                    }
+                    .accessibilityLabel("\(hours) booked")
                 }
             }
             if reservesHold {
@@ -448,9 +476,26 @@ private struct NXDayHead: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { open?() }
-        .nxHelp(open == nil ? nil : "Show \(date.formatted(.dateTime.weekday(.wide).day().month(.wide))) on its own")
+        .nxHelp(open == nil ? (load > 0 ? "\(Self.hours(load)) booked" : nil)
+                : "Show \(date.formatted(.dateTime.weekday(.wide).day().month(.wide))) on its own"
+                    + (load > 0 ? " · \(Self.hours(load)) booked" : ""))
         .accessibilityElement(children: .combine)
         .modifier(NXPressable(action: open))
+    }
+
+    /// Whole hours plain, anything else to a tenth, and never 0h for a day
+    /// that has something in it.
+    static func hours(_ load: Double) -> String {
+        abs(load - load.rounded()) > 0.001 ? String(format: "%.1fh", max(0.1, (load * 10).rounded() / 10)) : "\(Int(load.rounded()))h"
+    }
+
+    private func loadText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: NXType.micro, weight: .medium))
+            .foregroundStyle(NX.textTertiary)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
     }
 
     @ViewBuilder private var hold: some View {
@@ -568,7 +613,7 @@ private struct NXDayColumn: View {
 
                 ForEach(events) { event in
                     if let slot = layout[event.id] {
-                        eventView(event)
+                        eventView(event, height: slot.height)
                             .frame(width: width(slot, geo.size.width), height: slot.height)
                             .offset(x: x(slot, geo.size.width), y: slot.top)
                             .zIndex(1)
@@ -650,22 +695,31 @@ private struct NXDayColumn: View {
         }
     }
 
-    private func eventView(_ event: FixedBusyTime) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            // The title keeps all its lines, as the design's, whose spans never
-            // shrink; the meeting's edge cuts off the time instead.
-            Text(event.title).font(.system(size: NXType.caption, weight: .semibold))
-                .lineSpacing(NXCal.titleLeading)
-                .padding(.vertical, NXCal.titleLeading / 2)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("\(NXFormat.clock(event.start))–\(NXFormat.clock(event.end))")
-                .font(.system(size: NXType.micro, weight: .medium))
-                .foregroundStyle(NX.textTertiary)
-                .lineSpacing(NXCal.timeLeading)
-                .padding(.vertical, NXCal.timeLeading / 2)
+    private func eventView(_ event: FixedBusyTime, height: CGFloat) -> some View {
+        let title = event.title.isEmpty ? "Busy" : event.title
+        let span = "\(NXFormat.clock(event.start))–\(NXFormat.clock(event.end))"
+        return VStack(alignment: .leading, spacing: 1) {
+            if let lines = NXCal.titleLines(height: height) {
+                // The title takes the lines the slot has room for over its
+                // time, ending in an ellipsis rather than under the edge.
+                Text(title).font(.system(size: NXType.caption, weight: .semibold))
+                    .lineLimit(lines)
+                    .truncationMode(.tail)
+                    .lineSpacing(NXCal.titleLeading)
+                    .padding(.vertical, NXCal.titleLeading / 2)
+                Text(span)
+                    .font(.system(size: NXType.micro, weight: .medium))
+                    .foregroundStyle(NX.textTertiary)
+                    .lineLimit(1)
+                    .lineSpacing(NXCal.timeLeading)
+                    .padding(.vertical, NXCal.timeLeading / 2)
+            } else {
+                // Too short for two lines: one, the title and when it starts.
+                NXCal.oneLine(title, start: event.start)
+            }
         }
         .foregroundStyle(NX.textSecondary)
-        .padding(.vertical, 3)
+        .padding(.vertical, NXCal.titleLines(height: height) == nil ? 1 : 3)
         .padding(.horizontal, 6)
         // No taller than its slot, so what overflows is cut at the bottom.
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
@@ -673,9 +727,9 @@ private struct NXDayColumn: View {
         // Solid, so the now line passes under it.
         .background(NX.card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .help(event.title)
+        .help("\(title), \(span)")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(event.title.isEmpty ? "Busy" : event.title)
+        .accessibilityLabel(title)
         .accessibilityValue("\(NXFormat.clock(event.start)) to \(NXFormat.clock(event.end))")
     }
 }
@@ -812,7 +866,9 @@ private struct NXCalendarBlock: View {
                     .font(.system(size: NXType.caption, weight: .semibold))
                     .strikethrough(done)
                     .foregroundStyle(fg)
-                    .lineLimit(height < 30 ? 1 : nil)
+                    // The lines its slot has room for over the time, never
+                    // more, so the title ends in an ellipsis, not under the edge.
+                    .lineLimit(NXCal.titleLines(height: height) ?? 1)
                     .truncationMode(.tail)
                     .lineSpacing(NXCal.titleLeading)
                     .padding(.vertical, NXCal.titleLeading / 2)
@@ -821,7 +877,7 @@ private struct NXCalendarBlock: View {
             // shrinks; the time and state wrap into what's left under it, and
             // the block's edge cuts off what doesn't fit.
             .fixedSize(horizontal: false, vertical: true)
-            if height >= 34 {
+            if NXCal.titleLines(height: height) != nil {
                 Text(time + (meta.map { " · " + $0 } ?? ""))
                     .font(.system(size: NXType.micro, weight: .medium))
                     .foregroundStyle(look.detail)
@@ -893,7 +949,7 @@ private struct NXCalendarBlock: View {
             try? await Task.sleep(for: .milliseconds(1400))
             if !Task.isCancelled { shifted = false }
         }
-        .help(task?.displayTitle ?? "")
+        .help(task.map { "\($0.displayTitle), \(time)" } ?? "")
         // What a drag does, from the keyboard too: the slot moved or taken
         // off, then everything a task's row offers.
         .contextMenu {

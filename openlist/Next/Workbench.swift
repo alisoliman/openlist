@@ -399,6 +399,12 @@ final class Workbench {
     @ObservationIgnored private var accessibilityObserver: NSObjectProtocol?
     /// The tray up as the latest Redo began, so its steps can tell one they raised.
     @ObservationIgnored private var trayBeforeRedo: UUID?
+    /// Opens the Settings window (Openlist ▸ Settings…), set by the main
+    /// window, which has SwiftUI's action for it.
+    @ObservationIgnored var openSettingsWindow: (() -> Void)?
+    /// The page's large title has scrolled up out of sight, so the toolbar
+    /// names the page in its place.
+    var pageTitleScrolledAway = false
     /// The route the last navigation reset ran for.
     @ObservationIgnored private var shownRoute: AppRoute?
     /// The route `visibleIDs` was published on.
@@ -491,6 +497,12 @@ final class Workbench {
     func go(_ route: AppRoute) {
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
+        // Settings is a window of its own, beside the page you were on. With
+        // none to open, as in the checks, it's a page in the window.
+        if route == .settings, let openSettingsWindow {
+            openSettingsWindow()
+            return
+        }
         guard navigator.route != route else { return }
         navigator.go(to: route)
         routeDidChange()
@@ -509,6 +521,7 @@ final class Workbench {
     func routeDidChange() {
         guard shownRoute != navigator.route else { return }
         shownRoute = navigator.route
+        pageTitleScrolledAway = false
         focusID = nil
         selection = []
         // The new screen may already have published its rows.

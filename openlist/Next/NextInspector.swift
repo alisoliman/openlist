@@ -623,51 +623,70 @@ struct NextInspector: View {
     private var detailsLine: some View {
         let due = task.dueDate
         let late = due.map { !task.isCompleted && NXFormat.dayOffset($0) < 0 } ?? false
-        let dueText = due.map { task.includesTime ? NXFormat.dueAndClock($0) : NXFormat.dueLabel($0) }
         // A timed task with no reminder of its own reminds you at the time
-        // the date beside it shows: the filled bell says so.
+        // the date beside it shows: the bell carries that time, as the row's
+        // chip does, and the date the day.
         let reminderText = task.reminderAt.map { NXFormat.dueAndClock($0) }
         let atDueTime = reminderText == nil && ReminderPicker.dueTimeReminder(of: task) != nil
+        let dueText = due.map { task.includesTime && !atDueTime ? NXFormat.dueAndClock($0) : NXFormat.dueLabel($0) }
+        let bellText = reminderText ?? (atDueTime ? due.map(NXFormat.clock) : nil)
         let labels = library.labels.filter { task.labelIDs.contains($0.id) }
-        return NXFlow(spacing: 2) {
-            detailButton(icon: late ? "exclamationmark.circle" : "calendar", value: dueText,
-                         foreground: late ? NX.redText : nil,
-                         help: "Due date (⇧⌘D)", label: dueText.map { "Due \($0)" } ?? "Add a due date") {
-                openPicker(.due)
+        // Only what's set shows; the rest waits behind one +.
+        let unset = DetailPicker.addable.filter { detail in
+            switch detail {
+            case .due: due == nil
+            case .labels: labels.isEmpty
+            case .repeatRule: task.recurrence == nil
+            case .reminder: bellText == nil
             }
-            .popover(isPresented: pickerBinding(.due), arrowEdge: .bottom) { schedulePopover(.due) }
+        }
+        return NXFlow(spacing: 2) {
+            if let dueText {
+                detailButton(icon: late ? "exclamationmark.circle" : "calendar", value: dueText,
+                             foreground: late ? NX.redText : nil,
+                             help: "Due date (⇧⌘D)", label: "Due \(dueText)") {
+                    openPicker(.due)
+                }
+                .popover(isPresented: pickerBinding(.due), arrowEdge: .bottom) { schedulePopover(.due) }
+            }
             listMenu
-            Button { openPicker(.labels) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "tag").font(.system(size: NXType.caption, weight: .medium))
-                    ForEach(labels, id: \.id) { label in
-                        HStack(spacing: 4) {
-                            Circle().fill(label.nxColor).frame(width: 6, height: 6)
-                            Text(label.name).lineLimit(1)
+            if !labels.isEmpty {
+                Button { openPicker(.labels) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tag").font(.system(size: NXType.caption, weight: .medium))
+                        ForEach(labels, id: \.id) { label in
+                            HStack(spacing: 4) {
+                                Circle().fill(label.nxColor).frame(width: 6, height: 6)
+                                Text(label.name).lineLimit(1)
+                            }
                         }
                     }
+                    .font(.system(size: NXType.callout, weight: .medium))
+                    .frame(height: 16)
                 }
-                .font(.system(size: NXType.callout, weight: .medium))
-                .frame(height: 16)
+                .buttonStyle(Self.detailStyle(set: true))
+                .help("Labels (⇧⌘L)")
+                .accessibilityLabel("Labels: \(labels.map(\.name).joined(separator: ", "))")
+                .popover(isPresented: pickerBinding(.labels), arrowEdge: .bottom) {
+                    LabelPicker(block: task).id(task.id).environment(env)
+                }
             }
-            .buttonStyle(Self.detailStyle(set: !labels.isEmpty))
-            .help("Labels (⇧⌘L)")
-            .accessibilityLabel(labels.isEmpty ? "Add labels" : "Labels: \(labels.map(\.name).joined(separator: ", "))")
-            .popover(isPresented: pickerBinding(.labels), arrowEdge: .bottom) {
-                LabelPicker(block: task).id(task.id).environment(env)
+            if let recurrence = task.recurrence {
+                detailButton(icon: "repeat", value: recurrence.displayText, help: "Repeat",
+                             label: "Repeats \(recurrence.displayText)") {
+                    openPicker(.repeatRule)
+                }
+                .popover(isPresented: pickerBinding(.repeatRule), arrowEdge: .bottom) { schedulePopover(.repeatRule) }
             }
-            detailButton(icon: "repeat", value: task.recurrence?.displayText, help: "Repeat",
-                         label: task.recurrence.map { "Repeats \($0.displayText)" } ?? "Make it repeat") {
-                openPicker(.repeatRule)
+            if let bellText {
+                detailButton(icon: "bell.fill", value: bellText, set: true,
+                             help: atDueTime ? "Reminds you at the due time" : "Reminder",
+                             label: atDueTime ? "Reminds you at the due time, \(bellText)" : "Reminder \(bellText)") {
+                    openPicker(.reminder)
+                }
+                .popover(isPresented: pickerBinding(.reminder), arrowEdge: .bottom) { schedulePopover(.reminder) }
             }
-            .popover(isPresented: pickerBinding(.repeatRule), arrowEdge: .bottom) { schedulePopover(.repeatRule) }
-            detailButton(icon: atDueTime ? "bell.fill" : "bell", value: reminderText, set: atDueTime,
-                         help: atDueTime ? "Reminds you at the due time" : "Reminder",
-                         label: reminderText.map { "Reminder \($0)" } ?? (atDueTime ? "Reminds you at the due time" : "Add a reminder")) {
-                openPicker(.reminder)
-            }
-            .popover(isPresented: pickerBinding(.reminder), arrowEdge: .bottom) { schedulePopover(.reminder) }
-            priorityMenu
+            if task.priority != .none { priorityMenu }
             // Only a starred task shows its star; ⋯ stars one.
             if task.isStarred {
                 Button { workbench.star([task.id]) } label: {
@@ -681,9 +700,63 @@ struct NextInspector: View {
                 .accessibilityLabel("Starred")
                 .accessibilityHint("Unstars the task")
             }
+            if !unset.isEmpty || task.priority == .none { addMenu(unset) }
         }
         // The symbols line up with the title.
         .padding(.leading, -6)
+    }
+
+    /// The details not set yet, named, behind one +: each opens its picker
+    /// from here, and priority's are in the menu itself.
+    private func addMenu(_ unset: [DetailPicker]) -> some View {
+        Menu {
+            ForEach(unset, id: \.self) { detail in
+                Button(Self.addTitle(detail)) {
+                    // Once the menu has closed, so the popover can open.
+                    DispatchQueue.main.async { openPicker(detail) }
+                }
+            }
+            if task.priority == .none {
+                Menu("Priority") {
+                    ForEach([TaskPriority.high, .medium, .low], id: \.self) { option in
+                        Button(Self.priorityTitle(option)) { workbench.setPriority(task.id, option) }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: NXType.caption, weight: .semibold))
+                .frame(height: 16)
+        }
+        .menuStyle(.button)
+        .buttonStyle(Self.detailStyle(set: false))
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Add a date, labels, a repeat, a reminder or a priority")
+        .accessibilityLabel("Add a detail")
+        // The pickers of what isn't set open from here, each on its own anchor.
+        .background {
+            ZStack {
+                ForEach(unset, id: \.self) { detail in
+                    Color.clear.popover(isPresented: pickerBinding(detail), arrowEdge: .bottom) {
+                        if detail == .labels {
+                            LabelPicker(block: task).id(task.id).environment(env)
+                        } else {
+                            schedulePopover(detail)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func addTitle(_ detail: DetailPicker) -> String {
+        switch detail {
+        case .due: "Due Date…"
+        case .labels: "Labels…"
+        case .repeatRule: "Repeat…"
+        case .reminder: "Reminder…"
+        }
     }
 
     /// The list, which moves the task to another.
@@ -1019,4 +1092,9 @@ private struct NXDetailsResizeEdge: View {
             .help("Drag to resize the details")
             .accessibilityHidden(true)
     }
+}
+
+extension DetailPicker {
+    /// The inspector's details in the order its + menu offers them.
+    static let addable: [DetailPicker] = [.due, .labels, .repeatRule, .reminder]
 }

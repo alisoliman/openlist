@@ -155,10 +155,12 @@ private struct NXTasksPage: View {
         let pool = NextTasksScreen.pool(tasks: tasks, library: library, workbench: workbench, queryMode: queryMode, now: now)
         let groups = NextTasksScreen.groups(pool: pool, library: library, workbench: workbench, queryMode: queryMode,
                                             now: now)
-        let listCount = library.lists.count
+        // The Inbox by name, as the sidebar and Lists count only the lists.
+        let listCount = library.destinations.count
+        let lists = "\(listCount) \(listCount == 1 ? "list" : "lists")"
         return NXPage(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             NXScreenHeader(tile: .icon("checklist"), title: "Tasks",
-                           subtitle: "\(library.open.count) open across \(listCount) \(listCount == 1 ? "list" : "lists")")
+                           subtitle: "\(library.open.count) open across " + (library.inbox == nil ? lists : "Inbox and \(lists)"))
             Group {
                 if queryMode {
                     NXTasksQueryBar(count: pool.count)
@@ -233,6 +235,8 @@ private struct NXTasksQueryBar: View {
                 .accessibilityLabel("Group by")
                 .accessibilityValue(workbench.tasksGrouping.title)
             }
+            // Ending where the rows' chips do, inside their 10 pt.
+            .padding(.trailing, 10)
             .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).maxX }) { clusterEnd = $0 }
             .overlay(alignment: .topTrailing) {
                 if focused {
