@@ -53,8 +53,8 @@ struct OLListCard: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
             .olCard(shadow: shadow)
-            .contentShape(.rect(cornerRadius: 20))
-            .contentShape(.hoverEffect, .rect(cornerRadius: 20, style: .continuous))
+            .contentShape(.rect(cornerRadius: OLMetrics.cardRadius))
+            .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
         }
         // An opaque card lifts under the pointer, in its own corners.
         .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
@@ -79,18 +79,19 @@ struct OLNewListCard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .frame(minHeight: 110)
             .background {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous)
                     .strokeBorder(OL.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
             }
-            .contentShape(.rect(cornerRadius: 20))
-            .contentShape(.hoverEffect, .rect(cornerRadius: 20, style: .continuous))
+            .contentShape(.rect(cornerRadius: OLMetrics.cardRadius))
+            .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
         }
         // Lifts as the list cards beside it do.
         .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
     }
 }
 
-/// Cards 14 pt apart (`.lgrid`): adaptive columns normally, one at accessibility sizes.
+/// Cards the DNA's 10 pt apart (`.lgrid`): adaptive columns normally, one at
+/// accessibility sizes.
 struct OLListGrid<Content: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -99,7 +100,7 @@ struct OLListGrid<Content: View>: View {
 
     var body: some View {
         let column: GridItem.Size = dynamicTypeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 150)
-        LazyVGrid(columns: [GridItem(column, spacing: 14, alignment: .top)], spacing: 14) {
+        LazyVGrid(columns: [GridItem(column, spacing: OLMetrics.cardGap, alignment: .top)], spacing: OLMetrics.cardGap) {
             content
         }
     }
@@ -451,6 +452,119 @@ struct OLEmptyState: View {
             Image(systemName: symbol)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(tint)
+        }
+    }
+}
+
+/// A screen with nothing in it yet that shows the shape its content will
+/// take (the DNA's empty states: an empty ring, chart axes with no points,
+/// ghost rows), so the structure teaches what will be there before it is.
+/// Then a title, a line and an action, as `OLEmptyState`'s. The ghosts are
+/// drawn in `sunken` and `line`, still, and hidden from VoiceOver; prefer
+/// this to `OLEmptyState` on a dashboard, where the visualisation is the
+/// screen's subject.
+struct OLSkeletonState: View {
+    enum Kind: Hashable {
+        /// An empty ring, its track and a dotted guide: a goal not begun.
+        case ring
+        /// Chart axes with a dotted guide line and no points: a trend.
+        case chart
+        /// Ghost rows, a disc and two bars each.
+        case rows(Int)
+        /// Ghost cards in two columns, dashed.
+        case cards(Int)
+    }
+
+    let kind: Kind
+    let title: String
+    var message: String?
+    var actionTitle: String?
+    var action: (() -> Void)?
+
+    init(_ kind: Kind, title: String, message: String? = nil, actionTitle: String? = nil,
+         action: (() -> Void)? = nil) {
+        self.kind = kind
+        self.title = title
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ghost
+                .accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(OLFont.rowTitleStrong)
+                    .foregroundStyle(OL.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if let message {
+                    Text(message)
+                        .font(OLFont.note)
+                        .foregroundStyle(OL.muted)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 280)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action).buttonStyle(.olOutline())
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var ghost: some View {
+        switch kind {
+        case .ring:
+            ZStack {
+                Circle().stroke(OL.sunken, lineWidth: 14)
+                Circle().inset(by: 14).stroke(OL.line, style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+            }
+            .frame(width: 140, height: 140)
+            .padding(7)
+        case .chart:
+            Canvas { context, size in
+                var axes = Path()
+                axes.move(to: CGPoint(x: 0.5, y: 0))
+                axes.addLine(to: CGPoint(x: 0.5, y: size.height - 0.5))
+                axes.addLine(to: CGPoint(x: size.width, y: size.height - 0.5))
+                context.stroke(axes, with: .color(OL.lineStrong), lineWidth: 1)
+                for fraction in [0.33, 0.66] {
+                    var guide = Path()
+                    guide.move(to: CGPoint(x: 0, y: size.height * fraction))
+                    guide.addLine(to: CGPoint(x: size.width, y: size.height * fraction))
+                    context.stroke(guide, with: .color(OL.line), style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+                }
+            }
+            .frame(height: 96)
+            .frame(maxWidth: 280)
+        case .rows(let count):
+            VStack(spacing: 0) {
+                ForEach(0..<max(1, count), id: \.self) { index in
+                    HStack(spacing: 12) {
+                        Circle().fill(OL.sunken).frame(width: 24, height: 24)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Capsule().fill(OL.sunken).frame(width: [180, 140, 200, 120][index % 4], height: 10)
+                            Capsule().fill(OL.sunken.opacity(0.6)).frame(width: [90, 70, 110, 60][index % 4], height: 8)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(height: OLMetrics.rowHeight)
+                }
+            }
+            .olCard()
+        case .cards(let count):
+            OLCardGrid {
+                ForEach(0..<max(1, count), id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous)
+                        .strokeBorder(OL.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .frame(height: 96)
+                }
+            }
         }
     }
 }
