@@ -1,0 +1,28 @@
+name: Temporary iOS restoration diagnostic
+on:
+  push:
+    branches: [codex/temporary-ios-restoration-diagnostic]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: xcode-27
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
+        with:
+          xcode-version: latest
+      - name: Run iOS shard
+        run: ./Tools/run-ios-checks.sh
+        env:
+          OPENLIST_IOS_PART: 3/3
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ios-restoration-diagnostics
+          path: |
+            build/ios/boot.log
+            build/ios/build.log
+            build/ios/test.log

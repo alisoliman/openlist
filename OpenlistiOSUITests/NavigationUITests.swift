@@ -116,7 +116,7 @@ final class NavigationUITests: XCTestCase {
     /// The system ending the app in the background puts it back where it
     /// was: the tab and the page on its stack.
     func testThePlaceComesBackAfterTheSystemEndsTheApp() {
-        let app = XCUIApplication.reviewSession(environment: ["OpenlistRestoresPlace": "1"])
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistRestoresPlace": "1", "OpenlistRestorationDiagnostics": "1"])
         app.launch()
         app.waitForScreen("screen.today", timeout: 20)
         app.dock("lists").tap()
@@ -127,6 +127,9 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 10) || app.state == .runningBackground)
         app.terminate()
         app.launch()
+        let diagnostic = app.staticTexts["debug.restoration"]
+        if diagnostic.waitForExistence(timeout: 10) { print("RESTORATION DIAGNOSTIC: \(diagnostic.label)") }
+        else { print("RESTORATION DIAGNOSTIC: unavailable") }
         app.waitForScreen("screen.list", timeout: 20)
         XCTAssertTrue(app.dock("lists").exists || app.buttons["Back to Lists"].exists)
     }

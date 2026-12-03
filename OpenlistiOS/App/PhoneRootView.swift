@@ -31,6 +31,9 @@ private struct PhoneShell: View {
     /// Where the phone was, for the system to put back if it ends the app in
     /// the background.
     @SceneStorage("phone.place") private var savedPlace: Data?
+    #if DEBUG
+    @State private var restorationDiagnostic = ""
+    #endif
 
     var body: some View {
         @Bindable var navigator = env.navigator
@@ -94,12 +97,26 @@ private struct PhoneShell: View {
         .preferredColorScheme(env.settings.appearance.colorScheme)
         .onAppear {
             env.actions.sceneUndoManager = undoManager
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["OpenlistRestorationDiagnostics"] == "1" {
+                restorationDiagnostic = env.restorationDiagnostic(savedPlace)
+            }
+            #endif
             env.windowAppeared(restoring: savedPlace)
             navigator.layoutChanged(usesSidebar: usesSidebar)
         }
         .onChange(of: usesSidebar) { _, sidebar in navigator.layoutChanged(usesSidebar: sidebar) }
         .onChange(of: undoManager) { _, manager in env.actions.sceneUndoManager = manager }
         .onChange(of: navigator.place) { _, place in savedPlace = env.savedPlace(place) }
+        #if DEBUG
+        .overlay(alignment: .topLeading) {
+            if !restorationDiagnostic.isEmpty {
+                Text(restorationDiagnostic).font(.system(size: 1))
+                    .accessibilityIdentifier("debug.restoration")
+                    .allowsHitTesting(false)
+            }
+        }
+        #endif
     }
 
     /// The navigator's sheet, but for what the sidebar's window shows its own

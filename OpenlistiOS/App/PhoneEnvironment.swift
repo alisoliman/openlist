@@ -534,6 +534,13 @@ final class PhoneEnvironment {
         var place: PhoneNavigator.Place
     }
 
+    #if DEBUG
+    func restorationDiagnostic(_ data: Data?) -> String {
+        let kept = data.flatMap { try? JSONDecoder().decode(SavedPlace.self, from: $0) }
+        return "saved=\(data != nil) decoded=\(kept != nil) scopeMatches=\(kept.map { $0.library == placeScope } ?? false) libraryIDPresent=\(libraryID != nil) hasShown=\(hasShownWindow) atLaunch=\(navigator.isAtLaunch) restores=\(restoresPlaces)"
+    }
+    #endif
+
     /// This library's identity, and the review session's, which can share
     /// an app with others before it.
     private var placeScope: String {
