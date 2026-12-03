@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Regular-width iPad windows keep the library next to the current page.
 /// The detail uses the same route stacks as the compact dock.
@@ -11,21 +12,38 @@ import SwiftUI
 /// when in one view, and moves between lists without losing their place.
 struct PadWorkspace: View {
     @Binding var sidebarVisibility: NavigationSplitViewVisibility
-    let trayBottom: CGFloat
+    /// The screens' own bottom bars, for the tray to clear.
+    let screenBars: OLScreenBars
     @Environment(PhoneEnvironment.self) private var env
+    @State private var windowWidth: CGFloat = 0
+
+    /// The sidebar's width as the window opens it.
+    static let sidebarWidth: CGFloat = 300
 
     var body: some View {
         let tab = env.navigator.tab
         NavigationSplitView(columnVisibility: $sidebarVisibility) {
             PadSidebar()
-                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 360)
+                .navigationSplitViewColumnWidth(min: 260, ideal: Self.sidebarWidth, max: 360)
         } detail: {
-            PadDetail(tab: tab, trayBottom: trayBottom)
+            PadDetail(tab: tab, screenBars: screenBars)
         }
         .navigationSplitViewStyle(.balanced)
         // The glass sidebar floats over the page's own warm canvas rather
         // than the system's grey, so the two read as one surface.
         .background(OL.canvas.ignoresSafeArea())
+        // The detail's width beside the sidebar decides whether a task's
+        // page fits in a column beside the page it came from: the window's
+        // less the sidebar's, not the page's, which the column narrows. The
+        // dock's window clears it as the workspace goes (`layoutChanged`).
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
+        .onChange(of: detailWidth >= PadTaskColumn.fitsWidth, initial: true) { _, fits in
+            env.navigator.taskColumnChanged(fits: fits)
+        }
+    }
+
+    private var detailWidth: CGFloat {
+        windowWidth - (sidebarVisibility == .detailOnly ? 0 : Self.sidebarWidth + 1)
     }
 }
 
@@ -40,100 +58,149 @@ struct PadWorkspace: View {
 /// so links, restoring and rotating land the same.
 private struct PadDetail: View {
     let tab: PhoneTab
-    let trayBottom: CGFloat
+    let screenBars: OLScreenBars
     @Environment(PhoneEnvironment.self) private var env
-    @Environment(\.olStyle) private var style
-    @State private var width: CGFloat = 0
 
     var body: some View {
         let environment = env
         let navigator = environment.navigator
-        let column = navigator.taskColumn(for: tab)
-        HStack(spacing: 0) {
-            PhoneTabStack(tab: tab, env: environment)
-                .id(tab)
-                .environment(\.showsWorkspaceToolbar, true)
-                .environment(\.olScrollToTop, navigator.scrollToTopRequests(for: tab))
-                .environment(\.olOpenTaskID, column.first?.taskID)
-                .overlay(alignment: .bottom) {
-                    // Over the page beside the column, which it acts on or
-                    // which is left once the column closes (a task trashed).
-                    TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
-                        .frame(maxWidth: OLMetrics.paperWidth)
-                        .padding(.bottom, trayBottom)
-                }
-                // Capture hangs from under the bar's + as a popover, as
-                // Calendar's new event does: over the page it came from,
-                // beside the sidebar rather than over it, the keyboard below.
-                // One anchor that's always in the window, whatever opened it
-                // (the +, Say tasks, ⌘N, a link), rather than each page's
-                // toolbar item, which a route can ask for before it's there.
-                .overlay(alignment: .topTrailing) {
-                    Color.clear
-                        .frame(width: 44, height: 1)
-                        .padding(.trailing, 14)
-                        .modifier(PadCapturePopover())
-                        .accessibilityHidden(true)
-                }
-            if let root = column.first {
-                Rectangle()
-                    .fill(OL.line)
-                    .frame(width: 1)
-                    .ignoresSafeArea()
+        PhoneTabStack(tab: tab, env: environment)
+            .id(tab)
+            .environment(\.showsWorkspaceToolbar, true)
+            .environment(\.olScrollToTop, navigator.scrollToTopRequests(for: tab))
+            .overlay(alignment: .bottom) { PadTrayHost(screenBars: screenBars) }
+            // Capture hangs from under the bar's + as a popover, as
+            // Calendar's new event does: over the page it came from,
+            // beside the sidebar rather than over it, the keyboard below.
+            // One anchor that's always in the window, whatever opened it
+            // (the +, Say tasks, ⌘N, a link), rather than each page's
+            // toolbar item, which a route can ask for before it's there.
+            .overlay(alignment: .topTrailing) {
+                Color.clear
+                    .frame(width: 44, height: 1)
+                    .padding(.trailing, 14)
+                    .modifier(PadCapturePopover())
                     .accessibilityHidden(true)
-                PadTaskColumn(tab: tab, root: root)
-                    .frame(width: PadTaskColumn.width(beside: width))
-                    .transition(style.reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             }
-        }
-        .animation(style.fading(.snappy(duration: 0.3)), value: column.first)
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-        .onChange(of: width >= PadTaskColumn.fitsWidth, initial: true) { _, fits in
-            navigator.taskColumnChanged(fits: fits)
-        }
-        .onDisappear { navigator.taskColumnChanged(fits: false) }
     }
 }
 
-/// A task's page in a column of its own beside the page it was opened from:
-/// its own stack, for its history, and a × for its way back
-/// (`OLSidebarTopBar.closesColumn`).
-private struct PadTaskColumn: View {
+/// The tray over the detail, placed from what's on show as it changes: the
+/// split view keeps only the views it hosts up to date, so this reads the
+/// navigator, the screens' bars and the keyboard itself rather than being
+/// handed a position once. It sits over the column it acts on: beside a task
+/// column, over the page the task came from, which is left once the column
+/// closes (a task trashed); on a wide Today, over the day's tasks rather than
+/// across them and the hours. It clears a bar of the page's own (Select's,
+/// Task detail's) by 12 pt, else sits 32 pt above the screen's edge.
+private struct PadTrayHost: View {
+    let screenBars: OLScreenBars
+    @Environment(PhoneEnvironment.self) private var env
+    @State private var isKeyboardUp = false
+    @State private var bottomSafeArea: CGFloat = 20
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        let navigator = env.navigator
+        let column = navigator.showsTaskColumn
+        let screenBar = (column ? !navigator.dockHiders.isEmpty : navigator.showsScreenBar) && !isKeyboardUp
+        TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
+            .frame(maxWidth: OLMetrics.paperWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.trailing, column ? PadTaskColumn.width + 1 : besideToday ? PadToday<EmptyView>.companionWidth + 1 : 0)
+            .padding(.bottom, screenBar ? screenBars.trayLift : max(0, 32 - bottomSafeArea))
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+            .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomSafeArea = $0 }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                isKeyboardUp = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isKeyboardUp = false
+            }
+    }
+
+    /// Today's list with the Timeline beside it (`PadToday`).
+    private var besideToday: Bool {
+        let navigator = env.navigator
+        return navigator.tab == .today && navigator.todayMode == .list && navigator.mainPath(for: .today).isEmpty
+            && width >= PadToday<EmptyView>.columnsWidth
+    }
+}
+
+/// A page of the workspace's stack, with the task opened from it in a
+/// column of its own beside it while it's the page on top, its row lit
+/// (`olOpenTaskID`), as the Mac's inspector sits beside its list. The split
+/// view hosts the detail's stack itself and keeps only the pages inside it
+/// up to date, so the column is the top page's, laid out beside it, rather
+/// than a view around the stack or an inspector, which a pushed page can't
+/// present.
+struct PadTaskColumnHost: ViewModifier {
     let tab: PhoneTab
+    /// Nil for the tab's root.
+    let page: PhoneRoute?
+    let isWorkspace: Bool
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olStyle) private var style
+
+    func body(content: Content) -> some View {
+        if isWorkspace {
+            let navigator = env.navigator
+            let column = navigator.mainPath(for: tab).last == page ? navigator.taskColumn(for: tab) : []
+            HStack(spacing: 0) {
+                content
+                    .environment(\.olOpenTaskID, column.first?.taskID)
+                if let root = column.first, let top = column.last {
+                    Rectangle()
+                        .fill(OL.line)
+                        .frame(width: 1)
+                        .ignoresSafeArea()
+                        .accessibilityHidden(true)
+                    PadTaskColumn(root: root, top: top)
+                        .frame(width: PadTaskColumn.width)
+                        .transition(style.reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .animation(style.fading(.snappy(duration: 0.3)), value: column.first)
+        } else {
+            content
+        }
+    }
+}
+
+/// The task column: the top of the task pages opened beside the page (the
+/// task, or its history), with a × for the task's way back
+/// (`OLSidebarTopBar.closesColumn`); its history's back goes to the task.
+/// Another task takes the column's place afresh, not as a push.
+struct PadTaskColumn: View {
     let root: PhoneRoute
+    let top: PhoneRoute
     @Environment(PhoneEnvironment.self) private var env
 
     /// A page's comfortable least beside the column (a phone's width), the
-    /// hairline and the column's least.
-    static let fitsWidth: CGFloat = 420 + 1 + minimumWidth
-    /// The task page's measure: a phone's, the width it's composed for.
-    static let minimumWidth: CGFloat = 400
-
-    /// Two fifths of the detail, between a phone's width and a little more.
-    static func width(beside total: CGFloat) -> CGFloat {
-        min(480, max(minimumWidth, ((total - 1) * 0.42).rounded()))
-    }
+    /// hairline and the column.
+    static let fitsWidth: CGFloat = 420 + 1 + width
+    /// The task page's measure: a phone's and a little more, the width it's
+    /// composed for.
+    static let width: CGFloat = 420
 
     var body: some View {
-        let environment = env
-        let navigator = environment.navigator
-        let root = root
-        NavigationStack(path: Binding(get: { Array(navigator.taskColumn(for: tab).dropFirst()) },
-                                      set: { navigator.setTaskColumn([root] + $0, for: tab) })) {
-            PhoneScreen(route: root)
-                .environment(environment)
-                .navigationDestination(for: PhoneRoute.self) { route in
-                    PhoneScreen(route: route).environment(environment)
-                }
-        }
-        // Another task takes the column's place afresh, not as a push.
-        .id(root)
-        .environment(\.olSidebarTopBar, OLSidebarTopBar(identifier: root.screenIdentifier, closesColumn: true))
-        .environment(\.olCloseColumn, OLColumnClose { navigator.closeTaskColumn() })
-        .background(OL.canvas.ignoresSafeArea())
-        // The page's poster bleeds sideways to the screen's edges on a phone;
-        // here the column's edges hold it, and only them.
-        .mask { Rectangle().padding(.vertical, -2000) }
+        let navigator = env.navigator
+        PhoneScreen(route: top)
+            .id(top)
+            .environment(\.olSidebarTopBar, top == root
+                ? OLSidebarTopBar(identifier: root.screenIdentifier, closesColumn: true) : nil)
+            .environment(\.olCloseColumn, OLColumnClose { navigator.closeTaskColumn() })
+            .environment(\.olOpenTaskID, nil)
+            .background(OL.canvas.ignoresSafeArea())
+            // The page's poster bleeds sideways to the screen's edges on a
+            // phone; here the column's edges hold it, and only them.
+            .clipShape(SideEdges())
+    }
+
+    /// The column's sides, open above and below, so the poster still runs up
+    /// behind the bar and the status bar.
+    private nonisolated struct SideEdges: Shape {
+        func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: 0, dy: -2000)) }
     }
 }
 
@@ -191,8 +258,11 @@ struct PadToday<Single: View>: View {
 
 /// Each pushed page supplies these items to the detail navigation bar: Say
 /// tasks in its own glass, then the + filled in the accent, the window's one
-/// primary action as the dock's + is the phone's. Capture opens as a popover
-/// under the + (`PadCapturePopover`).
+/// primary action as the dock's + is the phone's. They're the bar's primary
+/// actions, at its trailing edge, so a page's own buttons in the bar (a
+/// list's Select and ⋯) come before them in the one row, as a Mac toolbar
+/// keeps its global items last. Capture opens as a popover under the +
+/// (`PadCapturePopover`).
 struct PadWorkspaceToolbar: ToolbarContent {
     let navigator: PhoneNavigator
 
@@ -207,7 +277,7 @@ struct PadWorkspaceToolbar: ToolbarContent {
     }
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItem(placement: .primaryAction) {
             Button {
                 var request = navigator.captureRequest
                 request.listens = true
@@ -218,8 +288,8 @@ struct PadWorkspaceToolbar: ToolbarContent {
             .accessibilityIdentifier("sidebar.voiceCapture")
             .disabled(!navigator.dockHiders.isEmpty)
         }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(placement: .primaryAction) {
             // Where the phone hides its dock for a page's own bar (Task
             // detail's Start working, Select's actions), the + steps back to
             // plain glass so the page's action stays the one filled.

@@ -36,12 +36,7 @@ private struct PhoneShell: View {
         @Bindable var navigator = env.navigator
         Group {
             if usesSidebar {
-                // Beside a task column the tray sits over the page the task
-                // came from, clear of a bar of that page's own (Select's).
-                PadWorkspace(sidebarVisibility: $sidebarVisibility,
-                             trayBottom: trayLift(showsDock: false,
-                                                  screenBar: (navigator.showsTaskColumn ? !navigator.dockHiders.isEmpty
-                                                      : navigator.showsScreenBar) && !isKeyboardUp))
+                PadWorkspace(sidebarVisibility: $sidebarVisibility, screenBars: screenBars)
             } else {
                 dockWorkspace
             }
@@ -190,13 +185,19 @@ struct PhoneTabStack: View {
 
     var body: some View {
         let navigator = env.navigator
-        // Less the iPad's task column, which sits beside the stack (`PadWorkspace`).
-        NavigationStack(path: Binding(get: { navigator.mainPath(for: tab) }, set: { navigator.setMainPath($0, for: tab) })) {
+        // Less the iPad's task column, which sits beside the stack's top
+        // page (`PadTaskColumnHost`).
+        NavigationStack(path: Binding(get: { navigator.mainPath(for: tab) },
+                                      set: { navigator.setMainPath($0, for: tab) })) {
             page(root, route: nil)
                 .navigationDestination(for: PhoneRoute.self) { route in
                     page(PhoneScreen(route: route), route: route)
                 }
         }
+        // The column coming or going without the pages changing (the
+        // window widening at launch, a rotation) sets the stack afresh: a
+        // stack reads its pages again only when they change.
+        .id(navigator.taskColumnFits)
     }
 
     /// `route` nil for the tab's root.
@@ -212,6 +213,9 @@ struct PhoneTabStack: View {
                     PadWorkspaceToolbar(navigator: env.navigator)
                 }
             }
+            // Beside the iPad's sidebar, the task opened from the page on
+            // top sits in a column beside it (`PadTaskColumnHost`), its row lit.
+            .modifier(PadTaskColumnHost(tab: tab, page: route, isWorkspace: showsWorkspaceToolbar))
     }
 
     /// A list, Find or Settings at the bottom of a stack beside the sidebar

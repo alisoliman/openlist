@@ -9,8 +9,8 @@ import SwiftUI
 
 /// A screen's scroll (`.scroll`): the canvas, 20 pt gutters, the top bar just
 /// under the status bar, and 40 pt below the last card, above the dock on a
-/// tab's page (`olDockRoom`, a bar the page fades under) or else the
-/// screen's edge.
+/// tab's page (`olDockRoom`, the rows fading as they go under it) or else
+/// the screen's edge.
 ///
 /// The design draws its top bar in the content, where it scrolls with the
 /// page. The iPad workspace also uses the system bar for its sidebar toggle.
@@ -64,19 +64,15 @@ struct OLScreen<TopBar: View, Content: View>: View {
                 column.frame(maxHeight: .infinity, alignment: .top)
             }
         }
-        // The dock's room as a bar the page scrolls under, so rows going
-        // under the dock fade into the page behind a soft edge, as they do
-        // under a system tab bar, rather than sit legible half under its
-        // glass; the last card still comes to rest 40 pt above it.
-        .safeAreaBar(edge: .bottom, spacing: 0) {
-            if dockRoom > 0 {
-                Color.clear
-                    .frame(height: dockRoom)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+        // The dock's room and 16 pt: the last card comes to rest 56 pt above
+        // the dock, clear of the fade below.
+        .safeAreaPadding(.bottom, dockRoom > 0 ? dockRoom + 16 : 0)
+        // Rows going under the dock fade into the page over the 48 pt above
+        // its top, so none rests half legible under its glass or peeks
+        // between the bar and the +.
+        .overlay(alignment: .bottom) {
+            if dockRoom > 0 { DockFade(page: mode.page, dockRoom: dockRoom) }
         }
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background(mode.page.ignoresSafeArea())
         .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
@@ -96,12 +92,35 @@ struct OLScreen<TopBar: View, Content: View>: View {
 
     private static var top: String { "OLScreen.top" }
 
+    /// The page's colour from clear, 48 pt above the dock's top, to solid at
+    /// its top and on to the screen's edge: drawn under the dock, over the
+    /// rows, and never in the way of a tap.
+    private struct DockFade: View {
+        let page: Color
+        let dockRoom: CGFloat
+
+        var body: some View {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [page.opacity(0), page], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 48)
+                page
+            }
+            // From the bottom safe area's top, which the dock stands on.
+            .frame(height: 48 + dockRoom)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
     private var column: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Only this screen's own bar takes the sidebar's role: not a
             // sheet's screen presented from it, which inherits the value.
             topBar.environment(\.olSidebarTopBar, ownTopBar)
-            content.environment(\.olSidebarTopBar, nil)
+            // A page that draws its bar in its content (Task detail's poster)
+            // still closes the iPad's task column with it.
+            content.environment(\.olSidebarTopBar, ownTopBar?.closesColumn == true ? ownTopBar : nil)
         }
         .foregroundStyle(OL.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -205,9 +224,9 @@ private struct ScreenIdentifier: ViewModifier {
 ///
 /// On a page the iPad's sidebar has lit (`OLSidebarTopBar`) the leading
 /// item, the way back or a sheet's eyebrow, gives way: to nothing, the
-/// sidebar being the way between places, its buttons going up into the
-/// workspace's toolbar row, or to the place's serif title in place of a
-/// sheet's eyebrow and Done. A bar left with nothing to show takes no room.
+/// sidebar being the way between places, or to the place's serif title in
+/// place of a sheet's eyebrow and Done. A bar left with nothing to show
+/// takes no room.
 /// In the iPad's task column the way back gives way to a × that closes it.
 struct OLTopBar<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
@@ -243,16 +262,13 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
             // as Find's field does under its title.
             .padding(.bottom, OLMetrics.headerGap - 8)
         } else if sidebar != nil {
-            // A row of its own would stack these under the workspace's Say
-            // tasks and +: they go up into that row, before them, in the
-            // glass they draw themselves.
             if Trailing.self != EmptyView.self {
-                Color.clear
-                    .frame(height: 0)
-                    .toolbar {
-                        ToolbarItemGroup(placement: .topBarTrailing) { trailing }
-                            .sharedBackgroundVisibility(.hidden)
-                    }
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    trailing
+                }
+                .frame(minHeight: 44)
+                .padding(.horizontal, -10)
             }
         } else {
             HStack(spacing: 8) {

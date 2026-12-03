@@ -540,12 +540,6 @@ final class PhoneNavigator {
         setPath(main, for: tab)
     }
 
-    /// The column's own stack moved (a swipe back inside it).
-    func setTaskColumn(_ column: [PhoneRoute], for tab: PhoneTab) {
-        let path = mainPath(for: tab) + column
-        if path != self.path(for: tab) { setPath(path, for: tab) }
-    }
-
     /// Whether the tab on show has a task open in a column of its own.
     var showsTaskColumn: Bool { !taskColumn(for: tab).isEmpty }
 

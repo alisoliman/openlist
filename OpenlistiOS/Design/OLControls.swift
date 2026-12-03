@@ -379,9 +379,17 @@ struct OLPillToggle: View {
             .padding(.vertical, 6)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PillPartStyle())
         .padding(.vertical, -6)
         .hoverEffect(.highlight)
+    }
+
+    /// The plain style's press, without its dimming when disabled: a locked
+    /// pill keeps its words readable, the outline saying it's locked.
+    private struct PillPartStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+        }
     }
 }
 
