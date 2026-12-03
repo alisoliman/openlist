@@ -7,18 +7,29 @@ import SwiftData
 import SwiftUI
 
 /// Triage (mockup 08), a full-screen cover dealing one card at a time from
-/// the pass its switch picks. The Inbox, oldest first: pick a list to move it
-/// to (the one its words point to first, every list behind More), a day for
-/// it, or both, then Next files it in one step: a day alone leaves it in the
-/// Inbox. A tap on the title edits it, tokens and all. No date: the lists'
-/// tasks with no day yet, in the lists' order, where a day's chip dates the
-/// card at once. Either way Delete sends it to Trash, ✓ marks it done,
-/// Snooze puts it away until a day, when it comes back by itself, and Later
-/// sets it aside for now. Each is one step with Undo in the tray.
+/// the pass its switch picks, on a dashboard page: the task large on a card
+/// of its own colour, the choices on a card under it, the decisions at the
+/// thumb, each disc named under it, a segmented bar across the top filling
+/// as it goes (docs/design/ios-taste/B.md). On a wide, tall window (an
+/// iPad's) the card is dealt in a centred column with its decisions right
+/// under it, where the eye already is. The Inbox, oldest first: pick a list
+/// to move it to (the one its words point to first, every list behind
+/// More), a day for it, or both, then Next files it in one step: a day alone
+/// leaves it in the Inbox. A tap on the title edits it, tokens and all. No
+/// date: the lists' tasks with no day yet, in the lists' order, where a
+/// day's chip dates the card at once. Either way Trash sends it to Trash, ✓
+/// marks it done, Snooze hides it until a day, when it comes back by
+/// itself, and Skip leaves it where it is for another pass. Each is one step
+/// with Undo in the tray. Done, a closed ring counts the pass and what each
+/// decision took.
 struct TriageScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dismiss) private var dismiss
     /// The documents' blocks, for the lists' order No date deals in.
     @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
     @State private var picksDate = false
@@ -35,6 +46,16 @@ struct TriageScreen: View {
     /// gone, as No date's is.
     @State private var picksSnooze = false
     @State private var snoozeDay: (id: UUID, date: Date)?
+    /// Bumped as each card is dealt, so it comes in at the top of the page,
+    /// not wherever the last one was scrolled to.
+    @State private var dealt = 0
+    /// The home indicator's room under the page, which the decisions' names
+    /// reach into as the dock's tabs do.
+    @State private var bottomInset: CGFloat = 0
+
+    /// The column a card is dealt in on a wide window: the card's own
+    /// measure, not the window's.
+    static let columnWidth: CGFloat = 640
 
     var body: some View {
         @Bindable var navigator = env.navigator
@@ -47,68 +68,102 @@ struct TriageScreen: View {
         let reviewed = session.reviewed(queue: queue)
         let total = reviewed + queue.count
         let card = queue.first
-        // A card with many lists, or at large text sizes, scrolls; the
-        // finished state fills the screen.
-        OLScreen(identifier: PhoneRoute.triage(mode).screenIdentifier, scrolls: card != nil) {
+        let centres = centresCard
+        OLScreen(identifier: PhoneRoute.triage(mode).screenIdentifier, mode: .dashboard) {
             OLTopBar {
-                OLIconButton("xmark", label: "Close triage", kind: .bare, iconSize: 22) { navigator.dismissCover() }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("triage.close")
+                HStack(spacing: 6) {
+                    OLIconButton("xmark", label: "Close triage", kind: .bare, iconSize: 22) { close() }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("triage.close")
+                    if total > 0 {
+                        OLSegmentedProgress(done: reviewed, total: total, showsCurrent: card != nil)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
             } trailing: {
                 // "1 of 6" as it goes, and "6 of 6" once it's done.
                 if total > 0 {
                     Text("\(card == nil ? reviewed : reviewed + 1) of \(total)")
-                        .font(OLFont.eyebrow)
+                        .font(OLFont.eyebrow.monospacedDigit())
                         .foregroundStyle(OL.muted)
-                        .padding(.horizontal, 10)
+                        .padding(.leading, 8)
+                        .padding(.trailing, 10)
                         .contentTransition(.numericText())
                         .accessibilityIdentifier("triage.position")
                 }
             }
+            .frame(maxWidth: centres ? Self.columnWidth : nil)
+            .frame(maxWidth: .infinity)
         } content: {
-            OLViewPicker("Triage", options: TriageMode.allCases.map { pass in
-                OLViewPicker.Option(value: pass, title: pass.title, symbol: pass.symbol, identifier: "triage.mode.\(pass.rawValue)")
-            }, selection: $navigator.triageMode)
-                .padding(.top, 6)
-            OLProgressBar(value: total == 0 ? 1 : Double(reviewed) / Double(total), turnsGreenWhenFull: false)
-                .padding(.top, 16)
-            if let card {
-                Group {
-                    switch mode {
-                    case .inbox:
-                        TriageCard(task: card, now: env.now, draft: $draft, picksDate: $picksDate, picksList: $picksList)
-                    case .undated:
-                        UndatedTriageCard(task: card, now: env.now, picksDate: $picksDate) { date(card, on: $0) }
+            VStack(alignment: .leading, spacing: 0) {
+                OLViewPicker("Triage", options: TriageMode.allCases.map { pass in
+                    OLViewPicker.Option(value: pass, title: pass.title, symbol: pass.symbol, identifier: "triage.mode.\(pass.rawValue)")
+                }, selection: $navigator.triageMode)
+                    .padding(.top, 6)
+                if let card {
+                    let hand = VStack(spacing: 20) {
+                        // The card leaving and the one coming in share the
+                        // spot, rather than stacking for the moment both show.
+                        ZStack(alignment: .top) {
+                            cardView(card, mode: mode)
+                                .id(card.id)
+                                // With Reduce Motion the next card fades in rather than sliding.
+                                .transition(style.reduceMotion ? .opacity
+                                            : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                                          removal: .opacity))
+                        }
+                        if centres { decisions(card, mode: mode) }
                     }
-                }
-                .id(card.id)
-                .sheet(isPresented: $picksList) {
-                    let id = card.id
-                    ListPickerSheet(title: "Move to", excluding: Set([card.listID].compactMap(\.self)),
-                                    suggested: library.suggestedDestination(for: card)) { list in
-                        guard shownCard == id else { return }
-                        draft.listID = list.id
+                    .padding(.top, 16)
+                    if centres { centred { hand } } else { hand }
+                } else if centres {
+                    centred {
+                        VStack(spacing: 8) {
+                            finished(mode, reviewed: reviewed, tally: session.tally(queue: queue), fills: false)
+                            finishedButton(mode)
+                        }
                     }
+                } else {
+                    finished(mode, reviewed: reviewed, tally: session.tally(queue: queue), fills: true)
                 }
-                // With Reduce Motion the next card fades in rather than sliding.
-                .transition(style.reduceMotion ? .opacity
-                            : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                .padding(.top, 24)
-                Spacer(minLength: 0)
-            } else {
-                finished(mode, reviewed: reviewed)
-                    .frame(maxHeight: .infinity)
             }
+            .frame(maxWidth: centres ? Self.columnWidth : nil)
+            .frame(maxWidth: .infinity)
         }
+        .environment(\.olScrollToTop, dealt)
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let card { buttons(card, mode: mode) }
+            if !centres {
+                Group {
+                    if let card {
+                        OLActionDock { decisions(card, mode: mode) }
+                    } else {
+                        OLActionDock { finishedButton(mode) }
+                    }
+                }
+                // Into the home indicator's room, as the dock's tab names
+                // are, so the discs stand where they stood before they were
+                // named and the tray still clears them.
+                .padding(.bottom, -min(12, max(0, bottomInset - 22)))
+                // The page fades in behind the dock, so choices scrolling under
+                // it don't show between its discs.
+                .padding(.top, 16)
+                .background {
+                    LinearGradient(stops: [.init(color: OL.ground.opacity(0), location: 0),
+                                           .init(color: OL.ground, location: 0.3)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea(edges: .bottom)
+                        .accessibilityHidden(true)
+                }
+            }
         }
+        .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
         .animation(style.fading(.snappy(duration: 0.3)), value: card?.id)
         .animation(style.fading(.snappy(duration: 0.2)), value: draft)
-        .onChange(of: card?.id, initial: true) { _, id in
+        .onChange(of: card?.id, initial: true) { old, id in
             draft = TriageDraft()
             shownCard = id
+            if old != id { dealt += 1 }
         }
         .sheet(isPresented: $picksDate, onDismiss: datePicked) {
             if let card {
@@ -135,16 +190,80 @@ struct TriageScreen: View {
         }
     }
 
-    private func buttons(_ task: Block, mode: TriageMode) -> some View {
+    /// A wide, tall window, an iPad's: the card dealt in a centred column
+    /// with its decisions right under it, rather than a phone's column
+    /// stretched with them at the screen's foot, a long way from the card.
+    private var centresCard: Bool {
+        widthClass == .regular && heightClass == .regular
+    }
+
+    /// Centred in the height the top bar and switch leave above the tray's
+    /// place, and scrolling when it's taller than that: the decisions stay
+    /// clear of the tray that answers each one with Undo.
+    private func centred(@ViewBuilder _ content: () -> some View) -> some View {
+        ZStack {
+            Color.clear.containerRelativeFrame(.vertical) { height, _ in max(0, height - 150 - Self.trayRoom) }
+            // Its own height, not the frame's: the task card would grow
+            // into the room the frame centres it in.
+            content().fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.bottom, Self.trayRoom - OLMetrics.screenBottom)
+    }
+
+    /// The tray's place at the foot of the screen: a message 56 high, 76
+    /// above the bottom edge of the safe area, and a little air.
+    private static let trayRoom: CGFloat = 148
+
+    /// Closes triage: the cover it's in, or, shown as a page of the window,
+    /// back to the page it came from.
+    private func close() {
+        if env.navigator.cover == .triage { env.navigator.dismissCover() } else { dismiss() }
+    }
+
+    /// The card on show, with More's list picker for an Inbox card.
+    private func cardView(_ card: Block, mode: TriageMode) -> some View {
+        Group {
+            switch mode {
+            case .inbox:
+                TriageCard(task: card, now: env.now, draft: $draft, picksDate: $picksDate, picksList: $picksList)
+            case .undated:
+                UndatedTriageCard(task: card, now: env.now, picksDate: $picksDate) { date(card, on: $0) }
+            }
+        }
+        .sheet(isPresented: $picksList) {
+            let id = card.id
+            ListPickerSheet(title: "Move to", excluding: Set([card.listID].compactMap(\.self)),
+                            suggested: library.suggestedDestination(for: card)) { list in
+                guard shownCard == id else { return }
+                draft.listID = list.id
+            }
+        }
+    }
+
+    /// The decisions. Trash stands alone at the leading edge, set apart by
+    /// where it is rather than by red (the design DNA's destructive action);
+    /// Snooze, Already done and the way forward sit together at the trailing
+    /// side. Each disc is named under it, as Working's controls are, so none
+    /// is a glyph to guess at. The way forward is Skip, an outline, until a
+    /// list or a day is picked: then it's Next, the filled primary. At the
+    /// accessibility text sizes, or where a window is too narrow for its
+    /// words beside three discs, it's a disc too, named under it like the
+    /// rest: one row, so the cards above keep the screen, and the tray, which
+    /// stands where a row of discs ends, never covers a decision.
+    private func decisions(_ task: Block, mode: TriageMode) -> some View {
         let session = env.triage(for: mode)
-        let calendar = env.settings.calendar
-        return OLActionDock {
+        let trash = captioned("Trash") {
             // Named as everywhere else it goes: it can come back from Trash.
-            OLIconButton("trash", label: "Move to Trash", kind: .bad, size: .large) {
-                if env.actions.trash([task]) { session.finish(task.id) }
+            OLIconButton("trash", label: "Move to Trash", kind: .plain, size: .large) {
+                if env.actions.trash([task]) { session.finish(task.id, as: .trashed) }
             }
             .accessibilityIdentifier("triage.delete")
-            OLIconButton("checkmark", label: "Already done", kind: .ok, size: .large) {
+        }
+        let snooze = captioned("Snooze") { snoozeMenu(task, session: session) }
+        let done = captioned("Done") {
+            // A disc like its neighbours, its tick in the status green: the
+            // way forward beside it stays the row's one coloured fill.
+            OLIconButton("checkmark", label: "Already done", kind: .plain, size: .large, tint: OL.success) {
                 let due = task.recurrence != nil ? task.dueDate : nil
                 let repeats = task.recurrence != nil
                 env.actions.complete([task])
@@ -152,44 +271,33 @@ struct TriageScreen: View {
                 // aside once it has, as the Mac's triage does, so the next
                 // card comes, and Undo brings it back.
                 if let due { session.rollOn(task.id, from: due) }
-                else if repeats { session.keep(task.id) }
-                else { session.finish(task.id) }
+                else if repeats { session.keep(task.id, as: .done) }
+                else { session.finish(task.id, as: .done) }
             }
             .accessibilityIdentifier("triage.done")
-            // Away until a day, when it comes back to triage by itself.
-            Menu {
-                ForEach(Store.snoozeDays(from: env.now, calendar: calendar), id: \.title) { option in
-                    Button("\(option.title) · \(CompactText.day(option.day, now: env.now, calendar: calendar))") {
-                        snooze(task, until: option.day, session: session)
-                    }
-                }
-                Button("Pick a date…", systemImage: "calendar") { picksSnooze = true }
-            } label: {
-                Image(systemName: "moon.zzz")
-                    .font(.system(size: OLIconButton.Size.large.icon, weight: .semibold))
-                    .foregroundStyle(OL.ink)
-                    .frame(width: OLIconButton.Size.large.rawValue, height: OLIconButton.Size.large.rawValue)
-                    .background(Circle().fill(OL.sunken))
-                    .contentShape(.circle)
-                    .contentShape(.hoverEffect, .circle)
-            }
-            // A disc like the icon buttons beside it, and lifts as they do.
-            .buttonStyle(OLPressStyle(hover: .lift))
-            .accessibilityLabel("Snooze")
-            .accessibilityHint("Puts the task away until a day, when it comes back by itself")
-            .accessibilityIdentifier("triage.snooze")
-            Spacer(minLength: 0)
-            // No date's days date the card as they're tapped, so it never needs Next.
-            if mode == .undated || draft.isEmpty {
-                Button("Later") { session.keep(task.id) }
-                    .buttonStyle(.ol(.ink, size: .large))
-                    .accessibilityIdentifier("triage.later")
+        }
+        let discs = HStack(alignment: .top, spacing: 12) {
+            trash
+            Spacer(minLength: 8)
+            snooze
+            done
+            forwardDisc(task, mode: mode)
+        }
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                discs
             } else {
-                Button { file(task) } label: { Label("Next", systemImage: "arrow.right") }
-                    .buttonStyle(.ol(.primary, size: .large))
-                    .accessibilityIdentifier("triage.next")
-                    .accessibilityHint(draft.summary(list: draft.listID.flatMap { env.store.list(id: $0) }, now: env.now,
-                                                     calendar: env.settings.calendar))
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        trash
+                        Spacer(minLength: 8)
+                        snooze
+                        done
+                        forward(task, mode: mode)
+                            .frame(height: OLIconButton.Size.large.rawValue)
+                    }
+                    discs
+                }
             }
         }
         .sheet(isPresented: $picksSnooze, onDismiss: { snoozePicked(session: session) }) {
@@ -201,12 +309,112 @@ struct TriageScreen: View {
         }
     }
 
+    /// A decision's disc with its name under it, as Working names Stop, Pause
+    /// and Done. The name is the disc's label, or the start of it, so
+    /// VoiceOver hears it once, from the button, and Voice Control finds it
+    /// by the word on screen. Past the first accessibility size the name
+    /// holds, as the disc does; a long press shows both large.
+    private func captioned(_ name: String, @ViewBuilder disc: () -> some View) -> some View {
+        VStack(spacing: 4) {
+            disc()
+            Text(name)
+                .font(OLFont.meta.weight(.medium))
+                .foregroundStyle(OL.muted)
+                .lineLimit(1)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .accessibilityHidden(true)
+        }
+        .fixedSize()
+    }
+
+    /// Snooze: hides the card until a day, when it comes back by itself.
+    private func snoozeMenu(_ task: Block, session: TriageSession) -> some View {
+        let calendar = env.settings.calendar
+        return Menu {
+            Section("Snooze until") {
+                ForEach(Store.snoozeDays(from: env.now, calendar: calendar), id: \.title) { option in
+                    Button("\(option.title) · \(CompactText.day(option.day, now: env.now, calendar: calendar))") {
+                        snooze(task, until: option.day, session: session)
+                    }
+                }
+                Button("Pick a date…", systemImage: "calendar") { picksSnooze = true }
+            }
+        } label: {
+            Image(systemName: "moon.zzz")
+                .font(.system(size: OLIconButton.Size.large.icon, weight: .semibold))
+                .foregroundStyle(OL.ink)
+                .frame(width: OLIconButton.Size.large.rawValue, height: OLIconButton.Size.large.rawValue)
+                .background(Circle().fill(OL.sunken))
+                .contentShape(.circle)
+                .contentShape(.hoverEffect, .circle)
+        }
+        // A disc like the icon buttons beside it, and lifts as they do.
+        .buttonStyle(OLPressStyle(hover: .lift))
+        .accessibilityLabel("Snooze")
+        .accessibilityHint("Hides it until a day you pick, when it comes back by itself")
+        .accessibilityShowsLargeContentViewer { Label("Snooze", systemImage: "moon.zzz") }
+        .accessibilityIdentifier("triage.snooze")
+    }
+
+    /// The way forward: Skip, which leaves the card where it is for another
+    /// pass, until a list or a day is picked; then Next, which files it.
+    /// No date's days date the card as they're tapped, so it never needs Next.
+    private func forwards(_ mode: TriageMode) -> Bool {
+        mode == .inbox && !draft.isEmpty
+    }
+
+    private func skipHint(_ mode: TriageMode) -> String {
+        mode == .inbox ? "Leaves it in the Inbox and shows the next task" : "Leaves it without a date and shows the next task"
+    }
+
+    private var nextHint: String {
+        draft.summary(list: draft.listID.flatMap { env.store.list(id: $0) }, now: env.now, calendar: env.settings.calendar)
+    }
+
+    /// The way forward in words: Skip in an outline, Next filled.
+    @ViewBuilder private func forward(_ task: Block, mode: TriageMode) -> some View {
+        if forwards(mode) {
+            Button { file(task) } label: {
+                OLPrimaryLabel("Next", symbol: "arrow.right")
+            }
+            .olPrimaryButton()
+            .accessibilityLabel("Next")
+            .accessibilityHint(nextHint)
+            .accessibilityIdentifier("triage.next")
+        } else {
+            Button("Skip") { env.triage(for: mode).keep(task.id) }
+                .buttonStyle(.olOutline())
+                .accessibilityHint(skipHint(mode))
+                .accessibilityIdentifier("triage.later")
+        }
+    }
+
+    /// The way forward as a disc named under it, as the decisions beside it
+    /// are: Skip's arrow in the accent's words, Next filled.
+    @ViewBuilder private func forwardDisc(_ task: Block, mode: TriageMode) -> some View {
+        if forwards(mode) {
+            captioned("Next") {
+                OLIconButton("arrow.right", label: "Next", kind: .accent, size: .large) { file(task) }
+                    .accessibilityHint(nextHint)
+                    .accessibilityIdentifier("triage.next")
+            }
+        } else {
+            captioned("Skip") {
+                OLIconButton("arrow.uturn.forward", label: "Skip", kind: .plain, size: .large, tint: OL.accentText) {
+                    env.triage(for: mode).keep(task.id)
+                }
+                .accessibilityHint(skipHint(mode))
+                .accessibilityIdentifier("triage.later")
+            }
+        }
+    }
+
     /// Snoozes the card on show: it leaves the pass, and comes back to
     /// triage that morning; the tray's Undo brings it back now.
     private func snooze(_ task: Block, until day: Date, session: TriageSession) {
         env.actions.snooze([task], until: day)
         env.haptics.play(.selection)
-        session.finish(task.id)
+        session.finish(task.id, as: .snoozed)
     }
 
     /// Snoozes the card the picker was opened on, once it has gone.
@@ -217,30 +425,44 @@ struct TriageScreen: View {
         snooze(task, until: picked.date, session: session)
     }
 
-    /// The pass done: how many it reviewed, and for No date, the tasks it
-    /// set aside to go over again.
-    @ViewBuilder private func finished(_ mode: TriageMode, reviewed: Int) -> some View {
-        let navigator = env.navigator
+    /// The pass done: a closed ring round how many it reviewed, what each
+    /// decision took, and for No date, how many it skipped to go over again.
+    /// Its action waits at the thumb (`finishedButton`), or right under it
+    /// on a wide window, where `fills` is false.
+    @ViewBuilder private func finished(_ mode: TriageMode, reviewed: Int,
+                                       tally: [(decision: TriageSession.Decision, count: Int)], fills: Bool) -> some View {
         switch mode {
         case .inbox:
-            OLEmptyState(symbol: "checkmark", tint: OL.successText, fill: OL.successSoft, title: "Inbox triaged",
-                         message: reviewed == 0 ? "Nothing is waiting in the Inbox."
-                            : "\(reviewed) reviewed this session.",
-                         actionTitle: "Back to Inbox") { navigator.dismissCover() }
+            TriageFinished(title: "Inbox triaged", message: reviewed == 0 ? "Nothing is waiting in the Inbox." : nil,
+                           reviewed: reviewed, tally: tally, fills: fills)
         case .undated:
-            // With none left on the pass, what's still undated was set aside.
+            // With none left on the pass, what's still undated was skipped.
             let kept = library.undatedCount(kept: [], closing: env.actions.closing, now: env.now)
             if reviewed == 0, kept == 0 {
-                OLEmptyState(symbol: "checkmark", tint: OL.successText, fill: OL.successSoft, title: "Nothing without a date",
-                             message: "Every open task in your lists has a day.",
-                             actionTitle: "Back to Inbox") { navigator.dismissCover() }
+                TriageFinished(title: "Nothing without a date", message: "Every open task in your lists has a day.",
+                               reviewed: 0, tally: [], fills: fills)
             } else {
-                OLEmptyState(symbol: "checkmark", tint: OL.successText, fill: OL.successSoft, title: "All triaged",
-                             message: reviewed == 0 ? "\(kept) set aside for later." : "\(reviewed) reviewed this session.",
-                             actionTitle: kept > 0 ? "Review what you kept" : "Back to Inbox") {
-                    if kept > 0 { env.undatedTriage.reviewKept() } else { navigator.dismissCover() }
-                }
+                TriageFinished(title: "All triaged",
+                               message: reviewed == 0 ? "You skipped \(kept == 1 ? "1 task" : "\(kept) tasks") to go over again." : nil,
+                               reviewed: reviewed, tally: tally, fills: fills)
             }
+        }
+    }
+
+    /// The finished pass's one action, filled, where Next was: back to the
+    /// Inbox, or over what No date skipped.
+    @ViewBuilder private func finishedButton(_ mode: TriageMode) -> some View {
+        let kept = mode == .undated ? library.undatedCount(kept: [], closing: env.actions.closing, now: env.now) : 0
+        if kept > 0 {
+            Button { env.undatedTriage.reviewKept() } label: {
+                OLPrimaryLabel("Review what you skipped", block: true)
+            }
+            .olPrimaryButton(block: true)
+        } else {
+            Button { close() } label: {
+                OLPrimaryLabel("Back to Inbox", block: true)
+            }
+            .olPrimaryButton(block: true)
         }
     }
 
@@ -253,7 +475,7 @@ struct TriageScreen: View {
         guard moves || draft.due != nil else { return env.triage.keep(task.id) }
         guard env.actions.file(task, to: list, due: draft.due, includesTime: draft.timed) else { return }
         if moves {
-            env.triage.finish(task.id)
+            env.triage.finish(task.id, as: .filed)
         } else if let due = env.store.block(id: task.id)?.dueDate ?? draft.due {
             env.triage.schedule(task.id, due: due)
         }
@@ -264,7 +486,7 @@ struct TriageScreen: View {
     private func date(_ task: Block, on day: Date, includesTime: Bool? = nil) {
         guard env.actions.file(task, to: nil, due: day, includesTime: includesTime) else { return }
         env.haptics.play(.selection)
-        env.undatedTriage.finish(task.id)
+        env.undatedTriage.finish(task.id, as: .dated)
     }
 
     /// Dates the No date card the picker was opened on, once it has gone.
@@ -312,85 +534,96 @@ private struct TriageCard: View {
     /// The edit line's text while it's open, in the title's place.
     @State private var editing: String?
     @FocusState private var editFocused: Bool
+    /// The choices' width inside their card, which no chip runs past.
+    @State private var chipsWidth: CGFloat = 0
 
     /// The lists Move to shows as chips before More.
     private static let shownLists = 8
 
     var body: some View {
         let calendar = env.settings.calendar
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 0) {
-                TriageCardHeader(task: task) { Text(CompactText.captured(task.createdAt, now: now)) }
+        VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
+            // The task, in the Inbox's copper until a list is picked, then
+            // in that list's own colour: the card becomes where it's going.
+            TriageTaskCard(accent: library.list(draft.listID)?.accent.hex) {
+                TriageCardHeader(task: task) {
+                    Label(CompactText.captured(task.createdAt, now: now), systemImage: "tray")
+                }
+            } title: {
                 if let editing {
                     editLine(editing)
                 } else {
                     Button { open() } label: {
                         Text(task.displayTitle)
-                            .font(OLFont.triageTitle)
+                            .font(TriageType.title)
                             .foregroundStyle(OL.ink)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 8)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityHint("Edits the title, or adds a date, @list, #label, !priority or ~estimate")
                     .accessibilityIdentifier("triage.title")
                 }
                 TriageContext(task: task, now: now)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                OLGroupHeader("Move to").padding(.horizontal, -4)
-                OLFlowLayout {
-                    let suggested = library.suggestedDestination(for: task)
-                    let lists = moveTargets(suggested: suggested)
-                    ForEach(lists) { list in
-                        let on = draft.listID == list.id
-                        let isSuggested = list.id == suggested?.id
-                        OLChipButton(OLChip(name(of: list), symbol: isSuggested ? "sparkles" : nil,
-                                            glyph: isSuggested ? nil : list.icon, style: on ? .on : .plain)) {
-                            draft.listID = on ? nil : list.id
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    TriageChoiceLabel("Move to")
+                    OLFlowLayout {
+                        let suggested = library.suggestedDestination(for: task)
+                        let lists = moveTargets(suggested: suggested)
+                        ForEach(lists) { list in
+                            let on = draft.listID == list.id
+                            let isSuggested = list.id == suggested?.id
+                            OLChipButton(OLChip(name(of: list), symbol: isSuggested ? "sparkles" : nil,
+                                                glyph: isSuggested ? nil : list.icon, style: on ? .on : .plain)) {
+                                draft.listID = on ? nil : list.id
+                            }
+                            .accessibilityLabel(name(of: list) + (isSuggested ? ", suggested" : ""))
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                            .triageChipFit(chipsWidth)
                         }
-                        .accessibilityLabel(name(of: list) + (isSuggested ? ", suggested" : ""))
-                        .accessibilityAddTraits(on ? .isSelected : [])
+                        if library.destinations.count > Self.shownLists {
+                            OLChipButton(OLChip("More", symbol: "magnifyingglass")) { picksList = true }
+                                .accessibilityLabel("More lists")
+                                .accessibilityHint("Find any list by name")
+                                .accessibilityIdentifier("triage.moreLists")
+                        }
                     }
-                    if library.destinations.count > Self.shownLists {
-                        OLChipButton(OLChip("More", symbol: "magnifyingglass")) { picksList = true }
-                            .accessibilityLabel("More lists")
-                            .accessibilityHint("Find any list by name")
-                            .accessibilityIdentifier("triage.moreLists")
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    TriageChoiceLabel("When")
+                    OLFlowLayout {
+                        let presets = PhoneDay.allCases
+                        ForEach(presets) { day in
+                            let date = day.date(now: now, calendar: calendar)
+                            let on = draft.timed == nil && draft.due.map { calendar.isDate($0, inSameDayAs: date) } == true
+                            OLChipButton(OLChip(day.title, style: on ? .on : .plain)) {
+                                draft.due = on ? nil : date
+                                draft.timed = nil
+                            }
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                            .triageChipFit(chipsWidth)
+                        }
+                        // A date from the picker, not one of the presets, shows on it.
+                        let custom = draft.due != nil && (draft.timed != nil || !presets.contains { day in
+                            draft.due.map { calendar.isDate($0, inSameDayAs: day.date(now: now, calendar: calendar)) } == true
+                        })
+                        OLChipButton(OLChip(custom ? pickedLabel(calendar: calendar) : "", icon: .calendar,
+                                            style: custom ? .on : .plain)) { picksDate = true }
+                            .accessibilityLabel(custom ? "Date, \(pickedLabel(calendar: calendar))" : "Pick a date")
+                            .accessibilityAddTraits(custom ? .isSelected : [])
+                            .triageChipFit(chipsWidth)
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 10) {
-                OLGroupHeader("When").padding(.horizontal, -4)
-                OLFlowLayout {
-                    let presets = PhoneDay.allCases
-                    ForEach(presets) { day in
-                        let date = day.date(now: now, calendar: calendar)
-                        let on = draft.timed == nil && draft.due.map { calendar.isDate($0, inSameDayAs: date) } == true
-                        OLChipButton(OLChip(day.title, style: on ? .on : .plain)) {
-                            draft.due = on ? nil : date
-                            draft.timed = nil
-                        }
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                    // A date from the picker, not one of the presets, shows on it.
-                    let custom = draft.due != nil && (draft.timed != nil || !presets.contains { day in
-                        draft.due.map { calendar.isDate($0, inSameDayAs: day.date(now: now, calendar: calendar)) } == true
-                    })
-                    OLChipButton(OLChip(custom ? pickedLabel(calendar: calendar) : "", icon: .calendar,
-                                        style: custom ? .on : .plain)) { picksDate = true }
-                        .accessibilityLabel(custom ? "Date, \(pickedLabel(calendar: calendar))" : "Pick a date")
-                        .accessibilityAddTraits(custom ? .isSelected : [])
-                }
-            }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { chipsWidth = $0 }
+            .padding(OLMetrics.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .olCard()
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .olCard()
     }
 
     /// The suggested list first, then the lists in the sidebar's order, up
@@ -428,7 +661,7 @@ private struct TriageCard: View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Title, a date, @list, #label…", text: Binding(get: { editing ?? "" }, set: { editing = $0 }),
                       axis: .vertical)
-                .font(OLFont.triageTitle)
+                .font(TriageType.title)
                 .foregroundStyle(OL.ink)
                 .focused($editFocused)
                 .submitLabel(.done)
@@ -439,15 +672,17 @@ private struct TriageCard: View {
                     apply(text: typed.replacingOccurrences(of: "\n", with: " "))
                 }
                 .accessibilityIdentifier("triage.edit")
-            HStack(spacing: 16) {
+            // In ink, on the card's colour: the accent's words hold their
+            // contrast on surfaces, not on a fill.
+            HStack(spacing: 6) {
                 Button("Cancel") { editing = nil }
-                    .buttonStyle(.olLink(small: true))
+                    .buttonStyle(TriageInkLink())
                 Button("Done") { apply(text: editing ?? text) }
-                    .buttonStyle(.olLink(strong: true, small: true))
+                    .buttonStyle(TriageInkLink(strong: true))
                     .accessibilityIdentifier("triage.editDone")
             }
+            .padding(.horizontal, -10)
         }
-        .padding(.top, 8)
         .onAppear { editFocused = true }
     }
 
@@ -469,20 +704,23 @@ private struct TriageCard: View {
 }
 
 /// The top of a triage card: where the task stands and how long it has
-/// waited, and Details, which opens the task's page over triage, Back
-/// returning to the card. The whole screen is triage, so the card doesn't
-/// name its pass again; the picker above does.
+/// waited, in a module's small capitals, and Details, which opens the task's
+/// page over triage, Back returning to the card. The whole screen is triage,
+/// so the card doesn't name its pass again; the picker above does.
 private struct TriageCardHeader<Detail: View>: View {
     let task: Block
     @ViewBuilder var detail: Detail
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(alignment: .center) {
             detail
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .lineLimit(2)
+                .font(OLFont.unit)
+                .foregroundStyle(OL.ink)
+                // Whole at the accessibility sizes, where two lines can't
+                // hold a list's path and the age.
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             Spacer(minLength: 8)
             OLIconButton("info.circle", label: "Details", kind: .bare, iconSize: 18) {
                 env.navigator.open(.taskDetail(task.id))
@@ -492,6 +730,128 @@ private struct TriageCardHeader<Detail: View>: View {
             .accessibilityHint("Opens the task's page")
             .accessibilityIdentifier("triage.details")
         }
+    }
+}
+
+/// The card the task is on, which is the screen's subject: a mesh of the
+/// Inbox's copper, or of a list's own colour (`accent`), the header at its
+/// top and the title, large, at its foot, as a poster sets its name. Every
+/// tone of either holds ink at 4.5:1 (7:1), so everything on it is in ink.
+private struct TriageTaskCard<Header: View, Title: View>: View {
+    var accent: UInt32?
+    @ViewBuilder var header: Header
+    @ViewBuilder var title: Title
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
+    @ScaledMetric private var minHeight: CGFloat = 212
+
+    /// `height`: how tall the card stands at the default text size, more
+    /// where fewer choices sit under it.
+    init(accent: UInt32?, height: CGFloat = 212, @ViewBuilder header: () -> Header, @ViewBuilder title: () -> Title) {
+        self.accent = accent
+        self.header = header()
+        self.title = title()
+        _minHeight = ScaledMetric(wrappedValue: height, relativeTo: .title)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Spacer(minLength: 28)
+            title
+        }
+        .foregroundStyle(OL.ink)
+        .padding(OLMetrics.cardPadding)
+        // A fifth shorter on a wide, tall window, where it's wider too and
+        // the decisions stand under its choices rather than at the thumb.
+        .frame(maxWidth: .infinity, minHeight: min(minHeight * (widthClass == .regular && heightClass == .regular ? 0.8 : 1), 320),
+               alignment: .topLeading)
+        .background {
+            ZStack {
+                if let accent {
+                    let tones = OLPosterBackground.tones(accent).map { $0.resolved(scheme, contrast: contrast) }
+                    OLMeshFill(light: tones[1], base: tones[2], deep: tones[0])
+                        .transition(.opacity)
+                } else {
+                    // The Inbox's copper from Work's amber, without the brick
+                    // beyond it, which would read as late.
+                    OLMeshFill(light: OL.collection[2].fill, base: PhoneTab.inbox.identity.fill,
+                               deep: PhoneTab.inbox.identity.fill)
+                        .transition(.opacity)
+                }
+            }
+            .id(accent)
+        }
+        .clipShape(shape)
+        .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
+        .olShadow(.card)
+    }
+}
+
+/// Holds a chip to the width of the card it's on, its words shortened, where
+/// the flow it's in would let it run past the card's edge: a long list's
+/// name at the accessibility text sizes. Before the card is measured, it
+/// lets the chip be.
+private struct TriageChipFit: Layout {
+    let width: CGFloat
+
+    private func limit(_ proposed: CGFloat?) -> CGFloat? {
+        guard width > 0 else { return proposed }
+        return min(proposed ?? width, width)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: limit(proposal.width), height: proposal.height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
+private extension View {
+    func triageChipFit(_ width: CGFloat) -> some View {
+        TriageChipFit(width: width) { self }
+    }
+}
+
+/// A text button on the task's card: the link's measure, in ink.
+private struct TriageInkLink: ButtonStyle {
+    var strong = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(strong ? OLFont.buttonSmall : OLFont.buttonSmall.weight(.regular))
+            .foregroundStyle(OL.ink)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
+            .hoverEffect(.highlight, isEnabled: isEnabled)
+    }
+}
+
+enum TriageType {
+    /// The task's title, the screen's largest words: 28/34 semibold.
+    static let title = Font.title.weight(.semibold)
+}
+
+/// A choice's name on the card under the task: "Move to", "When", in a
+/// module's small capitals.
+private struct TriageChoiceLabel: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(OLFont.unit)
+            .foregroundStyle(OL.muted)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -515,9 +875,11 @@ private struct TriageContext: View {
                         .accessibilityLabel("Note: \(task.note)")
                 }
                 if let first = facts.first {
+                    // In ink, as everything on the card's colour is: grey
+                    // words don't hold their contrast on every tone of it.
                     facts.dropFirst().reduce(first.text) { line, fact in Text("\(line) · \(fact.text)") }
-                        .font(OLFont.meta)
-                        .foregroundStyle(OL.muted)
+                        .font(OLFont.meta.weight(.medium))
+                        .foregroundStyle(OL.ink)
                         .accessibilityLabel(facts.map(\.spoken).joined(separator: " · "))
                 }
             }
@@ -556,12 +918,15 @@ private struct UndatedTriageCard: View {
     let date: (Date) -> Void
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
+    /// The choices' width inside their card, which no chip runs past.
+    @State private var chipsWidth: CGFloat = 0
 
     var body: some View {
         let calendar = env.settings.calendar
         let list = library.list(task.listID)
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
+            // The task on its list's own colour.
+            TriageTaskCard(accent: list?.accent.hex, height: 264) {
                 // "🏡 Home · added 4 days ago": a nested list by its path.
                 TriageCardHeader(task: task) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -570,28 +935,136 @@ private struct UndatedTriageCard: View {
                             .compactMap(\.self).joined(separator: " · "))
                     }
                 }
+            } title: {
                 Text(task.displayTitle)
-                    .font(OLFont.triageTitle)
+                    .font(TriageType.title)
                     .foregroundStyle(OL.ink)
-                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
                 TriageContext(task: task, now: now)
             }
             VStack(alignment: .leading, spacing: 10) {
-                OLGroupHeader("When").padding(.horizontal, -4)
+                TriageChoiceLabel("When")
                 OLFlowLayout {
                     ForEach(PhoneDay.allCases) { day in
                         OLChipButton(OLChip(day.title)) { date(day.date(now: now, calendar: calendar)) }
                             .accessibilityHint("Dates it and shows the next task")
+                            .triageChipFit(chipsWidth)
                     }
                     OLChipButton(OLChip("", icon: .calendar)) { picksDate = true }
                         .accessibilityLabel("Pick a date")
                 }
             }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { chipsWidth = $0 }
+            .padding(OLMetrics.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .olCard()
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .olCard()
+    }
+}
+
+/// The pass done, as an accomplishment: a closed ring round the number
+/// reviewed, filling as it appears, the serif title, then one tile for each
+/// kind of decision with how many it took. With nothing reviewed, the ring
+/// holds a tick and a line says why there was nothing to do.
+private struct TriageFinished: View {
+    let title: String
+    var message: String?
+    let reviewed: Int
+    let tally: [(decision: TriageSession.Decision, count: Int)]
+    /// Whether it centres itself in what the page leaves it; false where
+    /// the page centres it with its action.
+    var fills = true
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.olStyle) private var style
+    @State private var closed = 0.0
+    /// Whether the tick of a pass with nothing in it has drawn itself in.
+    @State private var tickDrawn = false
+    @ScaledMetric(relativeTo: .largeTitle) private var ringSize: CGFloat = 176
+
+    var body: some View {
+        // Centred in what the page leaves it, and scrolling when the text
+        // is too large for that.
+        ZStack {
+            if fills { Color.clear.containerRelativeFrame(.vertical) { height, _ in height * 0.7 } }
+            content
+        }
+        .frame(maxWidth: .infinity)
+        .onAppear {
+            closed = 1
+            if reviewed > 0 { env.haptics.play(.success) }
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 18) {
+            OLProgressRing(value: closed, lineWidth: 14) {
+                if reviewed > 0 {
+                    VStack(spacing: 0) {
+                        Text(reviewed.formatted())
+                            .olHeroFont()
+                            .foregroundStyle(OL.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                        Text("reviewed")
+                            .font(OLFont.unit)
+                            .foregroundStyle(OL.muted)
+                    }
+                } else {
+                    // The tick draws itself in as the ring closes round it.
+                    OLTick()
+                        .trim(from: 0, to: tickDrawn || style.reduceMotion ? 1 : 0)
+                        .stroke(OL.success, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                        .frame(width: 44, height: 44)
+                        .onAppear {
+                            withAnimation(style.animation(.easeOut(duration: 0.35).delay(0.12))) { tickDrawn = true }
+                        }
+                }
+            }
+            .frame(width: min(ringSize, 260), height: min(ringSize, 260))
+            // The figure and its word as one line: "6 reviewed this session."
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(reviewed > 0 ? "\(reviewed) reviewed this session." : "")
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityHidden(reviewed == 0)
+            VStack(spacing: 6) {
+                OLTitle(title, size: 28, lineHeight: 32, style: .title)
+                    .multilineTextAlignment(.center)
+                if let message {
+                    Text(message)
+                        .font(OLFont.note)
+                        .foregroundStyle(OL.muted)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            if !tally.isEmpty {
+                // Rows of three, or two where three would leave one alone
+                // (four kinds) or not fit the words; one at accessibility
+                // sizes. A wide window holds them all in one row.
+                let across = widthClass == .regular && dynamicTypeSize <= .large ? 6
+                    : tally.count == 4 || dynamicTypeSize > .xLarge ? 2 : 3
+                let columns = Array(repeating: GridItem(.flexible(), spacing: OLMetrics.cardGap, alignment: .top),
+                                    count: dynamicTypeSize.isAccessibilitySize ? 1 : min(tally.count, across))
+                LazyVGrid(columns: columns, spacing: OLMetrics.cardGap) {
+                    ForEach(tally, id: \.decision) { entry in
+                        OLStatTile(entry.count, title: entry.decision.title, symbol: entry.decision.symbol,
+                                   tint: tint(entry.decision))
+                    }
+                }
+                .padding(.top, 8)
+            }
+        }
+        .padding(.vertical, 24)
+    }
+
+    /// A done tick in the status green, Trash in grey, the rest in the brand.
+    private func tint(_ decision: TriageSession.Decision) -> Color {
+        switch decision {
+        case .done: OL.success
+        case .trashed: OL.muted
+        default: OL.accentRing
+        }
     }
 }

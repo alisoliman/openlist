@@ -114,6 +114,18 @@ enum NXEditor {
 
     /// Next's hues, for the document's caret and links when the settings
     /// choose one over Neutral's `ink`. `NextAccent.editorColor` picks it.
+    /// Honey's words, `NX.honeyText`: the caret and links read at 4.5:1 (7:1
+    /// with Increase Contrast) where its fill wouldn't in dark mode.
+    nonisolated static let accentHoney = NSColor(name: nil) { appearance in
+        let hex: UInt32 = switch NXContrast.match(appearance) {
+        case (true, false): 0xD0A963
+        case (true, true): 0xE9D6B5
+        case (false, true): 0x57431E
+        case (false, false): 0x795D2A
+        }
+        return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                       blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
     nonisolated static let accentViolet = NSColor(srgbRed: 0x7C / 255, green: 0x4D / 255, blue: 0xF0 / 255, alpha: 1)
     nonisolated static let accentBlue = NSColor(srgbRed: 0x2F / 255, green: 0x6F / 255, blue: 0xE0 / 255, alpha: 1)
     nonisolated static let accentGreen = NSColor(srgbRed: 0x1F / 255, green: 0x8A / 255, blue: 0x6D / 255, alpha: 1)

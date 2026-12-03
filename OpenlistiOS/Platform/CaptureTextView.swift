@@ -23,9 +23,16 @@ struct CaptureTextView: UIViewRepresentable {
 
     @Binding var text: String
     @Binding var isFocused: Bool
+    /// The field's name to VoiceOver, and its placeholder unless `example` is given.
     let prompt: String
     /// The text's runs, in order; ignored while they don't spell `text`.
     let runs: [Run]
+    /// The words' text style: title 3, or larger where the field is a
+    /// screen's subject.
+    var textStyle: UIFont.TextStyle = .title3
+    /// A line drawn in the empty field instead of `prompt`, tinted as its
+    /// runs say: an example of what can be typed. VoiceOver still hears `prompt`.
+    var example: [Run]?
     let onReturn: () -> Void
 
     func makeUIView(context: Context) -> FieldView {
@@ -44,9 +51,10 @@ struct CaptureTextView: UIViewRepresentable {
 
     func updateUIView(_ view: FieldView, context: Context) {
         context.coordinator.parent = self
-        view.font = Self.font(for: context.environment)
+        view.font = Self.font(for: context.environment, style: textStyle)
         view.tintColor = OL.Pair.accent.uiColor
         view.placeholder = prompt
+        if let example { view.setPlaceholder(example) }
         if view.text != text { Self.replace(view, with: text, keepingFromEnd: 0) }
         Self.style(view, runs: runs)
         view.wantsFocus = isFocused
@@ -61,20 +69,23 @@ struct CaptureTextView: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: FieldView, context: Context) -> CGSize? {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        let fit = view.sizeThatFits(CGSize(width: width ?? .greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
-        let line = (view.font ?? Self.font(for: context.environment)).lineHeight
-        return CGSize(width: width ?? fit.width, height: max(fit.height, ceil(line)))
+        let bounds = CGSize(width: width ?? .greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        let fit = view.sizeThatFits(bounds)
+        // An empty field is as tall as the placeholder it draws.
+        let prompt = view.text.isEmpty ? view.placeholderLabel.sizeThatFits(bounds).height : 0
+        let line = (view.font ?? Self.font(for: context.environment, style: textStyle)).lineHeight
+        return CGSize(width: width ?? fit.width, height: max(fit.height, ceil(prompt), ceil(line)))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
-    /// Title 3, as the field was, at the text size and weight in effect.
-    static func font(for environment: EnvironmentValues) -> UIFont {
+    /// Title 3, as the field was, or `style`, at the text size and weight in effect.
+    static func font(for environment: EnvironmentValues, style: UIFont.TextStyle = .title3) -> UIFont {
         let traits = UITraitCollection { traits in
             traits.preferredContentSizeCategory = UIContentSizeCategory(environment.dynamicTypeSize)
             traits.legibilityWeight = environment.legibilityWeight == .bold ? .bold : .regular
         }
-        return .preferredFont(forTextStyle: .title3, compatibleWith: traits)
+        return .preferredFont(forTextStyle: style, compatibleWith: traits)
     }
 
     /// Sets the text the screen kept, the caret `keepingFromEnd` characters
@@ -167,6 +178,23 @@ struct CaptureTextView: UIViewRepresentable {
                 placeholderLabel.textColor = OL.Pair.muted.uiColor
                 placeholderLabel.isHidden = !text.isEmpty
             }
+        }
+
+        /// The placeholder as runs, each in its colour: an example line.
+        func setPlaceholder(_ runs: [Run]) {
+            let font = font ?? .preferredFont(forTextStyle: .title3)
+            let line = NSMutableAttributedString()
+            for run in runs {
+                var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: run.color]
+                if run.mark == .underline {
+                    attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                    attributes[.underlineColor] = run.color
+                }
+                line.append(NSAttributedString(string: run.text, attributes: attributes))
+            }
+            placeholderLabel.attributedText = line
+            placeholderLabel.isHidden = !text.isEmpty
+            setNeedsLayout()
         }
 
         override init(frame: CGRect, textContainer: NSTextContainer?) {

@@ -154,9 +154,9 @@ final class NextKeyHandler {
             }
         }
 
-        // The in-window Settings page, wherever focus is and over search or
-        // the palette: there is no Settings window. An open capture keeps
-        // its draft, as the design's keys stand down while it's open.
+        // The Settings window, wherever focus is and over search or the
+        // palette. An open capture keeps its draft, as the design's keys
+        // stand down while it's open.
         if flags == .command && chars == "," {
             guard !workbench.captureOpen else { return true }
             overlays.willNavigate()
@@ -694,7 +694,7 @@ final class NextKeyHandler {
     }
 
     private static let goRoutes: [String: AppRoute] = [
-        "i": .inbox, "t": .today, "c": .calendar, "a": .tasks, "l": .lists, "h": .activity,
+        "i": .inbox, "t": .today, "w": .work, "c": .calendar, "a": .tasks, "l": .lists, "h": .activity,
     ]
 
     /// The design's letter keys besides J/K: x, the row actions, N and G.

@@ -7,7 +7,10 @@ import SwiftUI
 
 /// Today's Now card: what's under way, the work in hand first with its
 /// Start, Resume or Working button, and what comes next today, meetings
-/// included (`TodayNowNext`, read from the Mac's `TodaySchedule`). A
+/// included (`TodayNowNext`, read from the Mac's `TodaySchedule`). The first
+/// line carries the screen's weight after its hero (`OLNowLead`): a module
+/// label, the title at title 2, its time as a figure, and the work's button
+/// as the screen's one filled primary action; the lines after it stay quiet. A
 /// session's line opens its task and a long press gives its menu; a
 /// meeting's long press shows its details. Under the lines, quiet notes: the
 /// tasks for today with no time yet, which Fit gives a slot, and a calendar
@@ -26,7 +29,7 @@ struct TodayScheduleCard: View {
     /// across launches: Today's card has it; the Work tab's, whose timeline
     /// goes on from its lines, stays open.
     var folds = false
-    var cardShadow: OLShadow = .card
+    var cardShadow: OLShadow = .softCard
     @AppStorage(Self.foldedKey, store: ReviewSession.defaults) private var storedFold = false
     /// The fold as last set here, ahead of the stored one: a stored value's
     /// change doesn't carry its animation, a state's does.
@@ -55,14 +58,14 @@ struct TodayScheduleCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // The top line, folded or not, with the fold beside it;
                     // one fades into the other as the card folds.
-                    HStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 0) {
                         ZStack(alignment: .leading) {
                             if isFolded {
                                 summary(model)
                             } else if let first = model.lines.first {
                                 // Its own, as the lines below are, so a new
                                 // first line fades in for the last.
-                                line(first).id(first.id)
+                                line(first, lead: true).id(first.id)
                             } else if let empty = model.emptyText {
                                 Text(empty)
                                     .font(OLFont.note)
@@ -81,14 +84,15 @@ struct TodayScheduleCard: View {
                                 .accessibilityIdentifier("today.schedule.fold")
                         }
                     }
-                    if !isFolded {
+                    if !isFolded, model.lines.count > 1 {
+                        Rectangle().fill(OL.line).frame(height: 1).padding(.vertical, 4).accessibilityHidden(true)
                         ForEach(model.lines.dropFirst()) { line in
                             self.line(line)
                         }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
                 if notes {
                     Rectangle().fill(OL.line).frame(height: 1).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 0) {
@@ -112,7 +116,7 @@ struct TodayScheduleCard: View {
                             .accessibilityHint("Opens Settings, where Openlist can be allowed your calendars")
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 4)
                 }
             }
@@ -156,21 +160,38 @@ struct TodayScheduleCard: View {
         }
     }
 
-    @ViewBuilder private func line(_ line: TodayNowNext.Line) -> some View {
+    @ViewBuilder private func line(_ line: TodayNowNext.Line, lead: Bool = false) -> some View {
         let id = "today.schedule.\(line.role == .next ? "next" : "now")"
         let color = line.listID.flatMap { library.list($0) }?.accent.color
-        let drawn = OLNowCardLine(role: line.role, title: line.title, detail: line.detail, listColor: color)
+        let drawn = Group {
+            if lead {
+                OLNowLead(role: line.role, label: line.leadLabel, symbol: line.symbol, title: line.title,
+                          figure: line.figure, context: line.context, listColor: color, detail: line.detail,
+                          tint: PhoneTab.today.identity.text)
+            } else {
+                OLNowCardLine(role: line.role, title: line.title, detail: line.detail, listColor: color)
+            }
+        }
         switch line.kind {
         case let .work(state):
-            HStack(spacing: 10) {
-                Button { env.navigator.open(.working) } label: { drawn }
-                    .buttonStyle(OLRowPressStyle())
-                    .accessibilityHint("Opens Working")
-                    .accessibilityActions { foldAction }
-                    .accessibilityIdentifier(id)
-                OLIconButton(state == .working ? "timer" : "play.fill",
-                             label: state == .working ? "Open Working" : state == .paused ? "Resume" : "Start working",
-                             kind: .accent, iconSize: 16) { work.play(env) }
+            let title = state == .working ? "Open Working" : state == .paused ? "Resume" : "Start working"
+            let symbol = state == .working ? "timer" : "play.fill"
+            if lead {
+                // The screen's one primary action, under the line it acts on.
+                VStack(alignment: .leading, spacing: 4) {
+                    workButton(drawn, id: id)
+                    Button { work.play(env) } label: {
+                        // The page sets ink on everything; the fill's words are white.
+                        Label(title, systemImage: symbol).foregroundStyle(OL.onAccent)
+                    }
+                    .olPrimaryButton()
+                    .padding(.bottom, 10)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    workButton(drawn, id: id)
+                    OLIconButton(symbol, label: title, kind: .accent, iconSize: 16) { work.play(env) }
+                }
             }
         case .session:
             let task = line.taskID.flatMap { env.store.block(id: $0) }
@@ -201,6 +222,15 @@ struct TodayScheduleCard: View {
                     .accessibilityIdentifier(id)
             }
         }
+    }
+
+    /// The work's line, which opens Working.
+    private func workButton(_ drawn: some View, id: String) -> some View {
+        Button { env.navigator.open(.working) } label: { drawn }
+            .buttonStyle(OLRowPressStyle())
+            .accessibilityHint("Opens Working")
+            .accessibilityActions { foldAction }
+            .accessibilityIdentifier(id)
     }
 
     private func openCalendar(at date: Date) {

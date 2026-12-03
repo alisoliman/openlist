@@ -1186,10 +1186,16 @@ final class CalendarCoordinator {
     }
 
     func showWork(now: Date = .now) {
+        selectCurrentWork(now: now)
+        isWorkPanelPresented = true
+    }
+
+    /// The work in hand, paused, or next on the plan, as Show Work and the
+    /// Work page open on it.
+    func selectCurrentWork(now: Date = .now) {
         if let session = activeSession, let task = store.block(id: session.taskID) { workSelection = WorkTaskReference(task) }
         else if let task = resumableTask { workSelection = WorkTaskReference(task) }
         else if workCompletion == nil { workSelection = suggestedWork(now: now).map(WorkTaskReference.init) }
-        isWorkPanelPresented = true
     }
 
     func selectWork(_ reference: WorkTaskReference) {

@@ -1,0 +1,116 @@
+# Session B: Inbox, Triage, Capture
+
+The ios-taste pass over the capture-and-clear loop: Capture puts a thought
+in, the Inbox says how much is waiting and how stale it is, Triage deals
+with it one card at a time. Tokens, type roles and components are
+[`IOS_TASTE.md`](../IOS_TASTE.md)'s; what this session added is in
+`OpenlistiOS/Design/OLInboxParts.swift`.
+
+## Inbox (utility)
+
+```swift
+// 0.5s: A big number of what's waiting over a three-tone bar of how old it
+// is, a gold Triage capsule under them, then quiet rows.
+```
+
+**Who.** Someone who has been capturing all day (the +, the widget, the
+share sheet, voice) and opens the Inbox in a lull: on the sofa in the
+evening, on a train, between meetings. They have a minute or two and want
+the pile gone, or at least smaller.
+
+**What they feel.** Efficient and calm, with a nudge when things have sat
+too long. Not alarmed: nothing in the Inbox is late, it's just unsorted.
+
+**Goals.** Primary: start triage. Secondary: tick or open one row, file
+several at once (Select), see what's snoozed and when it's back, reach the
+lists' tasks without a date. Pain point: an Inbox that grows quietly until
+it's a second to-do list nobody reads.
+
+**Features → components.**
+
+| Must-have | Component |
+| --- | --- |
+| How many are waiting | Hero figure (`.olHeroFont()`, ink: utility mode), unit "to triage" in small caps |
+| How old they are | `OLCompositionBar` by the day each came in: today, yesterday, earlier. Collection gold → amber → copper (3, 2, 1): warmer as it ages, ending on the Inbox's own copper; never brick (0), which reads as late. A legend of counts, not shares: "2 today" says more than "33%" of six |
+| Start triage | `.olPrimaryButton(block: true)`, the screen's one filled button |
+| The rows | `OLCardRows` of `OLTaskRow`, unchanged: quiet, newest first, each with its age |
+
+Should-have: "Review what you kept" as the outline secondary once
+everything left was set aside; the snoozed group; the No date link.
+Empty: `OLSkeletonState(.rows(3))`, the ghost of the rows that will be
+there, not a disc and a sentence.
+
+## Triage (dashboard)
+
+```swift
+// 0.5s: One task in large type on a warm gradient card, a gold segmented
+// bar filling across the top, and the decisions at the thumb with the gold
+// Next at the right.
+```
+
+**Who.** The same person, now committed: thumb on the screen, a decision
+every few seconds, one card at a time. Anything that makes them read
+instead of decide slows the pass.
+
+**What they feel.** Focused while it runs (one thing on screen, nothing
+else asking), then accomplished: the pass is done and they can see what
+they decided.
+
+**Goals.** Primary: decide this card: where it goes, when, or that it's
+done, gone, or for later. Secondary: fix its title, open its details,
+switch to the No date pass. Pain point: losing track of how far through
+the pile you are, and a destructive button sitting where the thumb rests.
+
+**Features → components.**
+
+| Must-have | Component |
+| --- | --- |
+| The task | Hero card: the title at `.title` semibold on a mesh of the card's identity: the Inbox's copper from Work's amber (not `OLMeshFill(PhoneTab.inbox.identity)`, whose deep corner is collection 0's brick and read as late), or, once a list is picked or for a No date card, that list's own colour (`OLPosterBackground.tones`). The card becomes the decision: pick Home and it turns Home's green. It stands 212 pt (264 for No date, which has fewer choices under it), title at its foot as a poster sets its name; everything on it is ink, since grey and the accent's words don't hold contrast on every tone |
+| Where and when | A second, plain card of chips: Move to, When |
+| Progress | `OLSegmentedProgress`: one segment a card, filled in the ring's amber → gold, the current one marked, beside "2 of 6" |
+| Decide | Bottom dock. Trash alone at the leading edge, in ink, set apart by position (the DNA: destructive by position, not red); Snooze and Already done (a plain disc, its tick in the status green) grouped at the trailing side with the forward action. Each disc is named under it (Trash, Snooze, Done), as Working names Stop, Pause and Done, the names reaching into the home indicator's room as the dock's tab names do. Skip (leaves the card where it is for another pass) is an outline (secondary); once a list or day is picked it becomes Next, the filled primary: picking upgrades the button, and it's the dock's only coloured fill. Skip and Snooze are named for what they do: Skip keeps the task in the Inbox (or undated), Snooze hides it until a day. Where one row can't hold them (accessibility text sizes, a narrow window), the forward action takes a full-width line under the discs, its words kept. On a wide, tall window (an iPad's) the card is dealt in a centred 640 pt column with the decisions right under it, not at the screen's foot |
+| Finished | A closed gradient ring around the number reviewed, the serif title, then one tile per kind of decision (Filed, Dated, Done, Snoozed, Skipped, In Trash) with its count. The primary action pinned at the thumb, or under the tiles on an iPad. A success haptic as it lands |
+
+## Capture (utility sheet)
+
+```swift
+// 0.5s: One line of large type, coloured chips under it for what it
+// understood, and a gold Add capsule in the corner; the keyboard below.
+```
+
+**Who.** Someone mid-something who just remembered a thing: walking, in a
+meeting, cooking. They tap +, type a line, and want it gone from their head
+in under five seconds, trusting the date and list were understood.
+
+**What they feel.** Fast and sure. The sheet should feel like the system's
+own: a field, a clear Add, nothing to read.
+
+**Goals.** Primary: type and add. Secondary: check or change what the
+tokens were read as (date, list, priority, label, estimate, repeat); pick a
+list; add a note; say it instead. Pain point: a date read wrongly that you
+only notice later, and forms that slow a two-second thought down.
+
+**Features → components.**
+
+| Must-have | Component |
+| --- | --- |
+| The task | The field at `.title2` (22, up from 20): the sheet's hero |
+| What Add saves | `OLTokenChip`s in palette colours, each a menu: the date and repeat on Today's gold (collection 3), the estimate on Work's amber (collection 2), priority in its status colour (high on `dangerSoft`), a list with its own glyph, a label with its own dot |
+| Add | A filled primary capsule (`.olPrimaryButton()`), the sheet's one, with Cancel as a link |
+| Empty | The field's prompt is a real example from the person's own lists ("Pay the water bill fri !high @Home"), its tokens tinted as they would be when typed: what can be typed, shown, not explained |
+| Where it goes | The lists as chips. On a phone one line that scrolls sideways, leaving the few lines above the keyboard free; in a form sheet or popover 440 pt or wider (an iPad's) they wrap, the first nine and the one picked, every list behind More |
+
+## Components added (`OpenlistiOS/Design/OLInboxParts.swift`)
+
+| Component | What it is |
+| --- | --- |
+| `OLSegmentedProgress(done:total:showsCurrent:)` | A batch's progress, one segment a step, done ones in the ring gradient spread over the whole bar, the current in `lineStrong`; continuous past 24 steps. Hidden from VoiceOver: pair it with a count |
+| `OLTokenChip(_:symbol:glyph:dot:fill:foreground:symbolTint:)` | A small capsule on any fill/words pair the tokens guarantee (a collection `fill` under ink, a soft status chip under its words) |
+| `OLStatTile(_:title:symbol:tint:)` | A count in a small card: glyph, small rounded figure, name; one VoiceOver element ("Filed, 2") |
+| `OLPrimaryLabel(_:symbol:block:)` | A filled primary button's words, white on the accent, muted when disabled. Needed inside `OLScreen`, whose column sets `foregroundStyle(OL.ink)`: that overrides `.borderedProminent`'s white, and ink on the accent is under 4:1. Worth folding into `olPrimaryButton()` itself |
+
+Also, outside `Features/`: `Platform/CaptureTextView.swift` gained `textStyle` (the field at title 2) and `example` (a placeholder drawn as tinted runs, sized into the field's height; VoiceOver still hears "New task"). Capture is its only user.
+
+## Known limits
+
+- With Increase Contrast in dark, the collection's three `text` tones the age bar uses lighten to near-white and look alike; the bar's parts stay apart by their gaps and the legend says each count in words, but a shape per part (as Differentiate Without Color draws) would be better. `OLCompositionBar` only draws shapes for Differentiate Without Color, and that environment value is read-only.

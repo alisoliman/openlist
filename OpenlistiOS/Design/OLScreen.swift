@@ -18,6 +18,9 @@ import SwiftUI
 /// `escape` action.
 struct OLScreen<TopBar: View, Content: View>: View {
     var identifier: String?
+    /// Dashboard or utility (`OLSurfaceMode`): which page it draws on, and
+    /// which card `olCard()` draws inside it.
+    var mode: OLSurfaceMode = .utility
     var scrolls = true
     var escape: (() -> Void)?
     @ViewBuilder var topBar: TopBar
@@ -26,12 +29,14 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.olScrollToTop) private var scrollToTop
     @Environment(\.olStyle) private var style
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
+    @Environment(\.olSidebarTopBar) private var sidebarTopBar
     @Environment(\.isPresented) private var isPresented
     @Environment(\.dismiss) private var dismiss
 
-    init(identifier: String? = nil, scrolls: Bool = true, escape: (() -> Void)? = nil,
-         @ViewBuilder topBar: () -> TopBar, @ViewBuilder content: () -> Content) {
+    init(identifier: String? = nil, mode: OLSurfaceMode = .utility, scrolls: Bool = true,
+         escape: (() -> Void)? = nil, @ViewBuilder topBar: () -> TopBar, @ViewBuilder content: () -> Content) {
         self.identifier = identifier
+        self.mode = mode
         self.scrolls = scrolls
         self.escape = escape
         self.topBar = topBar()
@@ -58,7 +63,8 @@ struct OLScreen<TopBar: View, Content: View>: View {
             }
         }
         .safeAreaPadding(.bottom, dockRoom)
-        .background(OL.canvas.ignoresSafeArea())
+        .background(mode.page.ignoresSafeArea())
+        .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
         .modifier(ScreenIdentifier(identifier: identifier))
         .accessibilityAction(.escape) {
@@ -70,8 +76,10 @@ struct OLScreen<TopBar: View, Content: View>: View {
 
     private var column: some View {
         VStack(alignment: .leading, spacing: 0) {
-            topBar
-            content
+            // Only this screen's own bar takes the sidebar's role: not a
+            // sheet's screen presented from it, which inherits the value.
+            topBar.environment(\.olSidebarTopBar, sidebarTopBar?.identifier == identifier ? sidebarTopBar : nil)
+            content.environment(\.olSidebarTopBar, nil)
         }
         .foregroundStyle(OL.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,14 +92,18 @@ struct OLScreen<TopBar: View, Content: View>: View {
 }
 
 extension OLScreen where TopBar == EmptyView {
-    init(identifier: String? = nil, scrolls: Bool = true, escape: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
-        self.init(identifier: identifier, scrolls: scrolls, escape: escape, topBar: { EmptyView() }, content: content)
+    init(identifier: String? = nil, mode: OLSurfaceMode = .utility, scrolls: Bool = true, escape: (() -> Void)? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.init(identifier: identifier, mode: mode, scrolls: scrolls, escape: escape, topBar: { EmptyView() },
+                  content: content)
     }
 }
 
-/// The design's layout constants (design-system.css), in points.
+/// The design's layout constants, in points: the design DNA's measurements
+/// (ios-taste, references/apple-design-dna.md) where it has one.
 enum OLMetrics {
-    static let gutter: CGFloat = 20
+    /// Screen edge padding: the DNA's ~18 pt.
+    static let gutter: CGFloat = 18
     /// The maximum width of the reading column, including its gutters.
     static let paperWidth: CGFloat = 760
     /// Between the status bar and the top bar: the mockup's 54 less the
@@ -101,10 +113,22 @@ enum OLMetrics {
     static let screenBottom: CGFloat = 40
     /// Header to the first card.
     static let headerGap: CGFloat = 20
-    static let cardGap: CGFloat = 16
+    /// Between stacked cards: the DNA's ~10 pt.
+    static let cardGap: CGFloat = 10
     /// Between groups (`.group`).
     static let groupGap: CGFloat = 24
-    static let cardRadius: CGFloat = 20
+    /// A card's corners: the DNA's ~16 pt, the same in every card.
+    static let cardRadius: CGFloat = 16
+    /// Inside a card (`OLCard`): 18 pt, as ios-taste's universal measurements
+    /// give it (the DNA's crawl measured 16–18).
+    static let cardPadding: CGFloat = 18
+    /// The DNA's list row: ~54 pt.
+    static let rowHeight: CGFloat = 54
+    /// A monogram or glyph circle in a row, and on a poster.
+    static let monogram: CGFloat = 44
+    static let posterMonogram: CGFloat = 120
+    /// A poster's round action button (call, message: the DNA's ~58 pt).
+    static let posterAction: CGFloat = 58
     /// The dock's bar: 64 high, 28 above the screen's bottom edge.
     static let dockHeight: CGFloat = 64
     static let dockBottom: CGFloat = 28
@@ -129,6 +153,8 @@ extension EnvironmentValues {
     @Entry var olDockRoom: CGFloat = 0
     /// Changes each time the tab's root page is asked to scroll to its top.
     @Entry var olScrollToTop = 0
+    /// Set by the iPad's workspace on the page its sidebar has lit.
+    @Entry var olSidebarTopBar: OLSidebarTopBar?
 }
 
 private struct ScreenIdentifier: ViewModifier {
@@ -148,9 +174,16 @@ private struct ScreenIdentifier: ViewModifier {
 /// The 44 pt bar at the top of a screen (`.topbar`): a leading item and
 /// trailing buttons. Its items pad 10 pt into the gutter, as the design's
 /// −10 margin does, so their text lines up with the content below.
+///
+/// On a page the iPad's sidebar has lit (`OLSidebarTopBar`) the leading
+/// item, the way back or a sheet's eyebrow, gives way: to nothing, the
+/// sidebar being the way between places, or to the place's serif title in
+/// place of a sheet's eyebrow and Done. A bar left with nothing to show
+/// takes no room.
 struct OLTopBar<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
+    @Environment(\.olSidebarTopBar) private var sidebar
 
     init(@ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         self.leading = leading()
@@ -158,14 +191,45 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            leading
-            Spacer(minLength: 0)
-            HStack(spacing: 0) { trailing }
+        if let sidebar, let title = sidebar.title {
+            HStack(spacing: 8) {
+                OLTitle(title)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            // The page under a title of its own starts a header's gap down,
+            // as Find's field does under its title.
+            .padding(.bottom, OLMetrics.headerGap - 8)
+        } else if sidebar != nil {
+            if Trailing.self != EmptyView.self {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    trailing
+                }
+                .frame(minHeight: 44)
+                .padding(.horizontal, -10)
+            }
+        } else {
+            HStack(spacing: 8) {
+                leading
+                Spacer(minLength: 0)
+                HStack(spacing: 0) { trailing }
+            }
+            .frame(minHeight: 44)
+            .padding(.horizontal, -10)
         }
-        .frame(minHeight: 44)
-        .padding(.horizontal, -10)
     }
+}
+
+/// A page shown as the iPad sidebar's place (a list, Find, Settings at the
+/// bottom of the detail's stack), for its top bar: the sidebar row lit
+/// beside it already says where it is and goes back to the tab's root, so
+/// the bar drops its way back; Settings, a sheet on the phone, swaps its
+/// eyebrow and Done for `title`. `identifier` is the screen's own, so a
+/// sheet presented from the page keeps its bar.
+struct OLSidebarTopBar: Hashable {
+    let identifier: String
+    var title: String?
 }
 
 extension OLTopBar where Trailing == EmptyView {
@@ -199,6 +263,8 @@ struct OLEyebrow: View {
 struct OLBackButton: View {
     let title: String
     let action: () -> Void
+    /// The chevron grows with the text beside it.
+    @ScaledMetric(relativeTo: .body) private var chevron: CGFloat = 20
 
     /// The longest title the bar shows in full beside a screen's own buttons.
     static let longestTitle = 20
@@ -212,8 +278,8 @@ struct OLBackButton: View {
         Button(action: action) {
             HStack(spacing: 2) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(width: 22, height: 22)
+                    .font(.system(size: chevron, weight: .medium))
+                    .frame(width: chevron + 2, height: chevron + 2)
                 Text(title.count > Self.longestTitle ? "Back" : title)
                     .lineLimit(1)
             }

@@ -28,6 +28,14 @@ struct NextToolbar: View {
         let working = workbench.workTask != nil
         // Named for where it goes, as a Back button names the page before.
         let back = workbench.backRoute.flatMap { NXCrumb.name(of: $0, library: library) }
+        // A sidebar destination is a place of its own, as in a Mac sidebar
+        // app: Back shows only on a page drilled into (a list, a label, a
+        // task opened out) with somewhere to go back to. ⌘[ goes back anywhere.
+        let drilled = workbench.isTaskPageOpen || env.navigator.route.isDrilledIn
+        let showsBack = drilled && workbench.canGoBack
+        // The page's large title says where you are; the crumb repeats it only
+        // once it scrolls away, or to show the path to a page drilled into.
+        let showsCrumb = drilled || workbench.pageTitleScrolledAway
         HStack(spacing: 6) {
             HStack(spacing: 6) {
                 // With the sidebar hidden, the way to show it again by pointer.
@@ -42,21 +50,21 @@ struct NextToolbar: View {
                     .help("Show Sidebar (⌃⌘S)")
                     .accessibilityLabel("Show Sidebar")
                 }
-                Button { workbench.goBack() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: NXType.body, weight: .semibold))
-                        .frame(width: 17, height: 17)
+                if showsBack {
+                    Button { workbench.goBack() } label: {
+                        Image(systemName: "chevron.left").font(.system(size: NXType.body, weight: .semibold))
+                            .frame(width: 17, height: 17)
+                    }
+                    .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
+                                                    padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
+                                                    foreground: NX.ink(0.6)))
+                    .help(back.map { "Back to \($0) (⌘[)" } ?? "Back (⌘[)")
+                    .accessibilityLabel(back.map { "Back to \($0)" } ?? "Back")
                 }
-                // No hover fill, as the design's: only its colour says whether it can go back.
-                .buttonStyle(NXHoverButtonStyle(hover: .clear, radius: 6,
-                                                padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
-                                                foreground: workbench.canGoBack ? NX.ink(0.6) : NX.ink(0.2)))
-                .disabled(!workbench.canGoBack)
-                .help(back.map { "Back to \($0) (⌘[)" } ?? "Back (⌘[)")
-                .accessibilityLabel(back.map { "Back to \($0)" } ?? "Back")
 
                 // While you work the crumb gives the notch its room past 200 pt.
                 // It keeps its first 80 pt however narrow the bar.
-                NXWidthFloor(80) {
+                NXWidthFloor(showsCrumb ? 80 : 0) {
                     NXWidthCap(working ? 200 : .infinity) {
                         Text(crumb)
                             .font(.system(size: NXType.callout, weight: .medium))
@@ -64,7 +72,11 @@ struct NextToolbar: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(.leading, 4)
+                .padding(.leading, showsBack ? 4 : 0)
+                .opacity(showsCrumb ? 1 : 0)
+                .animation(NX.cssEase(160), value: showsCrumb)
+                // The window's title says it all the same, for VoiceOver.
+                .accessibilityHidden(!showsCrumb)
             }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { leadingWidth = $0 }
 
@@ -91,12 +103,15 @@ struct NextToolbar: View {
                         }
                     }
                 }
-                // Grey, as the page's secondary buttons: it's there on every
-                // screen, so a filled accent would compete with each one's own
-                // primary action. It deepens under the pointer.
-                .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.1), rest: NX.ink(0.06), radius: 8,
+                // The accent's soft pill, the honey of the phone's +, not its
+                // fill: it's there on every screen, so a filled accent would
+                // compete with each one's own primary action. It deepens
+                // under the pointer.
+                .buttonStyle(NXHoverButtonStyle(hover: style.accentChoice == .honey ? NX.honeySoftHover : NX.ink(0.1),
+                                                rest: style.accentChoice == .honey ? NX.honeySoft : NX.ink(0.06), radius: 8,
                                                 padding: EdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10),
-                                                foreground: NX.ink))
+                                                foreground: style.accentChoice == .honey ? NX.honeyText : NX.ink,
+                                                hoverForeground: NX.ink))
                 .fixedSize()
                 .help("New Task (N)")
                 .accessibilityLabel("New Task")
@@ -204,7 +219,7 @@ struct NXWorkNotch: View {
         if let task = workbench.workTask {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let paused = workbench.isWorkPaused
-                let elapsed = workbench.workElapsed(at: context.date)
+                let elapsed = workbench.workElapsed(at: context.now)
                 let estimate = Double(max(5, task.schedulingEstimateMinutes > 0 ? task.schedulingEstimateMinutes
                                                                                   : env.workbench.defaultEstimate)) * 60
                 let over = elapsed > estimate
@@ -248,7 +263,7 @@ struct NXWorkNotch: View {
                              compact: Bool) -> some View {
         Button(action: toggleWorkPanel) {
             HStack(spacing: 10) {
-                NXBreathingDot(color: paused ? NX.amber : style.accent, active: !paused)
+                NXBreathingDot(color: paused ? NX.amber : style.accentMark, active: !paused)
                 if !compact {
                     Text(task.displayTitle)
                         .font(.system(size: NXType.body, weight: .semibold))
@@ -259,7 +274,7 @@ struct NXWorkNotch: View {
                 Text(NXFormat.mmss(elapsed))
                     .font(NX.mono(NXType.callout, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(over ? NX.amberText : style.accent)
+                    .foregroundStyle(over ? NX.amberText : style.accentText)
                     .fixedSize()
             }
             .contentShape(Rectangle())
@@ -385,7 +400,7 @@ private struct NXNotchChrome: ViewModifier {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(NX.ink(0.06))
-                        Capsule().fill(over ? NX.amber : style.accent)
+                        Capsule().fill(over ? NX.amber : style.accentMark)
                             .frame(width: geo.size.width * min(1, progress))
                             .animation(.linear(duration: 0.9), value: progress)
                     }
@@ -436,5 +451,16 @@ private struct NXNotchIdeal: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+extension AppRoute {
+    /// A page reached through another rather than from the sidebar's
+    /// destinations: a list, or a label.
+    var isDrilledIn: Bool {
+        switch self {
+        case .list, .label: true
+        default: false
+        }
     }
 }

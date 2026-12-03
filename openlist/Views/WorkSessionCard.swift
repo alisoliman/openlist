@@ -17,12 +17,12 @@ struct WorkSessionCard: View {
             let reference = WorkTaskReference(task)
             let session = env.calendar.activeSession.flatMap { $0.occurrenceID == reference.occurrenceID ? $0 : nil }
             let paused = env.calendar.resumableTask?.occurrenceID == reference.occurrenceID
-            let plan = env.calendar.plannedWork(reference, now: context.date)
+            let plan = env.calendar.plannedWork(reference, now: context.now)
             let quiet = env.calendar.quietUntil[reference.occurrenceID.uuidString].map(Date.init(timeIntervalSince1970:))
             let estimate = env.calendar.estimatedMinutes(for: task)
             VStack(alignment: .leading, spacing: 0) {
                 // Plain states, as the iPhone's Working: on now, paused, its slot now or later, or not started.
-                Text(session != nil ? "Working now" : paused ? "Paused" : plan.map { $0.start > context.date ? "Planned for later" : "Up now" } ?? "Not started")
+                Text(session != nil ? "Working now" : paused ? "Paused" : plan.map { $0.start > context.now ? "Planned for later" : "Up now" } ?? "Not started")
                     .font(.system(size: NXType.caption, weight: .semibold))
                     .kerning(0.74)
                     .textCase(.uppercase)
@@ -40,17 +40,17 @@ struct WorkSessionCard: View {
                 if session != nil {
                     // Only the running timer needs every second.
                     TimelineView(.periodic(from: .now, by: 1)) { tick in
-                        let elapsed = env.calendar.trackedMinutes(for: task, now: tick.date) * 60
+                        let elapsed = env.calendar.trackedMinutes(for: task, now: tick.now) * 60
                         VStack(alignment: .leading, spacing: 0) {
                             Text(NXFormat.mmss(elapsed))
                                 .font(NX.mono(NXType.timer, weight: .semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(elapsed > estimate * 60 ? NX.amberText : style.accent)
+                                .foregroundStyle(elapsed > estimate * 60 ? NX.amberText : style.accentText)
                                 .padding(.top, 14)
                             // How much of the estimate the recording has used,
                             // drawn as well as said: full and amber once past it.
                             NXEstimateBar(fraction: estimate > 0 ? elapsed / (estimate * 60) : 0,
-                                          accent: style.accent)
+                                          accent: style.accentMark)
                                 .padding(.top, 8)
                             Text("Recorded · \(minutes(estimate)) estimated")
                                 .font(.system(size: NXType.caption, weight: .medium))
@@ -93,21 +93,21 @@ struct WorkSessionCard: View {
                         }
                         if let plan {
                             // The Calendar's 24-hour times, as the inspector's slot line, "Today 10:00–11:30".
-                            detail("\(NXFormat.moment(plan.start, now: context.date))–\(NXFormat.clock(plan.end)) · \(Int(plan.durationMinutes)) min",
+                            detail("\(NXFormat.moment(plan.start, now: context.now))–\(NXFormat.clock(plan.end)) · \(Int(plan.durationMinutes)) min",
                                    icon: "calendar")
                         } else {
                             caption("\(minutes(estimate)) estimated")
                         }
                         if let due = task.dueDate {
-                            caption("Due \(NXFormat.moment(due, includesTime: task.includesTime, inSentence: true, now: context.date))")
+                            caption("Due \(NXFormat.moment(due, includesTime: task.includesTime, inSentence: true, now: context.now))")
                         }
                         // Hours and busy time shape the plan; they never stop you starting.
-                        if !env.calendar.isWithinAvailability(reference, now: context.date) {
+                        if !env.calendar.isWithinAvailability(reference, now: context.now) {
                             caption("Outside the list’s hours or during busy time. Time is still recorded.")
                         } else if !paused {
                             caption("Time is recorded only after you start.")
                         }
-                        if let quiet, quiet > context.date {
+                        if let quiet, quiet > context.now {
                             HStack(spacing: 10) {
                                 caption("Reminder quiet until \(NXFormat.clock(quiet))")
                                 NXWorkLink("Undo") { env.calendar.undoQuietWork(reference) }
@@ -116,7 +116,7 @@ struct WorkSessionCard: View {
                     }
                     .padding(.top, 12)
                     HStack(spacing: 8) {
-                        Button(paused ? "Resume Working" : plan.map { $0.start > context.date } == true ? "Start Now" : "Start Working",
+                        Button(paused ? "Resume Working" : plan.map { $0.start > context.now } == true ? "Start Now" : "Start Working",
                                action: start)
                             .buttonStyle(NXPanelButtonStyle(kind: .primary))
                             .fixedSize()

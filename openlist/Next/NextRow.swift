@@ -16,6 +16,9 @@ struct NXRowOptions {
     /// The clock the due and done-ago chips read. Screens on a timeline pass its
     /// date so rows refresh with it; nil reads the time when the row draws.
     var now: Date?
+    /// A done task's time shows among the chips, where its title has no room
+    /// beside it on its line for `NXDoneAgo`.
+    var doneChip = true
 }
 
 /// A task row: rail, checkbox, text with strike, chips, selection mark and
@@ -32,7 +35,14 @@ struct NextTaskRow: View {
         let closing = env.workbench.closing[task.id]
         let glyph = NXNoteGlyph.kind(of: task)
         let placement = glyph.map { _ in NXNoteGlyph.placement(afterTitle: task.displayTitle, width: titleWidth) }
-        NXTaskRowChrome(task: task, options: options, indent: CGFloat(depth) * 26) {
+        // A done task's time follows its struck title, in the secondary
+        // ink, where the line has room for it; otherwise it's a chip.
+        let ago = task.isCompleted && closing == nil
+            ? task.completedAt.map { NXFormat.relative($0, now: options.now ?? .now) } : nil
+        let agoX = ago.flatMap { NXDoneAgo.x(after: task.displayTitle, glyph: placement, width: titleWidth, text: $0) }
+        var rowOptions = options
+        if agoX != nil { rowOptions.doneChip = false }
+        return NXTaskRowChrome(task: task, options: rowOptions, indent: CGFloat(depth) * 26) {
             NXStrikeText(text: task.displayTitle,
                          struck: closing ?? task.isCompleted,
                          closing: closing != nil,
@@ -46,7 +56,60 @@ struct NextTaskRow: View {
                         NXNoteGlyph(kind: glyph, placement: placement) { env.workbench.inspect(task.id) }
                     }
                 }
+                .overlay(alignment: .topLeading) {
+                    if let ago, let agoX {
+                        NXDoneAgo(text: ago).offset(x: agoX, y: NXDoneAgo.titleTop)
+                    }
+                }
         }
+    }
+}
+
+/// A done task's "just now" or "2 days ago" after its struck title, in the
+/// metadata ink rather than a chip, on the title's first line.
+struct NXDoneAgo: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: NXType.caption))
+            .foregroundStyle(NX.textTertiary)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityLabel("Done \(text)")
+    }
+
+    /// From the top of a screen row's title to the top of this text, so the
+    /// two share a baseline.
+    static let titleTop: CGFloat = {
+        let size = NXEditor.bodyPointSize
+        let leading = max(0, size * 1.45 - NX.lineHeight(size))
+        return leading / 2 + NSFont.systemFont(ofSize: size).ascender.rounded() - NSFont.systemFont(ofSize: NXType.caption).ascender.rounded()
+    }()
+
+    /// The text's width.
+    static func width(_ text: String) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NXType.caption)]).width)
+    }
+
+    /// Where it goes after a list document line's text laid out `width`
+    /// wide, and the note glyph after it if any; nil without room for it.
+    static func place(after content: NSAttributedString, glyph: NXNoteGlyph.Placement?, width: CGFloat,
+                      topInset: CGFloat, text: String) -> CGPoint? {
+        guard width > 1, glyph?.wraps != true else { return nil }
+        let end = NXTextMeasure.end(of: content, width: width)
+        let start = (glyph.map { $0.x + NXNoteGlyph.box } ?? end.x) + 8
+        guard start + Self.width(text) <= width else { return nil }
+        return CGPoint(x: start, y: topInset + end.baseline - NSFont.systemFont(ofSize: NXType.caption).ascender.rounded())
+    }
+
+    /// Where it starts after a one-line screen title `width` wide, and the
+    /// note glyph after it if any; nil when the line has no room for it.
+    static func x(after title: String, glyph: NXNoteGlyph.Placement?, width: CGFloat, text: String) -> CGFloat? {
+        guard width > 1, glyph?.wraps != true else { return nil }
+        let line = NXStrikeText.lineWidth(title, size: NXEditor.bodyPointSize)
+        let start = (glyph.map { $0.x + NXNoteGlyph.box } ?? line) + 8
+        return start + Self.width(text) <= width ? start : nil
     }
 }
 
@@ -142,65 +205,69 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                 // design's; the chips beside it jump to make room.
                 if selected { NXSelectionMark().transition(.identity) }
                 buttons()
-                Button {
-                    // The inspector takes the keys, not the line being written.
-                    NXDocumentEditing.end()
-                    workbench.inspect(task.id)
-                } label: {
-                    // The design's 15 pt icon box inside its 3 pt padding: a
-                    // 21 pt button, the chip column's tallest, so a row is 32.
-                    Image(systemName: "sidebar.right")
-                        .font(.system(size: NXType.caption, weight: .medium))
-                        .frame(width: 15, height: 15)
-                }
-                .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 6,
-                                                padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
-                                                foreground: NX.ink(0.45), hoverForeground: NX.ink))
-                .onHover { openHovering = $0 }
-                // Out of sight at rest, so a screen of rows reads as their titles
-                // and chips; it comes up with the pointer or the caret, and to
-                // full strength under the pointer or on the focused row. Only the
-                // fade is animated, so the icon never trails a reflow.
-                .animation(NX.cssEase(140)) {
-                    $0.opacity(focused || openHovering ? 1 : hovering || editing ? 0.55 : 0)
-                }
-                // Return opens details from a focused row, not from a line being written.
-                .help(editing ? "Open details" : "Open details (↩)")
-                // Out of sight at rest, it's no Tab stop either: Return and ⌘↩ do what it does.
-                .focusable(false)
-                .accessibilityLabel("Open details")
             }
             .padding(.top, 1)
             .padding(.leading, 2)
             .layoutPriority(1)
+            // The open icon's height, which the chips' column used to hold,
+            // so a row is still 32 pt with or without chips.
+            Color.clear.frame(width: 0, height: 22)
         }
         .padding(.vertical, style.rowVerticalPadding)
         .padding(.horizontal, 10)
+        // The open icon hangs just past the row's end, in the page's margin,
+        // so the chips end on the same edge as the section heads' buttons
+        // and the bars above them, and nothing moves as it comes and goes.
+        .overlay(alignment: .topTrailing) {
+            Button {
+                // The inspector takes the keys, not the line being written.
+                NXDocumentEditing.end()
+                workbench.inspect(task.id)
+            } label: {
+                // The design's 15 pt icon box inside its 3 pt padding: a 21 pt button.
+                Image(systemName: "sidebar.right")
+                    .font(.system(size: NXType.caption, weight: .medium))
+                    .frame(width: 15, height: 15)
+            }
+            .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 6,
+                                            padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
+                                            foreground: NX.ink(0.45), hoverForeground: NX.ink))
+            .onHover { openHovering = $0 }
+            // Out of sight at rest, so a screen of rows reads as their titles
+            // and chips; it comes up with the pointer or the caret, and to
+            // full strength under the pointer or on the focused row.
+            .animation(NX.cssEase(140)) {
+                $0.opacity(focused || openHovering ? 1 : hovering || editing ? 0.55 : 0)
+            }
+            // Return opens details from a focused row, not from a line being written.
+            .help(editing ? "Open details" : "Open details (↩)")
+            // Out of sight at rest, it's no Tab stop either: Return and ⌘↩ do what it does.
+            .focusable(false)
+            .accessibilityLabel("Open details")
+            .padding(.top, style.rowVerticalPadding + 1)
+            .offset(x: 21 + 4)
+        }
         .background(alignment: .leading) {
             // Gone at once when the dwell ends or is cancelled, as the design's.
             if closing != nil { NXDrainRail(duration: style.dwell).transition(.identity) }
         }
         .background {
             let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-            let card = focused && !editing
-            let fill = editing ? NX.ink(0.035) : background(focused: focused, selected: selected, fresh: fresh, restored: restored)
-            // Grey whatever the accent: a focused row is a card with a quiet
-            // ring, a selected one only a fill.
-            let ring = card ? NX.selectedRing : Color.clear
-            // As the design: the fill eases over 700ms, the focus shadow and ring
-            // over 180ms, all on CSS ease. Each animation covers only its colour
-            // or opacity, so a row that resizes in the same update never drags
+            // The focused and selected rows take the sidebar's selection
+            // fill, as a Mac list's selection does, not a raised card: grey
+            // whatever the accent, at once as the focus moves. A row that
+            // just arrived or came back eases its highlight out over 700ms on
+            // a layer of its own, as the design's, and the pointer's wash
+            // follows the pointer at once. Each animation covers only its
+            // colour, so a row that resizes in the same update never drags
             // its background.
-            // The pointer's wash is its own layer: it follows the pointer at
-            // once, where the 700ms fill is for rows that just arrived.
+            let chosen = (focused || selected) && !editing
+            let highlight = editing ? NX.ink(0.035) : !chosen && (fresh || restored) ? NX.highlightFill : Color.clear
             let washes = hovering && hoverFill && !editing && !focused && !selected && !fresh && !restored
             ZStack {
-                NXRowShadow()
-                    .animation(NX.cssEase(180)) { $0.opacity(card ? 1 : 0) }
-                shape.animation(NX.cssEase(editing ? 180 : 700)) { $0.foregroundStyle(fill) }
+                shape.animation(NX.cssEase(editing ? 180 : 700)) { $0.foregroundStyle(highlight) }
+                shape.animation(NX.cssEase(120)) { $0.foregroundStyle(chosen ? style.selectedFill : .clear) }
                 shape.animation(NX.cssEase(washes ? 80 : 160)) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
-                shape.strokeBorder(lineWidth: 1)
-                    .animation(NX.cssEase(180)) { $0.foregroundStyle(ring) }
             }
         }
         .contentShape(Rectangle())
@@ -229,13 +296,6 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
     private func enter() {
         guard let entrance else { entered = true; return }
         withAnimation(style.ease(entrance)) { entered = true }
-    }
-
-    private func background(focused: Bool, selected: Bool, fresh: Bool, restored: Bool) -> Color {
-        if focused { return NX.card }
-        if selected { return NX.selectedFill }
-        if fresh || restored { return NX.highlightFill }
-        return .clear
     }
 }
 
@@ -281,28 +341,6 @@ enum NXBlockDrag {
             return nil
         }
         return provider
-    }
-}
-
-/// A focused row's drop shadow on a layer of its own, cut away inside the
-/// row, so it fades at the design's box-shadow pace however far the fill
-/// has eased in underneath.
-private struct NXRowShadow: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(NX.card)
-            .shadow(color: NX.shadowWarm.opacity(0.09), radius: 8, y: 4)
-            .clipShape(Outside(), style: FillStyle(eoFill: true))
-            .allowsHitTesting(false)
-    }
-
-    /// Everywhere the shadow reaches except the row itself.
-    private nonisolated struct Outside: Shape {
-        func path(in rect: CGRect) -> Path {
-            var path = Path(rect.insetBy(dx: -24, dy: -24))
-            path.addRoundedRect(in: rect, cornerSize: CGSize(width: 9, height: 9), style: .continuous)
-            return path
-        }
     }
 }
 
@@ -358,7 +396,7 @@ struct NXStrikeText: View {
                     // its width moves, as the design's: its colour changes at
                     // once, so a row reopened in its dwell undraws in grey.
                     Rectangle()
-                        .fill(closing ? style.accent : NX.ink(0.36))
+                        .fill(closing ? style.accentMark : NX.ink(0.36))
                         .frame(width: geo.size.width + 2, height: 1.5)
                         .mask(alignment: .leading) {
                             Capsule()
@@ -442,7 +480,7 @@ struct NXCheckbox: View {
             // The box's sibling in the design, so it grows at its own size
             // whatever the pop does, and shows and goes at once.
             .overlay {
-                if ringing { NXRing(color: style.accent, size: size).transition(.identity) }
+                if ringing { NXRing(color: style.accentMark, size: size).transition(.identity) }
             }
             .contentShape(Rectangle().inset(by: -5))
         }
@@ -488,7 +526,7 @@ struct NXDrainRail: View {
 
     var body: some View {
         Capsule()
-            .fill(style.accent)
+            .fill(style.accentMark)
             .frame(width: 2.5)
             .scaleEffect(x: 1, y: drained ? 0 : 1, anchor: .top)
             .padding(.vertical, 5)
@@ -601,8 +639,11 @@ enum NXRowChips {
         var chips: [NXChipModel] = []
         let done = task.isCompleted
         let now = options.now ?? .now
-        if options.showList, task.listID != options.listID, let list = library.list(task.listID) {
-            chips.append(NXChipModel(id: "list", label: list.displayTitle, glyph: list, pops: .onChange))
+        // The list as its glyph alone, and only on a task of its own: a
+        // subtask is in its parent's list.
+        if options.showList, task.listID != options.listID, let list = library.list(task.listID),
+           task.parentID.flatMap({ workbench.store.block(id: $0) })?.isTask != true {
+            chips.append(NXChipModel(id: "list", label: list.displayTitle, glyph: list, pops: .onChange, glyphOnly: true))
         }
         for id in task.labelIDs {
             if let label = library.label(id) {
@@ -637,7 +678,7 @@ enum NXRowChips {
         if !done, let until = task.deferredUntil, InboxPolicy.isSnoozed(task, now: now) {
             chips.append(NXChipModel(id: "snoozed", label: "Until \(NXFormat.dueLabel(until, now: now))", icon: "moon.zzz"))
         }
-        if done, let at = task.completedAt {
+        if done, options.doneChip, let at = task.completedAt {
             chips.append(NXChipModel(id: "done", label: NXFormat.relative(at, now: now), pops: .never))
         }
         return chips

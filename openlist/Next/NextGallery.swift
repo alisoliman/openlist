@@ -56,11 +56,27 @@ struct NextListsGallery: View {
         return text
     }
 
+    /// What's due across the lists in the next week, overdue first, at most
+    /// six: the page's answer to what the lists ask of you next.
+    private func comingUp(now: Date) -> [Block] {
+        let calendar = Calendar.current
+        let horizon = calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now)) ?? now
+        let shown = Set(library.destinations.map(\.id))
+        return library.open.filter { task in
+            guard let due = task.dueDate, due < horizon, let list = task.listID else { return false }
+            return shown.contains(list) && env.workbench.closing[task.id] == nil
+        }
+        .sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+        .prefix(6).map { $0 }
+    }
+
     var body: some View {
         let shelves = shelves
         let lines = Dictionary(grouping: blocks) { $0.listID }
-        NXPage(measure: nil) {
-            NXScreenHeader(tile: .icon("square.2.layers.3d.fill"), title: "Lists", subtitle: subtitle(shelves))
+        let coming = comingUp(now: .now)
+        let group = NXGroup(id: "lists-coming-up", title: "Coming up", icon: "calendar", rows: coming, taskCount: coming.count)
+        NXPage(measure: nil, rowIDs: coming.isEmpty ? [] : NXGroupsStack.rowIDs([group], workbench: env.workbench)) {
+            NXScreenHeader(tile: .icon("square.2.layers.3d.fill"), place: .olive, title: "Lists", subtitle: subtitle(shelves))
             VStack(alignment: .leading, spacing: 0) {
                 // With no list to use, archived ones aside, the first card makes one.
                 if library.destinations.isEmpty {
@@ -88,6 +104,13 @@ struct NextListsGallery: View {
                     }
                     .padding(.top, 20)
                 }
+                // The week ahead across every list, as rows that act like
+                // Today's, each wearing its list.
+                if !coming.isEmpty {
+                    NXGroupsStack(groups: [group], options: NXRowOptions(now: .now))
+                        .frame(maxWidth: NXPageMeasure.reading, alignment: .leading)
+                        .padding(.top, 22)
+                }
             }
             .padding(.top, 8)
         }
@@ -95,7 +118,7 @@ struct NextListsGallery: View {
 
     private static let columns = [GridItem(.adaptive(minimum: 230), spacing: 14)]
 
-    /// The first three open tasks, subtasks included as the design's card
+    /// The first five open tasks, subtasks included as the design's card
     /// takes them, in the list's document order, from the list's `lines`.
     /// Worked out here, once per library change, so hovering a card never
     /// works it out again.
@@ -108,7 +131,7 @@ struct NextListsGallery: View {
         // Tasks the outline could not reach still belong on the card.
         let seen = Set(ordered.map(\.id))
         ordered += open.filter { !seen.contains($0.id) }
-        return Array(ordered.prefix(3))
+        return Array(ordered.prefix(5))
     }
 }
 
@@ -138,10 +161,16 @@ private struct NXListCard: View {
         let done = tasks.count - open.count
         let dueToday = open.filter(\.isDueOnOrBeforeToday).count
         let fraction = tasks.isEmpty ? 0 : Double(done) / Double(tasks.count)
-        let stats = "\(open.count) open" + (dueToday > 0 ? " · \(dueToday) due today" : "") + (done > 0 ? " · \(done) done" : "")
+        let details = [dueToday > 0 ? "\(dueToday) due today" : nil, done > 0 ? "\(done) done" : nil,
+                       done == 0 && dueToday == 0 ? (open.isEmpty ? "Nothing open" : "None due today") : nil]
+            .compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 0) {
-            // A grey band: the list's colour is its glyph's alone.
-            NX.ink(0.035)
+            // A wash of the list's own colour, so the band reads as the
+            // list's cover, its glyph set on its edge.
+            ZStack {
+                NX.card
+                list.nxColor.opacity(0.18)
+            }
                 .frame(height: 58)
                 .overlay(alignment: .bottomLeading) {
                     NXListGlyph(list: list, size: 30)
@@ -163,17 +192,32 @@ private struct NXListCard: View {
                 // 500 11/1.3 over SwiftUI's 14pt line, its extra
                 // leading between lines and, halved, around them.
                 let metaLeading = max(0, NXType.caption * 1.3 - NX.lineHeight(NXType.caption))
-                Text(path.isEmpty ? stats : "In \(path) · \(stats)")
+                // The open count as the iPad's card sets it: a figure in the
+                // list's own colour, its unit in small caps beside it.
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("\(open.count)")
+                        .font(NX.rounded(NXType.display))
+                        .foregroundStyle(NXListTone.text(list.nxHex))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                    Text("open")
+                        .font(.system(size: NXType.caption, weight: .semibold))
+                        .kerning(0.6)
+                        .textCase(.uppercase)
+                        .foregroundStyle(NX.textTertiary)
+                }
+                .accessibilityElement(children: .combine)
+                Text(path.isEmpty ? details : "In \(path) · \(details)")
                     .font(.system(size: NXType.caption, weight: .medium))
                     .lineSpacing(metaLeading)
                     .foregroundStyle(NX.textTertiary)
                     .lineLimit(2)
                     .padding(.vertical, metaLeading / 2)
-                Capsule().fill(NX.ink(0.07))
+                Capsule().fill(NX.track)
                     .frame(height: 4)
                     .overlay(alignment: .leading) {
                         GeometryReader { proxy in
-                            Capsule().fill(fraction >= 1 ? NX.green : style.accent).frame(width: proxy.size.width * fraction)
+                            Capsule().fill(fraction >= 1 ? NX.green : NXListTone.text(list.nxHex)).frame(width: proxy.size.width * fraction)
                         }
                     }
                     .clipShape(Capsule())
@@ -182,7 +226,7 @@ private struct NXListCard: View {
                     ForEach(peek) { task in
                         HStack(spacing: 7) {
                             // The design's 9px ring inside its 1.3px border.
-                            Circle().strokeBorder(NX.ink(0.28), lineWidth: 1.3).frame(width: 11.6, height: 11.6)
+                            Circle().strokeBorder(NX.openRing, lineWidth: 1.3).frame(width: 11.6, height: 11.6)
                             // 400 12/1.3, over SwiftUI's 15pt line.
                             Text(task.displayTitle)
                                 .font(.system(size: NXType.callout))
@@ -261,7 +305,7 @@ struct NextTrashScreen: View {
             // How much is here, then the fact that matters about it: nothing is
             // erased on a timer.
             NXScreenHeader(tile: .icon("trash.fill"), title: "Trash",
-                           subtitle: rows.isEmpty ? "Empty"
+                           subtitle: rows.isEmpty ? "Kept until you erase them"
                                : "\(rows.count) \(rows.count == 1 ? "item" : "items") · kept until you erase them")
             VStack(alignment: .leading, spacing: 0) {
                 if !rows.isEmpty {
@@ -298,7 +342,15 @@ struct NextTrashScreen: View {
                 // Only a read that worked can say it's empty; the notice says why one didn't.
                 if rows.isEmpty {
                     VStack(spacing: 12) {
-                        NXDashedEmpty(text: unreadable ? "Trash could not be read." : "Trash is empty.")
+                        if unreadable {
+                            NXDashedEmpty(text: "Trash could not be read.")
+                        } else {
+                            NXCentredEmpty(icon: "trash", title: "Trash is empty",
+                                           detail: "Deleted tasks and lists wait here, with what was under them, until you erase them. ⌘Z puts back what you just deleted; Restore puts back anything here.")
+                                // The page's middle, as a Mac window shows a
+                                // view with nothing in it, not a strip at its top.
+                                .containerRelativeFrame(.vertical, alignment: .center) { height, _ in max(280, height - 260) }
+                        }
                         if unreadable {
                             Button("Try Again", action: reload)
                                 .buttonStyle(NXPanelButtonStyle(kind: .secondary))
@@ -355,12 +407,12 @@ private struct NXTrashRow: View {
                     .lineLimit(2)
                     .padding(.vertical, leading / 2)
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    meta(now: context.date)
+                    meta(now: context.now)
                         .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)
                         // The line without its list's glyph, which reads as a symbol's name.
-                        .accessibilityLabel(metaText(now: context.date))
+                        .accessibilityLabel(metaText(now: context.now))
                 }
                 .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
             }

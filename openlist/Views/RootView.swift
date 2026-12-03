@@ -10,6 +10,7 @@ import SwiftUI
 /// wiring: sheets, menu commands and the Dock badge.
 struct RootView: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.openSettings) private var openSettings
     @State private var lastCommandToken = 0
     /// The route whose unwanted initial focus has already been cleared, so the
     /// clear happens once per navigation and never steals a later click.
@@ -29,6 +30,14 @@ struct RootView: View {
         // The shell names the window after the page on show.
         NextShell()
         .ignoresSafeArea()
+        // The sidebar's gear, ⌘, and every Show in Settings open the
+        // Settings window, through SwiftUI's own action for it.
+        .onAppear {
+            env.workbench.openSettingsWindow = { [openSettings] in
+                NSApp.activate()
+                openSettings()
+            }
+        }
         .sheet(item: $sheets.templateCopyRequest) { request in
             TemplateCopySheet(request: request)
         }

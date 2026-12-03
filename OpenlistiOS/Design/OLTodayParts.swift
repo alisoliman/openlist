@@ -1,0 +1,251 @@
+//
+//  OLTodayParts.swift
+//  OpenlistiOS
+//
+//  Session A's parts for Today (docs/design/ios-taste/A.md), kept apart from
+//  the foundation's files so they can be promoted into it later: the day's
+//  ring, the Now card's heavy first line and a section card with its label
+//  inside.
+//
+
+import SwiftUI
+
+// MARK: - Day ring
+
+/// The day's progress as a dashboard's hero (ios-taste: hierarchy through
+/// scale): the brand's gradient ring, the count done at display size in its
+/// middle and "of 13" whispering under it. Its size follows Dynamic Type up
+/// to a cap, and the figure with it. With `total` 0 it is the skeleton a ring
+/// shows before there's anything in it: the empty track with a dotted guide,
+/// and `symbol` in its middle if given. VoiceOver reads it as one: "Today's
+/// progress, 2 of 13 done".
+struct OLDayRing: View {
+    let done: Int
+    let total: Int
+    /// The glyph in an empty ring's middle, in place of a figure.
+    var symbol: String?
+    /// The words under the figure: "of 13" by default.
+    var caption: String?
+    @ScaledMetric private var diameter: CGFloat
+    private let maxDiameter: CGFloat
+    @Environment(\.olStyle) private var style
+    /// Set as the ring appears, which bounces an empty ring's symbol once.
+    @State private var hasAppeared = false
+
+    /// - Parameter size: the diameter at the default text size; it grows with
+    ///   the large title's text style, to `maxSize`.
+    init(done: Int, total: Int, symbol: String? = nil, caption: String? = nil, size: CGFloat = 140,
+         maxSize: CGFloat = 220) {
+        self.done = done
+        self.total = total
+        self.symbol = symbol
+        self.caption = caption
+        _diameter = ScaledMetric(wrappedValue: size, relativeTo: .largeTitle)
+        maxDiameter = maxSize
+    }
+
+    var body: some View {
+        let size = min(diameter, maxDiameter)
+        let line = (size * 0.086).rounded()
+        let value = total > 0 ? Double(done) / Double(total) : 0
+        ZStack {
+            OLProgressRing(value: value, lineWidth: line)
+            if total == 0 {
+                Circle()
+                    .inset(by: line * 1.6)
+                    .stroke(OL.line, style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+            }
+            middle(size: size)
+        }
+        .frame(width: size, height: size)
+    }
+
+    @ViewBuilder private func middle(size: CGFloat) -> some View {
+        if total == 0, let symbol {
+            // A clear day's sun greets it with a small bounce.
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.22, weight: .medium))
+                .foregroundStyle(OL.muted)
+                .symbolEffect(.bounce.up, options: .nonRepeating, value: hasAppeared)
+                .onAppear { hasAppeared = true }
+                .accessibilityHidden(true)
+        } else if total > 0 {
+            VStack(spacing: 0) {
+                Text("\(done)")
+                    .font(OLFont.hero(size: size * 0.37))
+                    .foregroundStyle(OL.accentText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .contentTransition(.numericText(value: Double(done)))
+                Text(caption ?? "of \(total)")
+                    .font(OLFont.unit)
+                    .foregroundStyle(OL.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .contentTransition(.numericText(value: Double(total)))
+            }
+            .frame(maxWidth: size * 0.62)
+            .animation(style.animation(.snappy(duration: 0.35)), value: done)
+        }
+    }
+}
+
+// MARK: - The Now card's lead
+
+/// The Now card's first line, given the screen's weight after its hero: what
+/// to do now (or next) as a module label, the title at title 2, and its time
+/// as a rounded figure in the accent with its place beside it. The caller
+/// puts the primary action under it. VoiceOver reads it as one, as
+/// `OLNowCardLine` does: "Now: Draft Q3 OKRs", then the detail.
+struct OLNowLead: View {
+    let role: OLNowRole
+    /// "Now", "Now · Working", "Next".
+    let label: String
+    let symbol: String
+    let title: String
+    /// The time, set as a figure: "50 min left", "Until 15:00", "11:30".
+    let figure: String
+    /// What follows the figure: "in 50 min · Hiring loop", a list's name.
+    var context: String?
+    /// A session's list colour, a dot before its context.
+    var listColor: Color?
+    /// VoiceOver's whole detail: "Working · 50 min left · Q3 planning".
+    let detail: String
+    var tint: Color = OL.accentText
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// How far above its words' baseline the list's dot sits: the middle of
+    /// a footnote's lowercase, at any text size.
+    @ScaledMetric(relativeTo: .footnote) private var dotLift: CGFloat = 4
+
+    var body: some View {
+        // Read here: the guide's closure runs off the main actor.
+        let lift = dotLift
+        VStack(alignment: .leading, spacing: 6) {
+            OLModuleLabel(label, symbol: symbol, tint: tint)
+            Text(title)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(OL.ink)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            layout {
+                Text(figure)
+                    .font(OLFont.statSmall)
+                    .foregroundStyle(tint)
+                    .contentTransition(.numericText(countsDown: true))
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                if let context {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if let listColor {
+                            Circle().fill(listColor)
+                                .frame(width: 7, height: 7)
+                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + lift }
+                        }
+                        Text(context)
+                            .font(OLFont.meta)
+                            .monospacedDigit()
+                            .foregroundStyle(OL.muted)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(role == .alsoNow ? "Also now: \(title)" : "\(role.label): \(title)")
+        .accessibilityValue(detail)
+    }
+}
+
+// MARK: - Section card
+
+/// One of a dashboard's sections as a card (the DNA's card grammar, the rows
+/// a level down inside it): its label and count as a module label at the top
+/// of the card, then its rows, separated as `OLCardRows` separates them.
+struct OLSectionCard<Item: Identifiable, Row: View>: View {
+    let title: String
+    let symbol: String
+    var tint: Color = OL.muted
+    let count: Int
+    let items: [Item]
+    var depth: (Item) -> Int = { _ in 0 }
+    var shadow: OLShadow?
+    @ViewBuilder var row: (Item, _ separator: OLSeparator) -> Row
+
+    init(_ title: String, symbol: String, tint: Color = OL.muted, count: Int, items: [Item],
+         depth: @escaping (Item) -> Int = { _ in 0 }, shadow: OLShadow? = nil,
+         @ViewBuilder row: @escaping (Item, _ separator: OLSeparator) -> Row) {
+        self.title = title
+        self.symbol = symbol
+        self.tint = tint
+        self.count = count
+        self.items = items
+        self.depth = depth
+        self.shadow = shadow
+        self.row = row
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // The header's element is its words alone, not the row's empty
+            // end: VoiceOver's ring hugs them, and a point on them finds it.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                OLModuleLabel(title, symbol: symbol, tint: tint)
+                Text("\(count)")
+                    .font(OLFont.unit.monospacedDigit())
+                    .foregroundStyle(OL.muted)
+                    .contentTransition(.numericText(value: Double(count)))
+            }
+            .contentShape(.rect)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue("\(count)")
+            .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 2)
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                row(item, .task(depth: depth(item), previousDepth: index > 0 ? depth(items[index - 1]) : nil))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // Task rows paint the surface under them (their swipe), so the card
+        // is the surface too, on a dashboard as on a utility page.
+        .olCard(fill: OL.surface, shadow: shadow ?? .card)
+    }
+}
+
+// MARK: - Day figure
+
+/// A figure in a row of the day's numbers, centred over its label: "6" with
+/// "days" beside it and "Streak" under. One VoiceOver element.
+struct OLDayFigure: View {
+    let text: String
+    let value: Double
+    var unit: String?
+    let label: String
+
+    var body: some View {
+        OLHeroMetric(text, value: value, unit: unit, label: label, tint: OL.ink, scale: .stat, alignment: .center)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Tight label
+
+/// A label's glyph close to its words, as a status line sets it.
+struct OLTightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            configuration.icon.imageScale(.small)
+            configuration.title
+        }
+    }
+}

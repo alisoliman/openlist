@@ -13,17 +13,17 @@ struct NextInboxScreen: View {
         // The design's 20s clock: the card's "Captured …" age moves on, and
         // its days and the rows' chips read the day it is.
         TimelineView(.periodic(from: .now, by: 20)) { context in
-            page(now: context.date)
+            page(now: context.now)
         }
     }
 
-    /// The header's "N to triage · M kept for later · K snoozed", which the
+    /// The header's "N to triage · M skipped · K snoozed", which the
     /// Inbox's document mode shows too; "All triaged" once nothing's left
-    /// nor kept for later, as the iPhone's Inbox says it, not "0 to triage".
+    /// nor skipped, as the iPhone's Inbox says it, not "0 to triage".
     @MainActor
     static func subtitle(queue: [Block], kept: [Block], snoozed: Int, workbench: Workbench) -> String {
         (queue.isEmpty && workbench.kept.isEmpty ? "All triaged" : "\(queue.count) to triage")
-            + (workbench.kept.isEmpty ? "" : " · \(kept.count) kept for later")
+            + (workbench.kept.isEmpty ? "" : " · \(kept.count) skipped")
             + (snoozed == 0 ? "" : " · \(snoozed) snoozed")
     }
 
@@ -38,7 +38,7 @@ struct NextInboxScreen: View {
                                   rows: Array(queue.dropFirst())))
         }
         if !kept.isEmpty {
-            groups.append(NXGroup(id: "kept", title: "Kept for later", icon: "clock.fill", color: NX.ink(0.45), rows: kept,
+            groups.append(NXGroup(id: "kept", title: "Skipped for now", icon: "clock.fill", color: NX.ink(0.45), rows: kept,
                                   collapsible: true))
         }
         // Back by themselves on their day; folded, as they're out of the way.
@@ -49,17 +49,12 @@ struct NextInboxScreen: View {
         // Only the rows below are focus targets: the triage card's keys work while nothing is focused.
         let rowIDs = NXGroupsStack.rowIDs(groups, workbench: workbench)
         return NXPage(rowIDs: rowIDs) {
-            NXScreenHeader(tile: .icon("tray.fill"), title: "Inbox",
+            NXScreenHeader(tile: .icon("tray.fill"), place: .copper, title: "Inbox",
                            subtitle: Self.subtitle(queue: queue, kept: kept, snoozed: snoozed.count, workbench: workbench)) {
+                // In the overflow menu, as a list page's options are, where
+                // its name says what it does.
                 if let inbox = library.inbox {
-                    Button { env.navigator.setListViewMode(.document, for: inbox.id) } label: {
-                        Image(systemName: "doc.text").font(.system(size: NXType.headline, weight: .medium))
-                    }
-                    .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
-                                                    padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
-                                                    foreground: NX.ink(0.45), hoverForeground: NX.ink))
-                    .help("Document")
-                    .accessibilityLabel("Show as Document")
+                    NXInboxOptions { env.navigator.setListViewMode(.document, for: inbox.id) }
                 }
             }
             Group {
@@ -84,6 +79,28 @@ struct NextInboxScreen: View {
     }
 }
 
+/// The Inbox's overflow menu, as a list page's options: the document view,
+/// named, where a bare glyph in the header said nothing of what it did.
+private struct NXInboxOptions: View {
+    let showDocument: () -> Void
+
+    var body: some View {
+        Menu {
+            Button("Show as Document", systemImage: "doc.text", action: showDocument)
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: NXType.headline, weight: .medium))
+        }
+        .menuStyle(.button)
+        .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
+                                        padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
+                                        foreground: NX.ink(0.45), hoverForeground: NX.ink))
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Inbox Options")
+        .accessibilityLabel("Inbox Options")
+    }
+}
+
 /// The Inbox as its document, a native extra: the list document every list
 /// shows, under the Inbox's own header. Triage stays the Inbox's default.
 struct NextInboxDocumentScreen: View {
@@ -99,7 +116,7 @@ struct NextInboxDocumentScreen: View {
                                                     showsCompleted: inbox.showsCompleted(default: env.settings.showsCompletedTasks),
                                                     inDocument: Set(documentRowIDs))
         NXPage(rowIDs: documentRowIDs + NXGroupsStack.rowIDs(groups, workbench: workbench)) {
-            NXScreenHeader(tile: .icon("tray.fill"), title: "Inbox",
+            NXScreenHeader(tile: .icon("tray.fill"), place: .copper, title: "Inbox",
                            subtitle: NextInboxScreen.subtitle(queue: library.inboxQueue(workbench),
                                                               kept: library.keptInbox(workbench),
                                                               snoozed: library.snoozedInbox().count, workbench: workbench)) {
@@ -119,7 +136,7 @@ struct NextInboxDocumentScreen: View {
             // The design's 20s clock, so Completed's done-ago chips move on.
             TimelineView(.periodic(from: .now, by: 20)) { context in
                 NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: inbox.id,
-                                                                    now: context.date))
+                                                                    now: context.now))
             }
         }
     }
@@ -324,7 +341,7 @@ private struct NXTriageCard: View {
             HStack(spacing: 3) {
                 ForEach(0..<total, id: \.self) { index in
                     Capsule()
-                        .fill(index <= workbench.reviewed ? style.accent : NX.ink(0.12))
+                        .fill(index <= workbench.reviewed ? style.accentMark : NX.track)
                         .frame(width: index == workbench.reviewed ? 16 : 5, height: 5)
                 }
             }
@@ -382,7 +399,7 @@ private struct NXTriageCard: View {
         let hintLeading = NXType.caption * 1.4 - NX.lineHeight(NXType.caption)
         let picked = workbench.triagePickedDay
         return VStack(alignment: .leading, spacing: 0) {
-            caps("Or schedule — stays in Inbox")
+            caps("Or pick a day (stays in Inbox)")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 4), count: 4), spacing: 4) {
                 ForEach(0..<8, id: \.self) { offset in
                     NXTriageDay(offset: offset, load: load[offset] ?? 0, now: now, picked: picked == offset) {
@@ -399,7 +416,8 @@ private struct NXTriageCard: View {
                  : "A list's number files it with that day · esc unpicks")
                 .font(.system(size: NXType.caption, weight: .medium))
                 .lineSpacing(hintLeading)
-                .foregroundStyle(NX.textQuaternary)
+                // The metadata ink, 4.5:1, so the keys read without leaning in.
+                .foregroundStyle(NX.textTertiary)
                 .padding(.top, 8 + hintLeading / 2)
                 .padding(.bottom, hintLeading / 2)
         }
@@ -437,23 +455,46 @@ private struct NXTriageCard: View {
             footerButton("Details", icon: "sidebar.right", key: "↩", hover: NX.ink(0.06)) {
                 env.navigator.openTask(task.id)
             }
-            Spacer(minLength: 8)
-            // The label takes the design's line-height 1 box, so the button
-            // is its 28pt: 8 + 12 + 8.
-            Button { workbench.triage(task, action: .right) } label: {
-                Text("Keep for Later").font(.system(size: NXType.callout, weight: .semibold))
-                    .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
+            // Leaving it for another pass is an option, not the decision.
+            footerButton("Skip", icon: "clock", key: "→", hover: NX.ink(0.06)) {
+                workbench.triage(task, action: .right)
             }
-            .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 8,
-                                            padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12),
-                                            foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
-            .help("Keep for Later (→)")
-            .accessibilityLabel("Keep for Later")
+            Spacer(minLength: 8)
+            // The decision the card is for: filed into the list its words
+            // point to, or the first, on that list's own key.
+            if let target = primaryDestination {
+                // The label takes the design's line-height 1 box, so the button
+                // is its 28pt: 8 + 12 + 8.
+                Button { workbench.triage(task, action: .left, listID: target.list.id) } label: {
+                    HStack(spacing: 6) {
+                        Text("File to \(target.list.displayTitle)").font(.system(size: NXType.callout, weight: .semibold))
+                            .lineLimit(1)
+                        NXKeycap(target.key, onPrimary: true)
+                    }
+                    .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
+                }
+                .buttonStyle(NXHoverButtonStyle(hover: style.accentHover, rest: style.accent, radius: 8,
+                                                padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 10),
+                                                foreground: style.onAccent, hoverForeground: style.onAccent))
+                .help("File to \(target.list.displayTitle) (\(target.key))")
+                .accessibilityLabel("File to \(target.list.displayTitle)")
+            }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
         .background(NX.ink(0.02))
         .overlay(alignment: .top) { NXHairline(NX.ink(0.08)) }
+    }
+
+    /// The list the card's primary button files into, and its key: the one
+    /// its words point to (0, or its own number), else the first (1).
+    private var primaryDestination: (list: TaskList, key: String)? {
+        let numbered = Array(library.destinations.prefix(9))
+        if let suggested = library.suggestedDestination(for: task) {
+            let index = numbered.firstIndex { $0.id == suggested.id }
+            return (suggested, index.map { "\($0 + 1)" } ?? "0")
+        }
+        return numbered.first.map { ($0, "1") }
     }
 
     private func caps(_ text: String) -> some View {
@@ -569,6 +610,7 @@ private struct NXTriageMoreRow: View {
 }
 
 private struct NXTriageDay: View {
+    @Environment(\.nextStyle) private var style
     let offset: Int
     let load: Int
     let now: Date
@@ -584,7 +626,8 @@ private struct NXTriageDay: View {
         // 52pt: 8 + 10 + 4 + 15 + 4 + 4 + 7.
         Button(action: action) {
             VStack(spacing: 4) {
-                Text(offset == 0 ? "Today" : offset == 1 ? "Tmrw" : date.formatted(.dateTime.weekday(.abbreviated)))
+                // Every tile but today's by its weekday, so the row reads as a week.
+                Text(offset == 0 ? "Today" : date.formatted(.dateTime.weekday(.abbreviated)))
                     .font(.system(size: NXType.micro, weight: .semibold))
                     .kerning(0.38)
                     .textCase(.uppercase)
@@ -605,10 +648,10 @@ private struct NXTriageDay: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 8)
             .padding(.bottom, 7)
-            .background(picked ? NX.selectedFill : hovering ? NX.hoverFill : NX.ink(0.035),
+            .background(picked ? style.selectedFill : hovering ? NX.hoverFill : NX.ink(0.035),
                         in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay {
-                if picked { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(NX.ink(0.5), lineWidth: 1) }
+                if picked { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(style.accentMark, lineWidth: 1.5) }
             }
             .contentShape(Rectangle())
         }

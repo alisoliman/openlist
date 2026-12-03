@@ -16,7 +16,10 @@ struct NXGroupsStack: View {
     var topPadding: CGFloat = 6
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Rows that all come from one list don't each say so.
+        var options = options
+        if options.showList, Set(groups.flatMap(\.rows).compactMap(\.listID)).count <= 1 { options.showList = false }
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(groups) { group in
                 NXGroupView(group: group, options: options)
             }
@@ -56,7 +59,7 @@ private struct NXTodayPage: View {
         // The design's 20s clock: done-ago chips, the date and the buckets
         // all move on with it, midnight included.
         TimelineView(.periodic(from: .now, by: 20)) { context in
-            let now = context.date
+            let now = context.now
             let workbench = env.workbench
             let model = Self.model(outline: outline, workbench: workbench, showsCompleted: env.settings.showsCompletedTasks,
                                    now: now) { !workbench.placedTaskIDs().contains($0) }
@@ -64,9 +67,12 @@ private struct NXTodayPage: View {
             // the tasks, or folded above them on a narrow page.
             NXTodayLayout(rowIDs: NXGroupsStack.rowIDs(model.groups, workbench: workbench), now: now,
                           toPlan: model.toPlan) {
-                NXScreenHeader(tile: .icon("sun.max.fill"), title: "Today",
-                               subtitle: now.formatted(.dateTime.weekday(.wide).day().month(.wide)),
-                               progress: model.progress)
+                NXScreenHeader(tile: .icon("sun.max.fill"), place: .gold, title: "Today",
+                               subtitle: now.formatted(.dateTime.weekday(.wide).day().month(.wide))) {
+                    if model.progress.total > 0 {
+                        NXDayProgress(done: model.progress.done, total: model.progress.total, overdue: model.overdue)
+                    }
+                }
             } tasks: {
                 if model.clear {
                     todayClear(done: model.progress.done)
@@ -80,6 +86,8 @@ private struct NXTodayPage: View {
     struct Model {
         var groups: [NXGroup]
         var progress: (done: Int, total: Int)
+        /// Open tasks Today holds that are overdue, which its figure names.
+        var overdue = 0
         var clear: Bool
         /// Today's open tasks with no time: no slot on the calendar and no
         /// time to be due at, which the schedule offers to fit, as the
@@ -100,9 +108,17 @@ private struct NXTodayPage: View {
         func depths(_ rows: [BlockRow]) -> [UUID: Int] {
             Dictionary(rows.map { ($0.id, $0.depth) }, uniquingKeysWith: { first, _ in first })
         }
-        let agendaIDs = Set((agenda.overdue + agenda.due + agenda.tonight + agenda.planned + agenda.starred
-                                + agenda.doneToday).map(\.id))
-        func count(_ rows: [BlockRow]) -> Int { rows.count { agendaIDs.contains($0.id) } }
+        // One rule for every count, the sidebar's too: a section counts its
+        // open tasks that are Today's in their own right, not the subtasks
+        // shown under them or what's done; Completed today counts what's done.
+        let openIDs = Set((agenda.overdue + agenda.due + agenda.tonight + agenda.planned + agenda.starred).map(\.id))
+        let doneIDs = Set(agenda.doneToday.map(\.id))
+        func count(_ rows: [BlockRow]) -> Int { rows.count { openIDs.contains($0.id) } }
+        func countDone(_ rows: [BlockRow]) -> Int { rows.count { doneIDs.contains($0.id) } }
+        // A subtask done under a task Today holds is that task's progress,
+        // which its row's chip shows, not the day's.
+        let agendaIDs = openIDs.union(doneIDs)
+        let done = agenda.doneToday.count { task in task.parentID.map { !agendaIDs.contains($0) } ?? true }
 
         var groups: [NXGroup] = []
         if !overdue.isEmpty {
@@ -135,7 +151,7 @@ private struct NXTodayPage: View {
         }
         if !doneToday.isEmpty {
             groups.append(NXGroup(id: "done", title: "Completed today", icon: "checkmark.circle.fill", color: NX.green,
-                                  rows: doneToday.map(\.block), rowDepths: depths(doneToday), taskCount: count(doneToday), collapsible: true,
+                                  rows: doneToday.map(\.block), rowDepths: depths(doneToday), taskCount: countDone(doneToday), collapsible: true,
                                   defaultOpen: showsCompleted, completed: true))
         }
         let placed = workbench.placedTaskIDs(now: now)
@@ -144,7 +160,8 @@ private struct NXTodayPage: View {
             !task.isCompleted && !task.includesTime && !placed.contains(task.id) && task.id != working
                 && workbench.closing[task.id] == nil
         }.map(\.id)
-        return Model(groups: groups, progress: agenda.progress, clear: agenda.isClear, toPlan: toPlan)
+        return Model(groups: groups, progress: (done, done + agenda.openCount), overdue: count(overdue), clear: agenda.isClear,
+                     toPlan: toPlan)
     }
 
     private func todayClear(done: Int) -> some View {
@@ -267,7 +284,7 @@ struct NextListScreen: View {
             // The design's 20s clock, so Completed's done-ago chips move on.
             TimelineView(.periodic(from: .now, by: 20)) { context in
                 NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id,
-                                                                    now: context.date))
+                                                                    now: context.now))
             }
         }
         .onAppear {
@@ -709,7 +726,7 @@ private struct NXLabelPage: View {
                            progress: (mine.filter(\.isCompleted).count, mine.count))
             // The design's 20s clock, so Completed's done-ago chips move on.
             TimelineView(.periodic(from: .now, by: 20)) { context in
-                NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.date))
+                NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
             }
             NXAddRow(text: "Add a task")
         }

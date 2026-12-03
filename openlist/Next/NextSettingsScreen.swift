@@ -2,31 +2,120 @@
 //  NextSettingsScreen.swift
 //  openlist
 //
-//  Preferences, in the window: the design's groups first, then everything
-//  else this Mac keeps. Openlist has no separate Settings window.
+//  Preferences: the Settings window's panes, each the design's groups,
+//  then everything else this Mac keeps.
 //
 
 import AppKit
 import SwiftUI
 
+/// Settings' panes, the Settings window's toolbar tabs.
+enum NXSettingsTab: String, CaseIterable, Identifiable {
+    case general, appearance, calendar, labels, library, agents
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .appearance: "Appearance"
+        case .calendar: "Calendar"
+        case .labels: "Labels"
+        case .library: "Library"
+        case .agents: "Agents"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .appearance: "paintbrush"
+        case .calendar: "calendar"
+        case .labels: "tag"
+        case .library: "externaldrive"
+        case .agents: "point.3.connected.trianglepath.dotted"
+        }
+    }
+}
+
+/// Openlist ▸ Settings… (⌘,), and the sidebar's gear: the Mac's own
+/// Settings window, its panes as toolbar tabs, beside the main window
+/// rather than in place of the page you were on.
+struct NextSettingsWindow: View {
+    @Environment(AppEnvironment.self) private var env
+    /// The pane last shown, which the window opens on again.
+    @AppStorage("settings.pane", store: ReviewSession.defaults) private var tab: NXSettingsTab = .general
+
+    var body: some View {
+        let style = env.workbench.style
+        TabView(selection: $tab) {
+            ForEach(NXSettingsTab.allCases) { tab in
+                NextSettingsPane(tab: tab)
+                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    .tag(tab)
+            }
+        }
+        .frame(width: 700, height: 600)
+        .background(NX.paper)
+        .environment(\.nextStyle, style)
+        .tint(style.controlTint)
+        // A list's Edit Hours in Settings… opens on its hours; the snapshot
+        // notice's Show in Settings on the backups.
+        .onChange(of: env.workbench.settingsHours, initial: true) { _, category in
+            if category != nil { tab = .calendar }
+        }
+        .onChange(of: env.libraryMaintenance?.revealsSnapshotSetting, initial: true) { _, reveals in
+            if reveals == true { tab = .library }
+        }
+    }
+}
+
+/// One of Settings' panes: its groups, scrolling in the pane.
+struct NextSettingsPane: View {
+    let tab: NXSettingsTab
+
+    var body: some View {
+        ScrollView {
+            NXSettingsGroups(tabs: [tab])
+                .frame(maxWidth: 620, alignment: .leading)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity)
+        }
+        .background(NX.paper)
+        .modifier(NXSettingsReveal())
+    }
+}
+
+/// Settings as a page in the main window, every pane in turn, for the
+/// checks that open the route with no Settings window to open.
 struct NextSettingsScreen: View {
+    var body: some View {
+        NXPage {
+            NXScreenHeader(tile: .icon("gearshape.fill"), title: "Settings", subtitle: "Preferences for this Mac")
+            NXSettingsGroups(tabs: NXSettingsTab.allCases)
+                .frame(maxWidth: 620, alignment: .leading)
+                .padding(.top, 20)
+        }
+        .modifier(NXSettingsReveal())
+    }
+}
+
+/// The groups of the panes asked for.
+private struct NXSettingsGroups: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
+    let tabs: [NXSettingsTab]
     /// The row whose details are open beneath it.
     @State private var expanded: NXSettingsDetail?
 
     var body: some View {
         @Bindable var settings = env.settings
-        NXPage {
-            NXScreenHeader(tile: .icon("gearshape.fill"), title: "Settings", subtitle: "Preferences for this Mac")
-            VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 18) {
+            if tabs.contains(.general) {
                 NXSettingsGroup(title: "Tasks") {
                     NXSettingToggle(label: "Show completed tasks", hint: "Lists and Today expand their Completed section by default",
                                     isOn: $settings.showsCompletedTasks)
-                    NXSettingMenu(label: "After voice capture", hint: "On this Mac only. Existing drafts always stay for review.",
-                                  value: settings.afterVoiceCapture.title,
-                                  entries: nxChoices(AppSettings.AfterVoiceCapture.allCases, selection: $settings.afterVoiceCapture) { $0.title })
-                        .accessibilityIdentifier("settings.afterVoiceCapture")
                     NXSettingMenu(label: "Week starts on", hint: "Used by Calendar and Activity", value: weekStartTitle,
                                   entries: nxChoices([0, 1, 2, 7], selection: $settings.firstWeekday) { weekday in
                                       switch weekday {
@@ -36,6 +125,17 @@ struct NextSettingsScreen: View {
                                       default: "System default"
                                       }
                                   })
+                    NXSettingToggle(label: "Confirm before deleting a list", hint: "Asks before a list and everything in it is deleted",
+                                    isOn: $settings.confirmsBeforeDeletingLists)
+                }
+                NXSettingsGroup(title: "Capture") {
+                    NXSettingMenu(label: "New tasks go to", hint: "Today makes an undated capture due today",
+                                  value: settings.defaultDestination.title,
+                                  entries: nxChoices(AppSettings.DefaultDestination.allCases, selection: $settings.defaultDestination,
+                                                     title: \.title))
+                    NXSettingToggle(label: "Read dates from what you type",
+                                    hint: "“call mum tomorrow at 6pm” sets a due date and trims the phrase from the task",
+                                    isOn: $settings.parsesNaturalLanguageDates)
                     // On but not registered, it says why rather than promise the key.
                     let hotKeyFailure = settings.quickCaptureHotKeyEnabled ? QuickCaptureHotKey.shared.failure : nil
                     NXSettingToggle(label: "Quick Add from anywhere", hint: Self.quickAddHint(hotKeyFailure),
@@ -48,21 +148,53 @@ struct NextSettingsScreen: View {
                             }
                         }
                     NXVoiceShortcutSetting()
+                    NXSettingMenu(label: "After voice capture", hint: "On this Mac only. Existing drafts always stay for review.",
+                                  value: settings.afterVoiceCapture.title,
+                                  entries: nxChoices(AppSettings.AfterVoiceCapture.allCases, selection: $settings.afterVoiceCapture) { $0.title })
+                        .accessibilityIdentifier("settings.afterVoiceCapture")
+                }
+                NXSettingsGroup(title: "General") {
+                    NXSettingToggle(label: "Show in the menu bar", hint: "Capture a task and see what’s due from the menu bar",
+                                    isOn: $settings.showsMenuBarExtra)
+                    NXSettingToggle(label: "Dock badge", hint: "Shows Today’s count on the Dock icon",
+                                    isOn: $settings.showsDockBadge)
+                }
+            }
+            if tabs.contains(.appearance) {
+                // No light or dark choice here: Openlist follows the system's
+                // appearance, as the HIG asks (Dark Mode › Best practices:
+                // "Avoid offering an app-specific appearance setting").
+                NXSettingsGroup(title: "Appearance") {
+                    NXSettingMenu(label: "Accent", hint: "The caret, focus, main buttons and progress", value: settings.accent.title,
+                                  swatch: settings.accent.color,
+                                  entries: nxChoices(NextAccent.allCases, selection: $settings.accent, title: \.title))
+                    NXSettingMenu(label: "Density", hint: "Row spacing in lists", value: settings.density.title,
+                                  entries: nxChoices(NextDensity.allCases, selection: $settings.density, title: \.title))
+                    NXSettingToggle(label: "Serif titles", hint: "Screen titles in Instrument Serif", isOn: $settings.serifTitles)
+                    NXSettingMenu(label: "Tasks filter", hint: "Type a query, or build a sentence from pills",
+                                  value: settings.tasksFilterStyle.title,
+                                  entries: nxChoices(TasksFilterStyle.allCases, selection: $settings.tasksFilterStyle, title: \.title))
                 }
                 NXSettingsGroup(title: "Motion & feedback") {
+                    NXSettingMenu(label: "Motion", hint: "How lively completions, triage and transitions feel",
+                                  value: settings.motion.title,
+                                  entries: nxChoices(NextMotion.allCases, selection: $settings.motion, title: \.title))
                     NXSettingToggle(label: "Reduce motion", hint: "Keeps state changes, drops the bounce, ring and slides",
                                     isOn: $settings.reducesMotion)
                     NXSettingMenu(label: "Undo window", hint: "How long a finished task stays in place",
                                   value: "\(settings.undoDwellSeconds) s",
                                   entries: nxChoices([2, 3, 5, 8], selection: $settings.undoDwellSeconds) { "\($0) seconds" })
                 }
+            }
+            if tabs.contains(.calendar) {
                 // A list's Edit Hours in Settings… lands on its hours, open and in view.
                 ScrollViewReader { proxy in
                     NXSettingsGroup(title: "Calendar") {
                         let preferences = env.calendar.preferences
                         ForEach(AvailabilityCategory.allCases) { category in
                             let detail = NXSettingsDetail.hours(category)
-                            NXSettingValue(label: "\(category.title) hours", hint: "Planning uses these for \(category.title) lists",
+                            NXSettingValue(label: "\(category.title) hours",
+                                           hint: "Find a Slot plans \(category.title.lowercased()) tasks inside these hours",
                                            value: NXHours.summary(preferences.profile(for: category), calendar: settings.calendar),
                                            isExpanded: expanded == detail) { toggle(detail) }
                                 .id(detail)
@@ -84,11 +216,18 @@ struct NextSettingsScreen: View {
                         }
                     }
                 }
+                NXPlanningSettings()
+                NXNotificationSettings()
+            }
+            if tabs.contains(.labels) {
+                NXLabelSettings()
+            }
+            if tabs.contains(.library) {
                 NXSettingsGroup(title: "Library") {
                     let sync = env.sync.state
                     // "Last synced …" keeps up while the page stays open, as Trash's times do.
                     TimelineView(.periodic(from: .now, by: 30)) { context in
-                        NXSettingValue(label: "iCloud sync", hint: syncHint(sync, now: context.date), value: syncValue(sync),
+                        NXSettingValue(label: "iCloud sync", hint: syncHint(sync, now: context.now), value: syncValue(sync),
                                        isExpanded: expanded == .iCloud) { toggle(.iCloud) }
                     }
                     if expanded == .iCloud { NXICloudDetails() }
@@ -116,51 +255,12 @@ struct NextSettingsScreen: View {
                     }
                 }
                 .id(NXSettingsReveal.library)
-                // Native additions follow the design's groups.
-                // No light or dark choice here: Openlist follows the system's
-                // appearance, as the HIG asks (Dark Mode › Best practices:
-                // "Avoid offering an app-specific appearance setting").
-                NXSettingsGroup(title: "Appearance") {
-                    NXSettingMenu(label: "Motion", hint: "How lively completions, triage and transitions feel",
-                                  value: settings.motion.title,
-                                  entries: nxChoices(NextMotion.allCases, selection: $settings.motion, title: \.title))
-                    NXSettingMenu(label: "Accent", hint: "The caret, focus, main buttons and progress", value: settings.accent.title,
-                                  swatch: settings.accent.color,
-                                  entries: nxChoices(NextAccent.allCases, selection: $settings.accent, title: \.title))
-                    NXSettingMenu(label: "Density", hint: "Row spacing in lists", value: settings.density.title,
-                                  entries: nxChoices(NextDensity.allCases, selection: $settings.density, title: \.title))
-                    NXSettingToggle(label: "Serif titles", hint: "Screen titles in Instrument Serif", isOn: $settings.serifTitles)
-                    NXSettingMenu(label: "Tasks filter", hint: "Type a query, or build a sentence from pills",
-                                  value: settings.tasksFilterStyle.title,
-                                  entries: nxChoices(TasksFilterStyle.allCases, selection: $settings.tasksFilterStyle, title: \.title))
-                }
-                NXSettingsGroup(title: "General") {
-                    NXSettingToggle(label: "Show in the menu bar", hint: "Capture a task and see what’s due from the menu bar",
-                                    isOn: $settings.showsMenuBarExtra)
-                    NXSettingToggle(label: "Dock badge", hint: "Shows Today’s count on the Dock icon",
-                                    isOn: $settings.showsDockBadge)
-                    NXSettingToggle(label: "Confirm before deleting a list", hint: "Asks before a list and everything in it is deleted",
-                                    isOn: $settings.confirmsBeforeDeletingLists)
-                }
-                NXSettingsGroup(title: "Capture") {
-                    NXSettingMenu(label: "New tasks go to", hint: "Today makes an undated capture due today",
-                                  value: settings.defaultDestination.title,
-                                  entries: nxChoices(AppSettings.DefaultDestination.allCases, selection: $settings.defaultDestination,
-                                                     title: \.title))
-                    NXSettingToggle(label: "Read dates from what you type",
-                                    hint: "“call mum tomorrow at 6pm” sets a due date and trims the phrase from the task",
-                                    isOn: $settings.parsesNaturalLanguageDates)
-                }
-                NXNotificationSettings()
-                NXPlanningSettings()
-                NXLabelSettings()
-                NXAgentSettings()
                 NXDataSettings()
             }
-            .frame(maxWidth: 620, alignment: .leading)
-            .padding(.top, 20)
+            if tabs.contains(.agents) {
+                NXAgentSettings()
+            }
         }
-        .modifier(NXSettingsReveal())
     }
 
     private func toggle(_ detail: NXSettingsDetail) {
@@ -502,8 +602,7 @@ struct NXSettingToggle: View {
     var body: some View {
         NXSettingRow(label: label, hint: hint, hintColor: isError ? NX.redText : NX.textTertiary) {
             Toggle(label, isOn: $isOn)
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(NXSwitchToggleStyle())
                 .labelsHidden()
         }
         .opacity(isEnabled ? 1 : 0.45)

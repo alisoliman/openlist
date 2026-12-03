@@ -112,6 +112,44 @@ struct TodayNowNext {
 
         /// The time and place as one line: "14:00 · in 3h 20m · Studio".
         var detail: String { [time, place].compactMap(\.self).joined(separator: " · ") }
+
+        /// The time as the card's first line sets it, a figure: "50 min
+        /// left", "Until 15:00", "11:30".
+        var figure: String {
+            switch kind {
+            case .work(.paused): time.replacingOccurrences(of: "Paused · ", with: "")
+            case .work(.working): time.replacingOccurrences(of: "Working · ", with: "")
+            default: brief
+            }
+        }
+
+        /// What follows the first line's figure: how far off what's next is,
+        /// and the place or list. "in 50 min · Hiring loop".
+        var context: String? {
+            let wait = role == .next ? time.components(separatedBy: " · ").dropFirst().first : nil
+            let parts = [wait, place].compactMap(\.self)
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+
+        /// The first line's label: "Now", "Now · Working", "Now · Paused", "Next".
+        var leadLabel: String {
+            switch kind {
+            case .work(.working): "\(role.label) · Working"
+            case .work(.paused): "\(role.label) · Paused"
+            default: role.label.isEmpty ? "Also now" : role.label
+            }
+        }
+
+        /// The first line's glyph: the timer for work, a calendar for a
+        /// meeting, a clock for a planned slot.
+        var symbol: String {
+            switch kind {
+            case .work(.paused): "pause.circle"
+            case .work: "timer"
+            case .meeting: "calendar"
+            case .session: "clock"
+            }
+        }
     }
 
     let lines: [Line]

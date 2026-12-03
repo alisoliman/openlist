@@ -69,6 +69,11 @@ final class PhoneNavigator {
     /// Screens that take the dock's place while they're up, such as Select's
     /// bulk bar. See `hidesDock(_:)`.
     private(set) var dockHiders: Set<UUID> = []
+    /// Whether the window shows the iPad's sidebar (`PadWorkspace`), where
+    /// Settings is a place in the detail column rather than a sheet, and
+    /// Capture a popover from the toolbar's +. The shell keeps it current
+    /// with `layoutChanged(usesSidebar:)`.
+    private(set) var usesSidebar = false
 
     #if DEBUG
     /// The component gallery, for design review. Also opens at launch with
@@ -225,7 +230,9 @@ final class PhoneNavigator {
                 setPath(Self.pushing(route, onto: path(for: tab)), for: tab)
             }
         case .sheet:
-            if route == .settings {
+            if route == .settings, usesSidebar {
+                showSettingsInDetail()
+            } else if route == .settings {
                 guard sheet != .settings else { return }
                 settingsPath = []
                 present(sheet: .settings)
@@ -234,14 +241,78 @@ final class PhoneNavigator {
             }
         case .fullScreenCover:
             // Triage already up switches to the cards asked for.
-            if case let .triage(mode) = route { triageMode = mode }
+            if case let .triage(mode) = route {
+                triageMode = mode
+                if usesSidebar { return showTriageInDetail(mode) }
+            }
             present(cover: route == .working ? .working : .triage)
         case .settingsStack:
             if case .settings = sheet {
                 settingsPath = Self.pushing(route, onto: settingsPath)
+            } else if usesSidebar {
+                // Inside Settings in the detail column, opening it first.
+                dismissModals()
+                if !path(for: tab).contains(.settings) { showSettingsInDetail() }
+                setPath(Self.pushing(route, onto: path(for: tab)), for: tab)
             } else {
                 settingsPath = [route]
                 present(sheet: .settings)
+            }
+        }
+    }
+
+    /// Settings as the sidebar's place: the page in the detail column, on
+    /// its home tab's stack as Find is, or gone back to where it's already
+    /// open on the tab on show.
+    private func showSettingsInDetail() {
+        dismissModals()
+        let current = path(for: tab)
+        if let index = current.firstIndex(of: .settings) {
+            setPath(Array(current.prefix(through: index)), for: tab)
+            return
+        }
+        tab = PhoneRoute.settings.home
+        setPath([.settings], for: tab)
+    }
+
+    /// Triage beside the sidebar: the Inbox's page in the detail column,
+    /// lit as the Inbox in the sidebar, rather than a cover over the whole
+    /// window; its Close goes back to the Inbox.
+    private func showTriageInDetail(_ mode: TriageMode) {
+        dismissModals()
+        tab = .inbox
+        inboxPath = [.triage(mode)]
+    }
+
+    /// The window changed between the sidebar and the dock: Settings moves
+    /// with it, from its sheet into the detail column or back, keeping the
+    /// pages pushed inside it, and Triage's cover becomes the Inbox's page.
+    func layoutChanged(usesSidebar: Bool) {
+        self.usesSidebar = usesSidebar
+        if usesSidebar {
+            if cover == .triage, coverPath.isEmpty {
+                pendingModal?.cancel()
+                pendingModal = nil
+                cover = nil
+                showTriageInDetail(triageMode)
+            }
+            guard case .settings = sheet else { return }
+            let inside = settingsPath
+            pendingModal?.cancel()
+            pendingModal = nil
+            sheet = nil
+            settingsPath = []
+            tab = PhoneRoute.settings.home
+            setPath([.settings] + inside, for: tab)
+        } else {
+            for other in [tab] + PhoneTab.allCases.filter({ $0 != tab }) {
+                let path = path(for: other)
+                guard let index = path.firstIndex(of: .settings) else { continue }
+                setPath(Array(path[..<index]), for: other)
+                if other == tab, sheet == nil, cover == nil {
+                    settingsPath = Array(path[(index + 1)...])
+                    present(sheet: .settings)
+                }
             }
         }
     }
@@ -301,10 +372,11 @@ final class PhoneNavigator {
             tab = route.home
             setPath([route], for: tab)
         case let .triage(mode):
+            triageMode = mode
+            if usesSidebar { return showTriageInDetail(mode) }
             // Whatever is up closes first, inside present(cover:).
             tab = .inbox
             inboxPath = []
-            triageMode = mode
             present(cover: .triage)
         case .working:
             present(cover: .working)
@@ -466,7 +538,14 @@ final class PhoneNavigator {
     /// while there is work, and Capture never starts listening by itself.
     /// The caller repairs the stacks against the library afterwards.
     func restore(_ place: Place, today: Date, hasWork: Bool) {
-        func pushed(_ path: [PhoneRoute]) -> [PhoneRoute] { path.filter { $0.presentation == .push } }
+        // Settings at the bottom of a stack, where the iPad's sidebar puts
+        // it, stays there with the pages inside it; `layoutChanged` moves
+        // them to the sheet if the window comes back without the sidebar.
+        func pushed(_ path: [PhoneRoute]) -> [PhoneRoute] {
+            guard path.first == .settings else { return path.filter { $0.presentation == .push } }
+            return [.settings]
+                + path.dropFirst().filter { $0.presentation == .push || $0.presentation == .settingsStack }
+        }
         tab = place.tab
         todayPath = pushed(place.today)
         inboxPath = pushed(place.inbox)

@@ -79,7 +79,7 @@ struct OLCheckmark: View {
             Circle().strokeBorder(ring, style: StrokeStyle(lineWidth: 1.8, dash: ringDash))
             OLTick()
                 .trim(from: 0, to: state.isFilled ? 1 : 0)
-                .stroke(state == .selected ? OL.onAccent : .white,
+                .stroke(state == .selected ? OL.onAccent : OL.onSuccess,
                         style: StrokeStyle(lineWidth: 2.4 * tickSize / 24, lineCap: .round, lineJoin: .round))
                 .frame(width: tickSize, height: tickSize)
                 .opacity(state.isFilled ? 1 : 0)

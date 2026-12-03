@@ -68,8 +68,7 @@ final class InteractionUITests: XCTestCase {
         XCTAssertTrue(include.waitForNonExistence(timeout: 5), "No done task matches either")
         snapshot(app, "find-no-results")
         clear.tap()
-        XCTAssertTrue(app.staticTexts["Type words, or add a #label, a list’s name, today, overdue, starred or done."]
-            .waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("find.start").waitForExistence(timeout: 5), "An empty search offers labels and lists")
         XCTAssertFalse(app.buttons["#travel, filter"].exists, "Clearing takes the chips out")
     }
 
@@ -79,8 +78,7 @@ final class InteractionUITests: XCTestCase {
         let app = launch("find:#travel", screen: "find")
         XCTAssertTrue(app.staticTexts["4 tasks"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
-        XCTAssertTrue(app.staticTexts["Type words, or add a #label, a list’s name, today, overdue, starred or done."]
-            .waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("find.start").waitForExistence(timeout: 5), "An empty search offers labels and lists")
         XCTAssertFalse(app.buttons["Clear"].exists)
     }
 
@@ -88,16 +86,18 @@ final class InteractionUITests: XCTestCase {
     @MainActor
     func testTrashCrossAsksOnATap() {
         let app = launch("trash")
-        XCTAssertTrue(app.staticTexts["3 items · hold × to erase one for good"].exists)
+        XCTAssertTrue(app.staticTexts["3 items"].exists)
+        // The page says how the × works.
+        XCTAssertTrue(app.staticTexts["trash.eraseHint"].label.hasPrefix("Hold an item’s Erase button"))
         app.buttons["Erase Old packing list draft"].tap()
         let erase = app.buttons["Erase"]
         XCTAssertTrue(erase.waitForExistence(timeout: 5), "A tap asks")
-        XCTAssertTrue(app.staticTexts["3 items · hold × to erase one for good"].exists, "Nothing is erased yet")
+        XCTAssertTrue(app.staticTexts["3 items"].exists, "Nothing is erased yet")
         snapshot(app, "trash-tap-asks")
         erase.tap()
-        XCTAssertTrue(app.staticTexts["2 items · hold × to erase one for good"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["2 items"].waitForExistence(timeout: 5))
         app.buttons["Erase Try the new ramen place"].press(forDuration: 1.4)
-        XCTAssertTrue(app.staticTexts["1 item · hold × to erase one for good"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["1 item"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Erase"].exists, "A hold doesn't ask")
     }
 

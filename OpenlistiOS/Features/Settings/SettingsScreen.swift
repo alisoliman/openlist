@@ -7,10 +7,12 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-/// Settings (mockup 15), a sheet over everything, with its own stack: the
-/// task, motion and calendar settings this device keeps (each kept as it's
-/// changed), Plan hours, Activity and Trash, and how iCloud sync stands. The
-/// rest of the options live on the Mac.
+/// Settings (mockup 15), a sheet over everything, with its own stack. It
+/// opens on the app's identity (its icon, name, version and how sync
+/// stands), then the task, swipe, notification, motion and calendar
+/// settings this device keeps (each kept as it's changed), their tiles in
+/// one colour per group, binary ones as pills; then Activity, Trash and
+/// iCloud sync, and About. The rest of the options live on the Mac.
 struct SettingsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Query(filter: #Predicate<Block> { $0.trashID != nil }) private var trashedBlocks: [Block]
@@ -22,7 +24,8 @@ struct SettingsScreen: View {
         let navigator = env.navigator
         OLScreen(identifier: PhoneRoute.settings.screenIdentifier) {
             OLTopBar {
-                EmptyView()
+                OLEyebrow("Settings")
+                    .accessibilityAddTraits(.isHeader)
             } trailing: {
                 Button("Done") { navigator.dismissSheet() }
                     .buttonStyle(.olLink(strong: true))
@@ -30,11 +33,12 @@ struct SettingsScreen: View {
                     .accessibilityIdentifier("settings.done")
             }
         } content: {
-            OLHeader("Settings")
+            identity
             OLGroup("Tasks") {
                 VStack(spacing: 0) {
-                    OLSettingsRow("Show done in lists", tile: .symbol("checkmark")) {
-                        Toggle("Show done in lists", isOn: $settings.showsCompletedTasks).labelsHidden().olToggle()
+                    OLTintedSettingsRow("Show done in lists", tile: tile("checkmark", Tint.tasks)) {
+                        OLPillToggle("Show done in lists", isOn: $settings.showsCompletedTasks)
+                            .olPillActivation(isOn: settings.showsCompletedTasks)
                             .accessibilityIdentifier("settings.showDone")
                     }
                     Menu {
@@ -42,7 +46,7 @@ struct SettingsScreen: View {
                             ForEach([0, 2, 1, 7], id: \.self) { Text(weekdayTitle($0)).tag($0) }
                         }
                     } label: {
-                        OLSettingsRow("Week starts on", tile: .icon(.calendar), separator: .settings) {
+                        OLTintedSettingsRow("Week starts on", tile: tile(icon: .calendar, Tint.tasks), separator: .settings) {
                             OLRowValue(weekdayTitle(settings.firstWeekday))
                         }
                         .contentShape(.rect)
@@ -54,7 +58,7 @@ struct SettingsScreen: View {
                             ForEach([2, 3, 5, 8], id: \.self) { Text("\($0) seconds").tag($0) }
                         }
                     } label: {
-                        OLSettingsRow("Undo window", tile: .symbol("arrow.uturn.backward"), separator: .settings) {
+                        OLTintedSettingsRow("Undo window", tile: tile("arrow.uturn.backward", Tint.tasks), separator: .settings) {
                             OLRowValue("\(settings.undoDwellSeconds) s")
                         }
                         .contentShape(.rect)
@@ -66,7 +70,7 @@ struct SettingsScreen: View {
                             ForEach(AppSettings.AfterVoiceCapture.allCases) { Text($0.title).tag($0) }
                         }
                     } label: {
-                        OLSettingsRow("After voice capture", tile: .symbol("mic"), separator: .settings) {
+                        OLTintedSettingsRow("After voice capture", tile: tile("mic", Tint.tasks), separator: .settings) {
                             OLRowValue(settings.afterVoiceCapture.title)
                         }
                         .contentShape(.rect)
@@ -77,16 +81,19 @@ struct SettingsScreen: View {
                 }
                 .olCard()
             }
-            TaskSwipeSettingsSection()
+            TaskSwipeSettingsSection(colour: Tint.swipes)
             notificationSettings
             OLGroup("Motion") {
                 VStack(spacing: 0) {
-                    OLSettingsRow("Reduce motion", tile: .icon(.wave)) {
-                        Toggle("Reduce motion", isOn: $settings.reducesMotion).labelsHidden().olToggle()
+                    OLTintedSettingsRow("Reduce motion", tile: tile(icon: .wave, Tint.motion)) {
+                        OLPillToggle("Reduce motion", isOn: $settings.reducesMotion)
+                            .olPillActivation(isOn: settings.reducesMotion)
                             .accessibilityIdentifier("settings.reduceMotion")
                     }
-                    OLSettingsRow("Haptics", tile: .symbol("iphone.radiowaves.left.and.right"), separator: .settings) {
-                        Toggle("Haptics", isOn: $settings.playsHaptics).labelsHidden().olToggle()
+                    OLTintedSettingsRow("Haptics", tile: tile("iphone.radiowaves.left.and.right", Tint.motion),
+                                        separator: .settings) {
+                        OLPillToggle("Haptics", isOn: $settings.playsHaptics)
+                            .olPillActivation(isOn: settings.playsHaptics)
                             .accessibilityIdentifier("settings.haptics")
                     }
                 }
@@ -95,7 +102,7 @@ struct SettingsScreen: View {
             OLGroup("Calendar") {
                 VStack(spacing: 0) {
                     Button(action: connectCalendar) {
-                        OLSettingsRow("Calendar access", tile: .icon(.calendar)) {
+                        OLTintedSettingsRow("Calendar access", tile: tile(icon: .calendar, Tint.calendar)) {
                             OLRowValue(calendarAccess ? "On" : "Off", color: calendarAccess ? OL.successText : OL.muted,
                                        showsChevron: !calendarAccess)
                         }
@@ -104,7 +111,7 @@ struct SettingsScreen: View {
                     .buttonStyle(OLRowPressStyle())
                     .accessibilityIdentifier("settings.calendarAccess")
                     Button { navigator.open(.planHours) } label: {
-                        OLSettingsRow("Plan hours", tile: .icon(.stopwatch), separator: .settings) {
+                        OLTintedSettingsRow("Plan hours", tile: tile(icon: .stopwatch, Tint.calendar), separator: .settings) {
                             OLRowValue(PlanHours.summary(env.calendar.preferences))
                         }
                         .contentShape(.rect)
@@ -114,6 +121,7 @@ struct SettingsScreen: View {
                 }
                 .olCard()
             }
+            // Places, not settings: grey, as About's are.
             OLGroup("Library") {
                 VStack(spacing: 0) {
                     Button { navigator.open(.activity) } label: {
@@ -152,7 +160,7 @@ struct SettingsScreen: View {
                 .olCard()
             }
             AppInformationSection()
-            Text("More on your Mac: MCP, Calendar and advanced options.\n\(Self.version)")
+            Text("More on your Mac: MCP, calendars and advanced options.")
                 .font(OLFont.meta)
                 .foregroundStyle(OL.muted)
                 .multilineTextAlignment(.center)
@@ -178,6 +186,50 @@ struct SettingsScreen: View {
         }
     }
 
+    /// The app's own identity before its settings: its icon, its name in the
+    /// serif, and the version with how sync stands, in one line.
+    private var identity: some View {
+        let sync = identitySync
+        return HStack(spacing: 16) {
+            OLAppMark(size: 64)
+            VStack(alignment: .leading, spacing: 4) {
+                OLTitle("Openlist")
+                Text("\(Self.versionNumber) · \(Text(sync.text).foregroundStyle(sync.color))")
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.top, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("settings.identity")
+    }
+
+    /// How sync stands, said whole beside the version: "iCloud sync off",
+    /// "Synced 2 min ago".
+    private var identitySync: (text: String, color: Color) {
+        let state = env.sync.state
+        guard state.isEnabled else { return ("iCloud sync off", OL.muted) }
+        if state.hasProblem { return ("iCloud sync needs attention", OL.danger) }
+        let status = syncStatus
+        return status.text == "On" ? ("iCloud sync on", status.color) : status
+    }
+
+    /// Each group's tiles wear one of the app's own set's colours (Health's
+    /// colour per domain), in hue order down the page so neighbours stay in
+    /// key: copper, amber, gold, straw, olive. Brick (beside danger's red)
+    /// is left out.
+    private enum Tint {
+        static let tasks = OL.collection[1]
+        static let swipes = OL.collection[2]
+        static let notifications = OL.collection[3]
+        static let motion = OL.collection[4]
+        static let calendar = OL.collection[5]
+    }
+
+    private func tile(_ symbol: String, _ colour: OLCollectionColor) -> OLTintTile { OLTintTile(symbol, colour: colour) }
+    private func tile(icon: OLIcon, _ colour: OLCollectionColor) -> OLTintTile { OLTintTile(icon: icon, colour: colour) }
+
     private var notificationSettings: some View {
         let recovery = NotificationService.shared.reminders
         let pending = recovery.statuses.values.filter { $0 == .accepted }.count
@@ -199,7 +251,7 @@ struct SettingsScreen: View {
                     case .unknown, .unavailable: break
                     }
                 } label: {
-                    OLSettingsRow("Notifications", tile: .symbol("bell")) {
+                    OLTintedSettingsRow("Notifications", tile: tile("bell", Tint.notifications)) {
                         OLRowValue(notificationPermissionTitle, showsChevron: recovery.authorization != .unknown && recovery.authorization != .unavailable)
                     }
                     .contentShape(.rect)
@@ -211,7 +263,7 @@ struct SettingsScreen: View {
                     env.store.refreshAllReminders()
                     recovery.refresh(retryFailures: true)
                 } label: {
-                    OLSettingsRow("Reminders", tile: .symbol("clock"), separator: .settings) {
+                    OLTintedSettingsRow("Reminders", tile: tile("clock", Tint.notifications), separator: .settings) {
                         OLRowValue(recovery.isRefreshing ? "Checking…" : "\(pending) pending", showsChevron: false)
                     }
                     .contentShape(.rect)
@@ -222,6 +274,27 @@ struct SettingsScreen: View {
                 .accessibilityIdentifier("settings.retryReminders")
             }
             .olCard()
+            if let reason = notificationsOffReason(recovery.authorization), !recovery.isSimulated,
+               recovery.authorizationError == nil {
+                // Off says why, and where it's turned on when that's Settings.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(reason)
+                    if recovery.authorization == .denied {
+                        Button("Turn on in Settings") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(.olLink())
+                        .accessibilityHint("Opens Openlist’s notification settings")
+                        .accessibilityIdentifier("settings.notificationsTurnOn")
+                    }
+                }
+                .font(OLFont.meta)
+                .foregroundStyle(OL.muted)
+                .padding(.horizontal, 4)
+                .padding(.top, 8)
+            }
             if recovery.isSimulated || queued > 0 || failed > 0 || recovery.recoveryError != nil || recovery.libraryReadError != nil || recovery.authorizationError != nil {
                 Text(recovery.authorizationError ?? recovery.libraryReadError ?? recovery.recoveryError
                      ?? (recovery.isSimulated ? "Review simulation only. No notifications are scheduled."
@@ -231,6 +304,16 @@ struct SettingsScreen: View {
                     .foregroundStyle(OL.muted)
                     .padding(.top, 8)
             }
+        }
+    }
+
+    /// Why reminders can't alert, when they can't: turned off for Openlist
+    /// in Settings, or a review session, which never sends any.
+    private func notificationsOffReason(_ authorization: ReminderAuthorization) -> String? {
+        switch authorization {
+        case .denied: "Reminders can’t alert you while notifications are off for Openlist."
+        case .unavailable: "Review sessions don’t send notifications, so reminders stay silent here."
+        default: nil
         }
     }
 
@@ -286,12 +369,12 @@ struct SettingsScreen: View {
         return (state.account == .available ? "On" : state.title, state.account == .available ? OL.successText : OL.muted)
     }
 
-    /// "Openlist 2.0 (214)".
-    static var version: String {
+    /// "Version 2.0 (214)", under the name.
+    static var versionNumber: String {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String ?? "–"
         let build = info["CFBundleVersion"] as? String ?? "–"
-        return "Openlist \(version) (\(build))"
+        return "Version \(version) (\(build))"
     }
 }
 

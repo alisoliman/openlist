@@ -89,8 +89,18 @@ struct NXInspectorPlan: View {
         let estimate = task.schedulingEstimateMinutes > 0 ? task.schedulingEstimateMinutes : workbench.defaultEstimate
         let shown = dragged ?? estimate
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                NXCapsTitle(text: "Plan for today")
+            // Three things of their own: today's plan, how long the task
+            // takes and its slot. The duration and Find a Slot plan any day,
+            // so the switch is a row beside them, not their heading.
+            NXCapsTitle(text: "Planning")
+            HStack(spacing: 10) {
+                Image(systemName: "calendar.badge.clock")
+                    .font(.system(size: NXType.callout, weight: .medium))
+                    .foregroundStyle(NX.textTertiary)
+                    .accessibilityHidden(true)
+                Text("Plan for today")
+                    .font(.system(size: NXType.body))
+                    .foregroundStyle(task.isCompleted ? NX.textTertiary : NX.ink)
                 Spacer(minLength: 6)
                 // Planning skips completed tasks, so the switch fades, and says why.
                 NXToggle(isOn: workbench.isPlanned(task), label: "Plan for today") { workbench.plan([task.id]) }
@@ -407,7 +417,7 @@ struct NXInspectorSubtasks: View {
                         // As the design's, only the width eases; the fill
                         // turns green at once as the last one closes.
                         RoundedRectangle(cornerRadius: 2)
-                            .animation(nil) { $0.foregroundStyle(!rows.isEmpty && done == rows.count ? NX.green : style.accent) }
+                            .animation(nil) { $0.foregroundStyle(!rows.isEmpty && done == rows.count ? NX.green : style.accentMark) }
                             .frame(width: proxy.size.width * fraction)
                     }
                     .animation(NX.cssEase(400), value: fraction)

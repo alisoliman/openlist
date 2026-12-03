@@ -6,33 +6,62 @@
 import SwiftUI
 import UIKit
 
-/// A list's Icon & colour, from its page's tile or menu, as the Mac's Icon &
-/// Colour: the suggested emoji, any other from the emoji keyboard, and the
-/// list colours. Each pick shows on the page at once, one step with Undo.
+/// A list's Icon & colour, from its page's disc or menu, as the Mac's Icon &
+/// Colour: the list colours, the suggested emoji and any other from the
+/// emoji keyboard. A designed picker, not a form (docs/design/ios-taste/C.md):
+/// a live miniature of the list's poster on top, then the colours as discs
+/// and the emoji as a grid, each pick showing at once, one step with Undo.
 struct ListAppearanceSheet: View {
     let list: TaskList
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
+    private static let emojiColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
+    private static let colourColumns = [GridItem(.adaptive(minimum: 48), spacing: 4)]
 
     var body: some View {
         let glyph = list.glyph
+        let hex = list.accent.hex
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Icon & colour").font(OLFont.linkStrong)
+                Text("Icon & colour").font(OLFont.linkStrong).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(.olLink(strong: true))
             }
             .padding(.top, 14)
+            .padding(.bottom, 10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    OLGroup("Icon", topSpacing: 12) {
+                    OLListPosterPreview(title: list.displayTitle, icon: glyph, hex: hex)
+                    OLGroup("Colour", topSpacing: 20) {
+                        Text(list.accent.title)
+                            .font(OLFont.groupHeader)
+                            .foregroundStyle(OLAccentTone.readable(hex))
+                            .accessibilityHidden(true)
+                    } content: {
+                        LazyVGrid(columns: Self.colourColumns, spacing: 4) {
+                            ForEach(ListAccent.allCases) { accent in
+                                let isOn = list.accent == accent
+                                Button { env.actions.setAppearance(accent: accent, for: list) } label: {
+                                    OLColourSwatch(hex: accent.hex, isOn: isOn)
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(OLPressStyle())
+                                .accessibilityLabel(accent.title)
+                                .accessibilityAddTraits(isOn ? .isSelected : [])
+                                .accessibilityIdentifier("appearance.colour.\(accent.rawValue)")
+                            }
+                        }
+                        .padding(8)
+                        .olCard()
+                        .olFeedback(.selection, trigger: list.accent)
+                    }
+                    OLGroup("Icon", topSpacing: 20) {
                         VStack(spacing: 0) {
-                            LazyVGrid(columns: Self.columns, spacing: 4) {
+                            LazyVGrid(columns: Self.emojiColumns, spacing: 4) {
                                 ForEach(ListIcon.suggestions, id: \.self) { emoji in
                                     Button { env.actions.setAppearance(icon: emoji, for: list) } label: {
-                                        EmojiCell(emoji: emoji, isOn: glyph == emoji)
+                                        EmojiCell(emoji: emoji, isOn: glyph == emoji, hex: hex)
                                     }
                                     .buttonStyle(OLPressStyle())
                                     .accessibilityAddTraits(glyph == emoji ? .isSelected : [])
@@ -41,32 +70,9 @@ struct ListAppearanceSheet: View {
                             }
                             .padding(10)
                             .olFeedback(.selection, trigger: glyph)
-                            otherEmoji(glyph)
+                            otherEmoji(glyph, hex: hex)
                         }
                         .olCard()
-                    }
-                    OLGroup("Colour") {
-                        LazyVGrid(columns: Self.columns, spacing: 4) {
-                            ForEach(ListAccent.allCases) { accent in
-                                let isOn = list.accent == accent
-                                Button { env.actions.setAppearance(accent: accent, for: list) } label: {
-                                    Circle()
-                                        .fill(accent.color)
-                                        .frame(width: 30, height: 30)
-                                        .overlay(Circle().strokeBorder(OL.ink, lineWidth: 2).padding(-4).opacity(isOn ? 1 : 0))
-                                        .contentShape(.hoverEffect, Circle().inset(by: -4))
-                                        .frame(maxWidth: .infinity, minHeight: 48)
-                                        .contentShape(.rect)
-                                }
-                                .buttonStyle(OLPressStyle())
-                                .accessibilityLabel(accent.title)
-                                .accessibilityAddTraits(isOn ? .isSelected : [])
-                                .accessibilityIdentifier("appearance.colour.\(accent.rawValue)")
-                            }
-                        }
-                        .padding(10)
-                        .olCard()
-                        .olFeedback(.selection, trigger: list.accent)
                     }
                 }
                 .padding(.bottom, 12)
@@ -77,19 +83,19 @@ struct ListAppearanceSheet: View {
             .accessibilityIdentifier("appearance.scroll")
         }
         .padding(.horizontal, OLMetrics.gutter)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .olSheet()
     }
 
     /// Any emoji the suggestions don't have, from the emoji keyboard, with
     /// the list's own beside it while it's one of those.
-    private func otherEmoji(_ glyph: String) -> some View {
+    private func otherEmoji(_ glyph: String, hex: UInt32) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "face.smiling").foregroundStyle(OL.muted)
+            Image(systemName: "face.smiling").foregroundStyle(OL.muted).accessibilityHidden(true)
             EmojiField(prompt: "Any emoji") { env.actions.setAppearance(icon: $0, for: list) }
                 .frame(maxWidth: .infinity)
             if !ListIcon.suggestions.contains(glyph), !ListIcon.isSymbolName(glyph) {
-                EmojiCell(emoji: glyph, isOn: true)
+                EmojiCell(emoji: glyph, isOn: true, hex: hex)
                     .frame(width: 48)
                     .accessibilityAddTraits(.isSelected)
             }
@@ -101,19 +107,23 @@ struct ListAppearanceSheet: View {
     }
 }
 
-/// An emoji to pick, ringed in ink while it's the list's.
+/// An emoji to pick. The list's is raised on its colour's palest tone and
+/// ringed in its colour, so the pick shows in the list's own hue, by the
+/// ring's shape as well as its colour.
 private struct EmojiCell: View {
     let emoji: String
     let isOn: Bool
+    let hex: UInt32
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         Text(emoji)
             .font(.system(size: 26))
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background { if isOn { shape.fill(OL.sunken) } }
-            .overlay { if isOn { shape.strokeBorder(OL.ink, lineWidth: 2) } }
+            .background { if isOn { shape.fill(OLAccentTone.pale(hex)) } }
+            .overlay { if isOn { shape.strokeBorder(OLAccentTone.readable(hex), lineWidth: 2.5) } }
             .contentShape(shape)
+            .contentShape(.hoverEffect, shape)
     }
 }
 

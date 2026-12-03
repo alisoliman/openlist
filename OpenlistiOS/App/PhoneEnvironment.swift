@@ -509,7 +509,8 @@ final class PhoneEnvironment {
     /// restoring.
     func windowAppeared(restoring saved: Data?) {
         if !hasShownWindow, let saved, restoresPlaces, navigator.isAtLaunch,
-           let place = try? JSONDecoder().decode(PhoneNavigator.Place.self, from: saved) {
+           let kept = try? JSONDecoder().decode(SavedPlace.self, from: saved), kept.library == placeScope {
+            let place = kept.place
             bootstrap()
             navigator.restore(place, today: settings.calendar.startOfDay(for: now),
                               hasWork: PhoneWork(env: self, now: now).task != nil)
@@ -518,6 +519,25 @@ final class PhoneEnvironment {
         }
         hasShownWindow = true
         links.windowReady(true)
+    }
+
+    /// The place for the scene to keep, with the library it's a place in.
+    /// The system keeps a scene's place for the app, not for a library: a
+    /// place in another library (one replaced since, or another review
+    /// session's) isn't put back, as its stacks would name other lists.
+    func savedPlace(_ place: PhoneNavigator.Place) -> Data? {
+        try? JSONEncoder().encode(SavedPlace(library: placeScope, place: place))
+    }
+
+    private struct SavedPlace: Codable {
+        var library: String
+        var place: PhoneNavigator.Place
+    }
+
+    /// This library's identity, and the review session's, which can share
+    /// an app with others before it.
+    private var placeScope: String {
+        [libraryID?.uuidString, ReviewSession.identifier].compactMap(\.self).joined(separator: " ")
     }
 
     private var restoresPlaces: Bool {

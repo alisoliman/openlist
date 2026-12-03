@@ -91,6 +91,13 @@ enum PhoneFixture {
         let section = store.defaultSection()
         var seeded: Seeded!
         var tasks: [String: Block] = [:]
+        // Made on the fixture's clock, not the system's: the lists written up
+        // on Saturday evening, a minute apart, unless a task says otherwise.
+        var made = 0
+        func madeAt() -> Date {
+            made += 1
+            return at(18, 0, dayOffset: -4).addingTimeInterval(Double(made) * 60)
+        }
 
         store.withoutLogging {
             let travel = store.findOrCreateLabel(named: "travel")
@@ -116,7 +123,7 @@ enum PhoneFixture {
                 block.labelIDs = labels.compactMap { $0?.id }
                 block.isStarred = starred
                 block.schedulingEstimateMinutes = estimate
-                if let created { block.createdAt = created }
+                block.createdAt = created ?? madeAt()
                 tasks[title] = block
                 return block
             }
@@ -125,6 +132,7 @@ enum PhoneFixture {
                 let block = store.insertChild(kind: .task, text: title, of: parent, at: .last)
                 block.dueDate = due
                 block.includesTime = timed
+                block.createdAt = madeAt()
                 tasks[title] = block
                 return block
             }
@@ -172,8 +180,10 @@ enum PhoneFixture {
             task("Standup notes", in: q3, due: day(0), estimate: 30)
             task("Prep board update slides (duplicate)", in: q3)
 
-            // Hiring loop: 3 open.
-            task("Write interview feedback for Priya", in: hiring, due: at(11, 30), timed: true, estimate: 20)
+            // Hiring loop: 3 open. Priya's feedback was captured after her
+            // interview on Monday, its history below.
+            task("Write interview feedback for Priya", in: hiring, due: at(11, 30), timed: true, estimate: 20,
+                 created: at(17, 42, dayOffset: -2))
             task("Update the design role scorecard", in: hiring, due: at(13), timed: true, estimate: 30)
             task("Schedule the panel for Tomás", in: hiring, due: day(5))
 
@@ -207,6 +217,10 @@ enum PhoneFixture {
 
         insertHistory(into: store, lists: [seeded.kyoto, seeded.home, seeded.reading, seeded.q3, seeded.hiring],
                       now: now, calendar: calendar)
+        if let priya = tasks["Write interview feedback for Priya"], let inbox = store.inboxList() {
+            insertTaskHistory(of: priya, from: inbox, to: seeded.hiring, created: at(17, 42, dayOffset: -2),
+                              filed: at(9, 5, dayOffset: -1), scheduled: at(9, 6, dayOffset: -1), in: store)
+        }
 
         // Work under way: Draft Q3 OKRs since 10:00, 50 minutes left of its 90.
         if let deviceID = store.calendarDeviceID, let okrs = tasks["Draft Q3 OKRs"],
@@ -244,6 +258,32 @@ enum PhoneFixture {
         }
         for event in events(for: task.id, in: store) where event.kind == .deleted {
             event.timestamp = date
+        }
+        store.save()
+    }
+
+    /// A task's life before the fixture's moment, as the Store would have
+    /// saved it: captured to the Inbox, filed to its list the next morning,
+    /// then given its time there. Task detail's History shows it.
+    private static func insertTaskHistory(of task: Block, from inbox: TaskList, to list: TaskList, created: Date,
+                                          filed: Date, scheduled: Date, in store: Store) {
+        func state(in list: TaskList, due: Bool) -> TaskActivityState {
+            TaskActivityState(title: task.displayTitle, dueDate: due ? task.dueDate : nil, includesTime: due && task.includesTime,
+                              isCompleted: false, listID: list.id, listTitle: list.displayTitle, listIcon: list.icon,
+                              occurrenceID: task.occurrenceID)
+        }
+        let captured = state(in: inbox, due: false)
+        let moved = state(in: list, due: false)
+        let steps: [(ActivityKind, Date, TaskActivityState?, TaskActivityState)] = [
+            (.created, created, nil, captured), (.moved, filed, captured, moved),
+            (.scheduled, scheduled, moved, state(in: list, due: true)),
+        ]
+        for (kind, date, before, after) in steps {
+            let event = ActivityEvent(kind: kind, title: task.displayTitle, blockID: task.id, listID: after.listID,
+                                      listTitle: after.listTitle, listIcon: after.listIcon)
+            event.timestamp = date
+            event.change = TaskActivityChange(before: before, after: after)
+            store.context.insert(event)
         }
         store.save()
     }

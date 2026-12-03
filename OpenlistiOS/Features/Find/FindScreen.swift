@@ -12,6 +12,11 @@ import SwiftUI
 /// one takes it out. The chips under the field toggle the common filters.
 /// Results are open tasks, done ones too with "done", late first, then by
 /// when they're due, each with its list.
+///
+/// 0.5 s (docs/design/ios-taste/C.md): the field, then results grouped by
+/// kind (lists whose name holds the words, the tasks, the done ones) with
+/// the typed words lit in each title, or a passage of the note they matched.
+/// Before anything's typed, the person's labels and lists to start from.
 struct FindScreen: View {
     let query: String
     @Environment(\.phoneLibrary) private var library
@@ -41,6 +46,15 @@ struct FindScreen: View {
     }
 
     // MARK: Results
+
+    /// Active lists whose name holds every word typed, in the sidebar's
+    /// order: Find's Lists group.
+    static func lists(matching words: [String], in library: NextLibrary) -> [TaskList] {
+        guard !words.isEmpty else { return [] }
+        return library.lists.filter { list in
+            words.allSatisfy { list.displayTitle.range(of: $0, options: OLMatchHighlight.options) != nil }
+        }
+    }
 
     /// The query's tasks, open first: late, then by due date, then undated
     /// in the lists' order; done ones after, most recently done first.
@@ -82,6 +96,7 @@ private struct FindPage: View {
     @State private var text = ""
     @State private var didStart = false
     @FocusState private var isFocused: Bool
+    @Environment(\.showsWorkspaceToolbar) private var showsSidebar
 
     var body: some View {
         let navigator = env.navigator
@@ -90,10 +105,22 @@ private struct FindPage: View {
         let isEmpty = full.trimmingCharacters(in: .whitespaces).isEmpty
         let results = isEmpty ? [] : FindScreen.results(for: full, language: language, pool: pool,
                                                        now: env.now, calendar: env.settings.calendar)
+        // The words typed, not the chips: what's lit in each title, and what
+        // a list's name can hold.
+        let words = isEmpty ? [] : language.parse(full).filter.text
+        let lists = FindScreen.lists(matching: words, in: library)
+        // From an iPad's sidebar, its title takes the bar as the other places'
+        // do, with no back button beside the sidebar that shows where it is.
+        let isSidebarPlace = env.isSidebarPlace(.find(query), showsSidebar: showsSidebar)
         OLScreen(identifier: PhoneRoute.find(query).screenIdentifier) {
-            OLTopBar { OLBackButton(env.backTitle(for: .find(query))) { navigator.pop() } }
+            if isSidebarPlace {
+                OLTopBar { OLTitle("Find").padding(.leading, 10) }
+                    .padding(.top, 4)
+            } else {
+                OLTopBar { OLBackButton(env.backTitle(for: .find(query))) { navigator.pop() } }
+            }
         } content: {
-            OLHeader("Find")
+            if !isSidebarPlace { OLHeader("Find") }
             OLSearchField(text: $text, prompt: tokens.isEmpty ? "Find a task, note or #label" : "Add words or filters",
                           focus: $isFocused, clearTokens: tokens.isEmpty ? nil : { tokens = [] }) {
                 ForEach(tokens, id: \.self) { token in
@@ -115,51 +142,120 @@ private struct FindPage: View {
             }
             .padding(.top, 12)
             if isEmpty {
-                Text("Type words, or add a #label, a list’s name, today, overdue, starred or done.")
-                    .font(OLFont.note)
-                    .foregroundStyle(OL.muted)
-                    .padding(.horizontal, 4)
+                start(language: language)
                     .padding(.top, OLMetrics.groupGap)
-            } else if results.isEmpty {
+            } else if results.isEmpty && lists.isEmpty {
                 noResults(for: full.trimmingCharacters(in: .whitespaces), language: language)
                     .padding(.top, OLMetrics.groupGap)
                     .accessibilityIdentifier("find.noResults")
             } else {
-                OLGroup("\(results.count) \(results.count == 1 ? "task" : "tasks")") {
-                    OLCardRows(results, lazy: true) { task, separator in
-                        PhoneTaskRow(task: task, context: .list, subtitle: library.list(task.listID)?.displayTitle,
-                                     separator: separator)
+                if !lists.isEmpty {
+                    OLGroup("Lists") {
+                        VStack(spacing: 0) {
+                            ForEach(Array(lists.enumerated()), id: \.element.id) { index, list in
+                                FindListRow(list: list, words: words, separator: index == 0 ? .none : .inset(72))
+                            }
+                        }
+                        .olCard()
                     }
+                    .accessibilityIdentifier("find.lists")
                 }
-                .accessibilityIdentifier("find.results")
+                if !results.isEmpty {
+                    let open = results.filter { !$0.isCompleted }
+                    let done = results.filter(\.isCompleted)
+                    OLGroup("\(results.count) \(results.count == 1 ? "task" : "tasks")") {
+                        if !open.isEmpty { rows(open, words: words) }
+                        if !done.isEmpty {
+                            OLGroupHeader("Done")
+                                .padding(.top, open.isEmpty ? 0 : 10)
+                            rows(done, words: words)
+                        }
+                    }
+                    .accessibilityIdentifier("find.results")
+                }
             }
         }
         .onAppear {
             guard !didStart else { return }
             didStart = true
-            absorb(query.hasSuffix(" ") || query.isEmpty ? query : query + " ", language: language)
+            // Words it doesn't know stay in the field as typed; the rest become chips.
+            let opening = query.hasSuffix(" ") || query.isEmpty ? query : query + " "
+            text = opening
+            absorb(opening, language: language)
             if query.isEmpty { isFocused = true }
         }
     }
 
+    private func rows(_ tasks: [Block], words: [String]) -> some View {
+        OLCardRows(tasks, lazy: true) { task, separator in
+            PhoneTaskRow(task: task, context: .list, subtitle: library.list(task.listID)?.displayTitle,
+                         separator: separator, highlight: words)
+        }
+    }
+
+    // MARK: Start
+
+    /// Before anything's typed: the person's own labels and lists, each a
+    /// chip that becomes the search, rather than words about how to search.
+    private func start(language: TaskQuery) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !library.labels.isEmpty {
+                OLGroup("Labels", topSpacing: 0) {
+                    OLFlowLayout {
+                        ForEach(library.labels) { label in
+                            let key = language.key(for: label)
+                            OLChipButton(OLChip(key, dot: label.accent.color)) { add(key) }
+                                .accessibilityValue("\(library.openCount(label: label.id)) open")
+                                .accessibilityIdentifier("find.label.\(key)")
+                        }
+                    }
+                }
+            }
+            let lists = library.lists.filter { !$0.isSystemInbox }
+            if !lists.isEmpty {
+                OLGroup("Lists", topSpacing: library.labels.isEmpty ? 0 : OLMetrics.groupGap) {
+                    OLFlowLayout {
+                        ForEach(lists) { list in
+                            let key = language.key(for: list)
+                            OLChipButton(OLChip(list.displayTitle, glyph: ListIcon.isSymbolName(list.icon) ? nil : list.icon)) {
+                                add(key)
+                            }
+                            .accessibilityValue("\(library.openCount(in: list.id)) open")
+                            .accessibilityHint("Finds its tasks")
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("find.start")
+    }
+
+    /// A chip from the start: into the field, as if typed.
+    private func add(_ key: String) {
+        if !tokens.contains(key) { tokens.append(key) }
+        isFocused = false
+    }
+
     // MARK: No results
 
-    /// Nothing found, with the ways on: the done tasks it leaves out, when
-    /// some would match, and an empty search to start again.
+    /// Nothing found: the ghost of the rows that would be here, and the ways
+    /// on: the done tasks it leaves out, when some would match, and an empty
+    /// search to start again.
     private func noResults(for query: String, language: TaskQuery) -> some View {
         let done = filters.contains("done") ? 0
             : FindScreen.results(for: query + " done", language: language, pool: pool, now: env.now,
                                  calendar: env.settings.calendar).count
-        return ContentUnavailableView {
-            Label("No results for “\(query)”", systemImage: "magnifyingglass")
-        } description: {
-            Text(done == 0 ? "Check the spelling or try a new search."
-                 : "\(done) done \(done == 1 ? "task matches" : "tasks match").")
-        } actions: {
-            if done > 0 {
-                Button("Include done tasks") { filters.append("done") }
+        return VStack(spacing: 6) {
+            OLSkeletonState(.rows(2), title: "No results for “\(query)”",
+                            message: done == 0 ? "Check the spelling or try a new search."
+                                : "\(done) done \(done == 1 ? "task matches" : "tasks match").",
+                            actionTitle: done > 0 ? "Include done tasks" : "Clear search") {
+                if done > 0 { filters.append("done") } else { clear() }
             }
-            Button("Clear search", action: clear)
+            if done > 0 {
+                Button("Clear search", action: clear).buttonStyle(.olLink())
+            }
         }
     }
 
@@ -203,5 +299,56 @@ private struct FindPage: View {
 
     private func remove(_ token: String) {
         tokens.removeAll { $0 == token }
+    }
+}
+
+/// A list Find's words name: its glyph on a glass disc, its name with the
+/// words lit, its open count. Opens the list.
+private struct FindListRow: View {
+    let list: TaskList
+    let words: [String]
+    let separator: OLSeparator
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+
+    var body: some View {
+        let hex = list.isSystemInbox ? ListAccent.inboxHex : list.accent.hex
+        let open = library.openCount(in: list.id)
+        Button { env.navigator.open(.list(list.id)) } label: {
+            HStack(spacing: 14) {
+                Group {
+                    if ListIcon.isSymbolName(list.icon) {
+                        OLGlassMonogram(symbol: list.icon, accent: hex, size: 40)
+                    } else {
+                        OLGlassMonogram(list.icon.isEmpty ? "📋" : list.icon, accent: hex, size: 40)
+                    }
+                }
+                Text(OLMatchHighlight.attributed(library.hierarchy.path(for: list.id), words: words))
+                    .font(OLFont.rowTitle)
+                    .foregroundStyle(OL.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(open, format: .number)
+                        .font(OLFont.statSmall)
+                        .foregroundStyle(OLAccentTone.readable(hex))
+                    Text("open")
+                        .font(OLFont.unit)
+                        .foregroundStyle(OL.muted)
+                }
+                Image(systemName: "chevron.right")
+                    .font(OLFont.meta.weight(.semibold))
+                    .foregroundStyle(OL.muted)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: OLMetrics.rowHeight + 6)
+            .contentShape(.rect)
+        }
+        .buttonStyle(OLRowPressStyle())
+        .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(library.hierarchy.path(for: list.id))
+        .accessibilityValue("\(open) open")
+        .accessibilityHint("Opens the list")
     }
 }

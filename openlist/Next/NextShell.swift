@@ -30,12 +30,15 @@ struct NextShell: View {
             // rename in progress keeps its draft and commits as it loses focus.
             NextSidebar()
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { overlays.sidebarFrame = $0 }
+                // Dimmed with the rest of the window under an overlay, so it
+                // doesn't look ready for a click; a click there closes it.
+                .overlay { NXSidebarScrim() }
                 .frame(width: showsSidebar ? nil : 0, alignment: .trailing)
                 .clipped()
                 .disabled(!showsSidebar)
                 .allowsHitTesting(showsSidebar)
                 .accessibilityHidden(!showsSidebar)
-            // The overlays dim and centre on the main pane; the sidebar stays clear.
+            // The overlays centre on the main pane, and dim it.
             NXPageRoomReader(source: room, showsSidebar: showsSidebar, content: NextMain())
                 .overlay { NextOverlays(overlays: overlays) }
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
@@ -142,6 +145,32 @@ struct NextShell: View {
     }
 }
 
+/// The sidebar's share of an overlay's dimming: the same scrim as the main
+/// pane's, fading with it, where a click closes the overlay as one on the
+/// main pane's does (capture keeps its draft).
+private struct NXSidebarScrim: View {
+    @Environment(AppEnvironment.self) private var env
+
+    var body: some View {
+        let workbench = env.workbench, navigator = env.navigator
+        let open = workbench.captureOpen || navigator.isSearchOpen || navigator.isCommandPaletteOpen
+        ZStack {
+            if open {
+                NX.scrim
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
+                        navigator.isSearchOpen = false
+                        navigator.isCommandPaletteOpen = false
+                    }
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                    .accessibilityHidden(true)
+            }
+        }
+        .animation(NX.cssEase(140), value: open)
+    }
+}
+
 /// Everything right of the sidebar.
 private struct NextMain: View {
     @Environment(AppEnvironment.self) private var env
@@ -233,6 +262,7 @@ enum NXCrumb {
         case let .label(id): library.label(id).map { "#\($0.name)" }
         case .inbox: "Inbox"
         case .today: "Today"
+        case .work: "Work"
         case .calendar: "Calendar"
         case .tasks: "Tasks"
         case .lists: "Lists"
@@ -295,6 +325,7 @@ private struct NextRoutedScreen: View {
                     NextInboxScreen()
                 }
             case .today: NextTodayScreen()
+            case .work: NextWorkScreen()
             case .calendar: NextCalendarScreen()
             case .tasks: NextTasksScreen()
             case .activity: NextActivityScreen()
@@ -389,6 +420,10 @@ struct NXPageScroll<Content: View>: View {
     @State private var visibleNoteRevealID: UUID?
     @State private var scrolling = false
 
+    /// How far a page scrolls before its large title, 26pt down and 44pt
+    /// tall, has gone under the toolbar.
+    static var titleDepth: CGFloat { 64 }
+
     init(rowIDs: [UUID] = [], yields: Bool = false, @ViewBuilder content: () -> Content) {
         self.rowIDs = rowIDs
         self.yields = yields
@@ -414,6 +449,10 @@ struct NXPageScroll<Content: View>: View {
             .scrollIndicators(.automatic)
             .scrollDisabled(yields && !scrolling)
             .onScrollPhaseChange { _, phase in scrolling = phase.isScrolling }
+            // Past the page's header, its title moves up into the toolbar.
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > NXPageScroll.titleDepth } action: { _, away in
+                if workbench.pageTitleScrolledAway != away { workbench.pageTitleScrolledAway = away }
+            }
             .modifier(NXScrollRestoration(revealing: readyRevealID != nil))
             .background { NXPageBackground() }
             .onChange(of: workbench.focusID) { _, id in
@@ -636,6 +675,86 @@ struct NXCapsTitle: View {
             .foregroundStyle(NX.textTertiary)
             .lineHeight(.exact(points: NXType.caption))
             .offset(y: (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
+    }
+}
+
+/// A section with nothing in it yet: its glyph, what it is in plain words,
+/// and what will come to it and how, on a quiet panel, so an empty page
+/// still says what it's for.
+struct NXEmptyState: View {
+    let icon: String
+    let title: String
+    let detail: String
+    @State private var shown = false
+
+    var body: some View {
+        // 13/1.45: the extra leading between lines and, halved, around them.
+        let leading = NXType.body * 1.45 - NX.lineHeight(NXType.body)
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: icon)
+                .font(.system(size: NXType.largeTitle, weight: .regular))
+                .foregroundStyle(NX.ink(0.32))
+                .frame(width: 30)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: NXType.headline, weight: .semibold))
+                    .foregroundStyle(NX.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(detail)
+                    .font(.system(size: NXType.body))
+                    .lineSpacing(leading)
+                    .foregroundStyle(NX.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, leading / 2)
+            }
+            .frame(maxWidth: 520, alignment: .leading)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 22)
+        .padding(.horizontal, 24)
+        .background(NX.ink(0.03), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .opacity(shown ? 1 : 0)
+        // The design's fadeIn, whatever the Motion setting.
+        .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
+    }
+}
+
+/// A page with nothing on it, said in its middle as a Mac window says it:
+/// the glyph large in a soft tile, what the page is for, and how things come
+/// to it, centred.
+struct NXCentredEmpty: View {
+    let icon: String
+    let title: String
+    let detail: String
+    @State private var shown = false
+
+    var body: some View {
+        let leading = NXType.body * 1.45 - NX.lineHeight(NXType.body)
+        VStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: NXGlyph.hero, weight: .regular))
+                .foregroundStyle(NX.ink(0.45))
+                .frame(width: 76, height: 76)
+                .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(NX.serif(28))
+                .foregroundStyle(NX.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail)
+                .font(.system(size: NXType.body))
+                .lineSpacing(leading)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(NX.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 420)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .opacity(shown ? 1 : 0)
+        .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
     }
 }
 

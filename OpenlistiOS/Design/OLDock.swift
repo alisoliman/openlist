@@ -9,11 +9,12 @@ import SwiftUI
 
 /// The floating dock: Today, Inbox, Lists and Work in a 64 pt capsule, and the
 /// accent + beside it (`.dock`, `.tabbar`, `.fab`), in Liquid Glass. Each tab
-/// shows its symbol over a one-word label, filled while it's on show, as the
-/// HIG asks of tab bars (Tab bars › Best practices: "Include tab labels to
-/// help with navigation", "Prefer filled symbols"). VoiceOver reads each as a
-/// tab ("Inbox, 6 to triage") and the + as "New task", or "New task in
-/// Weekend in Kyoto" on that list's page.
+/// shows its symbol over a one-word label, filled while it's on show and in
+/// its screen's colour (`PhoneTab.identity`) on a wash of that colour
+/// (`OLCollectionColor.wash`), as the HIG asks of tab bars (Tab bars › Best
+/// practices: "Include tab labels to help with navigation", "Prefer filled
+/// symbols"). VoiceOver reads each as a tab ("Inbox, 6 to triage") and the
+/// + as "New task", or "New task in Weekend in Kyoto" on that list's page.
 struct OLDock: View {
     @Binding var tab: PhoneTab
     var inboxCount: Int
@@ -87,12 +88,12 @@ struct OLDock: View {
                     .minimumScaleFactor(0.85)
             }
             .dynamicTypeSize(.large)
-            .foregroundStyle(isOn ? OL.accentText : OL.muted)
+            .foregroundStyle(isOn ? item.identity.text : OL.muted)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background {
                 if isOn {
                     Capsule(style: .continuous)
-                        .fill(OL.accentSoft)
+                        .fill(item.identity.wash)
                         .matchedGeometryEffect(id: "tab", in: namespace)
                 }
             }
@@ -119,17 +120,17 @@ struct OLDock: View {
     /// `.badge`: 3 pt from the tab's top, by the symbol's top right, its left
     /// edge 5 pt right of centre.
     /// The halves split the tab, so the badge grows rightward from there. In
-    /// the ink, as the Inbox has no colour of its own.
+    /// the highlight, the palette's 10% for badges.
     private var badge: some View {
         HStack(alignment: .top, spacing: 0) {
             Color.clear.frame(height: 0)
             Text(inboxCount > 99 ? "99+" : "\(inboxCount)")
                 .font(OLFont.badge)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .foregroundStyle(OL.onAccent)
+                .foregroundStyle(OL.onHighlight)
                 .padding(.horizontal, 5)
                 .frame(minWidth: 18, minHeight: 18)
-                .background(OL.accent, in: .capsule)
+                .background(OL.highlight, in: .capsule)
                 .fixedSize()
                 .contentTransition(.numericText())
                 .padding(.leading, 5)
@@ -171,6 +172,8 @@ struct OLActionDock<Content: View>: View {
     var dropsLikeTheDock = false
     @ViewBuilder var content: Content
     @Environment(\.olDockDrop) private var dockDrop
+    @Environment(\.olActionDockHeight) private var reportHeight
+    @State private var id = UUID()
 
     init(dropsLikeTheDock: Bool = false, @ViewBuilder content: () -> Content) {
         self.dropsLikeTheDock = dropsLikeTheDock
@@ -181,16 +184,28 @@ struct OLActionDock<Content: View>: View {
         HStack(spacing: 12) { content }
             .padding(.horizontal, OLMetrics.gutter)
             .padding(.bottom, dropsLikeTheDock ? 0 : 8)
+            // How tall it stands, for the tray to rise above it: at the
+            // accessibility sizes Triage's named discs are twice the
+            // 64 pt the tray otherwise allows for.
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { reportHeight?(id, $0) }
+            .onDisappear { reportHeight?(id, nil) }
             .offset(y: dropsLikeTheDock ? dockDrop : 0)
             .frame(maxWidth: OLMetrics.paperWidth)
             .frame(maxWidth: .infinity)
     }
 }
 
+extension EnvironmentValues {
+    /// Where a screen's `OLActionDock` says how tall it is (nil as it
+    /// goes), so the host's tray can sit above it (`TrayHost`'s callers).
+    @Entry var olActionDockHeight: (@MainActor (UUID, CGFloat?) -> Void)?
+}
+
 // MARK: - C22 Bulk bar
 
-/// Select's actions in the dock's place: a 64 pt `ink` capsule with five
-/// 22 pt icons, light in dark mode as the design's ink surfaces are.
+/// Select's actions in the dock's place: a 64 pt `tray` capsule, the
+/// palette's near-black in light and a lifted well in dark, with five 22 pt
+/// white icons.
 struct OLBulkBar: View {
     struct Action: Identifiable {
         let symbol: String
@@ -208,7 +223,7 @@ struct OLBulkBar: View {
                 Button(action: action.perform) {
                     Image(systemName: action.symbol)
                         .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(OL.canvas)
+                        .foregroundStyle(OL.onTray)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .contentShape(.rect)
                 }
@@ -220,7 +235,7 @@ struct OLBulkBar: View {
         }
         .padding(.horizontal, 8)
         .frame(height: OLMetrics.dockHeight)
-        .background { Capsule(style: .continuous).fill(OL.ink).olShadow(.float) }
+        .background { Capsule(style: .continuous).fill(OL.tray).olShadow(.float) }
         .padding(.horizontal, OLMetrics.gutter)
         .frame(maxWidth: OLMetrics.paperWidth)
         .accessibilityElement(children: .contain)
@@ -258,12 +273,13 @@ struct OLSheetHeader: View {
 }
 
 extension View {
-    /// The design's sheet: `surface`, 28 pt corners, and the grabber when
-    /// it can be dragged to another height. A sheet of one height goes
+    /// The design's sheet: the mode's card (`surface`, or `card` over a
+    /// dashboard), 28 pt corners, and the grabber when it can be dragged to
+    /// another height. A sheet of one height goes
     /// without: a grabber says it resizes (Sheets › iOS, iPadOS: "Include a
     /// grabber in a resizable sheet").
-    func olSheet(grabber: Bool = true) -> some View {
-        presentationBackground(OL.surface)
+    func olSheet(grabber: Bool = true, mode: OLSurfaceMode = .utility) -> some View {
+        presentationBackground(mode.card)
             .presentationCornerRadius(28)
             .presentationDragIndicator(grabber ? .visible : .hidden)
     }
@@ -271,17 +287,16 @@ extension View {
 
 // MARK: - C24 Tray
 
-/// The tray (`.tray`): an `ink` card, 18 pt corners, a message, its Undo, and
-/// a 2 pt bar draining over the message's time, coloured by what happened:
-/// a status in its colour, anything else a soft line in the tray's words'
-/// colour, as the accent, the ink itself, would vanish into the tray.
+/// The tray (`.tray`): a `tray` card (the palette's near-black in light, a
+/// lifted well in dark), 16 pt corners, a message in white, its Undo, and a
+/// 2 pt bar draining over the message's time, coloured by what happened: a
+/// status in its colour, anything else the accent's ring tone.
 struct OLTrayView: View {
     let message: TrayMessage
     let action: () -> Void
     var dismiss: () -> Void = {}
     /// Whether VoiceOver hears it: only the tray in front of everything speaks.
     var announces = true
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var drained = false
@@ -295,17 +310,17 @@ struct OLTrayView: View {
         HStack(spacing: 12) {
             Text(message.text)
                 .font(OLFont.note)
-                .foregroundStyle(OL.canvas)
+                .foregroundStyle(OL.onTray)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let title = message.actionTitle {
                 Button(action: action) {
                     Text(title)
                         .font(OLFont.buttonSmall)
-                        .foregroundStyle(OL.canvas)
+                        .foregroundStyle(OL.onTray)
                         .padding(.horizontal, 14)
                         .frame(minHeight: 36)
-                        .background(scheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.14), in: .capsule)
+                        .background(OL.onTray.opacity(0.14), in: .capsule)
                         .contentShape(.hoverEffect, .capsule)
                         // A 44 pt target around the 36 pt capsule.
                         .padding(.vertical, 4)
@@ -320,7 +335,7 @@ struct OLTrayView: View {
         .padding(.trailing, 10)
         .padding(.vertical, 10)
         .frame(minHeight: 56)
-        .background(OL.ink)
+        .background(OL.tray)
         .overlay(alignment: .bottomLeading) {
             GeometryReader { proxy in
                 Rectangle()
@@ -330,8 +345,8 @@ struct OLTrayView: View {
             }
             .accessibilityHidden(true)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .background { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(OL.ink).olShadow(.float) }
+        .clipShape(RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous))
+        .background { RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous).fill(OL.tray).olShadow(.float) }
         // It goes down with the finger, a little up against it, and a flick
         // down sends it off however short.
         .offset(y: pull > 0 ? pull : pull / 4)
@@ -364,8 +379,8 @@ struct OLTrayView: View {
         case .success: OL.success
         case .danger: OL.danger
         case .warning: OL.amber
-        case .accent: OL.canvas.opacity(0.45)
-        case .neutral: OL.muted
+        case .accent: OL.accentRing
+        case .neutral: OL.onTray.opacity(0.45)
         }
     }
 }

@@ -13,6 +13,12 @@ figures are WCAG ratios computed from the tokens' sRGB values, not estimated fro
 
 ## Summary
 
+> Since this review, both apps moved from the monochrome look it describes to
+> one warm palette: the iPhone and iPad in the ios-taste redesign
+> (`docs/design/IOS_TASTE.md`) and the Mac in December 2026, on the same honey
+> tokens (`docs/design/TASTE.md` › Rules). Its access and contrast rules still
+> stand; its notes on colour describe the earlier design.
+
 Openlist's thesis is a calm, monochrome paper notebook for tasks and notes. Ink on neutral
 paper carries everything, colour is kept for what it means (late, done, priority, a list's
 own colour), and Instrument Serif gives each screen title its voice. People will remember
@@ -306,17 +312,13 @@ After the pass, two changes were made at the owner's request:
 These follow the HIG but would change the product's structure, so they are recommendations
 rather than part of this pass. Each one names the trade-off.
 
-1. **A Mac Settings window** (High).
+1. **A Mac Settings window** (High). Done: ⌘, and the sidebar's gear open a `Settings`
+   scene whose toolbar tabs are General, Appearance, Calendar, Labels, Library and Agents,
+   and which reopens on the last pane. `Workbench.go(.settings)` opens it through SwiftUI's
+   `openSettings`; Edit Hours and the snapshot notice's Show in Settings open it on their
+   pane. The `.settings` route remains only for the checks, which have no window to open.
    - **Why**: `settings.md › Desktop (macOS)`: "When people choose the Settings item in your
-     app's or game's App menu, your custom settings window opens." Today ⌘, navigates the
-     main window to a long Settings page, by design ("Openlist has no separate Settings
-     window").
-   - **Plan**: Add a `Settings { TabView { … } }` scene with one pane per current group
-     (General, Tasks, Calendar, Notifications, Labels, AI Agents, Data). Remember the last
-     pane. Replace `go(.settings)` with `openSettings` plus a pane to reveal, and drop the
-     `.settings` route.
-   - **Trade-off**: The settings views must have the library and style injected outside the
-     shell. The Data sheets would attach to the Settings window.
+     app's or game's App menu, your custom settings window opens."
 2. **System window chrome on the Mac** (High).
    - **What**: `.hiddenTitleBar`, the hand-drawn 52 pt toolbar, the moved traffic lights
      and the fixed 236 pt `HStack` sidebar.
@@ -367,9 +369,10 @@ rather than part of this pass. Each one names the trade-off.
   values. `DesignTokenTests` checks the iPhone tokens' contrast in all four states.
 - Words stay at least 11 pt on iPhone and 10 pt on the Mac, scale with Dynamic Type on
   iPhone and in iOS widgets, and never rely on colour alone.
-- Motion on iPhone goes through `OLStyle`: `style.animation(_:)` for movement, which
-  Reduce motion drops, and `style.fading(_:)` for changes that should still be seen.
-  Symbol effects need nothing more, as the root removes them under either Reduce motion.
+- Motion on iPhone and iPad goes through `OLStyle`: `style.animation(_:)` for movement,
+  which Reduce motion drops, and `style.fading(_:)` for changes that should still be seen.
+  Symbol effects need nothing more, as the root, and the sheets, covers and iPad popover it
+  presents, remove them under either Reduce motion.
   Keep the playful moments where they reward something (a tick, an add, a finished day),
   and keep what's seen tens of times a day small and under 300 ms.
 - Re-run the skill's review (`SKILL.md › Review process`) on any new screen. Load

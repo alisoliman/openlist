@@ -552,11 +552,20 @@ private struct NXDocumentTask: View {
         let closing = workbench.closing[id]
         let struck = closing ?? task.isCompleted
         let strikeWidth = struck && !editing ? context.contents.usedWidth(of: task, store: env.store, width: titleWidth) : 0
+        // A done line's time follows its struck text, as on the other
+        // screens, where its last line has room; otherwise it's a chip.
+        let ago = task.isCompleted && closing == nil && !editing
+            ? task.completedAt.map { NXFormat.relative($0, now: .now) } : nil
+        let agoPlace = ago.flatMap { text in
+            NXDoneAgo.place(after: context.contents.content(of: task, store: env.store), glyph: placement, width: titleWidth,
+                            topInset: NXEditor.lineBoxInset(for: .task), text: text)
+        }
         // The design's 20s clock, so a done subtask's chip moves on from
         // "just now", and a due or late chip turns with the time.
         TimelineView(.periodic(from: .now, by: 20)) { clock in
             // The line plays its own rowIn, and has no hover of its own.
-            NXTaskRowChrome(task: task, options: NXRowOptions(showList: false, listID: context.listID, now: clock.date),
+            NXTaskRowChrome(task: task, options: NXRowOptions(showList: false, listID: context.listID, now: clock.now,
+                                                              doneChip: agoPlace == nil),
                             indent: CGFloat(row.depth) * 26, leadingChips: progressChip,
                             editing: editing, entrance: nil, draggable: false,
                             hoverFill: false,
@@ -579,6 +588,12 @@ private struct NXDocumentTask: View {
                                 NXDocumentEditing.end()
                                 workbench.inspect(id)
                             }
+                        }
+                    }
+                    .overlay(alignment: .topLeading) {
+                        if let ago, let agoPlace {
+                            NXDoneAgo(text: ago).offset(x: agoPlace.x, y: agoPlace.y)
+                                .allowsHitTesting(false)
                         }
                     }
             } buttons: {
@@ -615,7 +630,7 @@ private struct NXDocumentStrike: View {
             // stroke spans the line, so it's there to undraw once the text's
             // width is gone.
             Rectangle()
-                .fill(closing ? style.accent : NX.ink(0.36))
+                .fill(closing ? style.accentMark : NX.ink(0.36))
                 .frame(width: geo.size.width + 2, height: 1.5)
                 .mask(alignment: .leading) {
                     Capsule()
@@ -705,7 +720,12 @@ private struct NXDocumentBlock: View {
     }
 
     private var padding: (top: CGFloat, bottom: CGFloat) {
-        Self.padding(for: block.kind, first: context.drawnIDs.first == row.id)
+        let spacing = Self.padding(for: block.kind, first: context.drawnIDs.first == row.id)
+        // Text straight after a task at the list's own level is the list's,
+        // not that task's note, so it stands a section's gap apart from it.
+        guard block.kind == .paragraph, row.depth == 0, let index = context.drawnIDs.firstIndex(of: row.id), index > 0,
+              env.store.block(id: context.drawnIDs[index - 1])?.isTask == true else { return spacing }
+        return (max(spacing.top, 18), spacing.bottom)
     }
 
     /// A heading sits closer to what it titles than to what came before it,

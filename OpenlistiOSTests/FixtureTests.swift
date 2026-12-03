@@ -65,6 +65,22 @@ struct FixtureTests {
         #expect(slides.metadata?.deletedAt == TestClock.mockupNow.addingTimeInterval(-3 * 3600))
     }
 
+    /// Every task is made on the fixture's clock, not the system's, and
+    /// Priya's feedback has the history its History page shows: captured to
+    /// the Inbox on Monday, filed and given its time on Tuesday.
+    @Test func historyIsDatedOnTheFixturesClock() throws {
+        let phone = try TestPhone(seeded: true)
+        let tasks = try phone.container.mainContext.fetch(FetchDescriptor<Block>()).filter(\.isTask)
+        #expect(!tasks.isEmpty)
+        #expect(tasks.allSatisfy { $0.createdAt <= TestClock.mockupNow })
+        let priya = try #require(phone.task("Write interview feedback for Priya"))
+        let events = try phone.store.taskActivity(for: priya.id, limit: 10)
+        #expect(events.map(\.kind) == [.scheduled, .moved, .created])
+        #expect(events.allSatisfy { $0.timestamp < TestClock.mockupNow })
+        #expect(events.first { $0.kind == .moved }?.change?.after?.listTitle == "Hiring loop")
+        #expect(events.first { $0.kind == .created }?.timestamp == priya.createdAt)
+    }
+
     /// "6-day streak · 81 done in 12 weeks".
     @Test func activityHistoryMatchesTheHeatmap() throws {
         let phone = try TestPhone(seeded: true)

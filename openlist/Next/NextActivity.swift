@@ -27,7 +27,7 @@ struct NextActivityScreen: View {
             // The subtitle says what span the page covers; the figures, what
             // a glance comes for, stand large at the header's end, as the
             // iPhone's lead its page.
-            NXScreenHeader(tile: .icon("square.grid.2x2.fill"), title: "Activity",
+            NXScreenHeader(tile: .icon("square.grid.2x2.fill"), place: .gold, title: "Activity",
                            subtitle: heatmap.map(Self.span) ?? "") {
                 if let heatmap { NXActivityFigures(heatmap: heatmap) }
             }
@@ -36,10 +36,13 @@ struct NextActivityScreen: View {
                     // The panel wraps below only when less than its 260pt minimum
                     // is left, however long a title it truncates.
                     ViewThatFits(in: .horizontal) {
+                        // The day's panel as tall as the heatmap beside it.
                         HStack(alignment: .top, spacing: 22) {
                             NXHeatmapCard(heatmap: heatmap)
-                            NXActivityDayPanel(heatmap: heatmap).frame(minWidth: 260, idealWidth: 260, maxWidth: .infinity)
+                            NXActivityDayPanel(heatmap: heatmap, fills: true)
+                                .frame(minWidth: 260, idealWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                         VStack(alignment: .leading, spacing: 22) {
                             // Narrower than the card, it scrolls sideways, as the
                             // design's page does, opened at today's end.
@@ -142,8 +145,13 @@ private enum NXHeat {
     static let cell: CGFloat = 30
     static let gap: CGFloat = 4
 
-    @MainActor static func band(_ count: Int?, accent: Color) -> Color {
+    /// A day's fill for its count. Honey's steps are the phone's (`OL.heat`):
+    /// the fill at 0.2, 0.4, 0.65 and 1 in light mode, its words' lighter
+    /// tone at 0.22, 0.42, 0.66 and 1 in dark, over an empty day's well.
+    @MainActor static func band(_ count: Int?, style: NextStyle) -> Color {
         guard let count else { return .clear }
+        if style.accentChoice == .honey { return honey[min(4, max(0, ActivityBand.level(count)))] }
+        let accent = style.accent
         switch ActivityBand.level(count) {
         case 0: return NX.ink(0.05)
         case 1: return accent.opacity(0.2)
@@ -159,12 +167,43 @@ private enum NXHeat {
     /// accent's dark-mode bands, which are light, couldn't be read. The
     /// faintest keep `faint`.
     @MainActor static func words(_ count: Int, style: NextStyle, faint: Color) -> Color {
-        switch ActivityBand.level(count) {
+        if style.accentChoice == .honey {
+            // White on the full fill, the ink on the steps, and in dark mode
+            // the page's near black on the two lightest: each 4.5:1 or more.
+            return switch ActivityBand.level(count) {
+            case 4...: honeyWords
+            case 3: honeyMiddleWords
+            case 2: NX.ink
+            default: faint
+            }
+        }
+        return switch ActivityBand.level(count) {
         case 3...: style.onAccent
         case 2: NX.ink
         default: faint
         }
     }
+
+    @MainActor private static let honey: [Color] = {
+        func step(_ light: Double, _ dark: Double, increasedLight: Double, increasedDark: Double) -> Color {
+            Color(nsColor: NSColor(name: nil) { appearance in
+                switch NXContrast.match(appearance) {
+                case (false, false): NSColor(hex: 0x8C6B31).withAlphaComponent(light)
+                case (false, true): NSColor(hex: 0x8C6B31).withAlphaComponent(increasedLight)
+                case (true, false): NSColor(hex: 0xD0A963).withAlphaComponent(dark)
+                case (true, true): NSColor(hex: 0xD0A963).withAlphaComponent(increasedDark)
+                }
+            })
+        }
+        // An empty day stays the ink's faint well, a step under the first
+        // band, which `NX.track` would match.
+        return [NX.ink(0.05), step(0.2, 0.22, increasedLight: 0.32, increasedDark: 0.34),
+                step(0.4, 0.42, increasedLight: 0.56, increasedDark: 0.56),
+                step(0.65, 0.66, increasedLight: 0.8, increasedDark: 0.8),
+                NX.dynamic(light: 0x8C6B31, dark: 0xD0A963, increasedLight: 0x6E5426, increasedDark: 0xE9D6B5)]
+    }()
+    private static let honeyWords = NX.dynamic(light: 0xFFFFFF, dark: 0x141413)
+    private static let honeyMiddleWords = NX.dynamic(light: 0x17161A, dark: 0x141413, increasedLight: 0xFFFFFF, increasedDark: 0x141413)
 }
 
 private struct NXHeatmapCard: View {
@@ -217,14 +256,14 @@ private struct NXHeatmapCard: View {
                 }
             }
             HStack(spacing: 6) {
-                Text("Fewer")
+                Text("Less")
                 ForEach([(0, "0"), (1, "1"), (2, "2–3"), (5, "4–6"), (8, "7+")], id: \.0) { count, label in
                     Text(label)
                         .font(.system(size: NXType.micro, weight: .semibold))
                         .foregroundStyle(NXHeat.words(count, style: style, faint: NX.textTertiary))
                         .padding(.horizontal, 4)
                         .frame(minWidth: 22, minHeight: 16)
-                        .background(NXHeat.band(count, accent: style.accent), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .background(NXHeat.band(count, style: style), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
                 Text("More")
             }
@@ -283,6 +322,7 @@ private struct NXHeatmapCard: View {
 /// numbers over a quiet label each, read by VoiceOver as one line. No
 /// "0-day streak": the streak shows once there is one, as on the iPhone.
 private struct NXActivityFigures: View {
+    @Environment(\.nextStyle) private var style
     let heatmap: ActivityHeatmap
 
     var body: some View {
@@ -292,18 +332,20 @@ private struct NXActivityFigures: View {
         let total = "\(heatmap.total) done in \(weeks) weeks"
         HStack(alignment: .top, spacing: 28) {
             if heatmap.streak > 0 { figure(heatmap.streak, label: "day streak") }
-            figure(heatmap.total, label: "done in \(weeks) weeks")
+            figure(heatmap.total, label: "done in \(weeks) weeks", lead: true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(heatmap.streak > 0 ? "\(heatmap.streak)-day streak, \(total)" : total)
     }
 
-    private func figure(_ value: Int, label: String) -> some View {
+    /// A figure in SF Rounded, as the phone's Activity sets them; the count
+    /// that leads in the honey's words.
+    private func figure(_ value: Int, label: String, lead: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text("\(value)")
-                .font(.system(size: NXType.display, weight: .medium))
+                .font(NX.rounded(lead ? NXType.hero : NXType.display))
                 .monospacedDigit()
-                .foregroundStyle(NX.ink)
+                .foregroundStyle(lead ? style.accentText : NX.ink)
                 .contentTransition(.numericText())
             Text(label)
                 .font(.system(size: NXType.caption, weight: .medium))
@@ -331,12 +373,12 @@ private struct NXHeatCell: View {
             .monospacedDigit()
             .foregroundStyle(NXHeat.words(count ?? 0, style: style, faint: NX.textSecondary))
             .frame(width: NXHeat.cell, height: NXHeat.cell)
-            .background(NXHeat.band(count, accent: style.accent), in: shape)
+            .background(NXHeat.band(count, style: style), in: shape)
             .overlay {
                 if selected {
                     shape.inset(by: -2).strokeBorder(NX.ink, lineWidth: 2)
                 } else if isToday {
-                    shape.inset(by: -1.5).strokeBorder(style.accent, lineWidth: 1.5)
+                    shape.inset(by: -1.5).strokeBorder(style.accentMark, lineWidth: 1.5)
                 } else if day == nil {
                     shape.strokeBorder(NX.ink(0.07), lineWidth: 1)
                 }
@@ -367,6 +409,8 @@ private struct NXActivityDayPanel: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     let heatmap: ActivityHeatmap
+    /// Beside the heatmap, as tall as it: the week's count goes at its foot.
+    var fills = false
     @State private var shown = false
 
     var body: some View {
@@ -376,14 +420,15 @@ private struct NXActivityDayPanel: View {
         let day = heatmap.days.first { $0.id == selected }
         let items = (day?.completions ?? []).sorted { $0.date > $1.date }
         let tasks = completedTasks(items)
+        let week = weekTotal(around: selected)
         VStack(alignment: .leading, spacing: 0) {
             Text(selected == today ? "Today" : selected.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                .font(NX.serif(22))
-                .padding(.vertical, NX.serifLeading(22, lineHeight: 1.1))
+                .font(.system(size: NXType.title, weight: .semibold))
                 .foregroundStyle(NX.ink)
                 .accessibilityAddTraits(.isHeader)
             // 500 12/1, fitted over SwiftUI's 15pt line.
-            Text(items.isEmpty ? "No completions recorded" : "\(items.count) \(items.count == 1 ? "task" : "tasks") completed")
+            Text(items.isEmpty ? (selected == today ? "Nothing done yet today" : "Nothing done that day")
+                 : "\(items.count) \(items.count == 1 ? "task" : "tasks") completed")
                 .font(.system(size: NXType.callout, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
                 .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
@@ -431,8 +476,27 @@ private struct NXActivityDayPanel: View {
                     .modifier(NXDayRowOpen(open: open))
                 }
             }
+            if fills {
+                Spacer(minLength: 14)
+                // The day's week as a figure, so the panel says how the week
+                // is going whatever the day picked holds.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(week.count)")
+                        .font(NX.rounded(NXType.title, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(NX.ink)
+                        .contentTransition(.numericText())
+                    Text(week.isCurrent ? "done this week" : "done that week")
+                        .font(.system(size: NXType.callout, weight: .medium))
+                        .foregroundStyle(NX.textTertiary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 10)
+                .overlay(alignment: .top) { NXHairline(NX.ink(0.08)) }
+                .accessibilityElement(children: .combine)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
         .padding(.vertical, 16)
         .padding(.horizontal, 18)
         .background(NX.inspector, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -442,6 +506,15 @@ private struct NXActivityDayPanel: View {
         // the panel in place.
         .opacity(shown ? 1 : 0)
         .onAppear { withAnimation(NX.cssEase(200)) { shown = true } }
+    }
+
+    /// Completions in the week `day` falls in, by the calendar's own weeks,
+    /// and whether that's this week.
+    private func weekTotal(around day: Date) -> (count: Int, isCurrent: Bool) {
+        let calendar = heatmap.calendar
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: day) else { return (0, true) }
+        let count = heatmap.days.filter { week.contains($0.id) }.reduce(0) { $0 + $1.count }
+        return (count, week.contains(.now))
     }
 
     /// The day's tasks, found in the library or in Trash, which keeps them
@@ -771,8 +844,11 @@ private struct NXChangesSection: View {
             }
             .padding(.bottom, 4)
             VStack(alignment: .leading, spacing: 12) {
-                if !session.isEmpty { group("This session", session) }
-                if !earlier.isEmpty { group("Earlier", earlier) }
+                // By day, as Today's card above counts them: what was done two
+                // minutes ago is Today's, whichever session saved it.
+                ForEach(Self.days(session + earlier, now: .now), id: \.title) { day in
+                    group(day.title, day.items)
+                }
                 // Every edit is there to read on to, as the subtitle says.
                 if history.hasMoreEarlier {
                     Button("Show Earlier Changes", action: showEarlier)
@@ -780,14 +856,18 @@ private struct NXChangesSection: View {
                         .padding(.leading, -5)
                 }
                 if session.isEmpty && earlier.isEmpty {
-                    NXDashedEmpty(text: "Nothing has changed yet.").padding(.top, 8)
+                    NXEmptyState(icon: "clock.arrow.circlepath", title: "No changes yet",
+                                 detail: "Completions, edits and moves show up here, newest first.")
+                        .padding(.top, 8)
                 }
             }
         }
     }
 
     private var changesTitle: some View {
-        Text("Changes").font(NX.serif(22)).padding(.vertical, NX.serifLeading(22, lineHeight: 1.1)).foregroundStyle(NX.ink)
+        // A section's heading, in the bold sans every section on the Mac
+        // takes; the serif is the page's title alone.
+        Text("Changes").font(.system(size: NXType.title, weight: .semibold)).foregroundStyle(NX.ink)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -800,6 +880,21 @@ private struct NXChangesSection: View {
             .lineSpacing(leading)
             .foregroundStyle(NX.textTertiary)
             .padding(.vertical, leading / 2)
+    }
+
+    /// `items`, newest first, under Today, Yesterday and Earlier.
+    static func days(_ items: [NXChangeItem], now: Date) -> [(title: String, items: [NXChangeItem])] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let sorted = items.enumerated().sorted { $0.element.at == $1.element.at ? $0.offset < $1.offset : $0.element.at > $1.element.at }
+            .map(\.element)
+        let buckets: [(String, [NXChangeItem])] = [
+            ("Today", sorted.filter { $0.at >= today }),
+            ("Yesterday", sorted.filter { $0.at >= yesterday && $0.at < today }),
+            ("Earlier", sorted.filter { $0.at < yesterday }),
+        ]
+        return buckets.filter { !$0.1.isEmpty }.map { (title: $0.0, items: $0.1) }
     }
 
     private func group(_ title: String, _ items: [NXChangeItem]) -> some View {
@@ -904,6 +999,7 @@ private struct NXChangesSection: View {
 
 private struct NXChangeRow: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     let item: NXChangeItem
     @State private var hovering = false
 
@@ -947,23 +1043,28 @@ private struct NXChangeRow: View {
                     .lineLimit(1)
                 }
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text(NXFormat.relative(item.at, now: context.date))
+                    Text(NXFormat.relative(item.at, now: context.now))
                         .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)
-                        .frame(width: 64, alignment: .trailing)
+                        // Room for "23 days ago" whole.
+                        .frame(width: 76, alignment: .trailing)
                 }
             }
             .accessibilityElement(children: .combine)
             // What the tooltip says, for VoiceOver too.
             .accessibilityHint(item.detail ?? "")
             if item.canUndo {
+                // Said, as the phone's Activity says it, in the accent's words
+                // on its soft pill.
                 Button { env.workbench.undoLast() } label: {
-                    Image(systemName: "arrow.uturn.backward").font(.system(size: NXType.caption, weight: .semibold))
+                    Label("Undo", systemImage: "arrow.uturn.backward")
+                        .labelStyle(NXTightLabel())
+                        .font(.system(size: NXType.callout, weight: .semibold))
                 }
-                .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
-                                                padding: EdgeInsets(top: 5, leading: 6, bottom: 5, trailing: 6),
-                                                foreground: NX.ink(0.5), hoverForeground: NX.ink))
+                .buttonStyle(NXHoverButtonStyle(hover: style.chosenFill.opacity(0.7), rest: style.chosenFill, radius: 12,
+                                                padding: EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10),
+                                                foreground: style.chosenText, hoverForeground: style.chosenText))
                 .help("Undo (⌘Z)")
                 // What it takes back, as the tray says it.
                 .accessibilityLabel("Undo \(item.label)")

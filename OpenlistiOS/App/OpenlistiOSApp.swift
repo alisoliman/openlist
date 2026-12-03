@@ -73,6 +73,9 @@ struct OpenlistiOSApp: App {
     /// Opens the store and the environment over it, the way launch does.
     private static func open(sync: ICloudSyncMonitor, iCloudUnavailableReason reason: String?)
         -> Result<(container: ModelContainer, env: PhoneEnvironment), Error> {
+        #if DEBUG
+        if let failure = ReviewLibraryFailure.requested { return .failure(failure) }
+        #endif
         do {
             let loaded = try AppPersistence.open(at: StoreLocation.storeURL, iCloudUnavailableReason: reason)
             sync.state.unavailableReason = loaded.iCloudUnavailableReason

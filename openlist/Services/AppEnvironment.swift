@@ -102,7 +102,7 @@ final class AppEnvironment {
         } else {
             libraryMaintenance = nil
         }
-        calendar = CalendarCoordinator(store: store, externalCalendars: Self.reviewMeetings())
+        calendar = CalendarCoordinator(store: store, externalCalendars: Self.reviewMeetings(), presence: Self.reviewPresence())
         mcp = MCPIntegration(store: store, settings: settings)
         mcp.calendar = MCPCalendarBridge(calendar: calendar, settings: settings)
         navigator = Navigator(defaults: ReviewSession.defaults)
@@ -251,6 +251,69 @@ final class AppEnvironment {
         }
     }
 
+    /// A review session pinned to a fixture's moment (`ReviewClock`) opens on
+    /// that moment at every launch, so the work the sample left under way
+    /// carries on, as the phone's review session carries on its fixture's,
+    /// rather than being paused as work this Mac stopped watching.
+    private static func reviewPresence() -> WorkPresencePolicy {
+        guard ReviewSession.identifier != nil, ReviewClock.isPinned else { return .pausesWhenUnobserved }
+        return WorkPresencePolicy(adoptsOpenSession: { _ in true })
+    }
+
+    #if DEBUG
+    /// A review session's `OpenlistOpenRoute`, as the iPhone's: what a launch
+    /// opens on, so a screenshot needs no keystrokes or Accessibility access
+    /// (Tools/capture-screens.sh). A screen ("inbox", "today", "work",
+    /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
+    /// "task:<title>" (its list with the task's details), "search:<query>",
+    /// "actions" (the palette), "new-task:<text>" or "quick-add".
+    private func openLaunchRoute(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
+        guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
+        let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
+        let name = parts.count > 1 ? parts[1] : ""
+        let screens: [String: AppRoute] = ["inbox": .inbox, "today": .today, "work": .work, "calendar": .calendar, "tasks": .tasks,
+                                           "lists": .lists, "activity": .activity, "trash": .trash, "settings": .settings]
+        // Settings opens its window once the main window, which opens it, is up.
+        if parts[0] == "settings" { return Self.later(1) { [workbench] in workbench.go(.settings) } }
+        if let route = screens[parts[0]] { return workbench.go(route) }
+        switch parts[0] {
+        case "list":
+            if let list = store.allLists(includeArchived: true).first(where: { $0.displayTitle == name }) {
+                workbench.go(.list(list.id))
+            }
+        case "task":
+            let kind = BlockKind.task.rawValue
+            let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
+                predicate: #Predicate { $0.kindRaw == kind && $0.text == name }))) ?? []
+            if let task = tasks.first(where: { $0.trashID == nil }), let list = store.list(id: task.listID) {
+                workbench.go(.list(list.id))
+                navigator.openTask(task.id)
+            }
+        case "search":
+            navigator.isSearchOpen = true
+            // After the card has opened, which empties the field.
+            Self.later(1) { [workbench] in workbench.searchQuery = name }
+        case "actions":
+            navigator.isCommandPaletteOpen = true
+        case "new-task":
+            workbench.openCapture()
+            Self.later(1) { [workbench] in workbench.captureText = name }
+        case "quick-add":
+            // Once the window is up, so the card opens in front of it.
+            Self.later(1.5) { QuickCapturePanel.shared.show() }
+        default:
+            break
+        }
+    }
+
+    private static func later(_ seconds: Double, _ body: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            body()
+        }
+    }
+    #endif
+
     /// Refreshes the widgets when something they mirror changes without a
     /// save: the accent, serif titles, the first weekday their weeks start on,
     /// and the calendars, whose revision moves on every reload, so a meeting
@@ -329,6 +392,7 @@ final class AppEnvironment {
                   ReviewSession.identifier != nil, !settings.hasSeededSampleData,
                   store.allLists(includeArchived: true).allSatisfy(\.isSystemInbox),
                   (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0 {
+            settings.firstWeekday = SampleData.firstWeekday
             SampleData.seed(into: store)
             if store.persistenceError == nil { settings.hasSeededSampleData = true }
         }
@@ -343,6 +407,9 @@ final class AppEnvironment {
             : (route: AppRoute.today, taskID: nil)
         navigator.replace(with: place.route)
         if let taskID = place.taskID { navigator.openTask(taskID) }
+        #if DEBUG
+        openLaunchRoute()
+        #endif
         reminderNavigation.storeReady { [weak store] id in
             guard let store, let task = store.block(id: id), task.isTask,
                   let list = store.list(id: task.listID) else { throw ContentReveal.Unavailable.deleted }

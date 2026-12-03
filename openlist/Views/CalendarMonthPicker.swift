@@ -4,6 +4,7 @@ import SwiftUI
 /// key navigation. Browsing months and moving focus never assign a due date.
 /// Days before `earliest`, when given, can't be picked.
 struct CalendarMonthPicker: View {
+    @Environment(\.nextStyle) private var style
     let selection: Date?
     let calendar: Calendar
     let earliest: Date?
@@ -74,7 +75,7 @@ struct CalendarMonthPicker: View {
 
     private func dayButton(_ day: Date) -> some View {
         let isSelected = selection.map { calendar.isDate(day, inSameDayAs: $0) } ?? false
-        let isToday = calendar.isDateInToday(day)
+        let isToday = calendar.isDate(day, inSameDayAs: .now)
         let isInMonth = calendar.isDate(day, equalTo: displayedMonth, toGranularity: .month)
         let isTooEarly = CalendarMonthGrid.isBefore(day, earliest: earliest, calendar: calendar)
         let isHovered = hoveredDay == day && !isTooEarly
@@ -84,13 +85,13 @@ struct CalendarMonthPicker: View {
             Text("\(calendar.component(.day, from: day))")
                 .font(.system(size: NXType.body, weight: isSelected ? .semibold : .medium))
                 .monospacedDigit()
-                .foregroundStyle(isSelected ? NX.onPrimary : isTooEarly ? NX.ink(0.2) : isToday ? NX.ink
+                .foregroundStyle(isSelected ? style.onAccent : isTooEarly ? NX.ink(0.2) : isToday ? NX.ink
                                  : isInMonth ? NX.ink : NX.textQuaternary)
                 .frame(maxWidth: .infinity)
                 .frame(height: 32)
                 .background {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? NX.primaryButton
+                        .fill(isSelected ? style.accent
                               : isToday ? NX.ink(isHovered ? 0.12 : 0.07)
                               : isHovered ? NX.ink(0.06) : Color.clear)
                 }

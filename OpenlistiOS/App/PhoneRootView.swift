@@ -23,6 +23,8 @@ private struct PhoneShell: View {
     @Environment(\.horizontalSizeClass) private var widthClass
     @State private var bottomSafeArea: CGFloat = 34
     @State private var sidebarVisibility = NavigationSplitViewVisibility.all
+    /// Task detail's and Select's own bars, as tall as their words make them.
+    @State private var screenBars = OLScreenBars()
     /// The keyboard is up: the dock goes behind it, as a tab bar does,
     /// rather than riding above it and taking the rows' room.
     @State private var isKeyboardUp = false
@@ -40,6 +42,7 @@ private struct PhoneShell: View {
                 dockWorkspace
             }
         }
+        .environment(\.olActionDockHeight, screenBars.report)
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts(usesSidebar: usesSidebar) }
         .background {
@@ -59,7 +62,9 @@ private struct PhoneShell: View {
         // Capture and Settings are sheets: a task to finish, and options to
         // set, over the screen they came from. Settings has its own stack and
         // keeps every change as it's made, so a swipe down loses nothing.
-        .sheet(item: $navigator.sheet) { sheet in
+        // Beside the iPad's sidebar, Settings is a place in the detail column
+        // and Capture a popover from the toolbar's + (`PadWorkspace`).
+        .sheet(item: rootSheet) { sheet in
             PhoneSheetContent(sheet: sheet)
                 .environment(env)
                 .environment(\.phoneLibrary, library)
@@ -67,7 +72,7 @@ private struct PhoneShell: View {
                 .environment(\.appClock, env.clock)
                 .symbolEffectsRemoved(style.reduceMotion)
         }
-        .fullScreenCover(item: $navigator.cover) { cover in
+        .fullScreenCover(item: rootCover) { cover in
             PhoneCoverContent(cover: cover)
                 .environment(env)
                 .environment(\.phoneLibrary, library)
@@ -90,9 +95,28 @@ private struct PhoneShell: View {
         .onAppear {
             env.actions.sceneUndoManager = undoManager
             env.windowAppeared(restoring: savedPlace)
+            navigator.layoutChanged(usesSidebar: usesSidebar)
         }
+        .onChange(of: usesSidebar) { _, sidebar in navigator.layoutChanged(usesSidebar: sidebar) }
         .onChange(of: undoManager) { _, manager in env.actions.sceneUndoManager = manager }
-        .onChange(of: navigator.place) { _, place in savedPlace = try? JSONEncoder().encode(place) }
+        .onChange(of: navigator.place) { _, place in savedPlace = env.savedPlace(place) }
+    }
+
+    /// The navigator's sheet, but for what the sidebar's window shows its own
+    /// way: Settings in the detail column, Capture in a popover.
+    private var rootSheet: Binding<PhoneSheet?> {
+        let navigator = env.navigator
+        let usesSidebar = usesSidebar
+        return Binding(get: { usesSidebar ? nil : navigator.sheet }, set: { navigator.sheet = $0 })
+    }
+
+    /// The navigator's cover, but for Triage beside the sidebar, which is
+    /// the Inbox's page there; until the navigator has moved it, nothing.
+    private var rootCover: Binding<PhoneCover?> {
+        let navigator = env.navigator
+        let usesSidebar = usesSidebar
+        return Binding(get: { usesSidebar && navigator.cover == .triage && navigator.coverPath.isEmpty ? nil : navigator.cover },
+                       set: { navigator.cover = $0 })
     }
 
     /// The sidebar whenever the window is regular width, whatever the
@@ -148,7 +172,7 @@ private struct PhoneShell: View {
     /// above the screen's edge.
     private func trayLift(showsDock: Bool, screenBar: Bool) -> CGFloat {
         if showsDock { return OLMetrics.dockHeight + 12 - dockDrop }
-        if screenBar { return OLMetrics.trayAboveScreenBar - dockDrop }
+        if screenBar { return screenBars.trayLift - dockDrop }
         return max(0, 32 - bottomSafeArea)
     }
 }
@@ -163,36 +187,60 @@ struct PhoneTabStack: View {
     var body: some View {
         let navigator = env.navigator
         NavigationStack(path: Binding(get: { navigator.path(for: tab) }, set: { navigator.setPath($0, for: tab) })) {
-            page(root)
+            page(root, route: nil)
                 .navigationDestination(for: PhoneRoute.self) { route in
-                    page(PhoneScreen(route: route))
+                    page(PhoneScreen(route: route), route: route)
                 }
         }
     }
 
-    private func page(_ content: some View) -> some View {
-        content
+    /// `route` nil for the tab's root.
+    private func page(_ content: some View, route: PhoneRoute?) -> some View {
+        let path = env.navigator.path(for: tab)
+        return content
             .environment(env)
             .environment(\.showsWorkspaceToolbar, showsWorkspaceToolbar)
+            .environment(\.olSidebarTopBar, sidebarTopBar(for: route, in: path))
             .navigationBarBackButtonHidden(showsWorkspaceToolbar)
             .toolbar {
-                if showsWorkspaceToolbar { PadWorkspaceToolbar(navigator: env.navigator) }
+                if showsWorkspaceToolbar {
+                    PadWorkspaceToolbar(navigator: env.navigator)
+                }
             }
+    }
+
+    /// A list, Find or Settings at the bottom of a stack beside the sidebar
+    /// is the sidebar's place on show, lit there: its page drops the way
+    /// back to the tab's root, which is a sidebar row too, and Settings its
+    /// sheet's Done for a title, as the sidebar's other places have.
+    private func sidebarTopBar(for route: PhoneRoute?, in path: [PhoneRoute]) -> OLSidebarTopBar? {
+        guard showsWorkspaceToolbar, let route, path.first == route else { return nil }
+        switch route {
+        case .list, .find: return OLSidebarTopBar(identifier: route.screenIdentifier)
+        case .settings: return OLSidebarTopBar(identifier: route.screenIdentifier, title: "Settings")
+        default: return nil
+        }
     }
 
     @ViewBuilder private var root: some View {
         switch tab {
         case .today:
-            // The list and the timeline cross-fade as the toggle slides.
-            Group {
-                if env.navigator.todayMode == .timeline { TimelineScreen() } else { TodayScreen() }
-            }
-            .transition(.opacity)
-            .animation(style.fading(.easeInOut(duration: 0.22)), value: env.navigator.todayMode)
+            // A wide iPad window sets the day's tasks and hours side by side.
+            if showsWorkspaceToolbar { PadToday { today } } else { today }
         case .inbox: InboxScreen()
         case .lists: ListsScreen()
         case .work: TimelineScreen(forWork: true)
         }
+    }
+
+    /// Today's list or its timeline, as its switch says. The two cross-fade
+    /// as the toggle slides.
+    private var today: some View {
+        Group {
+            if env.navigator.todayMode == .timeline { TimelineScreen() } else { TodayScreen() }
+        }
+        .transition(.opacity)
+        .animation(style.fading(.easeInOut(duration: 0.22)), value: env.navigator.todayMode)
     }
 }
 
@@ -253,6 +301,7 @@ private struct PhoneSheetContent: View {
 private struct PhoneCoverContent: View {
     let cover: PhoneCover
     @Environment(PhoneEnvironment.self) private var env
+    @State private var screenBars = OLScreenBars()
 
     var body: some View {
         @Bindable var navigator = env.navigator
@@ -265,8 +314,32 @@ private struct PhoneCoverContent: View {
             }
             .navigationDestination(for: PhoneRoute.self) { PhoneScreen(route: $0) }
         }
-        .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, OLMetrics.trayAboveScreenBar) }
+        .environment(\.olActionDockHeight, screenBars.report)
+        // Above the screen's own bar however tall its words have made it,
+        // and no wider than the page's measure on an iPad.
+        .overlay(alignment: .bottom) {
+            TrayHost(announces: true)
+                .frame(maxWidth: OLMetrics.paperWidth)
+                .padding(.bottom, screenBars.trayLift)
+        }
         .overlay(alignment: .top) { PhoneNoticeBanner() }
+    }
+}
+
+/// The screens' own bottom bars (`OLActionDock`) on show in a stack, as they
+/// report their heights, for the tray to clear the tallest.
+@Observable
+@MainActor
+final class OLScreenBars {
+    private var heights: [UUID: CGFloat] = [:]
+
+    func report(_ id: UUID, _ height: CGFloat?) {
+        if heights[id] != height { heights[id] = height }
+    }
+
+    /// 12 pt above the tallest bar, and never lower than a 64 pt bar asks.
+    var trayLift: CGFloat {
+        max(OLMetrics.trayAboveScreenBar, (heights.values.max() ?? 0) + 12)
     }
 }
 

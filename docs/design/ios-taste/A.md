@@ -1,0 +1,186 @@
+# Session A: Today, Timeline, Activity
+
+The dashboard screens, redesigned with the `ios-taste` skill on the
+foundation in [`IOS_TASTE.md`](../IOS_TASTE.md). Phase 0 and Phase 1 for each
+screen come first; what changed in code follows each.
+
+## Today
+
+**0.5 s:** a honey-gold ring with a big rounded "2" in it at the top left,
+then one heavy card saying what's on now. The day's progress, then the one
+thing to do.
+
+**Who.** Someone glancing between meetings or at the start of the day, phone
+in one hand, ten seconds to spare. They just came out of a meeting, ticked
+something, or a calendar alert brought them here.
+
+**Feel.** Calm and quietly motivated: progress that's honest (one number, one
+ring), nothing nagging, and the next step obvious.
+
+**Goals.** Primary: know what to do now and start it (Open Working, Start
+working, tick). Secondary: see how far through the day they are; give tasks
+with no time a slot (Fit); look over what's overdue, due, tonight, planned and
+starred; look back at what's done. Pain points: a long list with no sense of
+progress; overdue work lost among the rest; a meeting arriving unnoticed.
+
+**Features → components.**
+
+| Feature | Priority | Component |
+| --- | --- | --- |
+| How much of today is done | Must | Hero: `OLProgressRing` (gradient) with the count at hero scale inside, "of 13" as its unit; the date and what's left beside it. The one progress signal: the old rail and the done fold's count go. |
+| What to do now / next | Must | The Now card's first line set heavy: its role as a module label, the title at title 2, the time left, and a filled primary button (Open Working, Resume, Start working). Later lines stay quiet. |
+| Fit, connect a calendar | Should | Notes at the Now card's foot, as before. |
+| Today's tasks by group | Must | One card per group (heterogeneous dashboard), the group's label and count inside the card as a module label with a glyph; the tasks stay rows inside it. Overdue's label is red with a warning glyph (shape as well as colour). |
+| Done today | Could | The fold under the groups, without a second count, and View Activity. |
+| A day all done | Should | The clear state becomes the screen: the full ring with the day's count, "Today is clear" in the serif, and the day's numbers (streak, time focused) as stat figures; a success haptic as the day clears. |
+| No tasks at all | Should | A skeleton of the day: the empty ring and ghost rows, then Add a task. |
+
+Mode: Dashboard (`OLScreen(mode: .dashboard)`): figures and cards on the
+ground. At accessibility sizes the hero stacks the ring over its words.
+
+## Timeline
+
+**0.5 s:** a tall card of the day's hours, with a solid honey block for the
+work under way, teal-edged blocks for meetings and the red now-line; above it
+a week whose today stands out by size.
+
+**Who.** The same person, planning: fitting the afternoon around meetings,
+or looking ahead at Friday. A minute, not ten seconds; they drag and drop.
+
+**Feel.** In control, efficient: time as space (Calendar), the day's shape
+readable before any label.
+
+**Goals.** Primary: see the picked day's shape and place unplanned tasks on
+it. Secondary: move a block, tick one, open one; glance at how busy the other
+days are. Pain points: telling a meeting (fixed) from a task's slot (movable)
+at a glance; a week strip whose days all look alike.
+
+**Features → components.**
+
+| Feature | Priority | Component |
+| --- | --- | --- |
+| Pick a day, see the week's load | Must | `OLWeekScale`: seven columns; today's date larger, rounded and bold, the days gone by dimmed, the picked one filled; under each date, up to four dots for what's on that day. |
+| The day's hours | Must | `OLDayTimeline`: the same grid, drag and VoiceOver as before, with blocks that tell meetings from tasks by shape: a meeting is a teal-tinted block with a solid bar down its leading edge and no checkbox; a task's block keeps its round checkbox. |
+| Tasks to plan | Should | The chip row, each chip with a grip glyph that says "drag" without an instruction line (the skill: no instruction headers). |
+
+Mode: Dashboard.
+
+## Activity
+
+**0.5 s:** a big gold "81" over a field of honey bars, one per day for twelve
+weeks; then the picked day's list.
+
+**Who.** Someone at the end of the day or week, curious or wanting a lift:
+"am I getting things done?", or looking for what they did on Tuesday, or
+taking back the last change.
+
+**Feel.** Motivated, with a sense of rhythm: a number to be proud of and a
+trend to keep.
+
+**Goals.** Primary: see how much got done and the trend. Secondary: open a
+day's completions; undo the latest change. Pain point: counts as grey text
+that say nothing about rhythm.
+
+**Features → components.**
+
+| Feature | Priority | Component |
+| --- | --- | --- |
+| How much got done | Must | Hero card: `OLHeroMetric` for the twelve weeks' total in the accent, the streak as a stat beside it. |
+| The trend, and picking a day | Must | A Swift Charts bar chart of completions per day across the twelve weeks in the same card, the daily average as a dashed rule, the picked day's bar in ink with a rule and its count above (not colour alone). A tap picks the day nearest it; each day is its own VoiceOver button. Replaces the heatmap: one visualisation of one data set. |
+| What happened that day | Must | The picked day's card of rows, its count as a small stat in the header. |
+| Recent changes, Undo | Should | The card of change rows as before. |
+| Nothing done yet | Could | `OLSkeletonState(.chart)` in the hero card. |
+
+Mode: Dashboard.
+
+## What changed
+
+### Today
+
+- **Hero** (`TodayHero`, `OLDayRing`): the progress rail and its "2 of 13
+  done" line became the gradient ring with the count at hero scale inside and
+  "of 13" as its unit; beside it the date, "11 to go" and, in red with a
+  glyph, how many are overdue. The ring keeps `today.progress` and reads "2 of
+  13 done". Skill: hierarchy through scale; show data, don't list it.
+- **Now card** (`OLNowLead`): its first line is the next thing to do, set
+  heaviest after the hero: a module label ("Now · Working") with a glyph, the
+  title at title 2, its time as a rounded figure in the accent, and Open
+  Working / Resume / Start working as the screen's one filled primary button.
+  Lines after it stay as they were. Skill: one primary action per screen;
+  button hierarchy.
+- **Sections** (`OLSectionCard`): each of Overdue, Due today, Planned, Tonight
+  and Starred is a card with its label, glyph and count inside, the rows a
+  level down in it. Skill: cards for heterogeneous content, rows for lists.
+- **Done today**: the fold names its rows without a second count (the ring
+  has it). Skill: one progress signal; restraint.
+- **Clear** (`TodayClear`): the full ring with the day's count, "Today is
+  clear" in the serif, the streak and the time focused today as figures in a
+  card, and Look at tomorrow as an outline button; a success haptic as the day
+  clears. Skill: celebration moments; the screen becomes the content.
+- **No tasks** (`TodaySkeleton`): the empty ring beside the date and ghost
+  rows, then Add a task. Skill: empty states show structure.
+- Dashboard mode.
+
+### Timeline
+
+- **Week** (`OLWeekScale`): today's column says "Today" over a larger,
+  rounded, bold date; days gone by are quieter; up to four dots under each
+  date count what's on it (meetings, planned slots, tasks due). VoiceOver
+  hears the count as the day's value. Skill: hierarchy through scale; inline
+  data.
+- **Blocks** (`OLDayTimeline`, `OLDayBlock`): a meeting is a teal-tinted
+  block with a solid bar down its leading edge and no checkbox; a task keeps
+  its card and round checkbox. Bar against circle tells them apart without
+  colour. Skill: Differentiate Without Color; time as visual space.
+- **To plan**: each chip carries a grip glyph; the instruction line above the
+  row is gone. Skill: restraint (no instruction headers).
+- Dashboard mode.
+
+### Activity
+
+- **Hero card**: the twelve weeks' count as an `OLHeroMetric` in the accent,
+  the streak as a stat beside it, and `OLDailyBars` under them: a bar a day,
+  the average as a dashed rule with its value, the picked day in ink with a pin
+  and its date and count. A tap picks the day; each day is a VoiceOver button.
+  The heatmap it replaces drew the same data a second way. Skill: show data;
+  Health's metric template; one visualisation per data set.
+- **The picked day**: its count as a small stat in the group's header.
+- With nothing done, the chart's skeleton.
+- Dashboard mode.
+
+## New components (to promote)
+
+| Component | File | What |
+| --- | --- | --- |
+| `OLDayRing` | `OpenlistiOS/Design/OLTodayParts.swift` | A ring with a hero figure inside, scaled with Dynamic Type; its own skeleton at 0 |
+| `OLNowLead` | same | The Now card's heavy first line |
+| `OLSectionCard` | same | A card of rows with its module label and count inside |
+| `OLDayFigure` | same | A centred stat for a row of figures |
+| `OLTightLabel` | same | A label style with the glyph close to its words |
+| `OLWeekScale` | `OpenlistiOS/Design/OLTimelineParts.swift` | The week strip as a scale, with each day's load |
+| `OLDayTimeline`, `OLDayBlock` | same | `OLTimeline` with meetings drawn apart by shape |
+| `OLDailyBars` | `OpenlistiOS/Design/OLActivityParts.swift` | Completions per day as Swift Charts bars that pick a day |
+
+## For the foundation
+
+`PhoneTaskSwipe` paints `OL.surface` under every task row, so on a dashboard
+(`OL.card`) a card of rows shows two tones. `OLSectionCard` fills itself with
+`OL.surface` to match; the swipe reading `\.olSurfaceMode`'s card would let
+rows sit on either mode's card.
+
+## Tests changed
+
+- `PaperAppearanceUITests`: Today's count is the ring's value now, not a
+  line of text, so the seeding check waits for `today.progress`'s value and
+  the XXXL check measures the ring (over 150 pt) instead of the old caption.
+- `ScreensUITests.testTodayClears` and `CaptureGalleryUITests.test03_today_clear`:
+  the tick-every-task loop taps a row that is on the page and not under the
+  tray, putting the tray away or scrolling first; with the hero and the heavy
+  Now card the last rows sit lower, where UI tests' lingering tray covered
+  them.
+
+## Follow-ups after merge
+
+- On a wide iPad (session E's `OLPadColumn`), Timeline at `.companion` can
+  drop its "Today" header, eyebrow and view toggle, and Today at `.primary` its
+  Timeline button.

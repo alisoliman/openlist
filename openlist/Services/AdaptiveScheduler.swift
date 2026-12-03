@@ -15,7 +15,7 @@ enum AdaptiveScheduler {
     static func plan(
         tasks: [ScheduleTask], preferences: CalendarPreferences,
         busyTimes: [FixedBusyTime] = [], placements: [PlacementInput] = [],
-        active: ActiveScheduleInput? = nil, now: Date = Date(), calendar: Calendar = .current
+        active: ActiveScheduleInput? = nil, now: Date = .now, calendar: Calendar = .current
     ) -> CalendarPlan {
         let dayStart = calendar.startOfDay(for: now)
         let horizon = calendar.date(byAdding: .day, value: max(1, min(28, preferences.horizonDays)), to: dayStart)!

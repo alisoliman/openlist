@@ -45,6 +45,9 @@ enum OLFont {
     static let buttonSmall = Font.subheadline.weight(.semibold)
     /// 13 semibold: a segment.
     static let segment = Font.footnote.weight(.semibold)
+    /// A segment's label: bold when it's the one picked, so the choice reads
+    /// in its words as well as its fill; medium otherwise.
+    static func segment(picked: Bool) -> Font { Font.footnote.weight(picked ? .bold : .medium) }
     /// 11 semibold: a dock tab's label, at the system tab bar's size. The dock
     /// holds it at the default text size and offers the Large Content Viewer.
     static let tabLabel = Font.system(size: 11, weight: .semibold)
@@ -69,13 +72,44 @@ enum OLFont {
     /// 17/22 semibold: a week strip's date.
     static let weekDate = Font.body.weight(.semibold)
 
-    /// 34 medium, tabular: a page's figure, as Activity's streak and count.
-    static let stat = Font.largeTitle.weight(.medium).monospacedDigit()
+    // MARK: Figures (ios-taste: hierarchy through scale)
+    //
+    // Numbers that are the screen's subject are SF Rounded, bold and tabular,
+    // at a size that dwarfs everything around them; their unit and label
+    // whisper beside and under them (`unit`, `meta` in `muted`). Draw a hero
+    // with `OLHeroMetric` or `.olHeroFont()`, which scale it with Dynamic Type.
 
-    /// The Working timer's minutes: 52/56 medium, tabular. `size` comes from a
-    /// `@ScaledMetric` so it grows with Dynamic Type, capped by the caller.
+    /// The hero's size at the default text size: 60 pt, the ios-taste skill's
+    /// display scale for the one number a dashboard is about.
+    static let heroSize: CGFloat = 60
+    /// As far as Dynamic Type grows a hero: 96 pt. Already larger than any
+    /// text style, it needs less growth to stay legible, and a bigger figure
+    /// would push the screen's other content off it.
+    static let heroMaxSize: CGFloat = 96
+
+    /// A hero figure at `size` (a `@ScaledMetric` of `heroSize`, capped at
+    /// `heroMaxSize` by the caller): bold, rounded, tabular.
+    static func hero(size: CGFloat = heroSize) -> Font {
+        .system(size: size, weight: .bold, design: .rounded).monospacedDigit()
+    }
+
+    /// 34 bold rounded, tabular: a stat card's figure, as Activity's streak
+    /// and count. The large title's text style, so it follows Dynamic Type
+    /// by itself (the design DNA's metric value, ~34 pt).
+    static let stat = Font.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit()
+
+    /// 22 semibold rounded, tabular: a figure inside a small card or a row.
+    static let statSmall = Font.system(.title2, design: .rounded, weight: .semibold).monospacedDigit()
+
+    /// A figure's unit or label in small capitals ("min", "done today"),
+    /// 13/18 semibold, set in `muted` beside or under its figure.
+    static let unit = Font.footnote.weight(.semibold).smallCaps()
+
+    /// The Working timer's minutes: 52/56 semibold rounded, tabular. `size`
+    /// comes from a `@ScaledMetric` so it grows with Dynamic Type, capped by
+    /// the caller.
     static func timer(size: CGFloat = 52) -> Font {
-        .system(size: size, weight: .medium).monospacedDigit()
+        .system(size: size, weight: .semibold, design: .rounded).monospacedDigit()
     }
 
     /// The tracking `.caps` asks for: 0.08 em of 11 pt.
@@ -97,5 +131,25 @@ extension View {
     /// `.caps`: 11/14 bold, 0.08 em tracking, upper-cased.
     func olCaps() -> some View {
         font(OLFont.caps).tracking(OLFont.capsTracking).textCase(.uppercase)
+    }
+
+    /// The hero figure's font: `OLFont.heroSize` scaled with Dynamic Type
+    /// from the large title, up to `maxSize`.
+    func olHeroFont(size: CGFloat = OLFont.heroSize, maxSize: CGFloat = OLFont.heroMaxSize) -> some View {
+        modifier(OLHeroFont(size: size, maxSize: maxSize))
+    }
+}
+
+private struct OLHeroFont: ViewModifier {
+    let maxSize: CGFloat
+    @ScaledMetric private var size: CGFloat
+
+    init(size: CGFloat, maxSize: CGFloat) {
+        self.maxSize = maxSize
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .largeTitle)
+    }
+
+    func body(content: Content) -> some View {
+        content.font(OLFont.hero(size: min(size, maxSize)))
     }
 }

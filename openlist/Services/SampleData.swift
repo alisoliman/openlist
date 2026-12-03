@@ -4,105 +4,277 @@
 //
 
 import Foundation
+import SwiftData
 
-/// Seeds a small set of lists into an empty debug review-session library (see
-/// `AppEnvironment.bootstrap`), so screenshots and QA open with something to
-/// look at rather than an empty canvas.
+/// The library a debug review session opens on (see
+/// `AppEnvironment.bootstrap`): the iPhone and iPad fixture's library
+/// (`OpenlistiOS/Fixtures/PhoneFixture.swift`), list for list and task for
+/// task, so the Mac's screenshots show the same person's Wednesday as the
+/// phone's. Only what the phone has no place for is the Mac's own: list
+/// summaries, and a list's headings, bullets and paragraphs.
+///
+/// Every date is relative to `now`, which a capture pins with
+/// `OpenlistFixtureNow` (2026-09-23T10:40:00 gives the mockups' moment). History
+/// that the Store dates at the moment it's written (completions, trash, work)
+/// is written through the Store and then moved back to when it happened.
 enum SampleData {
+    /// The phone mockups' moment: Wednesday 23 September 2026, 10:40, with
+    /// Draft Q3 OKRs 40 minutes into its 90. Tools/capture-screens.sh pins
+    /// the Mac's review session to it.
+    static let mockupNow = "2026-09-23T10:40:00"
+
+    /// Completions per day over the 12 weeks before today, Monday first, as
+    /// the phone's Activity heatmap has them. Today's two are the sample's
+    /// own tasks; the rest are history of tasks since erased. Sums to 81
+    /// with today's.
+    static let heatmap: [Int] = [
+        0, 1, 0, 2, 1, 0, 0, 1, 0, 3, 1, 0, 2, 0, 0, 2, 1, 0, 4, 1, 0, 1, 1, 0, 2, 0, 0, 1,
+        0, 3, 2, 1, 0, 1, 0, 2, 0, 1, 0, 5, 1, 0, 0, 1, 2, 0, 1, 0, 3, 1, 0, 0, 2, 1, 4, 0,
+        0, 2, 1, 3, 0, 1, 0, 1, 0, 2, 1, 0, 0, 2, 0, 1, 3, 0, 1, 2, 1, 1, 2, 2,
+    ]
+
+    /// The phone's weeks start on Monday (Settings: "Week starts on Monday"),
+    /// which the session's settings take as the sample is seeded.
+    static let firstWeekday = 2
+
+    /// Seeds the library and returns the work it leaves under way, Draft Q3
+    /// OKRs, when the Store knows this device (`calendarDeviceID`).
     @MainActor
-    static func seed(into store: Store) {
-        guard let inbox = store.inboxList() else { return }
+    @discardableResult
+    static func seed(into store: Store, now: Date = .now, calendar: Calendar = .current) -> WorkSession? {
+        guard let inbox = store.inboxList() else { return nil }
+        // On the minute, as the phone's mockups are. A pinned clock opens every
+        // launch at that minute, so what the sample dates from it reads the
+        // same at each one: "1 day ago", not "23 h ago" a second early.
+        let now = calendar.dateInterval(of: .minute, for: now)?.start ?? now
+        let today = calendar.startOfDay(for: now)
+        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: today)! }
+        func at(_ hour: Int, _ minute: Int = 0, dayOffset: Int = 0) -> Date {
+            calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day(dayOffset))!
+        }
         let section = store.defaultSection()
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
+        var lists: [TaskList] = []
+        var tasks: [String: Block] = [:]
 
         store.withoutLogging {
-            // A couple of unfiled captures waiting in the Inbox.
-            appendTask(store, to: DocumentContext(listID: inbox.id), "Press ⌘/ to see the keyboard shortcuts")
-            let renew = appendTask(store, to: DocumentContext(listID: inbox.id), "Renew gym membership")
-            renew.dueDate = calendar.date(byAdding: .day, value: 3, to: today)
+            let travel = store.findOrCreateLabel(named: "travel")
+            travel?.accent = .teal
+            let focus = store.findOrCreateLabel(named: "focus")
+            focus?.accent = .violet
+            let food = store.findOrCreateLabel(named: "food")
+            food?.accent = .amber
 
-            // Today
-            let personal = store.createList(title: "Personal", icon: "🌱", accent: .green, in: section)
-            let personalDoc = DocumentContext(listID: personal.id)
-            appendHeading(store, to: personalDoc, "This week", kind: .heading2)
-
-            let groceries = appendTask(store, to: personalDoc, "Do the weekly shop")
-            groceries.dueDate = today
-            groceries.recurrence = .weekly
-            let milk = store.insertChild(kind: .task, text: "Oat milk", of: groceries)
-            milk.sortIndex = 0
-            let bread = store.insertChild(kind: .task, text: "Sourdough", of: groceries)
-            bread.sortIndex = 1_024
-            bread.isCompleted = true
-            bread.completedAt = .now
-
-            let call = appendTask(store, to: personalDoc, "Call Mum")
-            call.dueDate = calendar.date(byAdding: .hour, value: 3, to: .now)
-            call.includesTime = true
-            call.isStarred = true
-
-            let bills = appendTask(store, to: personalDoc, "Pay the electricity bill")
-            bills.dueDate = calendar.date(byAdding: .day, value: -1, to: today)
-            bills.recurrence = .monthly
-
-            appendParagraph(store, to: personalDoc, "Meter reading goes on the portal before the 5th.")
-
-            // A project-shaped list showing off nesting and block variety.
-            let trip = store.createList(title: "Japan trip", icon: "🗻", accent: .indigo, in: section)
-            let tripDoc = DocumentContext(listID: trip.id)
-            trip.summary = "Two weeks in October — Tokyo, Hakone, Kyoto."
-
-            appendHeading(store, to: tripDoc, "Before we go", kind: .heading2)
-            let passport = appendTask(store, to: tripDoc, "Check passport expiry")
-            passport.isCompleted = true
-            passport.completedAt = calendar.date(byAdding: .day, value: -2, to: .now)
-
-            let booking = appendTask(store, to: tripDoc, "Book the Hakone ryokan")
-            booking.dueDate = calendar.date(byAdding: .day, value: 5, to: today)
-            store.insertChild(kind: .task, text: "Compare two nights vs three", of: booking).sortIndex = 0
-            store.insertChild(kind: .task, text: "Check the onsen has private baths", of: booking).sortIndex = 1_024
-
-            appendTask(store, to: tripDoc, "Order yen")
-            appendHeading(store, to: tripDoc, "Packing", kind: .heading2)
-            appendBullet(store, to: tripDoc, "Universal adapter")
-            appendBullet(store, to: tripDoc, "Comfortable walking shoes")
-            appendBullet(store, to: tripDoc, "Portable battery")
-
-            // A reading list demonstrating plain documents.
+            let kyoto = store.createList(title: "Weekend in Kyoto", icon: "🗻", accent: .violet, in: section)
+            let home = store.createList(title: "Home", icon: "🏡", accent: .green, in: section)
             let reading = store.createList(title: "Reading", icon: "📚", accent: .amber, in: section)
-            let readingDoc = DocumentContext(listID: reading.id)
-            appendTask(store, to: readingDoc, "Finish The Overstory")
-            appendTask(store, to: readingDoc, "Start Piranesi")
-            appendParagraph(store, to: readingDoc, "Anything by Le Guin next.")
+            let q3 = store.createList(title: "Q3 planning", icon: "💼", accent: .blue, in: section)
+            let hiring = store.createList(title: "Hiring loop", icon: "🎯", accent: .pink, in: section)
+            lists = [kyoto, home, reading, q3, hiring]
+
+            @MainActor @discardableResult
+            func task(_ title: String, in list: TaskList, due: Date? = nil, timed: Bool = false,
+                      labels: [TaskLabel?] = [], starred: Bool = false, estimate: Int = 0,
+                      created: Date? = nil) -> Block {
+                let block = store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: list.id))
+                block.dueDate = due
+                block.includesTime = timed
+                block.labelIDs = labels.compactMap { $0?.id }
+                block.isStarred = starred
+                block.schedulingEstimateMinutes = estimate
+                if let created { block.createdAt = created }
+                tasks[title] = block
+                return block
+            }
+            @MainActor @discardableResult
+            func subtask(_ title: String, of parent: Block, due: Date? = nil, timed: Bool = false) -> Block {
+                let block = store.insertChild(kind: .task, text: title, of: parent, at: .last)
+                block.dueDate = due
+                block.includesTime = timed
+                tasks[title] = block
+                return block
+            }
+            @MainActor
+            func append(_ kind: BlockKind, _ text: String, to list: TaskList) {
+                _ = store.appendBlock(kind: kind, text: text, to: DocumentContext(listID: list.id))
+            }
+
+            // Inbox: six captures, newest first, 2 hours to 4 days old.
+            for (title, hours) in [("Send Jun the photos from Nara", 2), ("Cancel the gym trial before it renews", 5),
+                                   ("Call the dentist back about the crown", 24), ("Look into a standing desk for the study", 48),
+                                   ("Return the library books", 72), ("Gift ideas for Mika’s birthday", 96)] {
+                task(title, in: inbox, created: now.addingTimeInterval(-Double(hours) * 3600))
+            }
+
+            // Weekend in Kyoto: 7 open, "1 done".
+            kyoto.summary = "Two nights in a ryokan, the Nishiki market and as many temples as we can walk to."
+            task("Renew passports", in: kyoto, due: day(3), labels: [travel])
+            let ryokan = task("Book the ryokan", in: kyoto, labels: [travel], starred: true)
+            subtask("Compare Gion vs Arashiyama", of: ryokan)
+            subtask("Email Kasuga about the tatami room", of: ryokan)
+            subtask("Pay the ryokan deposit", of: ryokan, due: at(18), timed: true)
+            task("Reserve the Nishiki market tour", in: kyoto, due: day(-2), labels: [travel, food])
+            let planters = task("Ask Mika to water the planters", in: kyoto, due: day(0))
+            var everyWednesday = Recurrence.weekly
+            everyWednesday.weekdays = [calendar.component(.weekday, from: today)]
+            planters.recurrence = everyWednesday
+            task("Pick up JR passes at Kyoto Station", in: kyoto, due: day(4), labels: [travel])
+            task("Reply to Kasuga about the tatami room", in: kyoto, labels: [travel])
+            task("Old packing list draft", in: kyoto)
+            // The Mac's own: the list as a document, with what to pack under the tasks.
+            append(.heading2, "Packing", to: kyoto)
+            append(.bullet, "Comfortable walking shoes", to: kyoto)
+            append(.bullet, "Yen for the market stalls", to: kyoto)
+            append(.bullet, "Portable battery", to: kyoto)
+
+            // Home: 3 open.
+            task("Fix the dripping bathroom tap", in: home, due: day(-1))
+            task("Order new water filters", in: home, due: at(16, 30), timed: true, estimate: 10)
+            task("Book the boiler service", in: home, due: day(9))
+            task("Try the new ramen place", in: home)
+
+            // Reading: 2 open.
+            task("Finish The Overstory", in: reading, starred: true)
+            task("Start Piranesi", in: reading)
+            append(.paragraph, "Anything by Le Guin next.", to: reading)
+
+            // Q3 planning: 4 open.
+            q3.summary = "Board update on \(day(2).formatted(.dateTime.weekday(.wide).day().month(.wide))). Three objectives, no more."
+            let okrs = task("Draft Q3 OKRs", in: q3, labels: [focus], estimate: 90)
+            okrs.note = "Keep it to three objectives. Pull last quarter’s numbers from the board deck."
+            okrs.priority = .high
+            okrs.selectedForDay = today
+            task("Close out Q2 retro actions", in: q3, due: day(-3))
+            task("Prep board update slides", in: q3, due: day(2), labels: [focus])
+            task("Share the OKR draft with leads", in: q3)
+            task("Standup notes", in: q3, due: day(0), estimate: 30)
+            task("Prep board update slides (duplicate)", in: q3)
+
+            // Hiring loop: 3 open.
+            hiring.summary = "Senior product designer. Panel interviews the week of \(day(5).formatted(.dateTime.day().month(.wide)))."
+            task("Write interview feedback for Priya", in: hiring, due: at(11, 30), timed: true, estimate: 20)
+            task("Update the design role scorecard", in: hiring, due: at(13), timed: true, estimate: 30)
+            task("Schedule the panel for Tomás", in: hiring, due: day(5))
+        }
+        store.save()
+
+        // Today's plan: pinned slots, as the phone's timeline draws them.
+        if let okrs = tasks["Draft Q3 OKRs"] {
+            store.setPlacement(for: okrs, start: now.addingTimeInterval(-40 * 60),
+                               end: now.addingTimeInterval(50 * 60), isPinned: true)
+        }
+        for (title, start, minutes) in [("Write interview feedback for Priya", at(11, 30), 20),
+                                        ("Update the design role scorecard", at(13), 30),
+                                        ("Order new water filters", at(16, 30), 10)] {
+            if let task = tasks[title] {
+                store.setPlacement(for: task, start: start, end: start.addingTimeInterval(Double(minutes) * 60), isPinned: true)
+            }
         }
 
+        // Done: yesterday's subtask, and today's two ("2 done today").
+        complete(tasks["Compare Gion vs Arashiyama"], at: at(19, 10, dayOffset: -1), in: store)
+        complete(tasks["Reply to Kasuga about the tatami room"], at: at(8, 28), in: store)
+        complete(tasks["Standup notes"], at: at(9, 46), in: store,
+                 planned: CompletionCalendarInterval(start: at(9, 15), end: at(9, 45)))
+
+        // Trash: three, one of them from Home.
+        trash(tasks["Try the new ramen place"], at: now.addingTimeInterval(-3 * 86400), in: store)
+        trash(tasks["Old packing list draft"], at: now.addingTimeInterval(-86400), in: store)
+        trash(tasks["Prep board update slides (duplicate)"], at: now.addingTimeInterval(-3 * 3600), in: store)
+
+        insertHistory(into: store, lists: lists, now: now, calendar: calendar)
+
+        // Work under way: Draft Q3 OKRs since 10:00, 50 minutes left of its 90.
+        if let deviceID = store.calendarDeviceID, let okrs = tasks["Draft Q3 OKRs"],
+           let session = store.startWorkSession(for: okrs, deviceID: deviceID, now: now.addingTimeInterval(-40 * 60)) {
+            session.plannedIntervals = [CompletionCalendarInterval(start: now.addingTimeInterval(-40 * 60),
+                                                                  end: now.addingTimeInterval(50 * 60))]
+            session.lastHeartbeatAt = now
+            store.save()
+            return session
+        }
+        return nil
+    }
+
+    /// Completes `task` through the Store, then dates its history `date`.
+    @MainActor
+    private static func complete(_ task: Block?, at date: Date, in store: Store,
+                                 planned: CompletionCalendarInterval? = nil) {
+        guard let task else { return }
+        let id = task.id
+        store.toggleCompletion(task, now: date)
+        for event in events(for: id, in: store) where event.kind == .completed {
+            event.timestamp = date
+        }
+        if let planned {
+            for record in store.completionRecords(taskID: id) { record.plannedIntervals = [planned] }
+        }
         store.save()
     }
 
-    /// A review session's calendar, in place of the Mac's own: a morning
-    /// standup, a meeting under way when the session opens and one later on,
-    /// so Today and the Calendar show meetings whatever the hour it's opened.
-    /// Times are on the quarter hour, as real meetings are; a late opening
-    /// puts the last past midnight, into tomorrow.
+    /// Moves `task` to Trash through the Store, then dates the entry `date`.
+    @MainActor
+    private static func trash(_ task: Block?, at date: Date, in store: Store) {
+        guard let task, store.trashBlocks([task]) else { return }
+        if let data = task.trashMetadataData, var metadata = try? JSONDecoder().decode(TrashMetadata.self, from: data) {
+            metadata.deletedAt = date
+            task.trashMetadataData = try? JSONEncoder().encode(metadata)
+        }
+        for event in events(for: task.id, in: store) where event.kind == .deleted {
+            event.timestamp = date
+        }
+        store.save()
+    }
+
+    @MainActor
+    private static func events(for taskID: UUID, in store: Store) -> [ActivityEvent] {
+        (try? store.context.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.blockID == taskID }))) ?? []
+    }
+
+    /// The heatmap's earlier completions: saved history of tasks done and since
+    /// erased, which Activity counts as the Store's own completions are counted.
+    @MainActor
+    private static func insertHistory(into store: Store, lists: [TaskList], now: Date, calendar: Calendar) {
+        let today = calendar.startOfDay(for: now)
+        let weekday = (calendar.component(.weekday, from: today) + 5) % 7
+        guard let weekStart = calendar.date(byAdding: .day, value: -weekday, to: today),
+              let first = calendar.date(byAdding: .day, value: -7 * 11, to: weekStart) else { return }
+        let titles = ["Water the herbs", "Send the invoice", "Book a haircut", "Answer Lena", "Tidy the desk",
+                      "Read two chapters", "Pay the phone bill", "Plan the week", "Back up the laptop",
+                      "Review the budget", "Call Grandma", "Clean the fridge", "Sort the receipts"]
+        var index = 0
+        for (offset, count) in heatmap.enumerated() {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: first), date < today else { continue }
+            // Yesterday's subtask is one of its two, done through the Store.
+            let fixtureDone = calendar.isDate(date, inSameDayAs: calendar.date(byAdding: .day, value: -1, to: today)!) ? 1 : 0
+            for slot in 0..<max(0, count - fixtureDone) {
+                let list = lists[index % lists.count]
+                let at = calendar.date(bySettingHour: 9 + (slot * 3 + index) % 10, minute: (index * 17) % 60,
+                                       second: 0, of: date)!
+                let event = ActivityEvent(kind: .completed, title: titles[index % titles.count], blockID: UUID(),
+                                          listID: list.id, listTitle: list.displayTitle, listIcon: list.icon)
+                event.timestamp = at
+                event.change = TaskActivityChange(completionID: UUID(), completedAt: at,
+                                                  completedOccurrenceID: UUID(), completionWasRecurring: false)
+                store.context.insert(event)
+                index += 1
+            }
+        }
+        store.save()
+    }
+
+    /// A review session's calendar, in place of the Mac's own: the phone
+    /// fixture's day, the morning's team standup, 09:30–09:45, and Design
+    /// sync, 14:00–15:00.
     static func meetings(now: Date, calendar: Calendar = .current) -> [FixedBusyTime] {
         let today = calendar.startOfDay(for: now)
-        let quarter: TimeInterval = 15 * 60
-        let start = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / quarter).rounded(.down) * quarter)
-        var meetings: [FixedBusyTime] = []
-        if let standup = calendar.date(bySettingHour: 9, minute: 30, second: 0, of: today) {
-            meetings.append(FixedBusyTime(id: "sample-standup", title: "Team standup", start: standup,
-                                          end: standup.addingTimeInterval(quarter), location: "Video call", calendarTitle: "Work"))
-        }
-        let review = start.addingTimeInterval(-2 * quarter)
-        meetings.append(FixedBusyTime(id: "sample-design-review", title: "Design review", start: review,
-                                      end: review.addingTimeInterval(4 * quarter), location: "Studio, 3rd floor",
-                                      calendarTitle: "Work"))
-        let catchUp = start.addingTimeInterval(5 * quarter)
-        meetings.append(FixedBusyTime(id: "sample-catch-up", title: "Catch-up with Maya", start: catchUp,
-                                      end: catchUp.addingTimeInterval(2 * quarter), calendarTitle: "Personal"))
-        // Only what's left of today and tomorrow, not yesterday's evening.
-        return meetings.filter { $0.end > today }
+        guard let standup = calendar.date(bySettingHour: 9, minute: 30, second: 0, of: today),
+              let sync = calendar.date(bySettingHour: 14, minute: 0, second: 0, of: today) else { return [] }
+        return [
+            FixedBusyTime(id: "sample-team-standup", title: "Team standup", start: standup,
+                          end: standup.addingTimeInterval(15 * 60), location: "Video call", calendarTitle: "Work"),
+            FixedBusyTime(id: "sample-design-sync", title: "Design sync", start: sync, end: sync.addingTimeInterval(3600),
+                          location: "Studio, 3rd floor", calendarTitle: "Work"),
+        ]
     }
 
     /// A long day for a review session (`OpenlistReviewMeetings` = "long"):
@@ -114,11 +286,11 @@ enum SampleData {
             ("early-run", "Run", 6, 30, 45, nil),
             ("planning", "Weekly planning", 8, 0, 30, "Video call"),
             ("one-on-one", "1:1 with Sam", 10, 15, 30, nil),
-            ("lunch", "Lunch with Priya", 12, 30, 60, "Café Lumen"),
-            ("customer", "Customer call", 14, 0, 45, "Video call"),
+            ("lunch", "Lunch with Jun", 12, 30, 60, "Café Lumen"),
+            ("customer", "Customer call", 15, 15, 45, "Video call"),
             ("sprint", "Sprint review", 16, 0, 60, "Studio, 3rd floor"),
             ("pickup", "School pickup", 17, 30, 30, nil),
-            ("dinner", "Dinner with Alex", 19, 30, 90, "Osteria"),
+            ("dinner", "Dinner with Mika", 19, 30, 90, "Osteria"),
             ("late-sync", "Late sync with the US team", 22, 0, 45, "Video call"),
         ]
         let more = day.compactMap { item -> FixedBusyTime? in
@@ -128,31 +300,5 @@ enum SampleData {
                                  calendarTitle: "Work")
         }
         return meetings(now: now, calendar: calendar) + more
-    }
-
-    // MARK: - Builders
-
-    @MainActor
-    @discardableResult
-    private static func appendTask(_ store: Store, to document: DocumentContext, _ text: String) -> Block {
-        store.appendBlock(kind: .task, text: text, to: document)
-    }
-
-    @MainActor
-    @discardableResult
-    private static func appendHeading(_ store: Store, to document: DocumentContext, _ text: String, kind: BlockKind) -> Block {
-        store.appendBlock(kind: kind, text: text, to: document)
-    }
-
-    @MainActor
-    @discardableResult
-    private static func appendParagraph(_ store: Store, to document: DocumentContext, _ text: String) -> Block {
-        store.appendBlock(kind: .paragraph, text: text, to: document)
-    }
-
-    @MainActor
-    @discardableResult
-    private static func appendBullet(_ store: Store, to document: DocumentContext, _ text: String) -> Block {
-        store.appendBlock(kind: .bullet, text: text, to: document)
     }
 }
