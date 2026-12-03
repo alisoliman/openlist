@@ -299,7 +299,7 @@ enum NXType {
     static let headline: CGFloat = 15
     /// A calendar day's number and other larger single words.
     static let title: CGFloat = 17
-    /// The sans panel titles and the triage card's task.
+    /// The sans panel titles, and the triage card's task with serif titles off.
     static let largeTitle: CGFloat = 22
     /// The sans screen title, where serif titles are off and the serif's 34
     /// would be.

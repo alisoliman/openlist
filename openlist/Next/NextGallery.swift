@@ -390,8 +390,10 @@ private struct NXTrashRow: View {
         let workbench = env.workbench
         let flying = workbench.flying.contains(entry.id)
         HStack(spacing: 11) {
-            Image(systemName: entry.isList ? "square.2.layers.3d" : "circle")
-                .font(.system(size: NXType.headline))
+            // A muted trash glyph, not a task's open circle: nothing here
+            // can be checked off until it's restored.
+            Image(systemName: entry.isList ? "square.2.layers.3d" : "trash")
+                .font(.system(size: entry.isList ? NXType.headline : NXType.body))
                 .foregroundStyle(NX.ink(0.3))
                 .frame(width: 18)
                 .accessibilityHidden(true)
@@ -419,14 +421,17 @@ private struct NXTrashRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             // One element, as it reads; Restore and Hold to Erase stay buttons of their own.
             .accessibilityElement(children: .combine)
+            // Named, as Hold to Erase beside it is: a bare archive-box
+            // symbol said nothing. The same line-height 1 label, so the two
+            // buttons are one height.
             Button { workbench.restore(entry) } label: {
-                // The design's 13pt icon box, so the button is its 25pt, 6 + 13 + 6.
-                Image(systemName: "arrow.up.bin").font(.system(size: NXType.callout)).frame(height: 13)
+                Text("Restore")
+                    .font(.system(size: NXType.callout, weight: .semibold))
+                    .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 7,
                                             padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9),
-                                            foreground: NX.ink(0.5), hoverForeground: NX.ink))
-            .help("Restore")
+                                            foreground: NX.textSecondary, hoverForeground: NX.ink))
             .accessibilityLabel("Restore")
             NXHoldButton(title: "Hold to Erase", holdingTitle: "Keep Holding…",
                          padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9), radius: 7, rest: 0,
@@ -475,8 +480,8 @@ private struct NXTrashRow: View {
         // The icon the list had when this was deleted; older items use the list's current one.
         let icon = metadata.listIcon.map { $0.isEmpty ? "📋" : $0 } ?? list?.glyph ?? ""
         if icon.isEmpty { return Text(verbatim: "From \(metadata.formerLocation) · \(rest)") }
-        if NXListGlyph.isSymbolName(icon) {
-            return Text("From \(Image(systemName: icon)) \(metadata.formerLocation) · \(rest)")
+        if icon == NXListGlyph.inboxEmoji || NXListGlyph.isSymbolName(icon) {
+            return Text("From \(NXListGlyph.text(icon, size: 11)) \(metadata.formerLocation) · \(rest)")
         }
         // The emoji at the size the design's 11px line draws it, not Core Text's larger one.
         let glyph = Text(verbatim: icon).font(.system(size: NXListGlyph.emojiPointSize(11)))

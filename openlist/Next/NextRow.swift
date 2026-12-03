@@ -639,6 +639,12 @@ enum NXRowChips {
         var chips: [NXChipModel] = []
         let done = task.isCompleted
         let now = options.now ?? .now
+        // An open task's priority as the phone's meter, first, where the
+        // phone's row marks it before the title.
+        if !done, task.priority != .none {
+            chips.append(NXChipModel(id: "priority", label: "\(task.priority.title) priority", pops: .onChange,
+                                     priority: task.priority))
+        }
         // The list as its glyph alone, and only on a task of its own: a
         // subtask is in its parent's list.
         if options.showList, task.listID != options.listID, let list = library.list(task.listID),

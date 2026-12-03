@@ -161,9 +161,13 @@ private struct NXTriageCard: View {
         let exit = workbench.triageExit
         let lifted = liftedID == task.id
         let editing = workbench.triageEdit?.taskID == task.id
-        // The design's 22/1.3 over SwiftUI's 26pt line: 2.6pt between lines,
+        // A task on its own is a title, in the serif's 26/1.1 as the
+        // inspector and the Working card set it; with serif titles off, the
+        // design's 22/1.3 over SwiftUI's 26pt line: 2.6pt between lines,
         // half of it above the first and below the last.
-        let titleLeading = NXType.largeTitle * 1.3 - NX.lineHeight(NXType.largeTitle)
+        let serif = style.serifTitles
+        let titleLeading = serif ? 2 * NX.serifLeading(Self.serifSize, lineHeight: 1.1)
+                                 : NXType.largeTitle * 1.3 - NX.lineHeight(NXType.largeTitle)
         VStack(alignment: .leading, spacing: 0) {
             topLine
             Group {
@@ -171,9 +175,9 @@ private struct NXTriageCard: View {
                     editLine
                 } else {
                     Text(task.displayTitle)
-                        .font(.system(size: NXType.largeTitle, weight: .medium))
-                        .kerning(-0.11)
-                        .lineSpacing(titleLeading)
+                        .font(titleFont)
+                        .kerning(serif ? 0 : -0.11)
+                        .lineSpacing(max(0, titleLeading))
                         .foregroundStyle(NX.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         // A click on the title edits it, as R does.
@@ -263,8 +267,8 @@ private struct NXTriageCard: View {
                          text: Binding(get: { workbench.triageEdit?.text ?? "" },
                                        set: { workbench.triageEdit?.text = $0 }))
             .textFieldStyle(.plain)
-            .font(.system(size: NXType.largeTitle, weight: .medium))
-            .kerning(-0.11)
+            .font(titleFont)
+            .kerning(style.serifTitles ? 0 : -0.11)
             .foregroundStyle(NX.ink)
             .focused($editFocused)
             .onSubmit { workbench.commitTriageEdit(task) }
@@ -273,6 +277,13 @@ private struct NXTriageCard: View {
             .accessibilityLabel("Edit task")
             .accessibilityHint("Type a new title, or a date, @list, #label, !priority or ~estimate. Return applies it, Escape cancels.")
             .accessibilityIdentifier("triage.edit")
+    }
+
+    private static let serifSize: CGFloat = 26
+
+    /// The title's face, and its edit line's, so editing doesn't change it.
+    private var titleFont: Font {
+        style.serifTitles ? NX.serif(Self.serifSize) : .system(size: NXType.largeTitle, weight: .medium)
     }
 
     /// What the edit line will write, as capture's chips preview it.

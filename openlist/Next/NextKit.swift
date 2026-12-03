@@ -41,6 +41,8 @@ struct NXChipModel: Identifiable {
     /// A list chip drawn as the list's glyph alone, with no pill, its name
     /// under the pointer and to VoiceOver.
     var glyphOnly = false
+    /// A priority chip, drawn as its meter alone (`NXPriorityMeter`).
+    var priority: TaskPriority?
 }
 
 /// When a task row's chip plays chipIn, as each of the design's row chips
@@ -81,7 +83,12 @@ struct NXChip: View {
     }
 
     var body: some View {
-        if chip.glyphOnly, let list = chip.glyph {
+        if let priority = chip.priority {
+            // The checkbox already tells VoiceOver the priority.
+            NXPriorityMeter(priority: priority)
+                .help(chip.label)
+                .accessibilityHidden(true)
+        } else if chip.glyphOnly, let list = chip.glyph {
             NXListGlyph(list: list, size: NXType.callout)
                 .frame(minWidth: 14)
                 .help(chip.label)
@@ -162,6 +169,31 @@ struct NXChip: View {
         case .amber: (NX.amberText, NX.amber.opacity(0.18))
         case let .place(text, wash): (text, wash)
         }
+    }
+}
+
+// MARK: - Priority
+
+/// A task's priority as three rising bars, as many filled as it is urgent,
+/// in its checkbox ring's colour: the phone's `OLPriorityMeter`, in rows and
+/// the inspector alike, so the count says it without the colour
+/// (Differentiate Without Color). Decorative: the checkbox or the words
+/// beside it say the priority.
+struct NXPriorityMeter: View {
+    let priority: TaskPriority
+    /// The bars' module: 3 is a row's, 11pt words' height.
+    var unit: CGFloat = 3
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: unit * 0.75) {
+            ForEach(1...3, id: \.self) { level in
+                RoundedRectangle(cornerRadius: unit * 0.4, style: .continuous)
+                    .fill(level <= priority.rawValue ? NX.priorityStroke(priority) ?? NX.openRing : NX.ink(0.14))
+                    .frame(width: unit * 1.25, height: unit * (1.5 + CGFloat(level)))
+            }
+        }
+        .fixedSize()
+        .accessibilityHidden(true)
     }
 }
 
