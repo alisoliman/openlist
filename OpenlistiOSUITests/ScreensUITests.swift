@@ -42,9 +42,30 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.today")
         let open = NSPredicate(format: "label BEGINSWITH 'Complete '")
         var ticked = 0
-        while app.buttons.matching(open).count > 0, ticked < 20 {
-            app.buttons.matching(open).firstMatch.tap()
-            ticked += 1
+        // Ticks whichever open task can be tapped: the last tick's message
+        // stays up in UI tests and can cover the next row, low on Today
+        // under its ring and Now card, and a row leaving has no frame.
+        var tries = 0
+        while app.buttons.matching(open).count > 0, ticked < 25, tries < 50 {
+            tries += 1
+            let rows = app.buttons.matching(open).allElementsBoundByIndex.filter {
+                $0.exists && $0.frame.width > 1 && $0.frame.height > 1
+            }
+            guard let first = rows.first else {
+                usleep(300_000)
+                continue
+            }
+            // On the page and not under the tray, else the page scrolls to it.
+            if let next = rows.first(where: { app.frame.contains($0.frame) && $0.isHittable }) {
+                next.tap()
+                ticked += 1
+            } else if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
+                app.dismissTray()
+            } else if first.frame.minY < app.frame.midY {
+                app.swipeDown()
+            } else {
+                app.swipeUp()
+            }
         }
         XCTAssertTrue(app.staticTexts["Today is clear"].waitForExistence(timeout: 15))
         snap(app, "today-clear")

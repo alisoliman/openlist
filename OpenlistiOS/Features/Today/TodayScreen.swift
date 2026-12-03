@@ -6,10 +6,12 @@
 import SwiftData
 import SwiftUI
 
-/// The paper companion's day: progress, the Now card (what's on now and
-/// next, meetings and planned work alike, with Fit for the tasks that have no
-/// time yet), and quiet cards separating overdue, due, planned, tonight's
-/// and starred tasks.
+/// The day as a dashboard (docs/design/ios-taste/A.md): the hero ring of
+/// what's done, the Now card with what to do now or next set heaviest
+/// (meetings and planned work alike, with Fit for the tasks that have no time
+/// yet), then a card for each of overdue, due, tonight's, planned and starred
+/// tasks. A clear day becomes its own screen; an empty library shows the
+/// day's shape.
 struct TodayScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -46,7 +48,6 @@ private struct TodayPage: View {
     let now: Date
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var completionHistory = ActivityHeatmapCache()
@@ -69,44 +70,60 @@ private struct TodayPage: View {
         let additional = agenda.additionalCompletions(in: historyDay)
         let completedCount = rows.doneToday.count + additional.count
         let historyWindow = HistoryWindow(today: day, calendar: calendar, weeks: 12)
-        let scrolls = dynamicTypeSize.isAccessibilitySize || !clear || schedule.hasRest
-            || completedCount > 0 || completionHistoryUnreadable
-        OLScreen(identifier: PhoneRoute.today.screenIdentifier, scrolls: scrolls) {
-            TodayProgressHeader(title: "Today",
-                                done: agenda.progress.done + additional.count, total: agenda.progress.total + additional.count) {
+        let first = library.tasks.isEmpty
+        let loading = clear && env.awaitsFirstImport(library)
+        // Only the loading state, centred on the page, stands still.
+        let scrolls = !loading
+        let identity = PhoneTab.today.identity
+        OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: scrolls) {
+            OLTopBar {
+                OLTitle("Today")
+                    .padding(.leading, 10)
+            } trailing: {
                 OLIconButton("calendar", label: "Timeline", kind: .bare) { navigator.openTimeline(on: nil) }
                     .accessibilityIdentifier("today.timeline")
                 OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
                     .accessibilityIdentifier("today.settings")
+            }
+        } content: {
+            if loading {
+                OLLoadingState("Getting your lists from iCloud…")
+                    .frame(maxHeight: .infinity)
+            } else if clear && first {
+                TodaySkeleton(day: day) { navigator.open(.capture(CaptureRequest(dueToday: true))) }
+                    .padding(.top, 8)
+            } else if clear {
+                TodayClear(done: completedCount, streak: completionHistory.heatmap?.streak ?? 0,
+                           focused: focusedMinutes(on: day)) {
+                    if let tomorrow = calendar.date(byAdding: .day, value: 1, to: day) { navigator.openTimeline(on: tomorrow) }
+                }
+            } else {
+                TodayHero(day: day, done: agenda.progress.done + additional.count,
+                          total: agenda.progress.total + additional.count,
+                          overdue: rows.overdue.count { agendaIDs.contains($0.id) })
+                    .padding(.top, 8)
             }
             // Today's meetings can still be shown on a clear day.
             if !clear || schedule.hasRest {
                 TodayScheduleCard(schedule: schedule, work: work, now: now,
                                   toPlan: PhoneSchedule.unplaced(agenda.scheduled, slotted: { slots[$0] != nil },
                                                                  workID: work.task?.id, closing: env.actions.closing),
-                                  showsNotes: !clear, folds: true, cardShadow: .softCard)
+                                  showsNotes: !clear, folds: true)
                     .padding(.top, OLMetrics.headerGap)
             }
-            if clear {
-                if env.awaitsFirstImport(library) {
-                    OLLoadingState("Getting your lists from iCloud…")
-                        .frame(maxHeight: .infinity)
-                } else {
-                    let first = library.tasks.isEmpty
-                    OLEmptyState(symbol: "sun.max", title: "Today is clear", message: "Nothing is overdue, due, planned or starred.",
-                                 actionTitle: first ? "Add a task" : "Look at tomorrow") {
-                        if first { navigator.open(.capture(CaptureRequest(dueToday: true))) }
-                        else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: day) { navigator.openTimeline(on: tomorrow) }
-                    }
-                    .padding(.top, scrolls ? OLMetrics.headerGap : 0)
-                    .frame(maxHeight: .infinity)
-                }
+            VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
+                taskGroup("Overdue", symbol: "exclamationmark.circle.fill", tint: OL.danger, rows: rows.overdue,
+                          agendaIDs: agendaIDs, slots: slots, day: day)
+                taskGroup("Due today", symbol: "calendar", tint: identity.text, rows: rows.due, agendaIDs: agendaIDs,
+                          slots: slots, day: day, showsDueToday: false)
+                taskGroup("Planned", symbol: "sun.max", tint: identity.text, rows: rows.planned, agendaIDs: agendaIDs,
+                          slots: slots, day: day)
+                taskGroup("Tonight", symbol: "moon.stars", tint: identity.text, rows: rows.tonight, agendaIDs: agendaIDs,
+                          slots: slots, day: day)
+                taskGroup("Starred", symbol: "star.fill", tint: OL.starText, rows: rows.starred, agendaIDs: agendaIDs,
+                          slots: slots, day: day)
             }
-            taskGroup("Overdue", rows: rows.overdue, agendaIDs: agendaIDs, slots: slots, day: day)
-            taskGroup("Due today", rows: rows.due, agendaIDs: agendaIDs, slots: slots, day: day, showsDueToday: false)
-            taskGroup("Planned", rows: rows.planned, agendaIDs: agendaIDs, slots: slots, day: day)
-            taskGroup("Tonight", rows: rows.tonight, agendaIDs: agendaIDs, slots: slots, day: day)
-            taskGroup("Starred", rows: rows.starred, agendaIDs: agendaIDs, slots: slots, day: day)
+            .padding(.top, clear ? 0 : OLMetrics.cardGap)
             if completedCount > 0 {
                 TodayCompletedSection(rows: rows.doneToday, additional: additional, day: day,
                                       subtitle: subtitle(for:visibleIDs:))
@@ -130,6 +147,8 @@ private struct TodayPage: View {
                 .accessibilityIdentifier("today.add")
             }
         }
+        // The day cleared: a moment worth feeling, once.
+        .olFeedback(.success, trigger: clear) { old, new in !old && new }
         .task(id: historyWindow) { reloadHistory(historyWindow) }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in reloadHistory(historyWindow) }
         .onChange(of: env.remoteChangeCount) { reloadHistory(historyWindow) }
@@ -154,31 +173,32 @@ private struct TodayPage: View {
         }
     }
 
-    @ViewBuilder private func taskGroup(_ title: String, rows: [BlockRow], agendaIDs: Set<UUID>, slots: [UUID: Date],
-                                        day: Date, showsDueToday: Bool = true) -> some View {
+    @ViewBuilder private func taskGroup(_ title: String, symbol: String, tint: Color, rows: [BlockRow], agendaIDs: Set<UUID>,
+                                        slots: [UUID: Date], day: Date, showsDueToday: Bool = true) -> some View {
         if !rows.isEmpty {
             let visibleIDs = Set(rows.lazy.map(\.id))
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 7) {
-                    Text(title).font(OLFont.groupHeader).accessibilityAddTraits(.isHeader)
-                    Text("\(rows.count { agendaIDs.contains($0.id) })").font(.caption.monospacedDigit())
-                }
-                .foregroundStyle(OL.muted)
-                .padding(.horizontal, 4)
-                OLCardRows(rows, depth: \.depth, shadow: .softCard) { row, separator in
-                    let task = row.block
-                    PhoneTaskRow(task: task, context: .today, depth: row.depth,
-                                 subtitle: subtitle(for: task, visibleIDs: visibleIDs),
-                                 separator: separator, slot: slots[task.id], agendaDay: day,
-                                 showsDueToday: showsDueToday,
-                                 subtasks: task.isStarred ? progress(of: task) : nil)
-                }
+            OLSectionCard(title, symbol: symbol, tint: tint, count: rows.count { agendaIDs.contains($0.id) }, items: rows,
+                          depth: \.depth) { row, separator in
+                let task = row.block
+                PhoneTaskRow(task: task, context: .today, depth: row.depth,
+                             subtitle: subtitle(for: task, visibleIDs: visibleIDs),
+                             separator: separator, slot: slots[task.id], agendaDay: day,
+                             showsDueToday: showsDueToday,
+                             subtasks: task.isStarred ? progress(of: task) : nil)
             }
-            .padding(.top, OLMetrics.groupGap)
             // Moved as one when the page shifts, as the schedule folding
             // does, so the due menus drawn over the rows move with them.
             .geometryGroup()
         }
+    }
+
+    /// Minutes of work recorded today, for the clear day's figures.
+    private func focusedMinutes(on day: Date) -> Int {
+        let calendar = env.settings.calendar
+        let minutes = env.store.workSessions()
+            .filter { calendar.isDate($0.startedAt, inSameDayAs: day) }
+            .reduce(0) { $0 + env.calendar.recordedMinutes(for: $1, now: now) }
+        return Int(minutes.rounded())
     }
 
     private func subtitle(for task: Block, visibleIDs: Set<UUID>) -> String? {

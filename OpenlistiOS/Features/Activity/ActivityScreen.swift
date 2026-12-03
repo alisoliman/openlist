@@ -6,10 +6,11 @@
 import SwiftData
 import SwiftUI
 
-/// Activity (mockup 14), pushed from Today or Settings: the streak and the
-/// twelve weeks' count, the heatmap, whose days open what was done on them,
-/// and Recent changes, the newest with Undo while this session can take it
-/// back.
+/// Activity, pushed from Today or Settings, as a dashboard
+/// (docs/design/ios-taste/A.md; Health's metric template): the twelve weeks'
+/// count as the hero with the streak beside it, the days' completions as bars
+/// that also pick a day, what was done on the picked day, and Recent changes,
+/// the newest with Undo while this session can take it back.
 struct ActivityScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @State private var heatmap: ActivityHeatmap?
@@ -27,14 +28,12 @@ struct ActivityScreen: View {
         let calendar = env.settings.calendar
         let today = calendar.startOfDay(for: now)
         let selected = day ?? today
-        OLScreen(identifier: PhoneRoute.activity.screenIdentifier) {
+        OLScreen(identifier: PhoneRoute.activity.screenIdentifier, mode: .dashboard) {
             OLTopBar { OLBackButton(env.backTitle(for: .activity)) { navigator.pop() } }
         } content: {
             OLHeader("Activity")
             if let heatmap {
-                stats(heatmap)
-                    .padding(.top, 12)
-                ActivityGrid(heatmap: heatmap, today: today, selection: selected, calendar: calendar) { day = $0 == today ? nil : $0 }
+                hero(heatmap, today: today, selected: selected, calendar: calendar)
                     .padding(.top, OLMetrics.headerGap)
                 dayGroup(heatmap: heatmap, day: selected, today: today, now: now)
             } else if unreadable {
@@ -64,40 +63,46 @@ struct ActivityScreen: View {
         return heatmap.streak > 0 ? "\(heatmap.streak)-day streak · \(total)" : total
     }
 
-    /// The streak and the twelve weeks' count as the page's figures, large
-    /// over a quiet label each, so the first glance lands on them rather
-    /// than on a grey line under the title. VoiceOver reads them as one
-    /// line, the summary.
-    private func stats(_ heatmap: ActivityHeatmap) -> some View {
-        let figures = Group {
-            if heatmap.streak > 0 { stat(heatmap.streak, label: "day streak") }
-            stat(heatmap.total, label: "done in 12 weeks")
-        }
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 36) {
-                figures
-                Spacer(minLength: 0)
+    /// The hero card (Health's summary over its chart): the twelve weeks'
+    /// count at display size in the accent, the streak a step smaller beside
+    /// it, and under them the days as bars, which pick the day below. With
+    /// nothing done yet, the chart's skeleton. VoiceOver reads the figures as
+    /// one line, the summary.
+    private func hero(_ heatmap: ActivityHeatmap, today: Date, selected: Date, calendar: Calendar) -> some View {
+        OLCard(spacing: 14) {
+            figures(heatmap)
+            if heatmap.total > 0 {
+                OLDailyBars(days: heatmap.days.map { OLDailyBars.Day(id: $0.id, count: $0.count) }, selection: selected,
+                            today: today, calendar: calendar) { day = $0 == today ? nil : $0 }
+            } else {
+                OLSkeletonState(.chart, title: "Nothing done yet", message: "Each task you complete adds a bar here.")
             }
-            VStack(alignment: .leading, spacing: 12) { figures }
-                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func figures(_ heatmap: ActivityHeatmap) -> some View {
+        let total = OLHeroMetric(heatmap.total, unit: "done", label: "in 12 weeks", tint: OL.accentText)
+        let streak = OLHeroMetric(heatmap.streak, unit: heatmap.streak == 1 ? "day" : "days", label: "Streak",
+                                  tint: OL.ink, scale: .stat, alignment: .trailing)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .lastTextBaseline, spacing: 16) {
+                total
+                Spacer(minLength: 0)
+                if heatmap.streak > 0 { streak }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                total
+                if heatmap.streak > 0 {
+                    OLHeroMetric(heatmap.streak, unit: heatmap.streak == 1 ? "day" : "days", label: "Streak", tint: OL.ink,
+                                 scale: .stat)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary(heatmap))
         .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier("activity.summary")
-    }
-
-    private func stat(_ value: Int, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("\(value)")
-                .font(OLFont.stat)
-                .foregroundStyle(OL.ink)
-                .contentTransition(.numericText())
-            Text(label)
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-        }
-        .fixedSize()
     }
 
     // MARK: The picked day
@@ -107,8 +112,16 @@ struct ActivityScreen: View {
         let entry = heatmap.days.first { calendar.isDate($0.id, inSameDayAs: day) }
         let done = (entry?.completions ?? []).sorted { $0.date > $1.date }
         let title = day == today ? "Today" : OLFormat.eyebrowDate(day, calendar: calendar)
+        let count = entry?.count ?? 0
         return OLGroup(title) {
-            Text("\(entry?.count ?? 0) done").fontWeight(.medium).contentTransition(.numericText())
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(count)")
+                    .font(OLFont.statSmall)
+                    .foregroundStyle(OL.ink)
+                    .contentTransition(.numericText(value: Double(count)))
+                Text("done").font(OLFont.unit)
+            }
+            .accessibilityElement(children: .combine)
         } content: {
             if done.isEmpty {
                 Text(day == today ? "Nothing done yet today." : "Nothing done this day.")
@@ -208,114 +221,6 @@ struct ActivityScreen: View {
             unreadable = true
         }
         changes = ActivityChange.recent(in: env.store, now: now)
-    }
-}
-
-/// The heatmap: twelve weeks as columns, a week's days down each. A day with
-/// completions shades by how many; today has an accent ring, the picked day
-/// an ink one. A tap anywhere on the card picks the day nearest it, so the
-/// gaps between the small cells aren't dead; VoiceOver picks each day as
-/// its own element.
-private struct ActivityGrid: View {
-    let heatmap: ActivityHeatmap
-    let today: Date
-    let selection: Date
-    let calendar: Calendar
-    let pick: (Date) -> Void
-    @State private var width: CGFloat = 0
-
-    /// 23 pt cells 4 pt apart, inside 12 pt sides and 14 pt top and bottom.
-    private static let cellHeight: CGFloat = 23
-    private static let gap: CGFloat = 4
-    private static let inset = CGSize(width: 12, height: 14)
-
-    var body: some View {
-        let days = heatmap.days
-        VStack(spacing: 0) {
-            HStack(spacing: Self.gap) {
-                ForEach(0..<12, id: \.self) { week in
-                    VStack(spacing: Self.gap) {
-                        ForEach(0..<7, id: \.self) { row in
-                            let index = week * 7 + row
-                            if index < days.count { cell(days[index]) } else { upcoming(row) }
-                        }
-                    }
-                }
-            }
-            .padding(.top, Self.inset.height)
-            .padding(.bottom, 10)
-            .padding(.horizontal, Self.inset.width)
-            .contentShape(.rect)
-            .onTapGesture { pickDay(nearest: $0) }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            legend
-                .padding(.horizontal, Self.inset.width)
-                .padding(.bottom, Self.inset.height)
-        }
-        .olCard()
-        .olFeedback(.selection, trigger: selection)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Completions by day")
-    }
-
-    /// What the shades mean, as the Mac's heatmap says it: "Fewer", the five
-    /// bands, "More". Out of VoiceOver's way, as each day says its count.
-    private var legend: some View {
-        HStack(spacing: 4) {
-            Spacer(minLength: 0)
-            Text("Fewer").padding(.trailing, 2)
-            ForEach(0..<5, id: \.self) { level in
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(OL.heat(level))
-                    .frame(width: 11, height: 11)
-            }
-            Text("More").padding(.leading, 2)
-        }
-        .font(OLFont.meta)
-        .foregroundStyle(OL.muted)
-        .accessibilityHidden(true)
-    }
-
-    /// A day of this week still to come: nothing drawn, "Friday, upcoming".
-    private func upcoming(_ row: Int) -> some View {
-        let first = heatmap.days.last.map { calendar.dateInterval(of: .weekOfYear, for: $0.id)?.start ?? $0.id }
-        let day = first.flatMap { calendar.date(byAdding: .day, value: row, to: $0) }
-        return Color.clear
-            .frame(height: Self.cellHeight)
-            .accessibilityElement()
-            .accessibilityLabel(day.map { "\($0.formatted(.dateTime.weekday(.wide))), upcoming" } ?? "Upcoming")
-    }
-
-    private func cell(_ day: ActivityHeatmapDay) -> some View {
-        let isToday = calendar.isDate(day.id, inSameDayAs: today)
-        let isPicked = calendar.isDate(day.id, inSameDayAs: selection)
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        return shape.fill(OL.heat(ActivityBand.level(day.count)))
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.cellHeight)
-            .overlay {
-                if isPicked { shape.strokeBorder(OL.ink, lineWidth: 2) }
-                else if isToday { shape.strokeBorder(OL.accentText, lineWidth: 2) }
-            }
-            .accessibilityElement()
-            // Today's ring is told apart by its colour alone, so it's said.
-            .accessibilityLabel("\(OLFormat.eyebrowDate(day.id, calendar: calendar))\(isToday ? ", Today" : ""), \(day.count) done")
-            .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { pick(day.id) }
-    }
-
-    /// Picks the day whose cell's centre is nearest `point`, in the card's
-    /// padded grid.
-    private func pickDay(nearest point: CGPoint) {
-        let cellWidth = (width - 2 * Self.inset.width - 11 * Self.gap) / 12
-        guard cellWidth > 0 else { return }
-        func distance(_ index: Int) -> CGFloat {
-            let x = Self.inset.width + CGFloat(index / 7) * (cellWidth + Self.gap) + cellWidth / 2
-            let y = Self.inset.height + CGFloat(index % 7) * (Self.cellHeight + Self.gap) + Self.cellHeight / 2
-            return hypot(point.x - x, point.y - y)
-        }
-        guard let nearest = heatmap.days.indices.min(by: { distance($0) < distance($1) }) else { return }
-        pick(heatmap.days[nearest].id)
     }
 }
 

@@ -95,8 +95,11 @@ final class PaperAppearanceUITests: XCTestCase {
     func testAccessibilityXXXLKeepsEssentialControlsReachable() {
         let app = makeApp(appearance: "light", largeType: true)
         open("today", screen: "today", in: app)
-        let count = app.staticTexts["2 of 13 done"]
-        XCTAssertGreaterThan(count.frame.height, 35, "The accessibility XXXL launch argument must enlarge the progress count; default-size captures do not verify large text")
+        // Today's count is the figure in its progress ring, which grows from
+        // 140 pt with the text size (capped at 180).
+        let ring = app.screen("today.progress")
+        XCTAssertEqual(ring.value as? String, "2 of 13 done")
+        XCTAssertGreaterThan(ring.frame.height, 150, "The accessibility XXXL launch argument must enlarge the progress ring; default-size captures do not verify large text")
         XCTAssertTrue(app.buttons["today.settings"].isHittable)
         snapshot(app, "paper-xxxl-today-top")
         let add = app.buttons["today.add"]
@@ -198,7 +201,10 @@ final class PaperAppearanceUITests: XCTestCase {
         app.launch()
         app.waitForScreen("screen.\(screen)", timeout: 45)
         if route == "today" {
-            let seeded = app.staticTexts["2 of 13 done"].waitForExistence(timeout: 10)
+            // The count is the progress ring's value, not a line of text.
+            let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '2 of 13 done'"),
+                                                    object: app.screen("today.progress"))
+            let seeded = XCTWaiter().wait(for: [counted], timeout: 10) == .completed
             if !seeded { snapshot(app, "paper-invalid-fixture-launch") }
             XCTAssertTrue(seeded, "The visual review must use the pinned fixture date. \(app.debugDescription)")
             XCTAssertEqual(app.screen("today.progress").value as? String, "2 of 13 done", "Visual review requires the seeded tasks, not an empty library")
