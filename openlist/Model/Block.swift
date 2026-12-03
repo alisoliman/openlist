@@ -156,7 +156,7 @@ extension Block {
     /// Finished at some point today — the set Today's "completed" group shows.
     var isCompletedToday: Bool {
         guard isCompleted, let completedAt else { return false }
-        return Calendar.current.isDateInToday(completedAt)
+        return Calendar.current.isDate(completedAt, inSameDayAs: .now)
     }
 
     /// Due today or already past — the set Today surfaces.

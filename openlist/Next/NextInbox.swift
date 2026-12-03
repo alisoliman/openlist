@@ -13,7 +13,7 @@ struct NextInboxScreen: View {
         // The design's 20s clock: the card's "Captured …" age moves on, and
         // its days and the rows' chips read the day it is.
         TimelineView(.periodic(from: .now, by: 20)) { context in
-            page(now: context.date)
+            page(now: context.now)
         }
     }
 
@@ -136,7 +136,7 @@ struct NextInboxDocumentScreen: View {
             // The design's 20s clock, so Completed's done-ago chips move on.
             TimelineView(.periodic(from: .now, by: 20)) { context in
                 NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: inbox.id,
-                                                                    now: context.date))
+                                                                    now: context.now))
             }
         }
     }

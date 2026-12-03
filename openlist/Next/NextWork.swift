@@ -20,7 +20,7 @@ struct NextWorkScreen: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 20)) { context in
-            let now = context.date
+            let now = context.now
             let sessions = Self.sessions(env.store.workSessions(), on: now)
             let minutes = sessions.reduce(0) { $0 + env.calendar.recordedMinutes(for: $1, now: now) }
             let planned = Self.planned(env.calendar.visibleBlocks, now: now, working: env.calendar.selectedWorkTask?.id)

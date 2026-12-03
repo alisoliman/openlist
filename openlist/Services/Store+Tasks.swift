@@ -393,15 +393,17 @@ extension Store {
     /// "today", "Tue" or "12 Mar", for due chips, repeat summaries and history.
     static func relativeDateText(_ date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "today" }
-        if calendar.isDateInTomorrow(date) { return "tomorrow" }
-        if calendar.isDateInYesterday(date) { return "yesterday" }
-
         let days = calendar.dateComponents(
             [.day],
             from: calendar.startOfDay(for: .now),
             to: calendar.startOfDay(for: date)
         ).day ?? 0
+        switch days {
+        case 0: return "today"
+        case 1: return "tomorrow"
+        case -1: return "yesterday"
+        default: break
+        }
 
         // Within a week either way, the weekday name is the clearest label.
         if abs(days) < 7 {

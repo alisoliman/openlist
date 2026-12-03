@@ -219,7 +219,7 @@ struct NXWorkNotch: View {
         if let task = workbench.workTask {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let paused = workbench.isWorkPaused
-                let elapsed = workbench.workElapsed(at: context.date)
+                let elapsed = workbench.workElapsed(at: context.now)
                 let estimate = Double(max(5, task.schedulingEstimateMinutes > 0 ? task.schedulingEstimateMinutes
                                                                                   : env.workbench.defaultEstimate)) * 60
                 let over = elapsed > estimate

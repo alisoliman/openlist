@@ -120,7 +120,12 @@ disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
 variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calendar`,
 `tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
 `task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`),
-so it needs Screen Recording but no keystrokes or Accessibility.
+so it needs Screen Recording but no keystrokes or Accessibility. Both apps
+open on the same library and moment: the Mac's review sample
+(`openlist/Services/SampleData.swift`) is the iPhone fixture's
+(`OpenlistiOS/Fixtures/PhoneFixture.swift`), so change them together, and
+`OpenlistFixtureNow=2026-09-23T10:40:00` pins either app's review session to
+that Wednesday morning (on the Mac, through `ReviewClock`).
 
 Describe the problem, resulting behaviour and validation in each PR. Keep changes
 focused and avoid unrelated formatting. Contributions are licensed under the

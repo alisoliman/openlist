@@ -102,7 +102,7 @@ final class AppEnvironment {
         } else {
             libraryMaintenance = nil
         }
-        calendar = CalendarCoordinator(store: store, externalCalendars: Self.reviewMeetings())
+        calendar = CalendarCoordinator(store: store, externalCalendars: Self.reviewMeetings(), presence: Self.reviewPresence())
         mcp = MCPIntegration(store: store, settings: settings)
         mcp.calendar = MCPCalendarBridge(calendar: calendar, settings: settings)
         navigator = Navigator(defaults: ReviewSession.defaults)
@@ -251,6 +251,15 @@ final class AppEnvironment {
         }
     }
 
+    /// A review session pinned to a fixture's moment (`ReviewClock`) opens on
+    /// that moment at every launch, so the work the sample left under way
+    /// carries on, as the phone's review session carries on its fixture's,
+    /// rather than being paused as work this Mac stopped watching.
+    private static func reviewPresence() -> WorkPresencePolicy {
+        guard ReviewSession.identifier != nil, ReviewClock.isPinned else { return .pausesWhenUnobserved }
+        return WorkPresencePolicy(adoptsOpenSession: { _ in true })
+    }
+
     #if DEBUG
     /// A review session's `OpenlistOpenRoute`, as the iPhone's: what a launch
     /// opens on, so a screenshot needs no keystrokes or Accessibility access
@@ -383,6 +392,7 @@ final class AppEnvironment {
                   ReviewSession.identifier != nil, !settings.hasSeededSampleData,
                   store.allLists(includeArchived: true).allSatisfy(\.isSystemInbox),
                   (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0 {
+            settings.firstWeekday = SampleData.firstWeekday
             SampleData.seed(into: store)
             if store.persistenceError == nil { settings.hasSeededSampleData = true }
         }

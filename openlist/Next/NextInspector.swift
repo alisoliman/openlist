@@ -945,7 +945,7 @@ struct NextInspector: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             // "just now" moves on while the panel stays open.
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                Text(NXFormat.relative(date, now: context.date)).font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textQuaternary)
+                Text(NXFormat.relative(date, now: context.now)).font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textQuaternary)
             }
         }
         .padding(.vertical, 5)
