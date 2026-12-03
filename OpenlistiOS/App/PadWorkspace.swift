@@ -26,12 +26,33 @@ struct PadWorkspace: View {
             PadSidebar()
                 .navigationSplitViewColumnWidth(min: 260, ideal: Self.sidebarWidth, max: 360)
         } detail: {
-            PadDetail(tab: tab, screenBars: screenBars)
+            PadDetail(tab: tab)
         }
         .navigationSplitViewStyle(.balanced)
         // The glass sidebar floats over the page's own warm canvas rather
         // than the system's grey, so the two read as one surface.
         .background(OL.canvas.ignoresSafeArea())
+        // The tray and Capture's anchor hang from the window rather than
+        // from the detail's stack, which the split view hosts itself and
+        // lays out from a zero frame on a pushed page, so the toast drew off
+        // screen there. The tray keeps to the detail, beside the sidebar.
+        .overlay(alignment: .bottom) {
+            PadTrayHost(screenBars: screenBars,
+                        sidebarInset: sidebarVisibility == .detailOnly ? 0 : Self.sidebarWidth + 1)
+        }
+        // Capture hangs from under the bar's + as a popover, as Calendar's
+        // new event does: over the page it came from, beside the sidebar
+        // rather than over it, the keyboard below. One anchor that's always
+        // in the window, whatever opened it (the +, Say tasks, ⌘N, a link),
+        // rather than each page's toolbar item, which a route can ask for
+        // before it's there.
+        .overlay(alignment: .topTrailing) {
+            Color.clear
+                .frame(width: 44, height: 1)
+                .padding(.trailing, 14)
+                .modifier(PadCapturePopover())
+                .accessibilityHidden(true)
+        }
         // The detail's width beside the sidebar decides whether a task's
         // page fits in a column beside the page it came from: the window's
         // less the sidebar's, not the page's, which the column narrows. The
@@ -58,30 +79,14 @@ struct PadWorkspace: View {
 /// so links, restoring and rotating land the same.
 private struct PadDetail: View {
     let tab: PhoneTab
-    let screenBars: OLScreenBars
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
         let environment = env
-        let navigator = environment.navigator
         PhoneTabStack(tab: tab, env: environment)
             .id(tab)
             .environment(\.showsWorkspaceToolbar, true)
-            .environment(\.olScrollToTop, navigator.scrollToTopRequests(for: tab))
-            .overlay(alignment: .bottom) { PadTrayHost(screenBars: screenBars) }
-            // Capture hangs from under the bar's + as a popover, as
-            // Calendar's new event does: over the page it came from,
-            // beside the sidebar rather than over it, the keyboard below.
-            // One anchor that's always in the window, whatever opened it
-            // (the +, Say tasks, ⌘N, a link), rather than each page's
-            // toolbar item, which a route can ask for before it's there.
-            .overlay(alignment: .topTrailing) {
-                Color.clear
-                    .frame(width: 44, height: 1)
-                    .padding(.trailing, 14)
-                    .modifier(PadCapturePopover())
-                    .accessibilityHidden(true)
-            }
+            .environment(\.olScrollToTop, environment.navigator.scrollToTopRequests(for: tab))
     }
 }
 
@@ -95,6 +100,8 @@ private struct PadDetail: View {
 /// Task detail's) by 12 pt, else sits 32 pt above the screen's edge.
 private struct PadTrayHost: View {
     let screenBars: OLScreenBars
+    /// The sidebar's width and its hairline, while it's on show.
+    let sidebarInset: CGFloat
     @Environment(PhoneEnvironment.self) private var env
     @State private var isKeyboardUp = false
     @State private var bottomSafeArea: CGFloat = 20
@@ -108,6 +115,7 @@ private struct PadTrayHost: View {
             .frame(maxWidth: OLMetrics.paperWidth)
             .frame(maxWidth: .infinity)
             .padding(.trailing, column ? PadTaskColumn.width + 1 : besideToday ? PadToday<EmptyView>.companionWidth + 1 : 0)
+            .padding(.leading, sidebarInset)
             .padding(.bottom, screenBar ? screenBars.trayLift : max(0, 32 - bottomSafeArea))
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
             .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomSafeArea = $0 }
@@ -123,7 +131,7 @@ private struct PadTrayHost: View {
     private var besideToday: Bool {
         let navigator = env.navigator
         return navigator.tab == .today && navigator.todayMode == .list && navigator.mainPath(for: .today).isEmpty
-            && width >= PadToday<EmptyView>.columnsWidth
+            && width - sidebarInset >= PadToday<EmptyView>.columnsWidth
     }
 }
 
