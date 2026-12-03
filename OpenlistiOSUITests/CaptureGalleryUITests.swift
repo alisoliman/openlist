@@ -297,6 +297,8 @@ final class CaptureGalleryUITests: XCTestCase {
     /// marks in its rows.
     func test27_list_priority() {
         snap(open("list:Q3 planning", screen: "screen.list"))
+    }
+
     // MARK: Shell
 
     /// The library that won't open: its failure screen with Try again.
