@@ -651,12 +651,12 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.taskDetail")
         app.buttons["detail.star"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Starred “Write interview feedback for Priya”"].waitForExistence(timeout: 5))
+        // Due today, it's on Today by its date: Plan for today shows On and
+        // can't be turned off. Planning a task without a date is in
+        // TaskSwipeUITests and TaskDetailContextUITests.
         let plan = app.switches["detail.plan"]
-        XCTAssertEqual(plan.value as? String, "0")
-        plan.tap()
         XCTAssertEqual(plan.value as? String, "1")
-        XCTAssertTrue(app.screen("tray").staticTexts["Planned “Write interview feedback for Priya” for today"]
-            .waitForExistence(timeout: 5))
+        XCTAssertFalse(plan.isEnabled, "A task due today is on Today whatever Plan for today says")
         snap(app, "detail")
         app.buttons["detail.labels"].tap()
         XCTAssertTrue(app.buttons["#travel"].waitForExistence(timeout: 5))
