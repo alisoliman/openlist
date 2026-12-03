@@ -168,6 +168,7 @@ private struct InboxSummary: View {
     let calendar: Calendar
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize = OLFont.heroSize
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -195,21 +196,28 @@ private struct InboxSummary: View {
 
     /// Today in Today's gold, yesterday in amber, earlier in the Inbox's
     /// copper: the collection's neighbours in order, never its brick, which
-    /// would read as late.
+    /// would read as late. With Increase Contrast, where those words' tones
+    /// all turn pale, the bar is taller, its parts three clear steps of
+    /// lightness ending on a rust, each with its count inside.
     private func ages(_ ages: [(title: String, count: Int)]) -> some View {
-        let tones = [OL.collection[3].text, OL.collection[2].text, OL.collection[1].text]
+        let tones = InboxAgeTone.all.map(\.fill.color)
         let shown = ages.indices.filter { ages[$0].count > 0 }
         return VStack(alignment: .leading, spacing: 10) {
-            OLCompositionBar(shown.map { index in
-                OLCompositionBar.Segment(ages[index].title.capitalized, value: Double(ages[index].count), color: tones[index])
-            }, label: "By day captured", showsLegend: false)
-            // With Differentiate Without Color the bar shows its own legend,
-            // with each part's shape.
-            if !differentiates {
+            if contrast == .increased {
+                InboxAgeBar(parts: shown.map { (count: ages[$0].count, tone: InboxAgeTone.all[$0]) })
+            } else {
+                OLCompositionBar(shown.map { index in
+                    OLCompositionBar.Segment(ages[index].title.capitalized, value: Double(ages[index].count), color: tones[index])
+                }, label: "By day captured", showsLegend: false)
+            }
+            // With Differentiate Without Color the composition bar shows its
+            // own legend, with each part's shape.
+            if !differentiates || contrast == .increased {
                 OLFlowLayout(spacing: 14, lineSpacing: 6) {
-                    ForEach(shown, id: \.self) { index in
+                    ForEach(Array(shown.enumerated()), id: \.element) { place, index in
                         HStack(spacing: 5) {
-                            Image(systemName: "circle.fill")
+                            Image(systemName: differentiates ? OLCompositionBar.shapes[place % OLCompositionBar.shapes.count]
+                                  : "circle.fill")
                                 .font(.system(size: 8, weight: .bold))
                                 .foregroundStyle(tones[index])
                             Text("\(Text(ages[index].count.formatted()).fontWeight(.semibold).foregroundStyle(OL.ink)) \(ages[index].title)")
@@ -224,6 +232,113 @@ private struct InboxSummary: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("By day captured")
         .accessibilityValue(shown.map { "\(ages[$0].count) \(ages[$0].title)" }.joined(separator: ", "))
+    }
+}
+
+/// An age's colour in the Inbox's bar: its fill, which is the collection's
+/// words' tone at standard contrast, and the count's colour on it, which
+/// only Increase Contrast prints. With Increase Contrast the three are
+/// steps of lightness a clear way apart (about 2:1 from each other), the
+/// count on each at 4.5:1 or more, so the parts tell apart without hue.
+private struct InboxAgeTone {
+    let fill: OLColorPair
+    let count: OLColorPair
+
+    /// Today, yesterday, earlier.
+    static let all = [
+        InboxAgeTone(fill: OLColorPair(light: OL.Pair.item3Text.light, dark: OL.Pair.item3Text.dark,
+                                       increasedLight: 0xBFA35A, increasedDark: 0xE6D8AD),
+                     count: OLColorPair(light: 0xFFFFFF, dark: 0x141413, increasedLight: 0x1A1A1A, increasedDark: 0x141413)),
+        InboxAgeTone(fill: OLColorPair(light: OL.Pair.item2Text.light, dark: OL.Pair.item2Text.dark,
+                                       increasedLight: 0x8F5E24, increasedDark: 0xB88A4A),
+                     count: OLColorPair(light: 0xFFFFFF, dark: 0x141413, increasedLight: 0xFFFFFF, increasedDark: 0x141413)),
+        InboxAgeTone(fill: OLColorPair(light: OL.Pair.item1Text.light, dark: OL.Pair.item1Text.dark,
+                                       increasedLight: 0x6A2814, increasedDark: 0xA04722),
+                     count: OLColorPair(light: 0xFFFFFF, dark: 0x141413, increasedLight: 0xFFFFFF, increasedDark: 0xFFFFFF)),
+    ]
+}
+
+/// The age bar with Increase Contrast: each part as wide as its share,
+/// never narrower than its count, 2 pt of page between parts, and the
+/// count printed inside where it fits. With Differentiate Without Color
+/// each part also wears its legend's shape. Hidden from VoiceOver: the
+/// summary says the counts.
+private struct InboxAgeBar: View {
+    let parts: [(count: Int, tone: InboxAgeTone)]
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
+
+    var body: some View {
+        InboxAgeBarLayout(values: parts.map { Double($0.count) }) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { place, part in
+                // The count where there's room for it, else the colour alone.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 3) {
+                        if differentiates {
+                            Image(systemName: OLCompositionBar.shapes[place % OLCompositionBar.shapes.count])
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        Text(part.count.formatted()).monospacedDigit()
+                    }
+                    .font(OLFont.meta.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    Color.clear.frame(width: 4)
+                }
+                .foregroundStyle(part.tone.count.color)
+                .padding(.vertical, 3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(part.tone.fill.color)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .clipShape(.capsule)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Parts side by side, 2 pt apart, each as wide as its share of the line
+/// but never narrower than it would be at its ideal (its count's width):
+/// those that would be take that, and the rest share what's left by value.
+/// As tall as the tallest part.
+private struct InboxAgeBarLayout: Layout {
+    let values: [Double]
+    var spacing: CGFloat = 2
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+        let width = proposal.width ?? ideal.map(\.width).reduce(0, +) + gaps(subviews)
+        return CGSize(width: width, height: ideal.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (index, width) in widths(bounds.width - gaps(subviews), subviews: subviews).enumerated() {
+            subviews[index].place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
+        }
+    }
+
+    private func gaps(_ subviews: Subviews) -> CGFloat { CGFloat(max(0, subviews.count - 1)) * spacing }
+
+    /// Shares of `room` by value, lifting any part under its ideal width to
+    /// it and sharing what's left among the others; by value alone when
+    /// the ideals don't all fit.
+    private func widths(_ room: CGFloat, subviews: Subviews) -> [CGFloat] {
+        let count = min(values.count, subviews.count)
+        let minimums = subviews.prefix(count).map { $0.sizeThatFits(.unspecified).width }
+        var fixed = [CGFloat?](repeating: nil, count: count)
+        if minimums.reduce(0, +) <= room {
+            while true {
+                let free = (0..<count).filter { fixed[$0] == nil }
+                let left = room - fixed.compactMap(\.self).reduce(0, +)
+                let total = free.map { values[$0] }.reduce(0, +)
+                guard let under = free.first(where: { total > 0 && left * values[$0] / total < minimums[$0] }) else { break }
+                fixed[under] = minimums[under]
+            }
+        }
+        let free = (0..<count).filter { fixed[$0] == nil }
+        let left = max(0, room - fixed.compactMap(\.self).reduce(0, +))
+        let total = max(free.map { values[$0] }.reduce(0, +), .leastNonzeroMagnitude)
+        return (0..<count).map { fixed[$0] ?? left * values[$0] / total }
     }
 }
 
