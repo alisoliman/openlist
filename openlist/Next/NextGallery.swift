@@ -407,12 +407,12 @@ private struct NXTrashRow: View {
                     .lineLimit(2)
                     .padding(.vertical, leading / 2)
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    meta(now: context.date)
+                    meta(now: context.now)
                         .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)
                         // The line without its list's glyph, which reads as a symbol's name.
-                        .accessibilityLabel(metaText(now: context.date))
+                        .accessibilityLabel(metaText(now: context.now))
                 }
                 .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
             }

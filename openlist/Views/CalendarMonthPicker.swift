@@ -75,7 +75,7 @@ struct CalendarMonthPicker: View {
 
     private func dayButton(_ day: Date) -> some View {
         let isSelected = selection.map { calendar.isDate(day, inSameDayAs: $0) } ?? false
-        let isToday = calendar.isDateInToday(day)
+        let isToday = calendar.isDate(day, inSameDayAs: .now)
         let isInMonth = calendar.isDate(day, equalTo: displayedMonth, toGranularity: .month)
         let isTooEarly = CalendarMonthGrid.isBefore(day, earliest: earliest, calendar: calendar)
         let isHovered = hoveredDay == day && !isTooEarly

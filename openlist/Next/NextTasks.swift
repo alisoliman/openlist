@@ -145,7 +145,7 @@ private struct NXTasksPage: View {
         // The design's 20s clock: done-ago chips move on, and the date
         // buckets and words read the day it is, midnight included.
         TimelineView(.periodic(from: .now, by: 20)) { context in
-            page(now: context.date)
+            page(now: context.now)
         }
     }
 

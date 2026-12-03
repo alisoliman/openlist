@@ -1043,7 +1043,7 @@ private struct NXChangeRow: View {
                     .lineLimit(1)
                 }
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text(NXFormat.relative(item.at, now: context.date))
+                    Text(NXFormat.relative(item.at, now: context.now))
                         .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)

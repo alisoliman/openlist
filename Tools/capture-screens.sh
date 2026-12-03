@@ -55,6 +55,10 @@ GALLERY=OpenlistiOSUITests/CaptureGalleryUITests
 IPHONE_VARIANTS=(iphone-light iphone-dark iphone-ax iphone-contrast)
 IPAD_VARIANTS=(ipad-landscape ipad-portrait)
 MAC_VARIANTS=(mac-light mac-dark)
+# The moment both apps' fixtures open on, Wednesday 23 September 2026, 10:40 in
+# this Mac's time zone: the iPhone gallery's (OpenlistiOSUITests ReviewLaunch's
+# mockupNow) and the Mac's OpenlistFixtureNow.
+FIXTURE_NOW=2026-09-23T10:40:00
 # NN-name|OpenlistOpenRoute|window (front: the frontmost, for Quick Add and Settings)
 MAC_SHOTS=(
     "01-today|today|"
@@ -62,12 +66,12 @@ MAC_SHOTS=(
     "03-calendar|calendar|"
     "04-tasks|tasks|"
     "05-lists|lists|"
-    "06-list-document|list:Japan trip|"
-    "07-task-details|task:Call Mum|"
+    "06-list-document|list:Weekend in Kyoto|"
+    "07-task-details|task:Write interview feedback for Priya|"
     "08-activity|activity|"
-    "09-search|search:trip|"
+    "09-search|search:plan|"
     "10-actions|actions|"
-    "11-new-task|new-task:Pay the ryokan deposit friday 6pm #travel ~15m|"
+    "11-new-task|new-task:Buy yen for the trip fri 6pm ~15m #travel|"
     "12-quick-add|quick-add|front"
     "13-settings|settings|front"
     "14-trash|trash|"
@@ -306,8 +310,10 @@ capture_mac() {
             return 0
         }
     fi
-    # A disposable review session: SampleData seeds it, iCloud and the global
-    # shortcuts stay off, and its own identity keeps its container apart.
+    # A disposable review session: SampleData seeds it with the iPhone's
+    # library, its clock is pinned to the iPhone gallery's moment
+    # (OpenlistFixtureNow, at every launch), iCloud and the global shortcuts
+    # stay off, and its own identity keeps its container apart.
     session=Capture-$(date +%Y%m%d%H%M%S)
     MAC_COPY="$WORK/mac/Openlist Dev Capture.app"
     rm -rf "$WORK/mac"
@@ -332,7 +338,7 @@ capture_mac() {
             IFS='|' read -r name route window <<< "$shot"
             selected "$name" || continue
             file=$OUT/$variant/$name.png
-            open -n -F --env "OpenlistOpenRoute=$route" "$MAC_COPY" --args -settings.appearance "$appearance" \
+            open -n -F --env "OpenlistOpenRoute=$route" --env "OpenlistFixtureNow=$FIXTURE_NOW" "$MAC_COPY" --args -settings.appearance "$appearance" \
                 -ApplePersistenceIgnoreState YES "-NSWindow Frame main" "120 120 1280 800 0 0 1920 1050"
             # The first launch seeds the library.
             sleep $(( first ? 6 : 3 ))
@@ -368,7 +374,7 @@ if $RUNS_MAC; then capture_mac; fi
 DURATION=$(( $(date +%s) - START ))
 mac_names=()
 for shot in "${MAC_SHOTS[@]}"; do mac_names+=("${shot%%|*}"); done
-OPENLIST_CAPTURE_MAC="${mac_names[*]}" OPENLIST_CAPTURE_SCREENS="${OPENLIST_CAPTURE_SCREENS:-}" \
+OPENLIST_CAPTURE_MAC="${mac_names[*]}" OPENLIST_CAPTURE_SCREENS="${OPENLIST_CAPTURE_SCREENS:-}" FIXTURE_NOW="$FIXTURE_NOW" \
 python3 - "$OUT" "$WORK" "$GALLERY" "$DURATION" "$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . 2>/dev/null || echo -dirty)" \
     "${RAN[@]}" <<'PY'
 import datetime, json, os, re, shutil, struct, subprocess, sys
@@ -507,7 +513,8 @@ index = {
     'generatedAt': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
     'commit': commit,
     'durationSeconds': duration,
-    'iosFixtureNow': '2026-09-23T10:40:00',
+    'iosFixtureNow': os.environ['FIXTURE_NOW'],
+    'macFixtureNow': os.environ['FIXTURE_NOW'],
     'variants': {k: variants[k] for k in sorted(variants, key=lambda v: order.index(v) if v in order else 99)},
     'files': files,
     'failures': failures,

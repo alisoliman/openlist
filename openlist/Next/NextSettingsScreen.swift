@@ -227,7 +227,7 @@ private struct NXSettingsGroups: View {
                     let sync = env.sync.state
                     // "Last synced …" keeps up while the page stays open, as Trash's times do.
                     TimelineView(.periodic(from: .now, by: 30)) { context in
-                        NXSettingValue(label: "iCloud sync", hint: syncHint(sync, now: context.date), value: syncValue(sync),
+                        NXSettingValue(label: "iCloud sync", hint: syncHint(sync, now: context.now), value: syncValue(sync),
                                        isExpanded: expanded == .iCloud) { toggle(.iCloud) }
                     }
                     if expanded == .iCloud { NXICloudDetails() }

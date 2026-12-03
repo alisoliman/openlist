@@ -24,9 +24,9 @@ struct NextCalendarScreen: View {
                 // Week is the settings week around today, as Plan searches it,
                 // or around the day stepped to or planned on.
                 let calendar = env.settings.calendar
-                let dates = CalendarWeek.days(count: days, from: workbench.calendarStart(now: context.date), calendar: calendar)
+                let dates = CalendarWeek.days(count: days, from: workbench.calendarStart(now: context.now), calendar: calendar)
                 let controls = HStack(spacing: 10) {
-                    NXCalendarStepper(dates: dates, now: context.date, calendar: calendar)
+                    NXCalendarStepper(dates: dates, now: context.now, calendar: calendar)
                     // The range re-renders at once, as the design's.
                     NXSegmented(options: [(1, "Day"), (3, "3 days"), (7, "Week")], selection: days) { workbench.calendarDays = $0 }
                 }
@@ -34,7 +34,7 @@ struct NextCalendarScreen: View {
                     // The range control trails the title, wrapping under it as
                     // every header's controls do.
                     header(dates) { controls }
-                    NXCalendarBody(dates: dates, now: context.date)
+                    NXCalendarBody(dates: dates, now: context.now)
                         .padding(.top, 18)
                 }
             }
@@ -457,6 +457,8 @@ private struct NXDayHead: View {
                 Text("\(cal.component(.day, from: date))")
                     .font(.system(size: NXType.title, weight: isToday ? .semibold : .medium))
                     .monospacedDigit()
+                    // Two digits stay on one line beside the day's load.
+                    .fixedSize()
                     .foregroundStyle(isToday ? style.onAccent : weekend ? NX.textTertiary : NX.ink)
                     .padding(.vertical, (NXType.title - NX.lineHeight(NXType.title)) / 2)
                     .padding(.horizontal, isToday ? 6 : 0)

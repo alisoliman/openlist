@@ -59,7 +59,7 @@ private struct NXTodayPage: View {
         // The design's 20s clock: done-ago chips, the date and the buckets
         // all move on with it, midnight included.
         TimelineView(.periodic(from: .now, by: 20)) { context in
-            let now = context.date
+            let now = context.now
             let workbench = env.workbench
             let model = Self.model(outline: outline, workbench: workbench, showsCompleted: env.settings.showsCompletedTasks,
                                    now: now) { !workbench.placedTaskIDs().contains($0) }
@@ -284,7 +284,7 @@ struct NextListScreen: View {
             // The design's 20s clock, so Completed's done-ago chips move on.
             TimelineView(.periodic(from: .now, by: 20)) { context in
                 NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id,
-                                                                    now: context.date))
+                                                                    now: context.now))
             }
         }
         .onAppear {
@@ -726,7 +726,7 @@ private struct NXLabelPage: View {
                            progress: (mine.filter(\.isCompleted).count, mine.count))
             // The design's 20s clock, so Completed's done-ago chips move on.
             TimelineView(.periodic(from: .now, by: 20)) { context in
-                NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.date))
+                NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
             }
             NXAddRow(text: "Add a task")
         }

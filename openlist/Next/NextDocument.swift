@@ -564,7 +564,7 @@ private struct NXDocumentTask: View {
         // "just now", and a due or late chip turns with the time.
         TimelineView(.periodic(from: .now, by: 20)) { clock in
             // The line plays its own rowIn, and has no hover of its own.
-            NXTaskRowChrome(task: task, options: NXRowOptions(showList: false, listID: context.listID, now: clock.date,
+            NXTaskRowChrome(task: task, options: NXRowOptions(showList: false, listID: context.listID, now: clock.now,
                                                               doneChip: agoPlace == nil),
                             indent: CGFloat(row.depth) * 26, leadingChips: progressChip,
                             editing: editing, entrance: nil, draggable: false,
