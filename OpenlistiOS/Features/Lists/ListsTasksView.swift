@@ -28,7 +28,7 @@ struct ListsTasksGroup: View {
 
     var body: some View {
         let open = tasks.filter { !env.actions.isClosing($0.id) }
-        OLGroup(Self.title(open: open.count, inbox: open.count(where: library.isInbox)), topSpacing: 14) {
+        OLGroup(Self.title(open: open.count), topSpacing: 14) {
             Menu {
                 Button {
                     selectedLists = []
@@ -82,11 +82,9 @@ struct ListsTasksGroup: View {
         }
     }
 
-    /// "25 open · 6 in Inbox": the queue holds the Inbox too, which the
-    /// cards' "19 open" leaves out, so the count says where the rest are.
-    static func title(open: Int, inbox: Int) -> String {
-        inbox > 0 ? "\(open) open · \(inbox) in Inbox" : "\(open) open"
-    }
+    /// "25 open", or "3 open" in the lists picked: the page's sentence over
+    /// it already says how many of them are the Inbox's.
+    static func title(open: Int) -> String { "\(open) open" }
 
     private var filterTitle: String {
         if selectedLists.count == 1, let id = selectedLists.first, library.list(id) != nil {

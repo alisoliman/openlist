@@ -109,18 +109,15 @@ private struct FindPage: View {
         // a list's name can hold.
         let words = isEmpty ? [] : language.parse(full).filter.text
         let lists = FindScreen.lists(matching: words, in: library)
-        // From an iPad's sidebar, its title takes the bar as the other places'
-        // do, with no back button beside the sidebar that shows where it is.
+        // From an iPad's sidebar, which shows where it is, there's no back
+        // button: the serif title starts the page, where Lists has its own.
         let isSidebarPlace = env.isSidebarPlace(.find(query), showsSidebar: showsSidebar)
         OLScreen(identifier: PhoneRoute.find(query).screenIdentifier) {
-            if isSidebarPlace {
-                OLTopBar { OLTitle("Find").padding(.leading, 10) }
-                    .padding(.top, 4)
-            } else {
+            if !isSidebarPlace {
                 OLTopBar { OLBackButton(env.backTitle(for: .find(query))) { navigator.pop() } }
             }
         } content: {
-            if !isSidebarPlace { OLHeader("Find") }
+            OLHeader("Find", topSpacing: isSidebarPlace ? 6 : 4)
             OLSearchField(text: $text, prompt: tokens.isEmpty ? "Find a task, note or #label" : "Add words or filters",
                           focus: $isFocused, clearTokens: tokens.isEmpty ? nil : { tokens = [] }) {
                 ForEach(tokens, id: \.self) { token in
@@ -303,17 +300,20 @@ private struct FindPage: View {
 }
 
 /// A list Find's words name: its glyph on a glass disc, its name with the
-/// words lit, its open count. Opens the list.
+/// words lit, its open count. Opens the list. At the accessibility sizes
+/// the count goes under the name, which keeps the row's width for its words.
 private struct FindListRow: View {
     let list: TaskList
     let words: [String]
     let separator: OLSeparator
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let hex = list.isSystemInbox ? ListAccent.inboxHex : list.accent.hex
         let open = library.openCount(in: list.id)
+        let stacks = dynamicTypeSize.isAccessibilitySize
         Button { env.navigator.open(.list(list.id)) } label: {
             HStack(spacing: 14) {
                 Group {
@@ -323,17 +323,21 @@ private struct FindListRow: View {
                         OLGlassMonogram(list.icon.isEmpty ? "📋" : list.icon, accent: hex, size: 40)
                     }
                 }
-                Text(OLMatchHighlight.attributed(library.hierarchy.path(for: list.id), words: words))
-                    .font(OLFont.rowTitle)
-                    .foregroundStyle(OL.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(open, format: .number)
-                        .font(OLFont.statSmall)
-                        .foregroundStyle(OLAccentTone.readable(hex))
-                    Text("open")
-                        .font(OLFont.unit)
-                        .foregroundStyle(OL.muted)
+                let layout = stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: 14))
+                layout {
+                    Text(OLMatchHighlight.attributed(library.hierarchy.path(for: list.id), words: words))
+                        .font(OLFont.rowTitle)
+                        .foregroundStyle(OL.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(open, format: .number)
+                            .font(OLFont.statSmall)
+                            .foregroundStyle(OLAccentTone.readable(hex))
+                        Text("open")
+                            .font(OLFont.unit)
+                            .foregroundStyle(OL.muted)
+                    }
                 }
                 Image(systemName: "chevron.right")
                     .font(OLFont.meta.weight(.semibold))

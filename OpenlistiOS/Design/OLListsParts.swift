@@ -247,17 +247,20 @@ struct OLGlassBackButton: View {
 }
 
 /// A top-bar glyph on a poster: ink on a 44 pt glass disc. The label of a
-/// `Button` or `Menu`.
+/// `Button` or `Menu`. The glyph grows with the text, as the back button's
+/// words beside it do, to half again its size; the disc grows around it.
 struct OLGlassCircle: View {
     let symbol: String
+    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 18
 
     init(_ symbol: String) { self.symbol = symbol }
 
     var body: some View {
+        let size = min(glyph, 30)
         Image(systemName: symbol)
-            .font(.system(size: 18, weight: .semibold))
+            .font(.system(size: size, weight: .semibold))
             .foregroundStyle(OL.ink)
-            .frame(width: 44, height: 44)
+            .frame(width: size + 26, height: size + 26)
             .glassEffect(.regular.interactive(), in: .circle)
             .contentShape(.circle)
             .contentShape(.hoverEffect, .circle)
