@@ -46,7 +46,7 @@ struct ChangeEntry: Identifiable, Equatable {
 /// Where a triaged card leaves the stack.
 enum TriageExit: Equatable {
     case left, up, right, done, down
-    /// Snoozed to a later day: it goes as Keep for later does.
+    /// Snoozed to a later day: it goes as Skip does.
     case snooze
 }
 

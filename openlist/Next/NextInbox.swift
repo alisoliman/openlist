@@ -17,13 +17,13 @@ struct NextInboxScreen: View {
         }
     }
 
-    /// The header's "N to triage · M kept for later · K snoozed", which the
+    /// The header's "N to triage · M skipped · K snoozed", which the
     /// Inbox's document mode shows too; "All triaged" once nothing's left
-    /// nor kept for later, as the iPhone's Inbox says it, not "0 to triage".
+    /// nor skipped, as the iPhone's Inbox says it, not "0 to triage".
     @MainActor
     static func subtitle(queue: [Block], kept: [Block], snoozed: Int, workbench: Workbench) -> String {
         (queue.isEmpty && workbench.kept.isEmpty ? "All triaged" : "\(queue.count) to triage")
-            + (workbench.kept.isEmpty ? "" : " · \(kept.count) kept for later")
+            + (workbench.kept.isEmpty ? "" : " · \(kept.count) skipped")
             + (snoozed == 0 ? "" : " · \(snoozed) snoozed")
     }
 
@@ -38,7 +38,7 @@ struct NextInboxScreen: View {
                                   rows: Array(queue.dropFirst())))
         }
         if !kept.isEmpty {
-            groups.append(NXGroup(id: "kept", title: "Kept for later", icon: "clock.fill", color: NX.ink(0.45), rows: kept,
+            groups.append(NXGroup(id: "kept", title: "Skipped for now", icon: "clock.fill", color: NX.ink(0.45), rows: kept,
                                   collapsible: true))
         }
         // Back by themselves on their day; folded, as they're out of the way.
@@ -456,7 +456,7 @@ private struct NXTriageCard: View {
                 env.navigator.openTask(task.id)
             }
             // Leaving it for another pass is an option, not the decision.
-            footerButton("Keep for Later", icon: "clock", key: "→", hover: NX.ink(0.06)) {
+            footerButton("Skip", icon: "clock", key: "→", hover: NX.ink(0.06)) {
                 workbench.triage(task, action: .right)
             }
             Spacer(minLength: 8)

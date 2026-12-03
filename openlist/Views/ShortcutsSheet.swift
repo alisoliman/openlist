@@ -70,7 +70,7 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⇧T  ⇧M  ⇧ click", action: "Pick the day to file with, then a list's number"),
             Shortcut(keys: "R", action: "Edit: a new title, or a date, @list, #label, !priority, ~estimate"),
             Shortcut(keys: "S  ⇧S", action: "Snooze until tomorrow, next week"),
-            Shortcut(keys: "→", action: "Keep for later"),
+            Shortcut(keys: "→", action: "Skip"),
             Shortcut(keys: "E", action: "Already done"),
             Shortcut(keys: "D", action: "Discard"),
             Shortcut(keys: "↩", action: "Open details"),

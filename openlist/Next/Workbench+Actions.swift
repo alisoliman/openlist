@@ -1193,7 +1193,7 @@ extension Workbench {
                 }
                 keeps = true
             case .right:
-                self.snap("Kept \(NXFormat.quoted(task.displayTitle)) for later", icon: "clock", tone: .neutral, ids: [id])
+                self.snap("Skipped \(NXFormat.quoted(task.displayTitle))", icon: "clock", tone: .neutral, ids: [id])
                 keeps = true
             case .snooze:
                 guard let day else { break }
