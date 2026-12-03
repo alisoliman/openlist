@@ -602,8 +602,7 @@ struct NXSettingToggle: View {
     var body: some View {
         NXSettingRow(label: label, hint: hint, hintColor: isError ? NX.redText : NX.textTertiary) {
             Toggle(label, isOn: $isOn)
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(NXSwitchToggleStyle())
                 .labelsHidden()
         }
         .opacity(isEnabled ? 1 : 0.45)

@@ -611,7 +611,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         if let undoCapture {
             Button("Undo", action: undoCapture)
                 .buttonStyle(.plain)
-                .foregroundStyle(style.accent)
+                .foregroundStyle(style.accentText)
                 .help("Undo added tasks (⌘Z)")
                 .accessibilityLabel("Undo added tasks")
                 .accessibilityIdentifier("capture.undo")
@@ -655,10 +655,16 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         return text.textRenderer(NXTokenRenderer())
     }
 
-    /// A typed token's colour: grey, as its chip will be, so the words read
-    /// as parsed without a hue. Priority keeps its red.
+    /// A typed token's colour, its chip's words, as the phone underlines what
+    /// it read: a date or time in Today's gold, an estimate in Work's, a
+    /// priority in red; the rest in the ink's grey.
     static func tone(_ kind: CaptureParse.Kind) -> Color {
-        kind == .priority ? NX.redText : NX.textSecondary
+        switch kind {
+        case .priority: NX.redText
+        case .date, .time: NXPlaceColor.gold.text
+        case .estimate: NXPlaceColor.amber.text
+        default: NX.textSecondary
+        }
     }
 
     /// Every token previews as soon as it's typed, from the same parse and
@@ -689,8 +695,10 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             }
             .padding(.vertical, 5)
             .padding(.horizontal, 8)
-            .foregroundStyle(isOn ? NX.ink : NX.textSecondary)
-            .background(isOn ? NX.chosenFill : NX.ink(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            // The destination chosen is the accent's filled pill, as the
+            // phone's capture sheet draws it; the others are wells.
+            .foregroundStyle(isOn ? style.onAccent : NX.textSecondary)
+            .background(isOn ? style.accent : NX.ink(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .fixedSize()
             .contentShape(Rectangle())
         }
@@ -713,8 +721,8 @@ extension NXChipModel {
             return library.labels.first { $0.name.lowercased() == name }?.nxColor
         }
         var model = switch chip.kind {
-        case .day: NXChipModel(id: chip.id, label: chip.label, icon: "calendar", tone: .accent, pops: chip.typed ? .withRow : .never)
-        case .time: NXChipModel(id: chip.id, label: chip.label, icon: "bell", tone: .accent)
+        case .day: NXChipModel(id: chip.id, label: chip.label, icon: "calendar", tone: .place(.gold), pops: chip.typed ? .withRow : .never)
+        case .time: NXChipModel(id: chip.id, label: chip.label, icon: "bell", tone: .place(.gold))
         case .repeatRule: NXChipModel(id: chip.id, label: chip.label, icon: "repeat", tone: .accent)
         case .label:
             // A label nobody has yet says Return makes it, so a slip of the
@@ -727,7 +735,7 @@ extension NXChipModel {
         case let .priority(priority):
             NXChipModel(id: chip.id, label: chip.label, icon: "exclamationmark", tone: priorityTone(priority),
                         fill: priority == .high)
-        case .estimate: NXChipModel(id: chip.id, label: chip.label, icon: "timer", tone: .accent)
+        case .estimate: NXChipModel(id: chip.id, label: chip.label, icon: "timer", tone: .place(.amber))
         case .list:
             NXChipModel(id: chip.id, label: chip.label, glyph: library.lists.first { $0.displayTitle == chip.label })
         }
@@ -773,6 +781,7 @@ private struct NXCaptureTokenChip: View {
 /// The lists or labels the token being typed could be, under the field:
 /// ↑ and ↓ move through them, Tab or Return takes one, as a click does.
 private struct NXCaptureSuggestions: View {
+    @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
     let completion: CaptureCompletion
     let highlighted: CaptureCompletion.Option?
@@ -801,7 +810,7 @@ private struct NXCaptureSuggestions: View {
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 6)
-        .background(isOn ? NX.ink(0.07) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background(isOn ? style.selectedFill : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((completion.kind == .list ? "List " : "Label ") + option.name)
@@ -822,11 +831,11 @@ private struct NXVoicePanel: View {
         HStack(alignment: .top, spacing: 11) {
             ZStack {
                 Circle()
-                    .fill(style.accent.opacity(0.16))
+                    .fill(style.accentMark.opacity(0.16))
                     .frame(width: 17 + 12 * listener.level, height: 17 + 12 * listener.level)
                 Image(systemName: "mic.fill")
                     .font(.system(size: NXType.micro, weight: .semibold))
-                    .foregroundStyle(style.accent)
+                    .foregroundStyle(style.accentMark)
             }
             .frame(width: 17, height: 17)
             .padding(.top, 3)
@@ -1086,10 +1095,10 @@ private struct NXSearchCard: View {
                 // turns it and leaves the keys with the field.
                 Text("Include completed")
                     .font(.system(size: NXType.caption, weight: .semibold))
-                    .foregroundStyle(includes ? NX.ink : NX.textTertiary)
+                    .foregroundStyle(includes ? style.chosenText : NX.textTertiary)
                     .padding(.vertical, 5)
                     .padding(.horizontal, 8)
-                    .background(includes ? NX.chosenFill : NX.ink(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .background(includes ? style.chosenFill : NX.ink(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .fixedSize()
                     .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .contentShape(Rectangle())
@@ -1209,7 +1218,7 @@ private struct NXSearchRow: View {
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 10)
-        .background(isOn ? NX.ink(0.05) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(isOn ? style.selectedFill : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
         // One result, which Return opens while it's highlighted.
         .accessibilityElement(children: .ignore)
@@ -1238,8 +1247,10 @@ private struct NXSearchRow: View {
         var value = AttributedString(text)
         if !needle.isEmpty,
            let range = value.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) {
-            value[range].backgroundColor = NX.ink(0.1)
-            value[range].foregroundColor = NX.ink
+            // The accent's soft wash, its words in the accent's tone, as
+            // what's chosen is marked; the hit's row is the wash too.
+            value[range].backgroundColor = isOn ? NX.ink(0.1) : style.chosenFill
+            value[range].foregroundColor = isOn ? NX.ink : style.chosenText
         }
         return value
     }
@@ -1310,11 +1321,12 @@ enum NXPalette {
             }
         }
         let nav: [(AppRoute, String, String, String)] = [
-            (.inbox, "tray", "Go to Inbox", "G I"),
             (.today, "sun.max", "Go to Today", "G T"),
+            (.inbox, "tray", "Go to Inbox", "G I"),
+            (.lists, "square.2.layers.3d", "Go to Lists", "G L"),
+            (.work, "timer", "Go to Work", "G W"),
             (.calendar, "calendar", "Go to Calendar", "G C"),
             (.tasks, "checklist", "Go to Tasks", "G A"),
-            (.lists, "square.2.layers.3d", "Go to Lists", "G L"),
             (.activity, "square.grid.2x2", "Go to Activity", "G H"),
             (.trash, "trash", "Go to Trash", ""),
             (.settings, "gearshape", "Open Settings", "⌘,"),
@@ -1551,6 +1563,7 @@ private struct NXScrollToIndex<ID: Hashable>: ViewModifier {
 }
 
 private struct NXPaletteRow: View {
+    @Environment(\.nextStyle) private var style
     let command: NXCommand
     let isOn: Bool
 
@@ -1569,7 +1582,7 @@ private struct NXPaletteRow: View {
         .foregroundStyle(NX.ink)
         .padding(.vertical, 9)
         .padding(.horizontal, 10)
-        .background(isOn ? NX.ink(0.07) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(isOn ? style.selectedFill : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
         // One command, which Return runs while it's highlighted.
         .accessibilityElement(children: .ignore)

@@ -155,13 +155,16 @@ struct NextSidebar: View {
         /// Its View menu key and G chord, which the row names under the pointer.
         var keys: String
 
+        /// The places the iPad's sidebar shares, in its order (Today, Inbox,
+        /// Lists, Work), then the Mac's own.
         static let all: [NavItem] = [
-            NavItem(route: .inbox, icon: "tray", filledIcon: "tray.fill", label: "Inbox", keys: "⌘1 or G then I"),
-            NavItem(route: .today, icon: "sun.max", filledIcon: "sun.max.fill", label: "Today", keys: "⌘2 or G then T"),
-            NavItem(route: .calendar, icon: "calendar", filledIcon: "calendar", label: "Calendar", keys: "⌘3 or G then C"),
-            NavItem(route: .tasks, icon: "checklist", filledIcon: "checklist", label: "Tasks", keys: "⌘4 or G then A"),
-            NavItem(route: .lists, icon: "square.2.layers.3d", filledIcon: "square.2.layers.3d.fill", label: "Lists", keys: "⌘5 or G then L"),
-            NavItem(route: .activity, icon: "square.grid.2x2", filledIcon: "square.grid.2x2.fill", label: "Activity", keys: "⌘6 or G then H"),
+            NavItem(route: .today, icon: "sun.max", filledIcon: "sun.max.fill", label: "Today", keys: "⌘1 or G then T"),
+            NavItem(route: .inbox, icon: "tray", filledIcon: "tray.fill", label: "Inbox", keys: "⌘2 or G then I"),
+            NavItem(route: .lists, icon: "square.2.layers.3d", filledIcon: "square.2.layers.3d.fill", label: "Lists", keys: "⌘3 or G then L"),
+            NavItem(route: .work, icon: "timer", filledIcon: "timer", label: "Work", keys: "⌘4 or G then W"),
+            NavItem(route: .calendar, icon: "calendar", filledIcon: "calendar", label: "Calendar", keys: "⌘5 or G then C"),
+            NavItem(route: .tasks, icon: "checklist", filledIcon: "checklist", label: "Tasks", keys: "⌘6 or G then A"),
+            NavItem(route: .activity, icon: "square.grid.2x2", filledIcon: "square.grid.2x2.fill", label: "Activity", keys: "⌘7 or G then H"),
         ]
     }
 
@@ -180,19 +183,33 @@ struct NextSidebar: View {
         let inbox = item.route == .inbox ? library.inbox : nil
         let pulsing = inbox != nil && workbench.pulseListID == inbox?.id
         let count = count(for: item.route)
+        let place = NXPlaceColor.of(item.route)
         let row = NXSidebarRow(on: on, pulsing: pulsing, ring: inbox != nil && dropTargetID == inbox?.id ? NX.dropRing : nil,
+                               selection: place?.wash,
                                height: 29, title: item.label, help: "\(item.label) · \(item.keys)",
                                value: count > 0 ? "\(count) \(count == 1 ? "task" : "tasks")" : "") {
-            // Sized to the design's 16px Material glyphs, which draw about 12pt wide.
+            // Sized to the design's 16px Material glyphs, which draw about 12pt
+            // wide, in the place's own colour, as the iPad's sidebar draws it.
             Image(systemName: on ? item.filledIcon : item.icon)
-                .font(.system(size: NXType.callout, weight: on ? .medium : .regular))
-                .foregroundStyle(on ? NX.ink : NX.ink(0.55))
+                .font(.system(size: NXType.callout, weight: on ? .semibold : .medium))
+                .foregroundStyle(place?.text ?? NX.ink(0.55))
                 .frame(width: 16)
             Text(item.label)
                 .font(.system(size: NXType.body, weight: on ? .semibold : .medium))
                 .foregroundStyle(on ? NX.ink : NX.textSecondary)
             Spacer(minLength: 4)
-            if count > 0 { countText(count, pulsing: pulsing) }
+            if count > 0 {
+                // What waits to be triaged on the phone's badge, the highlight
+                // with white words, as the iPad's sidebar shows it.
+                if item.route == .inbox {
+                    countText(count, pulsing: pulsing, color: .white)
+                        .padding(.horizontal, 6)
+                        .frame(minWidth: 20, minHeight: 17)
+                        .background(NX.highlight, in: Capsule())
+                } else {
+                    countText(count, pulsing: pulsing)
+                }
+            }
         } action: {
             workbench.go(item.route)
         }
@@ -207,10 +224,10 @@ struct NextSidebar: View {
         }
     }
 
-    private func countText(_ count: Int, pulsing: Bool) -> some View {
+    private func countText(_ count: Int, pulsing: Bool, color: Color? = nil) -> some View {
         Text("\(count)")
-            .font(.system(size: NXType.caption, weight: pulsing ? .bold : .medium))
-            .foregroundStyle(pulsing ? NX.ink : NX.textTertiary)
+            .font(.system(size: NXType.caption, weight: pulsing || color != nil ? .bold : .medium))
+            .foregroundStyle(color ?? (pulsing ? NX.ink : NX.textTertiary))
             .monospacedDigit()
             .contentTransition(.numericText())
             .modifier(NXBump(trigger: workbench.pulseRevision, active: pulsing))
@@ -310,7 +327,7 @@ struct NextSidebar: View {
         let count = library.openCount(in: list.id)
         let editing = renaming == .list(list.id)
         let ring: Color? = dropTargetID == list.id ? NX.dropRing : pulsing ? NX.selectedRing : nil
-        NXSidebarRow(on: on, pulsing: pulsing, ring: ring, height: 29, title: list.displayTitle,
+        NXSidebarRow(on: on, pulsing: pulsing, ring: ring, selection: NXListTone.wash(list.nxHex), height: 29, title: list.displayTitle,
                      value: "\(count) open \(count == 1 ? "task" : "tasks")", isEditing: editing) {
             NXListGlyph(list: list, size: 12)
                 .frame(width: 16)
@@ -519,15 +536,19 @@ struct NextSidebar: View {
     }
 }
 
-/// A sidebar row with a grey "current" fill and a hover wash: a button,
-/// which Tab reaches with Keyboard navigation on. To VoiceOver it's one
-/// button named `title`, unless a rename field is open in it.
+/// A sidebar row with a "current" fill and a hover wash: a button, which
+/// Tab reaches with Keyboard navigation on. To VoiceOver it's one button
+/// named `title`, unless a rename field is open in it.
 private struct NXSidebarRow<Content: View>: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     let on: Bool
     let pulsing: Bool
     /// Nav and list rows fade between rest, hover and current; label rows snap.
     var fades = true
     var ring: Color?
+    /// The current row's fill: its place's or list's own wash, as the iPad's
+    /// sidebar draws it, or the ink's grey.
+    var selection: Color?
     let height: CGFloat
     let title: String
     /// Said under the pointer, where the row has more to tell than its title.
@@ -561,13 +582,15 @@ private struct NXSidebarRow<Content: View>: View {
             .frame(height: height)
             .padding(.horizontal, 8)
             .background {
-                // Flat grey for the current row, as for hover: no raised
-                // card, and no accent in the sidebar.
+                // A flat wash for the current row, its place's or list's
+                // colour, as on the iPad; grey for hover. Its name turns
+                // semibold too, so the selection reads without colour, and
+                // Increase Contrast edges it.
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(on ? NX.selectedFill : pulsing ? NX.highlightFill : hovering ? NX.hoverFill : .clear)
+                    .fill(on ? selection ?? NX.selectedFill : pulsing ? NX.highlightFill : hovering ? NX.hoverFill : .clear)
                     .overlay {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(ring ?? .clear, lineWidth: 1)
+                            .strokeBorder(ring ?? (on && contrast == .increased ? NX.ink(0.3) : .clear), lineWidth: 1)
                     }
                     .animation(NX.cssEase(300), value: pulsing)
                     .animation(fades ? NX.cssEase(300) : nil, value: on)

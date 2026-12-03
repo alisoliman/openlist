@@ -266,7 +266,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             let washes = hovering && hoverFill && !editing && !focused && !selected && !fresh && !restored
             ZStack {
                 shape.animation(NX.cssEase(editing ? 180 : 700)) { $0.foregroundStyle(highlight) }
-                shape.animation(NX.cssEase(120)) { $0.foregroundStyle(chosen ? NX.selectedFill : .clear) }
+                shape.animation(NX.cssEase(120)) { $0.foregroundStyle(chosen ? style.selectedFill : .clear) }
                 shape.animation(NX.cssEase(washes ? 80 : 160)) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
             }
         }
@@ -396,7 +396,7 @@ struct NXStrikeText: View {
                     // its width moves, as the design's: its colour changes at
                     // once, so a row reopened in its dwell undraws in grey.
                     Rectangle()
-                        .fill(closing ? style.accent : NX.ink(0.36))
+                        .fill(closing ? style.accentMark : NX.ink(0.36))
                         .frame(width: geo.size.width + 2, height: 1.5)
                         .mask(alignment: .leading) {
                             Capsule()
@@ -480,7 +480,7 @@ struct NXCheckbox: View {
             // The box's sibling in the design, so it grows at its own size
             // whatever the pop does, and shows and goes at once.
             .overlay {
-                if ringing { NXRing(color: style.accent, size: size).transition(.identity) }
+                if ringing { NXRing(color: style.accentMark, size: size).transition(.identity) }
             }
             .contentShape(Rectangle().inset(by: -5))
         }
@@ -526,7 +526,7 @@ struct NXDrainRail: View {
 
     var body: some View {
         Capsule()
-            .fill(style.accent)
+            .fill(style.accentMark)
             .frame(width: 2.5)
             .scaleEffect(x: 1, y: drained ? 0 : 1, anchor: .top)
             .padding(.vertical, 5)

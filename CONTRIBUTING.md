@@ -117,7 +117,7 @@ on fixtures, and writes `<out-dir>/<variant>/NN-screen.png` with an
 runs `OpenlistiOSUITests/CaptureGalleryUITests` (skipped unless
 `OPENLIST_CAPTURE=1`) on throwaway simulators; the Mac opens each screen of a
 disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
-variable (Debug and Dev review sessions only: `today`, `inbox`, `calendar`,
+variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calendar`,
 `tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
 `task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`),
 so it needs Screen Recording but no keystrokes or Accessibility.

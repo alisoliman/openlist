@@ -159,7 +159,7 @@ private struct NXTasksPage: View {
         let listCount = library.destinations.count
         let lists = "\(listCount) \(listCount == 1 ? "list" : "lists")"
         return NXPage(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
-            NXScreenHeader(tile: .icon("checklist"), title: "Tasks",
+            NXScreenHeader(tile: .icon("checklist"), place: .olive, title: "Tasks",
                            subtitle: "\(library.open.count) open across " + (library.inbox == nil ? lists : "Inbox and \(lists)"))
             Group {
                 if queryMode {
@@ -520,6 +520,7 @@ private struct NXTasksQueryBar: View {
 /// A word the query can take: grey, and darker once it's in the query, as
 /// chips are chosen.
 private struct NXQueryPill: View {
+    @Environment(\.nextStyle) private var style
     let label: String
     var list: TaskList?
     let isOn: Bool
@@ -533,11 +534,11 @@ private struct NXQueryPill: View {
             Text(label).font(.system(size: NXType.callout, weight: .medium)).lineLimit(1)
                 .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
         }
-        .foregroundStyle(isOn ? NX.ink : NX.textSecondary)
+        .foregroundStyle(isOn ? style.chosenText : NX.textSecondary)
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
         // Filled only when on: the design's pills have no hover.
-        .background(isOn ? NX.chosenFill : .clear, in: Capsule())
+        .background(isOn ? style.chosenFill : .clear, in: Capsule())
         .overlay(Capsule().strokeBorder(isOn ? .clear : NX.ink(0.12), lineWidth: 1))
         .contentShape(Capsule())
         .onTapGesture(perform: action)

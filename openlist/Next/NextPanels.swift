@@ -76,7 +76,7 @@ struct NXPanelButtonStyle: ButtonStyle {
             case .primary: style.onAccent
             case .secondary: NX.textSecondary
             case .destructive: NX.redText
-            case .link: style.accent
+            case .link: style.accentText
             case .quiet: hot ? NX.ink : NX.textTertiary
             }
         }

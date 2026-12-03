@@ -417,7 +417,7 @@ struct NXInspectorSubtasks: View {
                         // As the design's, only the width eases; the fill
                         // turns green at once as the last one closes.
                         RoundedRectangle(cornerRadius: 2)
-                            .animation(nil) { $0.foregroundStyle(!rows.isEmpty && done == rows.count ? NX.green : style.accent) }
+                            .animation(nil) { $0.foregroundStyle(!rows.isEmpty && done == rows.count ? NX.green : style.accentMark) }
                             .frame(width: proxy.size.width * fraction)
                     }
                     .animation(NX.cssEase(400), value: fraction)

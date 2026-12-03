@@ -45,12 +45,12 @@ struct WorkSessionCard: View {
                             Text(NXFormat.mmss(elapsed))
                                 .font(NX.mono(NXType.timer, weight: .semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(elapsed > estimate * 60 ? NX.amberText : style.accent)
+                                .foregroundStyle(elapsed > estimate * 60 ? NX.amberText : style.accentText)
                                 .padding(.top, 14)
                             // How much of the estimate the recording has used,
                             // drawn as well as said: full and amber once past it.
                             NXEstimateBar(fraction: estimate > 0 ? elapsed / (estimate * 60) : 0,
-                                          accent: style.accent)
+                                          accent: style.accentMark)
                                 .padding(.top, 8)
                             Text("Recorded · \(minutes(estimate)) estimated")
                                 .font(.system(size: NXType.caption, weight: .medium))

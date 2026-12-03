@@ -7,13 +7,19 @@ import SwiftUI
 
 // MARK: - Chips
 
-/// The tint families a chip can use. Chips stay grey whatever the accent:
-/// `accent` is the stronger grey of a chip that matters now, like a date
-/// due today, and a label wears its colour only as a dot. Red, green and
-/// amber keep their hues, as they mean overdue, done and priority.
+/// The tint families a chip can use. Chips at rest are the ink's warm
+/// grey: `accent` is the stronger grey of a chip that matters now, like a
+/// date due today, and a label wears its colour only as a dot. A list's chip
+/// wears its list's colour, as the phone's do. Red, green and amber keep
+/// their hues, as they mean overdue, done and priority.
 enum NXTone: Equatable {
     case neutral, accent, over, green, amber
     case label(Color)
+    /// A place's colour, its words on its wash, as the phone's capture sheet
+    /// colours what it read: a date in Today's gold, an estimate in Work's.
+    case place(text: Color, wash: Color)
+
+    static func place(_ color: NXPlaceColor) -> NXTone { .place(text: color.text, wash: color.wash) }
 }
 
 struct NXChipModel: Identifiable {
@@ -131,7 +137,7 @@ struct NXChip: View {
 
     private func quietColor(_ fg: Color) -> Color {
         switch chip.tone {
-        case .over, .accent, .amber: fg
+        case .over, .accent, .amber, .place: fg
         default: NX.textTertiary
         }
     }
@@ -145,12 +151,16 @@ struct NXChip: View {
     }
 
     private var colors: (Color, Color) {
-        switch chip.tone {
+        if let list = chip.glyph, chip.tone == .neutral {
+            return (NXListTone.text(list.nxHex), NXListTone.wash(list.nxHex))
+        }
+        return switch chip.tone {
         case .neutral, .label: (NX.textTertiary, NX.ink(0.05))
         case .accent: (NX.textSecondary, NX.ink(0.05))
         case .over: (NX.redText, NX.red.opacity(0.13))
         case .green: (NX.greenText, NX.green.opacity(0.14))
         case .amber: (NX.amberText, NX.amber.opacity(0.18))
+        case let .place(text, wash): (text, wash)
         }
     }
 }
@@ -178,6 +188,7 @@ struct NXKey: View {
 /// key in its own rounded cap, at 11pt in the secondary label colour, so it
 /// reads at a glance. `onPrimary` sets it on a filled button.
 struct NXKeycap: View {
+    @Environment(\.nextStyle) private var style
     let keys: [String]
     var onPrimary = false
 
@@ -193,11 +204,11 @@ struct NXKeycap: View {
                 Text(key)
                     .font(.system(size: NXType.caption, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(onPrimary ? NX.onPrimary.opacity(0.8) : NX.textSecondary)
+                    .foregroundStyle(onPrimary ? style.onAccent.opacity(0.85) : NX.textSecondary)
                     .frame(minWidth: 12)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
-                    .background(onPrimary ? NX.onPrimary.opacity(0.16) : NX.ink(0.06),
+                    .background(onPrimary ? style.onAccent.opacity(0.18) : NX.ink(0.06),
                                 in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                     .overlay {
                         if !onPrimary {
@@ -233,6 +244,7 @@ struct NXToggle: View {
 /// switches' tint, so the two kinds match.
 struct NXSwitch: View {
     @Environment(\.nextStyle) private var style
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     let isOn: Bool
 
     var body: some View {
@@ -240,12 +252,50 @@ struct NXSwitch: View {
             .animation(NX.cssEase(180)) { $0.foregroundStyle(isOn ? style.controlTint : NX.ink(0.16)) }
             .frame(width: 34, height: 20)
             .overlay(alignment: .leading) {
+                // With Differentiate Without Color, On also carries the
+                // switch's "I" mark, as the system's labelled switches do.
+                if withoutColor && isOn {
+                    Capsule().fill(.white).frame(width: 1.5, height: 8).offset(x: 9).accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .leading) {
                 Circle().fill(.white)
                     .frame(width: 16, height: 16)
                     .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
                     .offset(x: isOn ? 16 : 2)
                     .animation(style.bounce(200), value: isOn)
             }
+    }
+}
+
+/// A `Toggle` drawn as `NXSwitch`: the honey on whatever window it's in.
+/// The system's switch greys its on-state whenever its window isn't key,
+/// so On and Off told apart only by the knob, the Settings window's most
+/// of the time; this one keeps the accent, as the phone's does. VoiceOver,
+/// Tab and Space reach it as the system's switch.
+struct NXSwitchToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        NXSwitchToggleBody(configuration: configuration)
+    }
+}
+
+private struct NXSwitchToggleBody: View {
+    @Environment(\.isEnabled) private var isEnabled
+    let configuration: ToggleStyleConfiguration
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NXSwitch(isOn: configuration.isOn)
+            .contentShape(Capsule())
+            .onTapGesture { if isEnabled { configuration.isOn.toggle() } }
+            // A stop for Tab only with Keyboard navigation on, as the
+            // system's switch is, so a window opening never rings it.
+            .focusable(isEnabled && NSApp.isFullKeyboardAccessEnabled)
+            .focused($focused)
+            .focusEffectDisabled()
+            .overlay { if focused { Capsule().inset(by: -2.5).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2.5) } }
+            .onKeyPress(.space) { configuration.isOn.toggle(); return .handled }
+            .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }
 
@@ -343,9 +393,12 @@ struct NXScreenHeader<Trailing: View>: View {
     @Environment(\.nextStyle) private var style
     enum Tile { case icon(String), list(TaskList) }
     let tile: Tile
-    /// An icon tile's symbol: grey, as screens have no colours of their
-    /// own; a label's screen gives its label's.
+    /// An icon tile's symbol: its place's colour (`place`), or grey; a
+    /// label's screen gives its label's.
     var color: Color = NX.ink(0.6)
+    /// The place the screen is, whose colour its tile wears as the sidebar's
+    /// row does: the symbol in its words' tone on its wash.
+    var place: NXPlaceColor?
     let title: String
     let subtitle: String
     var progress: (done: Int, total: Int)?
@@ -381,19 +434,32 @@ struct NXScreenHeader<Trailing: View>: View {
                 }
             }
             if let progress, progress.total > 0 {
-                NXProgress(done: progress.done, total: progress.total)
+                NXProgress(done: progress.done, total: progress.total, color: listMark)
             }
             trailing()
         }
     }
 
+    /// A list's progress in its own colour, as its card in Lists draws it.
+    private var listMark: Color? {
+        if case let .list(list) = tile { return NXListTone.text(list.nxHex) }
+        return nil
+    }
+
+    /// Its place's wash, a list's own, or the ink's grey.
+    private var tileFill: Color {
+        if let place { return place.wash }
+        if case let .list(list) = tile { return NXListTone.wash(list.nxHex) }
+        return NX.ink(0.05)
+    }
+
     private var tileView: some View {
         ZStack {
             // A quiet tile: a grey symbol, or a list's own glyph.
-            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NX.ink(0.05))
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tileFill)
             switch tile {
             case let .icon(name):
-                Image(systemName: name).font(.system(size: NXGlyph.tile, weight: .semibold)).foregroundStyle(color)
+                Image(systemName: name).font(.system(size: NXGlyph.tile, weight: .semibold)).foregroundStyle(place?.text ?? color)
             case let .list(list):
                 // Large enough that an emoji drawn small in its own box,
                 // like 🗻, still fills the tile as 🌱 does.
@@ -564,8 +630,9 @@ private struct NXHeaderTitleField: View {
 }
 
 extension NXScreenHeader where Trailing == EmptyView {
-    init(tile: Tile, color: Color = NX.ink(0.6), title: String, subtitle: String, progress: (done: Int, total: Int)? = nil) {
-        self.init(tile: tile, color: color, title: title, subtitle: subtitle, progress: progress) { EmptyView() }
+    init(tile: Tile, color: Color = NX.ink(0.6), place: NXPlaceColor? = nil, title: String, subtitle: String,
+         progress: (done: Int, total: Int)? = nil) {
+        self.init(tile: tile, color: color, place: place, title: title, subtitle: subtitle, progress: progress) { EmptyView() }
     }
 }
 
@@ -573,6 +640,8 @@ struct NXProgress: View {
     @Environment(\.nextStyle) private var style
     let done: Int
     let total: Int
+    /// The bar's colour, a list's own on its page; the accent otherwise.
+    var color: Color?
 
     var body: some View {
         // Wrapped under the title and still too narrow, it drops the count, then the bar.
@@ -596,12 +665,83 @@ struct NXProgress: View {
     private var bar: some View {
         let fraction = total > 0 ? Double(done) / Double(total) : 0
         return ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 3).fill(NX.ink(0.08))
-            RoundedRectangle(cornerRadius: 3).fill(fraction >= 1 ? NX.green : style.accent)
+            RoundedRectangle(cornerRadius: 3).fill(NX.track)
+            RoundedRectangle(cornerRadius: 3).fill(fraction >= 1 ? NX.green : color ?? style.accentMark)
                 .frame(width: 110 * fraction)
         }
         .frame(width: 110, height: 4)
         .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.56), value: fraction)
+    }
+}
+
+/// Today's progress as the phone's hero shows it: a ring in the honey's
+/// gradient with the done count at its centre in SF Rounded, over "of N",
+/// and beside it what's left and what's overdue. The ring fills from the
+/// top; the figure is the subject, the words say what it means.
+struct NXDayProgress: View {
+    @Environment(\.nextStyle) private var style
+    let done: Int
+    let total: Int
+    var overdue = 0
+
+    var body: some View {
+        let fraction = total > 0 ? Double(done) / Double(total) : 0
+        HStack(spacing: 14) {
+            ZStack {
+                Circle().stroke(NX.track, lineWidth: 6)
+                Circle()
+                    .trim(from: 0, to: max(0.001, fraction))
+                    .stroke(fraction >= 1 ? AnyShapeStyle(NX.green)
+                                          : style.accentChoice == .honey ? AnyShapeStyle(AngularGradient(colors: NX.ringColors, center: .center))
+                                                                         : AnyShapeStyle(style.accentMark),
+                            style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .opacity(done > 0 ? 1 : 0)
+                VStack(spacing: 0) {
+                    Text("\(done)")
+                        .font(NX.rounded(NXType.largeTitle))
+                        .foregroundStyle(style.accentText)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                    Text("of \(total)")
+                        .font(.system(size: NXType.micro, weight: .semibold))
+                        .kerning(0.4)
+                        .textCase(.uppercase)
+                        .foregroundStyle(NX.textTertiary)
+                        .monospacedDigit()
+                }
+            }
+            .frame(width: 58, height: 58)
+            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.56), value: fraction)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(total - done > 0 ? "\(total - done) to go" : "All done")
+                    .font(.system(size: NXType.headline, weight: .semibold))
+                    .foregroundStyle(NX.ink)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                if overdue > 0 {
+                    Label("\(overdue) overdue", systemImage: "exclamationmark.circle.fill")
+                        .labelStyle(NXTightLabel())
+                        .font(.system(size: NXType.callout, weight: .semibold))
+                        .foregroundStyle(NX.redText)
+                } else {
+                    Text("\(done) done")
+                        .font(.system(size: NXType.callout, weight: .medium))
+                        .foregroundStyle(NX.textTertiary)
+                }
+            }
+            .fixedSize()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(done) of \(total) done")
+        .accessibilityValue(overdue > 0 ? "\(total - done) to go, \(overdue) overdue" : "\(total - done) to go")
+    }
+}
+
+/// A label's icon and title 4pt apart.
+struct NXTightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.icon; configuration.title }
     }
 }
 
@@ -626,7 +766,7 @@ struct NXSegmented<Value: Hashable>: View {
                         .padding(.vertical, 6)
                         .background {
                             if selection == value {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(NX.card)
+                                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(NX.surface)
                                     .shadow(color: NX.ink(0.12), radius: 1, y: 1)
                             }
                         }

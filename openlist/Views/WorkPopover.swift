@@ -11,7 +11,7 @@ struct WorkPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Text(choosingTask ? "Choose a task" : movingBlock != nil ? "Move planned work" : "Work")
+                Text(WorkPanelContent.title(choosingTask: choosingTask, moving: movingBlock != nil))
                     .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                 Spacer(minLength: 8)
@@ -25,6 +25,34 @@ struct WorkPopover: View {
                 .help(movingBlock == nil ? "Close (Esc)" : "Close")
                 .accessibilityLabel("Close work details")
             }
+            WorkPanelContent(choosingTask: $choosingTask, movingBlock: $movingBlock, close: close)
+        }
+        .padding(18)
+        .frame(width: 340)
+        .fixedSize(horizontal: false, vertical: true)
+        .presentationBackground(NX.card)
+        .tint(style.controlTint)
+    }
+
+    private func close() { env.calendar.isWorkPanelPresented = false }
+}
+
+/// What the Work panel and the Work page both show: the task in hand or up
+/// next, and what the plan did around it.
+struct WorkPanelContent: View {
+    @Environment(AppEnvironment.self) private var env
+    @Binding var choosingTask: Bool
+    @Binding var movingBlock: PlannedBlock?
+    /// Closes the panel it's in before the Calendar opens; the page has none.
+    var close: () -> Void = {}
+
+    /// The panel's heading for what it shows.
+    static func title(choosingTask: Bool, moving: Bool) -> String {
+        choosingTask ? "Choose a task" : moving ? "Move planned work" : "Work"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
             if let notice = env.calendar.notice {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "info.circle").font(.system(size: NXType.callout)).foregroundStyle(NX.ink(0.45))
@@ -58,9 +86,9 @@ struct WorkPopover: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Image(systemName: "timer")
                         .font(.system(size: NXType.title, weight: .medium))
-                        .foregroundStyle(NX.ink(0.55))
+                        .foregroundStyle(NXPlaceColor.amber.text)
                         .frame(width: 36, height: 36)
-                        .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(NXPlaceColor.amber.wash, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     Text("Nothing on now")
                         .font(.system(size: NXType.headline, weight: .semibold))
                         .foregroundStyle(NX.ink)
@@ -100,15 +128,9 @@ struct WorkPopover: View {
                 }
             }
         }
-        .padding(18)
-        .frame(width: 340)
-        .fixedSize(horizontal: false, vertical: true)
-        .presentationBackground(NX.card)
-        .tint(style.controlTint)
         .onChange(of: env.calendar.workSelection) { _, _ in movingBlock = nil }
     }
 
-    private func close() { env.calendar.isWorkPanelPresented = false }
     private func chooseTask() { env.calendar.dismissWorkCompletion(); choosingTask = true }
     /// Open calendar and Review plan: today's range, where the moves the
     /// panel reports and the work in hand are, whichever range was left.

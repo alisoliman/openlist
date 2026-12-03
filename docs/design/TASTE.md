@@ -23,13 +23,13 @@ match its line is the thing to fix.
 | Screen | First half-second |
 | --- | --- |
 | Today | A serif Today over the week, the Now card, then the day's tasks |
-| Timeline | The day as a column of hours, the work on now in solid ink |
-| Inbox | One black Triage button over the captures waiting |
+| Timeline | The day as a column of hours, the work on now in the honey |
+| Inbox | A count to triage and one honey Triage button over the captures waiting |
 | Lists | A grid of list cards, each with its glyph |
 | List page | The list's glyph and serif name over its tasks |
 | Task detail | The title beside its checkbox, then When, Priority, List, Labels |
 | Working | A ring with the minutes left at its centre |
-| Activity | Two large figures over twelve weeks of grey squares |
+| Activity | The count done in honey over twelve weeks of bars (honey squares on the Mac) |
 | Triage | One card: the task, where it goes and when |
 | Find | A search field with token chips over the hits |
 | Settings, Trash | A grouped list |
@@ -43,13 +43,39 @@ match its line is the thing to fix.
   22, with display and timer sizes). No Mac UI text is a literal size or under
   10 pt; `Tools/run-type-scale-checks.sh` holds that in `check.sh`. Shapes'
   symbols take `NXGlyph`; editor-matched rows take `NXEditor`'s sizes.
-- Colour: the ink is the accent. Colour means something or isn't there: overdue
-  and destructive red, done green, priority, the star, and each list's or
-  label's own colour on its glyph.
+- Colour: one palette on every platform, the ios-taste generator's seed-38
+  honey (`SharediOS/OLPalette.swift`, derived into `OL` in
+  `SharediOS/OLTokens.swift`; `docs/design/IOS_TASTE.md` has the table). The
+  Mac copies its numbers into `NX` (`openlist/Next/NextTheme.swift`) rather
+  than importing iOS code: warm paper surfaces (page `OL.ground`, sidebar the
+  iPad's sidebar tone, cards and inspector `OL.card`), and the Honey accent
+  (`OL.accent` under white words, `OL.accentText` for words and figures,
+  `OL.star` for rings, bars and dots, `OL.accentSoft` for selection and
+  chosen options). Honey is the Mac's default; Neutral, the ink, stays a
+  choice in Settings ▸ Appearance. Every value keeps its light, dark and
+  Increase Contrast forms: 4.5:1 for words (7:1 with Increase Contrast) and
+  3:1 for rings and symbols on the paper, cards and the sidebar.
+- Places wear the iPad sidebar's collection colours (`NXPlaceColor`, the
+  phone's `PhoneTab.identity`): Today gold, Inbox copper, Lists olive, Work
+  amber, and the Mac's own places take the colour of the phone's place that
+  holds them (Activity Today's, Tasks Lists', Calendar straw). A place's
+  glyph wears its colour in the sidebar and on its page's tile; its row on
+  show sits in its wash.
+- Colour that means something keeps it: overdue and destructive red, done
+  green, priority, the star, and each list's or label's own colour, on its
+  glyph, its chip (`NXListTone`), its card's figure and progress, and its
+  selected row.
 
 **Hierarchy through scale.** The screen's subject is the largest thing on it.
-Working's minutes sit in a ring; Activity's streak and count are figures at
-34 pt on the iPhone and 27 pt on the Mac, not a grey line.
+Working's minutes sit in a ring; Activity's count is a figure in SF Rounded
+in the honey (34 pt on both), not a grey line. The Mac's Today carries the
+phone's ring with the done count at its centre, Work its recorded minutes,
+and each list card its open count in the list's colour (`NXType.hero`,
+`NX.rounded`).
+
+**One map.** The places both platforms have keep one name and order:
+Today, Inbox, Lists, Work. The Mac's sidebar then adds its own (Calendar,
+Tasks, Activity); ⌘1 to ⌘7 follow the sidebar.
 
 **Show data.** Progress is a ring or a bar, a count is a figure, a sentence
 only says what a number means. The Mac's work card draws its recorded time

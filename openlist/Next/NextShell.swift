@@ -262,6 +262,7 @@ enum NXCrumb {
         case let .label(id): library.label(id).map { "#\($0.name)" }
         case .inbox: "Inbox"
         case .today: "Today"
+        case .work: "Work"
         case .calendar: "Calendar"
         case .tasks: "Tasks"
         case .lists: "Lists"
@@ -324,6 +325,7 @@ private struct NextRoutedScreen: View {
                     NextInboxScreen()
                 }
             case .today: NextTodayScreen()
+            case .work: NextWorkScreen()
             case .calendar: NextCalendarScreen()
             case .tasks: NextTasksScreen()
             case .activity: NextActivityScreen()
@@ -715,6 +717,43 @@ struct NXEmptyState: View {
         .accessibilityElement(children: .combine)
         .opacity(shown ? 1 : 0)
         // The design's fadeIn, whatever the Motion setting.
+        .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
+    }
+}
+
+/// A page with nothing on it, said in its middle as a Mac window says it:
+/// the glyph large in a soft tile, what the page is for, and how things come
+/// to it, centred.
+struct NXCentredEmpty: View {
+    let icon: String
+    let title: String
+    let detail: String
+    @State private var shown = false
+
+    var body: some View {
+        let leading = NXType.body * 1.45 - NX.lineHeight(NXType.body)
+        VStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: NXGlyph.hero, weight: .regular))
+                .foregroundStyle(NX.ink(0.45))
+                .frame(width: 76, height: 76)
+                .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(NX.serif(28))
+                .foregroundStyle(NX.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail)
+                .font(.system(size: NXType.body))
+                .lineSpacing(leading)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(NX.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 420)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .opacity(shown ? 1 : 0)
         .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
     }
 }

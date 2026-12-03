@@ -630,7 +630,7 @@ private struct NXDocumentStrike: View {
             // stroke spans the line, so it's there to undraw once the text's
             // width is gone.
             Rectangle()
-                .fill(closing ? style.accent : NX.ink(0.36))
+                .fill(closing ? style.accentMark : NX.ink(0.36))
                 .frame(width: geo.size.width + 2, height: 1.5)
                 .mask(alignment: .leading) {
                     Capsule()

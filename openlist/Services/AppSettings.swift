@@ -192,13 +192,15 @@ final class AppSettings {
         mcpAllowsWrites = defaults.bool(forKey: Key.mcpAllowsWrites)
         mcpPort = defaults.integer(forKey: Key.mcpPort)
         takesDailySnapshots = defaults.bool(forKey: Key.dailySnapshots)
-        // The interface went monochrome in November 2026: every device moves
-        // to Neutral once, then keeps whatever accent is chosen after that.
-        if !defaults.bool(forKey: Key.accentMovedToNeutral) {
-            defaults.set(NextAccent.neutral.rawValue, forKey: Key.accent)
+        // The Mac took the iPhone's and iPad's honey in December 2026, as it
+        // had gone monochrome that November: every device moves to Honey once,
+        // then keeps whatever accent is chosen after that.
+        if !defaults.bool(forKey: Key.accentMovedToHoney) {
+            defaults.set(NextAccent.honey.rawValue, forKey: Key.accent)
+            defaults.set(true, forKey: Key.accentMovedToHoney)
             defaults.set(true, forKey: Key.accentMovedToNeutral)
         }
-        accent = NextAccent(rawValue: defaults.string(forKey: Key.accent) ?? "") ?? .neutral
+        accent = NextAccent(rawValue: defaults.string(forKey: Key.accent) ?? "") ?? .honey
         density = NextDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .comfortable
         serifTitles = defaults.bool(forKey: Key.serifTitles)
         motion = NextMotion(rawValue: defaults.string(forKey: Key.motion) ?? "") ?? .expressive
@@ -236,6 +238,7 @@ final class AppSettings {
         static let mcpPort = "settings.mcpPort"
         static let accent = "settings.accent"
         static let accentMovedToNeutral = "settings.accentMovedToNeutral"
+        static let accentMovedToHoney = "settings.accentMovedToHoney"
         static let density = "settings.density"
         static let serifTitles = "settings.serifTitles"
         static let motion = "settings.motion"
@@ -310,15 +313,17 @@ struct CaptureShortcut: Codable, Equatable {
     ]
 }
 
-/// The accent the caret, focus, primary buttons, progress and links take.
-/// Neutral, the default, is the ink itself, so the interface stays
-/// monochrome and colour is left to status and lists' own colours. A hue
-/// is an opt-in.
+/// The accent the caret, focus, primary buttons, selection, progress, links
+/// and on-states take. Honey, the default, is the iPhone's and iPad's brand
+/// (`OL.accent`, SharediOS/OLTokens.swift), so the apps read as one product.
+/// Neutral is the ink itself, the monochrome Mac of November 2026; a hue is
+/// an opt-in.
 enum NextAccent: String, CaseIterable, Identifiable {
-    case neutral, violet, blue, green, orange
+    case honey, neutral, violet, blue, green, orange
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .honey: "Honey"
         case .neutral: "Neutral"
         case .violet: "Violet"
         case .blue: "Blue"
@@ -329,9 +334,10 @@ enum NextAccent: String, CaseIterable, Identifiable {
     /// The accent as 0xRRGGBB, which the widget snapshot carries. A hue's
     /// `color` is built from it, so the widgets can never drift from the
     /// app. Neutral's is the light appearance's ink, which the widgets turn
-    /// to their own ink in dark mode.
+    /// to their own ink in dark mode; Honey's is its light fill.
     nonisolated var hex: UInt32 {
         switch self {
+        case .honey: 0x8C6B31
         case .neutral: 0x17161A
         case .violet: 0x7C4DF0
         case .blue: 0x2F6FE0
@@ -340,31 +346,54 @@ enum NextAccent: String, CaseIterable, Identifiable {
         }
     }
     /// Neutral is the ink, near black on light paper and near white on dark,
-    /// as `NX.ink`; a hue is one sRGB value in both appearances. Spelled out
+    /// as `NX.ink`; Honey is the phone's `OL.accent` fill in each appearance
+    /// and contrast; a hue is one sRGB value in both appearances. Spelled out
     /// rather than `Color(hex:)` or `NX`: the dev-isolation checks build these
     /// settings without Shared/ListAccent.swift or the Mac's tokens.
     var color: Color {
-        guard self != .neutral else { return Self.ink }
-        return Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
-                     blue: Double(hex & 0xFF) / 255)
+        switch self {
+        case .neutral: return Self.ink
+        case .honey: return Self.honeyFill
+        default:
+            return Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                         blue: Double(hex & 0xFF) / 255)
+        }
     }
 
     /// #17161A, or #F1EFEC in dark mode.
-    private static let ink: Color = {
+    private static let ink: Color = Self.dynamic(light: 0x17161A, dark: 0xF1EFEC)
+
+    /// `OL.Pair.accent`: #8C6B31, #96702D in dark mode, and #6E5426 and
+    /// #715422 with Increase Contrast, each under white words at 4.5:1 (7:1).
+    private static let honeyFill: Color = Self.dynamic(light: 0x8C6B31, dark: 0x96702D,
+                                                       increasedLight: 0x6E5426, increasedDark: 0x715422)
+
+    static func dynamic(light: UInt32, dark: UInt32, increasedLight: UInt32? = nil, increasedDark: UInt32? = nil) -> Color {
+        let increasedLight = increasedLight ?? light, increasedDark = increasedDark ?? dark
+        func rgb(_ hex: UInt32) -> (CGFloat, CGFloat, CGFloat) {
+            (CGFloat((hex >> 16) & 0xFF) / 255, CGFloat((hex >> 8) & 0xFF) / 255, CGFloat(hex & 0xFF) / 255)
+        }
         #if os(macOS)
-        Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? NSColor(srgbRed: 0xF1 / 255, green: 0xEF / 255, blue: 0xEC / 255, alpha: 1)
-                : NSColor(srgbRed: 0x17 / 255, green: 0x16 / 255, blue: 0x1A / 255, alpha: 1)
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            // As `NXContrast.match`: a look made for one appearance carries no
+            // high-contrast variant, so the system setting decides there.
+            let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
+                                                    .accessibilityHighContrastDarkAqua])
+            let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
+            let isIncreased = match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
+                || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            let (r, g, b) = rgb(isDark ? (isIncreased ? increasedDark : dark) : (isIncreased ? increasedLight : light))
+            return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
         })
         #else
-        Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0xF1 / 255, green: 0xEF / 255, blue: 0xEC / 255, alpha: 1)
-                : UIColor(red: 0x17 / 255, green: 0x16 / 255, blue: 0x1A / 255, alpha: 1)
+        return Color(uiColor: UIColor { traits in
+            let increased = traits.accessibilityContrast == .high
+            let (r, g, b) = rgb(traits.userInterfaceStyle == .dark ? (increased ? increasedDark : dark)
+                                                                   : (increased ? increasedLight : light))
+            return UIColor(red: r, green: g, blue: b, alpha: 1)
         })
         #endif
-    }()
+    }
 }
 
 enum NextDensity: String, CaseIterable, Identifiable {

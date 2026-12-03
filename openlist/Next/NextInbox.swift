@@ -49,7 +49,7 @@ struct NextInboxScreen: View {
         // Only the rows below are focus targets: the triage card's keys work while nothing is focused.
         let rowIDs = NXGroupsStack.rowIDs(groups, workbench: workbench)
         return NXPage(rowIDs: rowIDs) {
-            NXScreenHeader(tile: .icon("tray.fill"), title: "Inbox",
+            NXScreenHeader(tile: .icon("tray.fill"), place: .copper, title: "Inbox",
                            subtitle: Self.subtitle(queue: queue, kept: kept, snoozed: snoozed.count, workbench: workbench)) {
                 // In the overflow menu, as a list page's options are, where
                 // its name says what it does.
@@ -116,7 +116,7 @@ struct NextInboxDocumentScreen: View {
                                                     showsCompleted: inbox.showsCompleted(default: env.settings.showsCompletedTasks),
                                                     inDocument: Set(documentRowIDs))
         NXPage(rowIDs: documentRowIDs + NXGroupsStack.rowIDs(groups, workbench: workbench)) {
-            NXScreenHeader(tile: .icon("tray.fill"), title: "Inbox",
+            NXScreenHeader(tile: .icon("tray.fill"), place: .copper, title: "Inbox",
                            subtitle: NextInboxScreen.subtitle(queue: library.inboxQueue(workbench),
                                                               kept: library.keptInbox(workbench),
                                                               snoozed: library.snoozedInbox().count, workbench: workbench)) {
@@ -341,7 +341,7 @@ private struct NXTriageCard: View {
             HStack(spacing: 3) {
                 ForEach(0..<total, id: \.self) { index in
                     Capsule()
-                        .fill(index <= workbench.reviewed ? style.accent : NX.ink(0.12))
+                        .fill(index <= workbench.reviewed ? style.accentMark : NX.track)
                         .frame(width: index == workbench.reviewed ? 16 : 5, height: 5)
                 }
             }
@@ -473,9 +473,9 @@ private struct NXTriageCard: View {
                     }
                     .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
                 }
-                .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 8,
+                .buttonStyle(NXHoverButtonStyle(hover: style.accentHover, rest: style.accent, radius: 8,
                                                 padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 10),
-                                                foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
+                                                foreground: style.onAccent, hoverForeground: style.onAccent))
                 .help("File to \(target.list.displayTitle) (\(target.key))")
                 .accessibilityLabel("File to \(target.list.displayTitle)")
             }
@@ -610,6 +610,7 @@ private struct NXTriageMoreRow: View {
 }
 
 private struct NXTriageDay: View {
+    @Environment(\.nextStyle) private var style
     let offset: Int
     let load: Int
     let now: Date
@@ -647,10 +648,10 @@ private struct NXTriageDay: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 8)
             .padding(.bottom, 7)
-            .background(picked ? NX.selectedFill : hovering ? NX.hoverFill : NX.ink(0.035),
+            .background(picked ? style.selectedFill : hovering ? NX.hoverFill : NX.ink(0.035),
                         in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay {
-                if picked { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(NX.ink(0.5), lineWidth: 1) }
+                if picked { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(style.accentMark, lineWidth: 1.5) }
             }
             .contentShape(Rectangle())
         }

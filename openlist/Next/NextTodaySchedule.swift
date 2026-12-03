@@ -602,6 +602,7 @@ private struct NXTodaySchedule: View {
 /// one under way heavier, a meeting's place or a session's list after its time.
 private struct NXScheduleSummary: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
     let schedule: TodaySchedule
     let now: Date
@@ -679,9 +680,9 @@ private struct NXScheduleSummary: View {
                 Button { env.workbench.startWork(taskID) } label: {
                     Image(systemName: "play.fill").font(.system(size: NXType.micro)).frame(width: 12, height: 12)
                 }
-                .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 12,
+                .buttonStyle(NXHoverButtonStyle(hover: style.accentHover, rest: style.accent, radius: 12,
                                                 padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
-                                                foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
+                                                foreground: style.onAccent, hoverForeground: style.onAccent))
                 .help("Start Working")
                 .accessibilityLabel("Start working on \(item.title)")
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
@@ -986,7 +987,8 @@ private struct NXScheduleSession: View {
         let list = library.list(task?.listID)
         let movable = block.placementID != nil && !block.isActive && !done && task?.occurrenceID == block.occurrenceID
         // The Calendar's look, so a session reads the same on both screens.
-        let look = NXSessionLook(working: working, done: done, missed: missed, listColor: list?.nxColor)
+        let look = NXSessionLook(working: working, done: done, missed: missed, listColor: list?.nxColor,
+                                 accent: style.accent, onAccent: style.onAccent)
         // Today draws what's on now, and next, a step heavier.
         let plain = !working && !done && !missed
         let ring: Color = plain && emphasis == .current ? NX.ink(0.6) : plain && emphasis == .next ? NX.ink(0.3) : look.ring

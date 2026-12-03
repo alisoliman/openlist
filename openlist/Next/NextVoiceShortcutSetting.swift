@@ -27,8 +27,7 @@ struct NXVoiceShortcutSetting: View {
                     .accessibilityHidden(true)
             }
             Toggle("Say tasks from anywhere", isOn: $settings.voiceCaptureHotKeyEnabled)
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(NXSwitchToggleStyle())
                 .labelsHidden()
                 .accessibilityHint(shortcutHint)
                 .accessibilityIdentifier("settings.voiceShortcutEnabled")

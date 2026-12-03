@@ -17,8 +17,10 @@ import WidgetKit
 @MainActor
 struct WidgetSnapshotSources {
     var libraryID: UUID?
-    /// The app's accent as 0xRRGGBB.
-    var accentHex: @MainActor () -> UInt32 = { WidgetSnapshot.neutralAccentHex }
+    /// The app's accent as 0xRRGGBB: Honey's (`NextAccent.honey.hex`, spelled
+    /// out for the checks that build the publisher without the settings) until
+    /// the settings say otherwise.
+    var accentHex: @MainActor () -> UInt32 = { 0x8C6B31 }
     var serifTitles: @MainActor () -> Bool = { true }
     /// The calendar the app uses for weeks, honouring its first-weekday setting.
     var calendar: @MainActor () -> Calendar = { .current }

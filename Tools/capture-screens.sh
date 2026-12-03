@@ -71,6 +71,7 @@ MAC_SHOTS=(
     "12-quick-add|quick-add|front"
     "13-settings|settings|front"
     "14-trash|trash|"
+    "15-work|work|"
 )
 RUNS_IPHONE=false RUNS_IPAD=false RUNS_MAC=false
 case "$WHAT" in

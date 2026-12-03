@@ -1033,7 +1033,7 @@ struct NXInspectorPill<Label: View>: View {
                 .lineLimit(1)
                 .frame(height: line)
                 .padding(padding)
-                .modifier(NXInspectorPillFade(isOn: isOn, on: (NX.ink, NX.chosenFill),
+                .modifier(NXInspectorPillFade(isOn: isOn, on: (style.chosenText, style.chosenFill),
                                               off: (NX.textSecondary, NX.ink(0.05))))
                 .contentShape(Rectangle())
         }

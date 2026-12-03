@@ -103,12 +103,15 @@ struct NextToolbar: View {
                         }
                     }
                 }
-                // Grey, as the page's secondary buttons: it's there on every
-                // screen, so a filled accent would compete with each one's own
-                // primary action. It deepens under the pointer.
-                .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.1), rest: NX.ink(0.06), radius: 8,
+                // The accent's soft pill, the honey of the phone's +, not its
+                // fill: it's there on every screen, so a filled accent would
+                // compete with each one's own primary action. It deepens
+                // under the pointer.
+                .buttonStyle(NXHoverButtonStyle(hover: style.accentChoice == .honey ? NX.honeySoftHover : NX.ink(0.1),
+                                                rest: style.accentChoice == .honey ? NX.honeySoft : NX.ink(0.06), radius: 8,
                                                 padding: EdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10),
-                                                foreground: NX.ink))
+                                                foreground: style.accentChoice == .honey ? NX.honeyText : NX.ink,
+                                                hoverForeground: NX.ink))
                 .fixedSize()
                 .help("New Task (N)")
                 .accessibilityLabel("New Task")
@@ -260,7 +263,7 @@ struct NXWorkNotch: View {
                              compact: Bool) -> some View {
         Button(action: toggleWorkPanel) {
             HStack(spacing: 10) {
-                NXBreathingDot(color: paused ? NX.amber : style.accent, active: !paused)
+                NXBreathingDot(color: paused ? NX.amber : style.accentMark, active: !paused)
                 if !compact {
                     Text(task.displayTitle)
                         .font(.system(size: NXType.body, weight: .semibold))
@@ -271,7 +274,7 @@ struct NXWorkNotch: View {
                 Text(NXFormat.mmss(elapsed))
                     .font(NX.mono(NXType.callout, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(over ? NX.amberText : style.accent)
+                    .foregroundStyle(over ? NX.amberText : style.accentText)
                     .fixedSize()
             }
             .contentShape(Rectangle())
@@ -397,7 +400,7 @@ private struct NXNotchChrome: ViewModifier {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(NX.ink(0.06))
-                        Capsule().fill(over ? NX.amber : style.accent)
+                        Capsule().fill(over ? NX.amber : style.accentMark)
                             .frame(width: geo.size.width * min(1, progress))
                             .animation(.linear(duration: 0.9), value: progress)
                     }

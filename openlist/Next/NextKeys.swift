@@ -694,7 +694,7 @@ final class NextKeyHandler {
     }
 
     private static let goRoutes: [String: AppRoute] = [
-        "i": .inbox, "t": .today, "c": .calendar, "a": .tasks, "l": .lists, "h": .activity,
+        "i": .inbox, "t": .today, "w": .work, "c": .calendar, "a": .tasks, "l": .lists, "h": .activity,
     ]
 
     /// The design's letter keys besides J/K: x, the row actions, N and G.
