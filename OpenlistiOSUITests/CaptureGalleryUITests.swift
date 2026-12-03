@@ -241,6 +241,12 @@ final class CaptureGalleryUITests: XCTestCase {
         func card(_ index: Int) {
             let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "\(index) of 6"), object: position)
             require(XCTWaiter().wait(for: [shown], timeout: 10) == .completed, "Triage never dealt card \(index)")
+            // Each card is dealt at the top of the page, where the last
+            // decision's Undo can sit over its choices at the largest text
+            // sizes: put it away, as a person would, before choosing.
+            if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
+                app.dismissTray()
+            }
         }
         card(1)
         app.buttons["triage.later"].tap()
