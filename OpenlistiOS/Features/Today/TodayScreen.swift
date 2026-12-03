@@ -48,6 +48,8 @@ private struct TodayPage: View {
     let now: Date
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
+    /// On iPad the sidebar holds Settings; the gear would repeat it.
+    @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var completionHistory = ActivityHeatmapCache()
@@ -88,8 +90,10 @@ private struct TodayPage: View {
             } trailing: {
                 OLIconButton("calendar", label: "Timeline", kind: .bare) { navigator.openTimeline(on: nil) }
                     .accessibilityIdentifier("today.timeline")
-                OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
-                    .accessibilityIdentifier("today.settings")
+                if !showsWorkspaceToolbar {
+                    OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
+                        .accessibilityIdentifier("today.settings")
+                }
             }
         } content: {
             if loading {

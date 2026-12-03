@@ -240,6 +240,8 @@ struct OLSearchField<Tokens: View>: View {
     /// Empties the chips, while the field holds any; the clear button then
     /// shows with no text too, and empties both.
     var clearTokens: (() -> Void)?
+    /// The magnifier and clear glyphs grow with the text beside them.
+    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 16
 
     init(text: Binding<String>, prompt: String = "Find a task, note or #label", label: String = "Find tasks",
          focus: FocusState<Bool>.Binding? = nil, clearTokens: (() -> Void)? = nil, @ViewBuilder tokens: () -> Tokens) {
@@ -254,7 +256,7 @@ struct OLSearchField<Tokens: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: glyph, weight: .medium))
                 .foregroundStyle(OL.muted)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -269,9 +271,9 @@ struct OLSearchField<Tokens: View>: View {
                     // A 44 pt target over the capsule's end around the glyph,
                     // which keeps its own width in the layout.
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
+                        .font(.system(size: glyph))
                         .foregroundStyle(OL.muted)
-                        .frame(width: 44, height: 44)
+                        .frame(width: max(44, glyph + 16), height: max(44, glyph + 16))
                         .contentShape(.rect)
                         .contentShape(.hoverEffect, .circle)
                 }
@@ -312,12 +314,15 @@ extension OLSearchField where Tokens == EmptyView {
 struct OLSearchLink: View {
     var prompt = "Find a task, note or #label"
     let action: () -> Void
+    /// The magnifier grows with the prompt beside it. Not private, so the
+    /// memberwise initializer callers use stays internal.
+    @ScaledMetric(relativeTo: .body) var glyph: CGFloat = 16
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: glyph, weight: .medium))
                 Text(prompt)
                     .font(OLFont.rowTitle)
                 Spacer(minLength: 0)

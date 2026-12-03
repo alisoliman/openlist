@@ -263,6 +263,8 @@ struct OLEyebrow: View {
 struct OLBackButton: View {
     let title: String
     let action: () -> Void
+    /// The chevron grows with the text beside it.
+    @ScaledMetric(relativeTo: .body) private var chevron: CGFloat = 20
 
     /// The longest title the bar shows in full beside a screen's own buttons.
     static let longestTitle = 20
@@ -276,8 +278,8 @@ struct OLBackButton: View {
         Button(action: action) {
             HStack(spacing: 2) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(width: 22, height: 22)
+                    .font(.system(size: chevron, weight: .medium))
+                    .frame(width: chevron + 2, height: chevron + 2)
                 Text(title.count > Self.longestTitle ? "Back" : title)
                     .lineLimit(1)
             }

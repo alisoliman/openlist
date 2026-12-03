@@ -169,8 +169,11 @@ private struct TimelinePage: View {
         .accessibilityIdentifier(PhoneRoute.work.screenIdentifier)
     }
 
-    private var settingsButton: some View {
-        OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { env.navigator.open(.settings) }
+    /// On iPad the sidebar holds Settings; the gear would repeat it.
+    @ViewBuilder private var settingsButton: some View {
+        if !showsWorkspaceToolbar {
+            OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { env.navigator.open(.settings) }
+        }
     }
 
     /// The minutes worked today over the day's strip, then Today's Now card,

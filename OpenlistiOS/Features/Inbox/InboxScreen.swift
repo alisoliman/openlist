@@ -16,6 +16,8 @@ import SwiftUI
 struct InboxScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
+    /// On iPad the sidebar holds Settings; the gear would repeat it.
+    @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
     @State private var isSelecting = false
     /// Inbox folds are local to this view, independent of document folds.
     @State private var expanded: Set<UUID> = []
@@ -51,8 +53,10 @@ struct InboxScreen: View {
                         .disabled(selectable.isEmpty)
                         .accessibilityHint(selectable.isEmpty ? "No open tasks to select" : "")
                         .accessibilityIdentifier("inbox.select")
-                    OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
-                        .accessibilityIdentifier("inbox.settings")
+                    if !showsWorkspaceToolbar {
+                        OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
+                            .accessibilityIdentifier("inbox.settings")
+                    }
                 }
             }
             .padding(.top, 4)
