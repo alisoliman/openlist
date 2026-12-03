@@ -154,9 +154,9 @@ final class NextKeyHandler {
             }
         }
 
-        // The in-window Settings page, wherever focus is and over search or
-        // the palette: there is no Settings window. An open capture keeps
-        // its draft, as the design's keys stand down while it's open.
+        // The Settings window, wherever focus is and over search or the
+        // palette. An open capture keeps its draft, as the design's keys
+        // stand down while it's open.
         if flags == .command && chars == "," {
             guard !workbench.captureOpen else { return true }
             overlays.willNavigate()

@@ -158,7 +158,7 @@ private struct NXOverlayBackdrop<Card: View>: View {
         // The design's popIn; with Reduce Motion the card only fades.
         let settled = shown || !style.slides
         ZStack(alignment: .top) {
-            Color(hex: 0x17161A, opacity: 0.16)
+            NX.scrim
                 .contentShape(Rectangle())
                 .onTapGesture(perform: close)
             card()
@@ -182,8 +182,8 @@ extension View {
     func nxOverlayCard() -> some View {
         background(NX.card)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.ink(0.18)))
-            .shadow(color: Color(hex: 0x17161A, opacity: 0.3), radius: 35, y: 30)
+            .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.overlayEdge))
+            .shadow(color: NX.overlayShadow, radius: 35, y: 30)
     }
 }
 
@@ -601,7 +601,8 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 captureUndoButton
             }
                 .font(.system(size: NXType.caption, weight: .medium))
-                .foregroundStyle(NX.textQuaternary)
+                // The metadata ink, 4.5:1, so the keys read without leaning in.
+                .foregroundStyle(NX.textTertiary)
                 .fixedSize()
         }
     }
@@ -1244,9 +1245,16 @@ private struct NXSearchRow: View {
     }
 }
 
-/// Up to 380pt of rows, scrolling only when they overflow.
+/// Up to ten whole rows, scrolling only when they overflow, the last one
+/// fading into the card's edge while more wait below it rather than cut
+/// through the middle.
 private struct NXOverlayList<Content: View>: View {
     @ViewBuilder var content: () -> Content
+    /// Rows wait below the last one on show.
+    @State private var moreBelow = false
+
+    /// Ten 34 pt rows, the 1 pt between them and the list's 6 pt above.
+    private static var maxHeight: CGFloat { 6 + 10 * 34 + 9 }
 
     var body: some View {
         ScrollView {
@@ -1256,7 +1264,17 @@ private struct NXOverlayList<Content: View>: View {
             .padding(6)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: 380)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 2
+        } action: { _, more in moreBelow = more }
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .black.opacity(moreBelow ? 0.15 : 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 22)
+            }
+        }
+        .frame(maxHeight: Self.maxHeight)
         .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -1544,8 +1562,10 @@ private struct NXPaletteRow: View {
                 .frame(width: 16)
             Text(command.label).font(.system(size: NXType.body, weight: .medium)).lineLimit(1)
             Spacer(minLength: 8)
-            Text(command.key).font(NX.mono(NXType.micro)).foregroundStyle(NX.textQuaternary)
+            // As a menu's shortcut: keycaps in the secondary ink, readable at a glance.
+            if !command.key.isEmpty { NXKeycap(command.key) }
         }
+        .frame(minHeight: 16)
         .foregroundStyle(NX.ink)
         .padding(.vertical, 9)
         .padding(.horizontal, 10)

@@ -127,15 +127,20 @@ struct NextSidebar: View {
         Button { env.navigator.isSearchOpen = true } label: {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: NXType.callout, weight: .medium))
-                Text("Search").font(.system(size: NXType.body, weight: .medium))
+                // A button that opens Search, as its ellipsis and key say,
+                // not a field that takes text itself.
+                Text("Search…").font(.system(size: NXType.body, weight: .medium))
                 Spacer()
+                NXKeycap("/")
             }
             .frame(height: 28)
-            .padding(.horizontal, 9)
+            .padding(.leading, 9)
+            .padding(.trailing, 6)
         }
         .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.08), rest: NX.ink(0.05), radius: 8, padding: EdgeInsets(),
                                         foreground: NX.textTertiary))
         .help("Search (/)")
+        .accessibilityLabel("Search")
         // The arrow, not an I-beam: this opens Search rather than taking
         // text itself (Pointing devices › Pointers).
     }

@@ -32,6 +32,9 @@ struct NXChipModel: Identifiable {
     var schedules = false
     /// A capture chip's typed words, which a click on it keeps as text.
     var raw: String?
+    /// A list chip drawn as the list's glyph alone, with no pill, its name
+    /// under the pointer and to VoiceOver.
+    var glyphOnly = false
 }
 
 /// When a task row's chip plays chipIn, as each of the design's row chips
@@ -72,10 +75,22 @@ struct NXChip: View {
     }
 
     var body: some View {
+        if chip.glyphOnly, let list = chip.glyph {
+            NXListGlyph(list: list, size: NXType.callout)
+                .frame(minWidth: 14)
+                .help(chip.label)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("List \(chip.label)")
+        } else {
+            pill
+        }
+    }
+
+    private var pill: some View {
         let (fg, bg) = colors
         // A chip that is only a symbol, like the star, needs no box to read.
         let bare = chip.label.isEmpty && chip.glyph == nil
-        HStack(spacing: quiet ? 3 : 4) {
+        return HStack(spacing: quiet ? 3 : 4) {
             if case let .label(color) = chip.tone {
                 Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
             }
@@ -156,6 +171,43 @@ struct NXKey: View {
 
     var body: some View {
         Text(text).font(NX.mono(size)).opacity(opacity)
+    }
+}
+
+/// A shortcut as keycaps, as the menus and System Settings show one: each
+/// key in its own rounded cap, at 11pt in the secondary label colour, so it
+/// reads at a glance. `onPrimary` sets it on a filled button.
+struct NXKeycap: View {
+    let keys: [String]
+    var onPrimary = false
+
+    /// "G I" is two keys pressed in turn; "⌘Z" one chord, in one cap.
+    init(_ shortcut: String, onPrimary: Bool = false) {
+        keys = shortcut.split(separator: " ").map(String.init)
+        self.onPrimary = onPrimary
+    }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
+                Text(key)
+                    .font(.system(size: NXType.caption, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(onPrimary ? NX.onPrimary.opacity(0.8) : NX.textSecondary)
+                    .frame(minWidth: 12)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(onPrimary ? NX.onPrimary.opacity(0.16) : NX.ink(0.06),
+                                in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .overlay {
+                        if !onPrimary {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(NX.ink(0.1), lineWidth: 0.5)
+                        }
+                    }
+            }
+        }
+        .fixedSize()
+        .accessibilityHidden(true)
     }
 }
 
@@ -343,7 +395,9 @@ struct NXScreenHeader<Trailing: View>: View {
             case let .icon(name):
                 Image(systemName: name).font(.system(size: NXGlyph.tile, weight: .semibold)).foregroundStyle(color)
             case let .list(list):
-                NXListGlyph(list: list, size: 24)
+                // Large enough that an emoji drawn small in its own box,
+                // like 🗻, still fills the tile as 🌱 does.
+                NXListGlyph(list: list, size: 26)
             }
         }
         .frame(width: 44, height: 44)

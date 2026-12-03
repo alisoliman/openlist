@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftData
 
 /// Seeds a small set of lists into an empty debug review-session library (see
 /// `AppEnvironment.bootstrap`), so screenshots and QA open with something to
@@ -14,12 +15,17 @@ enum SampleData {
         guard let inbox = store.inboxList() else { return }
         let section = store.defaultSection()
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
+        let now = Date.now
+        let today = calendar.startOfDay(for: now)
+        var completions: [(task: Block, at: Date)] = []
 
         store.withoutLogging {
-            // A couple of unfiled captures waiting in the Inbox.
-            appendTask(store, to: DocumentContext(listID: inbox.id), "Press ⌘/ to see the keyboard shortcuts")
+            // Two unfiled captures waiting in the Inbox, oldest first: the
+            // card files a real one, with a list its words point to.
+            let ryokan = appendTask(store, to: DocumentContext(listID: inbox.id), "Ask the ryokan about late check-in")
+            ryokan.createdAt = now.addingTimeInterval(-2 * 3_600)
             let renew = appendTask(store, to: DocumentContext(listID: inbox.id), "Renew gym membership")
+            renew.createdAt = now.addingTimeInterval(-25 * 60)
             renew.dueDate = calendar.date(byAdding: .day, value: 3, to: today)
 
             // Today
@@ -34,29 +40,33 @@ enum SampleData {
             milk.sortIndex = 0
             let bread = store.insertChild(kind: .task, text: "Sourdough", of: groceries)
             bread.sortIndex = 1_024
-            bread.isCompleted = true
-            bread.completedAt = .now
+            completions.append((bread, now))
 
             let call = appendTask(store, to: personalDoc, "Call Mum")
-            call.dueDate = calendar.date(byAdding: .hour, value: 3, to: .now)
+            call.dueDate = calendar.date(byAdding: .hour, value: 3, to: now)
             call.includesTime = true
             call.isStarred = true
 
             let bills = appendTask(store, to: personalDoc, "Pay the electricity bill")
             bills.dueDate = calendar.date(byAdding: .day, value: -1, to: today)
             bills.recurrence = .monthly
+            bills.note = "Meter reading goes on the portal before the 5th."
 
-            appendParagraph(store, to: personalDoc, "Meter reading goes on the portal before the 5th.")
+            let boiler = appendTask(store, to: personalDoc, "Book the boiler service")
+            completions.append((boiler, max(today, now.addingTimeInterval(-2 * 3_600))))
 
-            // A project-shaped list showing off nesting and block variety.
-            let trip = store.createList(title: "Japan trip", icon: "🗻", accent: .indigo, in: section)
+            // A project-shaped list showing off nesting and block variety,
+            // for a trip that's still ahead whenever the session opens.
+            let trip = store.createList(title: "Japan trip", icon: "⛩️", accent: .orange, in: section)
             let tripDoc = DocumentContext(listID: trip.id)
-            trip.summary = "Two weeks in October — Tokyo, Hakone, Kyoto."
+            let month = calendar.date(byAdding: .month, value: 2, to: today) ?? today
+            trip.summary = "Two weeks in \(month.formatted(.dateTime.month(.wide))): Tokyo, Hakone, Kyoto."
 
             appendHeading(store, to: tripDoc, "Before we go", kind: .heading2)
+            let flights = appendTask(store, to: tripDoc, "Book flights to Tokyo")
+            completions.append((flights, now.addingTimeInterval(-23 * 86_400)))
             let passport = appendTask(store, to: tripDoc, "Check passport expiry")
-            passport.isCompleted = true
-            passport.completedAt = calendar.date(byAdding: .day, value: -2, to: .now)
+            completions.append((passport, now.addingTimeInterval(-2 * 86_400)))
 
             let booking = appendTask(store, to: tripDoc, "Book the Hakone ryokan")
             booking.dueDate = calendar.date(byAdding: .day, value: 5, to: today)
@@ -72,11 +82,33 @@ enum SampleData {
             // A reading list demonstrating plain documents.
             let reading = store.createList(title: "Reading", icon: "📚", accent: .amber, in: section)
             let readingDoc = DocumentContext(listID: reading.id)
+            let klara = appendTask(store, to: readingDoc, "Finish Klara and the Sun")
+            completions.append((klara, now.addingTimeInterval(-11 * 86_400)))
             appendTask(store, to: readingDoc, "Finish The Overstory")
             appendTask(store, to: readingDoc, "Start Piranesi")
             appendParagraph(store, to: readingDoc, "Anything by Le Guin next.")
         }
+        store.save()
 
+        // The tasks shown done are completed as a person completes them, so
+        // Activity counts and lists what Today, Tasks and the lists show
+        // done, each on its own day. Only completions are recorded: making
+        // the sample isn't history.
+        for (task, at) in completions.sorted(by: { $0.at < $1.at }) {
+            store.complete(task, now: at)
+            store.save()
+        }
+        backdateCompletionEvents(in: store)
+    }
+
+    /// A completion's Changes entry is stamped when it's saved; the sample's
+    /// earlier completions take their own moment, as they would have.
+    @MainActor
+    private static func backdateCompletionEvents(in store: Store) {
+        let completed = (try? store.context.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.kindRaw == "completed" }))) ?? []
+        for event in completed {
+            if let at = event.change?.completedAt, at < event.timestamp { event.timestamp = at }
+        }
         store.save()
     }
 

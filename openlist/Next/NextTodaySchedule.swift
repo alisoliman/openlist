@@ -200,7 +200,7 @@ private struct NXTodaySchedule: View {
         let showsEarlier = workbench.collapsedGroups.contains(Self.earlierGroup)
         // From an hour before now, or from the start of what's under way.
         let start = schedule.hours(showsEarlier: false)
-        let hours = schedule.hours(showsEarlier: showsEarlier)
+        let hours = Self.padded(schedule.hours(showsEarlier: showsEarlier), schedule: schedule)
         let earlier = schedule.earlier(than: start)
         let shown = schedule.shown(in: hours)
         VStack(alignment: .leading, spacing: 0) {
@@ -375,6 +375,16 @@ private struct NXTodaySchedule: View {
     }
 
     // MARK: Parts
+
+    /// The hours drawn, running a whole hour past anything that ends in
+    /// their last half hour, so a short meeting there, drawn at least 16 pt
+    /// tall, sits clear of the last hour's line rather than cut by it.
+    static func padded(_ hours: ClosedRange<Int>, schedule: TodaySchedule) -> ClosedRange<Int> {
+        guard hours.upperBound < 24,
+              schedule.shown(in: hours).contains(where: { schedule.hour($0.end) > Double(hours.upperBound) - 0.5 })
+        else { return hours }
+        return hours.lowerBound...(hours.upperBound + 1)
+    }
 
     /// "Schedule", as a group's head: in the strip it folds the day's hours.
     private func head(open: Bool, collapsible: Bool) -> some View {

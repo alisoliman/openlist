@@ -264,6 +264,8 @@ final class AppEnvironment {
         let name = parts.count > 1 ? parts[1] : ""
         let screens: [String: AppRoute] = ["inbox": .inbox, "today": .today, "calendar": .calendar, "tasks": .tasks,
                                            "lists": .lists, "activity": .activity, "trash": .trash, "settings": .settings]
+        // Settings opens its window once the main window, which opens it, is up.
+        if parts[0] == "settings" { return Self.later(1) { [workbench] in workbench.go(.settings) } }
         if let route = screens[parts[0]] { return workbench.go(route) }
         switch parts[0] {
         case "list":

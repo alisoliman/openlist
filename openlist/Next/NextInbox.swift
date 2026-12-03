@@ -51,15 +51,10 @@ struct NextInboxScreen: View {
         return NXPage(rowIDs: rowIDs) {
             NXScreenHeader(tile: .icon("tray.fill"), title: "Inbox",
                            subtitle: Self.subtitle(queue: queue, kept: kept, snoozed: snoozed.count, workbench: workbench)) {
+                // In the overflow menu, as a list page's options are, where
+                // its name says what it does.
                 if let inbox = library.inbox {
-                    Button { env.navigator.setListViewMode(.document, for: inbox.id) } label: {
-                        Image(systemName: "doc.text").font(.system(size: NXType.headline, weight: .medium))
-                    }
-                    .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
-                                                    padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
-                                                    foreground: NX.ink(0.45), hoverForeground: NX.ink))
-                    .help("Document")
-                    .accessibilityLabel("Show as Document")
+                    NXInboxOptions { env.navigator.setListViewMode(.document, for: inbox.id) }
                 }
             }
             Group {
@@ -81,6 +76,28 @@ struct NextInboxScreen: View {
 
     private func dropStaleFocus(_ rowIDs: [UUID]) {
         if let id = env.workbench.focusID, !rowIDs.contains(id) { env.workbench.focusID = nil }
+    }
+}
+
+/// The Inbox's overflow menu, as a list page's options: the document view,
+/// named, where a bare glyph in the header said nothing of what it did.
+private struct NXInboxOptions: View {
+    let showDocument: () -> Void
+
+    var body: some View {
+        Menu {
+            Button("Show as Document", systemImage: "doc.text", action: showDocument)
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: NXType.headline, weight: .medium))
+        }
+        .menuStyle(.button)
+        .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
+                                        padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
+                                        foreground: NX.ink(0.45), hoverForeground: NX.ink))
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Inbox Options")
+        .accessibilityLabel("Inbox Options")
     }
 }
 
@@ -382,7 +399,7 @@ private struct NXTriageCard: View {
         let hintLeading = NXType.caption * 1.4 - NX.lineHeight(NXType.caption)
         let picked = workbench.triagePickedDay
         return VStack(alignment: .leading, spacing: 0) {
-            caps("Or schedule — stays in Inbox")
+            caps("Or pick a day (stays in Inbox)")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 4), count: 4), spacing: 4) {
                 ForEach(0..<8, id: \.self) { offset in
                     NXTriageDay(offset: offset, load: load[offset] ?? 0, now: now, picked: picked == offset) {
@@ -399,7 +416,8 @@ private struct NXTriageCard: View {
                  : "A list's number files it with that day · esc unpicks")
                 .font(.system(size: NXType.caption, weight: .medium))
                 .lineSpacing(hintLeading)
-                .foregroundStyle(NX.textQuaternary)
+                // The metadata ink, 4.5:1, so the keys read without leaning in.
+                .foregroundStyle(NX.textTertiary)
                 .padding(.top, 8 + hintLeading / 2)
                 .padding(.bottom, hintLeading / 2)
         }
@@ -437,23 +455,46 @@ private struct NXTriageCard: View {
             footerButton("Details", icon: "sidebar.right", key: "↩", hover: NX.ink(0.06)) {
                 env.navigator.openTask(task.id)
             }
-            Spacer(minLength: 8)
-            // The label takes the design's line-height 1 box, so the button
-            // is its 28pt: 8 + 12 + 8.
-            Button { workbench.triage(task, action: .right) } label: {
-                Text("Keep for Later").font(.system(size: NXType.callout, weight: .semibold))
-                    .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
+            // Leaving it for another pass is an option, not the decision.
+            footerButton("Keep for Later", icon: "clock", key: "→", hover: NX.ink(0.06)) {
+                workbench.triage(task, action: .right)
             }
-            .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 8,
-                                            padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12),
-                                            foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
-            .help("Keep for Later (→)")
-            .accessibilityLabel("Keep for Later")
+            Spacer(minLength: 8)
+            // The decision the card is for: filed into the list its words
+            // point to, or the first, on that list's own key.
+            if let target = primaryDestination {
+                // The label takes the design's line-height 1 box, so the button
+                // is its 28pt: 8 + 12 + 8.
+                Button { workbench.triage(task, action: .left, listID: target.list.id) } label: {
+                    HStack(spacing: 6) {
+                        Text("File to \(target.list.displayTitle)").font(.system(size: NXType.callout, weight: .semibold))
+                            .lineLimit(1)
+                        NXKeycap(target.key, onPrimary: true)
+                    }
+                    .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
+                }
+                .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 8,
+                                                padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 10),
+                                                foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
+                .help("File to \(target.list.displayTitle) (\(target.key))")
+                .accessibilityLabel("File to \(target.list.displayTitle)")
+            }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
         .background(NX.ink(0.02))
         .overlay(alignment: .top) { NXHairline(NX.ink(0.08)) }
+    }
+
+    /// The list the card's primary button files into, and its key: the one
+    /// its words point to (0, or its own number), else the first (1).
+    private var primaryDestination: (list: TaskList, key: String)? {
+        let numbered = Array(library.destinations.prefix(9))
+        if let suggested = library.suggestedDestination(for: task) {
+            let index = numbered.firstIndex { $0.id == suggested.id }
+            return (suggested, index.map { "\($0 + 1)" } ?? "0")
+        }
+        return numbered.first.map { ($0, "1") }
     }
 
     private func caps(_ text: String) -> some View {
@@ -584,7 +625,8 @@ private struct NXTriageDay: View {
         // 52pt: 8 + 10 + 4 + 15 + 4 + 4 + 7.
         Button(action: action) {
             VStack(spacing: 4) {
-                Text(offset == 0 ? "Today" : offset == 1 ? "Tmrw" : date.formatted(.dateTime.weekday(.abbreviated)))
+                // Every tile but today's by its weekday, so the row reads as a week.
+                Text(offset == 0 ? "Today" : date.formatted(.dateTime.weekday(.abbreviated)))
                     .font(.system(size: NXType.micro, weight: .semibold))
                     .kerning(0.38)
                     .textCase(.uppercase)

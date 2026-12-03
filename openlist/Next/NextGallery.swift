@@ -95,7 +95,7 @@ struct NextListsGallery: View {
 
     private static let columns = [GridItem(.adaptive(minimum: 230), spacing: 14)]
 
-    /// The first three open tasks, subtasks included as the design's card
+    /// The first five open tasks, subtasks included as the design's card
     /// takes them, in the list's document order, from the list's `lines`.
     /// Worked out here, once per library change, so hovering a card never
     /// works it out again.
@@ -108,7 +108,7 @@ struct NextListsGallery: View {
         // Tasks the outline could not reach still belong on the card.
         let seen = Set(ordered.map(\.id))
         ordered += open.filter { !seen.contains($0.id) }
-        return Array(ordered.prefix(3))
+        return Array(ordered.prefix(5))
     }
 }
 
@@ -140,8 +140,12 @@ private struct NXListCard: View {
         let fraction = tasks.isEmpty ? 0 : Double(done) / Double(tasks.count)
         let stats = "\(open.count) open" + (dueToday > 0 ? " · \(dueToday) due today" : "") + (done > 0 ? " · \(done) done" : "")
         return VStack(alignment: .leading, spacing: 0) {
-            // A grey band: the list's colour is its glyph's alone.
-            NX.ink(0.035)
+            // A wash of the list's own colour, so the band reads as the
+            // list's cover, its glyph set on its edge.
+            ZStack {
+                NX.card
+                list.nxColor.opacity(0.16)
+            }
                 .frame(height: 58)
                 .overlay(alignment: .bottomLeading) {
                     NXListGlyph(list: list, size: 30)
@@ -261,7 +265,7 @@ struct NextTrashScreen: View {
             // How much is here, then the fact that matters about it: nothing is
             // erased on a timer.
             NXScreenHeader(tile: .icon("trash.fill"), title: "Trash",
-                           subtitle: rows.isEmpty ? "Empty"
+                           subtitle: rows.isEmpty ? "Kept until you erase them"
                                : "\(rows.count) \(rows.count == 1 ? "item" : "items") · kept until you erase them")
             VStack(alignment: .leading, spacing: 0) {
                 if !rows.isEmpty {
@@ -298,7 +302,12 @@ struct NextTrashScreen: View {
                 // Only a read that worked can say it's empty; the notice says why one didn't.
                 if rows.isEmpty {
                     VStack(spacing: 12) {
-                        NXDashedEmpty(text: unreadable ? "Trash could not be read." : "Trash is empty.")
+                        if unreadable {
+                            NXDashedEmpty(text: "Trash could not be read.")
+                        } else {
+                            NXEmptyState(icon: "trash", title: "Trash is empty",
+                                         detail: "Deleted tasks and lists wait here, with what was under them, until you erase them. ⌘Z puts back what you just deleted; Restore puts back anything here.")
+                        }
                         if unreadable {
                             Button("Try Again", action: reload)
                                 .buttonStyle(NXPanelButtonStyle(kind: .secondary))

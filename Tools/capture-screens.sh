@@ -55,7 +55,7 @@ GALLERY=OpenlistiOSUITests/CaptureGalleryUITests
 IPHONE_VARIANTS=(iphone-light iphone-dark iphone-ax iphone-contrast)
 IPAD_VARIANTS=(ipad-landscape ipad-portrait)
 MAC_VARIANTS=(mac-light mac-dark)
-# NN-name|OpenlistOpenRoute|window (front: the frontmost, for Quick Add)
+# NN-name|OpenlistOpenRoute|window (front: the frontmost, for Quick Add and Settings)
 MAC_SHOTS=(
     "01-today|today|"
     "02-inbox|inbox|"
@@ -69,7 +69,7 @@ MAC_SHOTS=(
     "10-actions|actions|"
     "11-new-task|new-task:Pay the ryokan deposit friday 6pm #travel ~15m|"
     "12-quick-add|quick-add|front"
-    "13-settings|settings|"
+    "13-settings|settings|front"
     "14-trash|trash|"
 )
 RUNS_IPHONE=false RUNS_IPAD=false RUNS_MAC=false

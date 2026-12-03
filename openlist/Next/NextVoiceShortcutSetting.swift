@@ -8,25 +8,40 @@ struct NXVoiceShortcutSetting: View {
 
     var body: some View {
         @Bindable var settings = env.settings
-        NXSettingToggle(label: "Say tasks from anywhere", hint: shortcutHint,
-                        isError: registrationFailure != nil, isOn: $settings.voiceCaptureHotKeyEnabled)
-            .accessibilityIdentifier("settings.voiceShortcutEnabled")
-            .onChange(of: settings.voiceCaptureHotKeyEnabled) { finishRecording() }
-        NXSettingValue(label: "Voice shortcut", hint: "Off by default · initially ⌃⇧⌥Space. Click to record a different combination.",
-                       value: isRecording ? "Press shortcut…" : settings.voiceCaptureShortcut.display, action: beginRecording)
+        // One row: the switch, and beside it the shortcut it turns on, which
+        // a click records again.
+        NXSettingRow(label: "Say tasks from anywhere", hint: shortcutHint,
+                     hintColor: registrationFailure != nil ? NX.redText : NX.textTertiary) {
+            Button(action: beginRecording) {
+                NXValuePill(text: isRecording ? "Press shortcut…" : settings.voiceCaptureShortcut.display)
+            }
+            .buttonStyle(NXBareButtonStyle())
+            .help("Click to record a different shortcut")
+            .accessibilityLabel("Voice shortcut")
+            .accessibilityValue(isRecording ? "Recording" : settings.voiceCaptureShortcut.display)
+            .accessibilityHint("Records a different shortcut")
             .accessibilityIdentifier("settings.voiceShortcut")
             .background {
                 NXShortcutRecorder(isRecording: isRecording, received: receive, cancelled: finishRecording)
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
             }
-            .onChange(of: settings.voiceCaptureShortcut) {
-                if !isRecording { QuickCaptureHotKey.refresh(settings: settings) }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-                if isRecording { finishRecording() }
-            }
-            .onDisappear { if isRecording { finishRecording() } }
+            Toggle("Say tasks from anywhere", isOn: $settings.voiceCaptureHotKeyEnabled)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .labelsHidden()
+                .accessibilityHint(shortcutHint)
+                .accessibilityIdentifier("settings.voiceShortcutEnabled")
+        }
+        .nxHelp(QuickCaptureHotKey.voice.allowsRegistration ? nil : "Global shortcuts stay off in review sessions")
+        .onChange(of: settings.voiceCaptureHotKeyEnabled) { finishRecording() }
+        .onChange(of: settings.voiceCaptureShortcut) {
+            if !isRecording { QuickCaptureHotKey.refresh(settings: settings) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            if isRecording { finishRecording() }
+        }
+        .onDisappear { if isRecording { finishRecording() } }
         if isRecording {
             HStack(spacing: 12) {
                 Text(recordingError ?? "Hold at least two modifiers and press a key. Escape cancels.")
@@ -48,13 +63,12 @@ struct NXVoiceShortcutSetting: View {
     }
 
     private var shortcutHint: String {
-        if !QuickCaptureHotKey.voice.allowsRegistration { return "Global shortcuts are disabled in review sessions." }
         let key = env.settings.voiceCaptureShortcut.display
         switch registrationFailure {
         case .taken: return "\(key) is in use by another app. Change it, or free it there and turn this off and on."
         case .failed: return "\(key) could not be registered. Turn this off and on to retry."
         case let .invalid(reason): return reason.message
-        case nil: return "\(key) opens floating Quick Add already listening. No Accessibility permission needed."
+        case nil: return "\(key) starts voice capture over any app"
         }
     }
 

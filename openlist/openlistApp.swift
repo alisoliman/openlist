@@ -118,6 +118,17 @@ struct openlistApp: App {
             if let env { AppCommands(env: env) }
         }
 
+        // Openlist ▸ Settings… (⌘,) and the sidebar's gear open it.
+        Settings {
+            if let env, let container {
+                NextSettingsWindow()
+                    .environment(env)
+                    .modelContainer(container)
+                    .preferredColorScheme(env.settings.appearance.colorScheme)
+                    .environment(\.calendar, env.settings.calendar)
+            }
+        }
+
         MenuBarExtra("Openlist", systemImage: "checkmark.circle", isInserted: menuBarBinding) {
             if let env, let container {
                 // Its motion is the Next style's, which follows Reduce Motion.

@@ -28,6 +28,14 @@ struct NextToolbar: View {
         let working = workbench.workTask != nil
         // Named for where it goes, as a Back button names the page before.
         let back = workbench.backRoute.flatMap { NXCrumb.name(of: $0, library: library) }
+        // A sidebar destination is a place of its own, as in a Mac sidebar
+        // app: Back shows only on a page drilled into (a list, a label, a
+        // task opened out) with somewhere to go back to. ⌘[ goes back anywhere.
+        let drilled = workbench.isTaskPageOpen || env.navigator.route.isDrilledIn
+        let showsBack = drilled && workbench.canGoBack
+        // The page's large title says where you are; the crumb repeats it only
+        // once it scrolls away, or to show the path to a page drilled into.
+        let showsCrumb = drilled || workbench.pageTitleScrolledAway
         HStack(spacing: 6) {
             HStack(spacing: 6) {
                 // With the sidebar hidden, the way to show it again by pointer.
@@ -42,21 +50,21 @@ struct NextToolbar: View {
                     .help("Show Sidebar (⌃⌘S)")
                     .accessibilityLabel("Show Sidebar")
                 }
-                Button { workbench.goBack() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: NXType.body, weight: .semibold))
-                        .frame(width: 17, height: 17)
+                if showsBack {
+                    Button { workbench.goBack() } label: {
+                        Image(systemName: "chevron.left").font(.system(size: NXType.body, weight: .semibold))
+                            .frame(width: 17, height: 17)
+                    }
+                    .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
+                                                    padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
+                                                    foreground: NX.ink(0.6)))
+                    .help(back.map { "Back to \($0) (⌘[)" } ?? "Back (⌘[)")
+                    .accessibilityLabel(back.map { "Back to \($0)" } ?? "Back")
                 }
-                // No hover fill, as the design's: only its colour says whether it can go back.
-                .buttonStyle(NXHoverButtonStyle(hover: .clear, radius: 6,
-                                                padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
-                                                foreground: workbench.canGoBack ? NX.ink(0.6) : NX.ink(0.2)))
-                .disabled(!workbench.canGoBack)
-                .help(back.map { "Back to \($0) (⌘[)" } ?? "Back (⌘[)")
-                .accessibilityLabel(back.map { "Back to \($0)" } ?? "Back")
 
                 // While you work the crumb gives the notch its room past 200 pt.
                 // It keeps its first 80 pt however narrow the bar.
-                NXWidthFloor(80) {
+                NXWidthFloor(showsCrumb ? 80 : 0) {
                     NXWidthCap(working ? 200 : .infinity) {
                         Text(crumb)
                             .font(.system(size: NXType.callout, weight: .medium))
@@ -64,7 +72,11 @@ struct NextToolbar: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(.leading, 4)
+                .padding(.leading, showsBack ? 4 : 0)
+                .opacity(showsCrumb ? 1 : 0)
+                .animation(NX.cssEase(160), value: showsCrumb)
+                // The window's title says it all the same, for VoiceOver.
+                .accessibilityHidden(!showsCrumb)
             }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { leadingWidth = $0 }
 
@@ -436,5 +448,16 @@ private struct NXNotchIdeal: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+extension AppRoute {
+    /// A page reached through another rather than from the sidebar's
+    /// destinations: a list, or a label.
+    var isDrilledIn: Bool {
+        switch self {
+        case .list, .label: true
+        default: false
+        }
     }
 }

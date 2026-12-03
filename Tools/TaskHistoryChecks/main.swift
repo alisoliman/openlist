@@ -316,7 +316,14 @@ let seededContainer = try ModelContainer(for: schema, configurations: [ModelConf
 let seeded = Store(context: seededContainer.mainContext)
 seeded.bootstrap()
 SampleData.seed(into: seeded)
-check(try events(seeded).isEmpty, "sample seeding and its deferred final save create no fabricated activity")
+// The sample's done tasks are completed as a person completes them, so
+// Activity agrees with what Today and the lists show; nothing else is history.
+let seededEvents = try events(seeded)
+check(seededEvents.count == 5 && seededEvents.allSatisfy { $0.kind == .completed },
+      "sample seeding records only the completions it shows, no fabricated creation or edit history")
+check(seededEvents.allSatisfy { event in event.change?.completedAt.map { abs($0.timeIntervalSince(event.timestamp)) < 1 } == true },
+      "each sample completion's entry is stamped at the moment it was completed")
+check((try? seeded.activityHeatmap())?.days.reduce(0, { $0 + $1.count }) == 5, "Activity counts every completion the sample shows")
 
 // Query/save cost is reported with a realistic unrelated corpus, not a hard
 // timing threshold that depends on the test machine.

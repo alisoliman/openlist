@@ -36,10 +36,13 @@ struct NextActivityScreen: View {
                     // The panel wraps below only when less than its 260pt minimum
                     // is left, however long a title it truncates.
                     ViewThatFits(in: .horizontal) {
+                        // The day's panel as tall as the heatmap beside it.
                         HStack(alignment: .top, spacing: 22) {
                             NXHeatmapCard(heatmap: heatmap)
-                            NXActivityDayPanel(heatmap: heatmap).frame(minWidth: 260, idealWidth: 260, maxWidth: .infinity)
+                            NXActivityDayPanel(heatmap: heatmap, fills: true)
+                                .frame(minWidth: 260, idealWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                         VStack(alignment: .leading, spacing: 22) {
                             // Narrower than the card, it scrolls sideways, as the
                             // design's page does, opened at today's end.
@@ -217,7 +220,7 @@ private struct NXHeatmapCard: View {
                 }
             }
             HStack(spacing: 6) {
-                Text("Fewer")
+                Text("Less")
                 ForEach([(0, "0"), (1, "1"), (2, "2–3"), (5, "4–6"), (8, "7+")], id: \.0) { count, label in
                     Text(label)
                         .font(.system(size: NXType.micro, weight: .semibold))
@@ -367,6 +370,8 @@ private struct NXActivityDayPanel: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     let heatmap: ActivityHeatmap
+    /// Beside the heatmap, as tall as it: the week's count goes at its foot.
+    var fills = false
     @State private var shown = false
 
     var body: some View {
@@ -376,14 +381,15 @@ private struct NXActivityDayPanel: View {
         let day = heatmap.days.first { $0.id == selected }
         let items = (day?.completions ?? []).sorted { $0.date > $1.date }
         let tasks = completedTasks(items)
+        let week = weekTotal(around: selected)
         VStack(alignment: .leading, spacing: 0) {
             Text(selected == today ? "Today" : selected.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                .font(NX.serif(22))
-                .padding(.vertical, NX.serifLeading(22, lineHeight: 1.1))
+                .font(.system(size: NXType.title, weight: .semibold))
                 .foregroundStyle(NX.ink)
                 .accessibilityAddTraits(.isHeader)
             // 500 12/1, fitted over SwiftUI's 15pt line.
-            Text(items.isEmpty ? "No completions recorded" : "\(items.count) \(items.count == 1 ? "task" : "tasks") completed")
+            Text(items.isEmpty ? (selected == today ? "Nothing done yet today" : "Nothing done that day")
+                 : "\(items.count) \(items.count == 1 ? "task" : "tasks") completed")
                 .font(.system(size: NXType.callout, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
                 .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
@@ -431,8 +437,27 @@ private struct NXActivityDayPanel: View {
                     .modifier(NXDayRowOpen(open: open))
                 }
             }
+            if fills {
+                Spacer(minLength: 14)
+                // The day's week as a figure, so the panel says how the week
+                // is going whatever the day picked holds.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(week.count)")
+                        .font(.system(size: NXType.title, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(NX.ink)
+                        .contentTransition(.numericText())
+                    Text(week.isCurrent ? "done this week" : "done that week")
+                        .font(.system(size: NXType.callout, weight: .medium))
+                        .foregroundStyle(NX.textTertiary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 10)
+                .overlay(alignment: .top) { NXHairline(NX.ink(0.08)) }
+                .accessibilityElement(children: .combine)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
         .padding(.vertical, 16)
         .padding(.horizontal, 18)
         .background(NX.inspector, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -442,6 +467,15 @@ private struct NXActivityDayPanel: View {
         // the panel in place.
         .opacity(shown ? 1 : 0)
         .onAppear { withAnimation(NX.cssEase(200)) { shown = true } }
+    }
+
+    /// Completions in the week `day` falls in, by the calendar's own weeks,
+    /// and whether that's this week.
+    private func weekTotal(around day: Date) -> (count: Int, isCurrent: Bool) {
+        let calendar = heatmap.calendar
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: day) else { return (0, true) }
+        let count = heatmap.days.filter { week.contains($0.id) }.reduce(0) { $0 + $1.count }
+        return (count, week.contains(.now))
     }
 
     /// The day's tasks, found in the library or in Trash, which keeps them
@@ -780,14 +814,18 @@ private struct NXChangesSection: View {
                         .padding(.leading, -5)
                 }
                 if session.isEmpty && earlier.isEmpty {
-                    NXDashedEmpty(text: "Nothing has changed yet.").padding(.top, 8)
+                    NXEmptyState(icon: "clock.arrow.circlepath", title: "No changes yet",
+                                 detail: "Completions, edits and moves show up here, newest first.")
+                        .padding(.top, 8)
                 }
             }
         }
     }
 
     private var changesTitle: some View {
-        Text("Changes").font(NX.serif(22)).padding(.vertical, NX.serifLeading(22, lineHeight: 1.1)).foregroundStyle(NX.ink)
+        // A section's heading, in the bold sans every section on the Mac
+        // takes; the serif is the page's title alone.
+        Text("Changes").font(.system(size: NXType.title, weight: .semibold)).foregroundStyle(NX.ink)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -951,7 +989,8 @@ private struct NXChangeRow: View {
                         .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .lineLimit(1)
-                        .frame(width: 64, alignment: .trailing)
+                        // Room for "23 days ago" whole.
+                        .frame(width: 76, alignment: .trailing)
                 }
             }
             .accessibilityElement(children: .combine)
