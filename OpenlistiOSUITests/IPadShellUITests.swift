@@ -164,12 +164,21 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.list")
         XCTAssertTrue(list.isSelected)
         app.buttons["Renew passports"].tap()
-        app.waitForScreen("screen.taskDetail")
+        let detail = app.waitForScreen("screen.taskDetail")
+        // A landscape window sets the task in a column beside its list,
+        // which stays on show, rather than over it.
+        let page = app.screen("screen.list")
+        XCTAssertTrue(page.isHittable)
+        XCTAssertLessThanOrEqual(page.frame.maxX, detail.frame.minX + 1, "The task opens beside its list")
         XCTAssertTrue(list.isHittable)
         XCTAssertTrue(list.isSelected)
         XCTAssertTrue(sidebar("capture", in: app).isHittable)
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Renew passports")
-        app.buttons["Back to Weekend in Kyoto"].tap()
+        // Another row picked in the list takes the column's place.
+        app.buttons["Book the ryokan"].tap()
+        expectTitle("Book the ryokan", in: app)
+        app.buttons["column.close"].tap()
+        app.waitForScreenToClose("screen.taskDetail")
         app.waitForScreen("screen.list")
 
         sidebar("capture", in: app).tap()
@@ -198,8 +207,18 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
         XCTAssertTrue(list.isSelected)
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Renew passports")
-        app.buttons["Back to Weekend in Kyoto"].tap()
+        // Landscape has room for the list beside the task pushed over it in portrait.
+        XCTAssertTrue(app.screen("screen.list").wait(for: \.isHittable, toEqual: true, timeout: 10))
+        app.buttons["column.close"].tap()
+        app.waitForScreenToClose("screen.taskDetail")
         app.waitForScreen("screen.list")
+    }
+
+    private func expectTitle(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let field = app.textFields["detail.title"]
+        let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [shows], timeout: 10), .completed, "The task column shows \(title)",
+                       file: file, line: line)
     }
 
     private func requireIPad() throws {
