@@ -231,7 +231,8 @@ private struct TaskDetailPage: View {
     }
 
     @ViewBuilder private func listGlyph(_ list: TaskList?, accent: UInt32) -> some View {
-        let icon = list.map { $0.isSystemInbox ? "📥" : $0.icon } ?? "📥"
+        // The Inbox in the tray glyph its tab and sidebar row wear.
+        let icon = list.map { $0.isSystemInbox ? "tray" : $0.icon } ?? "tray"
         if ListIcon.isSymbolName(icon) {
             OLGlassMonogram(symbol: icon, accent: accent, size: 52)
         } else {
@@ -244,8 +245,14 @@ private struct TaskDetailPage: View {
         let name = list?.displayTitle ?? "Inbox"
         return Menu {
             ForEach(library.lists) { destination in
-                Button("\(destination.isSystemInbox ? "📥" : destination.icon) \(destination.displayTitle)") {
+                Button {
                     env.actions.move([task], to: destination)
+                } label: {
+                    if destination.isSystemInbox {
+                        Label(destination.displayTitle, systemImage: "tray")
+                    } else {
+                        Text("\(destination.icon) \(destination.displayTitle)")
+                    }
                 }
                 .disabled(destination.id == task.listID)
             }
