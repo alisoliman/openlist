@@ -23,6 +23,7 @@ struct TrashScreen: View {
     /// A row's ×, as large as its words, in a target never under 44 pt.
     @ScaledMetric(relativeTo: .body) private var eraseGlyph: CGFloat = 17
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var entries: [TrashEntry] = []
     /// Trash couldn't be read: it says so, with Try again, rather than look
     /// empty.
@@ -69,12 +70,17 @@ struct TrashScreen: View {
                     .accessibilityIdentifier("trash.eraseHint")
                 Text("Hold to empty Trash")
                     .font(OLFont.button)
-                    // Red words on the pale well in light; in dark the well
-                    // is a deep red, which takes white (8:1) where the pink
-                    // words held 3:1.
-                    .foregroundStyle(colorScheme == .dark ? Color.white : OL.danger)
+                    // Red words on a red tint in both appearances, as the
+                    // Mac's: the pale well in light; in dark a wash of the
+                    // light red over the canvas (6:1, 8:1 with Increase
+                    // Contrast), where the solid deep red shouted.
+                    .foregroundStyle(OL.danger)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(OL.dangerSoft, in: .capsule)
+                    .background(colorScheme == .dark ? OL.danger.opacity(0.16) : OL.dangerSoft, in: .capsule)
+                    // Its edge drawn where Increase Contrast draws cards'.
+                    .overlay {
+                        if contrast == .increased { Capsule().strokeBorder(OL.danger.opacity(0.6), lineWidth: 1) }
+                    }
                     // A plain tap asks rather than doing nothing.
                     .olHold(Capsule(), confirmation: "Erase everything in Trash for good?", confirmTitle: "Empty Trash",
                             asksOnTap: true) {

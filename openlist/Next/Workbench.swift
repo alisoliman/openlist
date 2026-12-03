@@ -159,6 +159,9 @@ final class Workbench {
     /// The Completed groups' shared fold; nil until the user folds one.
     var completedFold: NXCompletedFold?
     var calendarDays = 7
+    /// Whether this launch's Calendar has opened and chosen its range
+    /// (`NextCalendarScreen.chooseRange`).
+    @ObservationIgnored var calendarRangeChosen = false
     /// A day the Calendar shows its range from instead of today: stepped to,
     /// or where Plan put a task. Nil follows today, as does one set on an
     /// earlier day (`calendarStart(now:)`).

@@ -39,6 +39,28 @@ struct NextCalendarScreen: View {
                 }
             }
         }
+        .onAppear(perform: chooseRange)
+    }
+
+    /// Week, unless everything on this week's calendar is today's: then
+    /// today and the two days after it, where today's sessions and meetings
+    /// have the room to read whole instead of seven columns of six empty
+    /// days. Chosen once a launch, as the Calendar first opens, and never
+    /// over a day stepped or planned to; a range picked by hand stays.
+    private func chooseRange() {
+        let workbench = env.workbench
+        guard !workbench.calendarRangeChosen else { return }
+        workbench.calendarRangeChosen = true
+        let now = Date.now, calendar = env.settings.calendar
+        guard workbench.calendarDays == 7, calendar.isDate(workbench.calendarStart(now: now), inSameDayAs: now) else { return }
+        let week = CalendarWeek.span(from: now, calendar: calendar)
+        let starts = env.calendar.visibleBlocks.filter { $0.end > week.start && $0.start < week.end }.map(\.start)
+            + env.calendar.externalCalendars.busyTimes(in: week).filter { !$0.isAllDayHold }.map(\.start)
+        guard !starts.isEmpty, starts.allSatisfy({ calendar.isDate($0, inSameDayAs: now) }) else { return }
+        // At once, as the range control's own change re-renders.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { workbench.calendarDays = 3 }
     }
 
     private func header<Trailing: View>(_ dates: [Date], @ViewBuilder trailing: @escaping () -> Trailing) -> some View {
@@ -129,8 +151,11 @@ private enum NXCal {
     static func estimate(_ minutes: Int) -> String { minutes < 60 ? "\(minutes) min" : NXFormat.minutes(minutes) }
 
     static let hourHeight: CGFloat = 40
-    static let gutter: CGFloat = 52
-    static let minColumn: CGFloat = 92
+    nonisolated static let gutter: CGFloat = 52
+    nonisolated static let minColumn: CGFloat = 92
+    /// Narrower than this, a block in a column under 100pt, its title takes
+    /// the checkbox's room and the list's colour runs down its leading edge.
+    static let compactBlock: CGFloat = 94
     /// Blocks' and meetings' 11/1.25 titles and 10/1.3 time and state
     /// lines, as the Today schedule's, over SwiftUI's 14 and 13pt lines:
     /// the titles 0.25pt tighter, half of it above the first line and
@@ -186,7 +211,7 @@ private struct NXCalendarBody: View {
             if let current = plannedNow, let task = env.store.block(id: current.taskID) {
                 banner(current, task: task)
             }
-            NXCalendarColumns {
+            NXCalendarColumns(days: dates.count) {
                 grid(range)
                 NXUnplannedColumn(now: now)
             }
@@ -387,10 +412,13 @@ private final class NXCalendarMeetings {
     }
 }
 
-/// The grid (basis 640) and the tray (basis 236) side by side, sharing any
-/// extra width equally; once both don't fit, each takes a full-width line.
+/// The grid (basis 640, or what its days need at their narrowest, so a
+/// week never scrolls a day out of sight beside the tray) and the tray
+/// (basis 236) side by side, sharing any extra width equally; once both
+/// don't fit, each takes a full-width line.
 private struct NXCalendarColumns: Layout {
-    private let grid: CGFloat = 640
+    let days: Int
+    private var grid: CGFloat { max(640, NXCal.gutter + CGFloat(days) * NXCal.minColumn) }
     private let tray: CGFloat = 236
     private let spacing: CGFloat = 16
 
@@ -641,7 +669,8 @@ private struct NXDayColumn: View {
                 }
                 ForEach(blocks) { block in
                     if let slot = layout[block.id] {
-                        NXCalendarBlock(block: block, now: now, height: slot.height, isToday: isToday, isPastDay: isPast)
+                        NXCalendarBlock(block: block, now: now, height: slot.height, isToday: isToday, isPastDay: isPast,
+                                        compact: width(slot, geo.size.width) < NXCal.compactBlock)
                             .frame(width: width(slot, geo.size.width), height: slot.height)
                             .offset(x: x(slot, geo.size.width), y: slot.top)
                             .zIndex(2)
@@ -847,6 +876,9 @@ private struct NXCalendarBlock: View {
     let height: CGFloat
     let isToday: Bool
     let isPastDay: Bool
+    /// Too narrow for its checkbox: its title starts at its edge, the
+    /// list's colour a bar down that edge, and Complete is in its menu.
+    var compact = false
     @Environment(NXCalendarDrag.self) private var drag
     @State private var entered = true
     @State private var hovering = false
@@ -892,7 +924,7 @@ private struct NXCalendarBlock: View {
             .foregroundStyle(look.detail)
             .lineSpacing(NXCal.timeLeading)
             .padding(.vertical, NXCal.timeLeading / 2)
-            .padding(.leading, 17)
+            .padding(.leading, compact ? 0 : 17)
         VStack(alignment: .leading, spacing: 1) {
             if lines == 1, bare > 1 {
                 // Its whole title over its time where one line holds it;
@@ -901,20 +933,20 @@ private struct NXCalendarBlock: View {
                 ViewThatFits(in: .horizontal) {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(alignment: .top, spacing: 5) {
-                            checkbox(done: done, closing: closing, look: look)
+                            if !compact { checkbox(done: done, closing: closing, look: look) }
                             titleText(title, done: done, foreground: fg, lines: 1).fixedSize()
                         }
                         detail
                     }
                     HStack(alignment: .top, spacing: 5) {
-                        checkbox(done: done, closing: closing, look: look)
+                        if !compact { checkbox(done: done, closing: closing, look: look) }
                         titleText(title, done: done, foreground: fg, lines: bare)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 HStack(alignment: .top, spacing: 5) {
-                    checkbox(done: done, closing: closing, look: look)
+                    if !compact { checkbox(done: done, closing: closing, look: look) }
                     // The lines its slot has room for over the time, never
                     // more, so the title ends in an ellipsis, not under the edge.
                     titleText(title, done: done, foreground: fg, lines: lines ?? 1)
@@ -927,7 +959,8 @@ private struct NXCalendarBlock: View {
             }
         }
         .padding(.vertical, 3)
-        .padding(.horizontal, 6)
+        .padding(.leading, compact ? 7 : 6)
+        .padding(.trailing, compact ? 4 : 6)
         // A missed block's content keeps inside its dashed border, as the design's does.
         .padding(missed ? 1 : 0)
         // No taller than its slot, so what overflows is cut at the bottom
@@ -945,6 +978,12 @@ private struct NXCalendarBlock: View {
             if missed {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(NXSessionLook.missedDash, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+            }
+        }
+        // A narrow block's checkbox colour, as its edge.
+        .overlay(alignment: .leading) {
+            if compact {
+                Rectangle().fill(done ? NX.green : look.circle).frame(width: 3)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))

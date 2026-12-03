@@ -54,7 +54,9 @@ struct ScreenLogicTests {
     @Test func libraryFailureAdviceFitsTheDevice() {
         let advice = LibraryFailureScreen.advice(device: "iPad")
         #expect(advice.contains("restart your iPad"))
-        #expect(advice.contains("Openlist on a Mac, in Settings\u{00A0}›\u{00A0}Data"))
+        // The Mac's restore is a footnote of its own, not this device's advice.
+        #expect(!advice.contains("Mac"))
+        #expect(LibraryFailureScreen.macRestore.contains("On a Mac, Openlist can restore a backup in Settings\u{00A0}›\u{00A0}Data"))
     }
 
     @Test func whatAPasteInsertedIsFoundAroundTheTyping() throws {

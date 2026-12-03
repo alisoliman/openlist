@@ -244,20 +244,18 @@ struct SettingsScreen: View {
                     switch recovery.authorization {
                     case .notDetermined:
                         Task { _ = await NotificationService.shared.requestAuthorization() }
-                    case .denied, .authorized:
-                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
-                    case .unknown, .unavailable: break
+                    case .denied, .authorized, .unavailable:
+                        openNotificationSettings()
+                    case .unknown: break
                     }
                 } label: {
                     OLTintedSettingsRow("Notifications", tile: tile("bell", Tint.notifications)) {
-                        OLRowValue(notificationPermissionTitle, showsChevron: recovery.authorization != .unknown && recovery.authorization != .unavailable)
+                        OLRowValue(notificationPermissionTitle, showsChevron: recovery.authorization != .unknown)
                     }
                     .contentShape(.rect)
                 }
                 .buttonStyle(OLRowPressStyle())
-                .disabled(recovery.isSimulated || recovery.isRequestingAuthorization || recovery.authorization == .unknown || recovery.authorization == .unavailable)
+                .disabled(recovery.isSimulated || recovery.isRequestingAuthorization || recovery.authorization == .unknown)
                 .accessibilityIdentifier("settings.notifications")
                 Button {
                     env.store.refreshAllReminders()
@@ -274,21 +272,14 @@ struct SettingsScreen: View {
                 .accessibilityIdentifier("settings.retryReminders")
             }
             .olCard()
-            if let reason = notificationsOffReason(recovery.authorization), !recovery.isSimulated,
-               recovery.authorizationError == nil {
-                // Off says why, and where it's turned on when that's Settings.
+            if notificationsOff(recovery.authorization), !recovery.isSimulated, recovery.authorizationError == nil {
+                // Off says why, and where it's turned on.
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(reason)
-                    if recovery.authorization == .denied {
-                        Button("Turn on in Settings") {
-                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                                UIApplication.shared.open(url)
-                            }
-                        }
+                    Text("Off in the Settings app, so reminders can’t alert you.")
+                    Button("Turn on in Settings", action: openNotificationSettings)
                         .buttonStyle(.olLink())
                         .accessibilityHint("Opens Openlist’s notification settings")
                         .accessibilityIdentifier("settings.notificationsTurnOn")
-                    }
                 }
                 .font(OLFont.meta)
                 .foregroundStyle(OL.muted)
@@ -307,13 +298,17 @@ struct SettingsScreen: View {
         }
     }
 
-    /// Why reminders can't alert, when they can't: turned off for Openlist
-    /// in Settings, or a review session, which never sends any.
-    private func notificationsOffReason(_ authorization: ReminderAuthorization) -> String? {
-        switch authorization {
-        case .denied: "Reminders can’t alert you while notifications are off for Openlist."
-        case .unavailable: "Review sessions don’t send notifications, so reminders stay silent here."
-        default: nil
+    /// Whether notifications are off for Openlist: turned off in the
+    /// Settings app. A review session (Debug builds only) never asks iOS, so
+    /// they're off there too, and it shows what someone with them off sees,
+    /// rather than a note about the session.
+    private func notificationsOff(_ authorization: ReminderAuthorization) -> Bool {
+        authorization == .denied || authorization == .unavailable
+    }
+
+    private func openNotificationSettings() {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+            UIApplication.shared.open(url)
         }
     }
 
@@ -323,9 +318,8 @@ struct SettingsScreen: View {
         return switch recovery.authorization {
         case .unknown: "Checking…"
         case .notDetermined: "Allow"
-        case .denied: "Off"
+        case .denied, .unavailable: "Off"
         case .authorized: "On"
-        case .unavailable: "Unavailable"
         }
     }
 

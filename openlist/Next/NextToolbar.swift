@@ -25,7 +25,10 @@ struct NextToolbar: View {
 
     var body: some View {
         @Bindable var calendar = env.calendar
-        let working = workbench.workTask != nil
+        // The notch hangs while you work, except over Work itself, whose
+        // Working card already shows the clock and controls.
+        let onWork = env.navigator.route == .work && !workbench.isTaskPageOpen
+        let working = workbench.workTask != nil && !onWork
         // Named for where it goes, as a Back button names the page before.
         let back = workbench.backRoute.flatMap { NXCrumb.name(of: $0, library: library) }
         // A sidebar destination is a place of its own, as in a Mac sidebar

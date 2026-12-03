@@ -63,7 +63,10 @@ struct ListPickerSheet: View {
             dismiss()
         } label: {
             HStack(spacing: 12) {
-                OLListGlyph(icon: list.isSystemInbox ? "📥" : list.icon, accent: list.accent.color, size: 18)
+                // The Inbox in the tray glyph its tab and sidebar row wear.
+                OLListGlyph(icon: list.isSystemInbox ? "tray" : list.icon,
+                            accent: list.isSystemInbox ? OLAccentTone.readable(ListAccent.inboxHex) : list.accent.color,
+                            size: 18)
                     .frame(width: 24)
                 Text(path)
                     .foregroundStyle(OL.ink)

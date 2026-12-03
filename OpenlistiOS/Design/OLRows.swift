@@ -230,6 +230,10 @@ struct OLFieldRow<Value: View>: View {
 /// The search field (`.field`): a 44 pt `sunken` capsule with a magnifier.
 /// On Lists it's a button to Find; on Find, a live field with token chips,
 /// and a clear button while it holds anything.
+///
+/// At the accessibility text sizes the chips take a line of their own above
+/// the words, and the words (and the prompt) wrap rather than shrink or cut
+/// off: a capsule's one line has room for neither.
 struct OLSearchField<Tokens: View>: View {
     @Binding var text: String
     var prompt = "Find a task, note or #label"
@@ -238,10 +242,15 @@ struct OLSearchField<Tokens: View>: View {
     @ViewBuilder var tokens: Tokens
     var focus: FocusState<Bool>.Binding?
     /// Empties the chips, while the field holds any; the clear button then
-    /// shows with no text too, and empties both.
+    /// shows with no text too, and empties both. Nil while it holds none.
     var clearTokens: (() -> Void)?
     /// The magnifier and clear glyphs grow with the text beside them.
     @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 16
+    /// A line of the words (callout's 21 pt at the default size).
+    @ScaledMetric(relativeTo: .callout) private var line: CGFloat = 21
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var wraps: Bool { dynamicTypeSize.isAccessibilitySize }
 
     init(text: Binding<String>, prompt: String = "Find a task, note or #label", label: String = "Find tasks",
          focus: FocusState<Bool>.Binding? = nil, clearTokens: (() -> Void)? = nil, @ViewBuilder tokens: () -> Tokens) {
@@ -254,15 +263,49 @@ struct OLSearchField<Tokens: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: glyph, weight: .medium))
-                .foregroundStyle(OL.muted)
-                .allowsHitTesting(false)
+        Group {
+            if wraps {
+                VStack(alignment: .leading, spacing: 8) {
+                    if clearTokens != nil { OLFlowLayout { tokens } }
+                    // The glyphs centre on the words' first line.
+                    HStack(alignment: .top, spacing: 8) {
+                        magnifier.frame(height: line)
+                        field
+                        clearButton.frame(height: line)
+                    }
+                }
+                .padding(.vertical, 10)
+            } else {
+                HStack(spacing: 8) {
+                    magnifier
+                    tokens
+                    field
+                    clearButton
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .background {
+            // A tap anywhere in the capsule focuses the field, not only on
+            // its line of text. Taller than a line, its ends stay round.
+            (wraps ? AnyShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) : AnyShape(Capsule()))
+                .fill(OL.sunken)
+                .onTapGesture { focus?.wrappedValue = true }
                 .accessibilityHidden(true)
-            tokens
-            field
-            if !text.isEmpty || clearTokens != nil {
+        }
+    }
+
+    private var magnifier: some View {
+        Image(systemName: "magnifyingglass")
+            .font(.system(size: glyph, weight: .medium))
+            .foregroundStyle(OL.muted)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var clearButton: some View {
+        if !text.isEmpty || clearTokens != nil {
                 Button {
                     text = ""
                     clearTokens?()
@@ -279,27 +322,50 @@ struct OLSearchField<Tokens: View>: View {
                 }
                 .buttonStyle(OLPressStyle())
                 .padding(.horizontal, -14)
+                .padding(.vertical, wraps ? -10 : 0)
                 .accessibilityLabel("Clear")
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 44)
-        .background {
-            // A tap anywhere in the capsule focuses the field, not only on
-            // its line of text.
-            Capsule().fill(OL.sunken)
-                .onTapGesture { focus?.wrappedValue = true }
-                .accessibilityHidden(true)
         }
     }
 
     @ViewBuilder private var field: some View {
-        let field = TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(OL.muted))
-            .font(OLFont.rowTitle)
-            .foregroundStyle(OL.ink)
-            .submitLabel(.search)
-            .autocorrectionDisabled()
+        let field = Group {
+            if wraps {
+                // A field's own prompt keeps to one line, cut short; this
+                // one wraps. The field's, unseen, is still what VoiceOver reads.
+                ZStack(alignment: .topLeading) {
+                    if text.isEmpty {
+                        Text(prompt)
+                            .foregroundStyle(OL.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    TextField(label, text: returnEndsWord, prompt: Text(prompt).foregroundStyle(.clear), axis: .vertical)
+                        .lineLimit(1...4)
+                }
+            } else {
+                TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(OL.muted))
+            }
+        }
+        .font(OLFont.rowTitle)
+        .foregroundStyle(OL.ink)
+        .submitLabel(.search)
+        .autocorrectionDisabled()
         if let focus { field.focused(focus) } else { field }
+    }
+
+    /// The wrapping field's text. Its Return types a line break rather than
+    /// submitting, so the break ends the word as a space does and puts the
+    /// keyboard away, as Search does on one line.
+    private var returnEndsWord: Binding<String> {
+        Binding(get: { text }, set: { typed in
+            guard typed.contains(where: \.isNewline) else {
+                text = typed
+                return
+            }
+            text = String(typed.map { $0.isNewline ? " " : $0 })
+            focus?.wrappedValue = false
+        })
     }
 }
 

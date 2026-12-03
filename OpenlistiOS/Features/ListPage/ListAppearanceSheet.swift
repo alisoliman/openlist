@@ -15,6 +15,7 @@ struct ListAppearanceSheet: View {
     let list: TaskList
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
 
     private static let emojiColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
     private static let colourColumns = [GridItem(.adaptive(minimum: 48), spacing: 4)]
@@ -57,11 +58,12 @@ struct ListAppearanceSheet: View {
                         .olFeedback(.selection, trigger: list.accent)
                     }
                     OLGroup("Icon", topSpacing: 20) {
+                        let plate = EmojiCell.plate(hex, scheme: scheme)
                         VStack(spacing: 0) {
                             LazyVGrid(columns: Self.emojiColumns, spacing: 4) {
                                 ForEach(ListIcon.suggestions, id: \.self) { emoji in
                                     Button { env.actions.setAppearance(icon: emoji, for: list) } label: {
-                                        EmojiCell(emoji: emoji, isOn: glyph == emoji, hex: hex)
+                                        EmojiCell(emoji: emoji, isOn: glyph == emoji, hex: hex, plate: plate)
                                     }
                                     .buttonStyle(OLPressStyle())
                                     .accessibilityAddTraits(glyph == emoji ? .isSelected : [])
@@ -107,20 +109,31 @@ struct ListAppearanceSheet: View {
     }
 }
 
-/// An emoji to pick. The list's is raised on its colour's palest tone and
+/// An emoji to pick, on a plate of the list's colour, light in either
+/// appearance: dark emoji (paw prints, a bicycle, a wrench) would sink into
+/// a dark sheet. The list's own is on its colour's palest tone and
 /// ringed in its colour, so the pick shows in the list's own hue, by the
 /// ring's shape as well as its colour.
 private struct EmojiCell: View {
     let emoji: String
     let isOn: Bool
     let hex: UInt32
+    /// Under the others (`plate(_:scheme:)`).
+    var plate: Color = .clear
+
+    /// The colour's palest light tone, which stays light in the dark too, a
+    /// little over a third of the way over the sheet's card, dark or light:
+    /// a lift under each glyph rather than a tile.
+    static func plate(_ hex: UInt32, scheme: ColorScheme) -> Color {
+        OLColorPair.color(OLColorPair.posterTone(hex, tier: 1).light, opacity: scheme == .dark ? 0.38 : 0.35)
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         Text(emoji)
             .font(.system(size: 26))
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background { if isOn { shape.fill(OLAccentTone.pale(hex)) } }
+            .background { shape.fill(isOn ? OLAccentTone.pale(hex) : plate) }
             .overlay { if isOn { shape.strokeBorder(OLAccentTone.readable(hex), lineWidth: 2.5) } }
             .contentShape(shape)
             .contentShape(.hoverEffect, shape)
