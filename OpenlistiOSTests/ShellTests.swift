@@ -7,7 +7,8 @@ import Testing
 @testable import OpenlistiOS
 
 /// The app shell's colours: the selection wash the dock and the iPad sidebar
-/// draw (`OLColorPair.wash`), and the Live Activity's Done.
+/// draw (`OLColorPair.selection`), a list's own wash (`OLColorPair.wash`),
+/// and the Live Activity's Done.
 @MainActor
 struct ShellTests {
     private static func values(_ pair: OLColorPair) -> [(name: String, value: UInt32, increased: Bool)] {
@@ -24,6 +25,20 @@ struct ShellTests {
             for (words, washed) in zip(Self.values(item.text), Self.values(wash)) {
                 let ratio = OLColorMath.contrast(words.value, washed.value)
                 #expect(ratio >= (words.increased ? 7 : 4.5), "item\(index) text on its wash, \(words.name): \(ratio)")
+            }
+        }
+    }
+
+    /// The one selection wash every place shares: each place's glyph and
+    /// label in its colour's words, the accent's words and `muted` read on
+    /// it at 4.5:1, 7:1 with Increase Contrast, and ink well past that.
+    @Test func placeWordsReadOnTheSelectionWash() {
+        var words = OL.Pair.items.dropFirst().map(\.text)
+        words += [OL.Pair.accentText, OL.Pair.muted, OL.Pair.ink]
+        for pair in words {
+            for (word, washed) in zip(Self.values(pair), Self.values(OLColorPair.selection)) {
+                let ratio = OLColorMath.contrast(word.value, washed.value)
+                #expect(ratio >= (word.increased ? 7 : 4.5), "\(String(pair.light, radix: 16)) on the selection, \(word.name): \(ratio)")
             }
         }
     }
@@ -47,6 +62,14 @@ struct ShellTests {
         let today = OLColorPair.wash(OL.Pair.items[3].fill)
         #expect(today.light == OLColorPair.mix(OL.Pair.surface.light, OL.Pair.items[3].fill.light, 0.4))
         #expect(today.dark == OLColorPair.mix(OL.Pair.surface.dark, OL.Pair.items[3].fill.dark, 0.2))
+    }
+
+    /// A back link names where it goes, cut at a word with an ellipsis when
+    /// the title is too long for the bar, never a bare "Back".
+    @Test func backLinksNameTheirPage() {
+        #expect(OLBackButton.shown("Weekend in Kyoto") == "Weekend in Kyoto")
+        #expect(OLBackButton.shown("Write interview feedback for Priya") == "Write interview…")
+        #expect(OLBackButton.shown("Supercalifragilisticexpialidocious") == "Supercalifragilisti…")
     }
 
     /// The Live Activity's Done: the success words' green as the fill, its

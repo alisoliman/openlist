@@ -74,6 +74,10 @@ final class PhoneNavigator {
     /// Capture a popover from the toolbar's +. The shell keeps it current
     /// with `layoutChanged(usesSidebar:)`.
     private(set) var usesSidebar = false
+    /// Whether the iPad's workspace is wide enough to set a task's page in a
+    /// column beside the page it was opened from (`PadWorkspace`) rather than
+    /// over it. The workspace keeps it current with `taskColumnChanged(fits:)`.
+    private(set) var taskColumnFits = false
 
     #if DEBUG
     /// The component gallery, for design review. Also opens at launch with
@@ -175,9 +179,10 @@ final class PhoneNavigator {
         return !dockHiders.isEmpty
     }
 
-    /// Uses the open list's destination, today in Today, or the Timeline's day.
+    /// Uses the open list's destination, today in Today, or the Timeline's day:
+    /// beside a task column, the page the task was opened from.
     var captureRequest: CaptureRequest {
-        switch topRoute ?? tabRoot {
+        switch mainPath(for: tab).last ?? tabRoot {
         case let .list(id): CaptureRequest(listID: id)
         case .today: CaptureRequest(dueToday: true)
         case .timeline: CaptureRequest(dueToday: true, dueDay: timelineDay)
@@ -227,7 +232,7 @@ final class PhoneNavigator {
                 settingsPath = Self.pushing(route, onto: settingsPath)
             } else {
                 if sheet != nil { sheet = nil }
-                setPath(Self.pushing(route, onto: path(for: tab)), for: tab)
+                setPath(pushedOnTab(route), for: tab)
             }
         case .sheet:
             if route == .settings, usesSidebar {
@@ -261,6 +266,26 @@ final class PhoneNavigator {
         }
     }
 
+    /// `route` pushed on the tab on show. Beside a task column a task's page
+    /// takes the column's place, as picking another row in an inspector's
+    /// list does (a row beside it, a subtask, a copy); its history pushes
+    /// inside the column; anything else goes on the page beside it, which
+    /// the column closes for.
+    private func pushedOnTab(_ route: PhoneRoute) -> [PhoneRoute] {
+        let path = path(for: tab)
+        guard taskColumnFits, let start = Self.taskColumnStart(in: path) else { return Self.pushing(route, onto: path) }
+        let main = Array(path[..<start])
+        switch route {
+        case .taskHistory:
+            return Self.pushing(route, onto: path)
+        case .taskDetail:
+            if path.contains(route) { return Self.pushing(route, onto: path) }
+            return main + [route]
+        default:
+            return Self.pushing(route, onto: main)
+        }
+    }
+
     /// Settings as the sidebar's place: the page in the detail column, on
     /// its home tab's stack as Find is, or gone back to where it's already
     /// open on the tab on show.
@@ -289,6 +314,7 @@ final class PhoneNavigator {
     /// pages pushed inside it, and Triage's cover becomes the Inbox's page.
     func layoutChanged(usesSidebar: Bool) {
         self.usesSidebar = usesSidebar
+        if !usesSidebar { taskColumnFits = false }
         if usesSidebar {
             if cover == .triage, coverPath.isEmpty {
                 pendingModal?.cancel()
@@ -472,6 +498,61 @@ final class PhoneNavigator {
             pendingModal = nil
             present(self)
         }
+    }
+
+    // MARK: The iPad's task column
+
+    /// Where `path` divides for the task column: the first task page with
+    /// only task pages above it (its history, a subtask's page), or nil when
+    /// no task page is on top.
+    static func taskColumnStart(in path: [PhoneRoute]) -> Int? {
+        var start: Int?
+        for index in path.indices.reversed() {
+            switch path[index] {
+            case .taskDetail: start = index
+            case .taskHistory: continue
+            default: return start
+            }
+        }
+        return start
+    }
+
+    /// The task pages `tab`'s column shows, while the window sets them beside
+    /// the page they were opened from; else none.
+    func taskColumn(for tab: PhoneTab) -> [PhoneRoute] {
+        let path = path(for: tab)
+        guard taskColumnFits, let start = Self.taskColumnStart(in: path) else { return [] }
+        return Array(path[start...])
+    }
+
+    /// `tab`'s stack less its task column: what the tab's navigation stack
+    /// shows. The whole stack where there's no column.
+    func mainPath(for tab: PhoneTab) -> [PhoneRoute] {
+        let path = path(for: tab)
+        guard taskColumnFits, let start = Self.taskColumnStart(in: path) else { return path }
+        return Array(path[..<start])
+    }
+
+    /// The tab's navigation stack moved (a swipe back): a column open beside
+    /// the page that went goes with it.
+    func setMainPath(_ main: [PhoneRoute], for tab: PhoneTab) {
+        guard main != mainPath(for: tab) else { return }
+        setPath(main, for: tab)
+    }
+
+    /// Whether the tab on show has a task open in a column of its own.
+    var showsTaskColumn: Bool { !taskColumn(for: tab).isEmpty }
+
+    /// Closes the task column on the tab on show, leaving the page beside it.
+    func closeTaskColumn() {
+        let main = mainPath(for: tab)
+        if main != path(for: tab) { setPath(main, for: tab) }
+    }
+
+    /// The workspace's width changed whether a task column fits beside a
+    /// page, or the workspace went (the window narrowed to the dock).
+    func taskColumnChanged(fits: Bool) {
+        if taskColumnFits != fits { taskColumnFits = fits }
     }
 
     // MARK: Trash from a task's page
