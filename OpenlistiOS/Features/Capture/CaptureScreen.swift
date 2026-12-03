@@ -866,11 +866,11 @@ private struct CaptureVoicePanel: View {
                     if voice.phase == .understanding {
                         // Reading can take a while; the mic gives way to
                         // something visibly at work.
-                        ProgressView().tint(OL.accent)
+                        ProgressView().tint(OL.accentRing)
                     } else {
                         Image(systemName: "mic.fill")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(OL.accent)
+                            .foregroundStyle(OL.accentRing)
                     }
                 }
                 .frame(width: 46, height: 46)
