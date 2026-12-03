@@ -32,10 +32,12 @@ bar filling in that colour. A shelf of projects, not a table of names.
   miniature of the list page's poster, so tapping a card lands in the same
   colour (card to poster, one level deeper). The title shares its row with
   Settings (none on an iPad, whose sidebar has it). Header sub-line states a
-  fact, the same in both views: "5 lists · 19 open".
+  fact, the same in both views, adding up the cards' tasks and the Inbox's
+  (round 2: "19 open" over a queue of 25 read as a disagreement):
+  "25 open · 19 in lists · 6 in Inbox".
 - **Tasks view:** the same screen's other view is a homogeneous queue of
-  tasks, so it stays rows (card → row grammar). Its count adds the Inbox and
-  says so: "25 open · 6 in Inbox".
+  tasks, so it stays rows (card → row grammar). Its own count is the
+  filter's: "25 open", or "3 open" in the lists picked.
 
 ## A list's page (the screen becomes the content)
 
@@ -109,8 +111,11 @@ text.
 - **Goals:** tick, open, change the date in place. Pain points: metadata
   that reads as one grey run; priority told only by a ring's hue.
 - **Components:** 54 pt rows (the DNA's), 16 pt sides, a 24 pt checkbox in a
-  44 pt target, the title in 16/22, priority as Reminders' "!!!" before the
-  title in the ring's colour (readable without colour), metadata as chips:
+  44 pt target, the title in 16/22, metadata led by priority as Task
+  detail's three rising bars (`OLPriorityMeter`), as many filled as it's
+  urgent, in its colour (readable without colour; round 2 retired Reminders'
+  "!!!" so priority has one mark everywhere, first among the row's facts as
+  on the Mac), then chips:
   due (late in `dangerSoft`, today in `accentSoft`, otherwise `sunken`; the
   date chip is the date menu), the list with its glyph, subtasks, repeat
   and star as glyphs. Wraps at accessibility sizes; one VoiceOver element

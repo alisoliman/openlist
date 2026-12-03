@@ -57,19 +57,23 @@ struct ListPageScreen: View {
         return OLScreen(identifier: PhoneRoute.list(listID).screenIdentifier) {
             OLPosterHeader(hex: hex) {
                 VStack(spacing: 0) {
-                    OLTopBar {
-                        // Opened from an iPad's sidebar, which shows where it is
-                        // and is the way back, it needs no back button of its own.
-                        if !env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) {
+                    // Opened from an iPad's sidebar, which shows where it is
+                    // and is the way back, the page has no bar of its own.
+                    if !env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) {
+                        OLTopBar {
                             OLGlassBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
                                 .padding(.leading, 10)
+                        } trailing: {
+                            // Beside a sidebar they're in the window's toolbar,
+                            // in one row with its own buttons (below).
+                            if !showsSidebar {
+                                HStack(spacing: 10) {
+                                    selectButton(document, glass: true) { OLGlassCircle("checkmark.circle") }
+                                    if let list { menu(list) { OLGlassCircle("ellipsis") } }
+                                }
+                                .padding(.trailing, 10)
+                            }
                         }
-                    } trailing: {
-                        HStack(spacing: 10) {
-                            selectButton(document)
-                            if let list { menu(list) }
-                        }
-                        .padding(.trailing, 10)
                     }
                     monogram(list)
                         .padding(.top, 6)
@@ -118,6 +122,19 @@ struct ListPageScreen: View {
                         }
                     }
                 }
+            }
+        }
+        .toolbar {
+            // The page's Select and options join the window's toolbar row,
+            // after its Say tasks and + (the toolbar orders the window's
+            // items first), rather than a second row of buttons under the
+            // bar. Select mode has a bar of its own.
+            if showsSidebar, !isSelecting {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    selectButton(document, glass: false) { Label("Select tasks", systemImage: "checkmark.circle") }
+                    if let list { menu(list) { Label("List options", systemImage: "ellipsis") } }
+                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
         }
         .modifier(SelectMode(isSelecting: $isSelecting, listTitle: list?.displayTitle ?? "",
@@ -190,7 +207,8 @@ struct ListPageScreen: View {
 
     /// The list's glyph on a 120 pt glass disc, which opens its Icon & colour.
     @ViewBuilder private func monogram(_ list: TaskList?) -> some View {
-        let icon = list?.isSystemInbox == true ? "📥" : list?.icon ?? "📋"
+        // The Inbox in the tray glyph its tab and sidebar row wear.
+        let icon = list?.isSystemInbox == true ? "tray" : list?.icon ?? "📋"
         let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex }
         let disc = Group {
             if ListIcon.isSymbolName(icon) {
@@ -213,11 +231,21 @@ struct ListPageScreen: View {
     }
 
     /// Select many, dimmed with nothing open to select; dimmed, it still
-    /// answers a tap with why.
-    private func selectButton(_ document: ListDocument) -> some View {
+    /// answers a tap with why. `glass`: drawn on the page as a glass disc,
+    /// rather than an item the toolbar draws.
+    @ViewBuilder
+    private func selectButton(_ document: ListDocument, glass: Bool, @ViewBuilder label: () -> some View) -> some View {
+        let button = Button { isSelecting = true } label: { label() }
+        if glass {
+            selectState(button.buttonStyle(OLPressStyle()), document: document)
+        } else {
+            selectState(button, document: document)
+        }
+    }
+
+    private func selectState(_ button: some View, document: ListDocument) -> some View {
         let nothingToSelect = document.selectableTasks.isEmpty
-        return Button { isSelecting = true } label: { OLGlassCircle("checkmark.circle") }
-            .buttonStyle(OLPressStyle())
+        return button
             .disabled(nothingToSelect)
             .accessibilityLabel("Select tasks")
             .accessibilityHint(nothingToSelect ? "No open tasks to select" : "")
@@ -252,7 +280,7 @@ struct ListPageScreen: View {
         }
     }
 
-    private func menu(_ list: TaskList) -> some View {
+    private func menu(_ list: TaskList, @ViewBuilder label: () -> some View) -> some View {
         Menu {
             if !list.isSystemInbox {
                 Button("Rename", systemImage: "pencil") {
@@ -284,7 +312,7 @@ struct ListPageScreen: View {
                 ListMenuItems(list: list) { env.navigator.pop() }
             }
         } label: {
-            OLGlassCircle("ellipsis")
+            label()
         }
         .accessibilityLabel("List options")
         .accessibilityIdentifier("list.options")
