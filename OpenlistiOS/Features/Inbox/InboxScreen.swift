@@ -5,9 +5,11 @@
 
 import SwiftUI
 
-/// The Inbox (mockup 07): what's still to triage, newest first, each with how
-/// long ago it came in, and Triage one by one. Ticking one dwells with Undo,
-/// a date offers other days, and the rest of a row opens it. Select picks
+/// The Inbox (mockup 07), a utility screen: how many are still to triage at
+/// hero scale over a bar of how long they've waited, Triage one by one as
+/// its one filled button, then the captures, newest first, each with how
+/// long ago it came in (docs/design/ios-taste/B.md). Ticking one dwells
+/// with Undo, a date offers other days, and the rest of a row opens it. Select picks
 /// several to file, date or clear at once. What's snoozed waits at the end,
 /// each with the day it's back. Under them, the lists' tasks without a date
 /// open triage's No date pass.
@@ -31,14 +33,16 @@ struct InboxScreen: View {
         let snoozed = library.snoozedInbox(now: now)
         let outline = InboxTaskOutline(library: library)
         let rootIDs = Set((captures + snoozed).map(\.id))
-        let toTriage = library.inboxQueue(triage: env.triage, closing: closing, now: now).count
+        // Oldest first, as triage deals it.
+        let queue = library.inboxQueue(triage: env.triage, closing: closing, now: now)
+        let toTriage = queue.count
         let kept = library.keptInbox(kept: library.kept(by: env.triage), now: now).count { !env.actions.isClosing($0.id) }
         // What No date would deal now; once all of it is set aside, what it
         // would deal again.
         let undatedLeft = library.undatedCount(triage: env.undatedTriage, closing: env.actions.closing, now: now)
         let undated = undatedLeft > 0 ? undatedLeft : library.undatedCount(kept: [], closing: env.actions.closing, now: now)
         let selectable = (captures + snoozed).filter { !$0.isCompleted }
-        return OLScreen(identifier: PhoneRoute.inbox.screenIdentifier, scrolls: !captures.isEmpty || !snoozed.isEmpty) {
+        return OLScreen(identifier: PhoneRoute.inbox.screenIdentifier) {
             OLTopBar {
                 OLTitle("Inbox").padding(.leading, 10)
             } trailing: {
@@ -53,41 +57,42 @@ struct InboxScreen: View {
             }
             .padding(.top, 4)
         } content: {
-            Text(toTriage == 0 ? "All triaged" : "\(toTriage) to triage")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(OL.muted)
-                .contentTransition(.numericText())
-                .padding(.top, 8)
             if captures.isEmpty && snoozed.isEmpty {
                 if env.awaitsFirstImport(library) {
                     OLLoadingState("Getting your lists from iCloud…")
-                        .frame(maxHeight: .infinity)
+                        .padding(.top, 80)
                 } else {
-                    OLEmptyState(symbol: "tray", title: "Inbox is empty",
-                                 message: "What you capture lands here, to file or schedule later.",
-                                 actionTitle: "Capture something") { navigator.open(.capture(CaptureRequest())) }
-                        .frame(maxHeight: .infinity)
+                    // The rows' ghost: what will be here, not a sentence about it.
+                    OLSkeletonState(.rows(3), title: "Inbox is empty",
+                                    message: "What you capture lands here, to file or schedule later.",
+                                    actionTitle: "Capture something") { navigator.open(.capture(CaptureRequest())) }
+                        .padding(.top, OLMetrics.headerGap)
                 }
             } else {
+                InboxSummary(queue: queue, kept: kept, now: now, calendar: env.settings.calendar)
+                    .padding(.top, 12)
                 if toTriage > 0 || kept == 0 {
-                    Button("Triage one by one") { navigator.open(.triage(.inbox)) }
-                        .buttonStyle(.ol(.primary, block: true))
-                        .padding(.top, OLMetrics.headerGap)
-                        .disabled(toTriage == 0 && captures.isEmpty)
-                        .accessibilityIdentifier("inbox.triage")
+                    // The screen's one filled button.
+                    Button { navigator.open(.triage(.inbox)) } label: {
+                        OLPrimaryLabel("Triage one by one", block: true)
+                    }
+                    .olPrimaryButton(block: true)
+                    .padding(.top, OLMetrics.headerGap)
+                    .disabled(toTriage == 0 && captures.isEmpty)
+                    .accessibilityIdentifier("inbox.triage")
                 } else {
                     // Everything left was set aside this session: go over it again.
                     Button("Review what you kept") {
                         env.triage.reviewKept()
                         navigator.open(.triage(.inbox))
                     }
-                    .buttonStyle(.ol(.neutral, block: true))
+                    .buttonStyle(.olOutline(block: true))
                     .padding(.top, OLMetrics.headerGap)
                     .accessibilityIdentifier("inbox.reviewKept")
                 }
                 if !captures.isEmpty {
                     rows(outline.rows(for: captures, rootIDs: rootIDs, expanded: expanded, closing: closing, now: now), now: now)
-                        .padding(.top, OLMetrics.cardGap)
+                        .padding(.top, OLMetrics.groupGap)
                 }
                 if !snoozed.isEmpty {
                     // Back by themselves on their day.
@@ -126,6 +131,17 @@ struct InboxScreen: View {
         if !expanded.insert(id).inserted { expanded.remove(id) }
     }
 
+    /// How many of `tasks` came in today, yesterday and before, by `now`'s days.
+    static func ages(of tasks: [Block], now: Date, calendar: Calendar) -> [(title: String, count: Int)] {
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        var counts = [0, 0, 0]
+        for task in tasks {
+            counts[task.createdAt >= today ? 0 : task.createdAt >= yesterday ? 1 : 2] += 1
+        }
+        return [("today", counts[0]), ("yesterday", counts[1]), ("earlier", counts[2])]
+    }
+
     /// Open Inbox tasks and those dwelling, newest first, without what's
     /// snoozed past `now`'s day; a subtask goes with the open task above it,
     /// as its card does in triage.
@@ -134,6 +150,76 @@ struct InboxScreen: View {
             .filter { library.isInbox($0) && (!$0.isCompleted || closing.contains($0.id)) && !library.isUnderOpenTask($0) }
             .filter { !InboxPolicy.isSnoozed($0, now: now) }
             .sorted { $0.createdAt > $1.createdAt }
+    }
+}
+
+/// How much is waiting and how long it has: the count to triage at hero
+/// scale, then a bar of the day each came in (today, yesterday, earlier),
+/// warmer as it ages, with a legend of counts. Once all of it is set aside,
+/// how many were.
+private struct InboxSummary: View {
+    let queue: [Block]
+    let kept: Int
+    let now: Date
+    let calendar: Calendar
+    @ScaledMetric(relativeTo: .largeTitle) private var heroSize = OLFont.heroSize
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            figure
+            if !queue.isEmpty {
+                ages(InboxScreen.ages(of: queue, now: now, calendar: calendar))
+            } else if kept > 0 {
+                Text(kept == 1 ? "1 set aside for later." : "\(kept) set aside for later.")
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+            }
+        }
+    }
+
+    /// "6 TO TRIAGE": one line of text, so it reads as one ("6 to triage")
+    /// and the unit sits on the figure's baseline.
+    private var figure: some View {
+        let count = Text(queue.count.formatted())
+            .font(OLFont.hero(size: min(heroSize, OLFont.heroMaxSize)))
+            .foregroundStyle(OL.ink)
+        let unit = Text("to triage").font(OLFont.unit).foregroundStyle(OL.muted)
+        return Text("\(count) \(unit)")
+            .contentTransition(.numericText(value: Double(queue.count)))
+    }
+
+    /// Today in Today's gold, yesterday in amber, earlier in the Inbox's
+    /// copper: the collection's neighbours in order, never its brick, which
+    /// would read as late.
+    private func ages(_ ages: [(title: String, count: Int)]) -> some View {
+        let tones = [OL.collection[3].text, OL.collection[2].text, OL.collection[1].text]
+        let shown = ages.indices.filter { ages[$0].count > 0 }
+        return VStack(alignment: .leading, spacing: 10) {
+            OLCompositionBar(shown.map { index in
+                OLCompositionBar.Segment(ages[index].title.capitalized, value: Double(ages[index].count), color: tones[index])
+            }, label: "By day captured", showsLegend: false)
+            // With Differentiate Without Color the bar shows its own legend,
+            // with each part's shape.
+            if !differentiates {
+                OLFlowLayout(spacing: 14, lineSpacing: 6) {
+                    ForEach(shown, id: \.self) { index in
+                        HStack(spacing: 5) {
+                            Image(systemName: "circle.fill")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(tones[index])
+                            Text("\(Text(ages[index].count.formatted()).fontWeight(.semibold).foregroundStyle(OL.ink)) \(ages[index].title)")
+                                .foregroundStyle(OL.muted)
+                                .monospacedDigit()
+                        }
+                        .font(OLFont.meta)
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("By day captured")
+        .accessibilityValue(shown.map { "\(ages[$0].count) \(ages[$0].title)" }.joined(separator: ", "))
     }
 }
 

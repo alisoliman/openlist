@@ -6,10 +6,14 @@
 import SwiftUI
 import UIKit
 
-/// The Capture sheet (mockup 06): a field that tints the date, time, repeat,
-/// estimate, priority, labels and `@list` as they're typed, suggesting the
-/// list or label being typed, chips for what Add saves, a note, and the list
-/// it goes to. Add saves it at once and closes, with Undo in the tray; Return
+/// The Capture sheet (mockup 06): a field in large type, the sheet's subject,
+/// that tints the date, time, repeat, estimate, priority, labels and `@list`
+/// as they're typed, suggesting the list or label being typed, chips in
+/// their palette colours for what Add saves, a note, and the list it goes
+/// to; Add is the sheet's one filled button. Empty, the field shows a real
+/// line from the person's own lists, its tokens tinted as they'd be typed
+/// (docs/design/ios-taste/B.md). Add saves it at once and closes, with Undo
+/// in the tray; Return
 /// saves it and clears the field for the next, aimed at the same list. A
 /// chip's menu keeps its words as text. The mic listens for tasks said
 /// instead, and lines pasted at once are a task each: one lands in the field
@@ -150,7 +154,7 @@ struct CaptureScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             // With nothing typed after Return added some, Done closes.
             let done = spoken.isEmpty && parse.title.isEmpty && added != nil && !hasDraft
-            OLSheetHeader(confirmTitle: done ? "Done" : spoken.count > 1 ? "Add \(spoken.count)" : "Add",
+            CaptureHeader(confirmTitle: done ? "Done" : spoken.count > 1 ? "Add \(spoken.count)" : "Add",
                           canConfirm: !voice.isActive && (done || !spoken.isEmpty || !parse.title.isEmpty),
                           cancel: cancel,
                           confirm: { done ? finish() : spoken.isEmpty ? add(parse) : addSpoken() })
@@ -188,23 +192,19 @@ struct CaptureScreen: View {
                 }
                 let chips = chips(parse, snapshot: snapshot)
                 // A label's chip shows its name after its dot; VoiceOver hears it as typed.
-                let details = [dateLabel(snapshot)].compactMap { $0 }
-                    + chips.map { $0.chip.dot == nil ? $0.chip.label : "#" + $0.chip.label }
+                let details = [dateLabel(snapshot)].compactMap { $0 } + chips.map(\.spoken)
                 OLFlowLayout {
                     dueDateControl(snapshot, parse: parse)
-                    ForEach(chips, id: \.chip.label) { chip in
-                        if let raw = chip.raw {
-                            // A token read wrongly goes back to being words.
-                            Menu {
-                                Button("Keep “\(raw)” as text", systemImage: "textformat") { keepAsText(raw) }
-                            } label: {
-                                chip.chip.contentShape(.hoverEffect, .capsule).frame(minHeight: 44).contentShape(.rect)
-                            }
-                            .buttonStyle(OLPressStyle(scale: 0.96))
-                            .accessibilityHint("Keeps “\(raw)” as text in the title")
-                        } else {
-                            chip.chip
+                    ForEach(chips, id: \.spoken) { chip in
+                        // A token read wrongly goes back to being words.
+                        Menu {
+                            Button("Keep “\(chip.raw)” as text", systemImage: "textformat") { keepAsText(chip.raw) }
+                        } label: {
+                            chip.chip.contentShape(.hoverEffect, .capsule).frame(minHeight: 44).contentShape(.rect)
                         }
+                        .buttonStyle(OLPressStyle(scale: 0.96))
+                        .accessibilityLabel(chip.spoken)
+                        .accessibilityHint("Keeps “\(chip.raw)” as text in the title")
                     }
                 }
                 .padding(.top, 10)
@@ -355,23 +355,20 @@ struct CaptureScreen: View {
         .accessibilityIdentifier("capture.heard")
     }
 
-    private func spokenChips(_ task: SpokenTask) -> [OLChip] {
-        var chips: [OLChip] = []
+    private func spokenChips(_ task: SpokenTask) -> [OLTokenChip] {
+        var chips: [OLTokenChip] = []
         if let list = task.listID.flatMap({ id in library.lists.first { $0.id == id } }), list.id != destination?.id {
-            chips.append(OLChip(list.displayTitle, glyph: list.isSystemInbox ? "📥" : list.icon, small: true))
+            chips.append(CaptureToken.list(list))
         }
         let snapshot = task.snapshot
         if let date = snapshot.date {
-            chips.append(OLChip(CompactText.captureWhen(date, includesTime: snapshot.includesTime, now: env.now,
-                                                        calendar: env.settings.calendar),
-                                small: true, tint: OL.accentText))
+            chips.append(CaptureToken.date(CompactText.captureWhen(date, includesTime: snapshot.includesTime, now: env.now,
+                                                                   calendar: env.settings.calendar)))
         }
-        if let rule = snapshot.recurrence { chips.append(OLChip(rule.displayText, symbol: "repeat", small: true, tint: OL.accentText)) }
-        if snapshot.estimateMinutes > 0 { chips.append(OLChip(CompactText.estimate(snapshot.estimateMinutes), small: true)) }
-        if snapshot.priority != .none {
-            chips.append(OLChip(snapshot.priority.title, symbol: "exclamationmark", small: true, tint: OL.danger))
-        }
-        chips += snapshot.labels.map(labelChip)
+        if let rule = snapshot.recurrence { chips.append(CaptureToken.repeatRule(rule.displayText)) }
+        if snapshot.estimateMinutes > 0 { chips.append(CaptureToken.estimate(CompactText.estimate(snapshot.estimateMinutes))) }
+        if snapshot.priority != .none { chips.append(CaptureToken.priority(snapshot.priority)) }
+        chips += snapshot.labels.map { labelChip($0).chip }
         return chips
     }
 
@@ -483,16 +480,35 @@ struct CaptureScreen: View {
             // of Return, which runs the Add, doesn't.
             saveError = nil
             text = typed
-        }), isFocused: $isFocused, prompt: "New task", runs: runs(parse)) {
+        }), isFocused: $isFocused, prompt: "New task", runs: runs(parse), textStyle: .title2,
+            example: exampleRuns) {
             add(self.parse(text), keepsOpen: true)
         }
+        // The line's whole width, empty or not: an empty field would
+        // otherwise be measured by its few words and wrap the example.
+        .frame(maxWidth: .infinity, alignment: .leading)
         // Return adds; a break that still arrives, pasted, adds what's there.
         .onChange(of: text) { _, typed in
             guard typed.contains("\n") else { return }
             text = typed.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
             add(self.parse(text), keepsOpen: true)
         }
+        .accessibilityHint("A day, @list, #label or !priority in the words is read as you type.")
         .accessibilityIdentifier("capture.field")
+    }
+
+    /// The empty field's line: what can be typed, shown rather than said. A
+    /// real task with a day, a priority and one of the person's own lists
+    /// (the shortest name, so the line stays short), each token tinted as
+    /// it would be typed, the words grey as a prompt's are.
+    private var exampleRuns: [CaptureTextView.Run] {
+        let list = library.destinations.filter { !$0.isSystemInbox }.min { $0.displayTitle.count < $1.displayTitle.count }
+        let day = env.settings.parsesNaturalLanguageDates ? " fri" : ""
+        let line = "Pay the water bill\(day) !high" + (list.map { " @" + $0.displayTitle } ?? "")
+        return parse(line).segments.map { segment in
+            guard let kind = segment.kind else { return .init(text: segment.text, color: OL.Pair.muted.uiColor) }
+            return .init(text: segment.text, color: Self.toneColor(kind), mark: .underline)
+        }
     }
 
     /// The text's runs: tokens in their tone and underlined, words in ink.
@@ -641,8 +657,13 @@ struct CaptureScreen: View {
                 }
             }
         } label: {
-            OLChip(dateLabel(snapshot) ?? "Due date", icon: .calendar, small: true,
-                   tint: snapshot.date == nil ? OL.muted : OL.accentText)
+            Group {
+                if let label = dateLabel(snapshot) {
+                    CaptureToken.date(label)
+                } else {
+                    OLTokenChip("Due date", symbol: "calendar", foreground: OL.muted)
+                }
+            }
                 .contentShape(.hoverEffect, .capsule)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
@@ -660,32 +681,33 @@ struct CaptureScreen: View {
     }
 
     /// The other saved metadata, in typed order, alongside the calendar chip,
-    /// each with the words typed for it, which its menu keeps as text. A
-    /// label nobody has yet says Add makes it.
-    private func chips(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> [(chip: OLChip, raw: String?)] {
-        var chips: [(chip: OLChip, raw: String?)] = []
-        func has(_ label: String) -> Bool { chips.contains { $0.chip.label == label } }
+    /// each with the words typed for it, which its menu keeps as text, and
+    /// how VoiceOver hears it. A label nobody has yet says Add makes it.
+    private func chips(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> [(chip: OLTokenChip, spoken: String, raw: String)] {
+        var chips: [(chip: OLTokenChip, spoken: String, raw: String)] = []
+        func has(_ spoken: String) -> Bool { chips.contains { $0.spoken == spoken } }
         for mark in parse.marks {
             switch mark.kind {
             case .date, .time: break
             case .repeatRule:
-                if let rule = snapshot.recurrence {
-                    chips.append((OLChip(rule.displayText, symbol: "repeat", small: true, tint: OL.accentText), mark.raw))
+                if let rule = snapshot.recurrence, !has(rule.displayText) {
+                    chips.append((CaptureToken.repeatRule(rule.displayText), rule.displayText, mark.raw))
                 }
             case .estimate:
-                if snapshot.estimateMinutes > 0, !chips.contains(where: { $0.chip.label.hasSuffix(" min") }) {
-                    chips.append((OLChip(CompactText.estimate(snapshot.estimateMinutes), small: true), mark.raw))
+                if snapshot.estimateMinutes > 0, !chips.contains(where: { $0.spoken.hasSuffix(" min") }) {
+                    let estimate = CompactText.estimate(snapshot.estimateMinutes)
+                    chips.append((CaptureToken.estimate(estimate), estimate, mark.raw))
                 }
             case .priority:
                 if snapshot.priority != .none, !has(snapshot.priority.title) {
-                    chips.append((OLChip(snapshot.priority.title, symbol: "exclamationmark", small: true, tint: OL.danger), mark.raw))
+                    chips.append((CaptureToken.priority(snapshot.priority), snapshot.priority.title, mark.raw))
                 }
             case .label:
-                let chip = labelChip(String(mark.raw.dropFirst()))
-                if !has(chip.label) { chips.append((chip, mark.raw)) }
+                let label = labelChip(String(mark.raw.dropFirst()))
+                if !has(label.spoken) { chips.append((label.chip, label.spoken, mark.raw)) }
             case .list:
-                if let list = library.list(parse.listID) {
-                    chips.append((OLChip(list.displayTitle, glyph: list.isSystemInbox ? "📥" : list.icon, small: true), mark.raw))
+                if let list = library.list(parse.listID), !has(list.displayTitle) {
+                    chips.append((CaptureToken.list(list), list.displayTitle, mark.raw))
                 }
             }
         }
@@ -694,12 +716,12 @@ struct CaptureScreen: View {
 
     /// A label as its chip shows it: grey, with its colour as a dot, as the
     /// Mac's; a name no label has yet says Add makes it.
-    private func labelChip(_ name: String) -> OLChip {
+    private func labelChip(_ name: String) -> (chip: OLTokenChip, spoken: String) {
         let name = name.lowercased()
         guard let color = library.labelColor(named: name) else {
-            return OLChip("New #" + name, symbol: "plus", small: true, tint: OL.muted)
+            return (OLTokenChip("New #" + name, symbol: "plus", foreground: OL.muted), "New #" + name)
         }
-        return OLChip(name, small: true, dot: color)
+        return (OLTokenChip(name, dot: color), "#" + name)
     }
 
     // MARK: Destinations
@@ -870,5 +892,65 @@ private struct CaptureVoiceFailure: View {
         .font(OLFont.meta)
         .foregroundStyle(failure == .nothingHeard ? OL.muted : OL.danger)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The sheet's top: Cancel as a link, and Add (Done, Add 3), the sheet's one
+/// filled button, grey until there's something to add. With a keyboard, Esc
+/// cancels and ⌘↩ confirms; Return stays the field's.
+private struct CaptureHeader: View {
+    let confirmTitle: String
+    var canConfirm = true
+    let cancel: () -> Void
+    let confirm: () -> Void
+
+    var body: some View {
+        HStack {
+            Button("Cancel", action: cancel)
+                .buttonStyle(.olLink())
+                .keyboardShortcut(.cancelAction)
+            Spacer(minLength: 8)
+            Button(action: confirm) {
+                OLPrimaryLabel(confirmTitle).padding(.horizontal, 6)
+            }
+            .olPrimaryButton()
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(!canConfirm)
+            // Back in to the gutter the Cancel link reaches out of.
+            .padding(.trailing, 10)
+        }
+        .padding(.horizontal, -10)
+        .padding(.top, 6)
+    }
+}
+
+/// What a token was read as, in its palette colours: the day and its repeat
+/// on Today's gold, an estimate on Work's amber, a priority in its status's
+/// colour (high on the danger's soft chip, medium's mark amber, low in the
+/// highlight's words), a list with its own glyph. Each also says what it is
+/// in words and a glyph.
+enum CaptureToken {
+    static func date(_ label: String) -> OLTokenChip {
+        OLTokenChip(label, symbol: "calendar", fill: OL.collection[3].fill)
+    }
+
+    static func repeatRule(_ label: String) -> OLTokenChip {
+        OLTokenChip(label, symbol: "repeat", fill: OL.collection[3].fill)
+    }
+
+    static func estimate(_ label: String) -> OLTokenChip {
+        OLTokenChip(label, symbol: "timer", fill: OL.collection[2].fill)
+    }
+
+    static func priority(_ priority: TaskPriority) -> OLTokenChip {
+        switch priority {
+        case .high: OLTokenChip(priority.title, symbol: "exclamationmark", fill: OL.dangerSoft, foreground: OL.danger)
+        case .medium: OLTokenChip(priority.title, symbol: "exclamationmark", symbolTint: OL.amber)
+        case .low, .none: OLTokenChip(priority.title, symbol: "exclamationmark", foreground: OL.info)
+        }
+    }
+
+    static func list(_ list: TaskList) -> OLTokenChip {
+        OLTokenChip(list.displayTitle, glyph: list.isSystemInbox ? "📥" : list.icon)
     }
 }
