@@ -110,6 +110,24 @@ text and target sizes, nothing said by colour alone, and motion that Reduce moti
 can turn off. See `Tools/screenshot.sh` for
 window-scoped capture. Keep fixtures separate from your personal lists.
 
+For a design review, `Tools/capture-screens.sh <out-dir> [ios|mac|all]` takes
+every screen of the iPhone (light, dark, AX3 text, dark with Increase
+Contrast), iPad (landscape, portrait) and Mac (light, dark) apps in one run,
+on fixtures, and writes `<out-dir>/<variant>/NN-screen.png` with an
+`index.json` naming each file and any screen it couldn't reach, with why. iOS
+runs `OpenlistiOSUITests/CaptureGalleryUITests` (skipped unless
+`OPENLIST_CAPTURE=1`) on throwaway simulators; the Mac opens each screen of a
+disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
+variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calendar`,
+`tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
+`task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`),
+so it needs Screen Recording but no keystrokes or Accessibility. Both apps
+open on the same library and moment: the Mac's review sample
+(`openlist/Services/SampleData.swift`) is the iPhone fixture's
+(`OpenlistiOS/Fixtures/PhoneFixture.swift`), so change them together, and
+`OpenlistFixtureNow=2026-09-23T10:40:00` pins either app's review session to
+that Wednesday morning (on the Mac, through `ReviewClock`).
+
 Describe the problem, resulting behaviour and validation in each PR. Keep changes
 focused and avoid unrelated formatting. Contributions are licensed under the
 repository's MIT license. Be respectful and constructive in discussions.
@@ -218,6 +236,7 @@ screenshots (`xcrun simctl launch` passes them as `SIMCTL_CHILD_<name>`):
 | `OpenlistVoiceRecording` | A recording's path, which voice capture listens to in place of the microphone (the Mac's Dev and Debug builds too) |
 | `OpenlistVoiceFixture` | Offline voice UX fixture: shows Listening until Done/Return, then reads each newline-separated task without a microphone, permission prompt or model (Debug/Dev review sessions only) |
 | `OpenlistComponentGallery=1` | Opens the design components' gallery (`OpenlistGalleryPage` 0–4 shows one part); Settings links to it too |
+| `OpenlistLibraryFailure` | Opens no library and shows the failure screen with its text as the reason, as a library that can't be read does |
 | `OpenlistRestoresPlace=1` | Puts back the place the scene saved, as release builds do after the system ends the app in the background (review sessions otherwise start where their launch variables say) |
 
 The app's code is in `OpenlistiOS/`: `App/` (entry, `PhoneEnvironment`,

@@ -394,7 +394,7 @@ struct OLTimelineBlock: View {
         let circle = ZStack {
             if item.kind == .done {
                 Circle().fill(OL.success)
-                Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundStyle(OL.onSuccess)
             } else {
                 Circle().strokeBorder(look.circle, lineWidth: 1.4)
             }
@@ -521,7 +521,7 @@ struct OLTimelineGhost: View {
         .padding(.vertical, 3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(OL.accentSoft.opacity(0.7), in: shape)
-        .overlay { shape.strokeBorder(OL.accent, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])) }
+        .overlay { shape.strokeBorder(OL.accentRing, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])) }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

@@ -15,6 +15,15 @@ struct ListsTaskOverviewTests {
         #expect(Set(tasks.map(\.id)).count == tasks.count)
     }
 
+    /// The queue's count says where the tasks beyond the cards' "19 open" are.
+    @Test func theQueuesCountNamesTheInboxsShare() throws {
+        let phone = try TestPhone(seeded: true)
+        let (library, blocks) = try snapshot(phone)
+        let tasks = ListsTaskOverview.tasks(in: library, blocks: blocks)
+        #expect(ListsTasksGroup.title(open: tasks.count, inbox: tasks.count(where: library.isInbox)) == "25 open · 6 in Inbox")
+        #expect(ListsTasksGroup.title(open: 5, inbox: 0) == "5 open")
+    }
+
     @Test func aCombinationOfListsFiltersTheQueueWithoutChangingTaskOwnership() throws {
         let phone = try TestPhone(seeded: true)
         let home = try #require(phone.list("Home"))

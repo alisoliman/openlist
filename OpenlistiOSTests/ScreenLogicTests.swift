@@ -26,6 +26,37 @@ struct ScreenLogicTests {
 
     // MARK: Adding and triaging
 
+    /// A row's ring is red for late and nothing else: a priority shows as
+    /// its marks before the title.
+    @Test func theRingIsRedOnlyWhenLate() throws {
+        let phone = try TestPhone(seeded: true)
+        let okrs = try #require(phone.task("Draft Q3 OKRs"))
+        #expect(okrs.priority == .high)
+        #expect(PhoneTaskRow.check(for: okrs, closing: false, now: TestClock.mockupNow, calendar: TestClock.calendar) == .open)
+        let late = try #require(phone.task("Close out Q2 retro actions"))
+        #expect(PhoneTaskRow.check(for: late, closing: false, now: TestClock.mockupNow, calendar: TestClock.calendar) == .late)
+    }
+
+    /// History the Store dates by the system clock reads on the app's: a
+    /// review session's pinned clock moves a change made in the session onto
+    /// the fixture's day, and leaves the fixture's own history where it is.
+    @Test func storeDatesReadOnThePinnedClock() throws {
+        let phone = try TestPhone(seeded: false, clock: .pinned(at: TestClock.mockupNow))
+        let stamped = Date.now
+        #expect(abs(phone.env.appDate(stamped).timeIntervalSince(TestClock.mockupNow)) < 5)
+        let earlier = TestClock.mockupNow.addingTimeInterval(-3600)
+        #expect(phone.env.appDate(earlier) == earlier)
+        let system = try TestPhone(seeded: false, clock: .system)
+        #expect(system.env.appDate(stamped) == stamped)
+    }
+
+    /// The failure screen points to where a restore really is.
+    @Test func libraryFailureAdviceFitsTheDevice() {
+        let advice = LibraryFailureScreen.advice(device: "iPad")
+        #expect(advice.contains("restart your iPad"))
+        #expect(advice.contains("Openlist on a Mac, in Settings\u{00A0}›\u{00A0}Data"))
+    }
+
     @Test func whatAPasteInsertedIsFoundAroundTheTyping() throws {
         #expect(CaptureScreen.insertion(from: "Buy ", to: "Buy milk\neggs")?.text == "milk\neggs")
         #expect(CaptureScreen.insertion(from: "ab", to: "a\nb")?.text == "\n")

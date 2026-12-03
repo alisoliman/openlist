@@ -63,8 +63,7 @@ struct AppCommands: Commands {
             }
                 .disabled(waits || env.workbench.workTask == nil)
         }
-        // Openlist ▸ Settings… opens the Settings page in the main window;
-        // there is no Settings window.
+        // Openlist ▸ Settings… opens the Settings window.
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { showSettings() }
                 .keyboardShortcut(",", modifiers: .command)
@@ -295,23 +294,26 @@ struct AppCommands: Commands {
 
         // View ▸ navigation, in sidebar order.
         CommandGroup(before: .sidebar) {
-            Button("Inbox") { besideCapture { env.workbench.go(.inbox) } }
+            Button("Today") { besideCapture { env.workbench.go(.today) } }
                 .keyboardShortcut("1", modifiers: .command)
                 .disabled(waits)
-            Button("Today") { besideCapture { env.workbench.go(.today) } }
+            Button("Inbox") { besideCapture { env.workbench.go(.inbox) } }
                 .keyboardShortcut("2", modifiers: .command)
                 .disabled(waits)
-            Button("Calendar") { besideCapture { env.workbench.go(.calendar) } }
+            Button("Lists") { besideCapture { env.workbench.go(.lists) } }
                 .keyboardShortcut("3", modifiers: .command)
                 .disabled(waits)
-            Button("Tasks") { besideCapture { env.workbench.go(.tasks) } }
+            Button("Work") { besideCapture { env.workbench.go(.work) } }
                 .keyboardShortcut("4", modifiers: .command)
                 .disabled(waits)
-            Button("Lists") { besideCapture { env.workbench.go(.lists) } }
+            Button("Calendar") { besideCapture { env.workbench.go(.calendar) } }
                 .keyboardShortcut("5", modifiers: .command)
                 .disabled(waits)
-            Button("Activity") { besideCapture { env.workbench.go(.activity) } }
+            Button("Tasks") { besideCapture { env.workbench.go(.tasks) } }
                 .keyboardShortcut("6", modifiers: .command)
+                .disabled(waits)
+            Button("Activity") { besideCapture { env.workbench.go(.activity) } }
+                .keyboardShortcut("7", modifiers: .command)
                 .disabled(waits)
             Button("Trash") { besideCapture { env.workbench.go(.trash) } }
                 .disabled(waits)
@@ -457,10 +459,10 @@ struct AppCommands: Commands {
         NSApp.sendAction(Selector((selectorName)), to: nil, from: nil)
     }
 
-    /// The main window's Settings page, over search or the palette. With the
-    /// main window key, NextKeyMonitor takes ⌘, before the menu does. From
-    /// elsewhere, over a capture left open there, it only brings the window
-    /// and its draft forward, as New Task… does.
+    /// The Settings window. With the main window key, NextKeyMonitor takes
+    /// ⌘, before the menu does. From elsewhere, over a capture left open in
+    /// the main window, it only brings the window and its draft forward, as
+    /// New Task… does.
     private func showSettings() {
         besideCapture { env.workbench.go(.settings) }
     }

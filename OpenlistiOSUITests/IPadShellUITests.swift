@@ -52,7 +52,10 @@ final class IPadShellUITests: XCTestCase {
         find.tap()
         app.waitForScreen("screen.find")
         XCTAssertTrue(find.isSelected)
-        app.buttons["Back to Lists"].tap()
+        // The sidebar is the way between its places: Find, lit there, has
+        // no back link to Lists, another of them.
+        XCTAssertFalse(app.buttons["Back to Lists"].exists)
+        lists.tap()
         app.waitForScreen("screen.lists")
         XCTAssertTrue(lists.isSelected)
 
@@ -62,11 +65,12 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.list")
         XCTAssertTrue(list.isSelected)
         XCTAssertFalse(lists.isSelected)
+        XCTAssertFalse(app.buttons["Back to Lists"].exists)
         find.tap()
         app.waitForScreen("screen.find")
         XCTAssertTrue(find.isSelected)
         XCTAssertFalse(list.isSelected)
-        app.buttons["Back to Lists"].tap()
+        lists.tap()
         app.waitForScreen("screen.lists")
         XCTAssertTrue(lists.isSelected)
 
@@ -96,9 +100,9 @@ final class IPadShellUITests: XCTestCase {
 
         sidebar("find", in: app).tap()
         app.waitForScreen("screen.find")
-        app.buttons["Back to Lists"].tap()
+        sidebar("lists", in: app).tap()
         app.waitForScreen("screen.lists")
-        XCTAssertEqual(filter.value as? String, "Reading", "Back should preserve the selected list filter")
+        XCTAssertEqual(filter.value as? String, "Reading", "Coming back to Lists should keep the selected list filter")
     }
 
     func testSidebarAndDetailAreBothUsableInLandscape() throws {
@@ -130,11 +134,19 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.find")
         XCTAssertTrue(sidebar("find", in: app).isSelected)
 
-        sidebar("settings", in: app).tap()
+        // Settings is a place in the detail column, lit in the sidebar,
+        // not a sheet over the place before it.
+        let settings = sidebar("settings", in: app)
+        settings.tap()
         app.waitForScreen("screen.settings")
-        app.buttons["settings.done"].tap()
-        XCTAssertTrue(sidebar("find", in: app).wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(settings.isSelected)
+        XCTAssertFalse(sidebar("find", in: app).isSelected)
+        XCTAssertFalse(app.buttons["settings.done"].exists)
+        XCTAssertTrue(inbox.isHittable)
+        sidebar("find", in: app).tap()
+        app.waitForScreen("screen.find")
         XCTAssertTrue(sidebar("find", in: app).isSelected)
+        XCTAssertFalse(settings.isSelected)
     }
 
     func testListShortcutOpensTaskDetailAndKeepsCaptureInThatList() throws {

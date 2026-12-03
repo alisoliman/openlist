@@ -355,6 +355,7 @@ private extension NextAccent {
     /// The list colour closest to this accent, for lists made in it.
     var listAccent: ListAccent {
         switch self {
+        case .honey: .amber
         case .neutral: .graphite
         case .violet: .violet
         case .blue: .blue

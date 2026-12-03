@@ -45,7 +45,7 @@ struct OLIconButton: View {
         case ok
         /// Delete: `dangerSoft` behind `danger`.
         case bad
-        /// Working's Done: `success` behind white.
+        /// Working's Done: `success` behind `onSuccess`.
         case success
         /// On the canvas with a card shadow: Task detail's trash.
         case raised
@@ -140,7 +140,7 @@ struct OLIconButton: View {
         case .accent: OL.onAccent
         case .ok: OL.successText
         case .bad, .raised: OL.danger
-        case .success: .white
+        case .success: OL.onSuccess
         }
     }
 
@@ -306,5 +306,109 @@ struct OLTextLinkStyle: ButtonStyle {
 extension ButtonStyle where Self == OLTextLinkStyle {
     static func olLink(strong: Bool = false, small: Bool = false) -> OLTextLinkStyle {
         OLTextLinkStyle(strong: strong, small: small)
+    }
+}
+
+// MARK: - Button hierarchy (design DNA)
+
+extension View {
+    /// The screen's one primary action (the DNA's filled primary): the
+    /// system's `.borderedProminent` at `.large`, a capsule in the accent with
+    /// white words, full width when `block`. One per screen; everything else
+    /// is secondary (`.olOutline()`) or a text link (`.olLink()`).
+    func olPrimaryButton(block: Bool = false) -> some View {
+        modifier(OLPrimaryButton(block: block))
+    }
+}
+
+private struct OLPrimaryButton: ViewModifier {
+    let block: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: block ? .infinity : nil)
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .tint(OL.accent)
+            // `OLScreen` gives its column ink, which would otherwise win over
+            // `.borderedProminent`'s white: ink on the accent is under 4:1.
+            .foregroundStyle(OL.onAccent)
+            .fontWeight(.semibold)
+    }
+}
+
+/// A secondary action (the DNA's outline): the accent's words in a capsule
+/// drawn by a 1.5 pt accent ring, nothing filled, as large as the primary
+/// beside it. Pressed, it fills faintly.
+struct OLOutlineButtonStyle: ButtonStyle {
+    var block = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.olStyle) private var style
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(OLFont.buttonLarge)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(isEnabled ? OL.accentText : OL.muted)
+            .padding(.horizontal, 22)
+            .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 10 : 0)
+            .frame(maxWidth: block ? .infinity : nil)
+            .frame(minHeight: 50)
+            .background {
+                Capsule(style: .continuous)
+                    .fill(configuration.isPressed ? OL.accentSoft : .clear)
+            }
+            .overlay {
+                Capsule(style: .continuous)
+                    .strokeBorder(isEnabled ? OL.accentRing : OL.lineStrong, lineWidth: 1.5)
+            }
+            .contentShape(.capsule)
+            .contentShape(.hoverEffect, .capsule)
+            .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.97 : 1)
+            .animation(style.animation(OLStyle.press), value: configuration.isPressed)
+            .hoverEffect(.highlight, isEnabled: isEnabled)
+    }
+}
+
+extension ButtonStyle where Self == OLOutlineButtonStyle {
+    static func olOutline(block: Bool = false) -> OLOutlineButtonStyle { OLOutlineButtonStyle(block: block) }
+}
+
+/// A destructive action set apart by where it is, not by red (the DNA's
+/// Contacts and Fitness): last on the screen, alone in its own card 32 pt
+/// below everything else, its words in ink. VoiceOver hears it as
+/// destructive. Keep `.ol(.danger)` for a hold-to-confirm that must look
+/// dangerous, such as emptying Trash.
+struct OLDestructiveAction: View {
+    let title: String
+    var symbol: String?
+    var identifier: String?
+    let action: () -> Void
+
+    init(_ title: String, symbol: String? = nil, identifier: String? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.identifier = identifier
+        self.action = action
+    }
+
+    var body: some View {
+        Button(role: .destructive, action: action) {
+            HStack(spacing: 8) {
+                if let symbol { Image(systemName: symbol) }
+                Text(title)
+            }
+            .font(OLFont.button)
+            .foregroundStyle(OL.ink)
+            .frame(maxWidth: .infinity, minHeight: OLMetrics.rowHeight)
+            .contentShape(.rect)
+        }
+        .buttonStyle(OLPressStyle(scale: 0.98))
+        .olCard()
+        .padding(.top, 32)
+        .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
     }
 }

@@ -7,6 +7,7 @@
 #   OPENLIST_IOS_DERIVED_DATA  DerivedData directory (default build/ios/DerivedData)
 #   OPENLIST_SPM_DIR           shared SwiftPM checkouts (default: inside DerivedData)
 #   OPENLIST_IOS_UDID          existing simulator to test on (default: a throwaway one)
+#   OPENLIST_IOS_RUNTIME       simulator runtime id (default iOS 27.0; e.g. ...SimRuntime.iOS-27-2)
 #   OPENLIST_IOS_PART          test partition: 1/3, 2/3, 3/3 or ipad (default: all iPhone tests)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,7 +40,7 @@ case "${OPENLIST_IOS_PART:-}" in
         DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB ;;
     *) echo "OPENLIST_IOS_PART must be 1/3, 2/3, 3/3 or ipad" >&2; exit 1 ;;
 esac
-RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-27-0
+RUNTIME=${OPENLIST_IOS_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27-0}
 DEVICE_TYPE=${OPENLIST_IOS_DEVICE_TYPE:-$DEFAULT_DEVICE_TYPE}
 OUT=build/ios
 DERIVED=${OPENLIST_IOS_DERIVED_DATA:-$OUT/DerivedData}

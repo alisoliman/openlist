@@ -145,7 +145,7 @@ private struct NXTasksPage: View {
         // The design's 20s clock: done-ago chips move on, and the date
         // buckets and words read the day it is, midnight included.
         TimelineView(.periodic(from: .now, by: 20)) { context in
-            page(now: context.date)
+            page(now: context.now)
         }
     }
 
@@ -155,10 +155,12 @@ private struct NXTasksPage: View {
         let pool = NextTasksScreen.pool(tasks: tasks, library: library, workbench: workbench, queryMode: queryMode, now: now)
         let groups = NextTasksScreen.groups(pool: pool, library: library, workbench: workbench, queryMode: queryMode,
                                             now: now)
-        let listCount = library.lists.count
+        // The Inbox by name, as the sidebar and Lists count only the lists.
+        let listCount = library.destinations.count
+        let lists = "\(listCount) \(listCount == 1 ? "list" : "lists")"
         return NXPage(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
-            NXScreenHeader(tile: .icon("checklist"), title: "Tasks",
-                           subtitle: "\(library.open.count) open across \(listCount) \(listCount == 1 ? "list" : "lists")")
+            NXScreenHeader(tile: .icon("checklist"), place: .olive, title: "Tasks",
+                           subtitle: "\(library.open.count) open across " + (library.inbox == nil ? lists : "Inbox and \(lists)"))
             Group {
                 if queryMode {
                     NXTasksQueryBar(count: pool.count)
@@ -233,6 +235,8 @@ private struct NXTasksQueryBar: View {
                 .accessibilityLabel("Group by")
                 .accessibilityValue(workbench.tasksGrouping.title)
             }
+            // Ending where the rows' chips do, inside their 10 pt.
+            .padding(.trailing, 10)
             .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).maxX }) { clusterEnd = $0 }
             .overlay(alignment: .topTrailing) {
                 if focused {
@@ -516,6 +520,7 @@ private struct NXTasksQueryBar: View {
 /// A word the query can take: grey, and darker once it's in the query, as
 /// chips are chosen.
 private struct NXQueryPill: View {
+    @Environment(\.nextStyle) private var style
     let label: String
     var list: TaskList?
     let isOn: Bool
@@ -529,11 +534,11 @@ private struct NXQueryPill: View {
             Text(label).font(.system(size: NXType.callout, weight: .medium)).lineLimit(1)
                 .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
         }
-        .foregroundStyle(isOn ? NX.ink : NX.textSecondary)
+        .foregroundStyle(isOn ? style.chosenText : NX.textSecondary)
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
         // Filled only when on: the design's pills have no hover.
-        .background(isOn ? NX.chosenFill : .clear, in: Capsule())
+        .background(isOn ? style.chosenFill : .clear, in: Capsule())
         .overlay(Capsule().strokeBorder(isOn ? .clear : NX.ink(0.12), lineWidth: 1))
         .contentShape(Capsule())
         .onTapGesture(perform: action)

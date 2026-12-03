@@ -222,7 +222,7 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
     /// opens. The card then gives focus back to the app you were in when it
     /// closes, and hides Openlist again, as if Openlist had stayed where it was.
     func showFromWidget(_ request: QuickCaptureRequest) {
-        let justNow = { (date: Date?) in date.map { $0.timeIntervalSinceNow > -1 } ?? false }
+        let justNow = { (date: Date?) in date.map { $0.timeIntervalSince(.now) > -1 } ?? false }
         let previous: NSRunningApplication?
         if NSApp.isActive {
             // Openlist became active as the link opened, not before.

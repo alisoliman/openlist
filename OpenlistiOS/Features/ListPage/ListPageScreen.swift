@@ -6,8 +6,10 @@
 import SwiftData
 import SwiftUI
 
-/// A list's page (mockup 10): its tint band and glyph, the open count, its
-/// tasks as its document orders them with subtasks under their task, the
+/// A list's page (mockup 10), the screen become the list (ios-taste, the
+/// Contacts poster; docs/design/ios-taste/C.md): its colour behind the top
+/// bar, its glyph on a glass disc, its name, a glass card of how far through
+/// it is, then its tasks as its document orders them with subtasks under their task, the
 /// done ones folded under "N done", and lists nested in it. The check-circle
 /// selects many (mockup 11); the menu renames, sorts, archives or trashes it,
 /// trashing at once with Undo, as its long-press menu on Lists does.
@@ -17,6 +19,7 @@ struct ListPageScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
+    @Environment(\.showsWorkspaceToolbar) private var showsSidebar
     @Query private var blocks: [Block]
     @State private var isSelecting = false
     @State private var showsDone: Bool?
@@ -48,48 +51,52 @@ struct ListPageScreen: View {
         let addedTaskIsVisible = addedTask.map { id in page.rows.contains { $0.id == id } } ?? false
         let children = list.map(library.children(of:)) ?? []
         let doneOpen = showsDone ?? list?.showsCompleted(default: env.settings.showsCompletedTasks) ?? false
+        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex } ?? ListAccent.graphite.hex
+        let figures = list.map { library.figures(for: $0, now: env.now, calendar: env.settings.calendar) } ?? ListFigures()
+        let isEmpty = page.rows.isEmpty && page.completed.isEmpty && children.isEmpty
         return OLScreen(identifier: PhoneRoute.list(listID).screenIdentifier) {
-            OLListHeaderBand(icon: list?.icon ?? "📋", accent: list?.accent ?? .graphite,
-                             editAppearance: list?.isSystemInbox == false ? { editsAppearance = true } : nil) {
-                OLTopBar {
-                    OLBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
-                } trailing: {
-                    let nothingToSelect = document.selectableTasks.isEmpty
-                    OLIconButton("checkmark.circle", label: "Select tasks", kind: .bare, iconSize: 22) { isSelecting = true }
-                        .disabled(nothingToSelect)
-                        .accessibilityHint(nothingToSelect ? "No open tasks to select" : "")
-                        .accessibilityIdentifier("list.select")
-                        // Dimmed, it still answers a tap with why.
-                        .overlay {
-                            if nothingToSelect {
-                                Color.clear
-                                    .contentShape(.rect)
-                                    .onTapGesture {
-                                        env.tray.show("No open tasks to select", icon: "checkmark.circle", tone: .neutral, seconds: 3)
-                                    }
-                                    .accessibilityHidden(true)
-                            }
+            OLPosterHeader(hex: hex) {
+                VStack(spacing: 0) {
+                    OLTopBar {
+                        // Opened from an iPad's sidebar, which shows where it is
+                        // and is the way back, it needs no back button of its own.
+                        if !env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) {
+                            OLGlassBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
+                                .padding(.leading, 10)
                         }
-                    if let list { menu(list) }
+                    } trailing: {
+                        HStack(spacing: 10) {
+                            selectButton(document)
+                            if let list { menu(list) }
+                        }
+                        .padding(.trailing, 10)
+                    }
+                    monogram(list)
+                        .padding(.top, 6)
+                    OLTitle(list?.displayTitle ?? "List")
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 14)
+                        .padding(.horizontal, 12)
+                    // "Empty" with no tasks at all, as its card says, not "All done".
+                    OLListProgressCard(open: page.openCount, total: figures.total, hex: hex,
+                                       archived: list?.isEffectivelyArchived == true)
+                        .padding(.top, 20)
                 }
+                .padding(.bottom, 8)
             }
         } content: {
-            // "Empty" with no tasks at all, as its card says, not "All done".
-            OLHeader(list?.displayTitle ?? "List",
-                     sub: page.openCount > 0 ? "\(page.openCount) open" : library.tasks(in: listID).isEmpty ? "Empty" : "All done",
-                     subFont: .caption.monospacedDigit(), topSpacing: 14)
-            if page.rows.isEmpty && page.completed.isEmpty && children.isEmpty {
+            if isEmpty {
                 let archived = list?.isEffectivelyArchived == true
                 // Archived, it offers its way back; a list archived with its
                 // parent comes back with the parent, as on the Mac.
                 let unarchives = archived && list?.isArchived == true
-                OLEmptyState(symbol: "checklist", tint: list?.accent.color ?? OL.accentText, title: "Nothing here yet",
-                             message: archived ? "This list is archived." : "Tasks you add to this list show here.",
-                             actionTitle: archived ? (unarchives ? "Unarchive" : nil) : "Add a task") {
+                OLSkeletonState(.rows(3), title: "Nothing here yet",
+                                message: archived ? "This list is archived." : "Tasks you add to this list show here.",
+                                actionTitle: archived ? (unarchives ? "Unarchive" : nil) : "Add a task") {
                     if !archived { navigator.open(.capture(CaptureRequest(listID: listID))) }
                     else if let list { env.actions.setArchived(false, for: list) }
                 }
-                .padding(.top, 60)
+                .padding(.top, 28)
             }
             if !items.isEmpty {
                 documentCard(document, items: items)
@@ -107,11 +114,7 @@ struct ListPageScreen: View {
                 OLGroup("Lists") {
                     OLListGrid {
                         ForEach(children) { child in
-                            OLListCard(title: child.displayTitle, icon: child.icon, accent: child.accent,
-                                       detail: library.cardDetail(for: child), shadow: .softCard,
-                                       detailFont: .caption.monospacedDigit()) {
-                                navigator.open(.list(child.id))
-                            }
+                            ListShelfCard(list: child, shadow: .softCard) { navigator.open(.list(child.id)) }
                         }
                     }
                 }
@@ -182,7 +185,53 @@ struct ListPageScreen: View {
             }
         }
         .olCard(shadow: .softCard)
-        .padding(.top, OLMetrics.headerGap)
+        .padding(.top, 14)
+    }
+
+    /// The list's glyph on a 120 pt glass disc, which opens its Icon & colour.
+    @ViewBuilder private func monogram(_ list: TaskList?) -> some View {
+        let icon = list?.isSystemInbox == true ? "📥" : list?.icon ?? "📋"
+        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex }
+        let disc = Group {
+            if ListIcon.isSymbolName(icon) {
+                OLGlassMonogram(symbol: icon, accent: hex)
+            } else {
+                OLGlassMonogram(icon.isEmpty ? "📋" : icon, accent: hex)
+            }
+        }
+        if let list, !list.isSystemInbox {
+            Button { editsAppearance = true } label: {
+                disc.contentShape(.circle).contentShape(.hoverEffect, .circle)
+            }
+            .buttonStyle(OLPressStyle(hover: .lift))
+            .accessibilityLabel("Icon & colour")
+            .accessibilityValue(ListIcon.isSymbolName(icon) ? "" : icon)
+            .accessibilityIdentifier("list.icon")
+        } else {
+            disc
+        }
+    }
+
+    /// Select many, dimmed with nothing open to select; dimmed, it still
+    /// answers a tap with why.
+    private func selectButton(_ document: ListDocument) -> some View {
+        let nothingToSelect = document.selectableTasks.isEmpty
+        return Button { isSelecting = true } label: { OLGlassCircle("checkmark.circle") }
+            .buttonStyle(OLPressStyle())
+            .disabled(nothingToSelect)
+            .accessibilityLabel("Select tasks")
+            .accessibilityHint(nothingToSelect ? "No open tasks to select" : "")
+            .accessibilityIdentifier("list.select")
+            .overlay {
+                if nothingToSelect {
+                    Color.clear
+                        .contentShape(.rect)
+                        .onTapGesture {
+                            env.tray.show("No open tasks to select", icon: "checkmark.circle", tone: .neutral, seconds: 3)
+                        }
+                        .accessibilityHidden(true)
+                }
+            }
     }
 
     private func draft(for headingID: UUID) -> Binding<String> {
@@ -235,11 +284,7 @@ struct ListPageScreen: View {
                 ListMenuItems(list: list) { env.navigator.pop() }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(OL.ink)
-                .frame(width: 44, height: 44)
-                .contentShape(.circle)
+            OLGlassCircle("ellipsis")
         }
         .accessibilityLabel("List options")
         .accessibilityIdentifier("list.options")
@@ -266,5 +311,15 @@ struct ListMenuItems: View {
                 if env.actions.trashList(list) { trashed?() }
             }
         }
+    }
+}
+
+extension PhoneEnvironment {
+    /// Whether `route` is a place an iPad's sidebar lists and highlights (a
+    /// list, Find), opened from it as its tab's first page. Its page leaves
+    /// out a back button: the sidebar is the way back, and both at once are
+    /// two navigations for one place.
+    func isSidebarPlace(_ route: PhoneRoute, showsSidebar: Bool) -> Bool {
+        showsSidebar && navigator.path(for: navigator.tab).first == route
     }
 }

@@ -315,8 +315,33 @@ check(try legacySavedStore.taskActivity(for: legacyTask.id).filter { $0.kind == 
 let seededContainer = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
 let seeded = Store(context: seededContainer.mainContext)
 seeded.bootstrap()
-SampleData.seed(into: seeded)
-check(try events(seeded).isEmpty, "sample seeding and its deferred final save create no fabricated activity")
+seeded.calendarDeviceID = "sample-check-device"
+// The phone fixture's moment, Wednesday 23 September 2026, 10:40, that captures pin.
+let sampleNow = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 23, hour: 10, minute: 40))!
+let sampleWork = SampleData.seed(into: seeded, now: sampleNow)
+check(seeded.allLists(includeArchived: true).filter { !$0.isSystemInbox }.map { "\($0.icon) \($0.title)" }
+          == ["🗻 Weekend in Kyoto", "🏡 Home", "📚 Reading", "💼 Q3 planning", "🎯 Hiring loop"],
+      "the sample has the phone fixture's lists, in its order")
+// The sample's done and trashed tasks are completed and trashed as a person
+// does it, and its earlier days are completions of tasks since erased, so
+// Activity agrees with what Today and the lists show; nothing else is history.
+let seededEvents = try events(seeded)
+let seededCompletions = seededEvents.filter { $0.kind == .completed }
+let seededTrash = seededEvents.filter { $0.kind == .deleted }
+check(seededCompletions.count == 81 && seededTrash.count == 3 && seededCompletions.count + seededTrash.count == seededEvents.count,
+      "sample seeding records only the completions and trash it shows, no fabricated creation or edit history")
+check(seededCompletions.allSatisfy { event in event.change?.completedAt.map { abs($0.timeIntervalSince(event.timestamp)) < 1 } == true },
+      "each sample completion's entry is stamped at the moment it was completed")
+check(seededCompletions.allSatisfy { $0.timestamp <= sampleNow } && seededTrash.allSatisfy { $0.timestamp < sampleNow },
+      "the sample's history all happened before its moment")
+let sampleToday = Calendar.current.startOfDay(for: sampleNow)
+check(Set(seededCompletions.filter { $0.timestamp >= sampleToday }.map(\.title)) == ["Standup notes", "Reply to Kasuga about the tatami room"],
+      "the sample's day has the phone's two done today")
+check((try? seeded.activityHeatmap(now: sampleNow))?.days.reduce(0, { $0 + $1.count }) == 81,
+      "Activity counts every completion the sample shows, the phone's 81 in 12 weeks")
+check(sampleWork?.endedAt == nil && sampleWork?.startedAt == sampleNow.addingTimeInterval(-40 * 60)
+          && seeded.block(id: sampleWork?.taskID ?? UUID())?.text == "Draft Q3 OKRs",
+      "the sample leaves Draft Q3 OKRs under way since 10:00")
 
 // Query/save cost is reported with a realistic unrelated corpus, not a hard
 // timing threshold that depends on the test machine.

@@ -200,7 +200,7 @@ private struct NXTodaySchedule: View {
         let showsEarlier = workbench.collapsedGroups.contains(Self.earlierGroup)
         // From an hour before now, or from the start of what's under way.
         let start = schedule.hours(showsEarlier: false)
-        let hours = schedule.hours(showsEarlier: showsEarlier)
+        let hours = Self.padded(schedule.hours(showsEarlier: showsEarlier), schedule: schedule)
         let earlier = schedule.earlier(than: start)
         let shown = schedule.shown(in: hours)
         VStack(alignment: .leading, spacing: 0) {
@@ -375,6 +375,16 @@ private struct NXTodaySchedule: View {
     }
 
     // MARK: Parts
+
+    /// The hours drawn, running a whole hour past anything that ends in
+    /// their last half hour, so a short meeting there, drawn at least 16 pt
+    /// tall, sits clear of the last hour's line rather than cut by it.
+    static func padded(_ hours: ClosedRange<Int>, schedule: TodaySchedule) -> ClosedRange<Int> {
+        guard hours.upperBound < 24,
+              schedule.shown(in: hours).contains(where: { schedule.hour($0.end) > Double(hours.upperBound) - 0.5 })
+        else { return hours }
+        return hours.lowerBound...(hours.upperBound + 1)
+    }
 
     /// "Schedule", as a group's head: in the strip it folds the day's hours.
     private func head(open: Bool, collapsible: Bool) -> some View {
@@ -592,6 +602,7 @@ private struct NXTodaySchedule: View {
 /// one under way heavier, a meeting's place or a session's list after its time.
 private struct NXScheduleSummary: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
     let schedule: TodaySchedule
     let now: Date
@@ -669,9 +680,9 @@ private struct NXScheduleSummary: View {
                 Button { env.workbench.startWork(taskID) } label: {
                     Image(systemName: "play.fill").font(.system(size: NXType.micro)).frame(width: 12, height: 12)
                 }
-                .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 12,
+                .buttonStyle(NXHoverButtonStyle(hover: style.accentHover, rest: style.accent, radius: 12,
                                                 padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
-                                                foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
+                                                foreground: style.onAccent, hoverForeground: style.onAccent))
                 .help("Start Working")
                 .accessibilityLabel("Start working on \(item.title)")
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
@@ -976,7 +987,8 @@ private struct NXScheduleSession: View {
         let list = library.list(task?.listID)
         let movable = block.placementID != nil && !block.isActive && !done && task?.occurrenceID == block.occurrenceID
         // The Calendar's look, so a session reads the same on both screens.
-        let look = NXSessionLook(working: working, done: done, missed: missed, listColor: list?.nxColor)
+        let look = NXSessionLook(working: working, done: done, missed: missed, listColor: list?.nxColor,
+                                 accent: style.accent, onAccent: style.onAccent)
         // Today draws what's on now, and next, a step heavier.
         let plain = !working && !done && !missed
         let ring: Color = plain && emphasis == .current ? NX.ink(0.6) : plain && emphasis == .next ? NX.ink(0.3) : look.ring

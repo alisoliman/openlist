@@ -9,6 +9,13 @@ import WidgetKit
 
 // MARK: - Today
 
+/// The dock's screen colours (`PhoneTab.identity` in the app), so a widget
+/// wears its screen's colour: Today's gold, the Inbox's copper.
+extension OLCollectionColor {
+    static let today = OLCollectionColor(index: 3)
+    static let inbox = OLCollectionColor(index: 1)
+}
+
 struct TodayWidgetView: View {
     let entry: SnapshotEntry
     @Environment(\.widgetFamily) private var family
@@ -20,12 +27,13 @@ struct TodayWidgetView: View {
         Group {
             switch family {
             case .systemMedium: TodayMedium(entry: entry, palette: palette)
-            case .accessoryCircular: TodayRing(entry: entry)
+            case .accessoryCircular: TodayRing(entry: entry, palette: palette)
             default: TodaySmall(entry: entry, palette: palette)
             }
         }
         .containerBackground(for: .widget) {
-            if family == .accessoryCircular { AccessoryWidgetBackground() } else { palette.surface }
+            // A dashboard's card: a glance at progress, as Fitness's widgets are.
+            if family == .accessoryCircular { AccessoryWidgetBackground() } else { palette.card }
         }
         // Words follow the text size, as widgets should (Widgets › Displaying
         // text in widgets), up to the largest a small widget's layout holds.
@@ -34,6 +42,9 @@ struct TodayWidgetView: View {
     }
 }
 
+/// 0.5 s: a gold ring part-way round, the serif Today, and the next thing's
+/// time in honey. The ring is the day's progress; the sentence under the
+/// title says what it means ("2 of 12 done").
 private struct TodaySmall: View {
     let entry: SnapshotEntry
     let palette: OLPalette
@@ -43,32 +54,50 @@ private struct TodaySmall: View {
         let progress = state.phoneTodayProgress
         let next = WidgetNext(state: state)
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(alignment: .top) {
+                WidgetRing(value: state.phoneTodayFraction, palette: palette, lineWidth: 7) {
+                    Image(systemName: "sun.max.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(palette.collection(.today).text)
+                }
+                // A graphic, so it keeps its size: the words below take the
+                // room larger text needs.
+                .frame(width: 54, height: 54)
+                .accessibilityHidden(true)
+                Spacer(minLength: 4)
                 Text(shortDay(state.now, calendar: state.calendar))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(palette.muted)
-                Spacer(minLength: 0)
-                Image(systemName: "sun.max")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(palette.muted)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
             Text("Today")
-                .font(OLSerif.fixed(size: 30))
+                .font(OLSerif.fixed(size: 26))
                 .foregroundStyle(palette.ink)
-            Text(entry.isPlaceholder ? "Open Openlist" : "\(progress.done) of \(progress.total) done")
-                .font(.footnote)
-                .foregroundStyle(palette.muted)
-            Spacer(minLength: 0)
-            WidgetBar(value: progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total), palette: palette)
+            Group {
+                if entry.isPlaceholder {
+                    Text("Open Openlist").foregroundStyle(palette.muted)
+                } else {
+                    progressLine(progress)
+                }
+            }
+            .font(.footnote)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
             if let next {
-                let time = Text(next.time).foregroundStyle(palette.accentText).fontWeight(.semibold)
+                let time = Text(next.time).font(.widgetFigure(.caption, weight: .semibold))
+                    .foregroundStyle(palette.accentText)
                 Text("\(time) \(Text(next.title).foregroundStyle(palette.ink))")
                     .font(.caption)
                     .lineLimit(1)
-                    .padding(.top, 6)
+                    .padding(.top, 5)
             }
         }
+    }
+
+    /// "2 of 12 done", the count in the rounded figure.
+    private func progressLine(_ progress: (done: Int, total: Int)) -> Text {
+        let done = Text("\(progress.done)").font(.widgetFigure(.subheadline)).foregroundStyle(palette.ink)
+        return Text("\(done) of \(progress.total) done").foregroundStyle(palette.muted)
     }
 
     private func shortDay(_ date: Date, calendar: Calendar) -> String {
@@ -76,6 +105,8 @@ private struct TodaySmall: View {
     }
 }
 
+/// 0.5 s: the ring and two rounded figures on the left, the next tasks to
+/// tick on the right.
 private struct TodayMedium: View {
     let entry: SnapshotEntry
     let palette: OLPalette
@@ -84,20 +115,32 @@ private struct TodayMedium: View {
         let state = entry.state
         let progress = state.phoneTodayProgress
         let rows = state.phoneTodayRows(limit: 4)
+        let overdue = state.snapshot.overdueCount
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(WidgetFormat.weekdayName(state.now, calendar: state.calendar))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(palette.collection(.today).text)
                 Text("Today")
-                    .font(OLSerif.fixed(size: 28))
+                    .font(OLSerif.fixed(size: 26))
                     .foregroundStyle(palette.ink)
-                Spacer(minLength: 0)
-                Text("\(progress.total - progress.done) open\n\(state.snapshot.overdueCount) overdue")
+                Spacer(minLength: 6)
+                HStack(alignment: .center, spacing: 8) {
+                    WidgetRing(value: state.phoneTodayFraction, palette: palette, lineWidth: 5)
+                        .frame(width: 34, height: 34)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        figureLine(progress.total - progress.done, "open", tint: palette.ink)
+                        figureLine(overdue, "overdue", tint: overdue > 0 ? palette.danger : palette.muted)
+                    }
                     .font(.caption)
                     .foregroundStyle(palette.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                }
+                .accessibilityElement(children: .combine)
             }
-            .frame(width: 96, alignment: .leading)
+            .frame(width: 104, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 if rows.isEmpty {
                     Text(entry.isPlaceholder ? "Open Openlist to see today." : "Today is clear.")
@@ -112,6 +155,12 @@ private struct TodayMedium: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
+    }
+
+    /// "10 open": the figure rounded and in its colour, its word small.
+    private func figureLine(_ value: Int, _ word: String, tint: Color) -> Text {
+        let figure = Text("\(value)").font(.widgetFigure(.subheadline)).foregroundStyle(tint)
+        return Text("\(figure) \(word)")
     }
 }
 
@@ -168,23 +217,36 @@ private struct TodayWidgetRow: View {
     }
 }
 
+/// The Lock Screen's ring: the system's capacity gauge, which the Lock
+/// Screen draws in its own vibrant tone, closing round "2/12" in the
+/// rounded figure. Where an accessory is drawn in full colour it wears the
+/// brand's gradient.
 private struct TodayRing: View {
     let entry: SnapshotEntry
+    let palette: OLPalette
 
     var body: some View {
         let progress = entry.state.phoneTodayProgress
         Gauge(value: Double(progress.done), in: 0...Double(max(1, progress.total))) {
             Text("Today")
         } currentValueLabel: {
-            Text("\(progress.done)/\(progress.total)").font(.system(size: 15, weight: .semibold))
+            Text("\(progress.done)/\(progress.total)")
+                .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
+                .minimumScaleFactor(0.7)
         }
         .gaugeStyle(.accessoryCircularCapacity)
+        .tint(Gradient(colors: palette.ringColors))
         .widgetAccentable()
+        .accessibilityLabel("Today")
+        .accessibilityValue("\(progress.done) of \(progress.total) done")
     }
 }
 
 // MARK: - Inbox
 
+/// 0.5 s: one large number in the Inbox's copper corner and a honey Capture
+/// capsule. The number is what's waiting; Capture is the one thing to do
+/// from here.
 struct InboxWidgetView: View {
     let entry: SnapshotEntry
     @Environment(\.colorScheme) private var scheme
@@ -192,27 +254,30 @@ struct InboxWidgetView: View {
 
     var body: some View {
         let palette = OLPalette(scheme, contrast: contrast)
+        let identity = palette.collection(.inbox)
         let count = entry.state.snapshot.inboxCount
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Inbox")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(identity.text)
                 Spacer(minLength: 0)
-                Image(systemName: "tray")
+                Image(systemName: "tray.fill")
                     .font(.body.weight(.medium))
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(identity.text)
+                    .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
             Text("\(count)")
-                .font(.system(size: 40, weight: .medium))
-                .tracking(-0.8)
-                .foregroundStyle(palette.ink)
+                .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(count == 0 ? palette.muted : palette.ink)
                 .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             Text(entry.isPlaceholder ? "Open Openlist" : count == 0 ? "all triaged" : "to triage")
                 .font(.footnote)
                 .foregroundStyle(palette.muted)
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
             // A button running the open-URL intent, not a `Link`: a small
             // widget opens only its own `widgetURL`, so a link here would
             // open the Inbox, not Capture (Widgets › Adding interactivity:
@@ -223,7 +288,7 @@ struct InboxWidgetView: View {
             }
             .buttonStyle(.plain)
         }
-        .containerBackground(palette.surface, for: .widget)
+        .containerBackground(palette.card, for: .widget)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .widgetURL(WidgetLink.inbox.url)
     }
@@ -241,16 +306,16 @@ struct UpNextWidgetView: View {
             if family == .accessoryInline {
                 Text(line.map { "\($0.label) · \($0.time) \($0.title)" } ?? "Nothing else planned")
             } else {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(line.map { "\($0.label) · \($0.time)" } ?? "Up next")
-                        .font(.caption.weight(.semibold))
-                        .widgetAccentable()
-                    Text(line?.title ?? (entry.isPlaceholder ? "Open Openlist" : "Nothing else planned"))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
-                        // A task's name on the Lock Screen: hidden while the
-                        // phone is locked if the person keeps widget data private.
-                        .privacySensitive()
+                // The time in the rounded figure, the thing to read at a
+                // glance, and what it is under it, whole. The Lock Screen
+                // draws both in its one vibrant tone, so size and weight carry
+                // the order. A name too long for two lines at these sizes
+                // steps both down a size before it's cut short: the widget is
+                // a few lines tall, and "Update the desi…" says nothing.
+                ViewThatFits(in: .vertical) {
+                    rectangular(line, time: .headline, title: .subheadline, whole: true)
+                    rectangular(line, time: .subheadline, title: .footnote, whole: true)
+                    rectangular(line, time: .subheadline, title: .footnote, whole: false)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -258,6 +323,31 @@ struct UpNextWidgetView: View {
         .containerBackground(for: .widget) { AccessoryWidgetBackground() }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .widgetURL(line?.taskID.map { WidgetLink.task($0).url } ?? WidgetLink.calendar.url)
+    }
+
+    /// The rectangular widget at one pair of sizes; `whole` asks for the
+    /// title's full height (up to two lines), so `ViewThatFits` moves on
+    /// rather than truncating it.
+    private func rectangular(_ line: WidgetNext?, time timeStyle: Font.TextStyle, title titleStyle: Font.TextStyle,
+                             whole: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let line {
+                let time = Text(line.time).font(.system(timeStyle, design: .rounded, weight: .bold).monospacedDigit())
+                Text("\(time)  \(Text(line.label).font(.caption.weight(.semibold)))")
+                    .widgetAccentable()
+            } else {
+                Text("Up next")
+                    .font(.caption.weight(.semibold))
+                    .widgetAccentable()
+            }
+            Text(line?.title ?? (entry.isPlaceholder ? "Open Openlist" : "Nothing else planned"))
+                .font(.system(titleStyle, weight: .semibold))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: whole)
+                // A task's name on the Lock Screen: hidden while the
+                // phone is locked if the person keeps widget data private.
+                .privacySensitive()
+        }
     }
 }
 
@@ -295,9 +385,10 @@ private struct WidgetNext {
 
 // MARK: - Pieces
 
-/// The Inbox widget's Capture capsule. Tinted Home Screens draw every
-/// opaque shape in one colour, so there it's an outline, which keeps the
-/// word legible inside it (Widgets › Appearances).
+/// The Inbox widget's Capture capsule: the widget's one filled action, the
+/// accent under white words, as wide as the widget. Tinted Home Screens draw
+/// every opaque shape in one colour, so there it's an outline, which keeps
+/// the word legible inside it (Widgets › Appearances).
 private struct CaptureCapsule: View {
     let palette: OLPalette
     @Environment(\.widgetRenderingMode) private var renderingMode
@@ -308,7 +399,7 @@ private struct CaptureCapsule: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(accented ? palette.ink : palette.onAccent)
             .padding(.horizontal, 12)
-            .frame(height: 34)
+            .frame(maxWidth: .infinity, minHeight: 34)
             .background {
                 if accented {
                     Capsule().strokeBorder(palette.ink, lineWidth: 1.5).widgetAccentable()
@@ -316,28 +407,6 @@ private struct CaptureCapsule: View {
                     Capsule().fill(palette.accent)
                 }
             }
-    }
-}
-
-/// The design's 4 pt bar. On a tinted Home Screen, where every shape takes one
-/// colour, the track goes faint and only the fill takes the accent, so the
-/// progress still reads.
-struct WidgetBar: View {
-    let value: Double
-    let palette: OLPalette
-    var track: Color?
-    @Environment(\.widgetRenderingMode) private var renderingMode
-
-    var body: some View {
-        let accented = renderingMode == .accented
-        GeometryReader { proxy in
-            Capsule().fill(accented ? palette.ink.opacity(0.25) : track ?? palette.sunken)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(palette.accent).frame(width: proxy.size.width * min(1, max(0, value)))
-                        .widgetAccentable()
-                }
-        }
-        .frame(height: 4)
     }
 }
 
@@ -376,6 +445,12 @@ extension WidgetState {
     var phoneTodayProgress: (done: Int, total: Int) {
         let progress = todayProgress
         return (progress.done, progress.total + snapshot.plannedTodayCount)
+    }
+
+    /// How much of that is done, 0–1: the ring's arc.
+    var phoneTodayFraction: Double {
+        let progress = phoneTodayProgress
+        return progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
     }
 
     /// The medium widget's rows, in the order the iPhone's Today draws them:

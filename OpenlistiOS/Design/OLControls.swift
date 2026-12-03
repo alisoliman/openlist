@@ -164,12 +164,22 @@ nonisolated struct OLFlowLayout: Layout {
         for row in arrange(proposal: ProposedViewSize(width: bounds.width, height: nil), subviews: subviews) {
             var x = bounds.minX
             for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: .unspecified)
+                let size = Self.size(of: subviews[index], within: bounds.width)
+                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
+                                      proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
             y += row.height + lineSpacing
         }
+    }
+
+    /// A subview at its own width, or, wider than the row, at the row's:
+    /// a long list's chip shortens its name rather than running off the
+    /// card's edge.
+    private static func size(of subview: LayoutSubview, within limit: CGFloat) -> CGSize {
+        let size = subview.sizeThatFits(.unspecified)
+        guard size.width > limit, limit.isFinite, limit > 0 else { return size }
+        return subview.sizeThatFits(ProposedViewSize(width: limit, height: nil))
     }
 
     private struct Row {
@@ -183,7 +193,7 @@ nonisolated struct OLFlowLayout: Layout {
         var rows: [Row] = []
         var row = Row()
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = Self.size(of: subviews[index], within: limit)
             let needed = row.indices.isEmpty ? size.width : row.width + spacing + size.width
             if needed > limit, !row.indices.isEmpty {
                 rows.append(row)
@@ -218,7 +228,7 @@ struct OLChipScroller<Content: View>: View {
 // MARK: - C13 Segmented
 
 /// A segmented control (`.seg`): a `sunken` track, 32 pt segments, the
-/// picked one on `surface`.
+/// picked one raised out of it (`OLPickedPart`) with its label in bold ink.
 struct OLSegmented<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     @Binding var selection: Value
@@ -239,14 +249,12 @@ struct OLSegmented<Value: Hashable>: View {
                     withAnimation(style.animation(.snappy(duration: 0.22))) { selection = option.value }
                 } label: {
                     Text(option.title)
-                        .font(OLFont.segment)
+                        .font(OLFont.segment(picked: isOn))
                         .foregroundStyle(isOn ? OL.ink : OL.muted)
                         .frame(maxWidth: .infinity, minHeight: 32)
                         .background {
                             if isOn {
-                                Capsule(style: .continuous).fill(OL.surface)
-                                    .shadow(color: OL.Pair.warmShadow.resolved(.light).opacity(0.12), radius: 1.5, y: 1)
-                                    .matchedGeometryEffect(id: "segment", in: namespace)
+                                OLPickedPart().matchedGeometryEffect(id: "segment", in: namespace)
                             }
                         }
                         .contentShape(.capsule)
@@ -264,20 +272,115 @@ struct OLSegmented<Value: Hashable>: View {
     }
 }
 
+/// The picked part of a control on a `sunken` well: a segment, a view, a
+/// pill's part. It stands out of the well in both appearances (`raised` is
+/// lighter than the well in dark too, where a card's `surface` would sit
+/// darker than it), with a soft shadow in light, and with Increase Contrast
+/// a `lineStrong` edge, so the choice reads without its fill.
+struct OLPickedPart: View {
+    var fill: Color = OL.raised
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Capsule(style: .continuous)
+            .fill(fill)
+            .shadow(color: OL.Pair.warmShadow.resolved(.light).opacity(scheme == .dark ? 0 : 0.14), radius: 2, y: 1)
+            .overlay {
+                if contrast == .increased {
+                    Capsule(style: .continuous).strokeBorder(OL.lineStrong, lineWidth: 1.5)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - C14 Toggle
 
 extension View {
-    /// The design's switch is the system's, on in `controlTint`, the Mac's
-    /// switch grey: an on-state isn't a status, so it isn't green.
+    /// A native switch, where one must stay (a form inside a sheet): on in
+    /// the accent. Prefer `OLPillToggle` (ios-taste: a toggle in a section is
+    /// a pill or segment).
     func olToggle() -> some View { tint(OL.controlTint) }
+}
+
+/// A binary setting as a two-part pill, "Off | On", the picked part raised:
+/// on in the accent with white words, off on `raised` with ink, both bold.
+/// It is a switch to VoiceOver and Voice Control (`accessibilityRepresentation`
+/// is a `Toggle`), so give it an identifier as you would a switch. A tap on either part sets
+/// it, with the selection haptic. With Differentiate Without Color on, the
+/// picked part also carries a tick.
+struct OLPillToggle: View {
+    let title: String
+    @Binding var isOn: Bool
+    var offLabel: String
+    var onLabel: String
+    @Environment(\.olStyle) private var style
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
+    @Environment(\.isEnabled) private var isEnabled
+    @Namespace private var namespace
+
+    init(_ title: String, isOn: Binding<Bool>, offLabel: String = "Off", onLabel: String = "On") {
+        self.title = title
+        _isOn = isOn
+        self.offLabel = offLabel
+        self.onLabel = onLabel
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            part(false, label: offLabel)
+            part(true, label: onLabel)
+        }
+        .padding(3)
+        .background(OL.sunken, in: .capsule)
+        .opacity(isEnabled ? 1 : 0.4)
+        .olFeedback(.selection, trigger: isOn)
+        .accessibilityRepresentation {
+            Toggle(title, isOn: $isOn)
+        }
+    }
+
+    private func part(_ value: Bool, label: String) -> some View {
+        let picked = isOn == value
+        return Button {
+            withAnimation(style.animation(.snappy(duration: 0.22))) { isOn = value }
+        } label: {
+            HStack(spacing: 4) {
+                if picked && differentiates {
+                    Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                }
+                Text(label)
+            }
+            .font(OLFont.segment(picked: picked))
+            .foregroundStyle(picked ? (value ? OL.onAccent : OL.ink) : OL.muted)
+            .padding(.horizontal, 14)
+            .frame(minWidth: 52, minHeight: 32)
+            .background {
+                if picked {
+                    OLPickedPart(fill: value ? OL.accent : OL.raised)
+                        .matchedGeometryEffect(id: "pill", in: namespace)
+                }
+            }
+            .contentShape(.capsule)
+            .contentShape(.hoverEffect, .capsule)
+            // A 44 pt target around the 32 pt part, which keeps its height.
+            .padding(.vertical, 6)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -6)
+        .hoverEffect(.highlight)
+    }
 }
 
 // MARK: - View picker
 
 /// A quiet, full-width switch between a screen's views, with a complete
 /// 44-point target for each: Lists' Cards and Tasks, Triage's Inbox and No
-/// date. Each view's glyph goes before its name, except at accessibility
-/// text sizes.
+/// date. The view on show is raised out of the track (`OLPickedPart`), its
+/// name in bold ink; the others are muted. Each view's glyph goes before its
+/// name, except at accessibility text sizes.
 struct OLViewPicker<Value: Hashable>: View {
     struct Option {
         let value: Value
@@ -310,10 +413,10 @@ struct OLViewPicker<Value: Hashable>: View {
                         if !dynamicTypeSize.isAccessibilitySize { Image(systemName: option.symbol) }
                         Text(option.title)
                     }
-                        .font(OLFont.segment)
+                        .font(OLFont.segment(picked: isOn))
                         .foregroundStyle(isOn ? OL.ink : OL.muted)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(isOn ? OL.surface : .clear, in: .capsule)
+                        .background { if isOn { OLPickedPart() } }
                         .contentShape(.capsule)
                         .contentShape(.hoverEffect, .capsule)
                 }
@@ -334,9 +437,9 @@ struct OLViewPicker<Value: Hashable>: View {
 // MARK: - View toggle
 
 /// A page's two views, List and Calendar: their glyphs in a `sunken`
-/// capsule, the one on show on a raised pill. A page that has just taken
-/// over from the other view (`from`) draws the pill there and slides it
-/// across as it appears.
+/// capsule, the one on show in ink on a raised pill (`OLPickedPart`). A page
+/// that has just taken over from the other view (`from`) draws the pill
+/// there and slides it across as it appears.
 struct OLViewToggle: View {
     enum Mode: Hashable { case list, calendar }
 
@@ -397,17 +500,13 @@ struct OLViewToggle: View {
             withAnimation(style.animation(.snappy(duration: 0.32))) { pill = mode }
             select(mode)
         } label: {
+            // Ink on the picked part: the honey words' tone sits too close
+            // to `raised` in dark.
             glyph()
-                .foregroundStyle(on ? OL.accentText : OL.muted)
+                .foregroundStyle(on ? OL.ink : OL.muted)
                 .frame(width: 44, height: 32)
                 .background {
-                    if on {
-                        Capsule(style: .continuous)
-                            .fill(OL.surface)
-                            .olShadow(.card)
-                            .olDarkRing(Capsule(style: .continuous))
-                            .matchedGeometryEffect(id: "pill", in: namespace)
-                    }
+                    if on { OLPickedPart().matchedGeometryEffect(id: "pill", in: namespace) }
                 }
                 .contentShape(.hoverEffect, .capsule)
                 // A 44 pt target around the 32 pt segment, which keeps its
@@ -508,11 +607,11 @@ struct OLEstimateSlider: View {
 
 // MARK: - C17 Progress
 
-/// A 4 pt progress bar (`.prog`): `sunken` track, `accent` fill that turns
-/// `success` when full. The fill eases over 560 ms.
+/// A 4 pt progress bar (`.prog`): `sunken` track, the accent's ring tone
+/// filling it, turning `success` when full. The fill eases over 560 ms.
 struct OLProgressBar: View {
     let value: Double
-    var tint: Color = OL.accent
+    var tint: Color = OL.accentRing
     var track: Color = OL.sunken
     var height: CGFloat = 4
     var turnsGreenWhenFull = true
@@ -537,12 +636,16 @@ struct OLProgressBar: View {
     }
 }
 
-/// `OLProgressBar` as a ring, for a screen whose progress is the thing to
-/// see at a glance, as Working's minutes are: the arc runs clockwise from
-/// twelve on a grey track, with `content` in its middle.
+/// Progress as a ring, for a screen whose progress is the thing to see at a
+/// glance (Working's minutes, a day's tasks): the arc runs clockwise from
+/// twelve on a `sunken` track, with `content` in its middle. Its stroke is
+/// the brand's gradient (`OL.ringColors`, amber through honey to gold) along
+/// the arc, unless a `tint` is given. A `value` of 0 draws the empty track:
+/// the skeleton a ring shows before there's anything in it.
 struct OLProgressRing<Content: View>: View {
     let value: Double
-    var tint: Color = OL.accent
+    /// One colour instead of the gradient: a paused session's grey.
+    var tint: Color?
     var track: Color = OL.sunken
     var lineWidth: CGFloat = 10
     @ViewBuilder var content: Content
@@ -553,14 +656,24 @@ struct OLProgressRing<Content: View>: View {
     /// slid apart from its track.
     @State private var drawn: Double?
 
+    init(value: Double, tint: Color? = nil, track: Color = OL.sunken, lineWidth: CGFloat = 10,
+         @ViewBuilder content: () -> Content) {
+        self.value = value
+        self.tint = tint
+        self.track = track
+        self.lineWidth = lineWidth
+        self.content = content()
+    }
+
     var body: some View {
         let fraction = Self.clamped(value)
+        let arc = drawn ?? fraction
         ZStack {
             Circle()
                 .stroke(track, lineWidth: lineWidth)
             Circle()
-                .trim(from: 0, to: drawn ?? fraction)
-                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .trim(from: 0, to: arc)
+                .stroke(stroke(arc), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             content
                 .padding(lineWidth * 2)
@@ -571,5 +684,20 @@ struct OLProgressRing<Content: View>: View {
         }
     }
 
+    /// The gradient spread along the arc drawn, so a short arc still runs
+    /// from its first colour to its last.
+    private func stroke(_ arc: Double) -> AnyShapeStyle {
+        if let tint { return AnyShapeStyle(tint) }
+        return AnyShapeStyle(AngularGradient(colors: OL.ringColors, center: .center,
+                                             startAngle: .zero, endAngle: .degrees(360 * max(arc, 0.01))))
+    }
+
     private static func clamped(_ value: Double) -> Double { min(1, max(0, value.isFinite ? value : 0)) }
+}
+
+extension OLProgressRing where Content == EmptyView {
+    /// A ring with nothing in its middle: a card's small gauge.
+    init(value: Double, tint: Color? = nil, track: Color = OL.sunken, lineWidth: CGFloat = 10) {
+        self.init(value: value, tint: tint, track: track, lineWidth: lineWidth) { EmptyView() }
+    }
 }
