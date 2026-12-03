@@ -94,7 +94,7 @@ private struct PhoneShell: View {
         .preferredColorScheme(env.settings.appearance.colorScheme)
         .onAppear {
             env.actions.sceneUndoManager = undoManager
-            env.windowAppeared(restoring: savedPlace)
+            if let migrated = env.windowAppeared(restoring: savedPlace) { savedPlace = migrated }
             navigator.layoutChanged(usesSidebar: usesSidebar)
         }
         .onChange(of: usesSidebar) { _, sidebar in navigator.layoutChanged(usesSidebar: sidebar) }

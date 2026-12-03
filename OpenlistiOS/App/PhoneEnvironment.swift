@@ -74,6 +74,7 @@ final class PhoneEnvironment {
     @ObservationIgnored private let notificationDelegate = NotificationDelegate()
     @ObservationIgnored private let presence: WorkPresenceHook
     @ObservationIgnored private let seedsReviewFixture: Bool
+    @ObservationIgnored private let restoresPlacesOverride: Bool?
     @ObservationIgnored private var handlers: [Lifecycle: [() -> Void]] = [:]
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     /// The work Live Activity, for the app's own environment only.
@@ -86,7 +87,8 @@ final class PhoneEnvironment {
     init(context: ModelContext, sync: ICloudSyncMonitor, libraryID: UUID?,
          settings: AppSettings = AppSettings(), clock: AppClock = .forLaunch(),
          platform: PhonePlatform = .live, seedsReviewFixture: Bool = true,
-         calendarDefaults: UserDefaults = ReviewSession.defaults) {
+         calendarDefaults: UserDefaults = ReviewSession.defaults,
+         restoresPlacesOverride: Bool? = nil) {
         let store = Store(context: context)
         let presence = WorkPresenceHook()
         self.store = store
@@ -98,6 +100,7 @@ final class PhoneEnvironment {
         self.platform = platform
         self.presence = presence
         self.seedsReviewFixture = seedsReviewFixture
+        self.restoresPlacesOverride = restoresPlacesOverride
         // Before any task changes: it gives the Store this device's ID, the
         // day's planned slots and the default estimate, which completions and
         // work sessions record. An iPhone app is suspended while its user
@@ -507,18 +510,23 @@ final class PhoneEnvironment {
     /// came meanwhile open on top of it. Review sessions start where their
     /// launch variables say, unless `OpenlistRestoresPlace=1` asks to check
     /// restoring.
-    func windowAppeared(restoring saved: Data?) {
+    @discardableResult
+    func windowAppeared(restoring saved: Data?) -> Data? {
+        var migrated: Data?
         if !hasShownWindow, let saved, restoresPlaces, navigator.isAtLaunch,
-           let kept = try? JSONDecoder().decode(SavedPlace.self, from: saved), kept.library == placeScope {
-            let place = kept.place
+           let kept = Self.readSavedPlace(saved, library: placeScope) {
             bootstrap()
-            navigator.restore(place, today: settings.calendar.startOfDay(for: now),
+            navigator.restore(kept.place, today: settings.calendar.startOfDay(for: now),
                               hasWork: PhoneWork(env: self, now: now).task != nil)
             navigator.repair(list: { [store] in store.list(id: $0)?.id },
                              taskExists: { [store] in store.block(id: $0).map { $0.isTask && $0.trashID == nil } ?? false })
+            // Rewrite even when restoring the launch place produces no change
+            // notification. Save the repaired place, not the original paths.
+            if kept.legacy { migrated = savedPlace(navigator.place) }
         }
         hasShownWindow = true
         links.windowReady(true)
+        return migrated
     }
 
     /// The place for the scene to keep, with the library it's a place in.
@@ -534,6 +542,21 @@ final class PhoneEnvironment {
         var place: PhoneNavigator.Place
     }
 
+    /// Before places carried a library, iOS had one fixed store and saved a
+    /// bare Place in the scene. Keep its draft and navigation on upgrade, then
+    /// scope it to the open library. A scoped place from another library must
+    /// never be treated as legacy.
+    static func readSavedPlace(_ data: Data, library: String) -> (place: PhoneNavigator.Place, legacy: Bool)? {
+        let decoder = JSONDecoder()
+        if let kept = try? decoder.decode(SavedPlace.self, from: data) {
+            return kept.library == library ? (kept.place, false) : nil
+        }
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              object["library"] == nil, object["place"] == nil else { return nil }
+        guard let place = try? decoder.decode(PhoneNavigator.Place.self, from: data) else { return nil }
+        return (place, true)
+    }
+
     /// This library's identity, and the review session's, which can share
     /// an app with others before it.
     private var placeScope: String {
@@ -541,6 +564,7 @@ final class PhoneEnvironment {
     }
 
     private var restoresPlaces: Bool {
+        if let restoresPlacesOverride { return restoresPlacesOverride }
         guard ReviewSession.identifier != nil else { return true }
         #if DEBUG
         return ProcessInfo.processInfo.environment["OpenlistRestoresPlace"] == "1"

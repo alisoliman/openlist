@@ -96,12 +96,13 @@ struct TestPhone {
     ///   review session's first launch does.
     ///   `platform` stands in for the OS; `.inert` does nothing.
     init(seeded: Bool = false, bootstrap: Bool = true, clock: AppClock = TestClock.mockup,
-         platform: PhonePlatform = .inert) throws {
+         platform: PhonePlatform = .inert, restoresPlacesOverride: Bool? = nil) throws {
         container = try TestLibrary.makeContainer()
         defaults = TestDefaults.make()
         env = PhoneEnvironment(context: container.mainContext, sync: ICloudSyncMonitor(unavailableReason: "Tests run local-only."),
                                libraryID: UUID(), settings: AppSettings(defaults: defaults), clock: clock,
-                               platform: platform, seedsReviewFixture: seeded, calendarDefaults: defaults)
+                               platform: platform, seedsReviewFixture: seeded, calendarDefaults: defaults,
+                               restoresPlacesOverride: restoresPlacesOverride)
         if bootstrap { env.bootstrap() }
     }
 
