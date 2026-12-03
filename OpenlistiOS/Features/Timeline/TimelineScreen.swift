@@ -39,6 +39,9 @@ private struct TimelinePage: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.olDockRoom) private var dockRoom
+    /// Beside Today on a wide iPad, Today's column already has the title and
+    /// the way back to the list.
+    @Environment(\.olPadColumn) private var padColumn
     @State private var planning = TimelinePlanning()
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
@@ -67,7 +70,7 @@ private struct TimelinePage: View {
             } trailing: {
                 if forWork {
                     OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
-                } else {
+                } else if padColumn != .companion {
                     OLViewToggle(selection: .calendar, from: navigator.todaySwitchedFrom == .list ? .list : nil,
                                  listIdentifier: "timeline.list", arrived: { _ = navigator.takeTodaySwitch() }) { _ in
                         navigator.showTodayList()
@@ -75,7 +78,9 @@ private struct TimelinePage: View {
                 }
             }
         } content: {
-            OLHeader(forWork ? "Work" : "Today")
+            if forWork || padColumn != .companion {
+                OLHeader(forWork ? "Work" : "Today")
+            }
             if forWork {
                 // The minutes worked today over the day's strip, then Today's
                 // Now card, its lines alone: the timeline under it plans the rest.
