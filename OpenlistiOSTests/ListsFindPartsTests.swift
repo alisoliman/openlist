@@ -55,7 +55,9 @@ struct ListsFindPartsTests {
     // MARK: Find
 
     @Test func findNamesTheListsThatHoldEveryWord() throws {
-        let lib = try library(try TestPhone(seeded: true))
+        // The phone holds the store its lists live in: keep it for the test.
+        let phone = try TestPhone(seeded: true)
+        let lib = try library(phone)
         #expect(FindScreen.lists(matching: ["plan"], in: lib).map(\.displayTitle) == ["Q3 planning"])
         #expect(FindScreen.lists(matching: ["KYOTO", "weekend"], in: lib).map(\.displayTitle) == ["Weekend in Kyoto"])
         #expect(FindScreen.lists(matching: ["kyoto", "home"], in: lib).isEmpty)

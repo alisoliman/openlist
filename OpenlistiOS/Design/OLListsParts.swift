@@ -162,14 +162,22 @@ struct OLCompactLabelStyle: LabelStyle {
 
 /// The top of a thing's page when the screen becomes the thing (ios-taste,
 /// Contacts): `OLPosterBackground` behind `content` and the top bar it
-/// holds, full-bleed, reaching above the screen's top so a pull down stays
-/// in colour, and fading into the page below so the cards under it rise out
-/// of the colour rather than meet an edge.
+/// holds, full-bleed, fading into the page below so the cards under it rise
+/// out of the colour rather than meet an edge. Above the screen's top, where
+/// only a pull down shows it, the mesh's top edge carries on flat: the mesh
+/// is drawn only where it's seen, which keeps the page cheap to snapshot as
+/// the app goes to the background.
 struct OLPosterHeader<Content: View>: View {
     let hex: UInt32
     /// How far below the header the colour fades out.
     var fade: CGFloat = 120
     @ViewBuilder var content: Content
+    @Environment(\.olSurfaceMode) private var mode
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// How far above the screen's top the colour reaches.
+    private static var overscroll: CGFloat { 800 }
 
     init(hex: UInt32, fade: CGFloat = 120, @ViewBuilder content: () -> Content) {
         self.hex = hex
@@ -181,19 +189,24 @@ struct OLPosterHeader<Content: View>: View {
         content
             .frame(maxWidth: .infinity)
             .background {
-                OLPosterBackground(accent: hex)
-                    .mask {
-                        VStack(spacing: 0) {
-                            Rectangle()
-                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                // The mesh's top row: its palest tone, then its middle one.
+                let tones = OLPosterBackground.tones(hex).map { $0.resolved(scheme, contrast: contrast) }
+                VStack(spacing: 0) {
+                    LinearGradient(stops: [.init(color: tones[1], location: 0), .init(color: tones[1], location: 0.5),
+                                           .init(color: tones[2], location: 1)],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .frame(height: Self.overscroll)
+                    OLPosterBackground(accent: hex)
+                        .overlay(alignment: .bottom) {
+                            LinearGradient(colors: [mode.page.opacity(0), mode.page], startPoint: .top, endPoint: .bottom)
                                 .frame(height: fade * 1.6)
                         }
-                    }
-                    .containerRelativeFrame(.horizontal)
-                    .padding(.top, -800)
-                    .padding(.bottom, -fade)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                }
+                .containerRelativeFrame(.horizontal)
+                .padding(.top, -Self.overscroll)
+                .padding(.bottom, -fade)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
     }
 }
