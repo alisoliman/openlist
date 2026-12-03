@@ -6,14 +6,12 @@
 import SwiftUI
 
 /// Where a task's row is drawn, which decides the one value at its end: Today
-/// leaves out what Today already says, Select only the dates.
+/// leaves out what Today already says. Select draws a list's own.
 enum PhoneRowContext: Equatable {
     /// Today: "3d late", "11:30", a repeat's glyph, a starred task's "1 of 3".
     case today
-    /// A list's page and Find: dates with a repeat's glyph, or a star.
+    /// A list's page, its Select and Find: dates with a repeat's glyph, or a star.
     case list
-    /// Select: the date words alone.
-    case select
 }
 
 /// A task as a card row (`OLTaskChipRow`): its checkbox ticks through
@@ -108,7 +106,7 @@ struct PhoneTaskRow: View {
                 ? .text(CompactText.clock(done, calendar: calendar))
                 : .text(CompactText.day(done, now: now, calendar: calendar), tone: .done)
         }
-        let repeats = context == .select ? nil : task.recurrence.map(RecurrenceWording.summary)
+        let repeats = task.recurrence.map(RecurrenceWording.summary)
         if context == .today, !calendar.isDate(day, inSameDayAs: now) {
             if let due = task.dueDate, calendar.isDate(due, inSameDayAs: day) {
                 let text = task.includesTime ? "Due at \(CompactText.clock(due, calendar: calendar))"
@@ -141,8 +139,6 @@ struct PhoneTaskRow: View {
         case .list:
             if task.isStarred { return .star }
             return repeats.map { .repeats($0) }
-        case .select:
-            return nil
         }
     }
 }
