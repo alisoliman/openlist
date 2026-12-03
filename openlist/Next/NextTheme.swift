@@ -98,6 +98,13 @@ enum NX {
     /// `OL.accentSoft`: what's chosen, a selected row or an option that's
     /// on, and the accent's quiet buttons. Ink and the honey's words read on it.
     static let honeySoft = dynamic(light: 0xE6DDCF, dark: 0x3F3A31)
+    /// `OL.selectionWash`: the place on show's sidebar row, whichever place
+    /// it is, as the iPhone's dock and the iPad's sidebar select. Each
+    /// place's colour stays in its glyph; a list's row keeps its own wash.
+    /// Measured: the ink 13.7:1 (light) and 9.0:1 (dark), every place's
+    /// glyph colour 4.6–4.7:1 (7.2–7.4:1 with Increase Contrast), the
+    /// secondary ink 8.0 and 6.2:1.
+    static let selectionWash = dynamic(light: 0xEEDFC0, dark: 0x4A3F2C)
     /// `honeySoft` under the pointer: a step deeper, toward the fill, with
     /// the ink's words on it, as the honey's would fall under 4.5:1.
     static let honeySoftHover = dynamic(light: 0xDDD0BB, dark: 0x4A4337)
@@ -412,6 +419,9 @@ struct NextStyle: Equatable {
     /// A selected row or tile, and a chosen option: Honey's soft wash, as the
     /// phone's selected segment and Fit button, else the ink's grey.
     var selectedFill: Color { accentChoice == .honey ? NX.honeySoft : NX.selectedFill }
+    /// The place on show's sidebar row: one honey wash for every place
+    /// (`NX.selectionWash`), the ink's grey while the accent isn't Honey.
+    var placeSelection: Color { accentChoice == .honey ? NX.selectionWash : NX.selectedFill }
     /// A chip or pill that's on, like capture's destination.
     var chosenFill: Color { accentChoice == .honey ? NX.honeySoft : NX.chosenFill }
     /// The words on `chosenFill`.
@@ -481,9 +491,11 @@ extension NSColor {
 
 /// Each place's own colour, the iPad sidebar's (`PhoneTab.identity`,
 /// OpenlistiOS/Design/OLIdentity.swift): its glyph wears `text`, from the
-/// palette's analogous collection at 4.5:1 on the sidebar, and its row sits
-/// in `wash`, the collection's fill washed into `OL.surface` (40% in light,
-/// 20% in dark), while it's on show. The places the Mac alone has take the
+/// palette's analogous collection at 4.5:1 on the sidebar and on the
+/// selection wash, and its page's tile and its capture chips sit in `wash`,
+/// the collection's fill washed into `OL.surface` (40% in light, 20% in
+/// dark). Its row on show sits in the one selection wash every place
+/// shares (`NextStyle.placeSelection`), as on the iPhone and iPad. The places the Mac alone has take the
 /// colour of the phone's place that holds them: Activity is Today's, Tasks
 /// is Lists' Tasks mode, and Calendar takes straw, the iPad's Find, as the
 /// Mac's search is a field, not a place.
