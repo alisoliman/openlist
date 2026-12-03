@@ -320,3 +320,190 @@ struct OLDayBlock: View {
             .lineLimit(1)
     }
 }
+
+// MARK: - Day agenda
+
+/// The day's timeline as a list, for the accessibility text sizes, where an
+/// hour grid's blocks can't hold their words: a row for each block in the
+/// day's order, its time over its title and both wrapping, and the now-line
+/// between what's over and what's on. A task's row keeps the grid's
+/// checkbox in its list's colour, a meeting's the bar down its edge, so the
+/// two still read apart by shape. A row opens what the block would, and
+/// carries the same menu and VoiceOver actions; the card around it is the
+/// caller's.
+struct OLDayAgenda: View {
+    let items: [OLTimelineItem]
+    /// Where the now-line goes: today's time, nil on another day.
+    var now: Date?
+    var calendar: Calendar = .current
+    /// The time a meeting's details count from, on any day.
+    var moment: Date?
+    var nudge: ((OLTimelineItem, Int) -> Void)?
+    var unplace: ((OLTimelineItem) -> Void)?
+    var check: ((OLTimelineItem) -> Void)?
+    var openMeeting: ((OLTimelineItem) -> Void)?
+    var open: (OLTimelineItem) -> Void = { _ in }
+
+    var body: some View {
+        let split = now.map { now in items.firstIndex { $0.end > now } ?? items.count }
+        VStack(alignment: .leading, spacing: 0) {
+            if items.isEmpty {
+                Text("Nothing on this day.")
+                    .font(OLFont.note)
+                    .foregroundStyle(OL.muted)
+                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                    .padding(.horizontal, 16)
+            }
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index == split, let now { nowLine(now, first: index == 0) }
+                row(item)
+                    .overlay(alignment: .top) {
+                        OLSeparatorLine(separator: index == 0 || index == split ? .none : .plain)
+                    }
+            }
+            if let now, split == items.count, !items.isEmpty { nowLine(now, first: false) }
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// "Now · 10:40" on the red line the grid draws.
+    private func nowLine(_ now: Date, first: Bool) -> some View {
+        // The words first, on one line where they fit; the rule takes the rest.
+        HStack(spacing: 8) {
+            Circle().fill(OL.danger).frame(width: 8, height: 8)
+            Text("Now · \(CompactText.clock(now, calendar: calendar))")
+                .font(OLFont.meta.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(OL.danger)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
+            Rectangle().fill(OL.danger).frame(height: 2).frame(minWidth: 16)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Now, \(now.formatted(date: .omitted, time: .shortened))")
+    }
+
+    @ViewBuilder private func row(_ item: OLTimelineItem) -> some View {
+        let tick: (() -> Void)? = item.taskID == nil || item.kind == .done ? nil : check.map { check in { check(item) } }
+        let drawn = HStack(alignment: .top, spacing: 12) {
+            marker(item, tick: tick)
+            words(item)
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .background(item.kind == .working ? OL.accentSoft : .clear)
+        .contentShape(.rect)
+        switch item.kind {
+        case .event:
+            let meeting = drawn
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(OLTimeline.spoken(item, calendar: calendar))
+            if let openMeeting {
+                meeting
+                    .contextMenu {
+                        Button("Open in Calendar", systemImage: "calendar") { openMeeting(item) }
+                    } preview: {
+                        OLMeetingDetails(item, now: moment ?? now ?? item.start, calendar: calendar)
+                    }
+                    .accessibilityAction(named: "Open in Calendar") { openMeeting(item) }
+            } else {
+                meeting
+            }
+        case .done:
+            drawn
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(OLTimeline.spoken(item, calendar: calendar))
+        default:
+            Button { open(item) } label: { drawn }
+                .buttonStyle(OLRowPressStyle())
+                .contextMenu {
+                    if item.movable, item.placementID != nil {
+                        if let nudge {
+                            Button("Move 15 minutes earlier", systemImage: "arrow.up") { nudge(item, -15) }
+                            Button("Move 15 minutes later", systemImage: "arrow.down") { nudge(item, 15) }
+                        }
+                        if let unplace {
+                            Button("Take off the calendar", systemImage: "calendar.badge.minus") { unplace(item) }
+                        }
+                    }
+                }
+                .accessibilityLabel(OLTimeline.spoken(item, calendar: calendar))
+                .accessibilityActions {
+                    if let tick { Button("Complete", action: tick) }
+                    if let nudge, item.movable, item.placementID != nil {
+                        Button("Move 15 minutes earlier") { nudge(item, -15) }
+                        Button("Move 15 minutes later") { nudge(item, 15) }
+                    }
+                }
+        }
+    }
+
+    /// A task's checkbox in its list's colour, ticked green once done, its
+    /// 44 pt target the row's leading edge; a meeting's bar.
+    @ViewBuilder private func marker(_ item: OLTimelineItem, tick: (() -> Void)?) -> some View {
+        if item.kind == .event {
+            Capsule(style: .continuous)
+                .fill(OL.info.opacity(item.isPast && item.emphasis != .now ? 0.45 : 1))
+                .frame(width: 4)
+                .frame(maxHeight: .infinity)
+                .frame(width: 22)
+        } else {
+            let look = OLSessionLook(kind: item.kind == .working ? .planned : item.kind, listColor: item.listColor)
+            let circle = ZStack {
+                if item.kind == .done {
+                    Circle().fill(OL.success)
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(OL.onSuccess)
+                } else {
+                    Circle().strokeBorder(look.circle, lineWidth: 1.8)
+                }
+            }
+            .frame(width: 22, height: 22)
+            .padding(.top, 2)
+            if let tick {
+                circle
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+                    .onTapGesture(perform: tick)
+                    .padding(-11)
+                    .accessibilityHidden(true)
+            } else {
+                circle.accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// The time, or what the block is doing now, over its title; a meeting's
+    /// place under that.
+    private func words(_ item: OLTimelineItem) -> some View {
+        let missed = item.kind == .missed
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(when(item))
+                .font(OLFont.meta.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(item.kind == .due || missed ? OL.danger : item.kind == .working ? OL.accentText : OL.muted)
+            Text(item.title.isEmpty ? (item.kind == .event ? "Busy" : "Untitled") : item.title)
+                .font(OLFont.rowTitle.weight(item.emphasis == .none ? .regular : .semibold))
+                .strikethrough(item.kind == .done, color: OL.muted)
+                .foregroundStyle(item.kind == .done || (item.kind == .event && item.isPast) ? OL.muted : OL.ink)
+            if item.kind == .event, let location = item.location {
+                Text(location).font(OLFont.meta).foregroundStyle(OL.muted)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func when(_ item: OLTimelineItem) -> String {
+        let range = OLFormat.range(item.start, item.end, calendar: calendar)
+        switch item.kind {
+        case .due: return "Due \(CompactText.clock(item.start, calendar: calendar))"
+        case .working: return [range, item.detail].compactMap(\.self).joined(separator: " · ")
+        case .missed: return "\(range) · carried forward"
+        case .planned: return [range, item.detail].compactMap(\.self).joined(separator: " · ")
+        case .done, .event: return range
+        }
+    }
+}

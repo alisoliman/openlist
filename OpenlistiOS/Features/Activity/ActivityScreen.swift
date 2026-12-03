@@ -21,6 +21,10 @@ struct ActivityScreen: View {
     @State private var changes: [ActivityChange] = []
     /// The picked day; nil for today.
     @State private var day: Date?
+    /// Recent changes' card is wide enough for each change's time to sit
+    /// at its trailing edge, as the day's done rows set theirs.
+    @State private var wideChanges = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let navigator = env.navigator
@@ -43,12 +47,14 @@ struct ActivityScreen: View {
             }
             if !changes.isEmpty {
                 OLGroup("Recent changes") {
+                    let trailingTimes = wideChanges && !typeSize.isAccessibilitySize
                     VStack(spacing: 0) {
                         ForEach(Array(changes.enumerated()), id: \.element.id) { index, change in
-                            changeRow(change, undoable: index == 0 && canUndo(change), now: now)
+                            changeRow(change, undoable: index == 0 && canUndo(change), now: now, trailingTime: trailingTimes)
                                 .overlay(alignment: .top) { OLSeparatorLine(separator: index == 0 ? .none : .plain) }
                         }
                     }
+                    .onGeometryChange(for: Bool.self) { $0.size.width >= Self.trailingTimeWidth } action: { wideChanges = $0 }
                     .olCard()
                 }
             }
@@ -169,18 +175,40 @@ struct ActivityScreen: View {
 
     // MARK: Recent changes
 
-    private func changeRow(_ change: ActivityChange, undoable: Bool, now: Date) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(change.text)
-                    .font(OLFont.note)
-                    .foregroundStyle(OL.ink)
-                    .lineLimit(2)
-                Text(ActivityChange.ago(change.date, now: now))
-                    .font(OLFont.meta)
-                    .foregroundStyle(OL.muted)
+    /// From this wide, a change's time goes to the row's trailing edge: an
+    /// iPad's column, where under the words it would sit a long way from
+    /// the Undo it belongs with.
+    private nonisolated static let trailingTimeWidth: CGFloat = 520
+
+    private func changeRow(_ change: ActivityChange, undoable: Bool, now: Date, trailingTime: Bool) -> some View {
+        let ago = ActivityChange.ago(change.date, now: now)
+        return HStack(spacing: 12) {
+            Group {
+                if trailingTime {
+                    HStack(alignment: .firstTextBaseline, spacing: 16) {
+                        Text(change.text)
+                            .font(OLFont.note)
+                            .foregroundStyle(OL.ink)
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(ago)
+                            .font(OLFont.trailing)
+                            .foregroundStyle(OL.muted)
+                            .fixedSize()
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(change.text)
+                            .font(OLFont.note)
+                            .foregroundStyle(OL.ink)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        Text(ago)
+                            .font(OLFont.meta)
+                            .foregroundStyle(OL.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             if undoable {
                 OLChipButton(OLChip("Undo", small: true, tint: OL.accentText)) { env.actions.undoLatest() }

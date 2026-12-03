@@ -64,7 +64,13 @@ private struct TodayPage: View {
         let agenda = TodayAgenda(tasks: outline.map(\.block), on: day, now: now, calendar: calendar,
                                  closing: env.actions.closing, order: .schedule, time: { slots[$0.id] })
         let rows = agenda.nestedRows(in: outline, excluding: work.task?.id, separateCompleted: true)
+        // A tick still dwelling keeps its row, drawn done, so Undo finds it
+        // where it was; the ring, the overdue line and each card's count
+        // read it as done at once, not when it's written.
+        let settling = env.actions.closing
         let agendaIDs = Set((agenda.scheduled + agenda.starred).map(\.id))
+        let counted = agendaIDs.subtracting(settling)
+        let ticked = agendaIDs.count - counted.count
         let clear = agenda.isClear && work.task == nil
         let historyDay = completionHistory.heatmap?.days.first { $0.id == day }
         let additional = agenda.additionalCompletions(in: historyDay)
@@ -98,9 +104,9 @@ private struct TodayPage: View {
                     if let tomorrow = calendar.date(byAdding: .day, value: 1, to: day) { navigator.openTimeline(on: tomorrow) }
                 }
             } else {
-                TodayHero(day: day, done: agenda.progress.done + additional.count,
+                TodayHero(day: day, done: agenda.progress.done + additional.count + ticked,
                           total: agenda.progress.total + additional.count,
-                          overdue: rows.overdue.count { agendaIDs.contains($0.id) })
+                          overdue: rows.overdue.count { counted.contains($0.id) })
                     .padding(.top, 8)
             }
             // Today's meetings can still be shown on a clear day.
@@ -113,14 +119,14 @@ private struct TodayPage: View {
             }
             VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
                 taskGroup("Overdue", symbol: "exclamationmark.circle.fill", tint: OL.danger, rows: rows.overdue,
-                          agendaIDs: agendaIDs, slots: slots, day: day)
-                taskGroup("Due today", symbol: "calendar", tint: identity.text, rows: rows.due, agendaIDs: agendaIDs,
+                          agendaIDs: counted, slots: slots, day: day)
+                taskGroup("Due today", symbol: "calendar", tint: identity.text, rows: rows.due, agendaIDs: counted,
                           slots: slots, day: day, showsDueToday: false)
-                taskGroup("Planned", symbol: "sun.max", tint: identity.text, rows: rows.planned, agendaIDs: agendaIDs,
+                taskGroup("Planned", symbol: "sun.max", tint: identity.text, rows: rows.planned, agendaIDs: counted,
                           slots: slots, day: day)
-                taskGroup("Tonight", symbol: "moon.stars", tint: identity.text, rows: rows.tonight, agendaIDs: agendaIDs,
+                taskGroup("Tonight", symbol: "moon.stars", tint: identity.text, rows: rows.tonight, agendaIDs: counted,
                           slots: slots, day: day)
-                taskGroup("Starred", symbol: "star.fill", tint: OL.starText, rows: rows.starred, agendaIDs: agendaIDs,
+                taskGroup("Starred", symbol: "star.fill", tint: OL.starText, rows: rows.starred, agendaIDs: counted,
                           slots: slots, day: day)
             }
             .padding(.top, clear ? 0 : OLMetrics.cardGap)
