@@ -236,6 +236,8 @@ struct OLTaskChipRow<DueControl: View>: View {
     var dueControl: DueControl?
 
     @State private var chipFrame: CGRect?
+    /// Wide enough for the chips beside the title (`OLTaskRowLine`).
+    @State private var isWide = false
     /// A line of the title, at the default size 21 pt (callout's 16 on 21).
     @ScaledMetric(relativeTo: .callout) private var lineHeight: CGFloat = 21
     @ScaledMetric(relativeTo: .callout) private var rowHeight: CGFloat = OLTaskRowMetrics.rowHeight
@@ -243,8 +245,11 @@ struct OLTaskChipRow<DueControl: View>: View {
 
     private var hasMeta: Bool { trailing != nil || subtitle != nil || note != nil }
 
-    /// With chips the words sit 10 pt in; alone, the title centres in 54.
-    private var verticalPadding: CGFloat { hasMeta ? 10 : max(10, (rowHeight - lineHeight) / 2) }
+    /// With chips under it the words sit 10 pt in; alone, or with the chips
+    /// beside it, the title centres in 54.
+    private var verticalPadding: CGFloat {
+        hasMeta && !(isWide && !dynamicTypeSize.isAccessibilitySize) ? 10 : max(10, (rowHeight - lineHeight) / 2)
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: OLTaskRowMetrics.gap) {
@@ -259,13 +264,16 @@ struct OLTaskChipRow<DueControl: View>: View {
     }
 
     private var content: some View {
-        let label = VStack(alignment: .leading, spacing: 5) {
-            titleText
-            if let note {
-                Text(OLMatchHighlight.attributed(note, words: highlight))
-                    .font(.footnote)
-                    .foregroundStyle(OL.muted)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+        // The chips under the title, or at the row's end on a wide one.
+        let label = OLTaskRowLine(firstLine: lineHeight, allowsSideBySide: !dynamicTypeSize.isAccessibilitySize) {
+            VStack(alignment: .leading, spacing: 5) {
+                titleText
+                if let note {
+                    Text(OLMatchHighlight.attributed(note, words: highlight))
+                        .font(.footnote)
+                        .foregroundStyle(OL.muted)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                }
             }
             if trailing != nil || subtitle != nil {
                 OLTaskMetaFlow(spacing: 8, lineSpacing: 4) {
@@ -282,6 +290,7 @@ struct OLTaskChipRow<DueControl: View>: View {
                 }
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= OLTaskRowLine.wideWidth } action: { isWide = $0 }
         .padding(.vertical, verticalPadding)
         .padding(.trailing, OLTaskRowMetrics.side)
         .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
@@ -324,9 +333,12 @@ struct OLTaskChipRow<DueControl: View>: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Read after the title: where it's from, the note's match, the date.
+    /// Read after the title: its priority (the marks VoiceOver doesn't
+    /// read), where it's from, the note's match, the date.
     private var spokenMeta: String {
-        [subtitle, note, trailing.map { $0.accessibilityLabel ?? $0.text ?? "" }]
+        let marked = Self.marks(for: priority) != nil && state != .done && state != .selected
+            ? "\(priority.title) priority" : nil
+        return [marked, subtitle, note, trailing.map { $0.accessibilityLabel ?? $0.text ?? "" }]
             .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -348,6 +360,60 @@ struct OLTaskChipRow<DueControl: View>: View {
         case .none: OL.muted
         }
     }
+}
+
+/// A row's title and its chips. Under the title, as a phone has room for;
+/// on a row 560 pt wide or more (an iPad's column), at the row's end on
+/// the title's first line, as a Mac's task rows hold them, so the words
+/// keep a reading width and the row's facts line up down the card. Back
+/// under the title when they'd take more than two fifths of the row, and
+/// at the accessibility text sizes.
+nonisolated struct OLTaskRowLine: Layout {
+    /// The title's first line, which the chips centre on beside it.
+    var firstLine: CGFloat
+    var allowsSideBySide = true
+    /// Under the title.
+    var spacing: CGFloat = 5
+    /// Between the title and the chips beside it.
+    var gap: CGFloat = 16
+    static let wideWidth: CGFloat = 560
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return subviews.first?.sizeThatFits(proposal) ?? .zero }
+        if let width = proposal.width, let side = sideWidth(width, subviews) {
+            let title = subviews[0].sizeThatFits(ProposedViewSize(width: width - side.width - gap, height: nil))
+            return CGSize(width: width, height: max(title.height, top(of: side) + side.height))
+        }
+        let title = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let meta = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? max(title.width, meta.width), height: title.height + spacing + meta.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
+            return
+        }
+        if let side = sideWidth(bounds.width, subviews) {
+            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width - side.width - gap, height: nil))
+            subviews[1].place(at: CGPoint(x: bounds.maxX - side.width, y: bounds.minY + top(of: side)),
+                              proposal: ProposedViewSize(side))
+            return
+        }
+        let width = ProposedViewSize(width: bounds.width, height: nil)
+        let title = subviews[0].sizeThatFits(width)
+        subviews[0].place(at: bounds.origin, proposal: width)
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + title.height + spacing), proposal: width)
+    }
+
+    /// The chips' size on one line beside the title, when the row has room.
+    private func sideWidth(_ width: CGFloat, _ subviews: Subviews) -> CGSize? {
+        guard allowsSideBySide, width.isFinite, width >= Self.wideWidth else { return nil }
+        let meta = subviews[1].sizeThatFits(.unspecified)
+        return meta.width <= width * 0.4 ? meta : nil
+    }
+
+    private func top(of side: CGSize) -> CGFloat { max(0, (firstLine - side.height) / 2) }
 }
 
 extension OLTaskChipRow where DueControl == EmptyView {

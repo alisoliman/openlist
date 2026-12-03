@@ -63,33 +63,42 @@ private struct TaskDetailPage: View {
         let now = env.now
         let closing = actions.isClosing(task.id)
         let done = task.isCompleted || closing
-        OLScreen(identifier: PhoneRoute.taskDetail(task.id).screenIdentifier) {
-            hero(done: done, closing: closing)
-            TextField("Add a note", text: $note.value, axis: .vertical)
-                .font(OLFont.note)
-                .foregroundStyle(OL.muted)
-                .focused($focus, equals: .note)
-                .accessibilityIdentifier("detail.note")
-                // The empty note is one short line: the room around it, to the
-                // cards below, takes the tap too.
-                .padding(.horizontal, 4)
-                .padding(.vertical, 10)
-                .contentShape(.rect)
-                .onTapGesture { focus = .note }
-                .padding(.top, 4)
-            properties(now: now)
-                .padding(.top, 14)
-            plan
-                .padding(.top, OLMetrics.cardGap)
-            subtasks
-            history(now: now)
-                .padding(.top, OLMetrics.groupGap)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        // The page scrolls above Trash and Start working, never under them:
+        // the bar has the screen's foot to itself, so nothing sits hidden
+        // behind it, and the page's last card scrolls up clear of it.
+        VStack(spacing: 0) {
+            OLScreen(identifier: PhoneRoute.taskDetail(task.id).screenIdentifier) {
+                hero(done: done, closing: closing)
+                TextField("Add a note", text: $note.value, axis: .vertical)
+                    .font(OLFont.note)
+                    .foregroundStyle(OL.muted)
+                    .focused($focus, equals: .note)
+                    .accessibilityIdentifier("detail.note")
+                    // The empty note is one short line: the room around it, to the
+                    // cards below, takes the tap too.
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 10)
+                    .contentShape(.rect)
+                    .onTapGesture { focus = .note }
+                    .padding(.top, 4)
+                properties(now: now)
+                    .padding(.top, 14)
+                plan
+                    .padding(.top, OLMetrics.cardGap)
+                subtasks
+                history(now: now)
+                    .padding(.top, OLMetrics.groupGap)
+            }
+            .overlay(alignment: .bottom) { if focus == nil { pageFoot } }
             // Out of the way while typing, as the tab dock goes behind the
             // keyboard: the field being edited keeps the room above it.
-            if focus == nil { dock(done: done).transition(.opacity) }
+            if focus == nil {
+                dock(done: done)
+                    .padding(.top, 10)
+                    .transition(.opacity)
+            }
         }
+        .background(OL.canvas.ignoresSafeArea())
         .animation(style.fading(.snappy(duration: 0.2)), value: focus == nil)
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -141,7 +150,7 @@ private struct TaskDetailPage: View {
             }
             .padding(.top, 6)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                // Ringed as the task's row is: red when it's late, else its priority's colour.
+                // Ringed as the task's row is: red when it's late; its priority is the card below.
                 OLCheckbox(PhoneTaskRow.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar),
                            size: 28, title: task.displayTitle) { env.actions.toggle(task) }
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
@@ -415,18 +424,18 @@ private struct TaskDetailPage: View {
                 }))
                 .olPillActivation(isOn: planned)
                 .disabled(blocked)
-                .accessibilityHint(blocked ? planBlockedReason : "")
+                .accessibilityHint(blocked ? planBlockedReason : planMeaning(planned: planned, now: now))
                 .accessibilityIdentifier("detail.plan")
             }
-            // Off with no way to turn it on says why.
-            if blocked {
-                Text(planBlockedReason)
-                    .font(OLFont.meta)
-                    .foregroundStyle(OL.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 8)
-                    .accessibilityHidden(true)
-            }
+            // What the pill does, beside a date that may already say Today;
+            // off with no way to turn it on, why.
+            Text(blocked ? planBlockedReason : planMeaning(planned: planned, now: now))
+                .font(OLFont.meta)
+                .foregroundStyle(OL.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+                .accessibilityHidden(true)
             // Five minutes to eight hours, or where a longer one made on the Mac is.
             let estimate = task.schedulingEstimateMinutes > 0 ? task.schedulingEstimateMinutes : defaultEstimate
             Rectangle()
@@ -438,6 +447,19 @@ private struct TaskDetailPage: View {
             OLEstimateSlider(value: estimate, identifier: "detail.estimate") { env.actions.setEstimate($0, for: task) }
                 .disabled(task.isCompleted)
         }
+    }
+
+    /// What Plan for today does for this task. A task due today or earlier
+    /// is on Today whatever the pill says, so off reads as no contradiction
+    /// beside a When of "Today, 11:30".
+    private func planMeaning(planned: Bool, now: Date) -> String {
+        let offset = task.dueDate.map { CompactText.dayOffset(from: now, to: $0, calendar: env.settings.calendar) }
+        if let offset, offset <= 0 {
+            return offset < 0 ? "It’s overdue, so it’s on Today already." : "It’s due today, so it’s on Today already."
+        }
+        if planned { return "On Today until it’s done. Its due date stays as it is." }
+        return task.dueDate == nil ? "Puts it on Today without giving it a date."
+            : "Puts it on Today without changing its due date."
     }
 
     /// Why a task can't go on Today: it's done, or its list is archived.
@@ -519,7 +541,7 @@ private struct TaskDetailPage: View {
                 Button(action: submitSubtask) {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.system(size: 26))
-                        .foregroundStyle(OL.accent)
+                        .foregroundStyle(OL.accentRing)
                         .frame(width: 44, height: 44)
                         .contentShape(.circle)
                         .contentShape(.hoverEffect, .circle)
@@ -580,8 +602,8 @@ private struct TaskDetailPage: View {
     /// The task's history, a step on: its first fact said here, so the card
     /// shows what the timeline holds before it's opened.
     private func history(now: Date) -> some View {
-        let created = "Created \(NXFormat.moment(task.createdAt, now: now))"
-        let detail = task.completedAt.map { "\(created) · Completed \(NXFormat.moment($0, now: now))" } ?? created
+        let created = "Created \(NXFormat.moment(env.appDate(task.createdAt), now: now))"
+        let detail = task.completedAt.map { "\(created) · Completed \(NXFormat.moment(env.appDate($0), now: now))" } ?? created
         return Button { env.navigator.open(.taskHistory(task.id)) } label: {
             HStack(spacing: 12) {
                 OLTintTile("clock.arrow.circlepath", colour: nil)
@@ -591,7 +613,7 @@ private struct TaskDetailPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(OLFont.meta.weight(.semibold))
                     .foregroundStyle(OL.muted)
             }
             .padding(.horizontal, 16)
@@ -606,6 +628,15 @@ private struct TaskDetailPage: View {
     }
 
     // MARK: Bottom
+
+    /// Where the page meets the bar: a short fade into the canvas, saying
+    /// there's more to scroll to rather than cutting a card off square.
+    private var pageFoot: some View {
+        LinearGradient(colors: [OL.canvas.opacity(0), OL.canvas], startPoint: .top, endPoint: .bottom)
+            .frame(height: 20)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 
     private func dock(done: Bool) -> some View {
         let working = env.calendar.activeSession?.taskID == task.id

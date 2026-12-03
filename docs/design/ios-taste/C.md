@@ -27,12 +27,15 @@ bar filling in that colour. A shelf of projects, not a table of names.
   line saying the most pressing fact ("2 late", "Next due Sat", "All done",
   "Empty"), Weather's sentence under the figure. Could: none. Kept: Find,
   the Cards/Tasks switch, labels, the archived fold, New list.
-- **Screen:** `OLScreen(mode: .dashboard)` while showing cards; the band is a
+- **Screen:** `OLScreen(mode: .utility)` in both views (round 1 critique: the
+  page changed colour under the Cards/Tasks switch); the band is a
   miniature of the list page's poster, so tapping a card lands in the same
-  colour (card to poster, one level deeper). Header sub-line states a fact:
-  "5 lists · 23 open".
-- **Tasks view (utility):** the same screen's other view is a homogeneous
-  queue of tasks, so it stays rows on `canvas` (card → row grammar).
+  colour (card to poster, one level deeper). The title shares its row with
+  Settings (none on an iPad, whose sidebar has it). Header sub-line states a
+  fact, the same in both views: "5 lists · 19 open".
+- **Tasks view:** the same screen's other view is a homogeneous queue of
+  tasks, so it stays rows (card → row grammar). Its count adds the Inbox and
+  says so: "25 open · 6 in Inbox".
 
 ## A list's page (the screen becomes the content)
 

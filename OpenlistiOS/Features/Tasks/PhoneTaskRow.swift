@@ -19,7 +19,8 @@ enum PhoneRowContext: Equatable {
 /// A task as a card row (`OLTaskChipRow`): its checkbox ticks through
 /// `PhoneActions`, so it dwells with Undo, its date chip offers other days,
 /// and the rest opens Task detail. Long-pressing offers the task's quick
-/// actions. An open task's priority shows as `!!!` before its title.
+/// actions. An open task's priority shows as `!!!` before its title, and
+/// only there.
 struct PhoneTaskRow: View {
     let task: Block
     var context: PhoneRowContext = .list
@@ -88,12 +89,13 @@ struct PhoneTaskRow: View {
         return OLMatchHighlight.snippet(of: task.note, words: missing)
     }
 
-    /// Done while it dwells or once written; late ahead of priority, as in
-    /// the widgets and the Mac's rows.
+    /// Done while it dwells or once written, red when it's late, else plain.
+    /// The ring's red means late and nothing else: a priority shows as its
+    /// `!!!` marks before the title, never in the ring as well.
     static func check(for task: Block, closing: Bool, now: Date, calendar: Calendar) -> OLCheck {
         if closing || task.isCompleted { return .done }
         if let due = task.dueDate, CompactText.dayOffset(from: now, to: due, calendar: calendar) < 0 { return .late }
-        return task.priority == .none ? .open : .priority(task.priority)
+        return .open
     }
 
     static func trailing(for task: Block, closing: Bool = false, context: PhoneRowContext, slot: Date? = nil,

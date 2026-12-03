@@ -274,6 +274,27 @@ struct SettingsScreen: View {
                 .accessibilityIdentifier("settings.retryReminders")
             }
             .olCard()
+            if let reason = notificationsOffReason(recovery.authorization), !recovery.isSimulated,
+               recovery.authorizationError == nil {
+                // Off says why, and where it's turned on when that's Settings.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(reason)
+                    if recovery.authorization == .denied {
+                        Button("Turn on in Settings") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(.olLink())
+                        .accessibilityHint("Opens Openlist’s notification settings")
+                        .accessibilityIdentifier("settings.notificationsTurnOn")
+                    }
+                }
+                .font(OLFont.meta)
+                .foregroundStyle(OL.muted)
+                .padding(.horizontal, 4)
+                .padding(.top, 8)
+            }
             if recovery.isSimulated || queued > 0 || failed > 0 || recovery.recoveryError != nil || recovery.libraryReadError != nil || recovery.authorizationError != nil {
                 Text(recovery.authorizationError ?? recovery.libraryReadError ?? recovery.recoveryError
                      ?? (recovery.isSimulated ? "Review simulation only. No notifications are scheduled."
@@ -283,6 +304,16 @@ struct SettingsScreen: View {
                     .foregroundStyle(OL.muted)
                     .padding(.top, 8)
             }
+        }
+    }
+
+    /// Why reminders can't alert, when they can't: turned off for Openlist
+    /// in Settings, or a review session, which never sends any.
+    private func notificationsOffReason(_ authorization: ReminderAuthorization) -> String? {
+        switch authorization {
+        case .denied: "Reminders can’t alert you while notifications are off for Openlist."
+        case .unavailable: "Review sessions don’t send notifications, so reminders stay silent here."
+        default: nil
         }
     }
 

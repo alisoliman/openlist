@@ -450,7 +450,7 @@ struct NavigationTests {
         let phone = try TestPhone()
         var place = PhoneNavigator.Place()
         place.tab = .lists
-        phone.env.windowAppeared(restoring: try JSONEncoder().encode(place))
+        phone.env.windowAppeared(restoring: try #require(phone.env.savedPlace(place)))
         #expect(phone.navigator.tab == .today)
         #expect(phone.env.hasShownWindow)
     }

@@ -111,6 +111,8 @@ struct OLCardPair<Leading: View, Trailing: View>: View {
 struct OLPosterBackButton: View {
     let title: String
     let action: () -> Void
+    /// The chevron grows with the title beside it.
+    @ScaledMetric(relativeTo: .body) private var chevron: CGFloat = 20
 
     init(_ title: String, action: @escaping () -> Void) {
         self.title = title
@@ -120,9 +122,12 @@ struct OLPosterBackButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 2) {
+                // Grows with the words, to half again its size, so the
+                // title keeps the bar's room at the largest sizes.
+                let size = min(chevron, 30)
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(width: 22, height: 22)
+                    .font(.system(size: size, weight: .medium))
+                    .frame(width: size * 1.1, height: size * 1.1)
                 Text(title.count > OLBackButton.longestTitle ? "Back" : title)
                     .lineLimit(1)
             }

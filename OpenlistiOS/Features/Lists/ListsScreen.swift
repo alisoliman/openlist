@@ -10,8 +10,8 @@ import SwiftUI
 ///
 /// 0.5 s (docs/design/ios-taste/C.md): a shelf of cards, each topped by its
 /// list's own colour, a large open count and a bar of how far through it
-/// is. Cards are a dashboard; the Tasks view is a queue of rows on the
-/// utility canvas.
+/// is. The Tasks view is a queue of rows; both are on the utility canvas,
+/// so the switch between them leaves the page as it is.
 struct ListsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -20,20 +20,35 @@ struct ListsScreen: View {
     @State private var showsArchived = false
     @AppStorage("phone.lists.view", store: ReviewSession.defaults) private var mode: ListsViewMode = .cards
     @State private var selectedLists: Set<UUID> = []
+    /// An iPad's sidebar, which has Settings in it.
+    @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
 
     var body: some View {
         let navigator = env.navigator
         let lists = library.lists.filter { !$0.isSystemInbox && library.hierarchy.parent(of: $0.id) == nil }
         let archived = library.archivedRoots
-        OLScreen(identifier: PhoneRoute.lists.screenIdentifier, mode: mode == .cards ? .dashboard : .utility) {
+        // One page under both views: switching Cards and Tasks changes what's
+        // on the page, not the page itself.
+        OLScreen(identifier: PhoneRoute.lists.screenIdentifier, mode: .utility) {
+            // The title in the bar, Settings at its end, as the Inbox has
+            // them; an iPad's sidebar has Settings already.
             OLTopBar {
-                EmptyView()
+                OLTitle("Lists").padding(.leading, 10)
             } trailing: {
-                OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
-                    .accessibilityIdentifier("lists.settings")
+                if !showsWorkspaceToolbar {
+                    OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
+                        .accessibilityIdentifier("lists.settings")
+                }
             }
+            .padding(.top, 4)
         } content: {
-            OLHeader("Lists", sub: summary(lists))
+            if let summary = summary(lists) {
+                Text(summary)
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+                    .contentTransition(.numericText())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             OLSearchLink { navigator.open(.find("")) }
                 .padding(.top, OLMetrics.headerGap)
                 .accessibilityIdentifier("lists.find")
@@ -93,13 +108,11 @@ struct ListsScreen: View {
             .contextMenu { ListMenuItems(list: list) }
     }
 
-    /// "5 lists · 19 open": what the shelf's cards hold. The Tasks view
-    /// counts its own queue, the Inbox's too, so there the line names the
-    /// lists alone.
+    /// "5 lists · 19 open": what the shelf's cards hold, the same in either
+    /// view. The Tasks view's own count adds the Inbox's and says so.
     private func summary(_ lists: [TaskList]) -> String? {
         guard !lists.isEmpty else { return nil }
         let count = "\(lists.count) \(lists.count == 1 ? "list" : "lists")"
-        guard mode == .cards else { return count }
         let open = lists.reduce(0) { $0 + library.openCount(in: $1.id) }
         return "\(count) · \(open) open"
     }

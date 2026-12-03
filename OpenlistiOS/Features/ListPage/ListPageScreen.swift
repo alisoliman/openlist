@@ -19,6 +19,7 @@ struct ListPageScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
+    @Environment(\.showsWorkspaceToolbar) private var showsSidebar
     @Query private var blocks: [Block]
     @State private var isSelecting = false
     @State private var showsDone: Bool?
@@ -57,8 +58,12 @@ struct ListPageScreen: View {
             OLPosterHeader(hex: hex) {
                 VStack(spacing: 0) {
                     OLTopBar {
-                        OLGlassBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
-                            .padding(.leading, 10)
+                        // Opened from an iPad's sidebar, which shows where it is
+                        // and is the way back, it needs no back button of its own.
+                        if !env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) {
+                            OLGlassBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
+                                .padding(.leading, 10)
+                        }
                     } trailing: {
                         HStack(spacing: 10) {
                             selectButton(document)
@@ -306,5 +311,15 @@ struct ListMenuItems: View {
                 if env.actions.trashList(list) { trashed?() }
             }
         }
+    }
+}
+
+extension PhoneEnvironment {
+    /// Whether `route` is a place an iPad's sidebar lists and highlights (a
+    /// list, Find), opened from it as its tab's first page. Its page leaves
+    /// out a back button: the sidebar is the way back, and both at once are
+    /// two navigations for one place.
+    func isSidebarPlace(_ route: PhoneRoute, showsSidebar: Bool) -> Bool {
+        showsSidebar && navigator.path(for: navigator.tab).first == route
     }
 }

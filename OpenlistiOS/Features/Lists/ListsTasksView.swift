@@ -20,15 +20,15 @@ struct ListsTasksView: View {
 }
 
 /// The open count, the lists filter and the rows, over tasks already in order.
-private struct ListsTasksGroup: View {
+struct ListsTasksGroup: View {
     let tasks: [Block]
     @Binding var selectedLists: Set<UUID>
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
 
     var body: some View {
-        let openCount = tasks.count { !env.actions.isClosing($0.id) }
-        OLGroup("\(openCount) open", topSpacing: 14) {
+        let open = tasks.filter { !env.actions.isClosing($0.id) }
+        OLGroup(Self.title(open: open.count, inbox: open.count(where: library.isInbox)), topSpacing: 14) {
             Menu {
                 Button {
                     selectedLists = []
@@ -80,6 +80,12 @@ private struct ListsTasksGroup: View {
                 .accessibilityIdentifier("lists.tasks")
             }
         }
+    }
+
+    /// "25 open · 6 in Inbox": the queue holds the Inbox too, which the
+    /// cards' "19 open" leaves out, so the count says where the rest are.
+    static func title(open: Int, inbox: Int) -> String {
+        inbox > 0 ? "\(open) open · \(inbox) in Inbox" : "\(open) open"
     }
 
     private var filterTitle: String {

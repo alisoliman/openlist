@@ -94,7 +94,7 @@ private struct PhoneShell: View {
         }
         .onChange(of: usesSidebar) { _, sidebar in navigator.layoutChanged(usesSidebar: sidebar) }
         .onChange(of: undoManager) { _, manager in env.actions.sceneUndoManager = manager }
-        .onChange(of: navigator.place) { _, place in savedPlace = try? JSONEncoder().encode(place) }
+        .onChange(of: navigator.place) { _, place in savedPlace = env.savedPlace(place) }
     }
 
     /// The navigator's sheet, but for what the sidebar's window shows its own

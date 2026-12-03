@@ -20,6 +20,9 @@ struct TrashScreen: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
     @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 52
     @ScaledMetric(relativeTo: .footnote) private var legendDot: CGFloat = 8
+    /// A row's ×, as large as its words, in a target never under 44 pt.
+    @ScaledMetric(relativeTo: .body) private var eraseGlyph: CGFloat = 17
+    @Environment(\.colorScheme) private var colorScheme
     @State private var entries: [TrashEntry] = []
     /// Trash couldn't be read: it says so, with Try again, rather than look
     /// empty.
@@ -53,9 +56,23 @@ struct TrashScreen: View {
                 }
                 .olCard()
                 .padding(.top, OLMetrics.cardGap)
+                // How the × works, which nothing else on it says: a hold
+                // erases, a tap asks first.
+                Text("Hold × to erase one for good. A tap asks first.")
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 8)
+                    // VoiceOver says the button's name, not "times".
+                    .accessibilityLabel("Hold an item’s Erase button to erase it for good. A tap asks first.")
+                    .accessibilityIdentifier("trash.eraseHint")
                 Text("Hold to empty Trash")
                     .font(OLFont.button)
-                    .foregroundStyle(OL.danger)
+                    // Red words on the pale well in light; in dark the well
+                    // is a deep red, which takes white (8:1) where the pink
+                    // words held 3:1.
+                    .foregroundStyle(colorScheme == .dark ? Color.white : OL.danger)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(OL.dangerSoft, in: .capsule)
                     // A plain tap asks rather than doing nothing.
@@ -65,7 +82,7 @@ struct TrashScreen: View {
                     }
                     // Alone at the foot, well apart from Restore (the design
                     // DNA's destructive action: set apart by place).
-                    .padding(.top, 32)
+                    .padding(.top, 28)
                     .accessibilityLabel("Empty Trash")
                     .accessibilityHint("Erases everything in Trash for good")
                     .accessibilityIdentifier("trash.emptyAll")
@@ -105,10 +122,14 @@ struct TrashScreen: View {
                 }
                 .accessibilityHidden(true)
             }
-            Text(ages.sentence)
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            // A line each, so neither breaks mid-phrase ("3 / days ago").
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(ages.lines, id: \.self) { Text($0) }
+            }
+            .font(OLFont.meta)
+            .foregroundStyle(OL.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -133,9 +154,9 @@ struct TrashScreen: View {
                 .buttonStyle(.ol(.primary, size: .small))
                 .accessibilityIdentifier("trash.restore")
             Image(systemName: "xmark")
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: eraseGlyph, weight: .medium))
                 .foregroundStyle(OL.muted)
-                .frame(width: 44, height: 44)
+                .frame(width: max(44, eraseGlyph * 2.6), height: max(44, eraseGlyph * 2.6))
                 .contentShape(.circle)
                 // A plain tap asks rather than doing nothing.
                 .olHold(Circle(), confirmation: "Erase “\(name)” for good?", confirmTitle: "Erase", asksOnTap: true) {
@@ -212,10 +233,11 @@ struct TrashScreen: View {
 }
 
 /// What's in Trash by how long ago it went in: today, this week, earlier,
-/// as the summary's bar draws it, and the sentence under it.
+/// as the summary's bar draws it, and the lines under it.
 struct TrashAges {
     var segments: [OLCompositionBar.Segment] = []
-    var sentence: String
+    /// That nothing leaves until Trash is emptied, then when the oldest went in.
+    var lines: [String]
 
     init(_ entries: [TrashEntry], now: Date) {
         let dates = entries.compactMap { $0.metadata?.deletedAt }
@@ -232,9 +254,11 @@ struct TrashAges {
         }
         let kept = "Kept until you empty Trash."
         if let oldest = dates.min() {
-            sentence = "\(kept) The oldest went in \(TrashScreen.ago(oldest, now: now))."
+            // "3 days ago" kept whole: at large sizes it wraps as one.
+            let ago = TrashScreen.ago(oldest, now: now).replacingOccurrences(of: " ", with: "\u{00A0}")
+            lines = [kept, "The oldest went in \(ago)."]
         } else {
-            sentence = kept
+            lines = [kept]
         }
     }
 }

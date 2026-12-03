@@ -34,7 +34,7 @@ struct LabelPickerSheet: View {
                             OLSettingsRow(label.name, dot: label.accent.color, separator: index == 0 ? .none : .inset(16)) {
                                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                                     .font(.system(size: 20))
-                                    .foregroundStyle(isOn ? OL.accent : OL.lineStrong)
+                                    .foregroundStyle(isOn ? OL.accentRing : OL.lineStrong)
                             }
                             .contentShape(.rect)
                         }
@@ -86,6 +86,20 @@ struct LabelPickerSheet: View {
         guard !typed.isEmpty, let label = env.store.findOrCreateLabel(named: typed) else { return }
         name = ""
         if !task.labelIDs.contains(label.id) { toggle(label, isOn: false) }
+    }
+}
+
+extension PhoneEnvironment {
+    /// When something the Store dated happened, on the app's clock. The Store
+    /// dates history by the system clock as it's written; a review session's
+    /// clock is pinned to the fixture's moment and runs on from there, so a
+    /// change made in the session, later than the app's now by the system
+    /// clock, moves onto the app's clock, beside the history the fixture
+    /// dated on it. Outside a review session the clocks are the same one.
+    func appDate(_ stamped: Date) -> Date {
+        let now = self.now
+        guard clock.isPinned, stamped > now else { return stamped }
+        return stamped.addingTimeInterval(now.timeIntervalSince(Date.now))
     }
 }
 
@@ -147,9 +161,9 @@ struct TaskHistoryScreen: View {
     /// history is in, unless a saved event already says it.
     private func timeline(_ task: Block, now: Date) -> some View {
         let calendar = env.settings.calendar
-        var nodes = events.map { HistoryNode(event: $0) }
+        var nodes = events.map { HistoryNode(event: $0, date: env.appDate($0.timestamp)) }
         if events.count < limit, !events.contains(where: { $0.kind == .created }) {
-            nodes.append(HistoryNode(created: task.createdAt))
+            nodes.append(HistoryNode(created: env.appDate(task.createdAt)))
         }
         let days = Dictionary(grouping: nodes) { calendar.startOfDay(for: $0.date) }
             .sorted { $0.key > $1.key }
@@ -201,9 +215,10 @@ private struct HistoryNode: Identifiable {
     let text: String
     var detail: String?
 
-    init(event: ActivityEvent) {
+    /// `date`: when it happened on the app's clock (`PhoneEnvironment.appDate`).
+    init(event: ActivityEvent, date: Date) {
         id = event.id.uuidString
-        date = event.timestamp
+        self.date = date
         detail = event.recordedDetail
         switch event.kind {
         case .created: (symbol, tint, text) = ("plus", OL.muted, "Created")
@@ -251,7 +266,9 @@ struct PlanAtSheet: View {
             Text("Plan at a time").font(OLFont.groupHeader).foregroundStyle(OL.muted).padding(.top, 6)
             DatePicker("Starts", selection: $start, in: env.now..., displayedComponents: [.date, .hourAndMinute])
                 .datePickerStyle(.graphical)
-                .tint(OL.accent)
+                // Its month, arrows and chosen day are words and marks on
+                // the page: the ring's honey, which holds its contrast in dark.
+                .tint(OL.accentRing)
                 .padding(.top, 6)
                 .accessibilityIdentifier("planAt.start")
             Text("For \(CompactText.estimate(env.actions.planMinutes(for: task))), its estimate.")
