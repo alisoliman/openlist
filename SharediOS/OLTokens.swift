@@ -92,10 +92,11 @@ nonisolated struct OLColorPair: Equatable, Hashable, Sendable {
 /// Increase Contrast. Don't edit a value here; change the seed or the script
 /// and paste its output. docs/design/IOS_TASTE.md has the table.
 ///
-/// Two surface modes, after the design DNA: a dashboard's dark is a near-black
-/// `ground` with `card`s floating on it; a utility screen (lists, settings)
-/// keeps a lifted `canvas` with `surface` cards and rows. `OLScreen(mode:)`
-/// picks the page and tells `olCard()` which card to draw.
+/// Two surface modes, after the design DNA, on one page in dark: every screen
+/// sits on the near-black `ground` (`canvas` is the same in dark), a
+/// dashboard's `card`s floating on it, a utility screen's `surface` cards and
+/// rows a layer higher. In light a utility page keeps the cream `canvas`.
+/// `OLScreen(mode:)` picks the page and tells `olCard()` which card to draw.
 ///
 /// Colour that means something keeps its meaning: danger, success and
 /// warning come from the palette's semantic colours; a list's or label's
@@ -108,8 +109,8 @@ nonisolated enum OL {
         static let ground = OLColorPair(light: 0xFCFBF7, dark: 0x141413)
         /// Palette.lightCardBackground / Palette.cardBackground: a dashboard's card
         static let card = OLColorPair(light: 0xF7F4ED, dark: 0x24221F)
-        /// Palette.lightCardBackground / Palette.cardBackground: a utility page
-        static let canvas = OLColorPair(light: 0xF7F4ED, dark: 0x24221F)
+        /// Palette.lightCardBackground / Palette.surface: a utility page (the dashboard's ground in dark)
+        static let canvas = OLColorPair(light: 0xF7F4ED, dark: 0x141413)
         /// Palette.lightSurface / cardBackground one layer up: a utility card, row or sheet
         static let surface = OLColorPair(light: 0xFCFBF7, dark: 0x35322D)
         /// Palette.lightSecondary / one more layer up: wells, chips, tracks, bands
@@ -124,14 +125,16 @@ nonisolated enum OL {
         static let ink = OLColorPair(light: 0x1A1A1A, dark: 0xFFFFFF)
         /// Palette.lightTextSecondary / Palette.textSecondary at 4.5:1
         static let muted = OLColorPair(light: 0x626262, dark: 0xAEAEAE, increasedLight: 0x464646, increasedDark: 0xD8D8D8)
-        /// Palette.lightPrimary / Palette.primary under white words: filled buttons, the +, on-states
-        static let accent = OLColorPair(light: 0x8C6B31, dark: 0x96702D, increasedLight: 0x6E5426, increasedDark: 0x715422)
+        /// Palette.lightSurface / two layers above a well, ink at 4.5:1 (7:1): the picked part on a well
+        static let raised = OLColorPair(light: 0xFCFBF7, dark: 0x6B655A, increasedLight: 0xFCFBF7, increasedDark: 0x5D584E)
+        /// Palette.lightPrimary / Palette.primary under white words (7:1 in dark): filled buttons, the +, on-states
+        static let accent = OLColorPair(light: 0x8C6B31, dark: 0x715422, increasedLight: 0x6E5426, increasedDark: 0x715422)
         /// Palette.textPrimary: words on the accent
         static let onAccent = OLColorPair(light: 0xFFFFFF, dark: 0xFFFFFF)
         /// Palette.lightPrimary / Palette.primary at 4.5:1: links, the tab on show, brand figures
         static let accentText = OLColorPair(light: 0x795D2A, dark: 0xD0A963, increasedLight: 0x57431E, increasedDark: 0xE9D6B5)
         /// The accent: a native switch's or slider's on-state
-        static let controlTint = OLColorPair(light: 0x8C6B31, dark: 0x96702D, increasedLight: 0x6E5426, increasedDark: 0x715422)
+        static let controlTint = OLColorPair(light: 0x8C6B31, dark: 0x715422, increasedLight: 0x6E5426, increasedDark: 0x715422)
         /// Palette.lightPrimary / Palette.primary at 3:1: the star
         static let star = OLColorPair(light: 0x8C6B31, dark: 0xB38636, increasedLight: 0x795D2A, increasedDark: 0xD0A963)
         /// The accent text: Starred
@@ -209,6 +212,8 @@ nonisolated enum OL {
     static let canvas = Pair.canvas.color
     static let surface = Pair.surface.color
     static let sunken = Pair.sunken.color
+    /// The picked part of a control on a well: a segment, a pill's off part.
+    static let raised = Pair.raised.color
     static let line = Pair.line.color
     static let lineStrong = Pair.lineStrong.color
 
@@ -334,6 +339,7 @@ nonisolated struct OLPalette: Sendable {
     var canvas: Color { color(OL.Pair.canvas) }
     var surface: Color { color(OL.Pair.surface) }
     var sunken: Color { color(OL.Pair.sunken) }
+    var raised: Color { color(OL.Pair.raised) }
     var line: Color { color(OL.Pair.line) }
     var lineStrong: Color { color(OL.Pair.lineStrong) }
     var ink: Color { color(OL.Pair.ink) }

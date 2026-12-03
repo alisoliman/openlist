@@ -85,9 +85,14 @@ struct PadToday<Single: View>: View {
 
 /// Each pushed page supplies these items to the detail navigation bar: Say
 /// tasks in its own glass, then the + filled in the accent, the window's one
-/// primary action as the dock's + is the phone's.
+/// primary action as the dock's + is the phone's. Capture opens as a popover
+/// from the button that asked for it (Calendar's new event on iPad): a small
+/// form beside the + that leaves the sidebar and the page in view, rather
+/// than a sheet over the middle of the window. Only the page on top of the
+/// stack (`isTop`) anchors it.
 struct PadWorkspaceToolbar: ToolbarContent {
     let navigator: PhoneNavigator
+    var isTop = true
 
     private var newTask: some View {
         Button {
@@ -110,18 +115,59 @@ struct PadWorkspaceToolbar: ToolbarContent {
             }
             .accessibilityIdentifier("sidebar.voiceCapture")
             .disabled(!navigator.dockHiders.isEmpty)
+            .modifier(PadCapturePopover(navigator: navigator, listens: true, isActive: isTop))
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
             // Where the phone hides its dock for a page's own bar (Task
             // detail's Start working, Select's actions), the + steps back to
             // plain glass so the page's action stays the one filled.
-            if navigator.showsScreenBar {
-                newTask.buttonStyle(.glass)
-            } else {
-                newTask.buttonStyle(.glassProminent).tint(OL.accent)
+            Group {
+                if navigator.showsScreenBar {
+                    newTask.buttonStyle(.glass)
+                } else {
+                    newTask.buttonStyle(.glassProminent).tint(OL.accent)
+                }
             }
+            .modifier(PadCapturePopover(navigator: navigator, listens: false, isActive: isTop))
         }
+    }
+}
+
+/// Capture in a popover from the toolbar button that opened it: Say tasks
+/// for a request that starts listening, the + for the rest. Dismissing it
+/// is Capture's own (Cancel, or a tap outside that asks first when there's a
+/// draft), as its sheet's is.
+private struct PadCapturePopover: ViewModifier {
+    let navigator: PhoneNavigator
+    let listens: Bool
+    let isActive: Bool
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+    @Environment(\.olStyle) private var style
+
+    /// The popover's width: the capture form's measure, wide enough for its
+    /// field and a row of list chips, narrow enough to sit beside the +.
+    static let width: CGFloat = 540
+
+    func body(content: Content) -> some View {
+        let navigator = navigator
+        content.popover(item: Binding(get: { request }, set: { if $0 == nil { navigator.sheet = nil } }),
+                        arrowEdge: .top) { request in
+            CaptureScreen(request: request, draft: navigator.captureDraft, spoken: navigator.capturedSpoken)
+                .frame(width: Self.width)
+                .fixedSize(horizontal: false, vertical: true)
+                .olSheet(grabber: false)
+                .environment(env)
+                .environment(\.phoneLibrary, library)
+                .environment(\.olStyle, style)
+                .environment(\.appClock, env.clock)
+        }
+    }
+
+    private var request: CaptureRequest? {
+        guard isActive, case let .capture(request) = navigator.sheet, request.listens == listens else { return nil }
+        return request
     }
 }
 
@@ -147,19 +193,12 @@ private struct PadSidebar: View {
                     PadPlaceLabel(title: "Find", symbol: "magnifyingglass", tint: Self.findIdentity.text,
                                   isSelected: isSelected)
                 }
-                Button {
-                    env.navigator.open(.settings)
-                } label: {
-                    PadPlaceLabel(title: "Settings", symbol: "gearshape", tint: OL.muted, isSelected: false)
-                        .padding(.horizontal, Self.rowPadding)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
+                // Settings is a place too: its page in the detail column, lit
+                // here, rather than a sheet over the place on show.
+                sidebarRow(route: .settings, identifier: "sidebar.settings", wash: Self.settingsWash,
+                           label: "Settings") { isSelected in
+                    PadPlaceLabel(title: "Settings", symbol: "gearshape", tint: OL.muted, isSelected: isSelected)
                 }
-                .buttonStyle(.plain)
-                .hoverEffect(.highlight)
-                .listRowInsets(Self.rowInsets)
-                .listRowBackground(Color.clear)
-                .accessibilityIdentifier("sidebar.settings")
             }
 
             ForEach(library.sections) { section in
@@ -190,6 +229,10 @@ private struct PadSidebar: View {
     /// Find is the sidebar's fifth place: the collection's spare straw, so
     /// it neither borrows a screen's colour nor brick's near-red.
     static let findIdentity = OL.collection[4]
+
+    /// Settings is the app's own, no screen's: a neutral wash, the open
+    /// checkbox's warm grey through the surface as a place's colour is.
+    static let settingsWash = OLColorPair.wash(OL.Pair.lineStrong).color
 
     /// The system sidebar's 44 pt row, its selection inset from the edges,
     /// and its content inset in the selection.
@@ -230,6 +273,7 @@ private struct PadSidebar: View {
         for route in navigator.path(for: navigator.tab).reversed() {
             switch route {
             case .find: return .find("")
+            case .settings: return .settings
             case let .list(id):
                 if let list = library.list(id), !list.isEffectivelyArchived { return route }
             default: break

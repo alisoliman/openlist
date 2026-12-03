@@ -29,6 +29,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.olScrollToTop) private var scrollToTop
     @Environment(\.olStyle) private var style
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
+    @Environment(\.olSidebarTopBar) private var sidebarTopBar
     @Environment(\.isPresented) private var isPresented
     @Environment(\.dismiss) private var dismiss
 
@@ -75,8 +76,10 @@ struct OLScreen<TopBar: View, Content: View>: View {
 
     private var column: some View {
         VStack(alignment: .leading, spacing: 0) {
-            topBar
-            content
+            // Only this screen's own bar takes the sidebar's role: not a
+            // sheet's screen presented from it, which inherits the value.
+            topBar.environment(\.olSidebarTopBar, sidebarTopBar?.identifier == identifier ? sidebarTopBar : nil)
+            content.environment(\.olSidebarTopBar, nil)
         }
         .foregroundStyle(OL.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,6 +153,8 @@ extension EnvironmentValues {
     @Entry var olDockRoom: CGFloat = 0
     /// Changes each time the tab's root page is asked to scroll to its top.
     @Entry var olScrollToTop = 0
+    /// Set by the iPad's workspace on the page its sidebar has lit.
+    @Entry var olSidebarTopBar: OLSidebarTopBar?
 }
 
 private struct ScreenIdentifier: ViewModifier {
@@ -169,9 +174,16 @@ private struct ScreenIdentifier: ViewModifier {
 /// The 44 pt bar at the top of a screen (`.topbar`): a leading item and
 /// trailing buttons. Its items pad 10 pt into the gutter, as the design's
 /// −10 margin does, so their text lines up with the content below.
+///
+/// On a page the iPad's sidebar has lit (`OLSidebarTopBar`) the leading
+/// item, the way back or a sheet's eyebrow, gives way: to nothing, the
+/// sidebar being the way between places, or to the place's serif title in
+/// place of a sheet's eyebrow and Done. A bar left with nothing to show
+/// takes no room.
 struct OLTopBar<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
+    @Environment(\.olSidebarTopBar) private var sidebar
 
     init(@ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         self.leading = leading()
@@ -179,14 +191,42 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            leading
-            Spacer(minLength: 0)
-            HStack(spacing: 0) { trailing }
+        if let sidebar, let title = sidebar.title {
+            HStack(spacing: 8) {
+                OLTitle(title)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+        } else if sidebar != nil {
+            if Trailing.self != EmptyView.self {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    trailing
+                }
+                .frame(minHeight: 44)
+                .padding(.horizontal, -10)
+            }
+        } else {
+            HStack(spacing: 8) {
+                leading
+                Spacer(minLength: 0)
+                HStack(spacing: 0) { trailing }
+            }
+            .frame(minHeight: 44)
+            .padding(.horizontal, -10)
         }
-        .frame(minHeight: 44)
-        .padding(.horizontal, -10)
     }
+}
+
+/// A page shown as the iPad sidebar's place (a list, Find, Settings at the
+/// bottom of the detail's stack), for its top bar: the sidebar row lit
+/// beside it already says where it is and goes back to the tab's root, so
+/// the bar drops its way back; Settings, a sheet on the phone, swaps its
+/// eyebrow and Done for `title`. `identifier` is the screen's own, so a
+/// sheet presented from the page keeps its bar.
+struct OLSidebarTopBar: Hashable {
+    let identifier: String
+    var title: String?
 }
 
 extension OLTopBar where Trailing == EmptyView {

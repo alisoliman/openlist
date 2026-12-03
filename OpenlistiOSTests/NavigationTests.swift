@@ -151,6 +151,41 @@ struct NavigationTests {
         #expect(navigator.showsDock)
     }
 
+    /// Beside the iPad's sidebar Settings is a place in the detail column:
+    /// its home tab's stack, with Trash and Activity pushed inside it, back
+    /// links and all; and it moves between the sheet and the column, with
+    /// what's open inside it, as the window gains or loses the sidebar.
+    @Test func settingsIsASidebarPlaceBesideTheSidebar() {
+        let navigator = PhoneNavigator()
+        navigator.layoutChanged(usesSidebar: true)
+        navigator.open(.settings)
+        #expect(navigator.sheet == nil)
+        #expect(navigator.tab == PhoneRoute.settings.home)
+        #expect(navigator.path(for: navigator.tab) == [.settings])
+        navigator.open(.trash)
+        #expect(navigator.path(for: navigator.tab) == [.settings, .trash])
+        #expect(navigator.screen(below: .trash) == .settings)
+        navigator.open(.activity)
+        #expect(navigator.path(for: navigator.tab) == [.settings, .trash, .activity])
+        // Settings asked for again goes back to it rather than stacking a second.
+        navigator.open(.settings)
+        #expect(navigator.path(for: navigator.tab) == [.settings])
+
+        navigator.open(.trash)
+        navigator.layoutChanged(usesSidebar: false)
+        #expect(navigator.sheet == .settings && navigator.settingsPath == [.trash])
+        #expect(navigator.path(for: PhoneRoute.settings.home).isEmpty)
+        navigator.layoutChanged(usesSidebar: true)
+        #expect(navigator.sheet == nil)
+        #expect(navigator.path(for: navigator.tab) == [.settings, .trash])
+
+        // Trash asked for from elsewhere opens Settings first, under it.
+        let fresh = PhoneNavigator()
+        fresh.layoutChanged(usesSidebar: true)
+        fresh.open(.trash)
+        #expect(fresh.sheet == nil && fresh.path(for: fresh.tab) == [.settings, .trash])
+    }
+
     @Test func settingsIsASheetWithItsOwnStack() {
         let navigator = PhoneNavigator()
         navigator.open(.settings)
@@ -378,6 +413,15 @@ struct NavigationTests {
         let set = PhoneNavigator()
         set.restore(settings, today: today, hasWork: false)
         #expect(set.sheet == .settings && set.settingsPath == [.trash, .planHours])
+
+        // Settings the iPad's sidebar put at the bottom of a stack stays,
+        // with the pages inside it.
+        var sidebar = PhoneNavigator.Place()
+        sidebar.tab = .lists
+        sidebar.lists = [.settings, .trash, .working]
+        let pad = PhoneNavigator()
+        pad.restore(sidebar, today: today, hasWork: false)
+        #expect(pad.listsPath == [.settings, .trash])
     }
 
     /// A review session starts where its launch variables say: the window's

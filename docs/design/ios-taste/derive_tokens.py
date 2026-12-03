@@ -169,8 +169,11 @@ def derive():
     put("ground", p["lightSurface"], p["surface"], note="Palette.lightSurface / Palette.surface: a dashboard's page")
     put("card", p["lightCardBackground"], p["cardBackground"],
         note="Palette.lightCardBackground / Palette.cardBackground: a dashboard's card")
-    put("canvas", p["lightCardBackground"], p["cardBackground"],
-        note="Palette.lightCardBackground / Palette.cardBackground: a utility page")
+    # One page in dark: a utility screen sits on the same near-black as a
+    # dashboard, so moving between screens never changes the ground; the
+    # modes differ in their cards. Light keeps the cream paper.
+    put("canvas", p["lightCardBackground"], p["surface"],
+        note="Palette.lightCardBackground / Palette.surface: a utility page (the dashboard's ground in dark)")
     utility_card = lift(p["cardBackground"], layer)
     put("surface", p["lightSurface"], utility_card,
         note="Palette.lightSurface / cardBackground one layer up: a utility card, row or sheet")
@@ -196,12 +199,12 @@ def derive():
         put(name, light, dark, readable(light, True, light_bgs, GRAPHIC_IC),
             readable(dark, False, dark_bgs, GRAPHIC_IC), note)
 
-    def fill(name, light_src, dark_src, words_light, words_dark, note=""):
+    def fill(name, light_src, dark_src, words_light, words_dark, note="", dark_ratio=TEXT):
         """A fill its words read on: white on a dark fill, ink on a light one."""
         light_darker = luminance(words_light) > luminance(light_src)
         dark_darker = luminance(words_dark) > luminance(dark_src)
         light = under(light_src, light_darker, words_light, TEXT)
-        dark = under(dark_src, dark_darker, words_dark, TEXT)
+        dark = under(dark_src, dark_darker, words_dark, dark_ratio)
         put(name, light, dark, under(light, light_darker, words_light, TEXT_IC),
             under(dark, dark_darker, words_dark, TEXT_IC), note)
 
@@ -219,9 +222,22 @@ def derive():
     text("muted", p["lightTextSecondary"], p["textSecondary"],
          note="Palette.lightTextSecondary / Palette.textSecondary at 4.5:1")
 
+    # The picked part of a control on a well (a segment, a pill's off part):
+    # it must stand out of the well, so in dark it is lighter than the well,
+    # two layers up, then no lighter than ink still reads on at 4.5:1 (7:1,
+    # where an outline takes over the separation).
+    raised_dark = under(lift(lift(dark_well, layer), layer), True, tokens["ink"][1], TEXT)
+    put("raised", p["lightSurface"], raised_dark, p["lightSurface"],
+        under(raised_dark, True, tokens["ink"][3], TEXT_IC),
+        "Palette.lightSurface / two layers above a well, ink at 4.5:1 (7:1): the picked part on a well")
+
     # The brand: Palette.primary
+    # On a near-black page a mid-tone gold reads lighter than it measures, and
+    # white on it at a bare 4.5:1 looks faint; in dark the fill walks on to
+    # Increase Contrast's 7:1 in both contrasts: a bronze.
     fill("accent", p["lightPrimary"], p["primary"], p["textPrimary"], p["textPrimary"],
-         "Palette.lightPrimary / Palette.primary under white words: filled buttons, the +, on-states")
+         "Palette.lightPrimary / Palette.primary under white words (7:1 in dark): filled buttons, the +, on-states",
+         dark_ratio=TEXT_IC)
     put("onAccent", p["textPrimary"], p["textPrimary"], note="Palette.textPrimary: words on the accent")
     text("accentText", p["lightPrimary"], p["primary"],
          note="Palette.lightPrimary / Palette.primary at 4.5:1: links, the tab on show, brand figures")

@@ -16,11 +16,13 @@ enum OLSurfaceMode: Hashable, Sendable {
     /// ring. Working, Activity, a summary of the day.
     case dashboard
     /// Finding, managing and organising (Contacts): rows and cards on
-    /// `OL.surface` over the lifted `OL.canvas`. Lists, a list, a task,
-    /// Settings, Trash.
+    /// `OL.surface` over `OL.canvas`, the cream paper in light. Lists, a
+    /// list, a task, Settings, Trash.
     case utility
 
-    /// The page behind everything.
+    /// The page behind everything. In dark both modes share the near-black
+    /// ground (`canvas` is `ground` there), so moving between screens never
+    /// changes it; the cards tell the modes apart.
     var page: Color { self == .dashboard ? OL.ground : OL.canvas }
     /// A card on that page.
     var card: Color { self == .dashboard ? OL.card : OL.surface }

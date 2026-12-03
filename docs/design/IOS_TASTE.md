@@ -76,7 +76,10 @@ the skill's generator, takes its `Palette`, and derives every `OL.Pair`:
   hairlines against a card. Hue never changes (tested to within a byte's
   rounding).
 - **Fills carry their words.** A fill walks until its words reach 4.5:1 (7:1):
-  white on the accent and highlight, ink on the collection's fills.
+  white on the accent and highlight, ink on the collection's fills. The dark
+  accent walks on to 7:1 in both contrasts: on a near-black page a mid-tone
+  gold reads lighter than it measures, and white on it at a bare 4.5:1 looked
+  faint, so dark's filled buttons, the + and on-states are a bronze.
 - **Soft chips** (`dangerSoft`, `successSoft`) are the status hue at a well's
   luminance, so words read on them as on the well.
 
@@ -103,9 +106,10 @@ Activity use `OLPalette(scheme, contrast:)`, which fixes one appearance.
 
 | Role | Tokens | Use |
 | --- | --- | --- |
-| Pages | `ground` (dashboard), `canvas` (utility) | Behind everything; `OLScreen(mode:)` picks |
+| Pages | `ground` (dashboard), `canvas` (utility; the same near-black as `ground` in dark) | Behind everything; `OLScreen(mode:)` picks |
 | Cards | `card` (dashboard), `surface` (utility card, row, sheet) | `olCard()` / `OLCard` pick by mode |
 | Wells | `sunken`, `band` | Chips, tracks, segmented controls, a list's band |
+| Picked part | `raised` | The picked segment, view or pill part on a well (`OLPickedPart`): lighter than the well in both appearances |
 | Lines | `line` (hairline), `lineStrong` (open checkbox, 3:1) | Separators, edges |
 | Words | `ink`, `muted` | Body and secondary text (`muted` is the "whisper") |
 | Brand (30%) | `accent` (fill), `onAccent`, `accentText` (words), `accentRing` (rings, bars, symbols), `accentSoft` (selection), `controlTint` | Primary actions, the +, on-states, links, brand figures, rings |
@@ -127,7 +131,7 @@ surface (in dark it is only 2.2:1 on the page). Words in the brand are
 | --- | --- | --- | --- | --- | --- |
 | `ground` | `FCFBF7` | `141413` | `FCFBF7` | `141413` | Palette.lightSurface / Palette.surface: a dashboard's page |
 | `card` | `F7F4ED` | `24221F` | `F7F4ED` | `24221F` | Palette.lightCardBackground / Palette.cardBackground: a dashboard's card |
-| `canvas` | `F7F4ED` | `24221F` | `F7F4ED` | `24221F` | Palette.lightCardBackground / Palette.cardBackground: a utility page |
+| `canvas` | `F7F4ED` | `141413` | `F7F4ED` | `141413` | Palette.lightCardBackground / Palette.surface: a utility page (the dashboard's ground in dark) |
 | `surface` | `FCFBF7` | `35322D` | `FCFBF7` | `35322D` | Palette.lightSurface / cardBackground one layer up: a utility card, row or sheet |
 | `sunken` | `E6DDCF` | `46423B` | `E6DDCF` | `46423B` | Palette.lightSecondary / one more layer up: wells, chips, tracks, bands |
 | `accentSoft` | `E6DDCF` | `3F3A31` | `E6DDCF` | `3F3A31` | Palette.lightSecondary / Palette.secondary darkened until textSecondary reads at 4.5:1 |
@@ -135,10 +139,11 @@ surface (in dark it is only 2.2:1 on the page). Words in the brand are
 | `lineStrong` | `967A4E` | `968C78` | `745F3D` | `B5AEA0` | Palette.lightSecondary / Palette.secondary at 3:1: an open checkbox's ring |
 | `ink` | `1A1A1A` | `FFFFFF` | `1A1A1A` | `FFFFFF` | Palette.lightTextPrimary / Palette.textPrimary |
 | `muted` | `626262` | `AEAEAE` | `464646` | `D8D8D8` | Palette.lightTextSecondary / Palette.textSecondary at 4.5:1 |
-| `accent` | `8C6B31` | `96702D` | `6E5426` | `715422` | Palette.lightPrimary / Palette.primary under white words: filled buttons, the +, on-states |
+| `raised` | `FCFBF7` | `6B655A` | `FCFBF7` | `5D584E` | Palette.lightSurface / two layers above a well, ink at 4.5:1 (7:1): the picked part on a well |
+| `accent` | `8C6B31` | `715422` | `6E5426` | `715422` | Palette.lightPrimary / Palette.primary under white words (7:1 in dark): filled buttons, the +, on-states |
 | `onAccent` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | Palette.textPrimary: words on the accent |
 | `accentText` | `795D2A` | `D0A963` | `57431E` | `E9D6B5` | Palette.lightPrimary / Palette.primary at 4.5:1: links, the tab on show, brand figures |
-| `controlTint` | `8C6B31` | `96702D` | `6E5426` | `715422` | The accent: a native switch's or slider's on-state |
+| `controlTint` | `8C6B31` | `715422` | `6E5426` | `715422` | The accent: a native switch's or slider's on-state |
 | `star` | `8C6B31` | `B38636` | `795D2A` | `D0A963` | Palette.lightPrimary / Palette.primary at 3:1: the star |
 | `starText` | `795D2A` | `D0A963` | `57431E` | `E9D6B5` | The accent text: Starred |
 | `highlight` | `3E7F89` | `2A7F8C` | `2F6068` | `20616B` | Palette.lightAccent / Palette.accent under white words: badges, highlights |
@@ -178,7 +183,8 @@ surface in the Roles table:
 | --- | --- | --- | --- |
 | Words | `ink`, `muted`, `accentText`, `starText`, `info`, `danger`, `successText`, every `collection[i].text` | 4.5:1 | 7:1 |
 | Rings, symbols | `lineStrong`, `star`/`accentRing`, `ringStart`, `ringEnd`, `success`, `amber` | 3:1 | 4.5:1 |
-| Fill + its words | `accent`/`onAccent`, `highlight`/`onHighlight`, `danger`/`onDanger`, `tray`/`onTray`, every `collection[i].fill`/`ink`, soft chips and their status words | 4.5:1 | 7:1 |
+| Fill + its words | `accent`/`onAccent` (7:1 in dark), `highlight`/`onHighlight`, `danger`/`onDanger`, `tray`/`onTray`, `raised`/`ink`, every `collection[i].fill`/`ink`, soft chips and their status words | 4.5:1 | 7:1 |
+| Picked part on its well | `raised` on `sunken` | lighter, ΔE ≥ 6 | lighter, ΔE ≥ 6, plus a `lineStrong` edge |
 | Fill + its glyph | `success`/`onSuccess` (a tick) | 3:1 | 4.5:1 |
 | Hairline | `line` on `surface` | (decorative) | 3:1 |
 
@@ -187,7 +193,10 @@ list in `DesignTokenTests`.
 
 ## Dashboard vs Utility mode
 
-From the design DNA. A screen declares which it is:
+From the design DNA. A screen declares which it is. In dark every screen
+sits on the same near-black page, so moving between a dashboard and a
+utility screen (Today to Inbox, Lists' Cards to its Tasks) never changes the
+ground; the modes differ in their cards.
 
 ```swift
 OLScreen(identifier: "screen.working", mode: .dashboard) { topBar } content: { … }
@@ -196,8 +205,8 @@ OLScreen(identifier: "screen.working", mode: .dashboard) { topBar } content: { �
 | | Dashboard (`.dashboard`) | Utility (`.utility`, the default) |
 | --- | --- | --- |
 | Purpose | Monitoring, progress, a summary | Finding, managing, organising |
-| Page | `OL.ground`: near-black `141413` in dark, `FCFBF7` in light | `OL.canvas`: lifted `24221F` in dark, `F7F4ED` in light |
-| Card | `OL.card` (`24221F` / `F7F4ED`), floating: no ring, no shadow in dark, a soft shadow in light | `OL.surface` (`35322D` / `FCFBF7`), the card shadow, a 1 pt `line` ring in dark |
+| Page | `OL.ground`: near-black `141413` in dark, `FCFBF7` in light | `OL.canvas`: the same near-black `141413` in dark, the cream `F7F4ED` in light |
+| Card | `OL.card` (`24221F` / `F7F4ED`), one layer up, floating: no ring, no shadow in dark, a soft shadow in light | `OL.surface` (`35322D` / `FCFBF7`), two layers up, the card shadow, a 1 pt `line` ring in dark |
 | Content | Cards (`OLCard`), hero figures, rings, sparklines, bars | Rows, grouped cards of rows, forms |
 | Openlist screens | Working, Activity, a Today summary, any stats view | Lists, a list page, Inbox, Task detail, Find, Settings, Trash, Capture |
 
@@ -402,7 +411,7 @@ extension View { func olToggle() -> some View }  // a native switch tinted OL.co
 
 The skill swaps `Toggle` in a section for a pill or segment. `OLPillToggle`
 is "Off | On" with the picked part raised (on: `accent` with white words;
-off: `surface` with ink). It is a `Toggle` to VoiceOver and Voice Control
+off: `raised` with ink; the picked part's words bold). It is a `Toggle` to VoiceOver and Voice Control
 (`.accessibilityRepresentation`), so put the accessibility identifier on the
 pill as you would on the `Toggle` it replaces. No UI test drives one yet:
 when you swap a tested `Toggle`, check the test still finds it as a switch.
@@ -475,6 +484,23 @@ edit mode preserves beauty).
 - **Chips, segmented controls, checkboxes, rows** take the new tokens
   automatically (on-chips and the selected checkbox are honey; done ticks
   use `onSuccess`).
+- **Segmented controls** (`OLSegmented`, `OLViewPicker` for Lists' Cards and
+  Tasks and Triage's Inbox and No date, `OLViewToggle`, the pill's parts):
+  the picked part is `OLPickedPart`, a `raised` capsule lighter than the
+  `sunken` track in both appearances (a card's `surface` sat darker than the
+  track in dark, so the choice read as grey on grey), its label bold ink,
+  the rest medium `muted`; with Increase Contrast it also takes a 1.5 pt
+  `lineStrong` edge.
+- **iPad shell** (`PadWorkspace`): the sidebar's places are Today, Inbox,
+  Lists, Work, Find, Settings and each list. A list, Find or Settings at the
+  bottom of the detail's stack is the place lit in the sidebar, so its page
+  drops its way back (`OLSidebarTopBar` through `OLTopBar`); Settings is
+  such a place, its page in the detail column with a serif title in place
+  of the phone sheet's eyebrow and Done. Capture is a 540 pt popover from
+  the toolbar's + (from Say tasks when it starts listening), beside the
+  button, clear of the sidebar and above the keyboard. Narrower windows
+  without the sidebar keep the phone's sheets; `PhoneNavigator`
+  `layoutChanged(usesSidebar:)` moves Settings between the two.
 
 ### Colour maths
 
@@ -538,7 +564,7 @@ Non-negotiable, and what the components already do:
 
 Feature screens inherit these without code changes:
 
-- Colours: the accent is honey (`8C6B31` light, `96702D` dark) instead of
+- Colours: the accent is honey (`8C6B31` light, a bronze `715422` in dark) instead of
   ink; surfaces are warm-tinted palette values; `ink` is `1A1A1A`/white;
   danger, success and amber come from the palette's semantic colours; `info`
   (low priority) is the palette's teal; `star` is the brand's gold.

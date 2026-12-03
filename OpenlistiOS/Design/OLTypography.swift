@@ -45,6 +45,9 @@ enum OLFont {
     static let buttonSmall = Font.subheadline.weight(.semibold)
     /// 13 semibold: a segment.
     static let segment = Font.footnote.weight(.semibold)
+    /// A segment's label: bold when it's the one picked, so the choice reads
+    /// in its words as well as its fill; medium otherwise.
+    static func segment(picked: Bool) -> Font { Font.footnote.weight(picked ? .bold : .medium) }
     /// 11 semibold: a dock tab's label, at the system tab bar's size. The dock
     /// holds it at the default text size and offers the Large Content Viewer.
     static let tabLabel = Font.system(size: 11, weight: .semibold)

@@ -59,7 +59,9 @@ private struct PhoneShell: View {
         // Capture and Settings are sheets: a task to finish, and options to
         // set, over the screen they came from. Settings has its own stack and
         // keeps every change as it's made, so a swipe down loses nothing.
-        .sheet(item: $navigator.sheet) { sheet in
+        // Beside the iPad's sidebar, Settings is a place in the detail column
+        // and Capture a popover from the toolbar's + (`PadWorkspace`).
+        .sheet(item: rootSheet) { sheet in
             PhoneSheetContent(sheet: sheet)
                 .environment(env)
                 .environment(\.phoneLibrary, library)
@@ -85,9 +87,19 @@ private struct PhoneShell: View {
         .onAppear {
             env.actions.sceneUndoManager = undoManager
             env.windowAppeared(restoring: savedPlace)
+            navigator.layoutChanged(usesSidebar: usesSidebar)
         }
+        .onChange(of: usesSidebar) { _, sidebar in navigator.layoutChanged(usesSidebar: sidebar) }
         .onChange(of: undoManager) { _, manager in env.actions.sceneUndoManager = manager }
         .onChange(of: navigator.place) { _, place in savedPlace = try? JSONEncoder().encode(place) }
+    }
+
+    /// The navigator's sheet, but for what the sidebar's window shows its own
+    /// way: Settings in the detail column, Capture in a popover.
+    private var rootSheet: Binding<PhoneSheet?> {
+        let navigator = env.navigator
+        let usesSidebar = usesSidebar
+        return Binding(get: { usesSidebar ? nil : navigator.sheet }, set: { navigator.sheet = $0 })
     }
 
     /// The sidebar whenever the window is regular width, whatever the
@@ -158,21 +170,39 @@ struct PhoneTabStack: View {
     var body: some View {
         let navigator = env.navigator
         NavigationStack(path: Binding(get: { navigator.path(for: tab) }, set: { navigator.setPath($0, for: tab) })) {
-            page(root)
+            page(root, route: nil)
                 .navigationDestination(for: PhoneRoute.self) { route in
-                    page(PhoneScreen(route: route))
+                    page(PhoneScreen(route: route), route: route)
                 }
         }
     }
 
-    private func page(_ content: some View) -> some View {
-        content
+    /// `route` nil for the tab's root.
+    private func page(_ content: some View, route: PhoneRoute?) -> some View {
+        let path = env.navigator.path(for: tab)
+        return content
             .environment(env)
             .environment(\.showsWorkspaceToolbar, showsWorkspaceToolbar)
+            .environment(\.olSidebarTopBar, sidebarTopBar(for: route, in: path))
             .navigationBarBackButtonHidden(showsWorkspaceToolbar)
             .toolbar {
-                if showsWorkspaceToolbar { PadWorkspaceToolbar(navigator: env.navigator) }
+                if showsWorkspaceToolbar {
+                    PadWorkspaceToolbar(navigator: env.navigator, isTop: route.map { path.last == $0 } ?? path.isEmpty)
+                }
             }
+    }
+
+    /// A list, Find or Settings at the bottom of a stack beside the sidebar
+    /// is the sidebar's place on show, lit there: its page drops the way
+    /// back to the tab's root, which is a sidebar row too, and Settings its
+    /// sheet's Done for a title, as the sidebar's other places have.
+    private func sidebarTopBar(for route: PhoneRoute?, in path: [PhoneRoute]) -> OLSidebarTopBar? {
+        guard showsWorkspaceToolbar, let route, path.first == route else { return nil }
+        switch route {
+        case .list, .find: return OLSidebarTopBar(identifier: route.screenIdentifier)
+        case .settings: return OLSidebarTopBar(identifier: route.screenIdentifier, title: "Settings")
+        default: return nil
+        }
     }
 
     @ViewBuilder private var root: some View {
