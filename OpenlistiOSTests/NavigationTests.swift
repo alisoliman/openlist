@@ -455,6 +455,64 @@ struct NavigationTests {
         #expect(phone.env.hasShownWindow)
     }
 
+    /// On a wide iPad a task opens in a column beside the page it came from:
+    /// the stack keeps both, the page's stack shows the page, another task
+    /// takes the column's place, its history pushes inside it, anything else
+    /// goes on the page beside it, and capture keeps that page's list.
+    @Test func aWideWindowOpensATaskBesideItsPage() {
+        let navigator = PhoneNavigator()
+        let list = UUID(), other = UUID(), child = UUID()
+        navigator.layoutChanged(usesSidebar: true)
+        navigator.taskColumnChanged(fits: true)
+        navigator.show(.list(list))
+        navigator.open(.taskDetail(Self.id))
+        #expect(navigator.listsPath == [.list(list), .taskDetail(Self.id)])
+        #expect(navigator.mainPath(for: .lists) == [.list(list)])
+        #expect(navigator.taskColumn(for: .lists) == [.taskDetail(Self.id)])
+        #expect(navigator.showsTaskColumn)
+        #expect(navigator.captureRequest.listID == list)
+
+        navigator.open(.taskDetail(other))
+        #expect(navigator.listsPath == [.list(list), .taskDetail(other)])
+        navigator.open(.taskHistory(other))
+        #expect(navigator.taskColumn(for: .lists) == [.taskDetail(other), .taskHistory(other)])
+        navigator.pop()
+        #expect(navigator.taskColumn(for: .lists) == [.taskDetail(other)])
+        navigator.open(.taskDetail(child))
+        navigator.closeTaskColumn()
+        #expect(navigator.listsPath == [.list(list)])
+
+        // A swipe back on the page takes its column with it.
+        navigator.open(.taskDetail(Self.id))
+        navigator.setMainPath([], for: .lists)
+        #expect(navigator.listsPath.isEmpty)
+
+        // Anything else goes on the page, closing the column.
+        navigator.show(.list(list))
+        navigator.open(.taskDetail(Self.id))
+        navigator.open(.find("#travel"))
+        #expect(navigator.listsPath == [.list(list), .find("#travel")])
+
+        // Narrower, the task pushes over the page as on the phone.
+        navigator.open(.taskDetail(Self.id))
+        navigator.taskColumnChanged(fits: false)
+        #expect(navigator.mainPath(for: .lists) == navigator.listsPath)
+        #expect(navigator.taskColumn(for: .lists).isEmpty)
+        navigator.open(.taskDetail(other))
+        #expect(navigator.listsPath == [.list(list), .find("#travel"), .taskDetail(Self.id), .taskDetail(other)])
+    }
+
+    /// The column splits off only task pages on top of the stack.
+    @Test func theTaskColumnTakesTheTaskPagesOnTop() {
+        let list = UUID(), other = UUID()
+        #expect(PhoneNavigator.taskColumnStart(in: []) == nil)
+        #expect(PhoneNavigator.taskColumnStart(in: [.list(list)]) == nil)
+        #expect(PhoneNavigator.taskColumnStart(in: [.taskDetail(Self.id)]) == 0)
+        #expect(PhoneNavigator.taskColumnStart(in: [.list(list), .taskDetail(Self.id), .taskHistory(Self.id)]) == 1)
+        #expect(PhoneNavigator.taskColumnStart(in: [.taskDetail(other), .find(""), .taskDetail(Self.id)]) == 2)
+        #expect(PhoneNavigator.taskColumnStart(in: [.taskDetail(Self.id), .list(list)]) == nil)
+    }
+
     /// A task's page closed by sending it to Trash opens again with Undo,
     /// unless the user has moved on.
     @Test func undoingATrashFromItsPageReopensIt() {

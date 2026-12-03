@@ -22,7 +22,8 @@ struct OLChip: View {
     var symbol: String?
     /// One of the mockups' own glyphs, in place of `symbol`.
     var icon: OLIcon?
-    /// A leading emoji or list glyph: a destination's "📥 Inbox".
+    /// A leading emoji, a list's glyph: "🗻 Weekend in Kyoto". The Inbox
+    /// takes `symbol: "tray"` instead, the glyph the dock and sidebar draw.
     var glyph: String?
     var style: Style = .plain
     var small = false
@@ -304,8 +305,13 @@ extension View {
     func olToggle() -> some View { tint(OL.controlTint) }
 }
 
-/// A binary setting as a two-part pill, "Off | On", the picked part raised:
-/// on in the accent with white words, off on `raised` with ink, both bold.
+/// A binary setting as a two-part pill, "Off | On", the picked part raised
+/// out of the track with its word in bold ink, whichever it is: one picked
+/// look, the segmented pickers' (`OLViewPicker`), so Off and On don't read
+/// as two kinds of selection. Disabled, it stays readable rather than
+/// fading: the picked part is drawn as an outline on the track rather than
+/// raised, its word still in ink, so it says what's set and that it can't
+/// be changed.
 /// It is a switch to VoiceOver and Voice Control (`accessibilityRepresentation`
 /// is a `Toggle`), so give it an identifier as you would a switch. A tap on either part sets
 /// it, with the selection haptic. With Differentiate Without Color on, the
@@ -334,7 +340,6 @@ struct OLPillToggle: View {
         }
         .padding(3)
         .background(OL.sunken, in: .capsule)
-        .opacity(isEnabled ? 1 : 0.4)
         .olFeedback(.selection, trigger: isOn)
         .accessibilityRepresentation {
             Toggle(title, isOn: $isOn)
@@ -353,13 +358,19 @@ struct OLPillToggle: View {
                 Text(label)
             }
             .font(OLFont.segment(picked: picked))
-            .foregroundStyle(picked ? (value ? OL.onAccent : OL.ink) : OL.muted)
+            .foregroundStyle(picked ? OL.ink : OL.muted)
             .padding(.horizontal, 14)
             .frame(minWidth: 52, minHeight: 32)
             .background {
                 if picked {
-                    OLPickedPart(fill: value ? OL.accent : OL.raised)
-                        .matchedGeometryEffect(id: "pill", in: namespace)
+                    Group {
+                        if isEnabled {
+                            OLPickedPart()
+                        } else {
+                            Capsule(style: .continuous).strokeBorder(OL.lineStrong, lineWidth: 1)
+                        }
+                    }
+                    .matchedGeometryEffect(id: "pill", in: namespace)
                 }
             }
             .contentShape(.capsule)

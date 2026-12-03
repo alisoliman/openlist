@@ -9,7 +9,8 @@ import SwiftUI
 
 /// A screen's scroll (`.scroll`): the canvas, 20 pt gutters, the top bar just
 /// under the status bar, and 40 pt below the last card, above the dock on a
-/// tab's page (`olDockRoom`) or else the screen's edge.
+/// tab's page (`olDockRoom`, a bar the page fades under) or else the
+/// screen's edge.
 ///
 /// The design draws its top bar in the content, where it scrolls with the
 /// page. The iPad workspace also uses the system bar for its sidebar toggle.
@@ -30,6 +31,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.olStyle) private var style
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
     @Environment(\.olSidebarTopBar) private var sidebarTopBar
+    @Environment(\.olCloseColumn) private var closeColumn
     @Environment(\.isPresented) private var isPresented
     @Environment(\.dismiss) private var dismiss
 
@@ -62,14 +64,34 @@ struct OLScreen<TopBar: View, Content: View>: View {
                 column.frame(maxHeight: .infinity, alignment: .top)
             }
         }
-        .safeAreaPadding(.bottom, dockRoom)
+        // The dock's room as a bar the page scrolls under, so rows going
+        // under the dock fade into the page behind a soft edge, as they do
+        // under a system tab bar, rather than sit legible half under its
+        // glass; the last card still comes to rest 40 pt above it.
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            if dockRoom > 0 {
+                Color.clear
+                    .frame(height: dockRoom)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background(mode.page.ignoresSafeArea())
         .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
         .modifier(ScreenIdentifier(identifier: identifier))
         .accessibilityAction(.escape) {
-            if let escape { escape() } else if isPresented { dismiss() }
+            if let escape { escape() } else if let closeColumn = ownTopBar?.closesColumn == true ? closeColumn : nil {
+                closeColumn()
+            } else if isPresented { dismiss() }
         }
+    }
+
+    /// The workspace's word on this screen's own top bar, not a sheet's
+    /// screen presented from it, which inherits the value.
+    private var ownTopBar: OLSidebarTopBar? {
+        sidebarTopBar?.identifier == identifier ? sidebarTopBar : nil
     }
 
     private static var top: String { "OLScreen.top" }
@@ -78,7 +100,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             // Only this screen's own bar takes the sidebar's role: not a
             // sheet's screen presented from it, which inherits the value.
-            topBar.environment(\.olSidebarTopBar, sidebarTopBar?.identifier == identifier ? sidebarTopBar : nil)
+            topBar.environment(\.olSidebarTopBar, ownTopBar)
             content.environment(\.olSidebarTopBar, nil)
         }
         .foregroundStyle(OL.ink)
@@ -153,8 +175,14 @@ extension EnvironmentValues {
     @Entry var olDockRoom: CGFloat = 0
     /// Changes each time the tab's root page is asked to scroll to its top.
     @Entry var olScrollToTop = 0
-    /// Set by the iPad's workspace on the page its sidebar has lit.
+    /// Set by the iPad's workspace on the page its sidebar has lit, and on
+    /// the task page in its task column.
     @Entry var olSidebarTopBar: OLSidebarTopBar?
+    /// Closes the iPad's task column: its page's ×, and VoiceOver's escape.
+    @Entry var olCloseColumn: OLColumnClose?
+    /// The task open in the iPad's task column, on the page beside it: its
+    /// row there shows selected, as a list's row does beside an inspector.
+    @Entry var olOpenTaskID: UUID?
 }
 
 private struct ScreenIdentifier: ViewModifier {
@@ -177,13 +205,15 @@ private struct ScreenIdentifier: ViewModifier {
 ///
 /// On a page the iPad's sidebar has lit (`OLSidebarTopBar`) the leading
 /// item, the way back or a sheet's eyebrow, gives way: to nothing, the
-/// sidebar being the way between places, or to the place's serif title in
-/// place of a sheet's eyebrow and Done. A bar left with nothing to show
-/// takes no room.
+/// sidebar being the way between places, its buttons going up into the
+/// workspace's toolbar row, or to the place's serif title in place of a
+/// sheet's eyebrow and Done. A bar left with nothing to show takes no room.
+/// In the iPad's task column the way back gives way to a × that closes it.
 struct OLTopBar<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
     @Environment(\.olSidebarTopBar) private var sidebar
+    @Environment(\.olCloseColumn) private var closeColumn
 
     init(@ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         self.leading = leading()
@@ -191,7 +221,19 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
     }
 
     var body: some View {
-        if let sidebar, let title = sidebar.title {
+        if let sidebar, sidebar.closesColumn {
+            // The task column's page: × closes the column, as an
+            // inspector's does, where the way back would read as going to
+            // the page that's still beside it.
+            HStack(spacing: 8) {
+                OLIconButton("xmark", label: "Close", kind: .bare, iconSize: 20, tint: OL.ink) { closeColumn?() }
+                    .accessibilityIdentifier("column.close")
+                Spacer(minLength: 0)
+                HStack(spacing: 0) { trailing }
+            }
+            .frame(minHeight: 44)
+            .padding(.horizontal, -10)
+        } else if let sidebar, let title = sidebar.title {
             HStack(spacing: 8) {
                 OLTitle(title)
                 Spacer(minLength: 0)
@@ -201,13 +243,16 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
             // as Find's field does under its title.
             .padding(.bottom, OLMetrics.headerGap - 8)
         } else if sidebar != nil {
+            // A row of its own would stack these under the workspace's Say
+            // tasks and +: they go up into that row, before them, in the
+            // glass they draw themselves.
             if Trailing.self != EmptyView.self {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    trailing
-                }
-                .frame(minHeight: 44)
-                .padding(.horizontal, -10)
+                Color.clear
+                    .frame(height: 0)
+                    .toolbar {
+                        ToolbarItemGroup(placement: .topBarTrailing) { trailing }
+                            .sharedBackgroundVisibility(.hidden)
+                    }
             }
         } else {
             HStack(spacing: 8) {
@@ -221,6 +266,17 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
     }
 }
 
+/// What closes the iPad's task column, handed to its page's top bar: one
+/// action whatever the column shows, so it compares equal to itself and
+/// the page needn't redraw for it.
+nonisolated struct OLColumnClose: Equatable, Sendable {
+    let perform: @MainActor @Sendable () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { true }
+
+    @MainActor func callAsFunction() { perform() }
+}
+
 /// A page shown as the iPad sidebar's place (a list, Find, Settings at the
 /// bottom of the detail's stack), for its top bar: the sidebar row lit
 /// beside it already says where it is and goes back to the tab's root, so
@@ -230,6 +286,9 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
 struct OLSidebarTopBar: Hashable {
     let identifier: String
     var title: String?
+    /// The page is the iPad's task column's (`PadWorkspace`): its way back
+    /// is a × that closes the column (`olCloseColumn`).
+    var closesColumn = false
 }
 
 extension OLTopBar where Trailing == EmptyView {
@@ -257,9 +316,10 @@ struct OLEyebrow: View {
     }
 }
 
-/// "< Today" (`.back`): the previous screen's title in the accent text, or
-/// "Back" for a title too long for the bar, as UIKit shortens it; VoiceOver
-/// always hears where it goes.
+/// "< Today" (`.back`): the previous screen's title in the accent text,
+/// cut short with an ellipsis when it's too long for the bar, so the link
+/// still names where it goes rather than a bare "Back"; VoiceOver always
+/// hears the whole title.
 struct OLBackButton: View {
     let title: String
     let action: () -> Void
@@ -268,6 +328,16 @@ struct OLBackButton: View {
 
     /// The longest title the bar shows in full beside a screen's own buttons.
     static let longestTitle = 20
+
+    /// `title` as the link shows it: whole, or its first words up to
+    /// `longestTitle` characters and an ellipsis.
+    static func shown(_ title: String) -> String {
+        guard title.count > longestTitle else { return title }
+        let cut = title.prefix(longestTitle - 1)
+        // At a word's end where there's one to cut at, else mid-word.
+        let words = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
+        return words.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)) + "…"
+    }
 
     init(_ title: String, action: @escaping () -> Void) {
         self.title = title
@@ -280,7 +350,7 @@ struct OLBackButton: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: chevron, weight: .medium))
                     .frame(width: chevron + 2, height: chevron + 2)
-                Text(title.count > Self.longestTitle ? "Back" : title)
+                Text(Self.shown(title))
                     .lineLimit(1)
             }
             .font(OLFont.link)

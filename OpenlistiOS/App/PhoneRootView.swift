@@ -36,8 +36,12 @@ private struct PhoneShell: View {
         @Bindable var navigator = env.navigator
         Group {
             if usesSidebar {
+                // Beside a task column the tray sits over the page the task
+                // came from, clear of a bar of that page's own (Select's).
                 PadWorkspace(sidebarVisibility: $sidebarVisibility,
-                             trayBottom: trayLift(showsDock: false, screenBar: navigator.showsScreenBar && !isKeyboardUp))
+                             trayBottom: trayLift(showsDock: false,
+                                                  screenBar: (navigator.showsTaskColumn ? !navigator.dockHiders.isEmpty
+                                                      : navigator.showsScreenBar) && !isKeyboardUp))
             } else {
                 dockWorkspace
             }
@@ -186,7 +190,8 @@ struct PhoneTabStack: View {
 
     var body: some View {
         let navigator = env.navigator
-        NavigationStack(path: Binding(get: { navigator.path(for: tab) }, set: { navigator.setPath($0, for: tab) })) {
+        // Less the iPad's task column, which sits beside the stack (`PadWorkspace`).
+        NavigationStack(path: Binding(get: { navigator.mainPath(for: tab) }, set: { navigator.setMainPath($0, for: tab) })) {
             page(root, route: nil)
                 .navigationDestination(for: PhoneRoute.self) { route in
                     page(PhoneScreen(route: route), route: route)
