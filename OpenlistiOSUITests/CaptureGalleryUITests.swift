@@ -210,6 +210,25 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(open("trash", screen: "screen.trash"))
     }
 
+    // MARK: Session D
+
+    /// A task's History once it has a change on its timeline: starred on its
+    /// page first, then History from the ⋯ menu.
+    func test23_task_history_changes() {
+        let app = open("task:Write interview feedback for Priya", screen: "screen.taskDetail")
+        let star = app.buttons["detail.star"]
+        expect(star, "Task detail's star")
+        star.tap()
+        let more = app.buttons["detail.more"]
+        expect(more, "Task detail's ⋯ menu")
+        more.tap()
+        let history = app.buttons["Task history"]
+        expect(history, "the ⋯ menu's Task history")
+        history.tap()
+        expect(app.screen("screen.taskHistory"), "the task's History")
+        snap(app)
+    }
+
     // MARK: Helpers
 
     /// `test07_triage_inbox` → `07-triage-inbox`.

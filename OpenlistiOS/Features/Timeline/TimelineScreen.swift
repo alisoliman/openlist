@@ -72,11 +72,13 @@ private struct TimelinePage: View {
         } content: {
             OLHeader(forWork ? "Work" : "Today")
             if forWork {
-                // Today's Now card, its lines alone: the timeline under it
-                // plans the rest.
+                // The minutes worked today over the day's strip, then Today's
+                // Now card, its lines alone: the timeline under it plans the rest.
+                WorkTodayCard(now: now)
+                    .padding(.top, OLMetrics.headerGap)
                 TodayScheduleCard(schedule: PhoneSchedule.make(env: env, now: now, meetings: meetings),
                                   work: PhoneWork(env: env, now: now), now: now, showsNotes: false)
-                    .padding(.top, OLMetrics.headerGap)
+                    .padding(.top, OLMetrics.cardGap)
             }
             if !forWork {
                 let selection = Binding(get: { day }, set: { navigator.selectDay($0, now: now, calendar: calendar) })

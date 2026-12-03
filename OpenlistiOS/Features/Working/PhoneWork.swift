@@ -26,6 +26,9 @@ struct PhoneWork {
     /// Minutes to go: to its estimate while it runs or is paused, to the end
     /// of its slot while planned.
     var remainingMinutes: Double = 0
+    /// Minutes recorded on this occurrence so far, across its sessions: what
+    /// Working leads with while the work runs or is paused.
+    var workedMinutes: Double = 0
 
     init(env: PhoneEnvironment, now: Date) {
         let calendar = env.calendar
@@ -35,6 +38,7 @@ struct PhoneWork {
             state = .working
             let block = blocks.first { $0.isActive } ?? blocks.first { $0.occurrenceID == session.occurrenceID && $0.end > now }
             remainingMinutes = calendar.remainingMinutes(for: task, now: now)
+            workedMinutes = calendar.trackedMinutes(for: task, now: now)
             start = block?.start ?? session.startedAt
             end = block?.end ?? now.addingTimeInterval(remainingMinutes * 60)
         } else if let task = calendar.resumableTask {
@@ -43,6 +47,7 @@ struct PhoneWork {
             let block = blocks.first { $0.id == calendar.pausedBlockID }
                 ?? blocks.first { $0.occurrenceID == task.occurrenceID && !$0.isCompleted }
             remainingMinutes = calendar.remainingMinutes(for: task, now: now)
+            workedMinutes = calendar.trackedMinutes(for: task, now: now)
             start = block?.start
             end = block?.end
         } else if let block = blocks.first(where: { block in
@@ -62,6 +67,18 @@ struct PhoneWork {
     var leftText: String { "\(minutesLeft) min left" }
 
     var minutesLeft: Int { max(0, Int(remainingMinutes.rounded(.up))) }
+
+    /// Whole minutes worked, a started one not yet counted.
+    var minutesWorked: Int { max(0, Int(workedMinutes.rounded(.down))) }
+
+    /// How far through what it's given the work is, 0–1: worked against
+    /// worked and left (its estimate, or its extension) while it runs or is
+    /// paused; through its slot by the clock while only planned.
+    func workedFraction(now: Date) -> Double {
+        guard state != .planned else { return progress(now: now) }
+        let whole = workedMinutes + remainingMinutes
+        return whole > 0 ? min(1, max(0, workedMinutes / whole)) : 0
+    }
 
     /// How far through its block the work is, 0–1: by the minutes left while
     /// it runs or is paused, so a paused bar holds still; by the clock while
