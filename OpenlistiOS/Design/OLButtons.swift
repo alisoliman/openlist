@@ -328,6 +328,9 @@ private struct OLPrimaryButton: ViewModifier {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .tint(OL.accent)
+            // `OLScreen` gives its column ink, which would otherwise win over
+            // `.borderedProminent`'s white: ink on the accent is under 4:1.
+            .foregroundStyle(OL.onAccent)
             .fontWeight(.semibold)
     }
 }
