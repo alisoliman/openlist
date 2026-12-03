@@ -278,6 +278,11 @@ def derive():
     # The tray and bulk bar: a dark slab in both appearances, white words on it.
     put("tray", p["surface"], dark_well, note="Palette.surface / a dark well: the tray and the bulk bar")
     put("onTray", p["textPrimary"], p["textPrimary"], note="Palette.textPrimary: words on the tray")
+    # The floating bars over a page: a warm dark, never the page's near-black.
+    put("floatingBar", utility_card, dark_well, p["cardBackground"], lift(dark_well, layer),
+        "The dark mode's utility card in light, a warm dark a layer off the near-black page, and its well in "
+        "dark; with Increase Contrast a layer further from the page (Palette.cardBackground, a layer above the "
+        "well): the floating bars, the tray and Select's actions. White reads on it at 7:1 in each")
 
     # A ring's gradient: the brand between its two collection neighbours, as rings.
     below, above = (ITEMS - 1) // 2, ITEMS // 2

@@ -116,7 +116,7 @@ Activity use `OLPalette(scheme, contrast:)`, which fixes one appearance.
 | Highlight (10%) | `highlight`, `onHighlight`, `info` | Badges, highlights, low priority |
 | Status | `danger`/`onDanger`/`dangerSoft`, `success`/`onSuccess`/`successText`/`successSoft`, `amber` | Late, destructive hold, done, medium priority |
 | Star | `star`, `starText` | The star: the brand's own gold |
-| Tray | `tray`, `onTray` | The tray and the bulk bar: a dark slab in both appearances |
+| Floating bars | `floatingBar`, `onTray` | The tray and Select's bar: a warm dark in both appearances, never the page's near-black (`tray` is kept only for the gallery) |
 | Rings | `OL.ringColors` (`ringStart`, `star`, `ringEnd`) | A ring's gradient: amber → honey → gold |
 | Heatmap | `OL.heat(level)` (uses `heatEmpty`) | Activity's squares |
 | Collection | `OL.collection[0…5]` (`fill`, `text`) | The app's own sets: screens, sections, dashboard cards |
@@ -159,6 +159,7 @@ surface (in dark it is only 2.2:1 on the page). Words in the brand are
 | `amber` | `A47415` | `E6AC39` | `805A10` | `E6AC39` | Palette.warning at 3:1: medium priority |
 | `tray` | `141413` | `46423B` | `141413` | `46423B` | Palette.surface / a dark well: the tray and the bulk bar |
 | `onTray` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | Palette.textPrimary: words on the tray |
+| `floatingBar` | `35322D` | `46423B` | `24221F` | `58534A` | The dark mode's utility card in light, its well in dark; with Increase Contrast a layer further from the page: the tray and Select's bar, white words at 7:1 |
 | `ringStart` | `AB7131` | `B28555` | `855826` | `C9AA88` | Palette.lightItem2 / Palette.item2 at 3:1: a ring's start |
 | `ringEnd` | `947B31` | `A78B32` | `736026` | `CAAC4D` | Palette.lightItem3 / Palette.item3 at 3:1: a ring's end |
 | `warmShadow` | `141413` | `141413` | `141413` | `141413` | Palette.surface: the light mode's shadows |
@@ -183,7 +184,7 @@ surface in the Roles table:
 | --- | --- | --- | --- |
 | Words | `ink`, `muted`, `accentText`, `starText`, `info`, `danger`, `successText`, every `collection[i].text` | 4.5:1 | 7:1 |
 | Rings, symbols | `lineStrong`, `star`/`accentRing`, `ringStart`, `ringEnd`, `success`, `amber` | 3:1 | 4.5:1 |
-| Fill + its words | `accent`/`onAccent` (7:1 in dark), `highlight`/`onHighlight`, `danger`/`onDanger`, `tray`/`onTray`, `raised`/`ink`, every `collection[i].fill`/`ink`, soft chips and their status words | 4.5:1 | 7:1 |
+| Fill + its words | `accent`/`onAccent` (7:1 in dark), `highlight`/`onHighlight`, `danger`/`onDanger`, `floatingBar`/`onTray`, `raised`/`ink`, every `collection[i].fill`/`ink`, soft chips and their status words | 4.5:1 | 7:1 |
 | Picked part on its well | `raised` on `sunken` | lighter, ΔE ≥ 6 | lighter, ΔE ≥ 6, plus a `lineStrong` edge |
 | Fill + its glyph | `success`/`onSuccess` (a tick) | 3:1 | 4.5:1 |
 | Hairline | `line` on `surface` | (decorative) | 3:1 |
@@ -476,10 +477,13 @@ edit mode preserves beauty).
   screen's `identity.text` on an `accentSoft` pill; the Inbox badge is
   `highlight` with white digits.
 - **The +**: glass tinted `OL.accent` (honey), white plus.
-- **Tray**: `OL.tray` (near-black in light, a lifted well in dark), white
-  words and a white-14% Undo capsule, 16 pt corners; the drain is the
-  status colour, `accentRing` for accent messages, white 45% otherwise.
-- **Bulk bar**: `OL.tray` capsule, white icons.
+- **Tray**: `OL.floatingBar` (a warm dark in both appearances, with a
+  hairline edge under Increase Contrast), white words and a white-14% Undo
+  capsule, 16 pt corners; the drain is one honey for every message, and a
+  failure says so with its glyph. At accessibility sizes the quoted task
+  takes one line and Undo its own full-width line. On iPad it sits over
+  the column it acts on.
+- **Bulk bar** (Select's actions): `OL.floatingBar` capsule, white icons.
 - **Sheets**: `.olSheet(grabber:mode:)`: the mode's card, 28 pt corners.
 - **Chips, segmented controls, checkboxes, rows** take the new tokens
   automatically (on-chips and the selected checkbox are honey; done ticks
@@ -582,7 +586,8 @@ Feature screens inherit these without code changes:
 - `OLFont.stat` and `OLFont.timer` are rounded (bold and semibold).
 - `OLProgressRing`'s `tint` is optional (gradient when nil);
   `OLProgressBar`'s default tint is `accentRing`.
-- Tray and bulk bar are `OL.tray`; the dock's tab on show wears its identity.
+- Tray and bulk bar are `OL.floatingBar`; the dock's tab on show, like the iPad sidebar's
+  row, wears the one `OL.selectionWash`.
 - `OLIconButton(kind: .success)` and done ticks draw in `onSuccess`.
 
 Not done here, for the feature sessions: choosing each screen's mode,
