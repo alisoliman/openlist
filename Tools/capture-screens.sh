@@ -370,7 +370,7 @@ for shot in "${MAC_SHOTS[@]}"; do mac_names+=("${shot%%|*}"); done
 OPENLIST_CAPTURE_MAC="${mac_names[*]}" OPENLIST_CAPTURE_SCREENS="${OPENLIST_CAPTURE_SCREENS:-}" \
 python3 - "$OUT" "$WORK" "$GALLERY" "$DURATION" "$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . 2>/dev/null || echo -dirty)" \
     "${RAN[@]}" <<'PY'
-import datetime, json, os, re, shutil, struct, sys
+import datetime, json, os, re, shutil, struct, subprocess, sys
 from pathlib import Path
 
 out, work, gallery = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
@@ -454,6 +454,12 @@ for variant in [v for v in ran if not v.startswith('mac')]:
         if shot in found:
             target = out / variant / f'{shot}.png'
             shutil.copyfile(found[shot][2], target)
+            # The simulator saves landscape screens in the portrait frame,
+            # turned a quarter clockwise: turn them back upright.
+            if variant.endswith('landscape'):
+                width, height = struct.unpack('>II', target.read_bytes()[16:24])
+                if height > width:
+                    subprocess.run(['sips', '-r', '270', str(target)], check=True, capture_output=True)
             captured(variant, shot, target)
             continue
         debug = None
