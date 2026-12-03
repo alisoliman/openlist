@@ -114,7 +114,9 @@ struct DuePickerForm: View {
             .padding(.top, 10)
             DatePicker("Day", selection: $date, displayedComponents: .date)
                 .datePickerStyle(.graphical)
-                .tint(OL.accent)
+                // Its month, arrows and chosen day are words and marks on
+                // the page: the ring's honey, which holds its contrast in dark.
+                .tint(OL.accentRing)
                 .padding(.top, 6)
                 .accessibilityIdentifier("duePicker.day")
             VStack(spacing: 0) {

@@ -87,7 +87,7 @@ private struct PhoneShell: View {
             env.windowAppeared(restoring: savedPlace)
         }
         .onChange(of: undoManager) { _, manager in env.actions.sceneUndoManager = manager }
-        .onChange(of: navigator.place) { _, place in savedPlace = try? JSONEncoder().encode(place) }
+        .onChange(of: navigator.place) { _, place in savedPlace = env.savedPlace(place) }
     }
 
     /// The sidebar whenever the window is regular width, whatever the

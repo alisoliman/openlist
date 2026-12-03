@@ -217,6 +217,8 @@ struct OLPosterHeader<Content: View>: View {
 struct OLGlassBackButton: View {
     let title: String
     let action: () -> Void
+    /// The chevron grows with the title beside it.
+    @ScaledMetric(relativeTo: .body) private var chevron: CGFloat = 17
 
     init(_ title: String, action: @escaping () -> Void) {
         self.title = title
@@ -227,7 +229,7 @@ struct OLGlassBackButton: View {
         Button(action: action) {
             HStack(spacing: 3) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: chevron, weight: .semibold))
                 Text(title.count > OLBackButton.longestTitle ? "Back" : title)
                     .lineLimit(1)
             }

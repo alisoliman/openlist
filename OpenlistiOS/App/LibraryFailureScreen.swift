@@ -4,10 +4,12 @@
 //
 
 import SwiftUI
+import UIKit
 
 /// What the app shows when the library can't be opened. Never an empty
 /// library in its place: one saved over it, or synced up, would lose the real
-/// one. Try again opens it afresh; restoring from a backup is on the Mac.
+/// one. Try again opens it afresh; restoring from a backup is on the Mac,
+/// and the advice under it says so.
 ///
 /// 0.5 s: the shape of a library (ghost rows) under a warning disc, a serif
 /// line saying what happened, and one filled honey Try again. Someone who
@@ -66,7 +68,7 @@ struct LibraryFailureScreen: View {
             .olPrimaryButton(block: true)
                 .accessibilityIdentifier("libraryFailure.retry")
                 .padding(.top, 28)
-            Text("If this keeps happening, quit Openlist and open it again, or restore a backup on your Mac.")
+            Text(Self.advice(device: UIDevice.current.model))
                 .font(OLFont.meta)
                 .foregroundStyle(OL.muted)
                 .multilineTextAlignment(.center)
@@ -75,6 +77,14 @@ struct LibraryFailureScreen: View {
         .frame(maxWidth: 380)
         .padding(.horizontal, OLMetrics.gutter)
         .padding(.vertical, 40)
+    }
+
+    /// What to do if Try again keeps failing, on this device: restart it;
+    /// backups are made and restored only by Openlist on a Mac, so say so
+    /// rather than point at a restore this device doesn't have.
+    static func advice(device: String) -> String {
+        "If this keeps happening, restart your \(device) and try again. "
+            + "Backups are restored with Openlist on a Mac, in Settings\u{00A0}›\u{00A0}Data."
     }
 
     /// Three ghost rows in a card, still and grey, with the warning disc

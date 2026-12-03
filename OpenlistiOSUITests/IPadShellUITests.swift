@@ -52,7 +52,9 @@ final class IPadShellUITests: XCTestCase {
         find.tap()
         app.waitForScreen("screen.find")
         XCTAssertTrue(find.isSelected)
-        app.buttons["Back to Lists"].tap()
+        // A sidebar place has no back button of its own: the sidebar is the way back.
+        XCTAssertFalse(app.buttons["Back to Lists"].exists)
+        lists.tap()
         app.waitForScreen("screen.lists")
         XCTAssertTrue(lists.isSelected)
 
@@ -62,11 +64,12 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.list")
         XCTAssertTrue(list.isSelected)
         XCTAssertFalse(lists.isSelected)
+        XCTAssertFalse(app.buttons["Back to Lists"].exists)
         find.tap()
         app.waitForScreen("screen.find")
         XCTAssertTrue(find.isSelected)
         XCTAssertFalse(list.isSelected)
-        app.buttons["Back to Lists"].tap()
+        lists.tap()
         app.waitForScreen("screen.lists")
         XCTAssertTrue(lists.isSelected)
 
@@ -96,7 +99,7 @@ final class IPadShellUITests: XCTestCase {
 
         sidebar("find", in: app).tap()
         app.waitForScreen("screen.find")
-        app.buttons["Back to Lists"].tap()
+        sidebar("lists", in: app).tap()
         app.waitForScreen("screen.lists")
         XCTAssertEqual(filter.value as? String, "Reading", "Back should preserve the selected list filter")
     }

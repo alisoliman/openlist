@@ -96,6 +96,7 @@ private struct FindPage: View {
     @State private var text = ""
     @State private var didStart = false
     @FocusState private var isFocused: Bool
+    @Environment(\.showsWorkspaceToolbar) private var showsSidebar
 
     var body: some View {
         let navigator = env.navigator
@@ -108,10 +109,18 @@ private struct FindPage: View {
         // a list's name can hold.
         let words = isEmpty ? [] : language.parse(full).filter.text
         let lists = FindScreen.lists(matching: words, in: library)
+        // From an iPad's sidebar, its title takes the bar as the other places'
+        // do, with no back button beside the sidebar that shows where it is.
+        let isSidebarPlace = env.isSidebarPlace(.find(query), showsSidebar: showsSidebar)
         OLScreen(identifier: PhoneRoute.find(query).screenIdentifier) {
-            OLTopBar { OLBackButton(env.backTitle(for: .find(query))) { navigator.pop() } }
+            if isSidebarPlace {
+                OLTopBar { OLTitle("Find").padding(.leading, 10) }
+                    .padding(.top, 4)
+            } else {
+                OLTopBar { OLBackButton(env.backTitle(for: .find(query))) { navigator.pop() } }
+            }
         } content: {
-            OLHeader("Find")
+            if !isSidebarPlace { OLHeader("Find") }
             OLSearchField(text: $text, prompt: tokens.isEmpty ? "Find a task, note or #label" : "Add words or filters",
                           focus: $isFocused, clearTokens: tokens.isEmpty ? nil : { tokens = [] }) {
                 ForEach(tokens, id: \.self) { token in
@@ -327,7 +336,7 @@ private struct FindListRow: View {
                         .foregroundStyle(OL.muted)
                 }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(OLFont.meta.weight(.semibold))
                     .foregroundStyle(OL.muted)
             }
             .padding(.horizontal, 16)
