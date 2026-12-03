@@ -109,7 +109,10 @@ components, nothing picked by hand.
   one line), the list's name under it; rows unchanged (the selected state is
   the honey tick and the highlighted row). The bulk bar keeps the tray slab
   but takes the DNA's hierarchy: Mark done as a filled honey capsule with its
-  words, the three moves as icons, and Trash last, after a divider.
+  words, the three moves as icons each named under it (Today, Tomorrow,
+  Move), as the dock names its tabs, and Trash last, after a divider. Where
+  the row can't hold Mark done's words beside them, Mark done takes a line
+  of its own above them.
 
 ## Settings
 

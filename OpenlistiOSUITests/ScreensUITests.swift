@@ -435,7 +435,7 @@ final class ScreensUITests: XCTestCase {
     }
 
     /// No date deals the lists' tasks without a day, one tap a card: a day
-    /// dates it, with Undo; Later skips it until it's reviewed again. The
+    /// dates it, with Undo; Skip leaves it until it's reviewed again. The
     /// switch goes back to the Inbox's cards.
     @MainActor
     func testTriageTasksWithoutADate() {
@@ -481,8 +481,8 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["All triaged"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["4 reviewed this session."].exists)
         snap(app, "triage-undated-done")
-        // What Later set aside comes round again.
-        app.buttons["Review what you kept"].tap()
+        // What Skip set aside comes round again.
+        app.buttons["Review what you skipped"].tap()
         XCTAssertTrue(app.staticTexts["Book the ryokan"].waitForExistence(timeout: 5))
         XCTAssertEqual(position.label, "4 of 4")
         // The Inbox's pass, on the switch.

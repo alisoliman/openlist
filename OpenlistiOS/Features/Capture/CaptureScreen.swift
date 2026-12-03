@@ -27,6 +27,7 @@ struct CaptureScreen: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.olStyle) private var style
+    @Environment(\.verticalSizeClass) private var heightClass
     @State private var text = ""
     @State private var listID: UUID?
     @State private var dueDate = CaptureDueDate.automatic
@@ -38,6 +39,11 @@ struct CaptureScreen: View {
     /// Added or discarded: nothing is left to keep for later.
     @State private var isFinished = false
     @State private var height: CGFloat = 236
+    /// How wide it's shown: a phone's sheet, or an iPad's form sheet or
+    /// popover, where the lists wrap rather than scroll.
+    @State private var width: CGFloat = 0
+    /// Every list, found by name, past the ones the wrapped lists show.
+    @State private var picksList = false
     @State private var voice = VoiceCapture()
     @State private var hasAppeared = false
     /// Tasks heard, when there were several, which Add saves together.
@@ -96,6 +102,9 @@ struct CaptureScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+        // A sheet as tall as what it holds; a popover takes that height
+        // itself, and ignores this.
         .presentationDetents([.height(height)])
         // A swipe down, often meant only to lower the keyboard, would throw
         // away what's typed or heard, so it asks first, as Cancel does,
@@ -726,17 +735,58 @@ struct CaptureScreen: View {
 
     // MARK: Destinations
 
+    /// The lists wrapped onto as many lines as they take, rather than a
+    /// line that runs off the sheet's edge, where there's width for that
+    /// and height under it: an iPad's form sheet or popover, not a phone,
+    /// whose few lines above the keyboard a sideways scroll leaves free.
+    private var wrapsLists: Bool {
+        width >= 440 && heightClass != .compact
+    }
+
+    /// The lists the wrapped lines show before More: two lines' worth.
+    private static let shownLists = 9
+
     private var destinations: some View {
         let chosen = spoken.isEmpty ? destination(parse(text))?.id : destination?.id
-        return OLChipScroller {
-            ForEach(library.lists) { list in
-                OLChipButton(OLChip(list.displayTitle, glyph: list.isSystemInbox ? "📥" : list.icon,
-                                    style: list.id == chosen ? .on : .plain)) {
-                    choose(list)
+        return Group {
+            if wrapsLists {
+                let shown = shownLists(chosen: chosen)
+                OLFlowLayout {
+                    ForEach(shown) { destinationChip($0, chosen: chosen) }
+                    if library.lists.count > shown.count {
+                        OLChipButton(OLChip("More", symbol: "magnifyingglass")) { picksList = true }
+                            .accessibilityLabel("More lists")
+                            .accessibilityHint("Find any list by name")
+                            .accessibilityIdentifier("capture.moreLists")
+                    }
                 }
-                .accessibilityAddTraits(list.id == chosen ? .isSelected : [])
+            } else {
+                OLChipScroller {
+                    ForEach(library.lists) { destinationChip($0, chosen: chosen) }
+                }
             }
         }
+        .sheet(isPresented: $picksList) {
+            ListPickerSheet(title: "Add to", excluding: Set([chosen].compactMap(\.self))) { choose($0) }
+        }
+    }
+
+    /// The first lists, and the one picked when it's further down; every
+    /// list behind More.
+    private func shownLists(chosen: UUID?) -> [TaskList] {
+        var shown = Array(library.lists.prefix(Self.shownLists))
+        if let picked = library.lists.first(where: { $0.id == chosen }), !shown.contains(where: { $0.id == picked.id }) {
+            shown.append(picked)
+        }
+        return shown
+    }
+
+    private func destinationChip(_ list: TaskList, chosen: UUID?) -> some View {
+        OLChipButton(OLChip(list.displayTitle, glyph: list.isSystemInbox ? "📥" : list.icon,
+                            style: list.id == chosen ? .on : .plain)) {
+            choose(list)
+        }
+        .accessibilityAddTraits(list.id == chosen ? .isSelected : [])
     }
 
     /// The list Add saves into: the one picked, else the Inbox, which also
@@ -914,6 +964,9 @@ private struct CaptureHeader: View {
                 OLPrimaryLabel(confirmTitle).padding(.horizontal, 6)
             }
             .olPrimaryButton()
+            // Grey until there's something to add, on a well of its own: the
+            // system's faint disabled fill all but vanishes on a popover.
+            .background { if !canConfirm { Capsule(style: .continuous).fill(OL.sunken) } }
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(!canConfirm)
             // Back in to the gutter the Cancel link reaches out of.
