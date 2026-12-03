@@ -232,12 +232,13 @@ private struct InboxRow: View {
     var body: some View {
         let closing = env.actions.isClosing(task.id)
         let details = metadata(closing: closing)
-        OLTaskRow(title: task.displayTitle,
-                  state: PhoneTaskRow.check(for: task, closing: closing, now: now, calendar: env.settings.calendar),
-                  depth: depth, subtitle: details.subtitle, emphasizesTitle: true, trailing: details.trailing,
-                  onToggle: { env.actions.toggle(task) },
-                  onOpen: { env.navigator.open(.taskDetail(task.id)) },
-                  trailingControl: PhoneTaskRow.dueMenu(for: task, trailing: details.trailing, closing: closing))
+        OLTaskChipRow(title: task.displayTitle,
+                      state: PhoneTaskRow.check(for: task, closing: closing, now: now, calendar: env.settings.calendar),
+                      priority: task.isCompleted ? .none : task.priority,
+                      depth: depth, subtitle: details.subtitle, emphasizesTitle: true, trailing: details.trailing,
+                      onToggle: { env.actions.toggle(task) },
+                      onOpen: { env.navigator.open(.taskDetail(task.id)) },
+                      dueControl: PhoneTaskRow.dueMenu(for: task, trailing: details.trailing, closing: closing, style: .chip))
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)
     }

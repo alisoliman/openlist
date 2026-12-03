@@ -131,8 +131,9 @@ struct SelectMode: ViewModifier {
             if isOn { selection.remove(task.id) } else { selection.insert(task.id) }
         }
         // The checkbox and the rest of the row both pick it.
-        return OLTaskRow(title: task.displayTitle, state: isOn ? .selected : .open, trailing: trailing, separator: separator,
-                         isHighlighted: isOn, onToggle: toggle, onOpen: toggle)
+        return OLTaskChipRow(title: task.displayTitle, state: isOn ? .selected : .open, priority: task.priority,
+                             trailing: trailing, separator: separator, onToggle: toggle, onOpen: toggle)
+            .background(isOn ? OL.accentSoft : .clear)
             .olFeedback(.selection, trigger: isOn)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(task.displayTitle)
