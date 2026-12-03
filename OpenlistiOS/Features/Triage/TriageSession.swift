@@ -8,7 +8,7 @@ import Observation
 
 /// One pass through the Inbox, one card at a time, as the Mac's triage card
 /// keeps it: the cards dealt with since triage opened, and those set aside
-/// (Later, or scheduled and left in the Inbox) until the app next launches.
+/// (skipped, or scheduled and left in the Inbox) until the app next launches.
 /// No date's pass through the lists' undated tasks is kept the same way; a
 /// card it dates leaves that queue on its own.
 ///
@@ -30,7 +30,7 @@ final class TriageSession {
         case done
         /// Away until a day.
         case snoozed
-        /// Set aside with Later.
+        /// Skipped: left where it was, for another pass.
         case later
         /// Sent to Trash.
         case trashed
@@ -42,7 +42,7 @@ final class TriageSession {
             case .dated: "Dated"
             case .done: "Done"
             case .snoozed: "Snoozed"
-            case .later: "Later"
+            case .later: "Skipped"
             case .trashed: "In Trash"
             }
         }
@@ -59,7 +59,7 @@ final class TriageSession {
         }
     }
 
-    /// Set aside with Later.
+    /// Skipped, left where they were.
     private(set) var later: Set<UUID> = []
     /// Given a day from the card, which leaves them in the Inbox: the date
     /// each was given.

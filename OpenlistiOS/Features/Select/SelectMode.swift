@@ -8,9 +8,9 @@ import SwiftUI
 /// Select many (mockup 11): a mode of a list's page, its open tasks in one
 /// run to pick from under a large count of those picked, and the bulk bar in
 /// the dock's place with the design DNA's hierarchy: Mark done the one
-/// filled action, Move to today, to tomorrow and to another list as glyphs,
-/// and Move to Trash last, set apart by a rule. Each is one step with Undo
-/// in the tray, and ends the mode.
+/// filled action, Move to today, to tomorrow and to another list as glyphs
+/// named under them, as the dock's tabs are, and Move to Trash last, set
+/// apart by a rule. Each is one step with Undo in the tray, and ends the mode.
 struct SelectMode: ViewModifier {
     @Binding var isSelecting: Bool
     let listTitle: String
@@ -73,20 +73,22 @@ struct SelectMode: ViewModifier {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            OLSelectBar(
+            SelectBar(
                 primary: .init(symbol: "checkmark", label: "Mark done", isEnabled: !picked.isEmpty) {
                     finish { env.actions.complete(picked) }
                 },
                 moves: [
-                    .init(symbol: "sun.max", label: "Move to today", isEnabled: !picked.isEmpty) {
+                    .init(symbol: "sun.max", caption: "Today", label: "Move to today", isEnabled: !picked.isEmpty) {
                         finish { env.actions.schedule(picked, on: PhoneDay.today.date(now: env.now, calendar: env.settings.calendar)) }
                     },
-                    .init(symbol: "arrow.right", label: "Move to tomorrow", isEnabled: !picked.isEmpty) {
+                    .init(symbol: "arrow.right", caption: "Tomorrow", label: "Move to tomorrow", isEnabled: !picked.isEmpty) {
                         finish { env.actions.schedule(picked, on: PhoneDay.tomorrow.date(now: env.now, calendar: env.settings.calendar)) }
                     },
-                    .init(symbol: "square.grid.2x2", label: "Move to another list", isEnabled: !picked.isEmpty) { picksList = true },
+                    .init(symbol: "square.grid.2x2", caption: "Move", label: "Move to another list", isEnabled: !picked.isEmpty) {
+                        picksList = true
+                    },
                 ],
-                destructive: .init(symbol: "trash", label: "Move to Trash", isEnabled: !picked.isEmpty) {
+                destructive: .init(symbol: "trash", caption: "Trash", label: "Move to Trash", isEnabled: !picked.isEmpty) {
                     finish { env.actions.trash(picked) }
                 })
             // In the dock's place.
@@ -146,5 +148,126 @@ struct SelectMode: ViewModifier {
     private func finish(_ action: () -> Void) {
         action()
         isSelecting = false
+    }
+}
+
+/// Select's actions in the dock's place, with the design DNA's hierarchy:
+/// the one primary (Mark done) as a filled honey capsule with its words,
+/// the moves as white glyphs each named under it, as the dock's tabs are,
+/// and the destructive one last, set apart by a rule rather than by red. On
+/// the `tray` slab, 64 high. The names keep the dock's size at every text
+/// size, with the Large Content Viewer for more; where the row can't hold
+/// Mark done's words beside them (the accessibility sizes, a narrow
+/// window), Mark done takes a line of its own above them.
+private struct SelectBar: View {
+    struct Action: Identifiable {
+        let symbol: String
+        /// The word under the glyph: "Tomorrow".
+        var caption: String?
+        /// What it does, which VoiceOver hears: "Move to tomorrow".
+        let label: String
+        var isEnabled = true
+        let perform: () -> Void
+        var id: String { label }
+
+        init(symbol: String, caption: String? = nil, label: String, isEnabled: Bool = true,
+             perform: @escaping () -> Void) {
+            self.symbol = symbol
+            self.caption = caption
+            self.label = label
+            self.isEnabled = isEnabled
+            self.perform = perform
+        }
+    }
+
+    let primary: Action
+    let moves: [Action]
+    let destructive: Action
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 2) {
+                primaryButton(block: false)
+                    .padding(.trailing, 2)
+                glyphs
+            }
+            .padding(.horizontal, 10)
+            .frame(height: OLMetrics.dockHeight)
+            .background { Capsule(style: .continuous).fill(OL.tray).olShadow(.float) }
+            VStack(spacing: 6) {
+                primaryButton(block: true)
+                HStack(spacing: 2) { glyphs }
+            }
+            .padding(10)
+            .background {
+                RoundedRectangle(cornerRadius: OLMetrics.dockHeight / 2, style: .continuous).fill(OL.tray).olShadow(.float)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, OLMetrics.gutter)
+        .frame(maxWidth: OLMetrics.paperWidth)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Actions for selected tasks")
+    }
+
+    private func primaryButton(block: Bool) -> some View {
+        Button(action: primary.perform) {
+            Label(primary.label, systemImage: primary.symbol)
+                .font(OLFont.buttonSmall)
+                .labelStyle(.titleAndIcon)
+                .lineLimit(1)
+                .foregroundStyle(primary.isEnabled ? OL.onAccent : OL.onTray.opacity(0.7))
+                .padding(.horizontal, 16)
+                .frame(maxWidth: block ? .infinity : nil, minHeight: 44)
+                .background(primary.isEnabled ? OL.accent : OL.onTray.opacity(0.14), in: .capsule)
+                .contentShape(.capsule)
+                .contentShape(.hoverEffect, .capsule)
+        }
+        .buttonStyle(OLPressStyle(hover: .lift))
+        .disabled(!primary.isEnabled)
+        .fixedSize(horizontal: !block, vertical: false)
+        .accessibilityShowsLargeContentViewer()
+    }
+
+    @ViewBuilder private var glyphs: some View {
+        ForEach(moves) { glyph($0) }
+        Rectangle()
+            .fill(OL.onTray.opacity(0.28))
+            .frame(width: 1, height: 28)
+            .padding(.horizontal, 2)
+            .accessibilityHidden(true)
+        glyph(destructive)
+    }
+
+    /// A glyph over its one-word name, as the dock draws a tab: 20 pt
+    /// symbols and 11 pt words that keep their size at every text size.
+    private func glyph(_ action: Action) -> some View {
+        Button(action: action.perform) {
+            VStack(spacing: 3) {
+                Image(systemName: action.symbol)
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(height: 22)
+                if let caption = action.caption {
+                    // Whole, its column as wide as it needs: the others
+                    // share what's left, each still a 44 pt target.
+                    Text(caption)
+                        .font(OLFont.tabLabel)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .dynamicTypeSize(.large)
+            .foregroundStyle(OL.onTray)
+            .padding(.horizontal, 2)
+            .frame(minWidth: 44, maxWidth: .infinity, minHeight: 52)
+            .contentShape(.rect)
+        }
+        // Disabled, the press style dims it.
+        .buttonStyle(OLPressStyle())
+        .disabled(!action.isEnabled)
+        .accessibilityLabel(action.label)
+        .accessibilityShowsLargeContentViewer {
+            Label(action.label, systemImage: action.symbol)
+        }
     }
 }

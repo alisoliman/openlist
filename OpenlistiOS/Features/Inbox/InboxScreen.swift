@@ -81,8 +81,8 @@ struct InboxScreen: View {
                     .disabled(toTriage == 0 && captures.isEmpty)
                     .accessibilityIdentifier("inbox.triage")
                 } else {
-                    // Everything left was set aside this session: go over it again.
-                    Button("Review what you kept") {
+                    // Everything left was skipped this session: go over it again.
+                    Button("Review what you skipped") {
                         env.triage.reviewKept()
                         navigator.open(.triage(.inbox))
                     }
@@ -171,7 +171,7 @@ private struct InboxSummary: View {
             if !queue.isEmpty {
                 ages(InboxScreen.ages(of: queue, now: now, calendar: calendar))
             } else if kept > 0 {
-                Text(kept == 1 ? "1 set aside for later." : "\(kept) set aside for later.")
+                Text(kept == 1 ? "1 skipped for now." : "\(kept) skipped for now.")
                     .font(OLFont.meta)
                     .foregroundStyle(OL.muted)
             }
