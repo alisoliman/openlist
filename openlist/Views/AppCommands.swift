@@ -294,23 +294,26 @@ struct AppCommands: Commands {
 
         // View ▸ navigation, in sidebar order.
         CommandGroup(before: .sidebar) {
-            Button("Inbox") { besideCapture { env.workbench.go(.inbox) } }
+            Button("Today") { besideCapture { env.workbench.go(.today) } }
                 .keyboardShortcut("1", modifiers: .command)
                 .disabled(waits)
-            Button("Today") { besideCapture { env.workbench.go(.today) } }
+            Button("Inbox") { besideCapture { env.workbench.go(.inbox) } }
                 .keyboardShortcut("2", modifiers: .command)
                 .disabled(waits)
-            Button("Calendar") { besideCapture { env.workbench.go(.calendar) } }
+            Button("Lists") { besideCapture { env.workbench.go(.lists) } }
                 .keyboardShortcut("3", modifiers: .command)
                 .disabled(waits)
-            Button("Tasks") { besideCapture { env.workbench.go(.tasks) } }
+            Button("Work") { besideCapture { env.workbench.go(.work) } }
                 .keyboardShortcut("4", modifiers: .command)
                 .disabled(waits)
-            Button("Lists") { besideCapture { env.workbench.go(.lists) } }
+            Button("Calendar") { besideCapture { env.workbench.go(.calendar) } }
                 .keyboardShortcut("5", modifiers: .command)
                 .disabled(waits)
-            Button("Activity") { besideCapture { env.workbench.go(.activity) } }
+            Button("Tasks") { besideCapture { env.workbench.go(.tasks) } }
                 .keyboardShortcut("6", modifiers: .command)
+                .disabled(waits)
+            Button("Activity") { besideCapture { env.workbench.go(.activity) } }
+                .keyboardShortcut("7", modifiers: .command)
                 .disabled(waits)
             Button("Trash") { besideCapture { env.workbench.go(.trash) } }
                 .disabled(waits)

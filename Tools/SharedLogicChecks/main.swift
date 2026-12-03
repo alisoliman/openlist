@@ -965,20 +965,20 @@ do {
           "Day and month names come from the calendar's locale")
 }
 
-// The interface went monochrome: a stored hue moves to Neutral once, and a
-// hue chosen after that stays.
+// The Mac took the phone's honey: a stored accent, Neutral included, moves
+// to Honey once, and an accent chosen after that stays.
 do {
     let suite = "SharedLogicChecks-accent-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
-    check(AppSettings(defaults: defaults).accent == .neutral, "A new install starts on the Neutral accent")
-    defaults.removeObject(forKey: "settings.accentMovedToNeutral")
-    defaults.set("violet", forKey: "settings.accent")
+    check(AppSettings(defaults: defaults).accent == .honey, "A new install starts on the Honey accent")
+    defaults.removeObject(forKey: "settings.accentMovedToHoney")
+    defaults.set("neutral", forKey: "settings.accent")
     let moved = AppSettings(defaults: defaults)
-    check(moved.accent == .neutral && defaults.string(forKey: "settings.accent") == "neutral",
-          "A device on violet moves to Neutral once")
-    moved.accent = .blue
-    check(AppSettings(defaults: defaults).accent == .blue, "An accent chosen after the move stays")
+    check(moved.accent == .honey && defaults.string(forKey: "settings.accent") == "honey",
+          "A device on Neutral moves to Honey once")
+    moved.accent = .neutral
+    check(AppSettings(defaults: defaults).accent == .neutral, "An accent chosen after the move stays, Neutral too")
 }
 
 print("Passed \(checks) shared logic checks")

@@ -67,9 +67,12 @@ private struct NXTodayPage: View {
             // the tasks, or folded above them on a narrow page.
             NXTodayLayout(rowIDs: NXGroupsStack.rowIDs(model.groups, workbench: workbench), now: now,
                           toPlan: model.toPlan) {
-                NXScreenHeader(tile: .icon("sun.max.fill"), title: "Today",
-                               subtitle: now.formatted(.dateTime.weekday(.wide).day().month(.wide)),
-                               progress: model.progress)
+                NXScreenHeader(tile: .icon("sun.max.fill"), place: .gold, title: "Today",
+                               subtitle: now.formatted(.dateTime.weekday(.wide).day().month(.wide))) {
+                    if model.progress.total > 0 {
+                        NXDayProgress(done: model.progress.done, total: model.progress.total, overdue: model.overdue)
+                    }
+                }
             } tasks: {
                 if model.clear {
                     todayClear(done: model.progress.done)
@@ -83,6 +86,8 @@ private struct NXTodayPage: View {
     struct Model {
         var groups: [NXGroup]
         var progress: (done: Int, total: Int)
+        /// Open tasks Today holds that are overdue, which its figure names.
+        var overdue = 0
         var clear: Bool
         /// Today's open tasks with no time: no slot on the calendar and no
         /// time to be due at, which the schedule offers to fit, as the
@@ -155,7 +160,8 @@ private struct NXTodayPage: View {
             !task.isCompleted && !task.includesTime && !placed.contains(task.id) && task.id != working
                 && workbench.closing[task.id] == nil
         }.map(\.id)
-        return Model(groups: groups, progress: (done, done + agenda.openCount), clear: agenda.isClear, toPlan: toPlan)
+        return Model(groups: groups, progress: (done, done + agenda.openCount), overdue: count(overdue), clear: agenda.isClear,
+                     toPlan: toPlan)
     }
 
     private func todayClear(done: Int) -> some View {

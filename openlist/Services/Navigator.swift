@@ -10,6 +10,9 @@ import SwiftUI
 enum AppRoute: Hashable {
     case inbox
     case today
+    /// The work in hand, as the phone's Work tab: what's on now, its timer
+    /// and what's next, beside the day's schedule.
+    case work
     case calendar
     case activity
     case tasks
@@ -30,6 +33,7 @@ enum AppRoute: Hashable {
         switch self {
         case .inbox: "inbox"
         case .today: "today"
+        case .work: "work"
         case .calendar: "calendar"
         case .activity: "activity"
         case .tasks: "tasks"
@@ -46,6 +50,7 @@ enum AppRoute: Hashable {
         switch (parts.first, parts.count == 2 ? UUID(uuidString: parts[1]) : nil) {
         case ("inbox", nil): self = .inbox
         case ("today", nil): self = .today
+        case ("work", nil): self = .work
         case ("calendar", nil): self = .calendar
         case ("activity", nil): self = .activity
         case ("tasks", nil): self = .tasks

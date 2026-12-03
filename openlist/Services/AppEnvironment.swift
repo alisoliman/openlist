@@ -254,15 +254,15 @@ final class AppEnvironment {
     #if DEBUG
     /// A review session's `OpenlistOpenRoute`, as the iPhone's: what a launch
     /// opens on, so a screenshot needs no keystrokes or Accessibility access
-    /// (Tools/capture-screens.sh). A screen ("inbox", "today", "calendar",
-    /// "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
+    /// (Tools/capture-screens.sh). A screen ("inbox", "today", "work",
+    /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
     /// "task:<title>" (its list with the task's details), "search:<query>",
     /// "actions" (the palette), "new-task:<text>" or "quick-add".
     private func openLaunchRoute(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
         let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
         let name = parts.count > 1 ? parts[1] : ""
-        let screens: [String: AppRoute] = ["inbox": .inbox, "today": .today, "calendar": .calendar, "tasks": .tasks,
+        let screens: [String: AppRoute] = ["inbox": .inbox, "today": .today, "work": .work, "calendar": .calendar, "tasks": .tasks,
                                            "lists": .lists, "activity": .activity, "trash": .trash, "settings": .settings]
         // Settings opens its window once the main window, which opens it, is up.
         if parts[0] == "settings" { return Self.later(1) { [workbench] in workbench.go(.settings) } }

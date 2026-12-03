@@ -42,7 +42,7 @@ struct NextCalendarScreen: View {
     }
 
     private func header<Trailing: View>(_ dates: [Date], @ViewBuilder trailing: @escaping () -> Trailing) -> some View {
-        NXScreenHeader(tile: .icon("calendar"), title: "Calendar", subtitle: Self.rangeText(dates), trailing: trailing)
+        NXScreenHeader(tile: .icon("calendar"), place: .straw, title: "Calendar", subtitle: Self.rangeText(dates), trailing: trailing)
     }
 
     /// Each task once, at its first block in the days on show, then the
@@ -148,14 +148,25 @@ private enum NXCal {
         return max(1, Int((room / title).rounded(.down)))
     }
 
-    /// A short meeting's or block's one line: "Team standup · 09:30", cut
-    /// at its tail, so a narrow column keeps the title over the time.
+    /// How many title lines the slot holds with its time line given up:
+    /// where a one-line title would be cut short over its time, the title
+    /// takes the time's room and the time stays under the pointer and with
+    /// VoiceOver, so "Design review" reads whole in a week's narrow column.
+    static func bareTitleLines(height: CGFloat) -> Int {
+        max(1, Int(((height - 6) / (NXType.caption * 1.25)).rounded(.down)))
+    }
+
+    /// A short meeting's or block's one line: "Team standup · 09:30", or,
+    /// where the column can't hold both, the title alone, cut at its tail
+    /// only if it can't fit by itself either.
     static func oneLine(_ title: String, start: Date, color: Color? = nil) -> some View {
         let time = Text(" · \(NXFormat.clock(start))").font(.system(size: NXType.micro, weight: .medium))
             .foregroundStyle(color ?? NX.textTertiary)
-        return Text("\(Text(title).font(.system(size: NXType.caption, weight: .semibold)))\(time)")
-            .lineLimit(1)
-            .truncationMode(.tail)
+        let name = Text(title).font(.system(size: NXType.caption, weight: .semibold))
+        return ViewThatFits(in: .horizontal) {
+            Text("\(name)\(time)").lineLimit(1).fixedSize()
+            name.lineLimit(1).truncationMode(.tail)
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -259,7 +270,7 @@ private struct NXCalendarBody: View {
         // The design's flex row: the title wraps first, then the label and
         // time, none inside a word; Start keeps to the trailing edge.
         return NXFlexRow(spacing: 12) {
-            NXBreathingDot(color: style.accent, size: 8)
+            NXBreathingDot(color: style.accentMark, size: 8)
             Text("Planned now")
                 .font(.system(size: NXType.caption, weight: .semibold))
                 .kerning(0.66)
@@ -435,16 +446,23 @@ private struct NXDayHead: View {
                 .font(.system(size: NXType.micro, weight: .semibold))
                 .kerning(0.4)
                 .textCase(.uppercase)
-                .foregroundStyle(isToday ? NX.ink : NX.textTertiary)
+                .foregroundStyle(isToday ? style.accentText : NX.textTertiary)
                 .lineLimit(1)
                 .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
             // The design's grid aligns the date and the load at the foot of their boxes.
             HStack(alignment: .bottom, spacing: 4) {
+                // Today's date sits on the accent, as the iPad's day strip
+                // marks it; the pill reaches past its box, so the head keeps
+                // its height.
                 Text("\(cal.component(.day, from: date))")
-                    .font(.system(size: NXType.title, weight: .medium))
+                    .font(.system(size: NXType.title, weight: isToday ? .semibold : .medium))
                     .monospacedDigit()
-                    .foregroundStyle(weekend && !isToday ? NX.textTertiary : NX.ink)
+                    .foregroundStyle(isToday ? style.onAccent : weekend ? NX.textTertiary : NX.ink)
                     .padding(.vertical, (NXType.title - NX.lineHeight(NXType.title)) / 2)
+                    .padding(.horizontal, isToday ? 6 : 0)
+                    .background {
+                        if isToday { Capsule().fill(style.accent).padding(.vertical, -3) }
+                    }
                 Spacer(minLength: 0)
                 if load > 0 {
                     // Said as what it is where the column has room, "1.8h
@@ -698,21 +716,39 @@ private struct NXDayColumn: View {
     private func eventView(_ event: FixedBusyTime, height: CGFloat) -> some View {
         let title = event.title.isEmpty ? "Busy" : event.title
         let span = "\(NXFormat.clock(event.start))–\(NXFormat.clock(event.end))"
+        let name = Text(title).font(.system(size: NXType.caption, weight: .semibold))
+        let time = Text(span)
+            .font(.system(size: NXType.micro, weight: .medium))
+            .foregroundStyle(NX.textTertiary)
+            .lineLimit(1)
+            .lineSpacing(NXCal.timeLeading)
+            .padding(.vertical, NXCal.timeLeading / 2)
         return VStack(alignment: .leading, spacing: 1) {
-            if let lines = NXCal.titleLines(height: height) {
+            if let lines = NXCal.titleLines(height: height), lines == 1, NXCal.bareTitleLines(height: height) > 1 {
+                // Its whole title over its time where one line holds it;
+                // otherwise the title on two lines and the time under the
+                // pointer, as a narrow week column needs.
+                ViewThatFits(in: .horizontal) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        name.lineLimit(1).fixedSize()
+                            .lineSpacing(NXCal.titleLeading)
+                            .padding(.vertical, NXCal.titleLeading / 2)
+                        time
+                    }
+                    name.lineLimit(NXCal.bareTitleLines(height: height))
+                        .truncationMode(.tail)
+                        .lineSpacing(NXCal.titleLeading)
+                        .padding(.vertical, NXCal.titleLeading / 2)
+                }
+            } else if let lines = NXCal.titleLines(height: height) {
                 // The title takes the lines the slot has room for over its
                 // time, ending in an ellipsis rather than under the edge.
-                Text(title).font(.system(size: NXType.caption, weight: .semibold))
+                name
                     .lineLimit(lines)
                     .truncationMode(.tail)
                     .lineSpacing(NXCal.titleLeading)
                     .padding(.vertical, NXCal.titleLeading / 2)
-                Text(span)
-                    .font(.system(size: NXType.micro, weight: .medium))
-                    .foregroundStyle(NX.textTertiary)
-                    .lineLimit(1)
-                    .lineSpacing(NXCal.timeLeading)
-                    .padding(.vertical, NXCal.timeLeading / 2)
+                time
             } else {
                 // Too short for two lines: one, the title and when it starts.
                 NXCal.oneLine(title, start: event.start)
@@ -784,14 +820,18 @@ struct NXSessionLook {
     var missed: Bool
     /// The task's list's colour, for its checkbox.
     var listColor: Color?
+    /// Work under way's fill and words: the accent's, honey on the phone's
+    /// timeline too.
+    var accent: Color = NX.primaryButton
+    var onAccent: Color = NX.onPrimary
 
-    var foreground: Color { working ? NX.onPrimary : done ? NX.ink(0.5) : NX.ink }
-    var fill: Color { working ? NX.primaryButton : done ? NX.green.opacity(0.1) : missed ? NX.card.opacity(0.7) : NX.card }
+    var foreground: Color { working ? onAccent : done ? NX.ink(0.5) : NX.ink }
+    var fill: Color { working ? accent : done ? NX.green.opacity(0.1) : missed ? NX.card.opacity(0.7) : NX.surface }
     var ring: Color { working ? .clear : done ? NX.green.opacity(0.28) : missed ? NX.red.opacity(0.35) : NX.ink(0.12) }
     /// The checkbox's ring while the task is open.
-    var circle: Color { working ? NX.onPrimary : listColor ?? NX.ink(0.45) }
+    var circle: Color { working ? onAccent : listColor ?? NX.ink(0.45) }
     /// The time and state under the title.
-    var detail: Color { working ? NX.onPrimary.opacity(0.8) : missed ? NX.redText : NX.textTertiary }
+    var detail: Color { working ? onAccent.opacity(0.85) : missed ? NX.redText : NX.textTertiary }
     /// The dashes around a slot gone by.
     static let missedDash = NX.red.opacity(0.45)
 }
@@ -832,7 +872,8 @@ private struct NXCalendarBlock: View {
         let focused = env.navigator.openTaskID == block.taskID || workbench.focusID == block.taskID
         // The list's colour marks only the block's circle: the block is a
         // grey card, and work under way is solid ink, as on Today.
-        let look = NXSessionLook(working: working, done: done, missed: missed, listColor: library.list(task?.listID)?.nxColor)
+        let look = NXSessionLook(working: working, done: done, missed: missed, listColor: library.list(task?.listID)?.nxColor,
+                                 accent: style.accent, onAccent: style.onAccent)
         let fg = look.foreground
         let background = look.fill
         let ring = look.ring
@@ -842,48 +883,45 @@ private struct NXCalendarBlock: View {
         let movable = block.placementID != nil && !block.isActive && !done && task?.occurrenceID == block.occurrenceID
         let lifted = drag.target != nil && drag.source?.block?.id == block.id
 
+        let lines = NXCal.titleLines(height: height)
+        let bare = NXCal.bareTitleLines(height: height)
+        let detail = Text(time + (meta.map { " · " + $0 } ?? ""))
+            .font(.system(size: NXType.micro, weight: .medium))
+            .foregroundStyle(look.detail)
+            .lineSpacing(NXCal.timeLeading)
+            .padding(.vertical, NXCal.timeLeading / 2)
+            .padding(.leading, 17)
         VStack(alignment: .leading, spacing: 1) {
-            HStack(alignment: .top, spacing: 5) {
-                ZStack {
-                    if done {
-                        // The design's `background 200ms ease`, from the accent to
-                        // green as the completion settles.
-                        Circle().animation(NX.cssEase(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
-                        Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
-                            .foregroundStyle(closing ? style.onAccent : .white)
-                    } else {
-                        Circle().strokeBorder(look.circle, lineWidth: 1.3)
+            if lines == 1, bare > 1 {
+                // Its whole title over its time where one line holds it;
+                // otherwise the title on two lines and the time under the
+                // pointer and with VoiceOver, as a narrow week column needs.
+                ViewThatFits(in: .horizontal) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(alignment: .top, spacing: 5) {
+                            checkbox(done: done, closing: closing, look: look)
+                            titleText(title, done: done, foreground: fg, lines: 1).fixedSize()
+                        }
+                        detail
                     }
+                    HStack(alignment: .top, spacing: 5) {
+                        checkbox(done: done, closing: closing, look: look)
+                        titleText(title, done: done, foreground: fg, lines: bare)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(width: 12, height: 12)
-                .padding(.top, 1)
-                // Wider than the 12pt circle it draws, as a row's checkbox is,
-                // so a near miss completes rather than opening the task.
-                .contentShape(Circle().inset(by: -5))
-                .onTapGesture(perform: check)
-                .help(done ? "Reopen" : "Mark as done")
-                Text(title)
-                    .font(.system(size: NXType.caption, weight: .semibold))
-                    .strikethrough(done)
-                    .foregroundStyle(fg)
+            } else {
+                HStack(alignment: .top, spacing: 5) {
+                    checkbox(done: done, closing: closing, look: look)
                     // The lines its slot has room for over the time, never
                     // more, so the title ends in an ellipsis, not under the edge.
-                    .lineLimit(NXCal.titleLines(height: height) ?? 1)
-                    .truncationMode(.tail)
-                    .lineSpacing(NXCal.titleLeading)
-                    .padding(.vertical, NXCal.titleLeading / 2)
-            }
-            // The title keeps all its lines, as the design's, whose row never
-            // shrinks; the time and state wrap into what's left under it, and
-            // the block's edge cuts off what doesn't fit.
-            .fixedSize(horizontal: false, vertical: true)
-            if NXCal.titleLines(height: height) != nil {
-                Text(time + (meta.map { " · " + $0 } ?? ""))
-                    .font(.system(size: NXType.micro, weight: .medium))
-                    .foregroundStyle(look.detail)
-                    .lineSpacing(NXCal.timeLeading)
-                    .padding(.vertical, NXCal.timeLeading / 2)
-                    .padding(.leading, 17)
+                    titleText(title, done: done, foreground: fg, lines: lines ?? 1)
+                }
+                // The title keeps all its lines, as the design's, whose row never
+                // shrinks; the time and state wrap into what's left under it, and
+                // the block's edge cuts off what doesn't fit.
+                .fixedSize(horizontal: false, vertical: true)
+                if lines != nil { detail }
             }
         }
         .padding(.vertical, 3)
@@ -984,6 +1022,38 @@ private struct NXCalendarBlock: View {
     }
 
     private var time: String { "\(NXFormat.clock(block.start))–\(NXFormat.clock(block.end))" }
+
+    private func checkbox(done: Bool, closing: Bool, look: NXSessionLook) -> some View {
+        ZStack {
+            if done {
+                // The design's `background 200ms ease`, from the accent to
+                // green as the completion settles.
+                Circle().animation(NX.cssEase(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
+                Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
+                    .foregroundStyle(closing ? style.onAccent : .white)
+            } else {
+                Circle().strokeBorder(look.circle, lineWidth: 1.3)
+            }
+        }
+        .frame(width: 12, height: 12)
+        .padding(.top, 1)
+        // Wider than the 12pt circle it draws, as a row's checkbox is,
+        // so a near miss completes rather than opening the task.
+        .contentShape(Circle().inset(by: -5))
+        .onTapGesture(perform: check)
+        .help(done ? "Reopen" : "Mark as done")
+    }
+
+    private func titleText(_ title: String, done: Bool, foreground: Color, lines: Int) -> some View {
+        Text(title)
+            .font(.system(size: NXType.caption, weight: .semibold))
+            .strikethrough(done)
+            .foregroundStyle(foreground)
+            .lineLimit(lines)
+            .truncationMode(.tail)
+            .lineSpacing(NXCal.titleLeading)
+            .padding(.vertical, NXCal.titleLeading / 2)
+    }
 
     /// As a row's click: the task takes the focus, for the keys, and opens in
     /// the details.
@@ -1175,16 +1245,18 @@ private struct NXUnplannedColumn: View {
                     .padding(.vertical, chipLine)
                 Spacer(minLength: 4)
                 Button { env.workbench.fit(task.id) } label: {
-                    // The design's 13pt icon box, so the button, the row's
-                    // tallest, is its 23pt: 5 + 13 + 5.
-                    Image(systemName: "sparkles").font(.system(size: NXType.caption))
+                    // Named, as the inspector's Find a Slot is: a bare ✦ said
+                    // nothing. The design's 13pt line, so the button, the
+                    // row's tallest, is its 23pt: 5 + 13 + 5.
+                    Label("Find a Slot", systemImage: "sparkles")
+                        .labelStyle(NXTightLabel())
+                        .font(.system(size: NXType.caption, weight: .semibold))
                         .frame(height: 13)
                 }
-                .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
+                .buttonStyle(NXHoverButtonStyle(hover: style.chosenFill.opacity(0.7), rest: style.chosenFill, radius: 6,
                                                 padding: EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8),
-                                                foreground: NX.ink(0.5), hoverForeground: NX.ink))
+                                                foreground: style.chosenText, hoverForeground: style.chosenText))
                 .help("Plan it into the next free slot on the calendar")
-                .accessibilityLabel("Plan")
             }
         }
         .padding(.vertical, 10)
