@@ -173,6 +173,10 @@ Mode: Dashboard.
   beside it.
 - **Work on a wide iPad**: "Planned today" sits on the line "Work" does, the
   two columns' headings on one baseline.
+- **The Now card's lists** (`OLNowLead`, and `OLNowCardLine` for Next): a
+  session's list is marked by its glyph, as task rows mark it (round 3's
+  fix 16, session C): its emoji, or its symbol in its readable colour, the
+  Inbox's tray; no longer a colour dot.
 - **Minutes**: "50 min left" and "in 50 min" count from the clock's minute
   (`PhoneWork.clockMinutes`), so the work's end and the next start, a few
   seconds apart, can't read a minute apart on one card.

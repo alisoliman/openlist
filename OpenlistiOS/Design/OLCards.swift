@@ -203,6 +203,10 @@ struct OLNowCardLine: View {
     let detail: String
     /// A session's list colour, a dot before its detail; nil for a meeting.
     var listColor: Color?
+    /// A session's list's glyph before its detail, in place of the dot, as
+    /// task rows wear it: its emoji, or its symbol in `listAccent`.
+    var listIcon: String?
+    var listAccent: Color = OL.muted
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The label column, which titles line up after: 46 pt at the default
     /// size, growing with the caps' text so "NEXT" never breaks in two.
@@ -243,8 +247,10 @@ struct OLNowCardLine: View {
                 .foregroundStyle(OL.ink)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.leading)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if let listColor {
+            HStack(alignment: .firstTextBaseline, spacing: listIcon == nil ? 6 : 4) {
+                if let listIcon {
+                    OLListGlyph(icon: listIcon, accent: listAccent, size: 12)
+                } else if let listColor {
                     Circle().fill(listColor)
                         .frame(width: 7, height: 7)
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3.5 }
