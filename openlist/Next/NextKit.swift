@@ -175,10 +175,10 @@ struct NXChip: View {
 // MARK: - Priority
 
 /// A task's priority as three rising bars, as many filled as it is urgent,
-/// in its checkbox ring's colour: the phone's `OLPriorityMeter`, in rows and
-/// the inspector alike, so the count says it without the colour
-/// (Differentiate Without Color). Decorative: the checkbox or the words
-/// beside it say the priority.
+/// in the ink (`NX.priority`), never the lateness red: the phone's
+/// `OLPriorityMeter`, in rows and the inspector alike. The count says it,
+/// colour plays no part. Decorative: the checkbox or the words beside it
+/// say the priority.
 struct NXPriorityMeter: View {
     let priority: TaskPriority
     /// The bars' module: 3 is a row's, 11pt words' height.
@@ -188,7 +188,7 @@ struct NXPriorityMeter: View {
         HStack(alignment: .bottom, spacing: unit * 0.75) {
             ForEach(1...3, id: \.self) { level in
                 RoundedRectangle(cornerRadius: unit * 0.4, style: .continuous)
-                    .fill(level <= priority.rawValue ? NX.priorityStroke(priority) ?? NX.openRing : NX.ink(0.14))
+                    .fill(level <= priority.rawValue ? NX.priority : NX.ink(0.14))
                     .frame(width: unit * 1.25, height: unit * (1.5 + CGFloat(level)))
             }
         }
@@ -259,29 +259,48 @@ struct NXToggle: View {
     let isOn: Bool
     /// What VoiceOver announces; the visible label sits beside the switch.
     var label: String = ""
+    /// Held where it is by something else, as a task due today is on Today
+    /// whatever its switch says: drawn at full strength with a lock on its
+    /// knob, not dimmed as if it were off or unavailable, and a click does
+    /// nothing. VoiceOver hears it dimmed, with the hint saying why.
+    var locked = false
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) { NXSwitch(isOn: isOn) }
-        .buttonStyle(.plain)
+        Button(action: action) { NXSwitch(isOn: isOn, locked: locked) }
+        .buttonStyle(NXSwitchButtonStyle())
+        .disabled(locked)
         .accessibilityLabel(label)
         .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
     }
 }
 
+/// A switch's button: no pressed or disabled dimming, which on the honey in
+/// dark mode turns On into a muddy track that reads as Off. A switch that
+/// can't change says so with its lock (`NXSwitch.locked`); one that fades
+/// does it itself.
+private struct NXSwitchButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.contentShape(Capsule())
+    }
+}
+
 /// The switch itself, as the inspector draws it: the design's
 /// `background 180ms ease` on the track and 200ms spring on the knob, at
-/// those speeds whatever the Motion setting. On, it takes the native
-/// switches' tint, so the two kinds match.
+/// those speeds whatever the Motion setting. On, its track is the accent as
+/// a mark (`NextStyle.switchTint`), the honey light mode shows in dark mode
+/// too, rather than its darker fill for words.
 struct NXSwitch: View {
     @Environment(\.nextStyle) private var style
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     let isOn: Bool
+    /// A lock on the knob: on, and held there.
+    var locked = false
 
     var body: some View {
         Capsule()
-            .animation(NX.cssEase(180)) { $0.foregroundStyle(isOn ? style.controlTint : NX.ink(0.16)) }
+            .animation(NX.cssEase(180)) { $0.foregroundStyle(isOn ? style.switchTint : NX.ink(0.16)) }
             .frame(width: 34, height: 20)
             .overlay(alignment: .leading) {
                 // With Differentiate Without Color, On also carries the
@@ -294,6 +313,16 @@ struct NXSwitch: View {
                 Circle().fill(.white)
                     .frame(width: 16, height: 16)
                     .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
+                    .overlay {
+                        if locked {
+                            // The switch's own track colour, so it reads as
+                            // part of the switch (3:1 on white, the honey's mark).
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: NXGlyph.check, weight: .bold))
+                                .foregroundStyle(isOn ? style.switchTint : NX.textTertiary)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .offset(x: isOn ? 16 : 2)
                     .animation(style.bounce(200), value: isOn)
             }

@@ -63,11 +63,31 @@ match its line is the thing to fix.
   select with one honey wash, whichever is on show (`OL.selectionWash`,
   `NX.selectionWash`: the iPhone's dock, the iPad's sidebar, the Mac's
   sidebar), as a system sidebar keeps one selection colour; a list's row
-  keeps its own colour's wash.
+  keeps its own colour's wash. A count that asks for attention, the Inbox's
+  to triage, is the one accent's badge on every platform: `OL.accent` with
+  `OL.onAccent` digits (the Mac's `NextStyle.accent` and `onAccent`), not a
+  second hue.
+- One accent means the honey is the app's alone: no list or label of the
+  sample libraries wears the amber, which reads as it. Reading is teal on
+  both (`SampleData`, `PhoneFixture`; `FixtureTests` and TaskHistoryChecks
+  hold them to one library). The amber stays a swatch people can choose.
 - Colour that means something keeps it: overdue and destructive red, done
-  green, priority, the star, and each list's or label's own colour, on its
-  glyph, its chip (`NXListTone`), its card's figure and progress, and its
-  selected row.
+  green, the star, and each list's or label's own colour, on its glyph, its
+  chip (`NXListTone`), its card's figure and progress, and its selected row.
+  Red is lateness and destruction alone. Priority is ink: the meter's bars
+  in the secondary ink, as many filled as it's urgent (`NX.priority`), a
+  checkbox's ring its open ring whatever the priority, a typed `!high` and
+  its chip in the ink.
+- On-states read at full strength in both appearances. A switch's track is
+  the accent as a mark (`NextStyle.switchTint`, `OL.star`), the bright
+  ochre in dark mode rather than the darker fill for words; a switch held on
+  by something else (Plan for today on a task due today) keeps its colour
+  and wears a lock on its knob instead of dimming. A search match is the
+  ink on `NX.matchWash`, a honey that stands off the card and the row on
+  show in both appearances.
+- Meetings are boxes: a grey fill and a hairline edge on Today's schedule
+  and the Calendar, a gone-by one too, so a short one in a lane beside a
+  task's card reads as a meeting, not a label.
 
 **Hierarchy through scale.** The screen's subject is the largest thing on it.
 Working's minutes sit in a ring; Activity's count is a figure in SF Rounded
@@ -95,7 +115,20 @@ goes.
   No question as a heading, no stock line (Ready when you are).
 - Subtitles carry facts: counts, dates, a span, a rule that matters
   (Trash: 3 items · kept until you erase them).
-- No slop words, exclamation marks or em-dash runs; sentence case.
+- No slop words, exclamation marks or em-dash runs; sentence case for
+  headings, labels, states, tooltips and VoiceOver's words.
+- The Mac's buttons and menu items take Title Case, the macOS convention:
+  Move All to Today, Fit into Calendar, Find a Slot, Already Done, Show All
+  Open Tasks (articles, conjunctions and prepositions of four letters or
+  fewer stay lower case inside a title). The iPhone and iPad keep sentence
+  case for theirs.
+- The Mac's toolbar has one New Task control on every page: the honey pill
+  with a + alone, named under the pointer (New Task (N)) and to VoiceOver,
+  as Actions and voice capture beside it are symbols alone.
+- A name quoted in a line (Activity's changes, the tray) is whole; the line
+  cuts it to the room it has, the quoted name first, so the words around
+  it stay ("“Reply to Kasuga about the t…” done"), never at a fixed length
+  while the row has room.
 - `Tools/copy-lint.py` runs the skill's linter over every string the apps
   show. Its known false hits: Keychain's literal "Unlock", the `!priority`
   syntax, and the mockups' fixture names (Priya, Maya), which tests pin.

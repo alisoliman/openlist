@@ -126,7 +126,7 @@ extension NextTasksScreen {
             return NXGroup(id: "none", rows: [], showHead: false, emptyText: "Nothing matches these filters.")
         }
         return NXGroup(id: "none", rows: [], showHead: false, emptyText: "Nothing matches these filters.",
-                       actionLabel: "Show all open tasks") {
+                       actionLabel: "Show All Open Tasks") {
             workbench.tasksStatus = .open
             workbench.tasksListFilter = []
             workbench.tasksTitleFilter = ""
@@ -944,14 +944,14 @@ private struct NXTasksSentenceBar: View {
                 }
             case .group:
                 ForEach(TasksGroupingMode.allCases) { mode in
-                    menuRow(label: mode == .none ? "Nothing — one list" : mode == .list ? "List" : "Due date",
+                    menuRow(label: mode == .none ? "Nothing — One List" : mode == .list ? "List" : "Due Date",
                             isOn: workbench.tasksGrouping == mode) {
                         workbench.tasksGrouping = mode
                         menu = nil
                     }
                 }
             case .lists:
-                menuRow(label: "All lists", isOn: workbench.tasksListFilter.isEmpty) { workbench.tasksListFilter = [] }
+                menuRow(label: "All Lists", isOn: workbench.tasksListFilter.isEmpty) { workbench.tasksListFilter = [] }
                 ForEach(library.lists, id: \.id) { list in
                     menuRow(label: list.displayTitle, list: list, count: library.openCount(in: list.id),
                             isOn: workbench.tasksListFilter.contains(list.id)) {

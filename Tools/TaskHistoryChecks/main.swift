@@ -319,9 +319,9 @@ seeded.calendarDeviceID = "sample-check-device"
 // The phone fixture's moment, Wednesday 23 September 2026, 10:40, that captures pin.
 let sampleNow = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 23, hour: 10, minute: 40))!
 let sampleWork = SampleData.seed(into: seeded, now: sampleNow)
-check(seeded.allLists(includeArchived: true).filter { !$0.isSystemInbox }.map { "\($0.icon) \($0.title)" }
-          == ["🗻 Weekend in Kyoto", "🏡 Home", "📚 Reading", "💼 Q3 planning", "🎯 Hiring loop"],
-      "the sample has the phone fixture's lists, in its order")
+check(seeded.allLists(includeArchived: true).filter { !$0.isSystemInbox }.map { "\($0.icon) \($0.title) \($0.accent.rawValue)" }
+          == ["🗻 Weekend in Kyoto violet", "🏡 Home green", "📚 Reading teal", "💼 Q3 planning blue", "🎯 Hiring loop pink"],
+      "the sample has the phone fixture's lists, in its order and colours, none in the honey's amber")
 // The sample's done and trashed tasks are completed and trashed as a person
 // does it, and its earlier days are completions of tasks since erased, so
 // Activity agrees with what Today and the lists show; nothing else is history.

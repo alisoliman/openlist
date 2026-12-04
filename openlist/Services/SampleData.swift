@@ -66,7 +66,7 @@ enum SampleData {
 
             let kyoto = store.createList(title: "Weekend in Kyoto", icon: "🗻", accent: .violet, in: section)
             let home = store.createList(title: "Home", icon: "🏡", accent: .green, in: section)
-            let reading = store.createList(title: "Reading", icon: "📚", accent: .amber, in: section)
+            let reading = store.createList(title: "Reading", icon: "📚", accent: .teal, in: section)
             let q3 = store.createList(title: "Q3 planning", icon: "💼", accent: .blue, in: section)
             let hiring = store.createList(title: "Hiring loop", icon: "🎯", accent: .pink, in: section)
             lists = [kyoto, home, reading, q3, hiring]
