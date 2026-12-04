@@ -79,9 +79,9 @@ final class PhoneNavigator {
     /// over it, in either orientation. The workspace keeps it current with
     /// `taskColumnChanged(fits:width:)`.
     private(set) var taskColumnFits = false
-    /// The task column's width while it fits (`PadTaskColumn.width(in:)`):
+    /// The task column's width while it fits (`PadTaskColumnMeasure.width(in:)`):
     /// its ideal, or half the detail where that's less, as in portrait.
-    private(set) var taskColumnWidth = PadTaskColumn.idealWidth
+    private(set) var taskColumnWidth = PadTaskColumnMeasure.ideal
 
     #if DEBUG
     /// The component gallery, for design review. Also opens at launch with
@@ -567,7 +567,7 @@ final class PhoneNavigator {
     /// The workspace's width changed whether a task column fits beside a
     /// page, or how wide it is, or the workspace went (the window narrowed
     /// to the dock).
-    func taskColumnChanged(fits: Bool, width: CGFloat = PadTaskColumn.idealWidth) {
+    func taskColumnChanged(fits: Bool, width: CGFloat = PadTaskColumnMeasure.ideal) {
         if taskColumnFits != fits { taskColumnFits = fits }
         if taskColumnWidth != width { taskColumnWidth = width }
     }
@@ -725,5 +725,26 @@ struct CaptureDraft: Codable, Equatable {
 
     struct DefaultDay: Codable, Equatable {
         let date: Date?
+    }
+}
+
+/// The iPad task column's measures (`PadTaskColumn`). They sit with the
+/// navigator, which keeps the column's width, so it builds without the
+/// views (`Tools/run-voice-checks.sh`).
+enum PadTaskColumnMeasure {
+    /// The task page's measure: a phone's and a little more, the width it's
+    /// composed for.
+    static let ideal: CGFloat = 420
+    /// The least either side of the hairline keeps: a phone's measure.
+    static let least: CGFloat = 390
+
+    /// The column's width in a detail `width` wide, or nil where the page
+    /// and the column can't each keep a phone's measure (an iPad mini in
+    /// portrait, Split View): its ideal, or half the detail where that's
+    /// less, so an 11-inch iPad in portrait (834 pt) holds the two as
+    /// halves, as it does Today's tasks and hours (`PadToday`).
+    static func width(in width: CGFloat) -> CGFloat? {
+        guard width >= least * 2 + 1 else { return nil }
+        return min(ideal, ((width - 1) / 2).rounded(.down))
     }
 }

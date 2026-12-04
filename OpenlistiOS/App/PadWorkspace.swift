@@ -76,8 +76,8 @@ struct PadWorkspace: View {
                 // column beside the page it came from, and how wide. The
                 // dock's window clears it as the workspace goes
                 // (`layoutChanged`).
-                .onChange(of: PadTaskColumn.width(in: detailWidth), initial: true) { _, width in
-                    navigator.taskColumnChanged(fits: width != nil, width: width ?? PadTaskColumn.idealWidth)
+                .onChange(of: PadTaskColumnMeasure.width(in: detailWidth), initial: true) { _, width in
+                    navigator.taskColumnChanged(fits: width != nil, width: width ?? PadTaskColumnMeasure.ideal)
                 }
         }
         .environment(captureAnchor)
@@ -236,22 +236,6 @@ struct PadTaskColumn: View {
     let root: PhoneRoute
     let top: PhoneRoute
     @Environment(PhoneEnvironment.self) private var env
-
-    /// The task page's measure: a phone's and a little more, the width it's
-    /// composed for.
-    static let idealWidth: CGFloat = 420
-    /// The least either side of the hairline keeps: a phone's measure.
-    static let leastWidth: CGFloat = 390
-
-    /// The column's width in a detail `width` wide, or nil where the page
-    /// and the column can't each keep a phone's measure (an iPad mini in
-    /// portrait, Split View): its ideal, or half the detail where that's
-    /// less, so an 11-inch iPad in portrait (834 pt) holds the two as
-    /// halves, as it does Today's tasks and hours (`PadToday`).
-    static func width(in width: CGFloat) -> CGFloat? {
-        guard width >= leastWidth * 2 + 1 else { return nil }
-        return min(idealWidth, ((width - 1) / 2).rounded(.down))
-    }
 
     var body: some View {
         let navigator = env.navigator
