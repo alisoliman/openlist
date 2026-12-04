@@ -1208,7 +1208,7 @@ extension Workbench {
                 self.complete([id])
                 self.selection = selection.subtracting([id])
             case .down:
-                let label = "Discarded \(NXFormat.quoted(task.displayTitle))"
+                let label = "Moved \(NXFormat.quoted(task.displayTitle)) to Trash"
                 if self.store.trashBlocks([task], undoManager: self.undoManager) {
                     self.undoManager?.setActionName(label)
                     self.snap(label, icon: "trash", tone: .red, ids: [id],

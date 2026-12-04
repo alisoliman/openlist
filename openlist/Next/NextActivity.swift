@@ -145,15 +145,13 @@ private enum NXHeat {
     static let cell: CGFloat = 30
     static let gap: CGFloat = 4
 
-    /// A day's fill for its count. Honey's steps are the phone's (`OL.heat`):
-    /// the fill at 0.2, 0.4, 0.65 and 1 in light mode, its words' lighter
-    /// tone at 0.22, 0.42, 0.66 and 1 in dark, over an empty day's well.
+    /// A day's fill for its count: none for a day with none recorded, which
+    /// is outlined instead (`empty`), so the first fill is one task; then
+    /// the accent at 0.2, 0.4, 0.65 and in full.
     @MainActor static func band(_ count: Int?, style: NextStyle) -> Color {
-        guard let count else { return .clear }
-        if style.accentChoice == .honey { return honey[min(4, max(0, ActivityBand.level(count)))] }
+        guard let count, ActivityBand.level(count) > 0 else { return .clear }
         let accent = style.accent
         switch ActivityBand.level(count) {
-        case 0: return NX.ink(0.05)
         case 1: return accent.opacity(0.2)
         case 2: return accent.opacity(0.4)
         case 3: return accent.opacity(0.65)
@@ -161,49 +159,9 @@ private enum NXHeat {
         }
     }
 
-    /// A count's colour on its band: the accent's own words on the two
-    /// strongest, which are mostly accent, and the ink on the middle one, so
-    /// it reads on every shade in either appearance. White on the neutral
-    /// accent's dark-mode bands, which are light, couldn't be read. The
-    /// faintest keep `faint`.
-    @MainActor static func words(_ count: Int, style: NextStyle, faint: Color) -> Color {
-        if style.accentChoice == .honey {
-            // White on the full fill, the ink on the steps, and in dark mode
-            // the page's near black on the two lightest: each 4.5:1 or more.
-            return switch ActivityBand.level(count) {
-            case 4...: honeyWords
-            case 3: honeyMiddleWords
-            case 2: NX.ink
-            default: faint
-            }
-        }
-        return switch ActivityBand.level(count) {
-        case 3...: style.onAccent
-        case 2: NX.ink
-        default: faint
-        }
-    }
-
-    @MainActor private static let honey: [Color] = {
-        func step(_ light: Double, _ dark: Double, increasedLight: Double, increasedDark: Double) -> Color {
-            Color(nsColor: NSColor(name: nil) { appearance in
-                switch NXContrast.match(appearance) {
-                case (false, false): NSColor(hex: 0x8C6B31).withAlphaComponent(light)
-                case (false, true): NSColor(hex: 0x8C6B31).withAlphaComponent(increasedLight)
-                case (true, false): NSColor(hex: 0xD0A963).withAlphaComponent(dark)
-                case (true, true): NSColor(hex: 0xD0A963).withAlphaComponent(increasedDark)
-                }
-            })
-        }
-        // An empty day stays the ink's faint well, a step under the first
-        // band, which `NX.track` would match.
-        return [NX.ink(0.05), step(0.2, 0.22, increasedLight: 0.32, increasedDark: 0.34),
-                step(0.4, 0.42, increasedLight: 0.56, increasedDark: 0.56),
-                step(0.65, 0.66, increasedLight: 0.8, increasedDark: 0.8),
-                NX.dynamic(light: 0x8C6B31, dark: 0xD0A963, increasedLight: 0x6E5426, increasedDark: 0xE9D6B5)]
-    }()
-    private static let honeyWords = NX.dynamic(light: 0xFFFFFF, dark: 0x141413)
-    private static let honeyMiddleWords = NX.dynamic(light: 0x17161A, dark: 0x141413, increasedLight: 0xFFFFFF, increasedDark: 0x141413)
+    /// A day with none recorded: a hairline outline and no fill, so it
+    /// stands apart from the faintest fill in either appearance.
+    static let empty = NX.ink(0.16)
 }
 
 private struct NXHeatmapCard: View {
@@ -255,20 +213,23 @@ private struct NXHeatmapCard: View {
                     }
                 }
             }
-            HStack(spacing: 6) {
-                Text("Less")
+            // Each band's swatch with its counts beside it, no words on the
+            // fills, as the phone's legend.
+            HStack(spacing: 12) {
                 ForEach([(0, "0"), (1, "1"), (2, "2–3"), (5, "4–6"), (8, "7+")], id: \.0) { count, label in
-                    Text(label)
-                        .font(.system(size: NXType.micro, weight: .semibold))
-                        .foregroundStyle(NXHeat.words(count, style: style, faint: NX.textTertiary))
-                        .padding(.horizontal, 4)
-                        .frame(minWidth: 22, minHeight: 16)
-                        .background(NXHeat.band(count, style: style), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    HStack(spacing: 5) {
+                        let swatch = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                        swatch.fill(NXHeat.band(count, style: style))
+                            .overlay { if count == 0 { swatch.strokeBorder(NXHeat.empty, lineWidth: 1) } }
+                            .frame(width: 13, height: 13)
+                        Text(label).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(count == 0 ? "Outlined: none recorded" : "\(label) done")
                 }
-                Text("More")
             }
             .font(.system(size: NXType.caption, weight: .medium))
-            .foregroundStyle(NX.textTertiary)
+            .foregroundStyle(NX.textSecondary)
             .padding(.top, 14)
             .padding(.leading, NXHeat.cell + NXHeat.gap)
         }
@@ -365,41 +326,48 @@ private struct NXHeatCell: View {
     let step: (Int) -> Void
 
     var body: some View {
-        let count = day?.count
+        if let day { cell(day) } else {
+            // A day still to come isn't drawn: an outline means nothing done.
+            Color.clear.frame(width: NXHeat.cell, height: NXHeat.cell).accessibilityHidden(true)
+        }
+    }
+
+    /// The day's fill, with no count written in it: the count is under the
+    /// pointer, in the day's panel once picked, and in VoiceOver's words.
+    private func cell(_ day: ActivityHeatmapDay) -> some View {
+        let count = day.count
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        Text(count.map { $0 > 0 ? "\($0)" : "" } ?? "")
-            .font(.system(size: NXType.micro, weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(NXHeat.words(count ?? 0, style: style, faint: NX.textSecondary))
+        return shape.fill(NXHeat.band(count, style: style))
             .frame(width: NXHeat.cell, height: NXHeat.cell)
-            .background(NXHeat.band(count, style: style), in: shape)
+            .overlay {
+                if count == 0 { shape.strokeBorder(NXHeat.empty, lineWidth: 1) }
+            }
             .overlay {
                 if selected {
                     shape.inset(by: -2).strokeBorder(NX.ink, lineWidth: 2)
                 } else if isToday {
                     shape.inset(by: -1.5).strokeBorder(style.accentMark, lineWidth: 1.5)
-                } else if day == nil {
-                    shape.strokeBorder(NX.ink(0.07), lineWidth: 1)
                 }
             }
+            .help("\(day.id.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) · "
+                  + (count == 0 ? "None recorded" : "\(count) done"))
             // The design's `background 500ms ease, box-shadow 150ms ease`.
             .animation(NX.cssEase(500), value: count)
             .animation(NX.cssEase(150), value: selected)
             .contentShape(shape)
             .contentShape(.focusEffect, shape.inset(by: -2))
-            .onTapGesture { if day != nil { action() } }
+            .onTapGesture(perform: action)
             // One stop for the whole grid, on the day picked, as a calendar's
             // grid is: Tab lands there, and the arrows move through the days.
-            // A day to come is never one.
-            .focusable(selected && day != nil)
-            .focused(focus, equals: day?.id ?? .distantFuture)
+            .focusable(selected)
+            .focused(focus, equals: day.id)
             .onKeyPress(.leftArrow) { step(-7); return .handled }
             .onKeyPress(.rightArrow) { step(7); return .handled }
             .onKeyPress(.upArrow) { step(-1); return .handled }
             .onKeyPress(.downArrow) { step(1); return .handled }
             .accessibilityElement()
-            .accessibilityLabel(day?.accessibilityDescription ?? "Future day")
-            .accessibilityAddTraits(day == nil ? [] : [.isButton])
+            .accessibilityLabel(day.accessibilityDescription)
+            .accessibilityAddTraits(.isButton)
             .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }

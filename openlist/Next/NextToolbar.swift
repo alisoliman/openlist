@@ -102,16 +102,13 @@ struct NextToolbar: View {
                     Image(systemName: "plus").font(.system(size: NXType.caption, weight: .bold))
                         .frame(height: NX.lineHeight(NXType.callout))
                 }
-                // The accent's soft pill, the honey of the phone's +, not its
-                // fill: it's there on every screen, so a filled accent would
-                // compete with each one's own primary action. It deepens
-                // under the pointer. The same + on every page, the notch
-                // hanging or not.
-                .buttonStyle(NXHoverButtonStyle(hover: style.accentChoice == .honey ? NX.honeySoftHover : NX.ink(0.1),
-                                                rest: style.accentChoice == .honey ? NX.honeySoft : NX.ink(0.06), radius: 8,
+                // A soft ink pill, not the filled accent: it's there on every
+                // screen, so a filled one would compete with each one's own
+                // primary action. It deepens under the pointer. The same +
+                // on every page, the notch hanging or not.
+                .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.1), rest: NX.ink(0.06), radius: 8,
                                                 padding: EdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10),
-                                                foreground: style.accentChoice == .honey ? NX.honeyText : NX.ink,
-                                                hoverForeground: NX.ink))
+                                                foreground: NX.ink, hoverForeground: NX.ink))
                 .fixedSize()
                 .help("New Task (N)")
                 .accessibilityLabel("New Task")

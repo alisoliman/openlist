@@ -301,14 +301,9 @@ private struct NXTriageCard: View {
 
     private var chips: [NXChipModel] {
         var chips: [NXChipModel] = []
-        if let due = task.dueDate {
-            // As a row's due chip reads it: an earlier day is overdue, in red.
-            let offset = NXFormat.dayOffset(due, now: now)
-            chips.append(NXChipModel(id: "due", label: NXFormat.dueLabel(due, now: now),
-                                     icon: offset < 0 ? "exclamationmark.circle.fill" : "calendar",
-                                     tone: offset < 0 ? .over : offset == 0 ? .accent : .neutral, fill: offset < 0,
-                                     schedules: true))
-        }
+        // A row's due chip, naming today: an earlier day is overdue, in red,
+        // and a time wears the clock.
+        if let due = NXRowChips.due(task, now: now, namesToday: true) { chips.append(due) }
         if let recurrence = task.recurrence {
             chips.append(NXChipModel(id: "repeat", label: recurrence.displayText, icon: "repeat"))
         }
@@ -378,7 +373,7 @@ private struct NXTriageCard: View {
         let suggested = library.suggestedDestination(for: task)
         let numbered = Array(library.destinations.prefix(9))
         return VStack(alignment: .leading, spacing: 0) {
-            caps(picked.map { "File into · due \($0)" } ?? "File into")
+            caps(picked.map { "Move to · due \($0)" } ?? "Move to")
             VStack(alignment: .leading, spacing: 2) {
                 // The list its words point to, which 0 files into, is marked
                 // among the numbered ones, or leads them when it's further down.
@@ -423,8 +418,8 @@ private struct NXTriageCard: View {
                     }
                 }
             }
-            Text(picked == nil ? "T today · M tomorrow · ⇧ picks a day to file with"
-                 : "A list's number files it with that day · esc unpicks")
+            Text(picked == nil ? "T today · M tomorrow · ⇧ picks a day to move with"
+                 : "A list's number moves it with that day · esc unpicks")
                 .font(.system(size: NXType.caption, weight: .medium))
                 .lineSpacing(hintLeading)
                 // The metadata ink, 4.5:1, so the keys read without leaning in.
@@ -437,10 +432,10 @@ private struct NXTriageCard: View {
     private var footer: some View {
         let workbench = env.workbench
         return HStack(spacing: 6) {
-            footerButton("Already Done", icon: "checkmark.circle", key: "E", hover: NX.green.opacity(0.12), hoverText: NX.greenText) {
+            footerButton("Done", icon: "checkmark.circle", key: "E", hover: NX.green.opacity(0.12), hoverText: NX.greenText) {
                 workbench.triage(task, action: .done)
             }
-            footerButton("Discard", icon: "trash", key: "D", hover: NX.red.opacity(0.1), hoverText: NX.redText) {
+            footerButton("Trash", icon: "trash", key: "D", hover: NX.red.opacity(0.1), hoverText: NX.redText) {
                 workbench.triage(task, action: .down)
             }
             // Out of the way until a day, back on its own that morning.
@@ -478,7 +473,7 @@ private struct NXTriageCard: View {
                 // is its 28pt: 8 + 12 + 8.
                 Button { workbench.triage(task, action: .left, listID: target.list.id) } label: {
                     HStack(spacing: 6) {
-                        Text("File to \(target.list.displayTitle)").font(.system(size: NXType.callout, weight: .semibold))
+                        Text("Move to \(target.list.displayTitle)").font(.system(size: NXType.callout, weight: .semibold))
                             .lineLimit(1)
                         NXKeycap(target.key, onPrimary: true)
                     }
@@ -487,8 +482,8 @@ private struct NXTriageCard: View {
                 .buttonStyle(NXHoverButtonStyle(hover: style.accentHover, rest: style.accent, radius: 8,
                                                 padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 10),
                                                 foreground: style.onAccent, hoverForeground: style.onAccent))
-                .help("File to \(target.list.displayTitle) (\(target.key))")
-                .accessibilityLabel("File to \(target.list.displayTitle)")
+                .help("Move to \(target.list.displayTitle) (\(target.key))")
+                .accessibilityLabel("Move to \(target.list.displayTitle)")
             }
         }
         .padding(.vertical, 12)
@@ -566,7 +561,7 @@ private struct NXTriageListRow: View {
                 Image(systemName: "sparkle")
                     .font(.system(size: NXType.micro, weight: .semibold))
                     .foregroundStyle(NX.ink(0.5))
-                    .help("Suggested from the task's words: 0 files into it")
+                    .help("Suggested from the task's words: 0 moves it there")
             }
             // The design's `flex: 1`, so the name can come within two gaps of the count.
             Spacer(minLength: 0)
@@ -580,7 +575,7 @@ private struct NXTriageListRow: View {
         .onHover { hovering = $0 }
         .onTapGesture(perform: action)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("File into \(list.displayTitle)" + (suggested ? ", suggested" : ""))
+        .accessibilityLabel("Move to \(list.displayTitle)" + (suggested ? ", suggested" : ""))
         .accessibilityValue("\(count) open")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { action() }
@@ -612,9 +607,9 @@ private struct NXTriageMoreRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: action)
-        .help("File into any list by name (L)")
+        .help("Move to any list by name (L)")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("File into another list")
+        .accessibilityLabel("Move to another list")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { action() }
     }
@@ -668,7 +663,7 @@ private struct NXTriageDay: View {
         }
         .buttonStyle(NXBareButtonStyle(radius: 9))
         .onHover { hovering = $0 }
-        .help("Schedule, or ⇧-click to pick the day for the list it's filed into")
+        .help("Schedule, or ⇧-click to pick the day for the list it moves to")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Schedule for " + (offset == 0 ? "today" : offset == 1 ? "tomorrow"
             : date.formatted(.dateTime.weekday(.wide).day().month(.wide))))

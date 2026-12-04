@@ -691,7 +691,8 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             refocus += 1
         } label: {
             HStack(spacing: 4) {
-                NXListGlyph(list: list, size: 11)
+                // A symbol takes the chip's words on the chosen one's fill.
+                NXListGlyph(list: list, size: 11, tint: isOn ? style.onAccent : nil)
                 Text(list.displayTitle).font(.system(size: NXType.callout, weight: .medium)).lineLimit(1)
             }
             .padding(.vertical, 5)
@@ -723,7 +724,8 @@ extension NXChipModel {
         }
         var model = switch chip.kind {
         case .day: NXChipModel(id: chip.id, label: chip.label, icon: "calendar", tone: .place(.gold), pops: chip.typed ? .withRow : .never)
-        case .time: NXChipModel(id: chip.id, label: chip.label, icon: "bell", tone: .place(.gold))
+        // A due time wears the clock, as a row's; the bell is a reminder's.
+        case .time: NXChipModel(id: chip.id, label: chip.label, icon: "clock", tone: .place(.gold))
         case .repeatRule: NXChipModel(id: chip.id, label: chip.label, icon: "repeat", tone: .accent)
         case .label:
             // A label nobody has yet says Return makes it, so a slip of the
@@ -1469,7 +1471,7 @@ private struct NXPaletteCard: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: card == nil ? "bolt" : "arrow.turn.down.right").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
-                TextField(card == nil ? "Type an action or a place…" : "File into a list…", text: $workbench.paletteQuery)
+                TextField(card == nil ? "Type an action or a place…" : "Move to a list…", text: $workbench.paletteQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: NXType.headline))
                     .foregroundStyle(NX.ink)

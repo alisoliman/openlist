@@ -625,13 +625,14 @@ struct NextInspector: View {
     private var detailsLine: some View {
         let due = task.dueDate
         let late = due.map { !task.isCompleted && NXFormat.dayOffset($0) < 0 } ?? false
-        // A timed task with no reminder of its own reminds you at the time
-        // the date beside it shows: the bell carries that time, as the row's
-        // chip does, and the date the day.
+        // The due day and time are one pill, the time with the clock, as a
+        // row's chip. The bell is a reminder's alone: a timed task with no
+        // reminder of its own reminds you at the due time, which it says
+        // rather than repeating the time.
         let reminderText = task.reminderAt.map { NXFormat.dueAndClock($0) }
         let atDueTime = reminderText == nil && ReminderPicker.dueTimeReminder(of: task) != nil
-        let dueText = due.map { task.includesTime && !atDueTime ? NXFormat.dueAndClock($0) : NXFormat.dueLabel($0) }
-        let bellText = reminderText ?? (atDueTime ? due.map(NXFormat.clock) : nil)
+        let dueText = due.map { task.includesTime ? "\(NXFormat.dueLabel($0)), \(NXFormat.clock($0))" : NXFormat.dueLabel($0) }
+        let bellText = reminderText ?? (atDueTime ? "At due time" : nil)
         let labels = library.labels.filter { task.labelIDs.contains($0.id) }
         // Only what's set shows; the rest waits behind one +.
         let unset = DetailPicker.addable.filter { detail in
@@ -644,7 +645,7 @@ struct NextInspector: View {
         }
         return NXFlow(spacing: 2) {
             if let dueText {
-                detailButton(icon: late ? "exclamationmark.circle" : "calendar", value: dueText,
+                detailButton(icon: late ? "exclamationmark.circle" : task.includesTime ? "clock" : "calendar", value: dueText,
                              foreground: late ? NX.redText : nil,
                              help: "Due date (⇧⌘D)", label: "Due \(dueText)") {
                     openPicker(.due)
@@ -683,7 +684,7 @@ struct NextInspector: View {
             if let bellText {
                 detailButton(icon: "bell.fill", value: bellText, set: true,
                              help: atDueTime ? "Reminds you at the due time" : "Reminder",
-                             label: atDueTime ? "Reminds you at the due time, \(bellText)" : "Reminder \(bellText)") {
+                             label: atDueTime ? "Reminds you at the due time" : "Reminder \(bellText)") {
                     openPicker(.reminder)
                 }
                 .popover(isPresented: pickerBinding(.reminder), arrowEdge: .bottom) { schedulePopover(.reminder) }

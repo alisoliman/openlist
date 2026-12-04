@@ -92,8 +92,9 @@ match its line is the thing to fix.
 **Hierarchy through scale.** The screen's subject is the largest thing on it.
 Working's minutes sit in a ring; Activity's count is a figure in SF Rounded
 in the honey (34 pt on both), not a grey line. The Mac's Today carries the
-phone's ring with the done count at its centre, Work its recorded minutes,
-and each list card its open count in the list's colour (`NXType.hero`,
+phone's ring with the done count at its centre, Work its live timer (the
+day's total is a line in the card's footer, so the same minutes don't lead
+twice), and each list card its open count in the list's colour (`NXType.hero`,
 `NX.rounded`).
 
 **One map.** The places both platforms have keep one name and order:
@@ -103,11 +104,35 @@ Tasks, Activity); ⌘1 to ⌘7 follow the sidebar.
 **Show data.** Progress is a ring or a bar, a count is a figure, a sentence
 only says what a number means. The Mac's work card draws its recorded time
 against the estimate as well as saying it.
+- Work is one card on both platforms: the work in hand, its timer and
+  controls on top, and Worked today's total with the day drawn as a strip
+  (from 07:00, or the first work, to 21:00, or the hour after the last) in
+  its footer; the sessions are listed beside it.
+- Activity's heatmap is a picture, not a table: no count is written in a
+  day (it's under the pointer, in the day's panel once picked, and in
+  VoiceOver's words), a day with none recorded is outlined rather than
+  filled, so the first fill is one task, and days still to come aren't
+  drawn. The legend is each band's swatch with its counts beside it, in the
+  secondary ink, no words on the fills.
 
 **Restraint.** No label that repeats what the screen already says (a triage
 card no longer says TRIAGE), no subtitle that describes the page instead of
 stating a fact about it. Ask what is lost if an element goes; if nothing, it
 goes.
+- A row doesn't repeat its group's heading: on Today, Due today's and
+  Tonight's rows show a time but no day, Starred's no star. Overdue keeps
+  each row's day, which says how late it is.
+- A Mac row shows at most three chips, when it's due (or was done), its
+  list, priority and star first; the rest fold into one "+N" chip that
+  names them under the pointer and to VoiceOver. The inspector shows them
+  all.
+- Metadata is drawn one way on every page: filled chips, on Today, Tasks,
+  a list and the triage card alike.
+- A due day and time are one chip, as the phone's: "Fri 25, 18:00", or the
+  time alone today. A time wears the clock and a day the calendar; the
+  bell is a reminder's alone.
+- A block on Today's schedule too short for its title on one line takes
+  two, drawn on into the free time below it, never over what comes next.
 
 **Copy.** From the taste skill's `copy.md` and `copy-tells.md`:
 - Buttons are a verb and what it acts on: Open timer, not Working….
@@ -118,10 +143,14 @@ goes.
 - No slop words, exclamation marks or em-dash runs; sentence case for
   headings, labels, states, tooltips and VoiceOver's words.
 - The Mac's buttons and menu items take Title Case, the macOS convention:
-  Move All to Today, Fit into Calendar, Find a Slot, Already Done, Show All
+  Move All to Today, Fit into Calendar, Find a Slot, Stop Working, Show All
   Open Tasks (articles, conjunctions and prepositions of four letters or
   fewer stay lower case inside a title). The iPhone and iPad keep sentence
   case for theirs.
+- One word per action on every platform; only the capitalisation changes.
+  The triage card's are Move to, Trash and Done (Move to Weekend in Kyoto
+  as its primary button), Work's total is Worked today, and Today's is Fit
+  into Calendar (Fit into calendar on the phone).
 - The Mac's toolbar has one New Task control on every page: the honey pill
   with a + alone, named under the pointer (New Task (N)) and to VoiceOver,
   as Actions and voice capture beside it are symbols alone.
@@ -142,7 +171,10 @@ layout settling never drags a part with it (`OLProgressRing`).
 numbers; `@ScaledMetric` for the iPhone's custom sizes; haptics only for state
 changes. A shape that can't hold accessibility text sizes gives way to a
 linear layout, as Working's ring does to its bar. VoiceOver reads a group of
-figures as one line.
+figures as one line. A row's metadata line under its title (Trash's "From
+Q3 planning · deleted 3 h ago") is 12 pt in the secondary ink, never 11 pt
+in the tertiary, and a list's tile in dark mode is the list's colour at
+35%, so a dark emoji on it still reads.
 
 ## The pass
 
