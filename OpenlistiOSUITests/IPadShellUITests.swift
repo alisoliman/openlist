@@ -198,8 +198,14 @@ final class IPadShellUITests: XCTestCase {
 
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:Renew passports"])
         app.launch()
-        app.waitForScreen("screen.taskDetail", timeout: 20)
+        let detail = app.waitForScreen("screen.taskDetail", timeout: 20)
         XCTAssertLessThan(app.frame.width, app.frame.height)
+        // Portrait sets the task in a column beside its list too, as halves
+        // of the width, rather than over it.
+        let page = app.screen("screen.list")
+        XCTAssertTrue(page.wait(for: \.isHittable, toEqual: true, timeout: 10), "The list stays on show beside the task")
+        XCTAssertLessThanOrEqual(page.frame.maxX, detail.frame.minX + 1, "The task opens beside its list")
+        XCTAssertGreaterThan(detail.frame.width, app.frame.width / 2 - 20)
 
         XCUIDevice.shared.orientation = .landscapeLeft
         let list = listShortcut("Weekend in Kyoto", in: app)
@@ -207,11 +213,36 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
         XCTAssertTrue(list.isSelected)
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Renew passports")
-        // Landscape has room for the list beside the task pushed over it in portrait.
-        XCTAssertTrue(app.screen("screen.list").wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertTrue(page.wait(for: \.isHittable, toEqual: true, timeout: 10))
         app.buttons["column.close"].tap()
         app.waitForScreenToClose("screen.taskDetail")
         app.waitForScreen("screen.list")
+    }
+
+    /// A task's History opens inside the task's column in portrait, the list
+    /// still beside it, and its back goes to the task.
+    func testPortraitOpensHistoryInsideTheTaskColumn() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:Renew passports"])
+        app.launch()
+        let detail = app.waitForScreen("screen.taskDetail", timeout: 20)
+        let page = app.screen("screen.list")
+        XCTAssertTrue(page.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        let column = detail.frame
+        let history = app.buttons["detail.history"]
+        for _ in 0..<6 where !(history.exists && history.isHittable) { detail.swipeUp() }
+        history.tap()
+        let historyPage = app.waitForScreen("screen.taskHistory")
+        XCTAssertTrue(page.isHittable, "The list stays beside the task's History")
+        XCTAssertEqual(historyPage.frame.minX, column.minX, accuracy: 1, "History opens inside the task's column")
+        XCTAssertEqual(historyPage.frame.width, column.width, accuracy: 1)
+        app.buttons["Back to Renew passports"].tap()
+        app.waitForScreenToClose("screen.taskHistory")
+        app.waitForScreen("screen.taskDetail")
+        XCTAssertTrue(page.isHittable)
     }
 
     /// Portrait gives the page the whole width: the sidebar starts hidden,
