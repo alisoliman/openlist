@@ -192,7 +192,7 @@ surface in the Roles table:
 | Picked part on its well | `raised` on `sunken` | lighter, ΔE ≥ 6 | lighter, ΔE ≥ 6, plus a `lineStrong` edge |
 | Fill + its glyph | `success`/`onSuccess` (a tick) | 3:1 | 4.5:1 |
 | Hairline | `line` on `surface` | (decorative) | 3:1 |
-| Hue | everything but red, green and their soft and on- tokens | HSB saturation < 0.1 | the same |
+| Hue | everything but red, green and their soft and on- tokens | CIE chroma ≤ 4, never 1.5 or more at a warm hue (20°–120°) | the same |
 
 A new colour goes through the script, gets four values, and joins the right
 list in `DesignTokenTests`.

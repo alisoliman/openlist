@@ -85,8 +85,11 @@ struct DesignTokenTests {
     }
 
     /// No gold, honey, amber or cream: every token but the status colours
-    /// is a neutral (HSB saturation under 0.1, Apple's greys' own cool cast
-    /// included), so colour is left to what means something.
+    /// is a neutral, CIE chroma 4 or less, Apple's greys' own cool cast
+    /// included (their worst, `lineStrong`, is 3.6), and none of them leans
+    /// warm: a tint of 1.5 or more never sits in the warm hues, 20°–120°,
+    /// where the honey's cream (#FCFBF7, 2.1 at 90°) did. Colour is left to
+    /// what means something.
     @Test func onlyMeaningCarriesAHue() {
         let meaningful: Set<String> = ["danger", "danger-soft", "success", "success-soft", "success-text",
                                        "on-danger", "on-success"]
@@ -96,9 +99,18 @@ struct DesignTokenTests {
                                                ("warm-shadow", OL.Pair.warmShadow), ("on-tray", OL.Pair.onTray)]
         for (name, pair) in named where !meaningful.contains(name) {
             for hex in [pair.light, pair.dark, pair.increasedLight, pair.increasedDark] {
-                #expect(OLColorMath.hsb(hex).saturation < 0.1, "\(name) \(String(hex, radix: 16)) carries a hue")
+                let (_, a, b) = Self.lab(hex)
+                let chroma = (a * a + b * b).squareRoot()
+                var hue = atan2(b, a) * 180 / .pi
+                if hue < 0 { hue += 360 }
+                #expect(chroma <= 4, "\(name) \(String(hex, radix: 16)) carries a hue (chroma \(chroma))")
+                #expect(chroma < 1.5 || !(20...120).contains(hue),
+                        "\(name) \(String(hex, radix: 16)) leans warm (chroma \(chroma) at \(hue)°)")
             }
         }
+        // The old cream would fail it.
+        let (_, a, b) = Self.lab(0xFCFBF7)
+        #expect((a * a + b * b).squareRoot() >= 1.5 && (20...120).contains(atan2(b, a) * 180 / .pi))
     }
 
     /// Every token's Increase Contrast variants keep its hue (to the
@@ -351,18 +363,20 @@ struct DesignTokenTests {
         return OLColorMath.hex(red: (ar + br) / 2, green: (ag + bg) / 2, blue: (ab + bb) / 2)
     }
 
+    /// CIE L*a*b* (D65), as derive_tokens.py computes it.
+    static func lab(_ hex: UInt32) -> (Double, Double, Double) {
+        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        let (r, g, b) = OLColorMath.channels(hex)
+        let (lr, lg, lb) = (linear(r), linear(g), linear(b))
+        let x = 0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb
+        let y = 0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb
+        let z = 0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb
+        func f(_ t: Double) -> Double { t > 0.008856 ? pow(t, 1 / 3) : 7.787 * t + 16 / 116 }
+        let (fx, fy, fz) = (f(x / 0.95047), f(y), f(z / 1.08883))
+        return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
+    }
+
     static func deltaE(_ a: UInt32, _ b: UInt32) -> Double {
-        func lab(_ hex: UInt32) -> (Double, Double, Double) {
-            func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-            let (r, g, b) = OLColorMath.channels(hex)
-            let (lr, lg, lb) = (linear(r), linear(g), linear(b))
-            let x = 0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb
-            let y = 0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb
-            let z = 0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb
-            func f(_ t: Double) -> Double { t > 0.008856 ? pow(t, 1 / 3) : 7.787 * t + 16 / 116 }
-            let (fx, fy, fz) = (f(x / 0.95047), f(y), f(z / 1.08883))
-            return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
-        }
         let (l1, a1, b1) = lab(a), (l2, a2, b2) = lab(b)
         return ((l1 - l2) * (l1 - l2) + (a1 - a2) * (a1 - a2) + (b1 - b2) * (b1 - b2)).squareRoot()
     }
