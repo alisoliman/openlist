@@ -8,9 +8,9 @@ import SwiftUI
 /// Lists (mockup 09): browse the list cards or one task queue across lists.
 /// Labels open Find and archived lists remain folded away under the cards.
 ///
-/// 0.5 s (docs/design/ios-taste/C.md): a shelf of cards, each topped by its
-/// list's own colour, a large open count and a bar of how far through it
-/// is. The Tasks view is a queue of rows; both are on the utility canvas,
+/// 0.5 s (docs/design/ios-taste/C.md): a shelf of cards, each headed as its
+/// list's page is (its emoji on a tile of its colour under a soft wash of
+/// it), a large open count and a bar of how far through it is. The Tasks view is a queue of rows; both are on the utility canvas,
 /// so the switch between them leaves the page as it is.
 struct ListsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
@@ -27,6 +27,9 @@ struct ListsScreen: View {
         let navigator = env.navigator
         let lists = library.lists.filter { !$0.isSystemInbox && library.hierarchy.parent(of: $0.id) == nil }
         let archived = library.archivedRoots
+        // Every open task the Tasks view queues, the Inbox's too, less one
+        // ticked that's still on its way out, as the queue counts them.
+        let open = library.open.filter { !env.actions.isClosing($0.id) }
         // One page under both views: switching Cards and Tasks changes what's
         // on the page, not the page itself.
         OLScreen(identifier: PhoneRoute.lists.screenIdentifier, mode: .utility) {
@@ -42,8 +45,9 @@ struct ListsScreen: View {
             }
             .padding(.top, 4)
         } content: {
-            if let summary = summary(lists) {
-                Text(summary)
+            if let summary = Self.summary(open: open.count, inbox: open.count(where: library.isInbox),
+                                          hasLists: !lists.isEmpty) {
+                Text(Self.unbroken(summary))
                     .font(OLFont.meta)
                     .foregroundStyle(OL.muted)
                     .contentTransition(.numericText())
@@ -108,13 +112,23 @@ struct ListsScreen: View {
             .contextMenu { ListMenuItems(list: list) }
     }
 
-    /// "5 lists · 19 open": what the shelf's cards hold, the same in either
-    /// view. The Tasks view's own count adds the Inbox's and says so.
-    private func summary(_ lists: [TaskList]) -> String? {
-        guard !lists.isEmpty else { return nil }
-        let count = "\(lists.count) \(lists.count == 1 ? "list" : "lists")"
-        let open = lists.reduce(0) { $0 + library.openCount(in: $1.id) }
-        return "\(count) · \(open) open"
+    /// The summary with each "·" part kept whole, so a large text size
+    /// wraps it between parts ("6 in Inbox"), never inside one.
+    static func unbroken(_ summary: String) -> String {
+        summary.components(separatedBy: " · ")
+            .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
+            .joined(separator: " · ")
+    }
+
+    /// "25 open · 19 in lists · 6 in Inbox": one sentence for both views, so
+    /// the cards (the lists) and the Tasks view (the Inbox too) never seem to
+    /// disagree. Nil for a library with nothing in it yet.
+    static func summary(open: Int, inbox: Int, hasLists: Bool) -> String? {
+        guard hasLists || open > 0 else { return nil }
+        if open == 0 { return "Nothing open" }
+        if inbox == 0 { return "\(open) open" }
+        if inbox == open { return "\(open) open, all in Inbox" }
+        return "\(open) open · \(open - inbox) in lists · \(inbox) in Inbox"
     }
 }
 

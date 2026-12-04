@@ -131,7 +131,7 @@ struct ComponentGallery: View {
     private var controls: some View {
         OLGroup("Chips · segmented · toggle · stepper · field") {
             OLFlowLayout {
-                OLChip("Inbox", glyph: "📥", style: .on)
+                OLChip("Inbox", symbol: "tray", style: .on)
                 OLChip("Weekend in Kyoto", glyph: "🗻")
                 OLChip("Fri 25, 18:00", small: true, tint: OL.accentText)
                 OLChip("travel", small: true, dot: ListAccent.blue.color)
@@ -143,6 +143,10 @@ struct ComponentGallery: View {
             VStack(spacing: 0) {
                 OLSettingsRow("Show done in lists", tile: .symbol("checkmark")) {
                     OLPillToggle("Show done in lists", isOn: $pill)
+                }
+                // Set and locked: still readable, an outline where it's raised.
+                OLSettingsRow("Plan for today", tile: .symbol("sun.max"), separator: .settings) {
+                    OLPillToggle("Plan for today", isOn: .constant(true)).disabled(true)
                 }
                 OLSettingsRow("At a time", tile: .symbol("clock"), separator: .settings) {
                     Toggle("At a time", isOn: $toggle).labelsHidden().olToggle()

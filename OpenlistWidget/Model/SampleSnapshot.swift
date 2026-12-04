@@ -218,7 +218,7 @@ private nonisolated enum SampleData {
         List(key: "inbox", icon: "📥", name: "Inbox", hex: 0x3A7BD8),
         List(key: "kyoto", icon: "🗻", name: "Weekend in Kyoto", hex: 0x7C4DF0),
         List(key: "home", icon: "🏡", name: "Home", hex: 0x2F9E6E),
-        List(key: "reading", icon: "📚", name: "Reading", hex: 0xC2532B),
+        List(key: "reading", icon: "📚", name: "Reading", hex: 0x12807F),
         List(key: "q3", icon: "💼", name: "Q3 planning", hex: 0x2F6FE0),
         List(key: "hiring", icon: "🎯", name: "Hiring loop", hex: 0xB8479A),
     ]

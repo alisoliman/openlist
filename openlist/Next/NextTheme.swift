@@ -98,6 +98,20 @@ enum NX {
     /// `OL.accentSoft`: what's chosen, a selected row or an option that's
     /// on, and the accent's quiet buttons. Ink and the honey's words read on it.
     static let honeySoft = dynamic(light: 0xE6DDCF, dark: 0x3F3A31)
+    /// `OL.selectionWash`: the place on show's sidebar row, whichever place
+    /// it is, as the iPhone's dock and the iPad's sidebar select. Each
+    /// place's colour stays in its glyph; a list's row keeps its own wash.
+    /// The iPhone's and iPad's values, which the palette derives
+    /// (`OL.selectionWash`). Measured: the ink 13.8:1 (light) and 9.1:1
+    /// (dark), every place's glyph colour 4.7:1 (7.2–8.1:1 with Increase
+    /// Contrast), the secondary ink 8.1 and 6.3:1.
+    static let selectionWash = dynamic(light: 0xEBE1C2, dark: 0x463F2C, increasedDark: 0x3F392A)
+    /// What a search matched, behind the match's words in the ink: a honey
+    /// deep enough to stand off the card and off the soft wash of the row
+    /// on show (1.2:1 and more), as the soft wash alone faded into dark
+    /// mode's cards. The ink reads on it at 10.9:1 (light) and 6.2:1
+    /// (dark); with Increase Contrast, 11:1 and 7.3:1.
+    static let matchWash = dynamic(light: 0xE5C684, dark: 0x6B5530, increasedLight: 0xDDB86C, increasedDark: 0x5E4B2B)
     /// `honeySoft` under the pointer: a step deeper, toward the fill, with
     /// the ink's words on it, as the honey's would fall under 4.5:1.
     static let honeySoftHover = dynamic(light: 0xDDD0BB, dark: 0x4A4337)
@@ -109,9 +123,6 @@ enum NX {
         honeyMark,
         dynamic(light: 0x947B31, dark: 0xA78B32, increasedLight: 0x736026, increasedDark: 0xCAAC4D),
     ]
-    /// `OL.highlight`, the palette's split complement under white words
-    /// (4.5:1, 7:1 with Increase Contrast): the Inbox's count to triage.
-    static let highlight = dynamic(light: 0x3E7F89, dark: 0x2A7F8C, increasedLight: 0x2F6068, increasedDark: 0x20616B)
     /// A ring's or bar's empty track: `OL.sunken`.
     static let track = dynamic(light: 0xE6DDCF, dark: 0x46423B)
 
@@ -172,24 +183,11 @@ enum NX {
     /// The Inbox's own colour, which its glyph wears as a list's does.
     static let inbox = Color(hex: ListAccent.inboxHex)
 
-    /// A checkbox's ring by priority. Each keeps 3:1 against paper, the
-    /// sidebar and cards in both appearances, as a control's edge needs
-    /// (the softened 70% amber was 1.6:1 on light paper); the medium ring is
-    /// a deeper amber than the chips' fill for it. Colour isn't all a ring
-    /// says: `NXCheckbox` dashes it with Differentiate Without Color on and
-    /// VoiceOver reads the priority.
-    static func priorityStroke(_ priority: TaskPriority) -> Color? {
-        switch priority {
-        case .high: red
-        case .medium: priorityAmber
-        case .low: priorityBlue
-        case .none: nil
-        }
-    }
-
-    private static let priorityAmber = dynamic(light: 0xA67200, dark: 0xE8A917, increasedLight: 0x8F6200, increasedDark: 0xF6D07A)
-    private static let priorityBlue = dynamic(light: ListAccent.inboxHex, dark: ListAccent.inboxHex,
-                                              increasedLight: 0x22569F, increasedDark: 0x8DB6F5)
+    /// A task's priority: the meter's filled bars, in the secondary ink
+    /// (7:1 on the paper, cards and the sidebar), whatever the level, as the
+    /// bars' count says it. Red is lateness alone, and a checkbox's ring is
+    /// its open ring whatever the priority, as on the iPhone's rows.
+    static let priority = textSecondary
 
     /// An open checkbox's ring: the phone's `OL.lineStrong`, 3:1 on the
     /// paper, cards and the sidebar (5:1 with Increase Contrast).
@@ -299,7 +297,7 @@ enum NXType {
     static let headline: CGFloat = 15
     /// A calendar day's number and other larger single words.
     static let title: CGFloat = 17
-    /// The sans panel titles and the triage card's task.
+    /// The sans panel titles, and the triage card's task with serif titles off.
     static let largeTitle: CGFloat = 22
     /// The sans screen title, where serif titles are off and the serif's 34
     /// would be.
@@ -412,6 +410,9 @@ struct NextStyle: Equatable {
     /// A selected row or tile, and a chosen option: Honey's soft wash, as the
     /// phone's selected segment and Fit button, else the ink's grey.
     var selectedFill: Color { accentChoice == .honey ? NX.honeySoft : NX.selectedFill }
+    /// The place on show's sidebar row: one honey wash for every place
+    /// (`NX.selectionWash`), the ink's grey while the accent isn't Honey.
+    var placeSelection: Color { accentChoice == .honey ? NX.selectionWash : NX.selectedFill }
     /// A chip or pill that's on, like capture's destination.
     var chosenFill: Color { accentChoice == .honey ? NX.honeySoft : NX.chosenFill }
     /// The words on `chosenFill`.
@@ -426,6 +427,11 @@ struct NextStyle: Equatable {
         default: accent
         }
     }
+    /// The inspector's and Settings' own switches' on-track: Honey's mark
+    /// (`OL.star`, 3:1 on every surface), the bright ochre in dark mode
+    /// where the fill for words (`honey`) reads as a muddy, disabled brown;
+    /// the other accents' `controlTint`.
+    var switchTint: Color { accentChoice == .honey ? NX.honeyMark : controlTint }
     /// A text field's border while it has focus.
     var focusRing: Color { accent.opacity(accentChoice == .neutral ? 0.38 : 0.6) }
     func ms(_ base: Double) -> Double { (base * motion).rounded() }
@@ -481,9 +487,11 @@ extension NSColor {
 
 /// Each place's own colour, the iPad sidebar's (`PhoneTab.identity`,
 /// OpenlistiOS/Design/OLIdentity.swift): its glyph wears `text`, from the
-/// palette's analogous collection at 4.5:1 on the sidebar, and its row sits
-/// in `wash`, the collection's fill washed into `OL.surface` (40% in light,
-/// 20% in dark), while it's on show. The places the Mac alone has take the
+/// palette's analogous collection at 4.5:1 on the sidebar and on the
+/// selection wash, and its page's tile and its capture chips sit in `wash`,
+/// the collection's fill washed into `OL.surface` (40% in light, 20% in
+/// dark). Its row on show sits in the one selection wash every place
+/// shares (`NextStyle.placeSelection`), as on the iPhone and iPad. The places the Mac alone has take the
 /// colour of the phone's place that holds them: Activity is Today's, Tasks
 /// is Lists' Tasks mode, and Calendar takes straw, the iPad's Find, as the
 /// Mac's search is a field, not a place.

@@ -6,21 +6,20 @@
 import SwiftUI
 
 /// Where a task's row is drawn, which decides the one value at its end: Today
-/// leaves out what Today already says, Select only the dates.
+/// leaves out what Today already says. Select draws a list's own.
 enum PhoneRowContext: Equatable {
     /// Today: "3d late", "11:30", a repeat's glyph, a starred task's "1 of 3".
     case today
-    /// A list's page and Find: dates with a repeat's glyph, or a star.
+    /// A list's page, its Select and Find: dates with a repeat's glyph, or a star.
     case list
-    /// Select: the date words alone.
-    case select
 }
 
 /// A task as a card row (`OLTaskChipRow`): its checkbox ticks through
 /// `PhoneActions`, so it dwells with Undo, its date chip offers other days,
 /// and the rest opens Task detail. Long-pressing offers the task's quick
-/// actions. An open task's priority shows as `!!!` before its title, and
-/// only there.
+/// actions. Open in an iPad's task column beside it, the row sits in the
+/// shell's selection wash and reads as selected, as a split view's row does. An open task's priority shows as bars, first among its facts,
+/// and only there.
 struct PhoneTaskRow: View {
     let task: Block
     var context: PhoneRowContext = .list
@@ -43,14 +42,19 @@ struct PhoneTaskRow: View {
     var highlight: [String] = []
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
+    @Environment(\.olOpenTaskID) private var openTaskID
 
     var body: some View {
         let actions = env.actions
         let closing = actions.isClosing(task.id)
+        let isOpen = openTaskID == task.id
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
                             showsDueToday: showsDueToday, now: env.now, calendar: env.settings.calendar)
-        let source = subtitle == nil || context == .today ? nil : library.list(task.listID)
+        // The list's glyph beside its name, as the Mac's rows wear it; not
+        // beside Today's "Subtask of …", which names a task.
+        let list = subtitle == nil ? nil : library.list(task.listID)
+        let source = context == .today && subtitle != list?.displayTitle ? nil : list
         let state = Self.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar)
         OLTaskChipRow(title: task.displayTitle,
                       state: state,
@@ -58,15 +62,18 @@ struct PhoneTaskRow: View {
                       depth: depth,
                       highlight: highlight,
                       subtitle: subtitle,
-                      subtitleIcon: source?.icon,
-                      subtitleAccent: source.map { OLAccentTone.readable($0.accent) } ?? OL.muted,
+                      // The Inbox in the tray glyph its tab wears.
+                      subtitleIcon: source.map { $0.isSystemInbox ? "tray" : $0.icon },
+                      subtitleAccent: source.map { OLAccentTone.readable($0.displayAccentHex) } ?? OL.muted,
                       note: Self.noteMatch(for: task, words: highlight),
                       emphasizesTitle: emphasizesTitle || context == .today,
                       trailing: trailing,
                       separator: separator,
                       onToggle: { actions.toggle(task) },
                       onOpen: { env.navigator.open(.taskDetail(task.id)) },
-                      dueControl: Self.dueMenu(for: task, trailing: trailing, closing: closing, style: .chip))
+                      dueControl: Self.dueMenu(for: task, trailing: trailing, closing: closing, style: .chip),
+                      isOpen: isOpen)
+            .background(isOpen ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)
     }
@@ -91,7 +98,7 @@ struct PhoneTaskRow: View {
 
     /// Done while it dwells or once written, red when it's late, else plain.
     /// The ring's red means late and nothing else: a priority shows as its
-    /// `!!!` marks before the title, never in the ring as well.
+    /// bars among the row's facts, never in the ring as well.
     static func check(for task: Block, closing: Bool, now: Date, calendar: Calendar) -> OLCheck {
         if closing || task.isCompleted { return .done }
         if let due = task.dueDate, CompactText.dayOffset(from: now, to: due, calendar: calendar) < 0 { return .late }
@@ -108,7 +115,7 @@ struct PhoneTaskRow: View {
                 ? .text(CompactText.clock(done, calendar: calendar))
                 : .text(CompactText.day(done, now: now, calendar: calendar), tone: .done)
         }
-        let repeats = context == .select ? nil : task.recurrence.map(RecurrenceWording.summary)
+        let repeats = task.recurrence.map(RecurrenceWording.summary)
         if context == .today, !calendar.isDate(day, inSameDayAs: now) {
             if let due = task.dueDate, calendar.isDate(due, inSameDayAs: day) {
                 let text = task.includesTime ? "Due at \(CompactText.clock(due, calendar: calendar))"
@@ -141,8 +148,6 @@ struct PhoneTaskRow: View {
         case .list:
             if task.isStarred { return .star }
             return repeats.map { .repeats($0) }
-        case .select:
-            return nil
         }
     }
 }

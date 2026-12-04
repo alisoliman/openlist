@@ -25,7 +25,10 @@ struct NextToolbar: View {
 
     var body: some View {
         @Bindable var calendar = env.calendar
-        let working = workbench.workTask != nil
+        // The notch hangs while you work, except over Work itself, whose
+        // Working card already shows the clock and controls.
+        let onWork = env.navigator.route == .work && !workbench.isTaskPageOpen
+        let working = workbench.workTask != nil && !onWork
         // Named for where it goes, as a Back button names the page before.
         let back = workbench.backRoute.flatMap { NXCrumb.name(of: $0, library: library) }
         // A sidebar destination is a place of its own, as in a Mac sidebar
@@ -83,8 +86,8 @@ struct NextToolbar: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 6) {
-                // Undo and Actions are symbols alone, named under the pointer,
-                // so New Task is the bar's one labelled button.
+                // Every button here is a symbol alone, named under the pointer
+                // and to VoiceOver; New Task's + is the one in a pill.
                 if let undo = workbench.undoLabel {
                     undoButton(undo)
                         // The design's fadeIn, 200ms ease, as it shows; it goes at
@@ -96,17 +99,14 @@ struct NextToolbar: View {
                 .accessibilityLabel("Actions")
 
                 Button { workbench.openCapture() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "plus").font(.system(size: NXType.caption, weight: .bold))
-                        if !working {
-                            Text("New Task").font(.system(size: NXType.callout, weight: .semibold))
-                        }
-                    }
+                    Image(systemName: "plus").font(.system(size: NXType.caption, weight: .bold))
+                        .frame(height: NX.lineHeight(NXType.callout))
                 }
                 // The accent's soft pill, the honey of the phone's +, not its
                 // fill: it's there on every screen, so a filled accent would
                 // compete with each one's own primary action. It deepens
-                // under the pointer.
+                // under the pointer. The same + on every page, the notch
+                // hanging or not.
                 .buttonStyle(NXHoverButtonStyle(hover: style.accentChoice == .honey ? NX.honeySoftHover : NX.ink(0.1),
                                                 rest: style.accentChoice == .honey ? NX.honeySoft : NX.ink(0.06), radius: 8,
                                                 padding: EdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10),

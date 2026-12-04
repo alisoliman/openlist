@@ -22,7 +22,6 @@ private struct PhoneShell: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.horizontalSizeClass) private var widthClass
     @State private var bottomSafeArea: CGFloat = 34
-    @State private var sidebarVisibility = NavigationSplitViewVisibility.all
     /// Task detail's and Select's own bars, as tall as their words make them.
     @State private var screenBars = OLScreenBars()
     /// The keyboard is up: the dock goes behind it, as a tab bar does,
@@ -36,8 +35,7 @@ private struct PhoneShell: View {
         @Bindable var navigator = env.navigator
         Group {
             if usesSidebar {
-                PadWorkspace(sidebarVisibility: $sidebarVisibility,
-                             trayBottom: trayLift(showsDock: false, screenBar: navigator.showsScreenBar && !isKeyboardUp))
+                PadWorkspace(screenBars: screenBars)
             } else {
                 dockWorkspace
             }
@@ -186,12 +184,19 @@ struct PhoneTabStack: View {
 
     var body: some View {
         let navigator = env.navigator
-        NavigationStack(path: Binding(get: { navigator.path(for: tab) }, set: { navigator.setPath($0, for: tab) })) {
+        // Less the iPad's task column, which sits beside the stack's top
+        // page (`PadTaskColumnHost`).
+        NavigationStack(path: Binding(get: { navigator.mainPath(for: tab) },
+                                      set: { navigator.setMainPath($0, for: tab) })) {
             page(root, route: nil)
                 .navigationDestination(for: PhoneRoute.self) { route in
                     page(PhoneScreen(route: route), route: route)
                 }
         }
+        // The column coming or going without the pages changing (the
+        // window widening at launch, a rotation) sets the stack afresh: a
+        // stack reads its pages again only when they change.
+        .id(navigator.taskColumnFits)
     }
 
     /// `route` nil for the tab's root.
@@ -207,6 +212,9 @@ struct PhoneTabStack: View {
                     PadWorkspaceToolbar(navigator: env.navigator)
                 }
             }
+            // Beside the iPad's sidebar, the task opened from the page on
+            // top sits in a column beside it (`PadTaskColumnHost`), its row lit.
+            .modifier(PadTaskColumnHost(tab: tab, page: route, isWorkspace: showsWorkspaceToolbar))
     }
 
     /// A list, Find or Settings at the bottom of a stack beside the sidebar

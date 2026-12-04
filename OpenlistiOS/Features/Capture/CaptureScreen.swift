@@ -499,7 +499,7 @@ struct CaptureScreen: View {
             saveError = nil
             text = typed
         }), isFocused: $isFocused, prompt: "New task", runs: runs(parse), textStyle: .title2,
-            example: exampleRuns) {
+            example: example) {
             add(self.parse(text), keepsOpen: true)
         }
         // The line's whole width, empty or not: an empty field would
@@ -517,16 +517,13 @@ struct CaptureScreen: View {
 
     /// The empty field's line: what can be typed, shown rather than said. A
     /// real task with a day, a priority and one of the person's own lists
-    /// (the shortest name, so the line stays short), each token tinted as
-    /// it would be typed, the words grey as a prompt's are.
-    private var exampleRuns: [CaptureTextView.Run] {
+    /// (the shortest name, so the line stays short), all in the prompt's
+    /// grey, as the Mac's Quick Add draws it: tinted tokens would read as
+    /// words already typed. Typed, the tokens take their colours.
+    private var example: String {
         let list = library.destinations.filter { !$0.isSystemInbox }.min { $0.displayTitle.count < $1.displayTitle.count }
         let day = env.settings.parsesNaturalLanguageDates ? " fri" : ""
-        let line = "Pay the water bill\(day) !high" + (list.map { " @" + $0.displayTitle } ?? "")
-        return parse(line).segments.map { segment in
-            guard let kind = segment.kind else { return .init(text: segment.text, color: OL.Pair.muted.uiColor) }
-            return .init(text: segment.text, color: Self.toneColor(kind), mark: .underline)
-        }
+        return "Pay the water bill\(day) !high" + (list.map { " @" + $0.displayTitle } ?? "")
     }
 
     /// The text's runs: tokens in their tone and underlined, words in ink.
@@ -617,7 +614,8 @@ struct CaptureScreen: View {
         OLChipScroller {
             ForEach(completion.options) { option in
                 let list = library.list(option.listID)
-                OLChipButton(OLChip(option.name, glyph: list.map { $0.isSystemInbox ? "📥" : $0.icon },
+                OLChipButton(OLChip(option.name, symbol: list?.isSystemInbox == true ? "tray" : nil,
+                                    glyph: list.flatMap { $0.isSystemInbox ? nil : $0.icon },
                                     small: true, dot: list == nil ? library.labelColor(named: option.name) : nil)) {
                     text = completion.completing(text, with: option)
                     env.haptics.play(.selection)
@@ -791,7 +789,9 @@ struct CaptureScreen: View {
     }
 
     private func destinationChip(_ list: TaskList, chosen: UUID?) -> some View {
-        OLChipButton(OLChip(list.displayTitle, glyph: list.isSystemInbox ? "📥" : list.icon,
+        // The Inbox in the tray glyph its tab and sidebar row wear.
+        OLChipButton(OLChip(list.displayTitle, symbol: list.isSystemInbox ? "tray" : nil,
+                            glyph: list.isSystemInbox ? nil : list.icon,
                             style: list.id == chosen ? .on : .plain)) {
             choose(list)
         }
@@ -1014,6 +1014,7 @@ enum CaptureToken {
     }
 
     static func list(_ list: TaskList) -> OLTokenChip {
-        OLTokenChip(list.displayTitle, glyph: list.isSystemInbox ? "📥" : list.icon)
+        list.isSystemInbox ? OLTokenChip(list.displayTitle, symbol: "tray")
+            : OLTokenChip(list.displayTitle, glyph: list.icon)
     }
 }

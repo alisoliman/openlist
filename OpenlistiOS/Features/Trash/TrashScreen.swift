@@ -5,28 +5,34 @@
 
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// Trash (mockup 16), pushed inside Settings. A module says what's there
 /// as data: how many, split by how long ago each went in, and that nothing
 /// leaves until Trash is emptied (Openlist never empties it on a timer).
-/// Then the items, newest first, where from and when, each with Restore as
-/// its primary action (with Undo) and a × to hold to erase it for good;
-/// emptying Trash stands alone at the foot, set apart by place. A tap on
-/// either × or Empty Trash asks instead, as VoiceOver's activation does: it
-/// can't hold. Empty, the rows' skeleton says what will be here.
+/// Then the items, newest first, where from and when, each with the Mac's
+/// two words: Restore (with Undo), and Hold to erase in red, which erases it
+/// for good; a swipe to the left shows Erase too. Emptying Trash stands
+/// alone at the foot, set apart by place. A tap on Hold to erase or on Empty
+/// Trash asks instead, as VoiceOver's activation does: it can't hold. Empty,
+/// the rows' skeleton says what will be here.
 struct TrashScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
     @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 52
     @ScaledMetric(relativeTo: .footnote) private var legendDot: CGFloat = 8
-    /// A row's ×, as large as its words, in a target never under 44 pt.
-    @ScaledMetric(relativeTo: .body) private var eraseGlyph: CGFloat = 17
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var entries: [TrashEntry] = []
     /// Trash couldn't be read: it says so, with Try again, rather than look
     /// empty.
     @State private var unreadable = false
+    /// The row whose Erase a swipe has shown: one at a time.
+    @State private var swiped: UUID?
+    /// The rows' width: wide enough, a row's two words sit at its end, as
+    /// the Mac's do; else under its words.
+    @State private var rowsWidth: CGFloat = 0
 
     var body: some View {
         let navigator = env.navigator
@@ -52,29 +58,36 @@ struct TrashScreen: View {
                     ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                         row(entry, now: now)
                             .overlay(alignment: .top) { OLSeparatorLine(separator: index == 0 ? .none : .plain) }
+                            .modifier(TrashRowSwipe(id: entry.id, name: entry.title.isEmpty ? "Untitled" : entry.title,
+                                                    open: $swiped) { erase([entry.id], all: false) })
                     }
                 }
+                .onGeometryChange(for: CGFloat.self, of: \.size.width) { rowsWidth = $0 }
                 .olCard()
                 .padding(.top, OLMetrics.cardGap)
-                // How the × works, which nothing else on it says: a hold
-                // erases, a tap asks first.
-                Text("Hold × to erase one for good. A tap asks first.")
+                // What Hold to erase can't take back, and that a tap asks.
+                Text("Erasing can’t be undone. A tap on Hold to erase asks first.")
                     .font(OLFont.meta)
                     .foregroundStyle(OL.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
                     .padding(.top, 8)
                     // VoiceOver says the button's name, not "times".
-                    .accessibilityLabel("Hold an item’s Erase button to erase it for good. A tap asks first.")
+                    .accessibilityLabel("Hold an item’s Erase button to erase it for good. Erasing can’t be undone. A tap asks first.")
                     .accessibilityIdentifier("trash.eraseHint")
                 Text("Hold to empty Trash")
                     .font(OLFont.button)
-                    // Red words on the pale well in light; in dark the well
-                    // is a deep red, which takes white (8:1) where the pink
-                    // words held 3:1.
-                    .foregroundStyle(colorScheme == .dark ? Color.white : OL.danger)
+                    // Red words on a red tint in both appearances, as the
+                    // Mac's: the pale well in light; in dark a wash of the
+                    // light red over the canvas (6:1, 8:1 with Increase
+                    // Contrast), where the solid deep red shouted.
+                    .foregroundStyle(OL.danger)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(OL.dangerSoft, in: .capsule)
+                    .background(colorScheme == .dark ? OL.danger.opacity(0.16) : OL.dangerSoft, in: .capsule)
+                    // Its edge drawn where Increase Contrast draws cards'.
+                    .overlay {
+                        if contrast == .increased { Capsule().strokeBorder(OL.danger.opacity(0.6), lineWidth: 1) }
+                    }
                     // A plain tap asks rather than doing nothing.
                     .olHold(Capsule(), confirmation: "Erase everything in Trash for good?", confirmTitle: "Empty Trash",
                             asksOnTap: true) {
@@ -147,42 +160,59 @@ struct TrashScreen: View {
                 .foregroundStyle(OL.muted)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-        let actions = HStack(spacing: 2) {
-            Button("Restore") { env.actions.restore([entry.id]) }
-                .buttonStyle(.ol(.primary, size: .small))
-                .accessibilityIdentifier("trash.restore")
-            Image(systemName: "xmark")
-                .font(.system(size: eraseGlyph, weight: .medium))
-                .foregroundStyle(OL.muted)
-                .frame(width: max(44, eraseGlyph * 2.6), height: max(44, eraseGlyph * 2.6))
-                .contentShape(.circle)
-                // A plain tap asks rather than doing nothing.
-                .olHold(Circle(), confirmation: "Erase “\(name)” for good?", confirmTitle: "Erase", asksOnTap: true) {
-                    erase([entry.id], all: false)
-                }
-                // VoiceOver activates rather than holds, and then asks.
-                .accessibilityLabel("Erase \(name)")
-                .accessibilityHint("Erases it for good")
+        // The Mac's two words: Restore in the brand's, Hold to erase in red,
+        // each in a 44 pt target.
+        let restore = Button("Restore") { env.actions.restore([entry.id]) }
+            .buttonStyle(.olLink(small: true))
+            .accessibilityIdentifier("trash.restore")
+        let hold = Text("Hold to erase")
+            .font(OLFont.buttonSmall)
+            .foregroundStyle(OL.danger)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .contentShape(.capsule)
+            // A plain tap asks rather than doing nothing.
+            .olHold(Capsule(), confirmation: "Erase “\(name)” for good?", confirmTitle: "Erase", asksOnTap: true) {
+                erase([entry.id], all: false)
+            }
+            // VoiceOver activates rather than holds, and then asks.
+            .accessibilityLabel("Erase \(name)")
+            .accessibilityHint("Erases it for good")
+        // Side by side, or one under the other where the words are too
+        // large for that, each whole.
+        let actions = ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                restore.fixedSize()
+                hold.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                restore
+                hold
+            }
         }
         return Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) {
+            if dynamicTypeSize.isAccessibilitySize || rowsWidth < 560 {
+                // Under the words, their first letters on the words' edge.
+                VStack(alignment: .leading, spacing: 2) {
                     text
-                    actions
+                    actions.padding(.leading, -10)
                 }
+                .padding(.top, 11)
+                .padding(.bottom, 1)
             } else {
                 HStack(spacing: 10) {
                     text
                     actions
                 }
+                .padding(.vertical, 9)
             }
         }
-        .padding(.vertical, 11)
         .padding(.leading, 16)
         .padding(.trailing, 6)
-        .frame(minHeight: 62)
+        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
     }
 
     /// "Q3 planning · 3h ago", or "List · 4 items · yesterday".
@@ -260,5 +290,110 @@ struct TrashAges {
         } else {
             lines = [kept]
         }
+    }
+}
+
+/// A Trash row's swipe to the left, as Mail's: it slides to show Erase on
+/// a red well, which asks before erasing for good, as a full swipe does,
+/// since nothing brings it back. One row open at a time; a tap on the
+/// row, or another row's swipe, closes it. VoiceOver has the row's own
+/// Erase button.
+private struct TrashRowSwipe: ViewModifier {
+    let id: UUID
+    let name: String
+    @Binding var open: UUID?
+    let erase: () -> Void
+    @Environment(\.olStyle) private var style
+    @Environment(\.olSurfaceMode) private var surfaceMode
+    @State private var offset: CGFloat = 0
+    @State private var origin: CGFloat = 0
+    @State private var width: CGFloat = 320
+    @State private var confirming = false
+
+    /// How far the row slides to show Erase.
+    private static let reveal: CGFloat = 76
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .trailing) {
+            if offset < 0 {
+                Button { confirming = true } label: {
+                    Image(systemName: "trash.slash")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(OL.onDanger)
+                        .frame(width: 44, height: 44)
+                        .background(OL.danger, in: .circle)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                .background(OL.dangerSoft)
+                .accessibilityHidden(true)
+            }
+            content
+                .background(surfaceMode.card)
+                .offset(x: offset)
+                // A tap on the slid row closes it rather than restoring.
+                .overlay {
+                    if offset != 0 {
+                        Color.clear
+                            .contentShape(.rect)
+                            .onTapGesture { close() }
+                            .offset(x: offset)
+                            .accessibilityHidden(true)
+                    }
+                }
+        }
+        .clipped()
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+        .gesture(HorizontalTaskPan(changed: drag))
+        .onChange(of: open) { _, open in
+            if open != id { settle(at: 0) }
+        }
+        .confirmationDialog("Erase “\(name)” for good?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Erase", role: .destructive) {
+                close()
+                erase()
+            }
+        }
+        .onChange(of: confirming) { _, asking in
+            if !asking, offset != 0 { close() }
+        }
+    }
+
+    private func drag(_ state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat) {
+        switch state {
+        case .began:
+            origin = offset
+            open = id
+            fallthrough
+        case .changed:
+            // Only leftwards, and no further than most of the row.
+            offset = min(0, max(-width * 0.7, origin + translation))
+        case .ended:
+            let reached = origin + translation
+            if reached < -width * 0.5 || velocity < -1200 && reached < -Self.reveal / 2 {
+                // A full swipe asks, as Erase does.
+                settle(at: -Self.reveal)
+                confirming = true
+            } else if reached < -Self.reveal / 2 || velocity < -300 {
+                settle(at: -Self.reveal)
+            } else {
+                close()
+            }
+        case .cancelled, .failed:
+            close()
+        default:
+            break
+        }
+    }
+
+    private func settle(at value: CGFloat) {
+        withAnimation(style.animation(.snappy(duration: 0.22))) { offset = value }
+    }
+
+    private func close() {
+        settle(at: 0)
+        if open == id { open = nil }
     }
 }

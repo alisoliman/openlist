@@ -165,6 +165,10 @@ nonisolated enum OL {
         static let tray = OLColorPair(light: 0x141413, dark: 0x46423B)
         /// Palette.textPrimary: words on the tray
         static let onTray = OLColorPair(light: 0xFFFFFF, dark: 0xFFFFFF)
+        /// The dark mode's utility card in light, a warm dark a layer off the near-black page, and its well in
+        /// dark; with Increase Contrast a layer further from the page (Palette.cardBackground, a layer above the
+        /// well): the floating bars, the tray and Select's actions. White reads on it at 7:1 in each
+        static let floatingBar = OLColorPair(light: 0x35322D, dark: 0x46423B, increasedLight: 0x24221F, increasedDark: 0x58534A)
         /// Palette.lightItem2 / Palette.item2 at 3:1: a ring's start
         static let ringStart = OLColorPair(light: 0xAB7131, dark: 0xB28555, increasedLight: 0x855826, increasedDark: 0xC9AA88)
         /// Palette.lightItem3 / Palette.item3 at 3:1: a ring's end
@@ -197,6 +201,9 @@ nonisolated enum OL {
         static let item5 = OLColorPair(light: 0xD0E092, dark: 0x6C7A37, increasedLight: 0xD0E092, increasedDark: 0x525C2A)
         /// Palette.lightItem5 / Palette.item5 at 4.5:1: the set's glyphs, words and rings
         static let item5Text = OLColorPair(light: 0x58671D, dark: 0xA5B760, increasedLight: 0x3E4915, increasedDark: 0xD5DDB4)
+        /// Palette.item3's wash (40% light, 20% dark, through a utility card): the place on show's
+        /// selection, under every place's words at 4.5:1 (7:1)
+        static let selection = OLColorPair(light: 0xEBE1C2, dark: 0x463F2C, increasedLight: 0xEBE1C2, increasedDark: 0x3F392A)
 
         /// The analogous collection, in hue order: each one's fill (under ink)
         /// and its words, glyphs and rings on a surface.
@@ -251,6 +258,10 @@ nonisolated enum OL {
     // The tray and bulk bar
     static let tray = Pair.tray.color
     static let onTray = Pair.onTray.color
+    /// The floating bars over a page, the tray and Select's actions: a warm
+    /// dark in both appearances, never the page's near-black, white words
+    /// (`onTray`) on it.
+    static let floatingBar = Pair.floatingBar.color
 
     /// A list's band, behind its glyph on its card and atop its page: a well
     /// whatever the list's colour, which its glyph wears.

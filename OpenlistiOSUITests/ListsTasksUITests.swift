@@ -59,7 +59,7 @@ final class ListsTasksUITests: XCTestCase {
     func testTaskViewChoicePersistsAndCardsStillOpenLists() {
         let app = launch()
         app.buttons["lists.view.tasks"].tap()
-        app.terminate()
+        app.terminateInBackground()
         app.launch()
         app.waitForScreen("screen.lists", timeout: 30)
         XCTAssertTrue(app.buttons["lists.view.tasks"].isSelected)

@@ -4,8 +4,8 @@
 //
 
 import Foundation
-import UIKit
 import Observation
+import UIKit
 
 /// One message in the tray at the bottom of the screen: "Completed “Pay the
 /// ryokan deposit”", "Restored to Home", with Undo while its window lasts.
@@ -29,6 +29,19 @@ struct TrayMessage: Identifiable, Equatable {
     var stays = false
 
     static func == (lhs: TrayMessage, rhs: TrayMessage) -> Bool { lhs.id == rhs.id }
+
+    /// The words either side of the task the message names, so a tray short
+    /// of room can cut the name alone to a line: "Completed", "Close out Q2
+    /// retro actions", "" for "Completed “Close out Q2 retro actions”". Nil
+    /// when it names none.
+    var quoted: (lead: String, name: String, tail: String)? {
+        guard let open = text.range(of: "“"), let close = text.range(of: "”", options: .backwards),
+              open.upperBound <= close.lowerBound else { return nil }
+        let name = text[open.upperBound..<close.lowerBound]
+        guard !name.isEmpty else { return nil }
+        let trim = { (part: Substring) in part.trimmingCharacters(in: .whitespaces) }
+        return (trim(text[..<open.lowerBound]), String(name), trim(text[close.upperBound...]))
+    }
 }
 
 /// The app's one tray. A new message replaces the one on show, in place, and

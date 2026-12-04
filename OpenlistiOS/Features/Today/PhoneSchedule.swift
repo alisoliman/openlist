@@ -152,7 +152,9 @@ struct TodayNowNext {
         }
     }
 
-    let lines: [Line]
+    /// The work's line, then what else is on now and what's next: the Work
+    /// tab keeps the work's alone.
+    var lines: [Line]
     /// Nothing on the calendar today and no work in hand.
     let isEmpty: Bool
 
@@ -171,7 +173,7 @@ struct TodayNowNext {
         func session(_ item: TodaySchedule.Item, role: OLNowRole) -> Line {
             let listID = item.taskID.flatMap(task)?.listID
             let time = role == .next
-                ? "\(clock(item.start)) · in \(OLFormat.span(OLFormat.minutes(from: now, to: item.start)))"
+                ? "\(clock(item.start)) · in \(OLFormat.span(PhoneWork.clockMinutes(from: now, to: item.start)))"
                 : "Until \(clock(item.end))"
             let brief = role == .next ? clock(item.start) : "Until \(clock(item.end))"
             let place = item.kind == .meeting ? item.place : list(listID)

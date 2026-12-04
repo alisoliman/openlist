@@ -23,11 +23,14 @@ struct TodayScheduleCard: View {
     /// Today's tasks with no time yet, for Fit.
     var toPlan: [Block] = []
     /// The notes under the lines, and the card when it has no line: off on
-    /// the Work tab, whose timeline plans the rest.
+    /// the Work tab, which plans nothing.
     var showsNotes = true
+    /// Only the work in hand, no next or meeting lines: the Work tab's
+    /// card, whose queue below lists what comes next.
+    var showsOnlyWork = false
     /// The chevron that folds the card to one line, which stays folded
-    /// across launches: Today's card has it; the Work tab's, whose timeline
-    /// goes on from its lines, stays open.
+    /// across launches: Today's card has it; the Work tab's, one line
+    /// already, stays open.
     var folds = false
     var cardShadow: OLShadow = .softCard
     @AppStorage(Self.foldedKey, store: ReviewSession.defaults) private var storedFold = false
@@ -48,8 +51,8 @@ struct TodayScheduleCard: View {
     var body: some View {
         let calendar = env.settings.calendar
         let store = env.store
-        let model = TodayNowNext(schedule: schedule, work: work, now: now, calendar: calendar,
-                                 task: { store.block(id: $0) }, list: { library.list($0)?.displayTitle })
+        let model = lines(TodayNowNext(schedule: schedule, work: work, now: now, calendar: calendar,
+                                       task: { store.block(id: $0) }, list: { library.list($0)?.displayTitle }))
         let connection = PhoneSchedule.connection(env.calendar.externalCalendars)
         let isFolded = folds && (folded ?? storedFold)
         let notes = !isFolded && showsNotes && (!toPlan.isEmpty || connection != .connected)
@@ -127,6 +130,14 @@ struct TodayScheduleCard: View {
         }
     }
 
+    /// The model with the lines this card shows: the work's alone on Work.
+    private func lines(_ model: TodayNowNext) -> TodayNowNext {
+        guard showsOnlyWork else { return model }
+        var model = model
+        model.lines.removeAll { if case .work = $0.kind { false } else { true } }
+        return model
+    }
+
     /// The card folded to its first line: what's on now or next and when,
     /// or that nothing is. A tap opens the card again.
     private func summary(_ model: TodayNowNext) -> some View {
@@ -162,14 +173,17 @@ struct TodayScheduleCard: View {
 
     @ViewBuilder private func line(_ line: TodayNowNext.Line, lead: Bool = false) -> some View {
         let id = "today.schedule.\(line.role == .next ? "next" : "now")"
-        let color = line.listID.flatMap { library.list($0) }?.accent.color
+        // The list's glyph, as its tasks' rows wear it: the Inbox's tray.
+        let list = line.listID.flatMap { library.list($0) }
+        let icon = list.map { $0.isSystemInbox ? "tray" : $0.icon }
+        let accent = list.map { OLAccentTone.readable($0.displayAccentHex) } ?? OL.muted
         let drawn = Group {
             if lead {
                 OLNowLead(role: line.role, label: line.leadLabel, symbol: line.symbol, title: line.title,
-                          figure: line.figure, context: line.context, listColor: color, detail: line.detail,
-                          tint: PhoneTab.today.identity.text)
+                          figure: line.figure, context: line.context, listIcon: icon, listAccent: accent,
+                          detail: line.detail, tint: PhoneTab.today.identity.text)
             } else {
-                OLNowCardLine(role: line.role, title: line.title, detail: line.detail, listColor: color)
+                OLNowCardLine(role: line.role, title: line.title, detail: line.detail, listIcon: icon, listAccent: accent)
             }
         }
         switch line.kind {

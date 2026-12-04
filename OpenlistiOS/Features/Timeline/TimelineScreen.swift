@@ -57,21 +57,21 @@ private struct TimelinePage: View {
     var body: some View {
         let calendar = env.settings.calendar
         let today = calendar.startOfDay(for: now)
-        let day = forWork ? today : env.navigator.selectedDay(now: now, calendar: calendar)
-        let schedule = TimelineSchedule(env: env, library: library, day: day, now: now, meetings: meetings)
         if forWork, showsWorkspaceToolbar, padColumn == .full, viewport.width >= PadToday<EmptyView>.columnsWidth {
-            padWork(schedule, calendar: calendar)
+            padWork(calendar: calendar)
         } else {
+            let day = forWork ? today : env.navigator.selectedDay(now: now, calendar: calendar)
+            // Work lists the day's work rather than drawing its hours.
+            let schedule = forWork ? nil : TimelineSchedule(env: env, library: library, day: day, now: now, meetings: meetings)
             page(schedule, day: day, today: today, calendar: calendar)
         }
     }
 
     /// One column: the phone's, and a narrow iPad window's.
-    private func page(_ schedule: TimelineSchedule, day: Date, today: Date, calendar: Calendar) -> some View {
+    private func page(_ schedule: TimelineSchedule?, day: Date, today: Date, calendar: Calendar) -> some View {
         // Short windows and large text need a scrolling page so the header
         // leaves enough room to read and interact with the timeline. Work's
-        // hours sit under its two cards, so its page scrolls and the hours'
-        // card is as tall as the day's work (`TimelineCard.Height.window`).
+        // lists scroll.
         let height = viewport.height - dockRoom
         let fills = !forWork && !listsTheDay && height >= 500
         let showsWeek = !listsTheDay && viewport.width - 2 * OLMetrics.gutter >= OLWeekScale.minimumWidth
@@ -102,6 +102,7 @@ private struct TimelinePage: View {
             }
             if forWork {
                 workCards
+                WorkDayLists(now: now, inHand: PhoneWork(env: env, now: now).task?.id)
             } else {
                 let selection = Binding(get: { day }, set: { navigator.selectDay($0, now: now, calendar: calendar) })
                 Group {
@@ -115,17 +116,20 @@ private struct TimelinePage: View {
                 }
                 .padding(.top, 14)
             }
-            scheduleGroup(schedule, day: day, today: today, plan: listsTheDay ? .list : .chips, fitsInHeader: true,
-                          height: fills ? .fills : forWork ? .window : .fixed(min(560, max(240, height - 70))))
-                .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
+            if let schedule {
+                scheduleGroup(schedule, day: day, today: today, plan: listsTheDay ? .list : .chips,
+                              height: fills ? .fills : .fixed(min(560, max(240, height - 70))))
+                    .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
+            }
         }
     }
 
-    /// Work on a wide iPad, composed as Today is beside its hours
-    /// (`PadToday`): the minutes worked, the work in hand and the tasks
-    /// still to plan down the left, the day's hours down the right, so a
-    /// task lifts from one and drops on the other in one view.
-    private func padWork(_ schedule: TimelineSchedule, calendar: Calendar) -> some View {
+    /// Work on a wide iPad: the minutes worked and the work in hand down
+    /// the left, the rest of the day's planned work and what's recorded
+    /// down the right, the two columns' headings on one baseline: "Planned
+    /// today" on the line "Work" sits on. The hours are Today's, beside its
+    /// list.
+    private func padWork(calendar: Calendar) -> some View {
         let today = calendar.startOfDay(for: now)
         return HStack(spacing: 0) {
             OLScreen(mode: .dashboard) {
@@ -137,16 +141,6 @@ private struct TimelinePage: View {
             } content: {
                 OLHeader("Work")
                 workCards
-                if !schedule.toPlan.isEmpty {
-                    OLGroup("No time yet") {
-                        OLGroupAction("Fit all") { env.actions.fit(schedule.toPlan) }
-                            .accessibilityHint(schedule.toPlan.count == 1 ? "Finds it a free slot today"
-                                : "Finds each a free slot today")
-                            .accessibilityIdentifier("timeline.toPlan")
-                    } content: {
-                        PlanList(tasks: schedule.toPlan, planning: planning, canFit: true, draggable: !listsTheDay)
-                    }
-                }
             }
             .environment(\.olPadColumn, .primary)
             Rectangle()
@@ -154,15 +148,22 @@ private struct TimelinePage: View {
                 .frame(width: 1)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
-            OLScreen(mode: .dashboard, scrolls: listsTheDay) {
+            OLScreen(mode: .dashboard) {
                 OLTopBar { EmptyView() }
             } content: {
-                // Its card's top level with the Worked today card's.
-                scheduleGroup(schedule, day: today, today: today, plan: nil, fitsInHeader: false,
-                              height: listsTheDay ? .window : .fills, topSpacing: OLMetrics.headerGap + 20)
-                    .frame(maxHeight: listsTheDay ? nil : .infinity, alignment: .top)
+                // The left column's title, unseen and taking no width, sets
+                // the line its first group's heading sits on.
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    OLHeader("Work")
+                        .fixedSize()
+                        .frame(width: 0, alignment: .leading)
+                        .hidden()
+                    WorkDayLists(now: now, inHand: PhoneWork(env: env, now: now).task?.id, leadSpacing: 0)
+                }
             }
-            .frame(width: PadToday<EmptyView>.companionWidth)
+            // As Today's hours beside its list: an even split where the
+            // window is narrower than both columns' full measures.
+            .frame(width: PadToday<EmptyView>.companionWidth(in: viewport.width))
             .environment(\.olPadColumn, .companion)
         }
         .accessibilityElement(children: .contain)
@@ -176,24 +177,26 @@ private struct TimelinePage: View {
         }
     }
 
-    /// The minutes worked today over the day's strip, then Today's Now card,
-    /// its lines alone: the hours beside or under them plan the rest.
+    /// The minutes worked today over the day's strip, then the work in
+    /// hand, Today's Now card down to its first line: what's next is the
+    /// queue's (`WorkDayLists`).
     @ViewBuilder private var workCards: some View {
         WorkTodayCard(now: now)
             .padding(.top, OLMetrics.headerGap)
         TodayScheduleCard(schedule: PhoneSchedule.make(env: env, now: now, meetings: meetings),
-                          work: PhoneWork(env: env, now: now), now: now, showsNotes: false)
+                          work: PhoneWork(env: env, now: now), now: now, showsNotes: false, showsOnlyWork: true)
             .padding(.top, OLMetrics.cardGap)
     }
 
     private enum PlanStyle { case chips, list }
 
     /// The day's hours under their header, "N to plan" in it on today, with
-    /// the tasks still to plan above them as `plan` draws them, if at all.
-    private func scheduleGroup(_ schedule: TimelineSchedule, day: Date, today: Date, plan: PlanStyle?, fitsInHeader: Bool,
-                               height: TimelineCard.Height, topSpacing: CGFloat = OLMetrics.groupGap) -> some View {
-        OLGroup(schedule.title, topSpacing: topSpacing) {
-            if fitsInHeader, day == today, !schedule.toPlan.isEmpty {
+    /// the tasks still to plan as `plan` draws them: chips above the hours,
+    /// or a list under them.
+    private func scheduleGroup(_ schedule: TimelineSchedule, day: Date, today: Date, plan: PlanStyle,
+                               height: TimelineCard.Height) -> some View {
+        OLGroup(schedule.title) {
+            if day == today, !schedule.toPlan.isEmpty {
                 OLGroupAction("\(schedule.toPlan.count) to plan") { env.actions.fit(schedule.toPlan) }
                     .accessibilityIdentifier("timeline.toPlan")
             }
@@ -208,8 +211,7 @@ private struct TimelinePage: View {
             }
             // As a list, the day comes first: whole titles make these long.
             if plan == .list, !schedule.toPlan.isEmpty {
-                PlanList(tasks: schedule.toPlan, planning: planning, canFit: day == today, draggable: false,
-                         label: "No time yet")
+                PlanList(tasks: schedule.toPlan, canFit: day == today, label: "No time yet")
                     .padding(.top, OLMetrics.cardGap - 8)
             }
         }
@@ -492,18 +494,13 @@ private struct PlanChip: View {
 }
 
 /// The tasks with no place on the day as rows, where a rail of chips won't
-/// do: beside the hours on a wide iPad, a list to lift them from; at the
-/// accessibility sizes, whole titles. Each row's minutes in the accent and
-/// its list after them; a tap opens the task, and a held row lifts onto the
-/// hours as a chip does.
+/// do: at the accessibility sizes, whole titles, under the day drawn as a
+/// list, which takes no drop. Each row's minutes in the accent and its list
+/// after them; a tap opens the task, and Find a slot fits it.
 private struct PlanList: View {
     let tasks: [Block]
-    let planning: TimelinePlanning
     /// "Find a slot" searches from now, so only today's rows offer it.
     let canFit: Bool
-    /// The hours beside or under it take a drop; drawn as a list, they don't,
-    /// and the grip that says a row lifts goes.
-    var draggable = true
     /// A module label over the rows, where no header of their own names them.
     var label: String?
     @Environment(PhoneEnvironment.self) private var env
@@ -536,17 +533,11 @@ private struct PlanList: View {
         .olCard()
     }
 
-    @ViewBuilder private func row(_ task: Block) -> some View {
+    private func row(_ task: Block) -> some View {
         let minutes = env.actions.planMinutes(for: task)
         let list = library.list(task.listID)?.displayTitle
-        let button = Button { env.navigator.open(.taskDetail(task.id)) } label: {
+        return Button { env.navigator.open(.taskDetail(task.id)) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                if draggable {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(OL.muted)
-                        .accessibilityHidden(true)
-                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(task.displayTitle)
                         .font(OLFont.rowTitle)
@@ -563,7 +554,6 @@ private struct PlanList: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .contentShape(.rect)
-            .contentShape(.dragPreview, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
         }
         .buttonStyle(OLRowPressStyle())
         .accessibilityLabel("\(task.displayTitle), \(minutes) min")
@@ -571,18 +561,6 @@ private struct PlanList: View {
             if canFit { Button("Find a slot") { env.actions.fit([task]) } }
         }
         .accessibilityIdentifier("plan.chip")
-        if draggable {
-            button
-                .onDrag {
-                    planning.lift(task, minutes: minutes)
-                    return PlanDrag.provider(for: task.id)
-                } preview: {
-                    PlanChip(title: task.displayTitle, minutes: minutes)
-                }
-                .accessibilityHint("Drag onto the timeline to plan it at a time")
-        } else {
-            button
-        }
     }
 }
 
@@ -595,11 +573,6 @@ private struct TimelineCard: View {
         /// The rest of the screen's height.
         case fills
         case fixed(CGFloat)
-        /// From the hour it opens on to the hour the day's last block ends,
-        /// four hours at least and ten at most, so its foot is an hour's
-        /// line, never a block or a label cut through; past ten, the hours
-        /// below fade under that line.
-        case window
     }
 
     let schedule: TimelineSchedule
@@ -615,9 +588,6 @@ private struct TimelineCard: View {
     /// grows, so a quarter hour's block still holds its line.
     @ScaledMetric(relativeTo: .caption) private var hourHeight: CGFloat = 44
 
-    /// The most hours `.window` shows before the rest scroll.
-    private static let windowHours = 10
-
     var body: some View {
         let calendar = env.settings.calendar
         switch height {
@@ -625,30 +595,10 @@ private struct TimelineCard: View {
             card(calendar: calendar).frame(maxHeight: .infinity)
         case let .fixed(points):
             card(calendar: calendar).frame(height: points)
-        case .window:
-            let hours = windowHours(calendar: calendar)
-            card(calendar: calendar, fadesFoot: hours.more)
-                .frame(height: CGFloat(hours.count) * hourHeight + 2 * OLTimeline.inset)
         }
     }
 
-    /// The hours `.window` shows from `scrollHour`, and whether blocks run on
-    /// past them.
-    private func windowHours(calendar: Calendar) -> (count: Int, more: Bool) {
-        let first = schedule.scrollHour
-        let ends = schedule.items.map { item -> Int in
-            // A due time is drawn as a 28 pt card: most of the hour after it.
-            let end = item.kind == .due ? item.start.addingTimeInterval(40 * 60) : item.end
-            guard calendar.isDate(end, inSameDayAs: day) else { return 24 }
-            let parts = calendar.dateComponents([.hour, .minute], from: end)
-            return (parts.hour ?? 0) + ((parts.minute ?? 0) > 0 ? 1 : 0)
-        }
-        let last = ends.max() ?? first
-        let count = min(max(last - first, 4), Self.windowHours, 24 - first)
-        return (count, last > first + count)
-    }
-
-    private func card(calendar: Calendar, fadesFoot: Bool = false) -> some View {
+    private func card(calendar: Calendar) -> some View {
         @Bindable var planning = planning
         let today = calendar.startOfDay(for: now)
         let takesDrops = day >= today
@@ -666,15 +616,6 @@ private struct TimelineCard: View {
             planning.offset = geometry.contentOffset.y
             planning.viewport = geometry.containerSize.height
             planning.contentHeight = geometry.contentSize.height
-        }
-        .mask {
-            VStack(spacing: 0) {
-                Rectangle()
-                if fadesFoot {
-                    LinearGradient(colors: [.black, .black.opacity(0.15)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 28)
-                }
-            }
         }
         .olCard()
         .onDrop(of: [PlanDrag.type], delegate: TimelineDrop(
@@ -881,7 +822,7 @@ struct TimelineSchedule {
                 kind = .missed
             } else {
                 kind = .planned
-                if emphasis == .now { detail = "\(OLFormat.span(OLFormat.minutes(from: now, to: block.end))) left" }
+                if emphasis == .now { detail = "\(OLFormat.span(PhoneWork.clockMinutes(from: now, to: block.end))) left" }
             }
             if !item.isDone { slotted.insert(block.taskID) }
             // The work in hand's slots stay put while it runs or waits to resume.

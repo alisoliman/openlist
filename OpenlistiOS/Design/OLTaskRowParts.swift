@@ -205,17 +205,23 @@ enum OLTaskRowMetrics {
     static let gap: CGFloat = 12
     /// A chip's words: 12 pt medium, tabular.
     static let chipFont = Font.caption.weight(.medium).monospacedDigit()
+    /// The date chip's target: the HIG's 44 pt and a point to spare, so it
+    /// still measures 44 wherever the row lands. A row under a header of
+    /// fractional height sits between points, where a 44 pt frame turned to
+    /// screen coordinates measured a hair under 44.
+    static let dueTarget: CGFloat = 45
 }
 
-/// A task in a card: a 24 pt checkbox in its 44 pt target, the title (an
-/// open task's priority before it as Reminders marks it, `!!!`, `!!`, `!`, in
-/// its ring's colour, so priority reads without colour), and under it the
-/// row's metadata as chips: its date, where it comes from, a matched note.
+/// A task in a card: a 24 pt checkbox in its 44 pt target, the title, and
+/// under it the row's metadata: an open task's priority first, as Task
+/// detail's bars (`OLPriorityMeter`, as many filled as it's urgent, so it
+/// reads without colour), then chips: its date, where it comes from, a
+/// matched note.
 /// 54 pt with one line, 66 with chips.
 ///
 /// The checkbox ticks; the rest of the row opens the task. A `dueControl`
-/// draws the date chip itself, as a target of its own 44 pt tall over the
-/// chip (the row's date menu), outside the button that opens the task.
+/// draws the date chip itself, as a target of its own at least 44 pt tall
+/// over the chip (the row's date menu), outside the button that opens the task.
 struct OLTaskChipRow<DueControl: View>: View {
     let title: String
     var state: OLCheck = .open
@@ -234,21 +240,25 @@ struct OLTaskChipRow<DueControl: View>: View {
     var onToggle: () -> Void = {}
     let onOpen: () -> Void
     var dueControl: DueControl?
+    /// Its task is open beside the row (an iPad's task column): the row's
+    /// button reads as selected.
+    var isOpen = false
 
     @State private var chipFrame: CGRect?
-    /// Wide enough for the chips beside the title (`OLTaskRowLine`).
-    @State private var isWide = false
+    /// The chips beside the title rather than under it, as `OLTaskRowLine`
+    /// laid them out.
+    @State private var chipsBeside = false
     /// A line of the title, at the default size 21 pt (callout's 16 on 21).
     @ScaledMetric(relativeTo: .callout) private var lineHeight: CGFloat = 21
     @ScaledMetric(relativeTo: .callout) private var rowHeight: CGFloat = OLTaskRowMetrics.rowHeight
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var hasMeta: Bool { trailing != nil || subtitle != nil || note != nil }
+    private var hasMeta: Bool { showsPriority || trailing != nil || subtitle != nil || note != nil }
 
     /// With chips under it the words sit 10 pt in; alone, or with the chips
     /// beside it, the title centres in 54.
     private var verticalPadding: CGFloat {
-        hasMeta && !(isWide && !dynamicTypeSize.isAccessibilitySize) ? 10 : max(10, (rowHeight - lineHeight) / 2)
+        hasMeta && !(chipsBeside && !dynamicTypeSize.isAccessibilitySize) ? 10 : max(10, (rowHeight - lineHeight) / 2)
     }
 
     var body: some View {
@@ -275,8 +285,12 @@ struct OLTaskChipRow<DueControl: View>: View {
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
             }
-            if trailing != nil || subtitle != nil {
+            if showsPriority || trailing != nil || subtitle != nil {
                 OLTaskMetaFlow(spacing: 8, lineSpacing: 4) {
+                    // First among the row's facts, as the Mac's row has it.
+                    if showsPriority {
+                        OLPriorityMeter(priority, unit: 3, relativeTo: .footnote)
+                    }
                     if let trailing {
                         OLTaskChip(trailing)
                             .opacity(dueControl == nil ? 1 : 0)
@@ -288,9 +302,13 @@ struct OLTaskChipRow<DueControl: View>: View {
                         OLTaskSource(text: subtitle, icon: subtitleIcon, accent: subtitleAccent)
                     }
                 }
+                // Beside, they start on the title's first line; under, below it.
+                .onGeometryChange(for: Bool.self) { $0.frame(in: .named(OLTaskRowLine.space)).minY < lineHeight } action: {
+                    chipsBeside = $0
+                }
             }
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width >= OLTaskRowLine.wideWidth } action: { isWide = $0 }
+        .coordinateSpace(.named(OLTaskRowLine.space))
         .padding(.vertical, verticalPadding)
         .padding(.trailing, OLTaskRowMetrics.side)
         .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
@@ -302,29 +320,24 @@ struct OLTaskChipRow<DueControl: View>: View {
                 .accessibilityLabel(title)
                 .accessibilityValue(spokenMeta)
                 .accessibilityHint("Opens the task")
+                .accessibilityAddTraits(isOpen ? .isSelected : [])
             if let dueControl, let chipFrame, trailing != nil {
-                // Centred on the chip it draws, 44 pt tall at least.
-                let height = max(44, chipFrame.height)
+                // Centred on the chip it draws, at least the target's size.
+                let target = OLTaskRowMetrics.dueTarget
+                let height = max(target, chipFrame.height)
                 dueControl
-                    .frame(width: max(44, chipFrame.width), height: height)
-                    .offset(x: chipFrame.minX - max(0, 44 - chipFrame.width) / 2,
+                    .frame(width: max(target, chipFrame.width), height: height)
+                    .offset(x: chipFrame.minX - max(0, target - chipFrame.width) / 2,
                             y: chipFrame.midY - height / 2)
             }
         }
         .coordinateSpace(.named(OLTaskChipSpace.name))
     }
 
-    /// The title, an open task's priority marks before it, the matched words lit.
+    /// The title, the matched words lit.
     private var titleText: some View {
         let done = state == .done
-        let words = Text(highlight.isEmpty ? AttributedString(title) : OLMatchHighlight.attributed(title, words: highlight))
-        let marks = Self.marks(for: priority)
-        let line = if let marks, !done, state != .selected {
-            Text("\(Text(marks).fontWeight(.bold).foregroundStyle(Self.markColor(priority))) \(words)")
-        } else {
-            words
-        }
-        return line
+        return Text(highlight.isEmpty ? AttributedString(title) : OLMatchHighlight.attributed(title, words: highlight))
             .font(emphasizesTitle && !done ? OLFont.rowTitle.weight(.medium) : OLFont.rowTitle)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             .strikethrough(done, color: OL.muted)
@@ -333,32 +346,16 @@ struct OLTaskChipRow<DueControl: View>: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Read after the title: its priority (the marks VoiceOver doesn't
+    /// An open task's priority, picked for Select or not; a done one's has
+    /// stopped mattering.
+    private var showsPriority: Bool { priority != .none && state != .done }
+
+    /// Read after the title: its priority (the bars VoiceOver doesn't
     /// read), where it's from, the note's match, the date.
     private var spokenMeta: String {
-        let marked = Self.marks(for: priority) != nil && state != .done && state != .selected
-            ? "\(priority.title) priority" : nil
+        let marked = showsPriority ? "\(priority.title) priority" : nil
         return [marked, subtitle, note, trailing.map { $0.accessibilityLabel ?? $0.text ?? "" }]
             .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-
-    /// Reminders' priority marks.
-    static func marks(for priority: TaskPriority) -> String? {
-        switch priority {
-        case .none: nil
-        case .low: "!"
-        case .medium: "!!"
-        case .high: "!!!"
-        }
-    }
-
-    static func markColor(_ priority: TaskPriority) -> Color {
-        switch priority {
-        case .high: OL.danger
-        case .medium: OL.amber
-        case .low: OL.info
-        case .none: OL.muted
-        }
     }
 }
 
@@ -367,7 +364,9 @@ struct OLTaskChipRow<DueControl: View>: View {
 /// the title's first line, as a Mac's task rows hold them, so the words
 /// keep a reading width and the row's facts line up down the card. Back
 /// under the title when they'd take more than two fifths of the row, and
-/// at the accessibility text sizes.
+/// at the accessibility text sizes. A narrower row, from 360 pt (an iPad's
+/// portrait column, not a phone's), keeps short chips beside the title too,
+/// a quarter of the row at most: the Inbox's age, a date.
 nonisolated struct OLTaskRowLine: Layout {
     /// The title's first line, which the chips centre on beside it.
     var firstLine: CGFloat
@@ -377,6 +376,8 @@ nonisolated struct OLTaskRowLine: Layout {
     /// Between the title and the chips beside it.
     var gap: CGFloat = 16
     static let wideWidth: CGFloat = 560
+    /// Where a row's parts are measured, to know where its chips went.
+    static let space = "OLTaskRowLine"
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard subviews.count == 2 else { return subviews.first?.sizeThatFits(proposal) ?? .zero }
@@ -408,9 +409,9 @@ nonisolated struct OLTaskRowLine: Layout {
 
     /// The chips' size on one line beside the title, when the row has room.
     private func sideWidth(_ width: CGFloat, _ subviews: Subviews) -> CGSize? {
-        guard allowsSideBySide, width.isFinite, width >= Self.wideWidth else { return nil }
+        guard allowsSideBySide, width.isFinite, width >= 360 else { return nil }
         let meta = subviews[1].sizeThatFits(.unspecified)
-        return meta.width <= width * 0.4 ? meta : nil
+        return meta.width <= width * (width >= Self.wideWidth ? 0.4 : 0.25) ? meta : nil
     }
 
     private func top(of side: CGSize) -> CGFloat { max(0, (firstLine - side.height) / 2) }

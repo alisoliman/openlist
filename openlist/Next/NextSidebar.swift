@@ -185,7 +185,7 @@ struct NextSidebar: View {
         let count = count(for: item.route)
         let place = NXPlaceColor.of(item.route)
         let row = NXSidebarRow(on: on, pulsing: pulsing, ring: inbox != nil && dropTargetID == inbox?.id ? NX.dropRing : nil,
-                               selection: place?.wash,
+                               selection: style.placeSelection,
                                height: 29, title: item.label, help: "\(item.label) · \(item.keys)",
                                value: count > 0 ? "\(count) \(count == 1 ? "task" : "tasks")" : "") {
             // Sized to the design's 16px Material glyphs, which draw about 12pt
@@ -199,15 +199,18 @@ struct NextSidebar: View {
                 .foregroundStyle(on ? NX.ink : NX.textSecondary)
             Spacer(minLength: 4)
             if count > 0 {
-                // What waits to be triaged on the phone's badge, the highlight
-                // with white words, as the iPad's sidebar shows it.
+                // What waits to be triaged on the one accent's badge, its
+                // fill under its own words, as the iPhone's dock and the
+                // iPad's sidebar draw it: the honey with white digits.
                 if item.route == .inbox {
-                    countText(count, pulsing: pulsing, color: .white)
+                    countText(count, pulsing: pulsing, color: style.onAccent, badge: true)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 20, minHeight: 17)
-                        .background(NX.highlight, in: Capsule())
+                        .background(style.accent, in: Capsule())
                 } else {
-                    countText(count, pulsing: pulsing)
+                    // The secondary ink on the selection wash, where the
+                    // tertiary's falls under 4.5:1 in dark.
+                    countText(count, pulsing: pulsing, color: on ? NX.textSecondary : nil)
                 }
             }
         } action: {
@@ -224,9 +227,9 @@ struct NextSidebar: View {
         }
     }
 
-    private func countText(_ count: Int, pulsing: Bool, color: Color? = nil) -> some View {
+    private func countText(_ count: Int, pulsing: Bool, color: Color? = nil, badge: Bool = false) -> some View {
         Text("\(count)")
-            .font(.system(size: NXType.caption, weight: pulsing || color != nil ? .bold : .medium))
+            .font(.system(size: NXType.caption, weight: pulsing || badge ? .bold : .medium))
             .foregroundStyle(color ?? (pulsing ? NX.ink : NX.textTertiary))
             .monospacedDigit()
             .contentTransition(.numericText())
@@ -509,7 +512,8 @@ struct NextSidebar: View {
                 HStack(spacing: 4) {
                     Image(systemName: "trash").font(.system(size: NXType.body, weight: .medium))
                     if trashCount > 0 {
-                        Text("\(trashCount)").font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textTertiary).monospacedDigit()
+                        Text("\(trashCount)").font(.system(size: NXType.caption, weight: .medium))
+                            .foregroundStyle(route == .trash ? NX.textSecondary : NX.textTertiary).monospacedDigit()
                     }
                 }
             } action: { workbench.go(.trash) }
@@ -527,7 +531,9 @@ struct NextSidebar: View {
                                            @ViewBuilder label: () -> Label, action: @escaping () -> Void) -> some View {
         Button(action: action, label: label)
             .help(help ?? title)
-            .buttonStyle(NXHoverButtonStyle(hover: NX.ink(on ? 0.07 : 0.05), rest: on ? NX.ink(0.07) : .clear, radius: 7,
+            // On show, Trash and Settings are places as the rows above are,
+            // in the same selection wash.
+            .buttonStyle(NXHoverButtonStyle(hover: on ? style.placeSelection : NX.ink(0.05), rest: on ? style.placeSelection : .clear, radius: 7,
                                             padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
                                             foreground: on ? NX.ink : NX.ink(0.5)))
             .accessibilityLabel(title)
@@ -546,8 +552,8 @@ private struct NXSidebarRow<Content: View>: View {
     /// Nav and list rows fade between rest, hover and current; label rows snap.
     var fades = true
     var ring: Color?
-    /// The current row's fill: its place's or list's own wash, as the iPad's
-    /// sidebar draws it, or the ink's grey.
+    /// The current row's fill: the places' one selection wash or a list's
+    /// own wash, as the iPad's sidebar draws them, or the ink's grey.
     var selection: Color?
     let height: CGFloat
     let title: String

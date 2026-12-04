@@ -39,7 +39,13 @@ struct NXListGlyph: View {
 
     var body: some View {
         let icon = list.glyph
-        if Self.isSymbolName(icon) {
+        if list.isSystemInbox || icon == Self.inboxEmoji {
+            // Inbox is the sidebar's tray in its copper wherever it shows,
+            // not the 📥 the widgets draw.
+            Image(systemName: Self.inboxSymbol)
+                .font(.system(size: size * 0.9, weight: .medium))
+                .foregroundStyle(NXPlaceColor.copper.text)
+        } else if Self.isSymbolName(icon) {
             Image(systemName: icon)
                 .font(.system(size: size * 0.9, weight: .medium))
                 .foregroundStyle(list.nxColor)
@@ -48,6 +54,11 @@ struct NXListGlyph: View {
         }
     }
 
+    /// Inbox's place glyph, the sidebar's, and the emoji the model and the
+    /// widgets keep for it, which the Mac draws as that glyph.
+    static let inboxSymbol = "tray"
+    static let inboxEmoji = "📥"
+
     /// The emoji's size for a design size, which the widget shares (`EmojiSize`).
     static func emojiPointSize(_ size: CGFloat) -> CGFloat { EmojiSize.points(forDesign: size) }
 
@@ -55,6 +66,10 @@ struct NXListGlyph: View {
     /// `emoji + " " + name` strings: the emoji at the design's size rather
     /// than Core Text's larger one, or the SF Symbol, in `color` if given.
     static func text(_ icon: String, size: CGFloat, color: Color? = nil) -> Text {
+        if icon == inboxEmoji {
+            return Text(Image(systemName: inboxSymbol)).font(.system(size: size * 0.9, weight: .medium))
+                .foregroundStyle(NXPlaceColor.copper.text)
+        }
         guard isSymbolName(icon) else { return Text(verbatim: icon).font(.system(size: emojiPointSize(size))) }
         let symbol = Text(Image(systemName: icon)).font(.system(size: size * 0.9, weight: .medium))
         return color.map { symbol.foregroundStyle($0) } ?? symbol
@@ -73,7 +88,7 @@ struct NXListMenuButton: View {
     let action: () -> Void
 
     var body: some View {
-        let icon = list.glyph
+        let icon = list.isSystemInbox ? NXListGlyph.inboxSymbol : list.glyph
         if NXListGlyph.isSymbolName(icon) {
             Button(list.displayTitle, systemImage: icon, action: action)
         } else {

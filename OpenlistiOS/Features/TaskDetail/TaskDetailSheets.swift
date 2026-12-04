@@ -107,7 +107,8 @@ extension PhoneEnvironment {
 /// change, its glyph saying what kind, the days set apart, and its creation
 /// at the end, so the page reads as the task's life rather than a log. As
 /// the Mac's inspector lists it, pushed from the task's page, with all
-/// activity a step on.
+/// activity a step on. On a wide page, its bar and column keep to a
+/// reading width, centred, so each change's time stays near its words.
 struct TaskHistoryScreen: View {
     let taskID: UUID
     @Environment(PhoneEnvironment.self) private var env
@@ -122,7 +123,16 @@ struct TaskHistoryScreen: View {
         let route = PhoneRoute.taskHistory(taskID)
         OLScreen(identifier: route.screenIdentifier) {
             OLTopBar { OLBackButton(env.backTitle(for: route)) { navigator.pop() } }
+                .modifier(HistoryColumn())
         } content: {
+            page(now: now).modifier(HistoryColumn())
+        }
+        .onAppear(perform: load)
+    }
+
+    @ViewBuilder private func page(now: Date) -> some View {
+        let navigator = env.navigator
+        VStack(alignment: .leading, spacing: 0) {
             if let task = env.store.block(id: taskID), task.isTask {
                 OLHeader("History", sub: task.displayTitle)
                 if let loadError {
@@ -154,7 +164,6 @@ struct TaskHistoryScreen: View {
                     .padding(.top, 80)
             }
         }
-        .onAppear(perform: load)
     }
 
     /// The changes by day, newest first, and Created last once the whole
@@ -201,6 +210,15 @@ struct TaskHistoryScreen: View {
         } catch {
             loadError = "Couldn’t read this task’s history."
         }
+    }
+}
+
+/// History's reading width: 640 pt, centred in a wider page.
+private struct HistoryColumn: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity)
     }
 }
 

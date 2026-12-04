@@ -90,6 +90,17 @@ def delta_e(a, b):
     return math.dist(lab(a), lab(b))
 
 
+# A colour's wash over a utility card: `OLColorPair.wash` in OLShell.swift.
+WASH_LIGHT, WASH_DARK = 0.4, 0.2
+
+
+def mix(a, b, share):
+    """`a` with `share` of `b` through it, channel by channel, rounded:
+    `OLColorPair.mix`, whose rounding takes halves up."""
+    return sum(math.floor(((a >> s) & 0xFF) * (1 - share) + ((b >> s) & 0xFF) * share + 0.5) << s
+               for s in (16, 8, 0))
+
+
 def walk(hex_, darker, ok):
     """Moves HSL lightness at the colour's hue and saturation until `ok`."""
     h, l, s = colorsys.rgb_to_hls(*rgb(hex_))
@@ -278,6 +289,11 @@ def derive():
     # The tray and bulk bar: a dark slab in both appearances, white words on it.
     put("tray", p["surface"], dark_well, note="Palette.surface / a dark well: the tray and the bulk bar")
     put("onTray", p["textPrimary"], p["textPrimary"], note="Palette.textPrimary: words on the tray")
+    # The floating bars over a page: a warm dark, never the page's near-black.
+    put("floatingBar", utility_card, dark_well, p["cardBackground"], lift(dark_well, layer),
+        "The dark mode's utility card in light, a warm dark a layer off the near-black page, and its well in "
+        "dark; with Increase Contrast a layer further from the page (Palette.cardBackground, a layer above the "
+        "well): the floating bars, the tray and Select's actions. White reads on it at 7:1 in each")
 
     # A ring's gradient: the brand between its two collection neighbours, as rings.
     below, above = (ITEMS - 1) // 2, ITEMS // 2
@@ -306,6 +322,18 @@ def derive():
              f"Palette.lightItem{i} / Palette.item{i} under ink: card and poster fills")
         text(f"item{i}Text", p[f"lightItem{i}"], p[f"item{i}"],
              note=f"Palette.lightItem{i} / Palette.item{i} at 4.5:1: the set's glyphs, words and rings")
+
+    # The shell's one selection (the dock's tab, the iPad sidebar's place on
+    # show): the app's own wash (`OLColorPair.wash`, a utility card with 40% of
+    # a fill through it in light, 20% in dark) of the collection's gold, the
+    # brand's neighbour at a ring's end. Every place's words, the accent's
+    # words and muted read on it at 4.5:1 (7:1 with Increase Contrast).
+    gold = tokens[f"item{ITEMS // 2}"]
+    surface = tokens["surface"]
+    put("selection", mix(surface[0], gold[0], WASH_LIGHT), mix(surface[1], gold[1], WASH_DARK),
+        mix(surface[2], gold[2], WASH_LIGHT), mix(surface[3], gold[3], WASH_DARK),
+        f"Palette.item{ITEMS // 2}'s wash (40% light, 20% dark, through a utility card): the place on show's "
+        "selection, under every place's words at 4.5:1 (7:1)")
 
     return p, tokens, notes, light_bgs, dark_bgs
 

@@ -19,7 +19,8 @@ struct ListsTasksView: View {
     }
 }
 
-/// The open count, the lists filter and the rows, over tasks already in order.
+/// The lists filter, the open count once it's narrowed, and the rows, over
+/// tasks already in order.
 struct ListsTasksGroup: View {
     let tasks: [Block]
     @Binding var selectedLists: Set<UUID>
@@ -28,39 +29,20 @@ struct ListsTasksGroup: View {
 
     var body: some View {
         let open = tasks.filter { !env.actions.isClosing($0.id) }
-        OLGroup(Self.title(open: open.count, inbox: open.count(where: library.isInbox)), topSpacing: 14) {
-            Menu {
-                Button {
-                    selectedLists = []
-                } label: {
-                    Label("All lists", systemImage: selectedLists.isEmpty ? "checkmark" : "square.stack")
+        VStack(alignment: .leading, spacing: 8) {
+            // The filter leads, as the group's title: it says whose tasks
+            // these are. The count follows only once it's narrowed.
+            HStack(spacing: 8) {
+                filter
+                Spacer(minLength: 0)
+                if let title = Self.title(open: open.count, filtered: !selectedLists.isEmpty) {
+                    Text(title)
+                        .font(OLFont.groupHeader)
+                        .foregroundStyle(OL.muted)
+                        .contentTransition(.numericText())
+                        .padding(.trailing, 4)
                 }
-                .accessibilityIdentifier("lists.filter.all")
-                Divider()
-                ForEach(library.lists) { list in
-                    Button {
-                        toggle(list.id)
-                    } label: {
-                        Label(library.hierarchy.path(for: list.id), systemImage: selectedLists.contains(list.id) ? "checkmark" : "circle")
-                    }
-                    .accessibilityIdentifier("lists.filter.\(list.id)")
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Text(filterTitle)
-                    Image(systemName: "chevron.down").imageScale(.small)
-                }
-                .font(OLFont.chipSmall)
-                .foregroundStyle(OL.ink)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(OL.sunken, in: .capsule)
             }
-            .accessibilityLabel("Filter lists")
-            .accessibilityValue(filterTitle)
-            .accessibilityHint("Choose one or more lists")
-            .accessibilityIdentifier("lists.filter")
-        } content: {
             if tasks.isEmpty, env.awaitsFirstImport(library) {
                 OLLoadingState("Getting your lists from iCloud…")
                     .padding(.top, 40)
@@ -80,13 +62,46 @@ struct ListsTasksGroup: View {
                 .accessibilityIdentifier("lists.tasks")
             }
         }
+        .padding(.top, 14)
     }
 
-    /// "25 open · 6 in Inbox": the queue holds the Inbox too, which the
-    /// cards' "19 open" leaves out, so the count says where the rest are.
-    static func title(open: Int, inbox: Int) -> String {
-        inbox > 0 ? "\(open) open · \(inbox) in Inbox" : "\(open) open"
+    private var filter: some View {
+        Menu {
+            Button {
+                selectedLists = []
+            } label: {
+                Label("All lists", systemImage: selectedLists.isEmpty ? "checkmark" : "square.stack")
+            }
+            .accessibilityIdentifier("lists.filter.all")
+            Divider()
+            ForEach(library.lists) { list in
+                Button {
+                    toggle(list.id)
+                } label: {
+                    Label(library.hierarchy.path(for: list.id), systemImage: selectedLists.contains(list.id) ? "checkmark" : "circle")
+                }
+                .accessibilityIdentifier("lists.filter.\(list.id)")
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(filterTitle)
+                Image(systemName: "chevron.down").imageScale(.small)
+            }
+            .font(OLFont.chipSmall)
+            .foregroundStyle(OL.ink)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(OL.sunken, in: .capsule)
+        }
+        .accessibilityLabel("Filter lists")
+        .accessibilityValue(filterTitle)
+        .accessibilityHint("Choose one or more lists")
+        .accessibilityIdentifier("lists.filter")
     }
+
+    /// "3 open" in the lists picked. Nil with every list in: the page's
+    /// sentence over it already says "25 open", and says it once.
+    static func title(open: Int, filtered: Bool) -> String? { filtered ? "\(open) open" : nil }
 
     private var filterTitle: String {
         if selectedLists.count == 1, let id = selectedLists.first, library.list(id) != nil {

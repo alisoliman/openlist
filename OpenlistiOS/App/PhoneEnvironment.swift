@@ -481,6 +481,13 @@ final class PhoneEnvironment {
         NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
     }
 
+    /// Returns once the save begun on the way to the background has
+    /// finished and handed its background time back; tests await this
+    /// rather than poll for a while.
+    func backgroundSaveFinished() async {
+        await pendingSave?.value
+    }
+
     private func saveWithBackgroundTime() {
         let end = platform.beginBackgroundTask("Openlist save") { [weak self] in self?.pendingSave?.cancel() }
         pendingSave?.cancel()

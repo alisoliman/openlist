@@ -54,7 +54,9 @@ struct ScreenLogicTests {
     @Test func libraryFailureAdviceFitsTheDevice() {
         let advice = LibraryFailureScreen.advice(device: "iPad")
         #expect(advice.contains("restart your iPad"))
-        #expect(advice.contains("Openlist on a Mac, in Settings\u{00A0}›\u{00A0}Data"))
+        // The Mac's restore is a footnote of its own, not this device's advice.
+        #expect(!advice.contains("Mac"))
+        #expect(LibraryFailureScreen.macRestore.contains("On a Mac, Openlist can restore a backup in Settings\u{00A0}›\u{00A0}Data"))
     }
 
     @Test func whatAPasteInsertedIsFoundAroundTheTyping() throws {
@@ -153,6 +155,25 @@ struct ScreenLogicTests {
         #expect(card.emptyText == nil)
         // Folded to one line, the card says the time alone.
         #expect(card.lines.map(\.brief) == ["50 min left", "11:30"])
+    }
+
+    /// Minutes left and minutes until are read from the clock's minute, so
+    /// the work ending a few seconds after the next start doesn't read a
+    /// minute longer than the wait for it ("51 min left" over "in 50 min").
+    @Test func minutesCountFromOneClockReading() throws {
+        let calendar = TestClock.calendar
+        let now = try #require(calendar.date(bySettingHour: 10, minute: 40, second: 10, of: TestClock.mockupNow))
+        let next = try #require(calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now))
+        let end = next.addingTimeInterval(40)
+        #expect(PhoneWork.clockMinutes(from: now, to: end) == 50)
+        #expect(PhoneWork.clockMinutes(from: now, to: next) == 50)
+        // A moment still to come in a later minute is at least one away.
+        #expect(PhoneWork.clockMinutes(from: now, to: now.addingTimeInterval(55)) == 1)
+        #expect(PhoneWork.clockMinutes(from: now, to: now) == 0)
+        let phone = try TestPhone(seeded: true)
+        let card = try nowNext(phone, now: phone.env.now.addingTimeInterval(10))
+        #expect(card.lines[0].figure == "50 min left")
+        #expect(card.lines[1].detail == "11:30 · in 50 min · Hiring loop")
     }
 
     /// A meeting under way is now beside the work, and one ahead is next,
@@ -295,9 +316,7 @@ struct ScreenLogicTests {
         #expect(try trailing("Ask Mika to water the planters", .today)?.symbol == "repeat")
         #expect(try trailing("Ask Mika to water the planters", .today)?.text == nil)
         #expect(try trailing("Ask Mika to water the planters", .list)?.text == "Today")
-        #expect(try trailing("Ask Mika to water the planters", .select) == due("Today", tone: .due))
         #expect(try trailing("Book the ryokan", .list) == .star)
-        #expect(try trailing("Book the ryokan", .select) == nil)
         #expect(try trailing("Renew passports", .list)?.text == "Sat")
         #expect(try trailing("Reply to Kasuga about the tatami room", .list) == .text("08:28"))
         #expect(try trailing("Compare Gion vs Arashiyama", .list) == .text("Yesterday", tone: .done))

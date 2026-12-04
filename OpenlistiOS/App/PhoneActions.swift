@@ -202,6 +202,13 @@ final class PhoneActions {
         settle(batch)
     }
 
+    /// Returns once `id`'s dwell has run out and its completion is written,
+    /// or straight away when it isn't dwelling; tests await this rather
+    /// than guess how late a loaded runner ends the dwell.
+    func dwellEnded(for id: UUID) async {
+        await batches.first { $0.pending.contains(id) }?.settleTask?.value
+    }
+
     /// Writes every dwelling completion now: before the app goes to the
     /// background, so a row that showed done is saved done.
     func settleAll() {

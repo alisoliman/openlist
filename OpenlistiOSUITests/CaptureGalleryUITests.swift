@@ -332,6 +332,16 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app)
     }
 
+    // MARK: Session E
+
+    /// The component gallery's controls: the Off/On pill's one picked look,
+    /// and the pill set and locked, as Task detail's Plan for today is for a
+    /// task due today.
+    func test30_gallery_controls() {
+        snap(open(nil, environment: ["OpenlistComponentGallery": "1", "OpenlistGalleryPage": "1"],
+                  screen: "screen.gallery"))
+    }
+
     // MARK: Helpers
 
     /// `test07_triage_inbox` → `07-triage-inbox`.

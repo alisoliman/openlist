@@ -432,9 +432,10 @@ struct NXStrikeText: View {
 /// The round checkbox with its pop, tick and completion ring.
 struct NXCheckbox: View {
     @Environment(\.nextStyle) private var style
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
     let filled: Bool
     let closing: Bool?
+    /// Said with an open task's state; the ring doesn't draw it: red is
+    /// lateness alone, and the row's meter shows the priority in the ink.
     let priority: TaskPriority
     /// Spoken with the action, e.g. "Complete Buy milk".
     var title = ""
@@ -458,9 +459,9 @@ struct NXCheckbox: View {
                         $0.foregroundStyle(filled ? (closing != nil ? style.accent : NX.green) : .clear)
                     }
                 Circle()
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: ringDash))
+                    .strokeBorder(lineWidth: 1.5)
                     .animation(pops ? NX.cssEase(160) : nil) {
-                        $0.foregroundStyle(filled ? .clear : (NX.priorityStroke(priority) ?? NX.openRing))
+                        $0.foregroundStyle(filled ? .clear : NX.openRing)
                     }
                 // The design's row tick: a 140ms fade and a 200ms spring, at
                 // those speeds whatever the Motion setting. Its inspector
@@ -488,15 +489,8 @@ struct NXCheckbox: View {
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
         .accessibilityLabel("\(filled ? "Reopen" : "Complete") \(title.isEmpty ? "task" : title)")
         // Its value says it's done, and an open task's priority, which the
-        // ring otherwise shows only in colour: "selected" is for a row's selection.
+        // row's meter shows: "selected" is for a row's selection.
         .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : priority.spokenState)
-    }
-
-    /// With Differentiate Without Color on, a priority shows in the ring's
-    /// shape as well as its hue: high stays solid, medium dashes and low dots.
-    private var ringDash: [CGFloat] {
-        guard differentiatesWithoutColor, !filled else { return [] }
-        return priority.ringDash(diameter: size)
     }
 }
 
@@ -639,6 +633,12 @@ enum NXRowChips {
         var chips: [NXChipModel] = []
         let done = task.isCompleted
         let now = options.now ?? .now
+        // An open task's priority as the phone's meter, first, where the
+        // phone's row marks it before the title.
+        if !done, task.priority != .none {
+            chips.append(NXChipModel(id: "priority", label: "\(task.priority.title) priority", pops: .onChange,
+                                     priority: task.priority))
+        }
         // The list as its glyph alone, and only on a task of its own: a
         // subtask is in its parent's list.
         if options.showList, task.listID != options.listID, let list = library.list(task.listID),

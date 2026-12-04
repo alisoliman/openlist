@@ -594,8 +594,10 @@ struct NextInspector: View {
 
     private var titleRow: some View {
         HStack(alignment: .top, spacing: 16) {
-            // The panel's 600 20/1.25, or a screen title's on the page;
-            // grey and struck through once done.
+            // A task on its own is a title, in the serif as the Working
+            // and triage cards set it: the serif's 26 in the panel, a screen
+            // title's on the page, sans with serif titles off; grey and
+            // struck through once done.
             NXInspectorText(role: .title, text: $title.value, done: task.isCompleted, large: isPage, serif: serifTitle,
                             caretColor: env.settings.accent.editorColor, fields: fields,
                             onFocus: { focused(.title, $0) },
@@ -609,8 +611,8 @@ struct NextInspector: View {
         }
     }
 
-    /// The page's title in the screens' serif, while they're set in it.
-    private var serifTitle: Bool { isPage && style.serifTitles }
+    /// The title in the screens' serif, while they're set in it.
+    private var serifTitle: Bool { style.serifTitles }
 
     // MARK: Details
 
@@ -618,7 +620,7 @@ struct NextInspector: View {
     /// sets them: each a grey symbol with its value, which opens its picker.
     /// One not set yet is the symbol alone, fainter, named under the
     /// pointer. Colour is kept for what it says: a late date, the
-    /// priority's flag, the list's glyph, the labels' dots and the star,
+    /// priority's meter, the list's glyph, the labels' dots and the star,
     /// which shows only once the task has it.
     private var detailsLine: some View {
         let due = task.dueDate
@@ -784,7 +786,7 @@ struct NextInspector: View {
         .accessibilityHint("Moves the task to another list")
     }
 
-    /// The priority's flag, in its colour once it has one; a menu of the four.
+    /// The priority's meter, as a row draws it, and its name; a menu of the four.
     private var priorityMenu: some View {
         let priority = task.priority
         return Menu {
@@ -799,9 +801,7 @@ struct NextInspector: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: priority == .none ? "flag" : "flag.fill")
-                    .font(.system(size: NXType.caption, weight: .medium))
-                    .foregroundStyle(priority == .none ? AnyShapeStyle(.foreground) : AnyShapeStyle(Self.priorityColor(priority)))
+                NXPriorityMeter(priority: priority)
                 if priority != .none { Text(Self.priorityTitle(priority)) }
             }
             .font(.system(size: NXType.callout, weight: .medium))
@@ -857,10 +857,6 @@ struct NextInspector: View {
         TaskSchedulePicker(block: task, initialSection: section)
             .id(task.id)
             .environment(env)
-    }
-
-    static func priorityColor(_ priority: TaskPriority) -> Color {
-        NX.priorityStroke(priority) ?? NX.ink(0.25)
     }
 
     static func priorityTitle(_ priority: TaskPriority) -> String {

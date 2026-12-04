@@ -6,7 +6,8 @@
 import SwiftUI
 
 /// Select many (mockup 11): a mode of a list's page, its open tasks in one
-/// run to pick from under a large count of those picked, and the bulk bar in
+/// run to pick from, subtasks indented under their task as on the page,
+/// under a large count of those picked, and the bulk bar in
 /// the dock's place with the design DNA's hierarchy: Mark done the one
 /// filled action, Move to today, to tomorrow and to another list as glyphs
 /// named under them, as the dock's tabs are, and Move to Trash last, set
@@ -66,8 +67,10 @@ struct SelectMode: ViewModifier {
         } content: {
             count(picked.count)
             if !tasks.isEmpty {
-                OLCardRows(tasks, lazy: true) { task, separator in
-                    row(task, separator: separator)
+                // Subtasks stay under their task, indented as on the page.
+                let depths = Self.depths(of: tasks) { env.store.block(id: $0) }
+                OLCardRows(tasks, lazy: true, depth: { depths[$0.id] ?? 0 }) { task, separator in
+                    row(task, depth: depths[task.id] ?? 0, separator: separator)
                 }
                 .padding(.top, OLMetrics.headerGap)
             }
@@ -126,16 +129,38 @@ struct SelectMode: ViewModifier {
         .padding(.top, 4)
     }
 
-    private func row(_ task: Block, separator: OLSeparator) -> some View {
+    /// How deep each task sits among the ones to pick: the tasks above it
+    /// that are on show, each a step in, whatever holds them on the page
+    /// (a heading, a text line). A subtask whose task isn't open to pick
+    /// steps out to the level of the nearest one that is, so no row looks to
+    /// belong to the unrelated task above it.
+    static func depths(of tasks: [Block], parent: (UUID) -> Block?) -> [UUID: Int] {
+        let shown = Set(tasks.map(\.id))
+        var depths: [UUID: Int] = [:]
+        for task in tasks {
+            var depth = 0
+            var seen: Set<UUID> = [task.id]
+            var next = task.parentID
+            while let id = next, seen.insert(id).inserted, let ancestor = parent(id) {
+                if shown.contains(id) { depth += 1 }
+                next = ancestor.parentID
+            }
+            depths[task.id] = depth
+        }
+        return depths
+    }
+
+    private func row(_ task: Block, depth: Int, separator: OLSeparator) -> some View {
         let isOn = selection.contains(task.id)
-        let trailing = PhoneTaskRow.trailing(for: task, context: .select, now: env.now, calendar: env.settings.calendar)
+        // The page's own chips, picked or not: its date, a repeat, a star.
+        let trailing = PhoneTaskRow.trailing(for: task, context: .list, now: env.now, calendar: env.settings.calendar)
         let toggle = {
             if isOn { selection.remove(task.id) } else { selection.insert(task.id) }
         }
         // The checkbox and the rest of the row both pick it.
         return OLTaskChipRow(title: task.displayTitle, state: isOn ? .selected : .open, priority: task.priority,
-                             trailing: trailing, separator: separator, onToggle: toggle, onOpen: toggle)
-            .background(isOn ? OL.accentSoft : .clear)
+                             depth: depth, trailing: trailing, separator: separator, onToggle: toggle, onOpen: toggle)
+            .background(isOn ? Self.pickedWash : .clear)
             .olFeedback(.selection, trigger: isOn)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(task.displayTitle)
@@ -149,13 +174,21 @@ struct SelectMode: ViewModifier {
         action()
         isSelecting = false
     }
+
+    /// A picked row's wash: the honey (the dark accent text) over the row's
+    /// card, 20% in light and 18% in dark. Lighter than the chips' well and
+    /// the hairlines in light, where the soft accent is that well and would
+    /// hide them; a clear step up from the card in dark, where the soft
+    /// accent nearly is the card. The filled checkbox says it's picked;
+    /// the wash only shows the run.
+    private static let pickedWash = OLColorPair(light: 0xF3EBD9, dark: 0x514737).color
 }
 
 /// Select's actions in the dock's place, with the design DNA's hierarchy:
 /// the one primary (Mark done) as a filled honey capsule with its words,
 /// the moves as white glyphs each named under it, as the dock's tabs are,
 /// and the destructive one last, set apart by a rule rather than by red. On
-/// the `tray` slab, 64 high. The names keep the dock's size at every text
+/// the `floatingBar` slab, 64 high. The names keep the dock's size at every text
 /// size, with the Large Content Viewer for more; where the row can't hold
 /// Mark done's words beside them (the accessibility sizes, a narrow
 /// window), Mark done takes a line of its own above them.
@@ -193,14 +226,14 @@ private struct SelectBar: View {
             }
             .padding(.horizontal, 10)
             .frame(height: OLMetrics.dockHeight)
-            .background { Capsule(style: .continuous).fill(OL.tray).olShadow(.float) }
+            .background { Capsule(style: .continuous).fill(OL.floatingBar).olShadow(.float) }
             VStack(spacing: 6) {
                 primaryButton(block: true)
                 HStack(spacing: 2) { glyphs }
             }
             .padding(10)
             .background {
-                RoundedRectangle(cornerRadius: OLMetrics.dockHeight / 2, style: .continuous).fill(OL.tray).olShadow(.float)
+                RoundedRectangle(cornerRadius: OLMetrics.dockHeight / 2, style: .continuous).fill(OL.floatingBar).olShadow(.float)
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

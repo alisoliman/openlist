@@ -173,14 +173,12 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
         }
     }
 
-    /// The ring colour for an open task: late or high-priority work is red,
-    /// medium priority is amber, as the app's rows draw it (`NX.priorityStroke`),
-    /// anything else wears its list's colour. Orange is Today's colour, so
-    /// a medium task in orange would read as due rather than as a priority.
+    /// The ring colour for an open task: late work is red, and only late
+    /// work, as the apps keep red for lateness; anything else wears its
+    /// list's colour, whatever its priority. Priority is the row's meter, in
+    /// the ink (`PriorityMeter`), as the apps' rows draw it (`NX.priority`).
     func checkColor(for item: WidgetSnapshot.Item, isLate: Bool) -> Color {
-        if isLate || item.priority >= 3 { return red }
-        if item.priority == 2 { return amber }
-        return listColor(item.accentHex)
+        isLate ? red : listColor(item.accentHex)
     }
 
     /// Fill opacity for the activity heatmap's bands 1...4; band 0 draws

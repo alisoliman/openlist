@@ -18,12 +18,15 @@ PART1=(ScreensUITests TaskSwipeUITests ListAppearanceUITests LaunchTests)
 PART2=(InteractionUITests PaperAppearanceUITests CaptureTriageUITests TaskDueMenuUITests TaskDetailContextUITests ShellUITests
     ListsTasksUITests)
 PART4=(IPadShellUITests)
+# Tools/capture-screens.sh's gallery, which skips itself unless asked to
+# capture; a skipped test would fail the check below, so no part runs it.
+CAPTURE=(CaptureGalleryUITests)
 SELECT=()
 BUNDLES="OpenlistiOSTests OpenlistiOSUITests"
 DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
 case "${OPENLIST_IOS_PART:-}" in
     "")
-        for class in "${PART4[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
+        for class in "${PART4[@]}" "${CAPTURE[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
     1/3)
         SELECT=(-only-testing:OpenlistiOSTests)
         for class in "${PART1[@]}"; do SELECT+=("-only-testing:OpenlistiOSUITests/$class"); done ;;
@@ -33,7 +36,7 @@ case "${OPENLIST_IOS_PART:-}" in
     3/3)
         BUNDLES=OpenlistiOSUITests
         SELECT=(-only-testing:OpenlistiOSUITests)
-        for class in "${PART1[@]}" "${PART2[@]}" "${PART4[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
+        for class in "${PART1[@]}" "${PART2[@]}" "${PART4[@]}" "${CAPTURE[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
     ipad)
         BUNDLES=OpenlistiOSUITests
         for class in "${PART4[@]}"; do SELECT+=("-only-testing:OpenlistiOSUITests/$class"); done

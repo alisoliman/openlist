@@ -44,7 +44,7 @@ final class ListAppearanceUITests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
         XCTAssertEqual(tile.value as? String, "🦊")
 
-        app.terminate()
+        app.terminateInBackground()
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         XCTAssertTrue(tile.waitForExistence(timeout: 5))

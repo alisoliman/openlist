@@ -69,9 +69,14 @@ struct OLPropertyCard<Value: View>: View {
 extension OLFont {
     /// 20 semibold: a property card's value, "Today, 11:30–11:50".
     static let propertyValue = Font.title3.weight(.semibold)
-    /// 34 bold: a poster's title, the thing the page is (Task detail's task),
-    /// the largest words on it.
-    static let posterTitle = Font.largeTitle.weight(.bold)
+    /// Serif 36 on the large title's scale: the title of the task the page
+    /// is (Task detail's), in the face Working and the triage card set a
+    /// task's name in, at the size a list's page header sets its name
+    /// (`OLListHeader`). With Bold Text, the system serif in bold, as
+    /// `OLTitle` swaps.
+    static func posterTitle(bold: Bool) -> Font {
+        bold ? .system(.largeTitle, design: .serif, weight: .bold) : OLSerif.font(size: 36, relativeTo: .largeTitle)
+    }
 }
 
 /// Two cards side by side at one height, the taller's, 10 pt apart; one
@@ -103,57 +108,23 @@ struct OLCardPair<Leading: View, Trailing: View>: View {
     }
 }
 
-// MARK: - Poster back button
-
-/// `OLBackButton` for a poster: the same "< Title" and VoiceOver's "Back to
-/// …", in ink, as a poster's tones hold ink at 4.5:1 (7:1) but not the
-/// brand's honey words.
-struct OLPosterBackButton: View {
-    let title: String
-    let action: () -> Void
-    /// The chevron grows with the title beside it.
-    @ScaledMetric(relativeTo: .body) private var chevron: CGFloat = 20
-
-    init(_ title: String, action: @escaping () -> Void) {
-        self.title = title
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 2) {
-                // Grows with the words, to half again its size, so the
-                // title keeps the bar's room at the largest sizes.
-                let size = min(chevron, 30)
-                Image(systemName: "chevron.left")
-                    .font(.system(size: size, weight: .medium))
-                    .frame(width: size * 1.1, height: size * 1.1)
-                Text(title.count > OLBackButton.longestTitle ? "Back" : title)
-                    .lineLimit(1)
-            }
-            .font(OLFont.link)
-            .foregroundStyle(OL.ink)
-            .padding(.leading, 4)
-            .padding(.trailing, 10)
-            .frame(minHeight: 44)
-            .contentShape(.rect)
-        }
-        .buttonStyle(OLPressStyle())
-        .accessibilityLabel("Back to \(title)")
-    }
-}
-
 // MARK: - Priority meter
 
 /// A task's priority as a meter of three rising bars, as many filled as it
-/// is urgent, in its checkbox's colour: the count says it without the
-/// colour (Differentiate Without Color). Decorative: the words beside it
-/// say the priority.
+/// is urgent, in the secondary ink at every level, as the Mac draws it: the
+/// count says it, without a colour (Differentiate Without Color), and red
+/// stays lateness's alone, so a high-priority task never reads as a late one. Decorative: the words
+/// beside it say the priority. Task detail's at 4 pt a step beside the
+/// title 3 value; a row's smaller, `unit` 3 from its meta line's style, so
+/// a task's priority is one glyph wherever it shows.
 struct OLPriorityMeter: View {
     let priority: TaskPriority
-    @ScaledMetric(relativeTo: .title3) private var unit: CGFloat = 4
+    @ScaledMetric private var unit: CGFloat
 
-    init(_ priority: TaskPriority) { self.priority = priority }
+    init(_ priority: TaskPriority, unit: CGFloat = 4, relativeTo style: Font.TextStyle = .title3) {
+        self.priority = priority
+        _unit = ScaledMetric(wrappedValue: unit, relativeTo: style)
+    }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: unit * 0.75) {
@@ -166,14 +137,10 @@ struct OLPriorityMeter: View {
         .accessibilityHidden(true)
     }
 
-    /// The checkbox ring's colour for each priority.
+    /// A filled bar's colour: the secondary ink at every priority (4.5:1,
+    /// 7:1 with Increase Contrast), the empty ones a well.
     static func color(_ priority: TaskPriority) -> Color {
-        switch priority {
-        case .high: OL.danger
-        case .medium: OL.amber
-        case .low: OL.info
-        case .none: OL.lineStrong
-        }
+        priority == .none ? OL.lineStrong : OL.muted
     }
 }
 
@@ -183,6 +150,10 @@ struct OLPriorityMeter: View {
 /// its side): a node on a vertical rule, its glyph saying what kind of
 /// change, then a sentence, its detail and the time. The rule runs on
 /// down to the next node unless this is the last.
+///
+/// At the accessibility text sizes the time goes under the sentence, rather
+/// than hold a column at the end that leaves the words too narrow and breaks
+/// them mid-word, and the node stops growing at 44 pt, giving the words its room.
 struct OLTimelineNode: View {
     let symbol: String
     var tint: Color
@@ -191,7 +162,10 @@ struct OLTimelineNode: View {
     let time: String
     var isFirst = false
     var isLast = false
-    @ScaledMetric(relativeTo: .footnote) private var node: CGFloat = 30
+    @ScaledMetric(relativeTo: .footnote) private var scaledNode: CGFloat = 30
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var node: CGFloat { min(scaledNode, 44) }
 
     init(symbol: String, tint: Color = OL.muted, text: String, detail: String? = nil, time: String,
          isFirst: Bool = false, isLast: Bool = false) {
@@ -214,14 +188,14 @@ struct OLTimelineNode: View {
                 .padding(.top, 8)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(text)
-                        .font(OLFont.note.weight(.medium))
-                        .foregroundStyle(OL.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(time)
-                        .font(OLFont.trailing)
-                        .foregroundStyle(OL.muted)
+                if dynamicTypeSize.isAccessibilitySize {
+                    sentence
+                    timeText
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        sentence
+                        timeText
+                    }
                 }
                 if let detail, !detail.isEmpty {
                     Text(detail).font(OLFont.meta).foregroundStyle(OL.muted)
@@ -241,5 +215,18 @@ struct OLTimelineNode: View {
             .accessibilityHidden(true)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var sentence: some View {
+        Text(text)
+            .font(OLFont.note.weight(.medium))
+            .foregroundStyle(OL.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var timeText: some View {
+        Text(time)
+            .font(OLFont.trailing)
+            .foregroundStyle(OL.muted)
     }
 }

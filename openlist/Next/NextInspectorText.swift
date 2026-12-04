@@ -10,8 +10,9 @@ import SwiftUI
 /// design's are static text. A text view rather than a SwiftUI field, which
 /// on macOS draws neither a strike nor a paragraph's line spacing, so that a
 /// completed task's title is struck through and wrapped lines fall on their
-/// line box: a 600 20/1.25 title, and a 400 13.5/1.6 note set for reading,
-/// as the task's body; the page's a step larger.
+/// line box: a serif 26/1.1 title (600 20/1.25 with serif titles off), and
+/// a 400 13.5/1.6 note set for reading, as the task's body; the page's a
+/// step larger.
 struct NXInspectorText: NSViewRepresentable {
     enum Role { case title, note }
     let role: Role
@@ -20,7 +21,8 @@ struct NXInspectorText: NSViewRepresentable {
     var done = false
     /// Set at the page's larger size.
     var large = false
-    /// The page's title in the screens' display serif, as their titles are.
+    /// The title in the screens' display serif: a screen title's size on
+    /// the page, the serif's heading step in the panel.
     var serif = false
     let caretColor: NSColor
     let fields: NXInspectorFields
@@ -257,15 +259,20 @@ final class NXInspectorTextView: NSTextView {
     private static let pageNoteMetrics = Metrics(size: 14.5, weight: .regular, lineHeight: 1.65, color: NXEditor.secondaryInk,
                                                  headings: [18.5, 16.5, 14.5], code: 13)
     /// A screen's serif title, 34/1.05.
-    private static let pageSerifTitleMetrics = Metrics(
-        font: NSFont(name: "InstrumentSerif-Regular", size: 34)
-            ?? NSFont(descriptor: NSFont.systemFont(ofSize: 34).fontDescriptor.withDesign(.serif) ?? NSFont.systemFont(ofSize: 34).fontDescriptor,
-                      size: 34) ?? .systemFont(ofSize: 34),
-        lineHeight: 1.05, color: NXEditor.ink)
+    private static let pageSerifTitleMetrics = Metrics(font: serifFont(34), lineHeight: 1.05, color: NXEditor.ink)
+    /// The panel's title in the serif at its heading step, 26/1.1, as the
+    /// Working card and the triage card set a task on its own.
+    private static let panelSerifTitleMetrics = Metrics(font: serifFont(26), lineHeight: 1.1, color: NXEditor.ink)
+
+    private static func serifFont(_ size: CGFloat) -> NSFont {
+        NSFont(name: "InstrumentSerif-Regular", size: size)
+            ?? NSFont(descriptor: NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? NSFont.systemFont(ofSize: size).fontDescriptor,
+                      size: size) ?? .systemFont(ofSize: size)
+    }
 
     static func metrics(_ role: NXInspectorText.Role, large: Bool = false, serif: Bool = false) -> Metrics {
         switch (role, large) {
-        case (.title, false): titleMetrics
+        case (.title, false): serif ? panelSerifTitleMetrics : titleMetrics
         case (.title, true): serif ? pageSerifTitleMetrics : pageTitleMetrics
         case (.note, false): noteMetrics
         case (.note, true): pageNoteMetrics

@@ -8,9 +8,9 @@ import SwiftUI
 
 /// Activity, pushed from Today or Settings, as a dashboard
 /// (docs/design/ios-taste/A.md; Health's metric template): the twelve weeks'
-/// count as the hero with the streak beside it, the days' completions as bars
-/// that also pick a day, what was done on the picked day, and Recent changes,
-/// the newest with Undo while this session can take it back.
+/// count as the hero with the streak beside it, the weeks as the Mac's
+/// heatmap, whose days also pick a day, what was done on the picked day, and
+/// Recent changes, the newest with Undo while this session can take it back.
 struct ActivityScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @State private var heatmap: ActivityHeatmap?
@@ -69,46 +69,65 @@ struct ActivityScreen: View {
         return heatmap.streak > 0 ? "\(heatmap.streak)-day streak · \(total)" : total
     }
 
-    /// The hero card (Health's summary over its chart): the twelve weeks'
-    /// count at display size in the accent, the streak a step smaller beside
-    /// it, and under them the days as bars, which pick the day below. With
-    /// nothing done yet, the chart's skeleton. VoiceOver reads the figures as
-    /// one line, the summary.
+    /// The hero card: the twelve weeks' count at display size with the
+    /// streak a step smaller beside it, both in ink as every dashboard's
+    /// figures are, and the weeks as the Mac's heatmap, whose days pick the
+    /// day below. Where the card is wide (an iPad), the figures stand to the
+    /// left of the grid at the Mac's size; narrower, over it, the grid
+    /// sharing the card's width out. VoiceOver reads the figures as one
+    /// line, the summary.
     private func hero(_ heatmap: ActivityHeatmap, today: Date, selected: Date, calendar: Calendar) -> some View {
-        OLCard(spacing: 14) {
-            figures(heatmap)
-            if heatmap.total > 0 {
-                OLDailyBars(days: heatmap.days.map { OLDailyBars.Day(id: $0.id, count: $0.count) }, selection: selected,
-                            today: today, calendar: calendar) { day = $0 == today ? nil : $0 }
-            } else {
-                OLSkeletonState(.chart, title: "Nothing done yet", message: "Each task you complete adds a bar here.")
+        let pick: (Date) -> Void = { day = $0 == today ? nil : $0 }
+        return OLCard(spacing: 18) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 28) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        totalMetric(heatmap)
+                        if heatmap.streak > 0 { streakMetric(heatmap, alignment: .leading) }
+                    }
+                    .fixedSize()
+                    .modifier(SummaryElement(label: summary(heatmap)))
+                    Spacer(minLength: 0)
+                    OLActivityHeatmap(heatmap: heatmap, selection: selected, today: today,
+                                      cell: OLActivityHeatmap.maxCell, pick: pick)
+                }
+                VStack(alignment: .leading, spacing: 18) {
+                    figures(heatmap)
+                    OLActivityHeatmap(heatmap: heatmap, selection: selected, today: today, pick: pick)
+                }
+            }
+            if heatmap.total == 0 {
+                Text("Nothing done yet. Each task you complete shades its day.")
+                    .font(OLFont.note)
+                    .foregroundStyle(OL.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
+    private func totalMetric(_ heatmap: ActivityHeatmap) -> OLHeroMetric {
+        OLHeroMetric(heatmap.total, unit: "done", label: "in 12 weeks")
+    }
+
+    private func streakMetric(_ heatmap: ActivityHeatmap, alignment: HorizontalAlignment) -> OLHeroMetric {
+        OLHeroMetric(heatmap.streak, unit: heatmap.streak == 1 ? "day" : "days", label: "Streak", scale: .stat,
+                     alignment: alignment)
+    }
+
     private func figures(_ heatmap: ActivityHeatmap) -> some View {
-        let total = OLHeroMetric(heatmap.total, unit: "done", label: "in 12 weeks", tint: OL.accentText)
-        let streak = OLHeroMetric(heatmap.streak, unit: heatmap.streak == 1 ? "day" : "days", label: "Streak",
-                                  tint: OL.ink, scale: .stat, alignment: .trailing)
-        return ViewThatFits(in: .horizontal) {
+        ViewThatFits(in: .horizontal) {
             HStack(alignment: .lastTextBaseline, spacing: 16) {
-                total
+                totalMetric(heatmap)
                 Spacer(minLength: 0)
-                if heatmap.streak > 0 { streak }
+                if heatmap.streak > 0 { streakMetric(heatmap, alignment: .trailing) }
             }
             VStack(alignment: .leading, spacing: 12) {
-                total
-                if heatmap.streak > 0 {
-                    OLHeroMetric(heatmap.streak, unit: heatmap.streak == 1 ? "day" : "days", label: "Streak", tint: OL.ink,
-                                 scale: .stat)
-                }
+                totalMetric(heatmap)
+                if heatmap.streak > 0 { streakMetric(heatmap, alignment: .leading) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(summary(heatmap))
-        .accessibilityAddTraits(.isStaticText)
-        .accessibilityIdentifier("activity.summary")
+        .modifier(SummaryElement(label: summary(heatmap)))
     }
 
     // MARK: The picked day
@@ -249,6 +268,20 @@ struct ActivityScreen: View {
             unreadable = true
         }
         changes = ActivityChange.recent(in: env.store, now: now)
+    }
+}
+
+/// The hero's figures as one VoiceOver line: "6-day streak · 81 done in 12
+/// weeks".
+private struct SummaryElement: ViewModifier {
+    let label: String
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityIdentifier("activity.summary")
     }
 }
 

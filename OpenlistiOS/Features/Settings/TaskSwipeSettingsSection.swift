@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct TaskSwipeSettingsSection: View {
-    /// The group's tile colour, from Settings' run of the collection.
-    var colour: OLCollectionColor? = nil
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
@@ -32,7 +30,7 @@ struct TaskSwipeSettingsSection: View {
                 }
             }
         } label: {
-            OLTintedSettingsRow(slot.title, tile: OLTintTile(action.symbol, colour: colour),
+            SettingsRow(slot.title, tile: .symbol(action.symbol),
                                 separator: slot == .first ? .none : .settings) {
                 OLRowValue(action.title)
             }

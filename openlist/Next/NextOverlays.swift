@@ -657,10 +657,11 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
 
     /// A typed token's colour, its chip's words, as the phone underlines what
     /// it read: a date or time in Today's gold, an estimate in Work's, a
-    /// priority in red; the rest in the ink's grey.
+    /// priority in the full ink (red is lateness alone); the rest in the
+    /// ink's grey.
     static func tone(_ kind: CaptureParse.Kind) -> Color {
         switch kind {
-        case .priority: NX.redText
+        case .priority: NX.ink
         case .date, .time: NXPlaceColor.gold.text
         case .estimate: NXPlaceColor.amber.text
         default: NX.textSecondary
@@ -743,12 +744,10 @@ extension NXChipModel {
         return model
     }
 
+    /// In the ink, as the rows' meter: High a step darker, never the
+    /// lateness red.
     private static func priorityTone(_ priority: TaskPriority) -> NXTone {
-        switch priority {
-        case .high: .over
-        case .medium: .amber
-        case .low, .none: .neutral
-        }
+        priority == .high ? .accent : .neutral
     }
 }
 
@@ -1247,10 +1246,10 @@ private struct NXSearchRow: View {
         var value = AttributedString(text)
         if !needle.isEmpty,
            let range = value.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) {
-            // The accent's soft wash, its words in the accent's tone, as
-            // what's chosen is marked; the hit's row is the wash too.
-            value[range].backgroundColor = isOn ? NX.ink(0.1) : style.chosenFill
-            value[range].foregroundColor = isOn ? NX.ink : style.chosenText
+            // The ink on the match's honey, which stands off the card and
+            // the row on show alike, in either appearance.
+            value[range].backgroundColor = NX.matchWash
+            value[range].foregroundColor = NX.ink
         }
         return value
     }

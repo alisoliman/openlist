@@ -156,7 +156,7 @@ extension View {
 /// Select's actions in the dock's place, with the design DNA's hierarchy:
 /// the one primary (Mark done) as a filled honey capsule with its words,
 /// the moves as white glyphs, and the destructive one last, set apart by
-/// a rule rather than by red. On the `tray` slab, 64 high. Text holds at
+/// a rule rather than by red. On the `floatingBar` slab, 64 high. Text holds at
 /// the largest standard size, as the dock's does, with the Large Content
 /// Viewer for more.
 struct OLSelectBar: View {
@@ -209,7 +209,7 @@ struct OLSelectBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, 10)
         .frame(height: OLMetrics.dockHeight)
-        .background { Capsule(style: .continuous).fill(OL.tray).olShadow(.float) }
+        .background { Capsule(style: .continuous).fill(OL.floatingBar).olShadow(.float) }
         .padding(.horizontal, OLMetrics.gutter)
         .frame(maxWidth: OLMetrics.paperWidth)
         .accessibilityElement(children: .contain)
