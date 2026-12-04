@@ -91,7 +91,6 @@ private struct TaskDetailPage: View {
                 .padding(.vertical, 10)
                 .contentShape(.rect)
                 .onTapGesture { focus = .note }
-                .padding(.top, 10)
             properties(now: now)
                 .padding(.top, 14)
             plan
@@ -143,24 +142,17 @@ private struct TaskDetailPage: View {
 
     // MARK: Header
 
-    /// The top of the page, as a list's page tops its own (`OLListHeader`,
-    /// the Mac's header): on the page's own ground, the list's colour only
-    /// as `OLListWash` at the very top and the list's tile, which moves the
-    /// task; beside the tile (under it at the accessibility sizes) the
-    /// task's title in the serif, after its checkbox, and under it the
-    /// list's name where the way back doesn't already say it. In the iPad's
-    /// task column the star sits at the title's end.
+    /// The top of the page: on the page's own ground, the list's colour only
+    /// as `OLListWash` at the very top; the task's title in the serif after
+    /// its checkbox, the one glyph that leads it; under the title, its
+    /// metadata line, as the Mac's inspector has: the list's emoji and name,
+    /// which move the task. In the iPad's task column the star sits at the
+    /// title's end.
     private func header(done: Bool, closing: Bool) -> some View {
         let list = library.list(task.listID)
         let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex } ?? ListAccent.graphite.hex
-        let name = list?.displayTitle ?? "Inbox"
-        let namedByBack = !inColumn && env.backTitle(for: .taskDetail(task.id)) == name
-        let large = dynamicTypeSize.isAccessibilitySize
-        let tile = listMenu { OLListTile(icon: list.map { $0.isSystemInbox ? "tray" : $0.icon } ?? "tray", hex: hex) }
-            .accessibilityLabel("List, \(name)")
-            .accessibilityHint("Moves the task to another list.")
-            .accessibilityIdentifier("detail.list")
-        let titleBlock = VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 0) {
+            topBar
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 // Ringed as the task's row is: red when it's late; its priority is the card below.
                 OLCheckbox(PhoneTaskRow.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar),
@@ -174,45 +166,47 @@ private struct TaskDetailPage: View {
                     star.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 12 }
                 }
             }
-            // The list's name, once on the page: not where "< Hiring loop"
-            // already says it. The tile is its control for VoiceOver.
-            if !namedByBack {
-                listMenu {
-                    HStack(spacing: 4) {
-                        Text(name)
-                            .lineLimit(large ? 2 : 1)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2.weight(.bold))
-                    }
-                    .font(OLFont.meta)
-                    .foregroundStyle(OL.muted)
-                    .frame(minHeight: 28)
-                }
-                .padding(.leading, 36)
-                .accessibilityHidden(true)
-            }
-        }
-        return VStack(alignment: .leading, spacing: 0) {
-            topBar
-            Group {
-                if large {
-                    // A task's name, longer than a list's, gets the page's
-                    // width under the tile rather than what's left beside it.
-                    VStack(alignment: .leading, spacing: 12) {
-                        tile
-                        titleBlock
-                    }
-                } else {
-                    HStack(spacing: OLListTile.gap) {
-                        tile
-                        titleBlock
-                    }
-                }
-            }
             .padding(.top, 8)
+            // Close under the title, as the Mac's: its 44 pt target
+            // reaches into the room under the serif's last line.
+            metadataLine(list)
+                .padding(.leading, Self.titleInset)
+                .padding(.top, -8)
             parentLink
         }
         .background(alignment: .top) { OLListWash(hex: hex) }
+    }
+
+    /// From the page's edge to the title's words: the checkbox and its gap.
+    private static let titleInset: CGFloat = 36
+
+    /// The line under the title, the Mac inspector's: the list's emoji (the
+    /// Inbox's tray) and its name, a menu that moves the task to another
+    /// list. Its words in the secondary grey, its emoji in its own colours;
+    /// 44 pt tall, the whole line its target.
+    private func metadataLine(_ list: TaskList?) -> some View {
+        let name = list?.displayTitle ?? "Inbox"
+        let inbox = list?.isSystemInbox ?? true
+        return listMenu {
+            HStack(spacing: 6) {
+                if inbox {
+                    Image(systemName: "tray").imageScale(.small)
+                } else if let icon = list?.icon {
+                    Text(icon)
+                }
+                Text(name)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.bold))
+            }
+            .font(OLFont.meta.weight(.medium))
+            .foregroundStyle(OL.muted)
+            .padding(.vertical, 4)
+            .frame(minHeight: 44)
+        }
+        .accessibilityLabel("List, \(name)")
+        .accessibilityHint("Moves the task to another list.")
+        .accessibilityIdentifier("detail.list")
     }
 
     private func titleField(done: Bool) -> some View {
@@ -267,8 +261,8 @@ private struct TaskDetailPage: View {
         .accessibilityAddTraits(task.isStarred ? .isSelected : [])
     }
 
-    /// A menu of every list, to move the task to, on `label`: the list's
-    /// tile, and its name under the title.
+    /// A menu of every list, to move the task to, on `label`: the metadata
+    /// line under the title.
     private func listMenu(@ViewBuilder label: () -> some View) -> some View {
         Menu {
             ForEach(library.lists) { destination in
@@ -368,11 +362,19 @@ private struct TaskDetailPage: View {
                         ForEach(TaskPriority.allCases.reversed(), id: \.self) { Text($0 == .none ? "None" : $0.title).tag($0) }
                     }
                 } label: {
+                    // The flag the rows draw, in ink, before its level's
+                    // word; None in grey, without one.
                     OLPropertyCard("Priority", symbol: "flag") {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            OLPriorityMeter(task.priority)
-                            Text(task.priority == .none ? "None" : task.priority.title)
-                                .foregroundStyle(task.priority == .none ? OL.muted : OL.ink)
+                        if task.priority == .none {
+                            Text("None").foregroundStyle(OL.muted)
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                // A step under the words' size, so the
+                                // solid glyph doesn't outweigh them.
+                                OLPriorityFlag().imageScale(.small)
+                                Text(task.priority.title)
+                            }
+                            .foregroundStyle(OL.ink)
                         }
                     }
                 }
@@ -432,9 +434,10 @@ private struct TaskDetailPage: View {
     // MARK: Plan
 
     /// Plan for today, as a pill (ios-taste: a toggle in a section is a
-    /// pill), over the estimate's slider. An open task due today or earlier
-    /// is on Today whatever's set here, so its pill shows On and can't be
-    /// changed, with why under it, rather than Off beside "it's on Today".
+    /// pill, Settings' own), over the estimate's slider. An open task due
+    /// today or earlier is on Today whatever's set here, so its pill is set
+    /// On and disabled, a small lock before it, with why under it, rather
+    /// than Off beside "it's on Today".
     private var plan: some View {
         let now = env.now
         let planned = task.isPlanned(on: now, calendar: env.settings.calendar)
@@ -444,31 +447,47 @@ private struct TaskDetailPage: View {
         let onTodayByDate = plannable && dueOffset(now: now).map { $0 <= 0 } == true
         let onToday = planned || onTodayByDate
         let caption = blocked ? planBlockedReason : planMeaning(planned: planned, byDate: onTodayByDate, now: now)
+        let words = VStack(alignment: .leading, spacing: 4) {
+            OLModuleLabel("Today", symbol: onToday ? "sun.max.fill" : "sun.max",
+                          tint: onToday ? OL.accentText : OL.muted)
+            Text(planned ? "Planned for today" : "Plan for today")
+                .font(OLFont.rowTitle)
+                .foregroundStyle(OL.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityHidden(true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        let toggle = HStack(spacing: 8) {
+            if onTodayByDate {
+                // Locked on, as the Mac's switch is: the lock says it
+                // can't be changed, the line under the card's words why.
+                Image(systemName: "lock.fill")
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+                    .accessibilityHidden(true)
+            }
+            OLPillToggle("Plan for today", isOn: Binding(get: { onToday }, set: { plan in
+                guard !onTodayByDate else { return }
+                TaskDetailContext.setPlanned(plan, for: task, in: env)
+            }))
+            .olPillActivation(isOn: onToday)
+            .disabled(blocked || onTodayByDate)
+            .accessibilityHint(caption)
+            .accessibilityIdentifier("detail.plan")
+        }
+        .fixedSize()
         return OLCard(padding: 16, spacing: 0) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    OLModuleLabel("Today", symbol: onToday ? "sun.max.fill" : "sun.max",
-                                  tint: onToday ? OL.accentText : OL.muted)
-                    Text(planned ? "Planned for today" : "Plan for today")
-                        .font(OLFont.rowTitle)
-                        .foregroundStyle(OL.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+            // The pill beside the words while both fit on a line; under
+            // them, whole, where the words are too large for that.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    words
+                    toggle
                 }
-                .accessibilityHidden(true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Group {
-                    if onTodayByDate {
-                        lockedOn
-                    } else {
-                        OLPillToggle("Plan for today", isOn: Binding(get: { planned }, set: { plan in
-                            TaskDetailContext.setPlanned(plan, for: task, in: env)
-                        }))
-                        .olPillActivation(isOn: planned)
-                        .disabled(blocked)
-                    }
+                VStack(alignment: .leading, spacing: 10) {
+                    words
+                    toggle
                 }
-                .accessibilityHint(caption)
-                .accessibilityIdentifier("detail.plan")
             }
             // What the pill does; on by its date, or off with no way to
             // turn it on, why.
@@ -489,25 +508,6 @@ private struct TaskDetailPage: View {
                 .accessibilityHidden(true)
             OLEstimateSlider(value: estimate, identifier: "detail.estimate") { env.actions.setEstimate($0, for: task) }
                 .disabled(task.isCompleted)
-        }
-    }
-
-    /// Plan for today when the task's date already puts it on Today: the
-    /// pill's On, locked, in the brand's words on its soft well (4.5:1),
-    /// rather than a dimmed pill whose On can't be read. VoiceOver hears the
-    /// pill's switch, on and dimmed.
-    private var lockedOn: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "lock.fill").imageScale(.small)
-            Text("On")
-        }
-        .font(OLFont.segment(picked: true))
-        .foregroundStyle(OL.accentText)
-        .padding(.horizontal, 14)
-        .frame(minHeight: 38)
-        .background(OL.accentSoft, in: .capsule)
-        .accessibilityRepresentation {
-            Toggle("Plan for today", isOn: .constant(true)).disabled(true)
         }
     }
 

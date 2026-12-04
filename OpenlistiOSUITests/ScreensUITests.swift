@@ -236,11 +236,22 @@ final class ScreensUITests: XCTestCase {
 
         XCTAssertTrue(friday.isSelected)
         let chips = app.buttons.matching(identifier: "plan.chip")
+        showEveryChipToPlan(app)
         XCTAssertTrue(chips.matching(NSPredicate(format: "label BEGINSWITH %@", fridayTitle)).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(chips.matching(NSPredicate(format: "label BEGINSWITH %@", thursdayTitle)).firstMatch.exists)
 
         timeline.buttons[XCUIApplication.fixtureDay(24)].tap()
+        showEveryChipToPlan(app)
         XCTAssertTrue(chips.matching(NSPredicate(format: "label BEGINSWITH %@", thursdayTitle)).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    /// The tasks to plan wrap onto two rows, the rest behind a "+N" chip:
+    /// shows them all where there is one.
+    @MainActor
+    private func showEveryChipToPlan(_ app: XCUIApplication) {
+        let more = app.buttons.matching(identifier: "plan.more")
+            .matching(NSPredicate(format: "label ENDSWITH %@", "more to plan")).firstMatch
+        if more.waitForExistence(timeout: 2) { more.tap() }
     }
 
     @MainActor
@@ -707,6 +718,23 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.taskHistory")
         app.buttons["Back to Write interview feedback for Priya"].tap()
         app.waitForScreen("screen.taskDetail")
+    }
+
+    /// Scrolled to its end, Task detail leaves History, its last card, at
+    /// least 16 pt clear of Trash and Start working, never under them.
+    @MainActor
+    func testTaskDetailScrollsClearOfItsBar() {
+        let app = launch(environment: ["OpenlistOpenRoute": "task:Write interview feedback for Priya"])
+        app.waitForScreen("screen.taskDetail", timeout: 45)
+        let start = app.buttons["detail.start"]
+        let trash = app.buttons["detail.trash"]
+        let history = app.buttons["detail.history"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        for _ in 0..<3 { app.swipeUp() }
+        sleep(1)
+        XCTAssertTrue(history.isHittable)
+        let gap = min(start.frame.minY, trash.frame.minY) - history.frame.maxY
+        XCTAssertGreaterThanOrEqual(gap, 16, "History must scroll clear of Trash and Start working")
     }
 
     // MARK: Find

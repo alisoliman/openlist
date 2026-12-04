@@ -24,6 +24,9 @@ struct FindScreen: View {
 
     static let filters = ["today", "overdue", "starred", "done"]
 
+    /// A filter's chip: "Today", "Overdue", "Starred", "Done".
+    static func filterTitle(_ word: String) -> String { word.prefix(1).uppercased() + word.dropFirst() }
+
     var body: some View {
         // Ordered here, out of typing's way, so a keystroke filters the tasks
         // without walking every outline again.
@@ -153,7 +156,9 @@ private struct FindPage: View {
             .accessibilityIdentifier("find.field")
             OLFlowLayout {
                 ForEach(FindScreen.filters, id: \.self) { word in
-                    OLChipButton(OLChip(word, style: filters.contains(word) ? .on : .plain, small: true)) { toggle(word) }
+                    // In sentence case, as every other control: the word typed stays lowercase.
+                    OLChipButton(OLChip(FindScreen.filterTitle(word), style: filters.contains(word) ? .on : .plain,
+                                        small: true)) { toggle(word) }
                         .accessibilityIdentifier("find.filter.\(word)")
                 }
             }

@@ -43,6 +43,21 @@ struct NXChipModel: Identifiable {
     var glyphOnly = false
     /// A priority chip, drawn as its meter alone (`NXPriorityMeter`).
     var priority: TaskPriority?
+    /// Shown under the pointer, as a "+2" chip names the chips it folds.
+    var help: String?
+    /// What VoiceOver reads for it, when its label alone doesn't say.
+    var spoken: String?
+
+    /// The chip in words, for a "+N" chip that folds it: "Starred",
+    /// "Due Fri 25", a list's or label's name.
+    var spokenName: String {
+        switch id {
+        case "star": "Starred"
+        case "due": "Due \(label)"
+        case "planned": "Planned \(label)"
+        default: spoken ?? label
+        }
+    }
 }
 
 /// When a task row's chip plays chipIn, as each of the design's row chips
@@ -69,17 +84,13 @@ struct NXChip: View {
     @Environment(\.nextStyle) private var style
     let chip: NXChipModel
     var fresh = false
-    /// Tasks-screen chips: text only, colour only when it means something.
-    var quiet = false
     /// Starts hidden when the chip arrives fresh, so chipIn has somewhere to play from.
     @State private var appeared: Bool
 
-    init(chip: NXChipModel, fresh: Bool = false, quiet: Bool = false) {
+    init(chip: NXChipModel, fresh: Bool = false) {
         self.chip = chip
         self.fresh = fresh
-        self.quiet = quiet
-        // Quiet chips have no chipIn: the design's only change colour.
-        _appeared = State(initialValue: !fresh || quiet)
+        _appeared = State(initialValue: !fresh)
     }
 
     var body: some View {
@@ -94,6 +105,11 @@ struct NXChip: View {
                 .help(chip.label)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("List \(chip.label)")
+        } else if chip.help != nil || chip.spoken != nil {
+            pill
+                .help(chip.help ?? chip.label)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(chip.spoken ?? chip.label)
         } else {
             pill
         }
@@ -103,7 +119,7 @@ struct NXChip: View {
         let (fg, bg) = colors
         // A chip that is only a symbol, like the star, needs no box to read.
         let bare = chip.label.isEmpty && chip.glyph == nil
-        return HStack(spacing: quiet ? 3 : 4) {
+        return HStack(spacing: 4) {
             if case let .label(color) = chip.tone {
                 Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
             }
@@ -121,32 +137,25 @@ struct NXChip: View {
                         Text(chip.label)
                     }
                 }
-                .font(.system(size: size, weight: quiet ? .medium : .semibold))
-                // The design's 1.2 line box: a chip is 19.2 pt, a quiet one 13.2.
+                .font(.system(size: size, weight: .semibold))
+                // The design's 1.2 line box: a chip is 19.2 pt.
                 .padding(.vertical, (size * 1.2 - NX.lineHeight(size)) / 2)
             }
         }
         .lineLimit(1)
         // The design's 200ms colour transition, as a chip changes tone in place.
-        .animation(NX.cssEase(200)) { $0.foregroundStyle(quiet ? quietColor(fg) : fg) }
-        .padding(.horizontal, quiet ? 0 : bare ? 2 : 7)
-        .padding(.vertical, quiet ? 0 : 3)
+        .animation(NX.cssEase(200)) { $0.foregroundStyle(fg) }
+        .padding(.horizontal, bare ? 2 : 7)
+        .padding(.vertical, 3)
         .animation(NX.cssEase(200)) {
-            $0.background(quiet || bare ? Color.clear : bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            $0.background(bare ? Color.clear : bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .fixedSize()
         // With Reduce Motion chipIn only fades, as the overlay cards do.
         .scaleEffect(appeared || !style.slides ? 1 : 0.85)
         .offset(y: appeared || !style.slides ? 0 : 3)
         .opacity(appeared ? 1 : 0)
-        .onChange(of: fresh, initial: true) { _, isFresh in if isFresh, !quiet { pop() } }
-    }
-
-    private func quietColor(_ fg: Color) -> Color {
-        switch chip.tone {
-        case .over, .accent, .amber, .place: fg
-        default: NX.textTertiary
-        }
+        .onChange(of: fresh, initial: true) { _, isFresh in if isFresh { pop() } }
     }
 
     private func pop() {
@@ -175,8 +184,9 @@ struct NXChip: View {
 // MARK: - Priority
 
 /// A task's priority as three rising bars, as many filled as it is urgent,
-/// in the ink (`NX.priority`), never the lateness red: the phone's
-/// `OLPriorityMeter`, in rows and the inspector alike. The count says it,
+/// in the ink (`NX.priority`), never the lateness red, in rows and the
+/// inspector alike. (The phone and the widgets draw a flag and the level's
+/// word since round 4.) The count says it,
 /// colour plays no part. Decorative: the checkbox or the words beside it
 /// say the priority.
 struct NXPriorityMeter: View {
@@ -452,6 +462,7 @@ struct NXTitleRename {
 
 struct NXScreenHeader<Trailing: View>: View {
     @Environment(\.nextStyle) private var style
+    @Environment(\.colorScheme) private var colorScheme
     enum Tile { case icon(String), list(TaskList) }
     let tile: Tile
     /// An icon tile's symbol: its place's colour (`place`), or grey; a
@@ -510,7 +521,11 @@ struct NXScreenHeader<Trailing: View>: View {
     /// Its place's wash, a list's own, or the ink's grey.
     private var tileFill: Color {
         if let place { return place.wash }
-        if case let .list(list) = tile { return NXListTone.wash(list.nxHex) }
+        // In dark mode the list's colour, in its light tone for words, at
+        // 35%: light enough that a dark emoji (🗻) still reads on it.
+        if case let .list(list) = tile {
+            return colorScheme == .dark ? NXListTone.text(list.nxHex).opacity(0.35) : NXListTone.wash(list.nxHex)
+        }
         return NX.ink(0.05)
     }
 
@@ -752,9 +767,7 @@ struct NXDayProgress: View {
                 Circle().stroke(NX.track, lineWidth: 6)
                 Circle()
                     .trim(from: 0, to: max(0.001, fraction))
-                    .stroke(fraction >= 1 ? AnyShapeStyle(NX.green)
-                                          : style.accentChoice == .honey ? AnyShapeStyle(AngularGradient(colors: NX.ringColors, center: .center))
-                                                                         : AnyShapeStyle(style.accentMark),
+                    .stroke(fraction >= 1 ? AnyShapeStyle(NX.green) : AnyShapeStyle(style.accentMark),
                             style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .opacity(done > 0 ? 1 : 0)

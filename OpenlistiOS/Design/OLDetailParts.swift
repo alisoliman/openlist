@@ -108,39 +108,20 @@ struct OLCardPair<Leading: View, Trailing: View>: View {
     }
 }
 
-// MARK: - Priority meter
+// MARK: - Priority flag
 
-/// A task's priority as a meter of three rising bars, as many filled as it
-/// is urgent, in the secondary ink at every level, as the Mac draws it: the
-/// count says it, without a colour (Differentiate Without Color), and red
-/// stays lateness's alone, so a high-priority task never reads as a late one. Decorative: the words
-/// beside it say the priority. Task detail's at 4 pt a step beside the
-/// title 3 value; a row's smaller, `unit` 3 from its meta line's style, so
-/// a task's priority is one glyph wherever it shows.
-struct OLPriorityMeter: View {
-    let priority: TaskPriority
-    @ScaledMetric private var unit: CGFloat
-
-    init(_ priority: TaskPriority, unit: CGFloat = 4, relativeTo style: Font.TextStyle = .title3) {
-        self.priority = priority
-        _unit = ScaledMetric(wrappedValue: unit, relativeTo: style)
-    }
-
+/// A task's priority, wherever it's marked: SF Symbols' `flag.fill` in ink,
+/// at the size of the words it leads (the font it's given), before its
+/// level's word, "Low", "Medium" or "High". One glyph at every level, the
+/// word saying which: no colour (Differentiate Without Color), and red
+/// stays lateness's alone, so a high-priority task never reads as a late
+/// one. No priority, no flag. Decorative: the words beside it say it.
+/// Task detail's PRIORITY card draws it at its title 3 value's size.
+struct OLPriorityFlag: View {
     var body: some View {
-        HStack(alignment: .bottom, spacing: unit * 0.75) {
-            ForEach(1...3, id: \.self) { level in
-                RoundedRectangle(cornerRadius: unit * 0.4, style: .continuous)
-                    .fill(level <= priority.rawValue ? Self.color(priority) : OL.sunken)
-                    .frame(width: unit * 1.25, height: unit * (1.5 + CGFloat(level)))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// A filled bar's colour: the secondary ink at every priority (4.5:1,
-    /// 7:1 with Increase Contrast), the empty ones a well.
-    static func color(_ priority: TaskPriority) -> Color {
-        priority == .none ? OL.lineStrong : OL.muted
+        Image(systemName: "flag.fill")
+            .foregroundStyle(OL.ink)
+            .accessibilityHidden(true)
     }
 }
 

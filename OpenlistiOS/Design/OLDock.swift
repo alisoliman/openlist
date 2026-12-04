@@ -76,9 +76,11 @@ struct OLDock: View {
             }
         } label: {
             // The symbol over its one-word label, as a system tab bar draws a
-            // compact tab: 17 pt symbols, filled on the tab on show, and 11 pt
-            // words, the iPhone's smallest text size. They keep their size at
-            // every text size; the Large Content Viewer below shows them large.
+            // compact tab: 17 pt symbols, filled on the tab on show, and the
+            // words at caption 2, 11 pt at the default size. The words grow
+            // with the text size up to AX1 (20 pt), the largest at which the
+            // four still fit the 64 pt bar on the narrowest iPhone; past it
+            // the Large Content Viewer below shows each tab large.
             VStack(spacing: 2) {
                 Image(systemName: item.symbol)
                     .font(.system(size: 17, weight: .medium))
@@ -86,11 +88,11 @@ struct OLDock: View {
                     .symbolEffect(.bounce.down, value: taps[item, default: 0])
                     .frame(height: 22)
                 Text(item.title)
-                    .font(OLFont.tabLabel)
+                    .font(Self.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
+                    .dynamicTypeSize(...Self.largestLabel)
             }
-            .dynamicTypeSize(.large)
             .foregroundStyle(isOn ? OL.accentText : OL.muted)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background {
@@ -113,12 +115,19 @@ struct OLDock: View {
         .accessibilityLabel(showsBadge && !isOn ? "Inbox, \(inboxCount) to triage" : item.title)
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : [.isButton])
         .accessibilityIdentifier("dock.\(item.rawValue)")
-        // The dock keeps its size at every text size; a long press shows the
-        // tab large, as the system tab bar does.
+        // The dock keeps its size at every text size, its words to AX1; a
+        // long press shows the tab large, as the system tab bar does.
         .accessibilityShowsLargeContentViewer {
             Label(showsBadge ? "Inbox, \(inboxCount)" : item.title, systemImage: item.symbol)
         }
     }
+
+    /// A tab's word: semibold caption 2, which scales with the text size.
+    private static let label = Font.caption2.weight(.semibold)
+    /// The largest text size the tabs' words take (`label` at 20 pt): the
+    /// symbol, the 2 pt gap and the word's line fill the 52 pt tab, and
+    /// "Today" fits a quarter of the bar beside the + on a 375 pt iPhone.
+    static let largestLabel = DynamicTypeSize.accessibility1
 
     /// `.badge`: 3 pt from the tab's top, by the symbol's top right, its left
     /// edge 5 pt right of centre.
@@ -429,8 +438,8 @@ struct OLTrayView: View {
     /// page's) is the warm dark of a dark mode's utility card, darker with
     /// Increase Contrast, the floating bar's; its light (the dark page's) the
     /// paper. Ink reads on each at 12:1 or more.
-    private static let surface = OLColorPair(light: 0xF7F4ED, dark: 0x35322D,
-                                             increasedLight: 0xFCFBF7, increasedDark: 0x24221F).color
+    private static let surface = OLColorPair(light: 0xF5F5F7, dark: 0x2C2C2E,
+                                             increasedLight: 0xFFFFFF, increasedDark: 0x1C1C1E).color
 
     private var remaining: CGFloat {
         guard !message.stays else { return 1 }

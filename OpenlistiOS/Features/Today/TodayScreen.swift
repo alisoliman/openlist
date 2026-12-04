@@ -87,13 +87,19 @@ private struct TodayPage: View {
         let scrolls = !loading
         let identity = PhoneTab.today.identity
         OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: scrolls) {
-            OLTopBar {
-                OLTitle("Today")
-                    .padding(.leading, 10)
-            } trailing: {
+            // The header the Timeline draws too, with the toggle that
+            // switches between them in the same place.
+            OLDayHeader("Today", date: OLFormat.eyebrowDate(day, calendar: calendar)) {
                 if padColumn != .primary {
-                    OLIconButton("calendar", label: "Timeline", kind: .bare) { navigator.openTimeline(on: nil) }
-                        .accessibilityIdentifier("today.timeline")
+                    OLViewToggle(selection: .list, from: navigator.todaySwitchedFrom == .timeline ? .calendar : nil,
+                                 listIdentifier: "today.list", calendarIdentifier: "today.timeline",
+                                 arrived: { _ = navigator.takeTodaySwitch() }) { _ in
+                        navigator.openTimeline(on: nil)
+                    }
+                    // Its capsule is drawn to its edge, where an icon's
+                    // glyph sits inside its target: back out of the bar's
+                    // reach into the gutter where it ends the bar.
+                    .padding(.trailing, showsWorkspaceToolbar ? 10 : 0)
                 }
                 if !showsWorkspaceToolbar {
                     OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
@@ -105,7 +111,7 @@ private struct TodayPage: View {
                 OLLoadingState("Getting your lists from iCloud…")
                     .frame(maxHeight: .infinity)
             } else if clear && first {
-                TodaySkeleton(day: day) { navigator.open(.capture(CaptureRequest(dueToday: true))) }
+                TodaySkeleton { navigator.open(.capture(CaptureRequest(dueToday: true))) }
                     .padding(.top, 8)
             } else if clear {
                 TodayClear(done: completedCount, streak: completionHistory.heatmap?.streak ?? 0,
@@ -113,7 +119,7 @@ private struct TodayPage: View {
                     if let tomorrow = calendar.date(byAdding: .day, value: 1, to: day) { navigator.openTimeline(on: tomorrow) }
                 }
             } else {
-                TodayHero(day: day, done: agenda.progress.done + additional.count + ticked,
+                TodayHero(done: agenda.progress.done + additional.count + ticked,
                           total: agenda.progress.total + additional.count,
                           overdue: rows.overdue.count { counted.contains($0.id) })
                     .padding(.top, 8)

@@ -9,12 +9,13 @@ import SwiftUI
 // MARK: - Work
 
 /// The work in hand as a page, the iPhone's and iPad's Work tab on the Mac:
-/// what's recorded today as a figure over the day's hours and the task on
-/// now (or next) with its timer and controls, beside the queue still
-/// planned for today and the sessions recorded. Today already shows the
-/// day's schedule, so Work doesn't repeat it, and the toolbar's notch
-/// stands down while this page shows the same clock. The Work panel the
-/// notch opens shows the same task; this is its home in the sidebar.
+/// one card, the task on now (or next) with its timer and controls on top
+/// and what's worked today in its footer, a total over the day's hours,
+/// beside the queue still planned for today and the sessions recorded.
+/// Today already shows the day's schedule, so Work doesn't repeat it, and
+/// the toolbar's notch stands down while this page shows the same clock.
+/// The Work panel the notch opens shows the same task; this is its home in
+/// the sidebar.
 struct NextWorkScreen: View {
     @Environment(AppEnvironment.self) private var env
     @State private var choosingTask = false
@@ -30,9 +31,8 @@ struct NextWorkScreen: View {
                 NXScreenHeader(tile: .icon("timer"), place: .amber, title: "Work",
                                subtitle: now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                 NXWorkColumns {
-                    VStack(alignment: .leading, spacing: 16) {
-                        NXWorkRecorded(sessions: sessions, minutes: Int(minutes.rounded()), now: now)
-                            .modifier(NXWorkCard())
+                    // One hero: the work in hand leads, the day's total is its footer.
+                    VStack(alignment: .leading, spacing: 0) {
                         VStack(alignment: .leading, spacing: 0) {
                             if choosingTask || movingBlock != nil {
                                 Text(WorkPanelContent.title(choosingTask: choosingTask, moving: movingBlock != nil))
@@ -42,14 +42,21 @@ struct NextWorkScreen: View {
                             }
                             WorkPanelContent(choosingTask: $choosingTask, movingBlock: $movingBlock)
                         }
-                        .modifier(NXWorkCard())
+                        .padding(20)
+                        NXWorkToday(sessions: sessions, minutes: Int(minutes.rounded()), now: now)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 14)
+                            .padding(.bottom, 16)
+                            .background(NX.ink(0.02))
+                            .overlay(alignment: .top) { NXHairline(NX.ink(0.08)) }
                     }
+                    .modifier(NXWorkCard())
                     VStack(alignment: .leading, spacing: 28) {
                         NXWorkPlanned(blocks: planned, now: now)
                         if !sessions.isEmpty { NXWorkSessions(sessions: sessions, now: now) }
                     }
-                    // In line with the cards' first words, inside their 20pt padding.
-                    .padding(.top, 4)
+                    // In line with the card's first words, inside its 20pt padding.
+                    .padding(.top, 20)
                 }
                 .padding(.top, 22)
             }
@@ -72,67 +79,58 @@ struct NextWorkScreen: View {
     }
 }
 
-/// A Work page card: the phone's dashboard card, `NX.card` on the paper.
+/// The Work page's card: the phone's dashboard card, `NX.card` on the
+/// paper, its footer band clipped to its corners.
 private struct NXWorkCard: ViewModifier {
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         content
-            .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NX.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(NX.card, in: shape)
+            .clipShape(shape)
             .nxCardShadow(radius: 14, hairline: 0.08, drop: 0.05, y: 6, blur: 18)
     }
 }
 
-/// What's recorded today, as the phone's Worked today card: its label in
-/// Work's colour, the minutes as a figure in SF Rounded, and the day's hours
-/// with the work on them.
-private struct NXWorkRecorded: View {
-    @Environment(\.nextStyle) private var style
+/// The card's footer, the phone's Worked today: its label in Work's colour
+/// with the day's total and sessions beside it, over the day drawn as a
+/// strip with the work on it. The timer above is the figure; the total
+/// stays a line, so the same minutes aren't the page's subject twice.
+private struct NXWorkToday: View {
     let sessions: [WorkSession]
     let minutes: Int
     let now: Date
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Label("Recorded today", systemImage: "timer")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Label("Worked today", systemImage: "timer")
                     .labelStyle(NXTightLabel())
                     .font(.system(size: NXType.caption, weight: .semibold))
                     .kerning(0.6)
                     .textCase(.uppercase)
                     .foregroundStyle(NXPlaceColor.amber.text)
                 Spacer(minLength: 8)
-                Text(latest)
-                    .font(.system(size: NXType.callout, weight: .medium))
-                    .foregroundStyle(NX.textTertiary)
-                    .lineLimit(1)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(minutes >= 60 ? NXFormat.minutes(minutes) : "\(minutes)")
-                    .font(NX.rounded(NXType.hero))
-                    .foregroundStyle(style.accentText)
+                Text(summary)
+                    .font(.system(size: NXType.callout, weight: .semibold))
+                    .foregroundStyle(minutes > 0 ? NX.textSecondary : NX.textTertiary)
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                if minutes < 60 {
-                    Text("min")
-                        .font(.system(size: NXType.caption, weight: .semibold))
-                        .kerning(0.6)
-                        .textCase(.uppercase)
-                        .foregroundStyle(NX.textTertiary)
-                }
+                    .lineLimit(1)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(minutes) minutes recorded today")
+            .accessibilityLabel("Worked today")
+            .accessibilityValue(minutes > 0 ? "\(minutes) minutes, \(sessionCount)" : "Nothing recorded yet")
             NXWorkDayStrip(sessions: sessions, now: now)
         }
     }
 
-    /// The last session's task and when it began, or that nothing has been.
-    private var latest: String {
-        guard let last = sessions.last else { return "Nothing recorded yet" }
-        let title = last.title.isEmpty ? "Task" : last.title
-        return last.endedAt == nil ? "\(title) since \(NXFormat.clock(last.startedAt))"
-                                   : "\(title) at \(NXFormat.clock(last.startedAt))"
+    private var sessionCount: String { sessions.count == 1 ? "1 session" : "\(sessions.count) sessions" }
+
+    /// "40 min · 1 session", "1h 25m · 3 sessions", or that nothing has been.
+    private var summary: String {
+        guard minutes > 0 || !sessions.isEmpty else { return "Nothing recorded yet" }
+        return "\(minutes < 60 ? "\(minutes) min" : NXFormat.minutes(minutes)) · \(sessionCount)"
     }
 }
 
@@ -222,20 +220,21 @@ private struct NXWorkRowText: View {
     }
 }
 
-/// The day from 07:00 to 21:00 as a track, today's recorded work on it in
-/// the honey and a tick at now, as the phone's Worked today strip.
+/// The day as a track, today's recorded work on it in the accent and a
+/// tick at now, as the phone's Worked today strip (`OLDayStrip`): from the
+/// earlier of 07:00 and the first work's hour to the later of 21:00 and
+/// the hour after the last work or now.
 private struct NXWorkDayStrip: View {
-    @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let sessions: [WorkSession]
     let now: Date
+    private let track: CGFloat = 12
 
     var body: some View {
-        let day = Calendar.current.startOfDay(for: now)
-        let start = day.addingTimeInterval(7 * 3600), end = day.addingTimeInterval(21 * 3600)
-        let span = end.timeIntervalSince(start)
+        let bounds = bounds
+        let span = max(1, bounds.to.timeIntervalSince(bounds.from))
         func x(_ date: Date, _ width: CGFloat) -> CGFloat {
-            CGFloat(min(1, max(0, date.timeIntervalSince(start) / span))) * width
+            CGFloat(min(1, max(0, date.timeIntervalSince(bounds.from) / span))) * width
         }
         return VStack(alignment: .leading, spacing: 6) {
             GeometryReader { proxy in
@@ -246,30 +245,41 @@ private struct NXWorkDayStrip: View {
                         let from = x(session.startedAt, width)
                         let to = x(session.endedAt ?? now, width)
                         Capsule().fill(style.accentMark)
-                            .frame(width: max(6, to - from))
-                            .offset(x: from)
-                    }
-                    if now > start && now < end {
-                        RoundedRectangle(cornerRadius: 1).fill(NX.ink)
-                            .frame(width: 2, height: 14)
-                            .offset(x: x(now, width) - 1)
+                            .frame(width: max(track, to - from))
+                            .offset(x: min(from, width - track))
                     }
                 }
-                .frame(height: 8)
+                .frame(height: track)
+                .overlay(alignment: .leading) {
+                    // Now: a tick standing past the track's edges.
+                    if now > bounds.from && now < bounds.to {
+                        Capsule().fill(NX.ink)
+                            .frame(width: 2, height: track + 8)
+                            .offset(x: min(max(0, x(now, width) - 1), width - 2))
+                    }
+                }
                 .frame(maxHeight: .infinity)
             }
-            .frame(height: 14)
+            .frame(height: track + 8)
             HStack {
-                Text(NXFormat.clock(start))
+                Text(NXFormat.clock(bounds.from))
                 Spacer()
-                Text(NXFormat.clock(end))
+                Text(NXFormat.clock(bounds.to))
             }
             .font(NX.mono(NXType.micro))
             .foregroundStyle(NX.textTertiary)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(sessions.isEmpty ? "Nothing recorded today"
-                                             : "\(sessions.count) \(sessions.count == 1 ? "session" : "sessions") recorded today")
+        .accessibilityHidden(true)
+    }
+
+    private var bounds: (from: Date, to: Date) {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: now)
+        func hour(_ value: Int) -> Date { calendar.date(byAdding: .hour, value: value, to: day) ?? day }
+        let first = sessions.map(\.startedAt).min().map { calendar.component(.hour, from: max($0, day)) } ?? 7
+        let lastDate = max(sessions.map { $0.endedAt ?? now }.max() ?? now, now)
+        let last = calendar.isDate(lastDate, inSameDayAs: day) ? calendar.component(.hour, from: lastDate) + 1 : 24
+        return (hour(min(7, first)), hour(min(24, max(21, last))))
     }
 }
 

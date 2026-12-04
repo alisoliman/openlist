@@ -169,7 +169,7 @@ private struct NXTasksPage: View {
                 }
             }
             .zIndex(10)
-            NXGroupsStack(groups: groups, options: NXRowOptions(showList: workbench.tasksGrouping != .list, quiet: true, now: now))
+            NXGroupsStack(groups: groups, options: NXRowOptions(showList: workbench.tasksGrouping != .list, now: now))
         }
     }
 }

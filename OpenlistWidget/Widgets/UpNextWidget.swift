@@ -140,11 +140,11 @@ private struct SessionColumn: View {
         }
     }
 
-    /// Paused work is amber, so it reads as waiting at a glance; an empty
+    /// Paused work is grey, so it reads as waiting at a glance; an empty
     /// day has nothing live to mark.
     private var dotColor: Color {
         switch upNext.phase {
-        case .paused: style.amber
+        case .paused: style.paused
         case .none: style.faint
         case .working, .now, .next: style.acc
         }

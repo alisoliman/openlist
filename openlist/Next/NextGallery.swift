@@ -398,25 +398,26 @@ private struct NXTrashRow: View {
                 .frame(width: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                // 400 13/1.3 over a 500 11/1 line: each line box
+                // 400 13/1.3 over a 500 12/1 line: each line box
                 // as CSS draws it over SwiftUI's 16pt and 14pt lines, the extra
                 // leading halved around it.
                 let leading = max(0, NXType.body * 1.3 - NX.lineHeight(NXType.body))
                 Text(title)
                     .font(.system(size: NXType.body))
                     .lineSpacing(leading)
-                    .foregroundStyle(NX.textSecondary)
+                    .foregroundStyle(NX.ink)
                     .lineLimit(2)
                     .padding(.vertical, leading / 2)
+                // Metadata at 12pt in the secondary ink, which reads in dark mode.
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     meta(now: context.now)
-                        .font(.system(size: NXType.caption, weight: .medium))
-                        .foregroundStyle(NX.textTertiary)
+                        .font(.system(size: NXType.callout, weight: .medium))
+                        .foregroundStyle(NX.textSecondary)
                         .lineLimit(1)
                         // The line without its list's glyph, which reads as a symbol's name.
                         .accessibilityLabel(metaText(now: context.now))
                 }
-                .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
+                .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // One element, as it reads; Restore and Hold to Erase stay buttons of their own.
@@ -481,10 +482,10 @@ private struct NXTrashRow: View {
         let icon = metadata.listIcon.map { $0.isEmpty ? "📋" : $0 } ?? list?.glyph ?? ""
         if icon.isEmpty { return Text(verbatim: "From \(metadata.formerLocation) · \(rest)") }
         if icon == NXListGlyph.inboxEmoji || NXListGlyph.isSymbolName(icon) {
-            return Text("From \(NXListGlyph.text(icon, size: 11)) \(metadata.formerLocation) · \(rest)")
+            return Text("From \(NXListGlyph.text(icon, size: NXType.callout)) \(metadata.formerLocation) · \(rest)")
         }
-        // The emoji at the size the design's 11px line draws it, not Core Text's larger one.
-        let glyph = Text(verbatim: icon).font(.system(size: NXListGlyph.emojiPointSize(11)))
+        // The emoji at the size the 12pt line draws it, not Core Text's larger one.
+        let glyph = Text(verbatim: icon).font(.system(size: NXListGlyph.emojiPointSize(NXType.callout)))
         return Text("From \(glyph) \(metadata.formerLocation) · \(rest)")
     }
 }

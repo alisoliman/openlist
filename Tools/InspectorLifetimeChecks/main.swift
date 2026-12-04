@@ -466,25 +466,21 @@ do {
           "A row's rowIn still follows the Motion setting, and Restrained drops the checkbox's bounce")
 }
 // A filled hue button's hover takes 0x12 off each sRGB channel, as the
-// design's Planned now Start goes from #7C4DF0 to #6A3BDE. Honey, the
-// default, is the phone's fill with white words and its own hover; Neutral
-// is solid ink with the paper's words, and lifts to the primary button's.
+// design's Planned now Start goes from #7C4DF0 to #6A3BDE. Neutral, the
+// default, is solid ink with the paper's words, as the phone's accent, and
+// lifts to the primary button's.
 do {
     func hex(_ color: Color) -> String {
         let rgb = NSColor(color).usingColorSpace(.sRGB)!
         return String(format: "#%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
                       Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
     }
-    let honey = NextStyle()
-    check(honey.accentChoice == .honey && honey.accent == NextAccent.honey.color && honey.onAccent == .white
-          && honey.accentHover == NX.honeyHover && honey.controlTint == NX.honey && honey.accentText == NX.honeyText
-          && honey.selectedFill == NX.honeySoft,
-          "The default accent is Honey: the phone's fill with white words, its words' tone and soft wash, honey native controls")
-    let neutral = NextStyle(accentChoice: .neutral)
-    check(neutral.accent == NextAccent.neutral.color && neutral.onAccent == NX.onPrimary
+    let neutral = NextStyle()
+    check(neutral.accentChoice == .neutral && neutral.accent == NextAccent.neutral.color && neutral.onAccent == NX.onPrimary
           && neutral.accentHover == NX.primaryButtonHover && neutral.controlTint == NX.controlTint
-          && neutral.selectedFill == NX.selectedFill,
-          "Neutral keeps ink buttons with paper words, grey selection and grey native controls")
+          && neutral.selectedFill == NX.selectedFill && neutral.accentText == neutral.accent,
+          "The default accent is Neutral: ink buttons with paper words, grey selection and grey native controls")
+    check(NextAccent.honey.color == NextAccent.neutral.color, "A stored Honey draws as the ink")
     check(hex(NextStyle(accentChoice: .violet).accentHover) == "#6A3BDE", "The violet accent's hover is the design's #6A3BDE")
     check(hex(NextStyle(accentChoice: .orange).accentHover) == "#B04119",
           "Another accent's hover darkens by the same step")

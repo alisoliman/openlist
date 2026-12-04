@@ -8,7 +8,7 @@ import WidgetKit
 
 /// Progress as a ring for the widgets, the app's `OLProgressRing` drawn
 /// with a fixed palette: the arc runs clockwise from twelve on a `sunken`
-/// track, in the brand's gradient (amber → honey → gold) spread along the
+/// track, in the ink's gradient (a step off the ink → the ink) spread along the
 /// arc drawn, with `content` in its middle. A `value` of 0 is the empty
 /// track: the skeleton of a day not begun.
 ///

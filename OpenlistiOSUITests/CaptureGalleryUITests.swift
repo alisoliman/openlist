@@ -82,10 +82,16 @@ final class CaptureGalleryUITests: XCTestCase {
                 continue
             }
             // On the page and not under the tray, else the page scrolls to it.
-            if let next = rows.first(where: { app.frame.contains($0.frame) && $0.isHittable }) {
+            // A row under the tray still reads as hittable, and a tap there
+            // lands on its Undo, so the tray's frame is checked as well.
+            let trays = app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.filter(\.isHittable)
+            if let next = rows.first(where: { row in
+                app.frame.contains(row.frame) && row.isHittable
+                    && !trays.contains { $0.frame.intersects(row.frame) }
+            }) {
                 next.tap()
                 ticked += 1
-            } else if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
+            } else if !trays.isEmpty {
                 app.dismissTray()
             } else if first.frame.minY < app.frame.midY {
                 app.swipeDown()
@@ -342,7 +348,63 @@ final class CaptureGalleryUITests: XCTestCase {
                   screen: "screen.gallery"))
     }
 
+    // MARK: Session D, round 4
+
+    /// Task detail scrolled to its end: History, its last card, clear of
+    /// Trash and Start working at every text size, on the iPhone and in the
+    /// iPad's task column.
+    func test31_task_detail_end() {
+        let app = open("task:Write interview feedback for Priya", screen: "screen.taskDetail")
+        let page = app.screen("screen.taskDetail")
+        let history = app.buttons["detail.history"]
+        for _ in 0..<6 {
+            page.swipeUp()
+            if history.exists, history.isHittable { break }
+        }
+        // Once more, to the end of the scroll, and let it come to rest.
+        page.swipeUp()
+        expect(history, "Task detail's History")
+        snap(app, settle: 1.5)
+    }
+
+    /// A fuller task's page: high priority (the flag the rows draw, and
+    /// "High"), a note, a label, planned for today and being worked on.
+    func test32_task_detail_priority() {
+        snap(open("task:Draft Q3 OKRs", screen: "screen.taskDetail"))
+    }
+
+    // MARK: Session C
+
+    /// Lists' cards scrolled to their end: the last card, New list and
+    /// the folds come to rest clear of the dock, at every text size.
+    func test33_lists_end() {
+        let app = open("lists", screen: "screen.lists")
+        let cards = app.buttons["lists.view.cards"]
+        if cards.exists, !cards.isSelected { cards.tap() }
+        scrollToEnd(app)
+        snap(app)
+    }
+
+    /// A list's page scrolled to its end: "1 done" clear of the dock.
+    func test34_list_page_end() {
+        let app = open("list:Weekend in Kyoto", screen: "screen.list")
+        scrollToEnd(app)
+        snap(app)
+    }
+
+    /// Find's results scrolled to their end, the last row clear of the dock.
+    func test35_find_end() {
+        let app = open("find:#travel", screen: "screen.find")
+        scrollToEnd(app)
+        snap(app)
+    }
+
     // MARK: Helpers
+
+    /// Swipes up past the end of any of the fixture's pages, at any text size.
+    private func scrollToEnd(_ app: XCUIApplication) {
+        for _ in 0..<6 { app.swipeUp() }
+    }
 
     /// `test07_triage_inbox` → `07-triage-inbox`.
     private var shotName: String {

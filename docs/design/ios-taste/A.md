@@ -181,6 +181,43 @@ Mode: Dashboard.
   (`PhoneWork.clockMinutes`), so the work's end and the next start, a few
   seconds apart, can't read a minute apart on one card.
 
+### Round 4: one header for Today, a quieter heatmap, one Work card
+
+- **One header for Today** (`OLDayHeader`, fix 11): Today's list and its
+  hours draw the same header, as the Inbox and Lists set theirs: the serif
+  title in the top bar with the List/Calendar toggle and the gear at its
+  trailing edge, and the day under the title. The toggle replaces the list's
+  calendar button (its calendar half keeps `today.timeline`) and stays in
+  one place when the view switches; the Timeline gains the gear. The hero
+  drops its date (the header has it) and keeps what's left and what's late.
+  Work takes the same header. On the iPad, the hours beside Today's list
+  (`.companion`) draw no date of their own, so the day is printed once
+  (fix 15).
+- **Fit into calendar** (fix 9): the Now card's note button and the
+  Timeline's header action, which was "4 to plan", carry the Mac's name for
+  the action; VoiceOver's hint keeps the count.
+- **Tasks to plan wrap** (fix 15): the chips wrap onto two rows at most,
+  inside the column, instead of a sideways rail that ran off the screen's
+  edge. Past two rows a "+2" chip ends the second and shows the rest, and
+  "Less" folds them again.
+- **Heatmap** (fix 6, with the Mac's session F): no day writes its count. A
+  day with nothing done is a hairline outline, so the first fill is the first
+  task, in every appearance; a day still to come isn't drawn. The legend is
+  each band's swatch with its counts beside it ("0 1 2–3 4–6 7+"), no words
+  on a band. The count is in each day's VoiceOver label, the picked day's
+  card below, and the Large Content Viewer. At the accessibility text sizes
+  it draws the last six weeks at up to 48 pt a day, its labels growing to
+  AX2.
+- **One Work card** (fix 12): the work in hand (Today's Now card down to its
+  first line and Open Working) with the minutes worked today and the day's
+  strip at its foot, under a hairline: "Worked today 40 min · Since 10:00",
+  the running line without the title the card shows. With nothing in hand
+  the minutes are the card alone, at stat size. The strip is 14 pt, not a
+  sliver. The sessions' group is "Sessions", as the Mac names it.
+- **Dock** (fix 17): the tabs' words scale with the text size, caption 2,
+  up to AX1 (20 pt), the largest at which the four fit the 64 pt bar on a
+  375 pt iPhone; past it the Large Content Viewer shows each tab large.
+
 ## New components (to promote)
 
 | Component | File | What |
@@ -192,7 +229,8 @@ Mode: Dashboard.
 | `OLTightLabel` | same | A label style with the glyph close to its words |
 | `OLWeekScale` | `OpenlistiOS/Design/OLTimelineParts.swift` | The week strip as a scale, with each day's load |
 | `OLDayTimeline`, `OLDayBlock` | same | `OLTimeline` with meetings drawn apart by shape |
-| `OLActivityHeatmap` | `OpenlistiOS/Design/OLActivityParts.swift` | The Mac's twelve-week heatmap, counts in its days, which pick a day |
+| `OLActivityHeatmap` | `OpenlistiOS/Design/OLActivityParts.swift` | The Mac's twelve-week heatmap, which picks a day; six weeks at the accessibility sizes |
+| `OLDayHeader` | `OpenlistiOS/Design/OLTodayParts.swift` | A tab's day header: the title in the top bar, its buttons, the day under it |
 
 ## For the foundation
 
@@ -211,6 +249,11 @@ rows sit on either mode's card.
   tray, putting the tray away or scrolling first; with the hero and the heavy
   Now card the last rows sit lower, where UI tests' lingering tray covered
   them.
+
+- `ScreensUITests.testQuickAddUsesTheTimelinesDayUnlessTheTitleNamesAnotherDay`
+  (round 4): the tasks to plan now wrap onto two rows behind a "+N" chip,
+  so the test shows them all (`plan.more`) before looking for the task it
+  added to Friday's.
 
 ## Follow-ups after merge
 

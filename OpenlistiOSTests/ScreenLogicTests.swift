@@ -305,13 +305,15 @@ struct ScreenLogicTests {
             PhoneTaskRow.trailing(for: try #require(phone.task(title)), context: context, now: now, calendar: calendar)
         }
         /// A due date, which the row's date menu changes.
-        func due(_ text: String, tone: OLTrailing.Tone) -> OLTrailing {
+        func due(_ text: String, tone: OLTrailing.Tone, hasTime: Bool = false) -> OLTrailing {
             var trailing = OLTrailing.text(text, tone: tone)
             trailing.isDue = true
+            trailing.hasTime = hasTime
             return trailing
         }
         #expect(try trailing("Close out Q2 retro actions", .today) == due("3d late", tone: .late))
-        #expect(try trailing("Pay the ryokan deposit", .today) == due("18:00", tone: .due))
+        // A due time wears the clock, as the Mac's chip does.
+        #expect(try trailing("Pay the ryokan deposit", .today) == due("18:00", tone: .due, hasTime: true))
         // Due today with no time: Today says only that it repeats.
         #expect(try trailing("Ask Mika to water the planters", .today)?.symbol == "repeat")
         #expect(try trailing("Ask Mika to water the planters", .today)?.text == nil)

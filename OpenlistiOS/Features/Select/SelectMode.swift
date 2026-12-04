@@ -153,13 +153,14 @@ struct SelectMode: ViewModifier {
     private func row(_ task: Block, depth: Int, separator: OLSeparator) -> some View {
         let isOn = selection.contains(task.id)
         // The page's own chips, picked or not: its date, a repeat, a star.
-        let trailing = PhoneTaskRow.trailing(for: task, context: .list, now: env.now, calendar: env.settings.calendar)
+        let trailing = PhoneTaskRow.trailing(for: task, context: .list, showsStar: false,
+                                             now: env.now, calendar: env.settings.calendar)
         let toggle = {
             if isOn { selection.remove(task.id) } else { selection.insert(task.id) }
         }
         // The checkbox and the rest of the row both pick it.
         return OLTaskChipRow(title: task.displayTitle, state: isOn ? .selected : .open, priority: task.priority,
-                             depth: depth, trailing: trailing, separator: separator, onToggle: toggle, onOpen: toggle)
+                             starred: task.isStarred, depth: depth, trailing: trailing, separator: separator, onToggle: toggle, onOpen: toggle)
             .background(isOn ? Self.pickedWash : .clear)
             .olFeedback(.selection, trigger: isOn)
             .accessibilityElement(children: .ignore)
@@ -181,7 +182,7 @@ struct SelectMode: ViewModifier {
     /// hide them; a clear step up from the card in dark, where the soft
     /// accent nearly is the card. The filled checkbox says it's picked;
     /// the wash only shows the run.
-    private static let pickedWash = OLColorPair(light: 0xF3EBD9, dark: 0x514737).color
+    private static let pickedWash = OLColorPair(light: 0xEEEEF3, dark: 0x444446).color
 }
 
 /// Select's actions in the dock's place, with the design DNA's hierarchy:

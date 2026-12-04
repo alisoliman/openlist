@@ -32,6 +32,9 @@ extension EnvironmentValues {
 struct NXListGlyph: View {
     let list: TaskList
     var size: CGFloat = 14
+    /// A symbol's colour on a fill of its own, as a chosen chip's words; nil
+    /// keeps the Inbox's place colour and a list's own.
+    var tint: Color?
 
     /// Whether a list icon names an SF Symbol rather than being an emoji,
     /// by the rule the widgets share (`ListIcon`).
@@ -44,11 +47,11 @@ struct NXListGlyph: View {
             // not the 📥 the widgets draw.
             Image(systemName: Self.inboxSymbol)
                 .font(.system(size: size * 0.9, weight: .medium))
-                .foregroundStyle(NXPlaceColor.copper.text)
+                .foregroundStyle(tint ?? NXPlaceColor.copper.text)
         } else if Self.isSymbolName(icon) {
             Image(systemName: icon)
                 .font(.system(size: size * 0.9, weight: .medium))
-                .foregroundStyle(list.nxColor)
+                .foregroundStyle(tint ?? list.nxColor)
         } else {
             Text(icon).font(.system(size: Self.emojiPointSize(size)))
         }

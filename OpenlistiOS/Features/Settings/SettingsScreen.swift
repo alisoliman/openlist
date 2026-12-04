@@ -103,8 +103,10 @@ struct SettingsScreen: View {
                 VStack(spacing: 0) {
                     Button(action: connectCalendar) {
                         SettingsRow("Calendar access", tile: .icon(.calendar)) {
-                            OLRowValue(calendarAccess ? "On" : "Off", color: calendarAccess ? OL.successText : OL.muted,
-                                       showsChevron: !calendarAccess)
+                            // A state, said as Notifications' is: in the
+                            // values' grey, not a colour of its own. A
+                            // setting turned on here is a pill.
+                            OLRowValue(calendarAccess ? "On" : "Off", showsChevron: !calendarAccess)
                         }
                         .contentShape(.rect)
                     }
@@ -337,14 +339,16 @@ struct SettingsScreen: View {
 
     // MARK: Sync
 
+    /// How sync stands, in the values' grey; only a problem takes a colour,
+    /// red. "On" is never green: one look for on, the pill's.
     private var syncStatus: (text: String, color: Color) {
         let state = env.sync.state
         guard state.isEnabled else { return ("Off", OL.muted) }
         if state.hasProblem { return ("Needs attention", OL.danger) }
         if !state.activeOperations.isEmpty { return ("Syncing…", OL.muted) }
         let last = [state.lastUpload, state.lastDownload].compactMap(\.self).max()
-        if let last { return ("Synced \(CompactText.ago(last, now: env.now))", OL.successText) }
-        return (state.account == .available ? "On" : state.title, state.account == .available ? OL.successText : OL.muted)
+        if let last { return ("Synced \(CompactText.ago(last, now: env.now))", OL.muted) }
+        return (state.account == .available ? "On" : state.title, OL.muted)
     }
 
     /// "Version 2.0 (214)", under the name.

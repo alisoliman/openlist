@@ -276,8 +276,11 @@ struct OLSegmented<Value: Hashable>: View {
 /// The picked part of a control on a `sunken` well: a segment, a view, a
 /// pill's part. It stands out of the well in both appearances (`raised` is
 /// lighter than the well in dark too, where a card's `surface` would sit
-/// darker than it), with a soft shadow in light, and with Increase Contrast
-/// a `lineStrong` edge, so the choice reads without its fill.
+/// darker than it): with a soft shadow in light, and in dark, where a
+/// shadow doesn't show, a `lineStrong` hairline, Increase Contrast's edge
+/// drawn finer, so the picked part reads as a raised piece rather than a
+/// muddy patch. With Increase Contrast the edge is 1.5 pt in both, so the
+/// choice reads without its fill.
 struct OLPickedPart: View {
     var fill: Color = OL.raised
     @Environment(\.colorSchemeContrast) private var contrast
@@ -290,6 +293,8 @@ struct OLPickedPart: View {
             .overlay {
                 if contrast == .increased {
                     Capsule(style: .continuous).strokeBorder(OL.lineStrong, lineWidth: 1.5)
+                } else if scheme == .dark {
+                    Capsule(style: .continuous).strokeBorder(OL.lineStrong, lineWidth: 1)
                 }
             }
             .accessibilityHidden(true)

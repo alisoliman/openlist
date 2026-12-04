@@ -4,10 +4,10 @@ import UIKit
 /// Regular-width iPad windows keep the library next to the current page.
 /// The detail uses the same route stacks as the compact dock.
 ///
-/// 0.5 s: a warm sidebar of places and lists down the left, the place on
-/// show lit in honey; on a wide window's Today, the day's tasks and its hours
-/// side by side (`PadToday`), and a task opened beside the list it's in
-/// (`PadDetail`). The iPad is composed for its own canvas rather than a
+/// 0.5 s: a sidebar of places and lists down the left, the place on show
+/// lit; on a wide window's Today, the day's tasks and its hours side by side
+/// (`PadToday`), and a task opened beside the list it's in (`PadDetail`), in
+/// either orientation. The iPad is composed for its own canvas rather than a
 /// phone's column stretched: someone planning at a desk sees what to do and
 /// when in one view, and moves between lists without losing their place.
 ///
@@ -16,7 +16,8 @@ import UIKit
 /// the sidebar starts hidden and comes in over the page (`.prominentDetail`),
 /// from the bar's sidebar button or a swipe from the edge, and goes once a
 /// place is picked, so Today has the width for its hours beside its tasks
-/// there too. Turned, the window starts afresh with its shape's default.
+/// there too, and a task the width for its column beside the page it came
+/// from. Turned, the window starts afresh with its shape's default.
 struct PadWorkspace: View {
     /// The screens' own bottom bars, for the tray to clear.
     let screenBars: OLScreenBars
@@ -25,6 +26,8 @@ struct PadWorkspace: View {
     @State private var sidebarOut = false
     /// Landscape: the sidebar was put away with its button.
     @State private var sidebarAway = false
+    /// Where the bar's + is, for Capture's popover to hang under.
+    @State private var captureAnchor = PadCaptureAnchor()
 
     /// The sidebar's width as the window opens it.
     static let sidebarWidth: CGFloat = 300
@@ -33,8 +36,7 @@ struct PadWorkspace: View {
         let navigator = env.navigator
         // The window's shape before the split view is built, so it's built
         // once for it: a split view keeps its style for its life, so turning
-        // the window builds it again, from the navigator's stacks, which the
-        // task column (`taskColumnFits`) does on an 11-inch iPad anyway.
+        // the window builds it again, from the navigator's stacks.
         GeometryReader { proxy in
             let portrait = proxy.size.height > proxy.size.width
             // The window's, less the sidebar's beside it, not the page's,
@@ -56,14 +58,9 @@ struct PadWorkspace: View {
                 // beside the sidebar rather than over it, the keyboard below.
                 // One anchor that's always in the window, whatever opened it
                 // (the +, Say tasks, ⌘N, a link), rather than each page's
-                // toolbar item, which a route can ask for before it's there.
-                .overlay(alignment: .topTrailing) {
-                    Color.clear
-                        .frame(width: 44, height: 1)
-                        .padding(.trailing, 14)
-                        .modifier(PadCapturePopover())
-                        .accessibilityHidden(true)
-                }
+                // toolbar item, which a route can ask for before it's there:
+                // placed under the + as the bar reports it (`PadCaptureAnchor`).
+                .overlay { PadCaptureAnchorView(anchor: captureAnchor) }
                 // Turned, the sidebar takes the new shape's default: beside
                 // the page, or hidden until asked for.
                 .onChange(of: portrait) {
@@ -76,14 +73,16 @@ struct PadWorkspace: View {
                 // is what was asked for. Beside the page it stays.
                 .onChange(of: PadShownPlace(navigator)) { sidebarOut = false }
                 // The detail's width decides whether a task's page fits in a
-                // column beside the page it came from. The dock's window
-                // clears it as the workspace goes (`layoutChanged`).
-                .onChange(of: detailWidth >= PadTaskColumn.fitsWidth, initial: true) { _, fits in
-                    navigator.taskColumnChanged(fits: fits)
+                // column beside the page it came from, and how wide. The
+                // dock's window clears it as the workspace goes
+                // (`layoutChanged`).
+                .onChange(of: PadTaskColumnMeasure.width(in: detailWidth), initial: true) { _, width in
+                    navigator.taskColumnChanged(fits: width != nil, width: width ?? PadTaskColumnMeasure.ideal)
                 }
         }
-        // The glass sidebar floats over the page's own warm canvas rather
-        // than the system's grey, so the two read as one surface.
+        .environment(captureAnchor)
+        // The glass sidebar floats over the page's own canvas rather than
+        // the system's grey, so the two read as one surface.
         .background(OL.canvas.ignoresSafeArea())
     }
 
@@ -125,10 +124,11 @@ private struct PadShownPlace: Equatable {
 /// The detail column: the tab's stack, and beside it, where the window is
 /// wide enough, the task opened from it (`PhoneNavigator.taskColumn`), as
 /// the Mac's inspector sits beside its list, with the task's row lit in the
-/// list (`olOpenTaskID`). Narrower (an iPad in portrait, Split View), the
-/// task's page pushes over the list as on the phone: two columns there
-/// would leave neither its measure. The stacks are the phone's either way,
-/// so links, restoring and rotating land the same.
+/// list (`olOpenTaskID`): an iPad in landscape or portrait. Narrower (an
+/// iPad mini in portrait, Split View), the task's page pushes over the list
+/// as on the phone: two columns there would leave neither a phone's
+/// measure. The stacks are the phone's either way, so links, restoring and
+/// rotating land the same.
 private struct PadDetail: View {
     let tab: PhoneTab
     @Environment(PhoneEnvironment.self) private var env
@@ -166,7 +166,7 @@ private struct PadTrayHost: View {
         TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
             .frame(maxWidth: OLMetrics.paperWidth)
             .frame(maxWidth: .infinity)
-            .padding(.trailing, column ? PadTaskColumn.width + 1
+            .padding(.trailing, column ? navigator.taskColumnWidth + 1
                 : besideToday ? PadToday<EmptyView>.companionWidth(in: width - sidebarInset) + 1 : 0)
             .padding(.leading, sidebarInset)
             .padding(.bottom, screenBar ? screenBars.trayLift : max(0, 32 - bottomSafeArea))
@@ -217,7 +217,7 @@ struct PadTaskColumnHost: ViewModifier {
                         .ignoresSafeArea()
                         .accessibilityHidden(true)
                     PadTaskColumn(root: root, top: top)
-                        .frame(width: PadTaskColumn.width)
+                        .frame(width: navigator.taskColumnWidth)
                         .transition(style.reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                 }
             }
@@ -236,13 +236,6 @@ struct PadTaskColumn: View {
     let root: PhoneRoute
     let top: PhoneRoute
     @Environment(PhoneEnvironment.self) private var env
-
-    /// A page's comfortable least beside the column (a phone's width), the
-    /// hairline and the column.
-    static let fitsWidth: CGFloat = 420 + 1 + width
-    /// The task page's measure: a phone's and a little more, the width it's
-    /// composed for.
-    static let width: CGFloat = 420
 
     var body: some View {
         let navigator = env.navigator
@@ -333,10 +326,11 @@ struct PadToday<Single: View>: View {
 
 /// Each pushed page supplies these items to the detail navigation bar: Say
 /// tasks in its own glass, then the + filled in the accent, the window's one
-/// primary action as the dock's + is the phone's. They're the bar's primary
-/// actions, at its trailing edge, so a page's own buttons in the bar (a
-/// list's Select and ⋯) come before them in the one row, as a Mac toolbar
-/// keeps its global items last. Capture opens as a popover under the +
+/// primary action as the dock's + is the phone's, at the bar's trailing
+/// edge. With the system's sidebar button at its leading edge, they're all
+/// the bar holds on every page: a page's own buttons (a list's Select and
+/// ⋯, a task's × ☆ ⋯) sit in the page by its title, so the bar never grows a
+/// cluster of four over the page. Capture opens as a popover under the +
 /// (`PadCapturePopover`).
 struct PadWorkspaceToolbar: ToolbarContent {
     let navigator: PhoneNavigator
@@ -349,6 +343,7 @@ struct PadWorkspaceToolbar: ToolbarContent {
         }
         .accessibilityIdentifier("sidebar.capture")
         .disabled(!navigator.dockHiders.isEmpty)
+        .modifier(PadCaptureAnchor.Reporter())
     }
 
     var body: some ToolbarContent {
@@ -374,6 +369,122 @@ struct PadWorkspaceToolbar: ToolbarContent {
                 newTask.buttonStyle(.glassProminent).tint(OL.accent)
             }
         }
+    }
+}
+
+/// Where the bar's + is in the window. The + puts a UIKit view in its
+/// background (`Reporter`), read in the window's coordinates: in a bar item,
+/// SwiftUI's `.global` is the item's own host's, not the window's. Every
+/// page's + sits in the same place, and only the page on top has its + in
+/// the window, so the last one in it is the one on show.
+@Observable
+@MainActor
+final class PadCaptureAnchor {
+    /// Bumped as the + moves, so the anchor is placed again.
+    fileprivate var moves = 0
+    @ObservationIgnored fileprivate weak var plus: UIView?
+
+    /// The +'s glass in the window's coordinates: the system bar's 44 pt
+    /// circle round the +'s centre; nil while no + is in the window.
+    fileprivate var glass: CGRect? {
+        _ = moves
+        guard let plus, let window = plus.window else { return nil }
+        let centre = plus.convert(CGPoint(x: plus.bounds.midX, y: plus.bounds.midY), to: window)
+        return CGRect(x: centre.x - 22, y: centre.y - 22, width: 44, height: 44)
+    }
+
+    fileprivate func moved(_ view: UIView) {
+        if view.window != nil {
+            plus = view
+        } else if plus === view {
+            plus = nil
+        }
+        moves += 1
+    }
+
+    /// The + reports where it is from inside the bar's item.
+    struct Reporter: ViewModifier {
+        @Environment(PadCaptureAnchor.self) private var anchor: PadCaptureAnchor?
+
+        func body(content: Content) -> some View {
+            content.background {
+                if let anchor { Probe(anchor: anchor).allowsHitTesting(false).accessibilityHidden(true) }
+            }
+        }
+    }
+
+    private struct Probe: UIViewRepresentable {
+        let anchor: PadCaptureAnchor
+
+        func makeUIView(context: Context) -> ProbeView {
+            let view = ProbeView()
+            view.anchor = anchor
+            view.isUserInteractionEnabled = false
+            return view
+        }
+
+        func updateUIView(_ view: ProbeView, context: Context) {
+            view.anchor = anchor
+        }
+    }
+
+    private final class ProbeView: UIView {
+        weak var anchor: PadCaptureAnchor?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
+        /// Once the bar has placed its items, which it does after the
+        /// item's own layout, and outside SwiftUI's update.
+        private func report() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                anchor?.moved(self)
+            }
+        }
+    }
+}
+
+/// Capture's popover's anchor, laid over the window: a hairline the +'s
+/// width along the bottom of the +'s glass. A popover leaves 8 pt between
+/// its source and its arrow's point, so the arrow comes to a point 8 pt
+/// clear of the button and the popover hangs below it rather than over the
+/// + and the mic. Placed again as Capture opens, from where the + is
+/// then; with no + in the window, where a bar's + sits: 14 pt in from the
+/// trailing edge, its glass 8–52 pt below the top.
+private struct PadCaptureAnchorView: View {
+    let anchor: PadCaptureAnchor
+    @Environment(PhoneEnvironment.self) private var env
+
+    /// The arrow's point below the +'s glass.
+    static let clearance: CGFloat = 8
+    /// What a popover leaves between its source and its arrow's point
+    /// (measured on iPadOS 27).
+    static let popoverGap: CGFloat = 8
+
+    var body: some View {
+        // Read so the anchor is placed afresh as Capture opens.
+        _ = env.navigator.sheet
+        return GeometryReader { proxy in
+            let origin = proxy.frame(in: .global).origin
+            let button = anchor.glass?.offsetBy(dx: -origin.x, dy: -origin.y)
+                ?? CGRect(x: proxy.size.width - 14 - 44, y: 8, width: 44, height: 44)
+            Color.clear
+                .frame(width: button.width, height: 1)
+                .allowsHitTesting(false)
+                .modifier(PadCapturePopover())
+                .padding(.leading, max(0, button.minX))
+                .padding(.top, max(0, button.maxY + Self.clearance - Self.popoverGap - 1))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .accessibilityHidden(true)
     }
 }
 

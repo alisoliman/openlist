@@ -16,11 +16,10 @@ struct ShellTests {
          ("increased light", pair.increasedLight, true), ("increased dark", pair.increasedDark, true)]
     }
 
-    /// A tab's or place's glyph and label, in its colour's words, read on its
-    /// own wash: 4.5:1, 7:1 with Increase Contrast. Brick (0) is no place's
-    /// colour, so it has no wash to read on (3.9:1 in light).
+    /// A tab's or place's glyph and label, in its set's words (the ink), read
+    /// on its own wash: 4.5:1, 7:1 with Increase Contrast.
     @Test func identityWordsReadOnTheirWash() {
-        for (index, item) in OL.Pair.items.enumerated() where index > 0 {
+        for (index, item) in OL.Pair.items.enumerated() {
             let wash = OLColorPair.wash(item.fill)
             for (words, washed) in zip(Self.values(item.text), Self.values(wash)) {
                 let ratio = OLColorMath.contrast(words.value, washed.value)
@@ -62,8 +61,10 @@ struct ShellTests {
         let today = OLColorPair.wash(OL.Pair.items[3].fill)
         #expect(today.light == OLColorPair.mix(OL.Pair.surface.light, OL.Pair.items[3].fill.light, 0.4))
         #expect(today.dark == OLColorPair.mix(OL.Pair.surface.dark, OL.Pair.items[3].fill.dark, 0.2))
-        // The shell's selection is that wash, as derive_tokens.py derives it.
-        #expect(Self.values(OL.Pair.selection).map(\.value) == Self.values(today).map(\.value))
+        // The shell's selection is a neutral step off the surface it sits
+        // on, the well's in dark, as derive_tokens.py sets it.
+        #expect(OL.Pair.selection.dark == OL.Pair.sunken.dark)
+        #expect(OLColorMath.luminance(OL.Pair.selection.light) < OLColorMath.luminance(OL.Pair.surface.light))
     }
 
     /// A back link names where it goes, cut at a word with an ellipsis when

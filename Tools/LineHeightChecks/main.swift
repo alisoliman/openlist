@@ -173,9 +173,9 @@ MainActor.assumeIsolated {
               "\(String(describing: exact)) against \(String(describing: own))")
     }
     // NXCapsTitle: 600 11, the caption step, on an exact line raised by half the trim.
-    let capsExact = Text("File into").font(.system(size: 11, weight: .semibold)).kerning(0.735).textCase(.uppercase)
+    let capsExact = Text("Move to").font(.system(size: 11, weight: .semibold)).kerning(0.735).textCase(.uppercase)
         .lineHeight(.exact(points: 11)).offset(y: (11 - NX.lineHeight(11)) / 2)
-    let capsPadded = Text("File into").font(.system(size: 11, weight: .semibold)).kerning(0.735).textCase(.uppercase)
+    let capsPadded = Text("Move to").font(.system(size: 11, weight: .semibold)).kerning(0.735).textCase(.uppercase)
         .padding(.vertical, (11 - NX.lineHeight(11)) / 2)
     check(height(capsExact) == height(capsPadded) && ink(capsExact) == ink(capsPadded), "a caps title's exact line is its padded one",
           "\(height(capsExact)) against \(height(capsPadded))")

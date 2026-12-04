@@ -7,8 +7,8 @@ components, nothing picked by hand.
 ## Task detail
 
 ```swift
-// 0.5s: The list's emoji on a small tile of its colour, the task's name in
-// the serif beside its checkbox, and under it a grid of small cards.
+// 0.5s: The task's name in the serif after its checkbox, its list's emoji
+// and name in a line under it, and under that a grid of small cards.
 ```
 
 - **Who.** Someone who tapped a task on Today or in a list, between two other
@@ -25,28 +25,35 @@ components, nothing picked by hand.
 - **Features → screen.** Must: title, the facts as tappable cards, Start
   working. Should: note, subtasks with progress, Plan for today and its
   estimate. Could: history (a step away, previewed by its first fact).
-- **Components.** The header a list's page has (round 3, fix 1; C's
-  `OLListHeader`, the Mac's): the page's own canvas, the list's colour only as
-  C's `OLListWash` (10% at the top, gone 160 pt down) and C's 56 pt
-  `OLListTile`, 8 pt under the top bar, which is the menu that moves the task;
-  14 pt right of it, centred on it (under it at the accessibility sizes, where
-  a task's long name needs the width), the task's checkbox and its title in
-  the serif at 36, the list page's size; under the title the list's name in
-  secondary words, only where the way back doesn't already say it ("< Hiring
-  loop", round 3 fix 15). The way back is the honey `OLBackButton` every
-  pushed page has. In the iPad's task column the star sits at the end of the
-  title's first line (the column's corner holds × and ⋯ only, round 3 fix 11).
-  Properties as module cards (Weather's anatomy: label, value, a small
-  visualisation): When (full width, toned late or today), Priority (a
-  three-bar meter in the secondary ink, as the Mac's, its count of bars the
-  cue without colour; red is lateness's alone, round 3 fix 9), Labels (their
+- **Components.** The page's own canvas, the list's colour only as C's
+  `OLListWash` at the top (10%, gone 160 pt down). 8 pt under the top bar,
+  the task's checkbox and its title in the serif at 36, the list page's size:
+  the checkbox is the one glyph that leads the title (round 4 fix 13 took
+  away the 56 pt list tile that stood before it; list pages keep theirs).
+  Under the title, aligned with its words, the metadata line the Mac's
+  inspector has (`mac-light/07`): the list's emoji (the Inbox's tray) and
+  its name in secondary words with ⌃⌄, the menu that moves the task, on
+  every page, the column's included, a 44 pt target. The way back is the
+  `OLBackButton` every pushed page has. In the iPad's task column the star
+  sits at the end of the title's first line (the column's corner holds × and
+  ⋯ only, round 3 fix 11).
+  Properties as module cards (Weather's anatomy: label, value): When (full
+  width, toned late or today), Priority (`OLPriorityFlag`, the filled flag in
+  ink, before the level's word, "High"; "None" in grey without it: the
+  glyph the rows draw, round 4 fix 8; red is lateness's alone), Labels (their
   dots and names). Plan card: Plan for today as an `OLPillToggle`, the
-  estimate's slider. Subtasks: a ring of done over total beside the count.
-  History: a card with its first fact, Created … ago. Start working stays the
-  one primary, in the dock's place, floating over the page as the dock does
-  over a tab's: the page scrolls under it, its last card coming to rest clear
-  of it (`olDockRoom`, the bar's height); Trash beside it in ink, set apart by
-  position.
+  Settings pill, the only look "on" has (round 4 fix 5); for a task its date
+  already puts on Today, that pill set On and disabled (its picked part an
+  outline, its word still in ink) after a small grey lock, the reason in the
+  line under it. The pill sits beside its words while both fit on a line,
+  under them where they don't (the accessibility sizes), never with its
+  words broken. Then the estimate's slider. Subtasks: a ring of done over
+  total beside the count. History: a card with its first fact, Created …
+  ago. Start working stays the one primary, in the dock's place, floating
+  over the page as the dock does over a tab's: the page scrolls under it,
+  its last card coming to rest clear of it (`olDockRoom`, the bar's height,
+  plus 16 pt and the page's 40 pt foot, at every text size); Trash beside it
+  in ink, set apart by position.
 
 ## Task history
 
@@ -145,7 +152,10 @@ components, nothing picked by hand.
   glyph on a paper well (`SettingsTile`): round 3 found the run of collection
   colours (copper, amber, gold, straw, olive) read as a rainbow, and the
   Mac's Settings has no tiles at all. Binary settings stay `OLPillToggle`s
-  (the owner's decision).
+  (the owner's decision), the only look "on" has: a state that isn't a
+  setting (Calendar access, iCloud sync) is said in the values' grey, as
+  Notifications' "Off" is, never in green (round 4 fix 5); only a problem
+  takes a colour, red.
 
 ## Trash
 
@@ -174,8 +184,9 @@ components, nothing picked by hand.
   at its end where the rows are 560 pt or wider; a swipe to the left shows
   Erase on a red well, which asks too, as a full swipe does. Empty Trash
   isolated by position,
-  32 pt below in its own place, keeping the danger capsule the foundation
-  reserves for it. Empty: `OLSkeletonState(.rows)`, ghost rows under "Trash
+  28 pt below in its own place: red words on a soft red capsule, the pale
+  red well in light and the deep red well at half strength in dark (round 4
+  fix 16: a wash of the light red read as brown there). Empty: `OLSkeletonState(.rows)`, ghost rows under "Trash
   is empty".
 
 ## Library failure
@@ -193,7 +204,7 @@ In `OpenlistiOS/Design/`, named for this session's areas:
 | --- | --- | --- |
 | `OLDetailParts.swift` | `OLPropertyCard` | A fact as a module card (label, large value) inside a `Button` or `Menu` label |
 | | `OLCardPair` | Two cards at one height, stacked at accessibility sizes |
-| | `OLPriorityMeter` | Priority as three rising bars in the secondary ink, the count its non-colour cue |
+| | `OLPriorityFlag` | Priority as `flag.fill` in ink at its words' size, before the level's word |
 | | `OLTimelineNode` | One change on a vertical timeline: glyph node, rule, sentence, time |
 | | `OLFont.propertyValue`, `OLFont.posterTitle` | 20 semibold; the serif at 36, as a list page's name |
 | `OLUtilityParts.swift` | `OLAppMark` | The app icon drawn from `Openlist.icon`'s own layers |
