@@ -322,7 +322,6 @@ private struct NXHeatmapCard: View {
 /// numbers over a quiet label each, read by VoiceOver as one line. No
 /// "0-day streak": the streak shows once there is one, as on the iPhone.
 private struct NXActivityFigures: View {
-    @Environment(\.nextStyle) private var style
     let heatmap: ActivityHeatmap
 
     var body: some View {
@@ -338,14 +337,14 @@ private struct NXActivityFigures: View {
         .accessibilityLabel(heatmap.streak > 0 ? "\(heatmap.streak)-day streak, \(total)" : total)
     }
 
-    /// A figure in SF Rounded, as the phone's Activity sets them; the count
-    /// that leads in the honey's words.
+    /// A figure in SF Rounded, as the phone's Activity sets them, every one
+    /// in ink, as the phone's are: the lead is larger, not another colour.
     private func figure(_ value: Int, label: String, lead: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text("\(value)")
                 .font(NX.rounded(lead ? NXType.hero : NXType.display))
                 .monospacedDigit()
-                .foregroundStyle(lead ? style.accentText : NX.ink)
+                .foregroundStyle(NX.ink)
                 .contentTransition(.numericText())
             Text(label)
                 .font(.system(size: NXType.caption, weight: .medium))

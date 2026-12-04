@@ -116,7 +116,7 @@ Activity use `OLPalette(scheme, contrast:)`, which fixes one appearance.
 | Highlight (10%) | `highlight`, `onHighlight`, `info` | Badges, highlights, low priority |
 | Status | `danger`/`onDanger`/`dangerSoft`, `success`/`onSuccess`/`successText`/`successSoft`, `amber` | Late, destructive hold, done, medium priority |
 | Star | `star`, `starText` | The star: the brand's own gold |
-| Floating bars | `floatingBar`, `onTray` | The tray and Select's bar: a warm dark in both appearances, never the page's near-black (`tray` is kept only for the gallery) |
+| Floating bars | `floatingBar`, `onTray` | Select's bar: a warm dark in both appearances, never the page's near-black. The tray draws in the other appearance's colours instead (see Restyled chrome); `tray` is kept only for the gallery |
 | Rings | `OL.ringColors` (`ringStart`, `star`, `ringEnd`) | A ring's gradient: amber → honey → gold |
 | Heatmap | `OL.heat(level)` (uses `heatEmpty`) | Activity's squares |
 | Collection | `OL.collection[0…5]` (`fill`, `text`) | The app's own sets: screens, sections, dashboard cards |
@@ -473,13 +473,15 @@ edit mode preserves beauty).
 
 ### Restyled chrome
 
-- **Dock**: Liquid Glass capsule as before; the tab on show wears its
-  screen's `identity.text` on an `accentSoft` pill; the Inbox badge is
-  `highlight` with white digits.
+- **Dock**: Liquid Glass capsule as before; the tab on show draws its icon
+  and label in `OL.accentText` on `OL.selectionWash`, the others in
+  `OL.muted`; the Inbox badge is `OL.accent` with `OL.onAccent` digits, as in
+  the iPad sidebar and on the Mac.
 - **The +**: glass tinted `OL.accent` (honey), white plus.
-- **Tray**: `OL.floatingBar` (a warm dark in both appearances, with a
-  hairline edge under Increase Contrast), white words and a white-14% Undo
-  capsule, 16 pt corners; the drain is one honey for every message, and a
+- **Tray**: a card in the other appearance's colours, so it stands off any
+  page: the warm dark with white words over a light page, the paper with
+  ink over a dark one, with a hairline edge (stronger under Increase
+  Contrast), its Undo, 16 pt corners; the drain is one honey for every message, and a
   failure says so with its glyph. At accessibility sizes the quoted task
   takes one line and Undo its own full-width line. On iPad it sits over
   the column it acts on.
