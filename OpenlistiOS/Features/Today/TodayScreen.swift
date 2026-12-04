@@ -50,6 +50,9 @@ private struct TodayPage: View {
     @Environment(\.phoneLibrary) private var library
     /// On iPad the sidebar holds Settings; the gear would repeat it.
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
+    /// Beside the day's hours on a wide iPad (`PadToday`), which already
+    /// are the Timeline: a button to open it would show them twice.
+    @Environment(\.olPadColumn) private var padColumn
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var completionHistory = ActivityHeatmapCache()
@@ -88,8 +91,10 @@ private struct TodayPage: View {
                 OLTitle("Today")
                     .padding(.leading, 10)
             } trailing: {
-                OLIconButton("calendar", label: "Timeline", kind: .bare) { navigator.openTimeline(on: nil) }
-                    .accessibilityIdentifier("today.timeline")
+                if padColumn != .primary {
+                    OLIconButton("calendar", label: "Timeline", kind: .bare) { navigator.openTimeline(on: nil) }
+                        .accessibilityIdentifier("today.timeline")
+                }
                 if !showsWorkspaceToolbar {
                     OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
                         .accessibilityIdentifier("today.settings")

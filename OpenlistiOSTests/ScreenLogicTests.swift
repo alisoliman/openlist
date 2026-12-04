@@ -157,6 +157,25 @@ struct ScreenLogicTests {
         #expect(card.lines.map(\.brief) == ["50 min left", "11:30"])
     }
 
+    /// Minutes left and minutes until are read from the clock's minute, so
+    /// the work ending a few seconds after the next start doesn't read a
+    /// minute longer than the wait for it ("51 min left" over "in 50 min").
+    @Test func minutesCountFromOneClockReading() throws {
+        let calendar = TestClock.calendar
+        let now = try #require(calendar.date(bySettingHour: 10, minute: 40, second: 10, of: TestClock.mockupNow))
+        let next = try #require(calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now))
+        let end = next.addingTimeInterval(40)
+        #expect(PhoneWork.clockMinutes(from: now, to: end) == 50)
+        #expect(PhoneWork.clockMinutes(from: now, to: next) == 50)
+        // A moment still to come in a later minute is at least one away.
+        #expect(PhoneWork.clockMinutes(from: now, to: now.addingTimeInterval(55)) == 1)
+        #expect(PhoneWork.clockMinutes(from: now, to: now) == 0)
+        let phone = try TestPhone(seeded: true)
+        let card = try nowNext(phone, now: phone.env.now.addingTimeInterval(10))
+        #expect(card.lines[0].figure == "50 min left")
+        #expect(card.lines[1].detail == "11:30 · in 50 min · Hiring loop")
+    }
+
     /// A meeting under way is now beside the work, and one ahead is next,
     /// with its place.
     @Test func meetingsAreNowAndNextToo() throws {

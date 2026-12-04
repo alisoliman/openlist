@@ -126,7 +126,9 @@ private struct TimelinePage: View {
 
     /// Work on a wide iPad: the minutes worked and the work in hand down
     /// the left, the rest of the day's planned work and what's recorded
-    /// down the right, tops level. The hours are Today's, beside its list.
+    /// down the right, the two columns' headings on one baseline: "Planned
+    /// today" on the line "Work" sits on. The hours are Today's, beside its
+    /// list.
     private func padWork(calendar: Calendar) -> some View {
         let today = calendar.startOfDay(for: now)
         return HStack(spacing: 0) {
@@ -149,9 +151,15 @@ private struct TimelinePage: View {
             OLScreen(mode: .dashboard) {
                 OLTopBar { EmptyView() }
             } content: {
-                // Its first group's top level with the Worked today card's.
-                WorkDayLists(now: now, inHand: PhoneWork(env: env, now: now).task?.id)
-                    .padding(.top, OLMetrics.headerGap + 20 - OLMetrics.groupGap)
+                // The left column's title, unseen and taking no width, sets
+                // the line its first group's heading sits on.
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    OLHeader("Work")
+                        .fixedSize()
+                        .frame(width: 0, alignment: .leading)
+                        .hidden()
+                    WorkDayLists(now: now, inHand: PhoneWork(env: env, now: now).task?.id, leadSpacing: 0)
+                }
             }
             .frame(width: PadToday<EmptyView>.companionWidth)
             .environment(\.olPadColumn, .companion)
@@ -812,7 +820,7 @@ struct TimelineSchedule {
                 kind = .missed
             } else {
                 kind = .planned
-                if emphasis == .now { detail = "\(OLFormat.span(OLFormat.minutes(from: now, to: block.end))) left" }
+                if emphasis == .now { detail = "\(OLFormat.span(PhoneWork.clockMinutes(from: now, to: block.end))) left" }
             }
             if !item.isDone { slotted.insert(block.taskID) }
             // The work in hand's slots stay put while it runs or waits to resume.
