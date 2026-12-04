@@ -8,9 +8,9 @@ import SwiftUI
 /// Lists (mockup 09): browse the list cards or one task queue across lists.
 /// Labels open Find and archived lists remain folded away under the cards.
 ///
-/// 0.5 s (docs/design/ios-taste/C.md): a shelf of cards, each topped by its
-/// list's own colour, a large open count and a bar of how far through it
-/// is. The Tasks view is a queue of rows; both are on the utility canvas,
+/// 0.5 s (docs/design/ios-taste/C.md): a shelf of cards, each headed as its
+/// list's page is (its emoji on a tile of its colour under a soft wash of
+/// it), a large open count and a bar of how far through it is. The Tasks view is a queue of rows; both are on the utility canvas,
 /// so the switch between them leaves the page as it is.
 struct ListsScreen: View {
     @Environment(PhoneEnvironment.self) private var env

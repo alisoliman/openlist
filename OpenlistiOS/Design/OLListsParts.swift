@@ -59,11 +59,13 @@ struct OLListNote: Equatable {
     }
 }
 
-/// A list on Lists' shelf: a band of its own colour (a miniature of its
-/// page's poster) with its emoji on a glass disc over the band's edge, its
-/// name, its open count large in its colour, a bar of how far through it
-/// is, and one line saying what's most pressing. One VoiceOver element: the
-/// name, then "7 open"; the rest as custom content.
+/// A list on Lists' shelf, headed as its page is: on the card's own
+/// surface, its emoji on the list's 20% tile (`OLListTile`, 44 pt) under a
+/// soft wash of its colour at the card's top, its name, its open count
+/// large in ink, a bar of how far through it is in its colour, and one line
+/// saying what's most pressing. The colour names the list in the wash, the
+/// tile and the bar, and nowhere it would compete with the honey. One
+/// VoiceOver element: the name, then "7 open"; the rest as custom content.
 struct OLListShelfCard: View {
     let title: String
     let icon: String
@@ -76,57 +78,51 @@ struct OLListShelfCard: View {
     var shadow: OLShadow? = nil
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .body) private var bandHeight: CGFloat = 48
 
-    private static let monogram: CGFloat = 44
+    private static let tile: CGFloat = 44
+    /// How far down the card its colour's wash reaches.
+    private static let wash: CGFloat = 76
 
     var body: some View {
-        let tint = OLAccentTone.readable(hex)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
-                OLPosterBackground(accent: hex, height: min(bandHeight, 64))
-                    .overlay(alignment: .bottomLeading) {
-                        monogram
-                            .offset(y: Self.monogram / 2)
-                            .padding(.leading, 14)
-                    }
-                    .zIndex(1)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title)
-                        .font(OLFont.rowTitleStrong)
+                OLListTile(icon: icon, hex: hex, size: Self.tile)
+                Text(title)
+                    .font(OLFont.rowTitleStrong)
+                    .foregroundStyle(OL.ink)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(open, format: .number)
+                        .font(OLFont.stat)
                         .foregroundStyle(OL.ink)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(open, format: .number)
-                            .font(OLFont.stat)
-                            .foregroundStyle(tint)
-                            .contentTransition(.numericText(value: Double(open)))
-                        Text("open")
-                            .font(OLFont.unit)
-                            .foregroundStyle(OL.muted)
-                    }
-                    OLProgressBar(value: total == 0 ? 0 : Double(total - open) / Double(total), tint: tint, height: 5)
-                        .accessibilityHidden(true)
-                    if let note {
-                        Label {
-                            Text(note.text)
-                        } icon: {
-                            if let symbol = note.symbol { Image(systemName: symbol) }
-                        }
-                        .labelStyle(OLCompactLabelStyle())
-                        .font(OLFont.meta)
-                        .foregroundStyle(note.color)
-                        .padding(.top, 2)
-                    }
+                        .contentTransition(.numericText(value: Double(open)))
+                    Text("open")
+                        .font(OLFont.unit)
+                        .foregroundStyle(OL.muted)
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, Self.monogram / 2 + 8)
-                .padding(.bottom, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 4)
+                OLProgressBar(value: total == 0 ? 0 : Double(total - open) / Double(total),
+                              tint: OLAccentTone.readable(hex), height: 5)
+                    .accessibilityHidden(true)
+                    .padding(.top, 6)
+                if let note {
+                    Label {
+                        Text(note.text)
+                    } icon: {
+                        if let symbol = note.symbol { Image(systemName: symbol) }
+                    }
+                    .labelStyle(OLCompactLabelStyle())
+                    .font(OLFont.meta)
+                    .foregroundStyle(note.color)
+                    .padding(.top, 8)
+                }
             }
-            .frame(maxHeight: .infinity, alignment: .top)
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(alignment: .top) { wash }
             .olCard(shadow: shadow)
             .contentShape(.rect(cornerRadius: OLMetrics.cardRadius))
             .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
@@ -139,12 +135,18 @@ struct OLListShelfCard: View {
         .accessibilityCustomContent("Status", note?.text ?? "")
     }
 
-    @ViewBuilder private var monogram: some View {
-        if ListIcon.isSymbolName(icon) {
-            OLGlassMonogram(symbol: icon, accent: hex, size: Self.monogram)
-        } else {
-            OLGlassMonogram(icon.isEmpty ? "📋" : icon, accent: hex, size: Self.monogram)
-        }
+    /// The list's colour at the page wash's 10%, eased out by `wash`
+    /// points down: its page's top, in miniature. The card clips it.
+    private var wash: some View {
+        let color = OLColorPair.color(hex)
+        return LinearGradient(stops: [.init(color: color.opacity(OLListWash.strength), location: 0),
+                                      .init(color: color.opacity(OLListWash.strength * 0.55), location: 0.4),
+                                      .init(color: color.opacity(OLListWash.strength * 0.18), location: 0.75),
+                                      .init(color: color.opacity(0), location: 1)],
+                              startPoint: .top, endPoint: .bottom)
+            .frame(height: Self.wash)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
