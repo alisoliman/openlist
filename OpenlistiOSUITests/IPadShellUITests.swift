@@ -291,6 +291,32 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertLessThanOrEqual(lists.frame.maxX, app.screen("screen.lists").frame.minX + 1)
     }
 
+    /// On an iPad the Inbox triages beside its rows: the first capture's
+    /// card is on show, a tap on a row shows its card, and a decision moves
+    /// on to the next row still to triage, coming round to the first at the
+    /// end. Triage one by one isn't needed there.
+    func testTheInboxTriagesBesideItsRows() throws {
+        try requireIPad()
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "inbox"])
+        app.launch()
+        app.waitForScreen("screen.inbox", timeout: 20)
+        let title = app.buttons["triage.title"]
+        func shows(_ task: String) -> Bool {
+            let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", task), object: title)
+            return XCTWaiter().wait(for: [shown], timeout: 5) == .completed
+        }
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "The card stands beside the rows")
+        XCTAssertTrue(shows("Send Jun the photos from Nara"), "The first row's card is on show")
+        XCTAssertFalse(app.buttons["inbox.triage"].exists, "Beside the card, Triage one by one isn't needed")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Return the library books")).firstMatch.tap()
+        XCTAssertTrue(shows("Return the library books"), "A tap on a row shows its card")
+        app.buttons["triage.later"].tap()
+        XCTAssertTrue(shows("Gift ideas for Mika’s birthday"), "Skip moves on to the next row")
+        XCTAssertTrue(app.staticTexts["5 to triage"].waitForExistence(timeout: 5))
+        app.buttons["triage.done"].tap()
+        XCTAssertTrue(shows("Send Jun the photos from Nara"), "Past the last row, the first still to triage comes")
+    }
+
     private func expectTitle(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields["detail.title"]
         let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: field)
