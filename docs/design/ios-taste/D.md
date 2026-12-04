@@ -7,16 +7,17 @@ components, nothing picked by hand.
 ## Task detail
 
 ```swift
-// 0.5s: The list's colour washing the top, a glass disc with its emoji, and
-// the task's name in large bold type; under it a grid of small cards.
+// 0.5s: The list's emoji on a small tile of its colour, the task's name in
+// the serif beside its checkbox, and under it a grid of small cards.
 ```
 
 - **Who.** Someone who tapped a task on Today or in a list, between two other
   things. They came to change one fact (when, where, how urgent), jot a note,
   tick a subtask, or start on it. Under ten seconds, usually.
 - **Feel.** Efficient and calm, and the task should feel like a thing of its
-  own rather than a record in a form: the Contacts poster, at the list's
-  colour.
+  own rather than a record in a form, in the app's one honey palette: the
+  list's colour names the list, it doesn't paint the page (round 3: the
+  saturated poster diluted the ochre and pushed the first card to mid-screen).
 - **Goals.** Primary: change a property in one tap. Secondary: start working,
   complete it, add subtasks, read what happened to it. Pain point: a form of
   identical grey rows where the fact you want (is it late?) reads like the
@@ -24,18 +25,28 @@ components, nothing picked by hand.
 - **Features → screen.** Must: title, the facts as tappable cards, Start
   working. Should: note, subtasks with progress, Plan for today and its
   estimate. Could: history (a step away, previewed by its first fact).
-- **Components.** Poster band (`OLPosterBackground`) behind the top, fading
-  into the utility canvas; a glass monogram (`OLGlassMonogram`) holding the
-  list's emoji; the list's name as a glass chip that moves the task (the list
-  is the poster, so it isn't repeated as a card); the title at large-title
-  bold beside its checkbox. Properties as module cards (Weather's anatomy:
-  label, value, a small visualisation): When (full width, toned late or
-  today), Priority (a three-bar meter, its count of bars the cue without
-  colour), Labels (their dots and names). Plan card: Plan for today as an
-  `OLPillToggle`, the estimate's slider. Subtasks: a ring of done over total
-  beside the count. History: a card with its first fact, Created … ago. Start
-  working stays the one primary, in the dock's place; Trash beside it in ink,
-  set apart by position.
+- **Components.** The header a list's page has (round 3, fix 1; C's
+  `OLListHeader`, the Mac's): the page's own canvas, the list's colour only as
+  C's `OLListWash` (10% at the top, gone 160 pt down) and C's 56 pt
+  `OLListTile`, 8 pt under the top bar, which is the menu that moves the task;
+  14 pt right of it, centred on it (under it at the accessibility sizes, where
+  a task's long name needs the width), the task's checkbox and its title in
+  the serif at 36, the list page's size; under the title the list's name in
+  secondary words, only where the way back doesn't already say it ("< Hiring
+  loop", round 3 fix 15). The way back is the honey `OLBackButton` every
+  pushed page has. In the iPad's task column the star sits at the end of the
+  title's first line (the column's corner holds × and ⋯ only, round 3 fix 11).
+  Properties as module cards (Weather's anatomy: label, value, a small
+  visualisation): When (full width, toned late or today), Priority (a
+  three-bar meter in the secondary ink, as the Mac's, its count of bars the
+  cue without colour; red is lateness's alone, round 3 fix 9), Labels (their
+  dots and names). Plan card: Plan for today as an `OLPillToggle`, the
+  estimate's slider. Subtasks: a ring of done over total beside the count.
+  History: a card with its first fact, Created … ago. Start working stays the
+  one primary, in the dock's place, floating over the page as the dock does
+  over a tab's: the page scrolls under it, its last card coming to rest clear
+  of it (`olDockRoom`, the bar's height); Trash beside it in ink, set apart by
+  position.
 
 ## Task history
 
@@ -126,22 +137,22 @@ components, nothing picked by hand.
 - **Feel.** Efficient, familiar, trusted.
 - **Goals.** Find the one setting fast. Pain point: a long grey list where
   every row looks the same.
-- **Components.** Utility mode. An identity header: the app's icon, drawn from
-  its own vector layers, its name in the serif, version and how sync stands in
-  one line. Groups by intent, each with its tile colour from the analogous
-  collection (Health's colour per domain), in hue order down the page so
-  neighbours stay in key: Tasks (copper), Swipe actions (amber),
-  Notifications (gold), Motion (straw), Calendar (olive). Brick stays out
-  (beside danger's red). Library and About stay grey: places and the app's
-  own pages, not settings.
-  Binary settings are `OLPillToggle`s (the skill's swap for a Toggle in a
-  section).
+- **Components.** Utility mode. The serif large title, "Settings", beside
+  Done, as the iPad's Settings page has it (round 3: the phone's sheet had a
+  small grey eyebrow). An identity header: the app's icon, drawn from its own
+  vector layers, its name in the serif, version and how sync stands in one
+  line. Groups by intent. Every row's tile is one tone, the brand's ochre
+  glyph on a paper well (`SettingsTile`): round 3 found the run of collection
+  colours (copper, amber, gold, straw, olive) read as a rainbow, and the
+  Mac's Settings has no tiles at all. Binary settings stay `OLPillToggle`s
+  (the owner's decision).
 
 ## Trash
 
 ```swift
 // 0.5s: A large count of what's in Trash over one bar split by age, then the
-// items with Restore beside each, and Empty Trash alone at the bottom.
+// items with Restore and a red Hold to erase, and Empty Trash alone at the
+// bottom.
 ```
 
 - **Who.** Someone who deleted something by mistake and wants it back; less
@@ -157,11 +168,22 @@ components, nothing picked by hand.
   a sequential scale (the ring tone at full, 60% and 30% strength: ages are
   ordered, and the collection's word tones all walk to pale under Increase
   Contrast, where a hue per age stopped telling them apart);
-  rows with Restore as a small honey capsule (the screen's primary act, one
-  per row) and the hold-to-erase × after it; Empty Trash isolated by position,
+  rows with the Mac's two words (round 3 fix 10: three filled Restore pills
+  stacked into a heavy column): Restore as a honey text button, Hold to
+  erase in red after it (a tap asks), under the row's words on a phone and
+  at its end where the rows are 560 pt or wider; a swipe to the left shows
+  Erase on a red well, which asks too, as a full swipe does. Empty Trash
+  isolated by position,
   32 pt below in its own place, keeping the danger capsule the foundation
   reserves for it. Empty: `OLSkeletonState(.rows)`, ghost rows under "Trash
   is empty".
+
+## Library failure
+
+Its design is in `E.md` (Library failure). Round 3 (fix 7): at the
+accessibility text sizes the ghost rows give their room to the words, leaving
+the warning disc alone at a fixed 56 pt and tighter gaps, so Try again and
+the advice under it stay on the first screen.
 
 ## New parts, for promotion
 
@@ -171,10 +193,10 @@ In `OpenlistiOS/Design/`, named for this session's areas:
 | --- | --- | --- |
 | `OLDetailParts.swift` | `OLPropertyCard` | A fact as a module card (label, large value) inside a `Button` or `Menu` label |
 | | `OLCardPair` | Two cards at one height, stacked at accessibility sizes |
-| | `OLPosterBackButton` | `OLBackButton` in ink, for a poster (honey words miss 4.5:1 on its tones) |
-| | `OLPriorityMeter` | Priority as three rising bars, the count its non-colour cue |
+| | `OLPosterBackButton` | `OLBackButton` in ink, for a poster (honey words miss 4.5:1 on its tones); unused since round 3 |
+| | `OLPriorityMeter` | Priority as three rising bars in the secondary ink, the count its non-colour cue |
 | | `OLTimelineNode` | One change on a vertical timeline: glyph node, rule, sentence, time |
-| | `OLFont.propertyValue`, `OLFont.posterTitle` | 20 semibold; 34 bold |
+| | `OLFont.propertyValue`, `OLFont.posterTitle` | 20 semibold; the serif at 36, as a list page's name |
 | `OLUtilityParts.swift` | `OLAppMark` | The app icon drawn from `Openlist.icon`'s own layers |
 | | `OLTintTile`, `OLTintedSettingsRow` | A settings tile in a collection colour (ink glyph), and the row that takes it |
 | | `View.olPillActivation(isOn:)` | Points an `OLPillToggle`'s activation at the part that flips it, so VoiceOver and UI tests' taps toggle it |

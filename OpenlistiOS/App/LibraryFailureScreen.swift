@@ -18,7 +18,9 @@ import UIKit
 /// finds their lists won't open is worried they're gone; the ghost rows say
 /// the library is still there, the first line under the title says it's
 /// untouched, and the one filled button is the way back in (the design
-/// DNA's skeleton state and its button hierarchy).
+/// DNA's skeleton state and its button hierarchy). At the accessibility
+/// text sizes the ghost rows give their room to the words: the disc alone,
+/// at a fixed 56 pt, so the recovery steps stay on the first screen.
 struct LibraryFailureScreen: View {
     let message: String
     /// How many times Try again has failed, each felt and heard as it does.
@@ -26,6 +28,7 @@ struct LibraryFailureScreen: View {
     /// Opens the library again, which takes this screen's place once it opens.
     let retry: () -> Void
     @ScaledMetric(relativeTo: .title) private var discSize: CGFloat = 64
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         GeometryReader { viewport in
@@ -47,9 +50,16 @@ struct LibraryFailureScreen: View {
     }
 
     private var page: some View {
-        VStack(spacing: 0) {
-            library
-                .padding(.bottom, 28)
+        let large = dynamicTypeSize.isAccessibilitySize
+        return VStack(spacing: 0) {
+            if large {
+                warning(size: 56)
+                    .accessibilityHidden(true)
+                    .padding(.bottom, 20)
+            } else {
+                library
+                    .padding(.bottom, 28)
+            }
             OLTitle("Openlist can’t open your library", size: 30, lineHeight: 34, style: .title)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -63,13 +73,13 @@ struct LibraryFailureScreen: View {
                     .textSelection(.enabled)
             }
             .multilineTextAlignment(.center)
-            .padding(.top, 12)
+            .padding(.top, large ? 8 : 12)
             Button(action: retry) {
                 Text("Try again").frame(maxWidth: .infinity)
             }
             .olPrimaryButton(block: true)
                 .accessibilityIdentifier("libraryFailure.retry")
-                .padding(.top, 28)
+                .padding(.top, large ? 20 : 28)
             // The next step here, in ink once Try again has failed.
             Text(Self.advice(device: UIDevice.current.model))
                 .font(OLFont.meta)
@@ -91,7 +101,7 @@ struct LibraryFailureScreen: View {
         }
         .frame(maxWidth: 380)
         .padding(.horizontal, OLMetrics.gutter)
-        .padding(.vertical, 40)
+        .padding(.vertical, large ? 24 : 40)
     }
 
     /// What to do on this device if Try again keeps failing: restart it.
@@ -103,6 +113,15 @@ struct LibraryFailureScreen: View {
     /// Openlist on a Mac, so it's said as that, not as a restore here.
     static let macRestore = "On a Mac, Openlist can restore a backup in Settings\u{00A0}›\u{00A0}Data."
 
+
+    /// The warning: its triangle in red on a pale red disc.
+    private func warning(size: CGFloat) -> some View {
+        Image(systemName: "exclamationmark.triangle.fill")
+            .font(.system(size: size * 0.4, weight: .semibold))
+            .foregroundStyle(OL.danger)
+            .frame(width: size, height: size)
+            .background(OL.dangerSoft, in: .circle)
+    }
 
     /// Three ghost rows in a card, still and grey, with the warning disc
     /// over its top edge: the library's shape, waiting.
@@ -129,11 +148,7 @@ struct LibraryFailureScreen: View {
         .padding(.top, discSize / 2)
         .olCard()
         .overlay(alignment: .top) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: discSize * 0.4, weight: .semibold))
-                .foregroundStyle(OL.danger)
-                .frame(width: discSize, height: discSize)
-                .background(OL.dangerSoft, in: .circle)
+            warning(size: discSize)
                 .overlay { Circle().strokeBorder(OL.canvas, lineWidth: 4) }
                 .offset(y: -discSize / 2)
         }
