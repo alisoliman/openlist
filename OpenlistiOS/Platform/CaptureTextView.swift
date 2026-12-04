@@ -174,10 +174,18 @@ struct CaptureTextView: UIViewRepresentable {
             set {
                 placeholderLabel.text = newValue
                 placeholderLabel.font = font
-                placeholderLabel.textColor = OL.Pair.muted.uiColor
+                placeholderLabel.textColor = Self.exampleColor
                 placeholderLabel.isHidden = !text.isEmpty
                 setNeedsLayout()
             }
+        }
+
+        /// The prompt's grey at its standard value even with Increase
+        /// Contrast, which lifts `muted` near the ink in dark (0xD8D8D8 on
+        /// white words) and would make the example read as typed: still
+        /// over 4.5:1 on the sheet, and plainly not the words themselves.
+        static let exampleColor = UIColor { traits in
+            OLColorPair.uiColor(OL.Pair.muted.hex(for: traits.userInterfaceStyle == .dark ? .dark : .light))
         }
 
         override init(frame: CGRect, textContainer: NSTextContainer?) {
