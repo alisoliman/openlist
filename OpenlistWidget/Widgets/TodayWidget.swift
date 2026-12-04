@@ -108,7 +108,7 @@ private struct TodayMedium: View {
     private var dateColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                CapsLabel(WidgetFormat.weekdayName(today.now, calendar: today.calendar), color: style.orange)
+                CapsLabel(WidgetFormat.weekdayName(today.now, calendar: today.calendar), color: style.today)
                 Text(today.dayNumber)
                     .lineLimit(1)
                     .displayStyle(50, lineHeight: 0.9, style: style)
@@ -231,7 +231,7 @@ private struct TodayHeader<Title: View>: View {
             HStack(spacing: 6) {
                 Image(systemName: "sun.max.fill")
                     .font(.system(size: 12))
-                    .foregroundStyle(style.orange)
+                    .foregroundStyle(style.today)
                     .widgetAccentable()
                     .frame(width: 14, height: 14)
                 title

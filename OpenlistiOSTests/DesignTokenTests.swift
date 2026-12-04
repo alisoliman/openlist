@@ -8,9 +8,11 @@ import Testing
 import UIKit
 @testable import OpenlistiOS
 
-/// The tokens' invariants: every one derived from the seed-38 palette, with
-/// four values, words at AA on every surface (7:1 with Increase Contrast),
-/// rings and symbols at 3:1 (4.5:1), and fills that carry their words.
+/// The tokens' invariants: every one derived from the neutral base palette,
+/// with four values, words at AA on every surface (7:1 with Increase
+/// Contrast), rings and symbols at 3:1 (4.5:1), and fills that carry their
+/// words. The accent is the ink, and nothing but what means something
+/// (red, green, a list's own colour) carries a hue.
 @MainActor
 struct DesignTokenTests {
     typealias Token = (name: String, pair: OLColorPair)
@@ -56,27 +58,45 @@ struct DesignTokenTests {
 
     // MARK: The palette
 
-    /// The surfaces are the palette's own colours, not near them.
+    /// The surfaces are the base palette's own colours, not near them.
     @Test func surfacesAreThePalettes() {
         #expect(Self.near(OL.Pair.ground.light, Palette.lightSurface))
         #expect(Self.near(OL.Pair.ground.dark, Palette.surface))
         #expect(Self.near(OL.Pair.card.light, Palette.lightCardBackground))
         #expect(Self.near(OL.Pair.card.dark, Palette.cardBackground))
-        #expect(Self.near(OL.Pair.canvas.light, Palette.lightCardBackground))
+        #expect(Self.near(OL.Pair.canvas.light, Palette.lightGrouped))
         #expect(Self.near(OL.Pair.surface.light, Palette.lightSurface))
+        #expect(Self.near(OL.Pair.surface.dark, Palette.elevated))
         #expect(Self.near(OL.Pair.sunken.light, Palette.lightSecondary))
+        #expect(Self.near(OL.Pair.sunken.dark, Palette.secondary))
         #expect(Self.near(OL.Pair.ink.light, Palette.lightTextPrimary))
         #expect(Self.near(OL.Pair.ink.dark, Palette.textPrimary))
-        #expect(Self.near(OL.Pair.onAccent.light, Palette.textPrimary))
+        #expect(Self.near(OL.Pair.onAccent.light, Palette.lightSurface))
     }
 
-    /// The brand stays on the seed's hue in every variant: Increase Contrast
-    /// moves lightness, never hue.
-    @Test func theBrandKeepsTheSeedHue() {
-        for (name, pair) in [("accent", OL.Pair.accent), ("accent-text", OL.Pair.accentText), ("star", OL.Pair.star)] {
+    /// The accent is the ink, in every variant: the fill, its words' tone,
+    /// the star and the rings, black and white with Increase Contrast.
+    @Test func theAccentIsTheInk() {
+        for (name, pair) in [("accent", OL.Pair.accent), ("accent-text", OL.Pair.accentText), ("star", OL.Pair.star),
+                             ("star-text", OL.Pair.starText), ("ring-end", OL.Pair.ringEnd)] {
+            #expect(pair == OL.Pair.ink, "\(name)")
+        }
+        #expect(OL.Pair.ink.increasedLight == 0x000000 && OL.Pair.ink.increasedDark == 0xFFFFFF)
+    }
+
+    /// No gold, honey, amber or cream: every token but the status colours
+    /// is a neutral (HSB saturation under 0.1, Apple's greys' own cool cast
+    /// included), so colour is left to what means something.
+    @Test func onlyMeaningCarriesAHue() {
+        let meaningful: Set<String> = ["danger", "danger-soft", "success", "success-soft", "success-text",
+                                       "on-danger", "on-success"]
+        let named: [Token] = Self.allTokens + [("on-danger", OL.Pair.onDanger), ("on-success", OL.Pair.onSuccess),
+                                               ("selection", OL.Pair.selection), ("ring-start", OL.Pair.ringStart),
+                                               ("control-tint", OL.Pair.controlTint), ("raised", OL.Pair.raised),
+                                               ("warm-shadow", OL.Pair.warmShadow), ("on-tray", OL.Pair.onTray)]
+        for (name, pair) in named where !meaningful.contains(name) {
             for hex in [pair.light, pair.dark, pair.increasedLight, pair.increasedDark] {
-                let hue = OLColorMath.hsl(hex).hue * 360
-                #expect(abs(hue - 38) < 4, "\(name) \(String(hex, radix: 16)) is \(hue)°")
+                #expect(OLColorMath.hsb(hex).saturation < 0.1, "\(name) \(String(hex, radix: 16)) carries a hue")
             }
         }
     }
@@ -92,12 +112,12 @@ struct DesignTokenTests {
         }
     }
 
-    /// The run-time maths is the derivation script's: walking the palette's
-    /// light primary to words' 4.5:1 on the surfaces lands on the accent text.
+    /// The run-time maths is the derivation script's: walking the base's
+    /// light secondary grey to words' 4.5:1 on the surfaces lands on `muted`.
     @Test func theRunTimeMathsMatchesTheScript() {
-        let start = Self.hex(UIColor(Palette.lightPrimary), .light)
+        let start = Self.hex(UIColor(Palette.lightTextSecondary), .light)
         let backgrounds = Self.surfaces.map(\.pair.light)
-        #expect(OLColorMath.readable(start, darker: true, on: backgrounds, ratio: 4.5) == OL.Pair.accentText.light)
+        #expect(OLColorMath.readable(start, darker: true, on: backgrounds, ratio: 4.5) == OL.Pair.muted.light)
         let (h, s, l) = OLColorMath.hsl(0x8C6B31)
         #expect(OLColorMath.hex(hue: h, saturation: s, lightness: l) == 0x8C6B31)
         let (hb, sb, bb) = OLColorMath.hsb(0x3E7F89)
@@ -137,8 +157,9 @@ struct DesignTokenTests {
         }
     }
 
-    /// Every fill carries its words: white on the accent, the highlight and
-    /// the tray, ink on the collection's fills, status words on their chips.
+    /// Every fill carries its words: the page's colour on the ink's fill,
+    /// white on the highlight and the tray, ink on the collection's fills,
+    /// status words on their chips.
     @Test func fillsCarryTheirWords() {
         for scheme in Self.schemes {
             for (name, fill, words, ratio, increased) in Self.fills {
@@ -150,14 +171,20 @@ struct DesignTokenTests {
         }
     }
 
-    /// On a near-black page a mid-tone fill reads lighter than it measures,
-    /// so in dark the accent carries white words at 7:1 in both contrasts.
-    @Test func theDarkAccentIsABronzeWhiteReadsOn() {
-        for contrast in [ColorSchemeContrast.standard, .increased] {
-            #expect(Self.contrast(OL.Pair.onAccent.hex(for: .dark, contrast: contrast),
-                                  OL.Pair.accent.hex(for: .dark, contrast: contrast)) >= 7, "\(contrast)")
+    /// The ink's fill carries the page's colour at 7:1 or more in every
+    /// appearance and contrast. A native switch takes the ink in light; in
+    /// dark, where its white knob would vanish on a near-white track, a grey
+    /// the knob shows on at 3:1 (4.5:1 with Increase Contrast).
+    @Test func theAccentCarriesThePageAndSwitchesKeepTheirKnob() {
+        for scheme in Self.schemes {
+            for contrast in [ColorSchemeContrast.standard, .increased] {
+                #expect(Self.contrast(OL.Pair.onAccent.hex(for: scheme, contrast: contrast),
+                                      OL.Pair.accent.hex(for: scheme, contrast: contrast)) >= 7, "\(scheme) \(contrast)")
+            }
         }
-        #expect(OL.Pair.controlTint == OL.Pair.accent)
+        #expect(OL.Pair.controlTint.light == OL.Pair.accent.light)
+        #expect(Self.contrast(0xFFFFFF, OL.Pair.controlTint.dark) >= 3)
+        #expect(Self.contrast(0xFFFFFF, OL.Pair.controlTint.increasedDark) >= 4.5)
     }
 
     /// A gradient card's mesh blends neighbouring fills; ink reads on the
@@ -282,11 +309,12 @@ struct DesignTokenTests {
         #expect(OLColorMath.hsb(tone.dark).saturation < 0.1)
     }
 
-    /// The dock's screens each have their own colour from the collection.
-    @Test func screensHaveTheirOwnColours() {
-        let identities = PhoneTab.allCases.map(\.identity)
-        #expect(Set(identities).count == PhoneTab.allCases.count)
-        #expect(!identities.contains(OL.collection[0]), "brick sits beside danger's red")
+    /// The dock's screens draw their glyphs and words in the ink: a place
+    /// is known by its glyph and name, not a colour of its own.
+    @Test func screensDrawInTheInk() {
+        for tab in PhoneTab.allCases {
+            #expect(tab.identity.textPair == OL.Pair.ink, "\(tab)")
+        }
     }
 
     /// The serif is bundled and registered through UIAppFonts.

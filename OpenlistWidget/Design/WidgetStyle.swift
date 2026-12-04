@@ -40,10 +40,13 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
 
     // Accents.
     let acc: Color
-    let orange: Color
+    /// Today's own mark, the weekday and the sun: the ink, as the phone's
+    /// hero figures are since its palette went to ink.
+    let today: Color
     let red: Color
     let green: Color
-    let amber: Color
+    /// Work that's paused, waiting: the system's grey.
+    let paused: Color
     let blue: Color
     let blueChip: Color
     /// Icons and checks drawn on an accent fill.
@@ -69,7 +72,7 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
         let neutral = accentHex == WidgetSnapshot.neutralAccentHex
         switch mode {
         case .light:
-            let ink: UInt32 = increasedContrast ? 0x000000 : 0x17161A
+            let ink: UInt32 = increasedContrast ? 0x000000 : 0x1D1D1F
             bg = Self.rgb(0xFFFFFF)
             self.ink = Self.rgb(ink)
             sub = Self.rgb(ink, increasedContrast ? 0.8 : 0.66)
@@ -77,22 +80,20 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
             line = Self.rgb(ink, increasedContrast ? 0.22 : 0.09)
             chip = Self.rgb(ink, 0.05)
             track = Self.rgb(ink, 0.08)
-            acc = Self.rgb(accentHex)
-            // Today's weekday is words in this orange: the phone's star text,
-            // 5.3:1, where #E0861F was 2.8:1.
-            orange = Self.rgb(increasedContrast ? 0x783F00 : 0xA65700)
+            acc = Self.rgb(neutral ? ink : accentHex)
+            today = Self.rgb(ink)
             red = Self.rgb(increasedContrast ? 0xA8323A : 0xD8434B)
             green = Self.rgb(0x2F9E6E)
-            amber = Self.rgb(0xE8A917)
+            paused = Self.rgb(increasedContrast ? 0x6C6C70 : 0x8E8E93)
             blue = Self.rgb(ListAccent.inboxHex)
             blueChip = Self.rgb(ListAccent.inboxHex, 0.12)
             onAcc = Self.rgb(0xFFFFFF)
             accShadow = Self.rgb(accentHex, neutral ? 0.2 : 0.32)
             meet = Self.rgb(ink, 0.055)
         case .dark:
-            let ink: UInt32 = increasedContrast ? 0xFFFFFF : 0xF4F2F7
+            let ink: UInt32 = increasedContrast ? 0xFFFFFF : 0xF5F5F7
             let accent = neutral ? ink : Self.darkAccent(accentHex)
-            bg = Self.rgb(0x232128)
+            bg = Self.rgb(0x1C1C1E)
             self.ink = Self.rgb(ink)
             sub = Self.rgb(ink, increasedContrast ? 0.82 : 0.66)
             faint = Self.rgb(ink, increasedContrast ? 0.74 : 0.55)
@@ -100,13 +101,13 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
             chip = Self.rgb(ink, 0.08)
             track = Self.rgb(ink, 0.12)
             acc = Self.rgb(accent)
-            orange = Self.rgb(0xF0A04B)
+            today = Self.rgb(ink)
             red = Self.rgb(0xFF6B72)
             green = Self.rgb(0x4CC08A)
-            amber = Self.rgb(0xF2C14E)
+            paused = Self.rgb(increasedContrast ? 0xAEAEB2 : 0x8E8E93)
             blue = Self.rgb(0x6AA1F0)
             blueChip = Self.rgb(0x6AA1F0, 0.16)
-            onAcc = Self.rgb(neutral ? 0x232128 : 0xFFFFFF)
+            onAcc = Self.rgb(neutral ? 0x1C1C1E : 0xFFFFFF)
             accShadow = neutral ? .clear : Self.rgb(accent, 0.3)
             meet = Self.rgb(ink, 0.08)
         case .vibrant:
@@ -124,13 +125,13 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
             chip = Self.rgb(white, 0.14)
             track = Self.rgb(white, 0.24)
             acc = accent
-            orange = accent
+            today = accent
             red = accent
             green = accent
-            amber = accent
+            paused = accent
             blue = accent
             blueChip = Self.rgb(white, 0.18)
-            onAcc = Self.rgb(0x24202E, 0.82)
+            onAcc = Self.rgb(0x1C1C1E, 0.82)
             accShadow = .clear
             meet = Self.rgb(white, 0.13)
         }
@@ -217,7 +218,7 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
 
     /// A hue accent lifted for dark backgrounds. Violet uses the design's
     /// hand-picked value; other accents are brightened and slightly
-    /// desaturated the same way, which keeps them readable on #232128
+    /// desaturated the same way, which keeps them readable on #1C1C1E
     /// without glowing. Neutral never comes here: it turns to the ink.
     static func darkAccent(_ hex: UInt32) -> UInt32 {
         if hex == 0x7C4DF0 { return 0x9B78FF }

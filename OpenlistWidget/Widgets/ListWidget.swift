@@ -203,7 +203,7 @@ extension ListWidget {
                 (list.openItems, list.doneItems) = ([], [])
                 (list.openCount, list.doneCount) = (0, 0)
             }, view: view)
-            // A medium-priority task wears the app's amber ring, not Today's orange.
+            // A medium-priority task: the flag and its word, in the ink.
             + RenderCase.families("list", families, state: "priority", entry: .editingKyoto { list in
                 list.openItems[1].priority = 2
             }, view: view)

@@ -120,7 +120,20 @@ struct TaskRow: View {
         .opacity(check == .closing ? 0.55 : 1)
     }
 
-    private var standardDetails: some View {
+    /// The priority's word only where the title still fits whole beside
+    /// it; where it doesn't, the flag alone, so the title keeps the room.
+    @ViewBuilder private var standardDetails: some View {
+        if check == .open, item.priority > 0 {
+            ViewThatFits(in: .horizontal) {
+                standardDetails(priorityWord: true)
+                standardDetails(priorityWord: false)
+            }
+        } else {
+            standardDetails(priorityWord: false)
+        }
+    }
+
+    private func standardDetails(priorityWord: Bool) -> some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 title.lineLimit(1).textStyle(12, .medium, lineHeight: 1.3)
@@ -132,17 +145,19 @@ struct TaskRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // An open task's priority, where the row has room for it: the
-            // apps' three rising bars in the ink, never the lateness red.
-            if check == .open, item.priority > 0 {
-                PriorityMeter(priority: item.priority)
-                    .padding(.top, 3)
-            }
-            if item.isStarred {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(style.amber)
-                    .padding(.top, 2)
+            // An open task's priority and star in the title line's trailing
+            // slot, as the apps' rows put them: the flag with its level's
+            // word, then the star, both in the ink, never the lateness red.
+            if check == .open, item.priority > 0 || item.isStarred {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if item.priority > 0 { PriorityFlag(priority: item.priority, showsWord: priorityWord) }
+                    if item.isStarred {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(style.ink)
+                    }
+                }
+                .padding(.top, 1)
             }
             if !dueText.isEmpty {
                 Text(dueText)
@@ -197,7 +212,7 @@ struct TaskRow: View {
         if showsList, !item.listName.isEmpty { parts.append(item.listName) }
         if !dueText.isEmpty { parts.append(dueText) }
         if item.isStarred { parts.append("starred") }
-        // The meter's bars are drawn, not read; say the priority in words.
+        // The flag is drawn; say the priority in full words.
         switch item.priority {
         case 3...: parts.append("high priority")
         case 2: parts.append("medium priority")
@@ -208,24 +223,35 @@ struct TaskRow: View {
     }
 }
 
-/// A task's priority as three rising bars, as many filled as it is urgent
-/// (1 low, 2 medium, 3 high), in the secondary ink: the apps' meter
-/// (`NXPriorityMeter`, `OLPriorityMeter`), so the count says it, not a
-/// colour. Decorative: the row's words say the priority to VoiceOver.
-struct PriorityMeter: View {
+/// A task's priority as the apps' rows draw it (`OLPriorityFlag` on the
+/// iPhone and iPad, task detail's PRIORITY field): a filled flag with the
+/// level's word, "High", "Medium" or "Low", both in the ink, so the word says
+/// it, not a colour or a count; the flag alone where a row has no room. Decorative: the row's words say the
+/// priority to VoiceOver.
+struct PriorityFlag: View {
     let priority: Int
-    /// The bars' module: 2.5 sits beside the rows' 12-point titles.
-    var unit: CGFloat = 2.5
+    var showsWord = true
     @Environment(\.widgetStyle) private var style
 
+    static func word(_ priority: Int) -> String {
+        switch priority {
+        case 3...: "High"
+        case 2: "Medium"
+        default: "Low"
+        }
+    }
+
     var body: some View {
-        HStack(alignment: .bottom, spacing: unit * 0.75) {
-            ForEach(1...3, id: \.self) { level in
-                RoundedRectangle(cornerRadius: unit * 0.4, style: .continuous)
-                    .fill(level <= priority ? style.sub : style.track)
-                    .frame(width: unit * 1.25, height: unit * (1.5 + CGFloat(level)))
+        HStack(alignment: .firstTextBaseline, spacing: 2.5) {
+            Image(systemName: "flag.fill")
+                .font(.system(size: 8.5, weight: .semibold))
+            if showsWord {
+                Text(Self.word(priority))
+                    .textStyle(10, .medium, lineHeight: 1.3)
             }
         }
+        .foregroundStyle(style.ink)
+        .lineLimit(1)
         .fixedSize()
         .accessibilityHidden(true)
     }

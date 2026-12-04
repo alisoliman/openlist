@@ -429,8 +429,8 @@ struct OLTrayView: View {
     /// page's) is the warm dark of a dark mode's utility card, darker with
     /// Increase Contrast, the floating bar's; its light (the dark page's) the
     /// paper. Ink reads on each at 12:1 or more.
-    private static let surface = OLColorPair(light: 0xF7F4ED, dark: 0x35322D,
-                                             increasedLight: 0xFCFBF7, increasedDark: 0x24221F).color
+    private static let surface = OLColorPair(light: 0xF5F5F7, dark: 0x2C2C2E,
+                                             increasedLight: 0xFFFFFF, increasedDark: 0x1C1C1E).color
 
     private var remaining: CGFloat {
         guard !message.stays else { return 1 }

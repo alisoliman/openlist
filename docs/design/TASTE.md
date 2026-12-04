@@ -23,13 +23,13 @@ match its line is the thing to fix.
 | Screen | First half-second |
 | --- | --- |
 | Today | A serif Today over the week, the Now card, then the day's tasks |
-| Timeline | The day as a column of hours, the work on now in the honey |
-| Inbox | A count to triage and one honey Triage button over the captures waiting |
+| Timeline | The day as a column of hours, the work on now in the ink |
+| Inbox | A count to triage and one ink Triage button over the captures waiting |
 | Lists | A grid of list cards, each with its glyph |
 | List page | The list's glyph and serif name over its tasks |
 | Task detail | The title beside its checkbox, then When, Priority, List, Labels |
 | Working | A ring with the minutes left at its centre |
-| Activity | The count done in honey over twelve weeks of bars (honey squares on the Mac) |
+| Activity | The count done in the ink over twelve weeks of squares in the ink's steps |
 | Triage | One card: the task, where it goes and when |
 | Find | A search field with token chips over the hits |
 | Settings, Trash | A grouped list |
@@ -43,55 +43,63 @@ match its line is the thing to fix.
   22, with display and timer sizes). No Mac UI text is a literal size or under
   10 pt; `Tools/run-type-scale-checks.sh` holds that in `check.sh`. Shapes'
   symbols take `NXGlyph`; editor-matched rows take `NXEditor`'s sizes.
-- Colour: one palette on every platform, the ios-taste generator's seed-38
-  honey (`SharediOS/OLPalette.swift`, derived into `OL` in
+- Colour: one palette on every platform, ink on neutral grounds
+  (`SharediOS/OLPalette.swift`, derived into `OL` in
   `SharediOS/OLTokens.swift`; `docs/design/IOS_TASTE.md` has the table). The
-  Mac copies its numbers into `NX` (`openlist/Next/NextTheme.swift`) rather
-  than importing iOS code: warm paper surfaces (page `OL.ground`, sidebar the
-  iPad's sidebar tone, cards and inspector `OL.card`), and the Honey accent
-  (`OL.accent` under white words, `OL.accentText` for words and figures,
-  `OL.star` for rings, bars and dots, `OL.accentSoft` for selection and
-  chosen options). Honey is the Mac's default; Neutral, the ink, stays a
-  choice in Settings ▸ Appearance. Every value keeps its light, dark and
-  Increase Contrast forms: 4.5:1 for words (7:1 with Increase Contrast) and
-  3:1 for rings and symbols on the paper, cards and the sidebar.
-- Places wear the iPad sidebar's collection colours (`NXPlaceColor`, the
-  phone's `PhoneTab.identity`): Today gold, Inbox copper, Lists olive, Work
-  amber, and the Mac's own places take the colour of the phone's place that
-  holds them (Activity Today's, Tasks Lists', Calendar straw). A place's
-  glyph wears its colour in the sidebar and on its page's tile. Places
-  select with one honey wash, whichever is on show (`OL.selectionWash`,
-  `NX.selectionWash`: the iPhone's dock, the iPad's sidebar, the Mac's
-  sidebar), as a system sidebar keeps one selection colour; a list's row
-  keeps its own colour's wash. A count that asks for attention, the Inbox's
-  to triage, is the one accent's badge on every platform: `OL.accent` with
-  `OL.onAccent` digits (the Mac's `NextStyle.accent` and `onAccent`), not a
-  second hue.
-- One accent means the honey is the app's alone: no list or label of the
-  sample libraries wears the amber, which reads as it. Reading is teal on
-  both (`SampleData`, `PhoneFixture`; `FixtureTests` and TaskHistoryChecks
-  hold them to one library). The amber stays a swatch people can choose.
-- Colour that means something keeps it: overdue and destructive red, done
-  green, the star, and each list's or label's own colour, on its glyph, its
-  chip (`NXListTone`), its card's figure and progress, and its selected row.
-  Red is lateness and destruction alone. Priority is ink: the meter's bars
-  in the secondary ink, as many filled as it's urgent (`NX.priority`), a
-  checkbox's ring its open ring whatever the priority, a typed `!high` and
-  its chip in the ink.
-- On-states read at full strength in both appearances. A switch's track is
-  the accent as a mark (`NextStyle.switchTint`, `OL.star`), the bright
-  ochre in dark mode rather than the darker fill for words; a switch held on
-  by something else (Plan for today on a task due today) keeps its colour
-  and wears a lock on its knob instead of dimming. A search match is the
-  ink on `NX.matchWash`, a honey that stands off the card and the row on
-  show in both appearances.
+  grounds are white and Apple's system greys in light mode (a dashboard's
+  page white with #F5F5F7 cards, a utility page the grouped #F2F2F7 with
+  white cards, wells #E5E5EA) and a neutral near-black in dark (#0E0E10
+  under #1C1C1E, #2C2C2E and #3A3A3C). The accent is the ink itself,
+  near-black #1D1D1F in light and near-white #F5F5F7 in dark, black and
+  white with Increase Contrast: primary buttons, the +, selection, rings,
+  hero figures, the star, switches and the heatmap all draw in it, with the
+  page's colour for words on its fill. No gold, honey, ochre, amber or cream
+  anywhere. The Mac copies the numbers into `NX`
+  (`openlist/Next/NextTheme.swift`) rather than importing iOS code (page
+  `OL.ground`, sidebar the iPad's sidebar tone, cards and inspector
+  `OL.card`), and its default accent is Neutral, the ink, with grey
+  selection; a hue (Violet, Blue, Green, Orange) stays a choice in Settings ▸
+  Appearance. The Honey accent is retired: a device on it moves to Neutral
+  once. Every value keeps its light, dark and Increase Contrast forms: 4.5:1
+  for words (7:1 with Increase Contrast) and 3:1 for rings and symbols on
+  the paper, cards and the sidebar.
+- Places have no colour of their own: the iPad sidebar's and the dock's
+  glyphs and words are the ink (`PhoneTab.identity`, six neutral steps), the
+  Mac's sidebar glyphs the secondary ink (`NXPlaceColor`, one neutral for
+  every place), and a page's tile a quiet well. Places select with one
+  neutral wash, whichever is on show (`OL.selectionWash` on the iPhone's
+  dock and the iPad's sidebar; the ink's grey, `NextStyle.placeSelection`, in
+  the Mac's sidebar), as a system sidebar keeps one selection colour; a
+  list's row keeps its own colour's wash. A count that asks for attention,
+  the Inbox's to triage, is the accent's badge on every platform:
+  `OL.accent` with `OL.onAccent` digits (the Mac's `NextStyle.accent` and
+  `onAccent`).
+- Colour is left to what means something: overdue and destructive red,
+  done green, and each list's or label's own colour, on its glyph, its chip
+  (`NXListTone`), its card's figure and progress, and its selected row. Red
+  is lateness and destruction alone. Priority is ink: a filled flag with
+  its level's word ("High"), a checkbox's ring its open ring whatever the
+  priority, a typed `!high` and its chip in the ink. What drew in amber (a
+  paused timer, time past its estimate, a warning) is grey now, its words
+  saying what's wrong. A calendar's meetings are grey.
+- The sample libraries keep the swatch the honey accent ruled out: no list
+  or label wears the amber, and Reading is teal on both (`SampleData`,
+  `PhoneFixture`; `FixtureTests` and TaskHistoryChecks hold them to one
+  library). Every swatch stays a choice people can make.
+- On-states read at full strength in both appearances. A switch's on-track
+  is the ink in light mode; in dark, a native switch's is systemGray
+  (`OL.controlTint`, `NX.controlTint`), where a white knob would vanish on
+  a near-white track. A switch held on by something else (Plan for today on
+  a task due today) keeps its colour and wears a lock on its knob instead of
+  dimming. A search match is the ink on `NX.matchWash`, a grey that stands
+  off the card and the row on show in both appearances.
 - Meetings are boxes: a grey fill and a hairline edge on Today's schedule
   and the Calendar, a gone-by one too, so a short one in a lane beside a
   task's card reads as a meeting, not a label.
 
 **Hierarchy through scale.** The screen's subject is the largest thing on it.
 Working's minutes sit in a ring; Activity's count is a figure in SF Rounded
-in the honey (34 pt on both), not a grey line. The Mac's Today carries the
+in the ink (34 pt on both), not a grey line. The Mac's Today carries the
 phone's ring with the done count at its centre, Work its recorded minutes,
 and each list card its open count in the list's colour (`NXType.hero`,
 `NX.rounded`).
@@ -122,7 +130,7 @@ goes.
   Open Tasks (articles, conjunctions and prepositions of four letters or
   fewer stay lower case inside a title). The iPhone and iPad keep sentence
   case for theirs.
-- The Mac's toolbar has one New Task control on every page: the honey pill
+- The Mac's toolbar has one New Task control on every page: the accent's pill
   with a + alone, named under the pointer (New Task (N)) and to VoiceOver,
   as Actions and voice capture beside it are symbols alone.
 - A name quoted in a line (Activity's changes, the tray) is whole; the line
