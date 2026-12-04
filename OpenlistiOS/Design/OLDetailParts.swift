@@ -69,11 +69,11 @@ struct OLPropertyCard<Value: View>: View {
 extension OLFont {
     /// 20 semibold: a property card's value, "Today, 11:30–11:50".
     static let propertyValue = Font.title3.weight(.semibold)
-    /// Serif 36, from the large title: a poster's title, the task the page
+    /// Serif 36 on the large title's scale: the title of the task the page
     /// is (Task detail's), in the face Working and the triage card set a
-    /// task's name in, at the size a list's poster sets its own (28 read
-    /// slighter than the poster's glyph and list above it). With Bold Text,
-    /// the system serif in bold, as `OLTitle` swaps.
+    /// task's name in, at the size a list's page header sets its name
+    /// (`OLListHeader`). With Bold Text, the system serif in bold, as
+    /// `OLTitle` swaps.
     static func posterTitle(bold: Bool) -> Font {
         bold ? .system(.largeTitle, design: .serif, weight: .bold) : OLSerif.font(size: 36, relativeTo: .largeTitle)
     }
@@ -151,11 +151,12 @@ struct OLPosterBackButton: View {
 // MARK: - Priority meter
 
 /// A task's priority as a meter of three rising bars, as many filled as it
-/// is urgent, in its checkbox's colour: the count says it without the
-/// colour (Differentiate Without Color). Decorative: the words beside it
-/// say the priority. Task detail's at 4 pt a step beside the title 3
-/// value; a row's smaller, `unit` 3 from its meta line's style, so a task's
-/// priority is one glyph wherever it shows.
+/// is urgent, in the secondary ink at every level, as the Mac draws it: the
+/// count says it, without a colour (Differentiate Without Color), and red
+/// stays lateness's alone, so a high-priority task never reads as a late one. Decorative: the words
+/// beside it say the priority. Task detail's at 4 pt a step beside the
+/// title 3 value; a row's smaller, `unit` 3 from its meta line's style, so
+/// a task's priority is one glyph wherever it shows.
 struct OLPriorityMeter: View {
     let priority: TaskPriority
     @ScaledMetric private var unit: CGFloat
@@ -176,14 +177,10 @@ struct OLPriorityMeter: View {
         .accessibilityHidden(true)
     }
 
-    /// The checkbox ring's colour for each priority.
+    /// A filled bar's colour: the secondary ink at every priority (4.5:1,
+    /// 7:1 with Increase Contrast), the empty ones a well.
     static func color(_ priority: TaskPriority) -> Color {
-        switch priority {
-        case .high: OL.danger
-        case .medium: OL.amber
-        case .low: OL.info
-        case .none: OL.lineStrong
-        }
+        priority == .none ? OL.lineStrong : OL.muted
     }
 }
 

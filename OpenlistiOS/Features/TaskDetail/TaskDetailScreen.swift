@@ -43,6 +43,8 @@ private struct TaskDetailPage: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.olStyle) private var style
+    @Environment(\.olSidebarTopBar) private var sidebarTopBar
+    @Environment(\.olDockDrop) private var dockDrop
     /// ⋯'s dots grow with the words in the bar beside them, as the star does.
     @ScaledMetric(relativeTo: .body) private var moreGlyph: CGFloat = 22
     @State private var title = SyncedTextDraft()
@@ -51,6 +53,8 @@ private struct TaskDetailPage: View {
     /// The subtask field is up, from Add subtask.
     @State private var addsSubtask = false
     @State private var sheet: DetailSheet?
+    /// How tall Trash and Start working stand, for the page to scroll clear of.
+    @State private var barHeight: CGFloat = 56
     @FocusState private var focus: Field?
 
     private enum Field: Hashable { case title, note, subtask }
@@ -66,41 +70,41 @@ private struct TaskDetailPage: View {
         let now = env.now
         let closing = actions.isClosing(task.id)
         let done = task.isCompleted || closing
-        // The page scrolls above Trash and Start working, never under them:
-        // the bar has the screen's foot to itself, so nothing sits hidden
-        // behind it, and the page's last card scrolls up clear of it.
-        VStack(spacing: 0) {
-            OLScreen(identifier: PhoneRoute.taskDetail(task.id).screenIdentifier) {
-                hero(done: done, closing: closing)
-                // The note in ink, as what's written; the prompt for one in
-                // the secondary words' grey (4.5:1, 7:1), as plain as the
-                // system's, so an empty note reads as a place to write.
-                TextField("Note", text: $note.value, prompt: Text("Add a note").foregroundStyle(OL.muted), axis: .vertical)
-                    .font(OLFont.note)
-                    .foregroundStyle(OL.ink)
-                    .focused($focus, equals: .note)
-                    .accessibilityIdentifier("detail.note")
-                    // The empty note is one short line: the room around it, to the
-                    // cards below, takes the tap too.
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 10)
-                    .contentShape(.rect)
-                    .onTapGesture { focus = .note }
-                    .padding(.top, 4)
-                properties(now: now)
-                    .padding(.top, 14)
-                plan
-                    .padding(.top, OLMetrics.cardGap)
-                subtasks
-                history(now: now)
-                    .padding(.top, OLMetrics.groupGap)
-            }
-            .overlay(alignment: .bottom) { if focus == nil { pageFoot } }
-            // Out of the way while typing, as the tab dock goes behind the
-            // keyboard: the field being edited keeps the room above it.
+        // Trash and Start working float in the dock's place over the page,
+        // as the dock floats over a tab's: the page's last card scrolls up
+        // clear of them (`olDockRoom`), fading as it goes under them. Out of
+        // the way while typing, as the tab dock goes behind the keyboard:
+        // the field being edited keeps the room above it.
+        OLScreen(identifier: PhoneRoute.taskDetail(task.id).screenIdentifier) {
+            header(done: done, closing: closing)
+            // The note in ink, as what's written; the prompt for one in
+            // the secondary words' grey (4.5:1, 7:1), as plain as the
+            // system's, so an empty note reads as a place to write.
+            TextField("Note", text: $note.value, prompt: Text("Add a note").foregroundStyle(OL.muted), axis: .vertical)
+                .font(OLFont.note)
+                .foregroundStyle(OL.ink)
+                .focused($focus, equals: .note)
+                .accessibilityIdentifier("detail.note")
+                // The empty note is one short line: the room around it, to the
+                // cards below, takes the tap too.
+                .padding(.horizontal, 4)
+                .padding(.vertical, 10)
+                .contentShape(.rect)
+                .onTapGesture { focus = .note }
+                .padding(.top, 10)
+            properties(now: now)
+                .padding(.top, 14)
+            plan
+                .padding(.top, OLMetrics.cardGap)
+            subtasks
+            history(now: now)
+                .padding(.top, OLMetrics.groupGap)
+        }
+        .environment(\.olDockRoom, focus == nil ? max(0, barHeight - dockDrop) : 0)
+        .overlay(alignment: .bottom) {
             if focus == nil {
                 dock(done: done)
-                    .padding(.top, 10)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
                     .transition(.opacity)
             }
         }
@@ -137,58 +141,106 @@ private struct TaskDetailPage: View {
         .onDisappear { commitDrafts() }
     }
 
-    // MARK: Poster
+    // MARK: Header
 
-    /// The top of the page as the task's poster: the top bar, the list's
-    /// glyph in a glass disc beside its name, and the title beside its
-    /// checkbox, on a mesh of the list's colour that runs up behind the
-    /// status bar and fades into the page under the title. Each tone holds
-    /// ink at 4.5:1 (7:1), so everything on it reads.
-    private func hero(done: Bool, closing: Bool) -> some View {
+    /// The top of the page, as a list's page tops its own (`OLListHeader`,
+    /// the Mac's header): on the page's own ground, the list's colour only
+    /// as `OLListWash` at the very top and the list's tile, which moves the
+    /// task; beside the tile (under it at the accessibility sizes) the
+    /// task's title in the serif, after its checkbox, and under it the
+    /// list's name where the way back doesn't already say it. In the iPad's
+    /// task column the star sits at the title's end.
+    private func header(done: Bool, closing: Bool) -> some View {
         let list = library.list(task.listID)
-        let accent = list?.accent ?? .graphite
-        return VStack(alignment: .leading, spacing: 0) {
-            topBar
-            HStack(spacing: 12) {
-                listGlyph(list, accent: accent.hex)
-                listMenu(list)
-                Spacer(minLength: 0)
-            }
-            .padding(.top, 6)
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex } ?? ListAccent.graphite.hex
+        let name = list?.displayTitle ?? "Inbox"
+        let namedByBack = !inColumn && env.backTitle(for: .taskDetail(task.id)) == name
+        let large = dynamicTypeSize.isAccessibilitySize
+        let tile = listMenu { OLListTile(icon: list.map { $0.isSystemInbox ? "tray" : $0.icon } ?? "tray", hex: hex) }
+            .accessibilityLabel("List, \(name)")
+            .accessibilityHint("Moves the task to another list.")
+            .accessibilityIdentifier("detail.list")
+        let titleBlock = VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 // Ringed as the task's row is: red when it's late; its priority is the card below.
                 OLCheckbox(PhoneTaskRow.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar),
-                           size: 28, title: task.displayTitle) { env.actions.toggle(task) }
+                           size: 26, title: task.displayTitle) { env.actions.toggle(task) }
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-                // The task's name in the serif Working and the triage card
-                // set it in (one face for a task's name wherever it's the
-                // thing on show), at the size a list's poster sets its name.
-                TextField("Task", text: $title.value, axis: .vertical)
-                    .font(OLFont.posterTitle(bold: legibilityWeight == .bold))
-                    .foregroundStyle(done ? OL.muted : OL.ink)
-                    .strikethrough(done, color: OL.muted)
-                    .focused($focus, equals: .title)
-                    .submitLabel(.done)
-                    .onSubmit { commitTitle() }
-                    // A field that wraps takes Return as a new line; here it's Done.
-                    .onChange(of: title.value) { _, typed in
-                        guard typed.contains("\n") else { return }
-                        title.value = typed.replacingOccurrences(of: "\n", with: "")
-                        focus = nil
-                    }
-                    .accessibilityIdentifier("detail.title")
+                titleField(done: done)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // In the column, on the title's first line, out of the
+                // corner where it crowded the × and the ⋯.
+                if inColumn {
+                    star.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 12 }
+                }
             }
-            .padding(.top, 16)
-            .padding(.leading, 4)
+            // The list's name, once on the page: not where "< Hiring loop"
+            // already says it. The tile is its control for VoiceOver.
+            if !namedByBack {
+                listMenu {
+                    HStack(spacing: 4) {
+                        Text(name)
+                            .lineLimit(large ? 2 : 1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+                    .frame(minHeight: 28)
+                }
+                .padding(.leading, 36)
+                .accessibilityHidden(true)
+            }
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            topBar
+            Group {
+                if large {
+                    // A task's name, longer than a list's, gets the page's
+                    // width under the tile rather than what's left beside it.
+                    VStack(alignment: .leading, spacing: 12) {
+                        tile
+                        titleBlock
+                    }
+                } else {
+                    HStack(spacing: OLListTile.gap) {
+                        tile
+                        titleBlock
+                    }
+                }
+            }
+            .padding(.top, 8)
             parentLink
         }
-        .padding(.bottom, 12)
-        .background(alignment: .bottom) { poster(accent.hex) }
+        .background(alignment: .top) { OLListWash(hex: hex) }
     }
+
+    private func titleField(done: Bool) -> some View {
+        // The task's name in the serif Working and the triage card set it
+        // in, at the size a list's page sets its own.
+        TextField("Task", text: $title.value, axis: .vertical)
+            .font(OLFont.posterTitle(bold: legibilityWeight == .bold))
+            .foregroundStyle(done ? OL.muted : OL.ink)
+            .strikethrough(done, color: OL.muted)
+            .focused($focus, equals: .title)
+            .submitLabel(.done)
+            .onSubmit { commitTitle() }
+            // A field that wraps takes Return as a new line; here it's Done.
+            .onChange(of: title.value) { _, typed in
+                guard typed.contains("\n") else { return }
+                title.value = typed.replacingOccurrences(of: "\n", with: "")
+                focus = nil
+            }
+            .accessibilityIdentifier("detail.title")
+    }
+
+    /// The page in the iPad's task column, beside the page it was opened
+    /// from: its top bar has a × in place of the way back.
+    private var inColumn: Bool { sidebarTopBar?.closesColumn == true }
 
     private var topBar: some View {
         OLTopBar {
-            OLPosterBackButton(env.backTitle(for: .taskDetail(task.id))) { env.navigator.pop() }
+            OLBackButton(env.backTitle(for: .taskDetail(task.id))) { env.navigator.pop() }
         } trailing: {
             // The title ends with Return, the note doesn't: Done is the
             // way out of either that the keyboard doesn't hide.
@@ -197,53 +249,28 @@ private struct TaskDetailPage: View {
                     .buttonStyle(.olLink(strong: true))
                     .accessibilityIdentifier("detail.doneEditing")
             }
-            // At the accessibility sizes, on the larger disc, which leaves
-            // the star room to grow with the back button's words.
-            OLIconButton(task.isStarred ? "star.fill" : "star", label: task.isStarred ? "Unstar" : "Star", kind: .bare,
-                         size: dynamicTypeSize.isAccessibilitySize ? .large : .regular,
-                         iconSize: 22, tint: task.isStarred ? OL.star : OL.ink) {
-                env.actions.edit([task], task.isStarred ? "Unstarred “\(task.displayTitle)”" : "Starred “\(task.displayTitle)”",
-                                 icon: "star") { env.store.toggleStar($0) }
-            }
-            .accessibilityIdentifier("detail.star")
-            .accessibilityAddTraits(task.isStarred ? .isSelected : [])
+            if !inColumn { star }
             moreMenu
         }
     }
 
-    /// The list's mesh behind the poster, bleeding past the page's edges
-    /// (clipped by the screen) and up past the top bar, its last 40 pt
-    /// fading into the canvas.
-    private func poster(_ hex: UInt32) -> some View {
-        OLPosterBackground(accent: hex)
-            .mask {
-                VStack(spacing: 0) {
-                    Rectangle()
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 40)
-                }
-            }
-            .padding(.horizontal, -640)
-            .padding(.top, -900)
-            .padding(.bottom, -16)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private func listGlyph(_ list: TaskList?, accent: UInt32) -> some View {
-        // The Inbox in the tray glyph its tab and sidebar row wear.
-        let icon = list.map { $0.isSystemInbox ? "tray" : $0.icon } ?? "tray"
-        if ListIcon.isSymbolName(icon) {
-            OLGlassMonogram(symbol: icon, accent: accent, size: 52)
-        } else {
-            OLGlassMonogram(icon.isEmpty ? "📋" : icon, accent: accent, size: 52)
+    private var star: some View {
+        // At the accessibility sizes, on the larger disc, which leaves
+        // the star room to grow with the back button's words.
+        OLIconButton(task.isStarred ? "star.fill" : "star", label: task.isStarred ? "Unstar" : "Star", kind: .bare,
+                     size: dynamicTypeSize.isAccessibilitySize ? .large : .regular,
+                     iconSize: 22, tint: task.isStarred ? OL.star : OL.ink) {
+            env.actions.edit([task], task.isStarred ? "Unstarred “\(task.displayTitle)”" : "Starred “\(task.displayTitle)”",
+                             icon: "star") { env.store.toggleStar($0) }
         }
+        .accessibilityIdentifier("detail.star")
+        .accessibilityAddTraits(task.isStarred ? .isSelected : [])
     }
 
-    /// The list's name on glass: a menu of every list, to move the task.
-    private func listMenu(_ list: TaskList?) -> some View {
-        let name = list?.displayTitle ?? "Inbox"
-        return Menu {
+    /// A menu of every list, to move the task to, on `label`: the list's
+    /// tile, and its name under the title.
+    private func listMenu(@ViewBuilder label: () -> some View) -> some View {
+        Menu {
             ForEach(library.lists) { destination in
                 Button {
                     env.actions.move([task], to: destination)
@@ -257,29 +284,14 @@ private struct TaskDetailPage: View {
                 .disabled(destination.id == task.listID)
             }
         } label: {
-            HStack(spacing: 6) {
-                Text(name)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.bold))
-            }
-            .font(OLFont.chip)
-            .foregroundStyle(OL.ink)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .frame(minHeight: 36)
-            .background(.ultraThinMaterial, in: .capsule)
-            .contentShape(.hoverEffect, .capsule)
-            .padding(.vertical, 4)
-            .contentShape(.rect)
+            label()
+                .contentShape(.rect(cornerRadius: 14))
+                .contentShape(.hoverEffect, .rect(cornerRadius: 14))
         }
-        .buttonStyle(OLPressStyle(scale: 0.97))
-        .accessibilityLabel("List, \(name)")
-        .accessibilityHint("Moves the task to another list.")
-        .accessibilityIdentifier("detail.list")
+        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
     }
 
-    /// Up to the parent, with how far through its subtasks it is, on glass.
+    /// Up to the parent, with how far through its subtasks it is, on a well.
     @ViewBuilder private var parentLink: some View {
         if let parent = TaskDetailContext.parent(of: task, in: env.store) {
             let siblings = library.subtasks(of: parent)
@@ -293,7 +305,7 @@ private struct TaskDetailPage: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .frame(minHeight: 44)
-                    .background(.ultraThinMaterial, in: .capsule)
+                    .background(OL.sunken, in: .capsule)
                     .contentShape(.hoverEffect, .capsule)
             }
             .buttonStyle(OLPressStyle(scale: 0.98))
@@ -682,15 +694,6 @@ private struct TaskDetailPage: View {
     }
 
     // MARK: Bottom
-
-    /// Where the page meets the bar: a short fade into the canvas, saying
-    /// there's more to scroll to rather than cutting a card off square.
-    private var pageFoot: some View {
-        LinearGradient(colors: [OL.canvas.opacity(0), OL.canvas], startPoint: .top, endPoint: .bottom)
-            .frame(height: 20)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
 
     private func dock(done: Bool) -> some View {
         let working = env.calendar.activeSession?.taskID == task.id

@@ -10,9 +10,10 @@ import UIKit
 /// Settings (mockup 15), a sheet over everything, with its own stack. It
 /// opens on the app's identity (its icon, name, version and how sync
 /// stands), then the task, swipe, notification, motion and calendar
-/// settings this device keeps (each kept as it's changed), their tiles in
-/// one colour per group, binary ones as pills; then Activity, Trash and
-/// iCloud sync, and About. The rest of the options live on the Mac.
+/// settings this device keeps (each kept as it's changed), every row's tile
+/// in one ochre on paper, binary ones as pills; then Activity, Trash and
+/// iCloud sync, and About. The rest of the options live on the Mac. Its
+/// title is the serif large title the iPad's Settings page has, beside Done.
 struct SettingsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Query(filter: #Predicate<Block> { $0.trashID != nil }) private var trashedBlocks: [Block]
@@ -24,8 +25,7 @@ struct SettingsScreen: View {
         let navigator = env.navigator
         OLScreen(identifier: PhoneRoute.settings.screenIdentifier) {
             OLTopBar {
-                OLEyebrow("Settings")
-                    .accessibilityAddTraits(.isHeader)
+                OLTitle("Settings").padding(.leading, 10)
             } trailing: {
                 Button("Done") { navigator.dismissSheet() }
                     .buttonStyle(.olLink(strong: true))
@@ -36,7 +36,7 @@ struct SettingsScreen: View {
             identity
             OLGroup("Tasks") {
                 VStack(spacing: 0) {
-                    OLTintedSettingsRow("Show done in lists", tile: tile("checkmark", Tint.tasks)) {
+                    SettingsRow("Show done in lists", tile: .symbol("checkmark")) {
                         OLPillToggle("Show done in lists", isOn: $settings.showsCompletedTasks)
                             .olPillActivation(isOn: settings.showsCompletedTasks)
                             .accessibilityIdentifier("settings.showDone")
@@ -46,7 +46,7 @@ struct SettingsScreen: View {
                             ForEach([0, 2, 1, 7], id: \.self) { Text(weekdayTitle($0)).tag($0) }
                         }
                     } label: {
-                        OLTintedSettingsRow("Week starts on", tile: tile(icon: .calendar, Tint.tasks), separator: .settings) {
+                        SettingsRow("Week starts on", tile: .icon(.calendar), separator: .settings) {
                             OLRowValue(weekdayTitle(settings.firstWeekday))
                         }
                         .contentShape(.rect)
@@ -58,7 +58,7 @@ struct SettingsScreen: View {
                             ForEach([2, 3, 5, 8], id: \.self) { Text("\($0) seconds").tag($0) }
                         }
                     } label: {
-                        OLTintedSettingsRow("Undo window", tile: tile("arrow.uturn.backward", Tint.tasks), separator: .settings) {
+                        SettingsRow("Undo window", tile: .symbol("arrow.uturn.backward"), separator: .settings) {
                             OLRowValue("\(settings.undoDwellSeconds) s")
                         }
                         .contentShape(.rect)
@@ -70,7 +70,7 @@ struct SettingsScreen: View {
                             ForEach(AppSettings.AfterVoiceCapture.allCases) { Text($0.title).tag($0) }
                         }
                     } label: {
-                        OLTintedSettingsRow("After voice capture", tile: tile("mic", Tint.tasks), separator: .settings) {
+                        SettingsRow("After voice capture", tile: .symbol("mic"), separator: .settings) {
                             OLRowValue(settings.afterVoiceCapture.title)
                         }
                         .contentShape(.rect)
@@ -81,16 +81,16 @@ struct SettingsScreen: View {
                 }
                 .olCard()
             }
-            TaskSwipeSettingsSection(colour: Tint.swipes)
+            TaskSwipeSettingsSection()
             notificationSettings
             OLGroup("Motion") {
                 VStack(spacing: 0) {
-                    OLTintedSettingsRow("Reduce motion", tile: tile(icon: .wave, Tint.motion)) {
+                    SettingsRow("Reduce motion", tile: .icon(.wave)) {
                         OLPillToggle("Reduce motion", isOn: $settings.reducesMotion)
                             .olPillActivation(isOn: settings.reducesMotion)
                             .accessibilityIdentifier("settings.reduceMotion")
                     }
-                    OLTintedSettingsRow("Haptics", tile: tile("iphone.radiowaves.left.and.right", Tint.motion),
+                    SettingsRow("Haptics", tile: .symbol("iphone.radiowaves.left.and.right"),
                                         separator: .settings) {
                         OLPillToggle("Haptics", isOn: $settings.playsHaptics)
                             .olPillActivation(isOn: settings.playsHaptics)
@@ -102,7 +102,7 @@ struct SettingsScreen: View {
             OLGroup("Calendar") {
                 VStack(spacing: 0) {
                     Button(action: connectCalendar) {
-                        OLTintedSettingsRow("Calendar access", tile: tile(icon: .calendar, Tint.calendar)) {
+                        SettingsRow("Calendar access", tile: .icon(.calendar)) {
                             OLRowValue(calendarAccess ? "On" : "Off", color: calendarAccess ? OL.successText : OL.muted,
                                        showsChevron: !calendarAccess)
                         }
@@ -111,7 +111,7 @@ struct SettingsScreen: View {
                     .buttonStyle(OLRowPressStyle())
                     .accessibilityIdentifier("settings.calendarAccess")
                     Button { navigator.open(.planHours) } label: {
-                        OLTintedSettingsRow("Plan hours", tile: tile(icon: .stopwatch, Tint.calendar), separator: .settings) {
+                        SettingsRow("Plan hours", tile: .icon(.stopwatch), separator: .settings) {
                             OLRowValue(PlanHours.summary(env.calendar.preferences))
                         }
                         .contentShape(.rect)
@@ -121,16 +121,15 @@ struct SettingsScreen: View {
                 }
                 .olCard()
             }
-            // Places, not settings: grey, as About's are.
             OLGroup("Library") {
                 VStack(spacing: 0) {
                     Button { navigator.open(.activity) } label: {
-                        OLSettingsRow("Activity", tile: .symbol("waveform.path.ecg")) { OLRowValue(nil) }
+                        SettingsRow("Activity", tile: .symbol("waveform.path.ecg")) { OLRowValue(nil) }
                             .contentShape(.rect)
                     }
                     .buttonStyle(OLRowPressStyle())
                     Button { navigator.open(.trash) } label: {
-                        OLSettingsRow("Trash", tile: .symbol("trash"), separator: .settings) {
+                        SettingsRow("Trash", tile: .symbol("trash"), separator: .settings) {
                             OLRowValue(trashCount == 0 ? nil : "\(trashCount)")
                         }
                         .contentShape(.rect)
@@ -139,7 +138,7 @@ struct SettingsScreen: View {
                     .accessibilityLabel("Trash")
                     .accessibilityValue(trashCount == 0 ? "Empty" : "\(trashCount) \(trashCount == 1 ? "item" : "items")")
                     Button { syncDetail = true } label: {
-                        OLSettingsRow("iCloud sync", tile: .symbol("icloud"), separator: .settings) {
+                        SettingsRow("iCloud sync", tile: .symbol("icloud"), separator: .settings) {
                             let sync = syncStatus
                             OLRowValue(sync.text, color: sync.color, showsChevron: false)
                         }
@@ -149,7 +148,7 @@ struct SettingsScreen: View {
                     .accessibilityIdentifier("settings.sync")
                     #if DEBUG
                     Button { navigator.showComponentGallery() } label: {
-                        OLSettingsRow("Component gallery", tile: .symbol("square.grid.3x3"), separator: .settings) {
+                        SettingsRow("Component gallery", tile: .symbol("square.grid.3x3"), separator: .settings) {
                             OLRowValue(nil)
                         }
                         .contentShape(.rect)
@@ -215,21 +214,6 @@ struct SettingsScreen: View {
         return status.text == "On" ? ("iCloud sync on", status.color) : status
     }
 
-    /// Each group's tiles wear one of the app's own set's colours (Health's
-    /// colour per domain), in hue order down the page so neighbours stay in
-    /// key: copper, amber, gold, straw, olive. Brick (beside danger's red)
-    /// is left out.
-    private enum Tint {
-        static let tasks = OL.collection[1]
-        static let swipes = OL.collection[2]
-        static let notifications = OL.collection[3]
-        static let motion = OL.collection[4]
-        static let calendar = OL.collection[5]
-    }
-
-    private func tile(_ symbol: String, _ colour: OLCollectionColor) -> OLTintTile { OLTintTile(symbol, colour: colour) }
-    private func tile(icon: OLIcon, _ colour: OLCollectionColor) -> OLTintTile { OLTintTile(icon: icon, colour: colour) }
-
     private var notificationSettings: some View {
         let recovery = NotificationService.shared.reminders
         let pending = recovery.statuses.values.filter { $0 == .accepted }.count
@@ -249,7 +233,7 @@ struct SettingsScreen: View {
                     case .unknown: break
                     }
                 } label: {
-                    OLTintedSettingsRow("Notifications", tile: tile("bell", Tint.notifications)) {
+                    SettingsRow("Notifications", tile: .symbol("bell")) {
                         OLRowValue(notificationPermissionTitle, showsChevron: recovery.authorization != .unknown)
                     }
                     .contentShape(.rect)
@@ -261,7 +245,7 @@ struct SettingsScreen: View {
                     env.store.refreshAllReminders()
                     recovery.refresh(retryFailures: true)
                 } label: {
-                    OLTintedSettingsRow("Reminders", tile: tile("clock", Tint.notifications), separator: .settings) {
+                    SettingsRow("Reminders", tile: .symbol("clock"), separator: .settings) {
                         OLRowValue(recovery.isRefreshing ? "Checking…" : "\(pending) pending", showsChevron: false)
                     }
                     .contentShape(.rect)
@@ -369,6 +353,85 @@ struct SettingsScreen: View {
         let version = info["CFBundleShortVersionString"] as? String ?? "–"
         let build = info["CFBundleVersion"] as? String ?? "–"
         return "Version \(version) (\(build))"
+    }
+}
+
+/// A settings row's glyph: the brand's ochre words on a paper well, one
+/// tone for every row, settings and places alike, so the page reads as
+/// one list rather than a run of colours (the Mac's Settings has none).
+/// 30 pt, growing with the words to 44.
+struct SettingsTile: View {
+    let symbol: String
+    var icon: OLIcon?
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 30
+
+    static func symbol(_ symbol: String) -> SettingsTile { SettingsTile(symbol: symbol) }
+    static func icon(_ icon: OLIcon) -> SettingsTile { SettingsTile(symbol: "", icon: icon) }
+
+    var body: some View {
+        let side = min(self.side, 44)
+        Group {
+            if let icon { OLIconView(icon: icon, size: side * 0.6) }
+            else { Image(systemName: symbol).font(.system(size: side * 0.5, weight: .semibold)) }
+        }
+        .foregroundStyle(OL.accentText)
+        .frame(width: side, height: side)
+        .background(OL.accentSoft, in: RoundedRectangle(cornerRadius: side * 0.27, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// A row of Settings: its tile, the title and its value or control, 52 pt
+/// at least; a value too long to sit beside the title goes under it whole,
+/// as it does at the accessibility sizes.
+struct SettingsRow<Trailing: View>: View {
+    let title: String
+    let tile: SettingsTile
+    var separator: OLSeparator
+    @ViewBuilder var trailing: Trailing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    init(_ title: String, tile: SettingsTile, separator: OLSeparator = .none, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.tile = tile
+        self.separator = separator
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            tile
+            if dynamicTypeSize.isAccessibilitySize {
+                stacked(spacing: 8)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        titleLabel
+                        trailing
+                    }
+                    stacked(spacing: 4)
+                }
+            }
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 52)
+        .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
+    }
+
+    private func stacked(spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            titleLabel
+            trailing
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var titleLabel: some View {
+        Text(title)
+            .font(OLFont.rowTitle)
+            .foregroundStyle(OL.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
