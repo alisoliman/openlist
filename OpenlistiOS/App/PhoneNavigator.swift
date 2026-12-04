@@ -76,8 +76,12 @@ final class PhoneNavigator {
     private(set) var usesSidebar = false
     /// Whether the iPad's workspace is wide enough to set a task's page in a
     /// column beside the page it was opened from (`PadWorkspace`) rather than
-    /// over it. The workspace keeps it current with `taskColumnChanged(fits:)`.
+    /// over it, in either orientation. The workspace keeps it current with
+    /// `taskColumnChanged(fits:width:)`.
     private(set) var taskColumnFits = false
+    /// The task column's width while it fits (`PadTaskColumn.width(in:)`):
+    /// its ideal, or half the detail where that's less, as in portrait.
+    private(set) var taskColumnWidth = PadTaskColumn.idealWidth
 
     #if DEBUG
     /// The component gallery, for design review. Also opens at launch with
@@ -561,9 +565,11 @@ final class PhoneNavigator {
     }
 
     /// The workspace's width changed whether a task column fits beside a
-    /// page, or the workspace went (the window narrowed to the dock).
-    func taskColumnChanged(fits: Bool) {
+    /// page, or how wide it is, or the workspace went (the window narrowed
+    /// to the dock).
+    func taskColumnChanged(fits: Bool, width: CGFloat = PadTaskColumn.idealWidth) {
         if taskColumnFits != fits { taskColumnFits = fits }
+        if taskColumnWidth != width { taskColumnWidth = width }
     }
 
     // MARK: Trash from a task's page

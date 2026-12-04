@@ -30,7 +30,11 @@ honey, and a solid honey + beside it.
   into the page colour over the 48 pt above the dock's top, solid under the
   dock, so nothing rests half legible under the glass or peeks between the
   bar and the +; the dock's room is its height plus 16 pt, so the last card
-  comes to rest clear of the fade.
+  comes to rest clear of the fade. Round 4 tried 24 pt, for Task detail's
+  Add subtask resting half faded above Start working in the iPad's column:
+  it didn't help there (the row rests at the bar's top edge, under the bar,
+  whatever the fade), and on the iPhone it let a row's words run hard into
+  the dock's edge, so the fade stays 48 pt.
 
 ## iPad workspace
 
@@ -50,12 +54,13 @@ side; a task opened beside the list it's in.
   measure on every other page is a must.
 - **Information architecture:** the sidebar replaces the dock; the + and
   voice stay in the detail's bar, as its primary actions at the trailing
-  edge, so a page's own buttons (a list's Select and ⋯) come first in the
-  same row: ✓ ⋯ | mic | +, one row rather than two stacked. One primary
-  action per page: the bar's +, which steps back to plain glass while a
-  task's Start working is on show. Round 3: while a task column is open the
-  page's own ✓ ⋯ stand down (`\.olOpenTaskID` set on the page), so the bar
-  over the column holds only mic | +, clear of the column's own × ☆ ⋯.
+  edge. One primary action per page: the bar's +, which steps back to plain
+  glass while a task's Start working is on show. Round 4: the bar holds
+  only the system's sidebar button, the mic and the +, on every page; a
+  page's own buttons sit in the page by its title (a list's Select and ⋯
+  on its title row, as the Inbox's select button sits; a task column's
+  × ☆ ⋯ on its own top row), rather than a ✓ ⋯ capsule joining the bar's
+  row, which made four floating controls over the page (critique fix 22).
 - **Portrait (round 3):** a landscape window keeps the sidebar beside the
   page (`.balanced`); a portrait one gives the page the whole width
   (`.prominentDetail`): the sidebar starts hidden and comes in over the
@@ -65,21 +70,24 @@ side; a task opened beside the list it's in.
   the page aside rather than covering it, and kept a hidden sidebar hidden
   after turning to landscape, so the workspace picks the style from the
   window's shape itself; a split view keeps its style for its life, so a
-  turn builds it again from the navigator's stacks (which the task column's
-  `.id(taskColumnFits)` already did on an 11-inch iPad). The pinned sidebar
+  turn builds it again from the navigator's stacks. The pinned sidebar
   took 301 of an 11-inch iPad's 834 pt and left the page a phone's column
   with its lower half empty.
-- **Task column:** where the detail is 841 pt wide or more (an 11-inch iPad
-  in landscape and up, or a 13-inch in portrait, the sidebar over the page
-  there), a task opens in
-  a 420 pt column beside the page it came from, as the Mac's inspector does,
-  and the page beside it stays usable. Its way back is a × (VoiceOver's
-  escape closes it too); its History opens inside the column, with a back
-  link to the task; picking another row replaces the task rather than
-  stacking it; opening anything else (Find from a label, another list)
-  goes on the page and closes the column. Narrower, as an 11-inch iPad in
-  portrait (834 pt of detail), the task pushes over the page
-  as on the phone: two columns there would leave neither its measure. It is
+- **Task column:** where the page and the column can each keep a phone's
+  390 pt (781 pt of detail or more: any iPad but a mini in landscape or
+  portrait, the sidebar over the page in portrait), a task opens in a column
+  beside the page it came from, as the Mac's inspector does, and the page
+  beside it stays usable. The column is 420 pt, or half the detail where
+  that's less: an 11-inch iPad in portrait (834 pt) holds the page and the
+  task as halves, as it holds Today's tasks and hours (round 4, critique
+  fix 1: the task pushed over the page there before, leaving the lower half
+  of a phone's layout empty on a tall canvas). Its way back is a ×
+  (VoiceOver's escape closes it too); its History opens inside the column,
+  with a back link to the task; picking another row replaces the task
+  rather than stacking it; opening anything else (Find from a label,
+  another list) goes on the page and closes the column. Narrower (an iPad
+  mini in portrait, Split View), the task pushes over the page as on the
+  phone: two columns there would leave neither a phone's measure. It is
   the same route stack either way (`PhoneNavigator.taskColumn`), so links,
   state restoration and rotation land the same. The column is laid out in
   the stack's top page (`PadTaskColumnHost`): the split view hosts the
@@ -114,7 +122,22 @@ dark slab above the dock that drains as Undo's time runs out.
   closes), over Today's tasks when the Timeline is beside them, 12 pt above
   a page's own bar (Select's, Task detail's) or else 32 pt above the edge.
 
+- **Capture's popover (round 4, critique fix 3):** it hangs below the
+  bar's +, its arrow's point 8 pt clear of the +'s glass, so it no longer
+  covers the + and the mic. The anchor is still the window's, so ⌘N, Say
+  tasks and a link open it whatever page is on show, but placed from where
+  the + is in the window, read through UIKit (`PadCaptureAnchor`: in a bar
+  item SwiftUI's `.global` is the item's own host's, which hung the popover
+  from the sidebar button).
+
 ## Controls
+
+- **Picked segment (round 4, critique fix 16):** the picked part of a
+  segmented control, view picker, view toggle or Off | On pill
+  (`OLPickedPart`) is `raised` with a soft shadow in light; in dark, where
+  the shadow doesn't show and the raised fill read as a muddy patch on the
+  well, it also takes a 1 pt `lineStrong` hairline, Increase Contrast's
+  edge drawn finer (1.5 pt there, in both appearances).
 
 - **Off | On pill (`OLPillToggle`):** the picked part is raised out of the
   track with its word in bold ink, whichever it is, the segmented pickers'
@@ -215,6 +238,10 @@ big rounded digits, and two capsules: Pause and Done.
 | Selection wash | Round 3: derived in `derive_tokens.py` (`OL.Pair.selection`): the app's own wash (40% light, 20% dark, through a utility card) of the collection's gold; `EBE1C2` / `463F2C` (Increase Contrast dark `3F392A`) for the hand-picked `EEDFC0` / `4A3F2C`, ΔE76 2.0 and 2.1; the words on it 4.7–4.8:1, 7.2–8.1:1 with Increase Contrast | No token picked by hand |
 | iPhone task History | Round 3: no dock, as its task's page has none, so the dock doesn't come and go between the two (`PhoneNavigator.showsDock`) | One rule for a task's pages |
 | iPad Today | At 881 pt of detail or more (11-inch landscape and up), Today's list and the Timeline side by side with a hairline between (`PadToday`); Today's Timeline button still opens the timeline full width and its switch comes back | The screen composed for its canvas, not a stretched phone |
+| iPad task column | Round 4: in portrait too, wherever the page and the column each keep a phone's 390 pt (781 pt of detail); 420 pt, or half the detail where that's less (an 11-inch iPad in portrait: halves); History inside it | List and detail side by side; the canvas for the content |
+| iPad toolbar | Round 4: only the sidebar button, the mic and the +, on every page; a list's Select and ⋯ move to its title row (session C) | One floating pair; a page's controls in the page |
+| iPad Capture popover | Round 4: hangs under the +, its arrow 8 pt clear of the +'s glass, placed from where the + is in the window | A popover points at what opened it and covers nothing of it |
+| Picked segment | Round 4: in dark, a 1 pt `lineStrong` hairline round the raised part (1.5 pt with Increase Contrast, as before) | Selection legible without relying on a fill step |
 | Library failure | Ghost rows of a library under a danger disc, the serif title, "Your lists are untouched." first, the error, one filled Try again, the advice whispered; scrolls at accessibility sizes | Skeleton empty state, button hierarchy, restraint |
 | Today widget | Small: a gradient ring with the sun in Today's gold, the serif Today, "2 of 12 done" with the count rounded, the next block's time in honey. Medium: weekday in gold, the ring beside "10 open" and "1 overdue" as rounded figures (overdue red only when there is one), the rows to tick | Show data (ring), hierarchy through scale, rounded figures |
 | Inbox widget | The count at 44 pt rounded bold, "Inbox" and its tray in copper, Capture a full-width honey capsule | Hero number, one filled action |
