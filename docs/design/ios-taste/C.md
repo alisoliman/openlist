@@ -37,47 +37,76 @@ bar filling in that colour. A shelf of projects, not a table of names.
   "25 open · 19 in lists · 6 in Inbox".
 - **Tasks view:** the same screen's other view is a homogeneous queue of
   tasks, so it stays rows (card → row grammar). Its own count is the
-  filter's: "25 open", or "3 open" in the lists picked.
+  filter's, shown only once it's narrowed ("3 open" in the lists picked):
+  with every list in, the sentence above already says "25 open" (round 3
+  read it twice). The filter leads its header, as the group's title.
 
-## A list's page (the screen becomes the content)
+## A list's page (headed as the Mac's)
 
-**0.5 s:** the list's colour fills the top of the screen, a large glass disc
-holds its emoji, its name sits under it in the serif, and a frosted strip
-says "7 open" beside a bar a seventh full. Then the tasks.
+**0.5 s:** the list's emoji on a small tile of its colour, its name in the
+serif beside it, "7 open · 2 of 9 done" under the name with a thin bar a
+quarter full at its end. Then the tasks, starting in the top third of the screen.
 
 - **Who:** inside one project, often mid-task: ticking off, adding the next
   step under a heading, moving a date. They arrived from a card of the same
   colour.
-- **Feel:** focused and at home: this is the project's own room, the Contacts
-  poster rather than a record.
+- **Feel:** focused and at home, on the app's own paper: the project's
+  colour names it without shouting over the honey.
 - **Goals:** primary, act on the next task (tick, open, change its date).
   Secondary: see progress, add under a section, select many, change the
   list's look. Pain point: a long document where it's hard to see how far
   along it is.
-- **Features → components:** must: the document card of task rows. Should:
-  the poster (`OLPosterBackground` behind the top bar, fading into the page),
-  the 120 pt `OLGlassMonogram` (tap: Icon & colour), the title, progress on
-  a glass card (`.regularMaterial`: the open figure, "1 of 8 done", a bar).
-  Top-bar controls on glass in ink, since honey links don't hold contrast on
-  every list colour. Could: nothing more; adding tasks stays with the +.
+- **Round 3** (critique fix 1; task detail's header, session D, is the same
+  thing): the full-bleed poster, 120 pt glass disc and glass progress card
+  pushed the first task to mid-screen (60% down at AX) and were the main
+  thing diluting the ochre. Replaced by the Mac's header
+  (`mac-light/06-list-document.png`):
+  - **Ground:** the utility page's own (`OLScreen`, `canvas`).
+  - **Wash** (`OLListWash`): the list's colour as chosen (`ListAccent.hex`)
+    at 10% opacity, flat behind the status bar and in the overscroll above,
+    then eased out to 0 over the 160 pt below the page's top (stops 10%,
+    5.5% at 40%, 1.8% at 75%, 0 at 160 pt). Full scroll width, scrolls with
+    the page.
+  - **Top bar:** the standard one: `OLBackButton` (honey link) and bare ink
+    glyphs, 22 pt in 44 pt targets (`OLBarGlyph`), for Select and ⋯.
+  - **Tile** (`OLListTile`): 56 pt, radius 14 continuous, the list's colour
+    at 20% opacity (26% in dark), the emoji at 34 pt, 60% of it, so one drawn
+    small in its own box (🗻) still fills it (a symbol at 27 pt in the colour
+    made readable), a hairline edge (`OL.line`) with Increase
+    Contrast. Fixed at every text size. Tap: Icon & colour. 8 pt under the
+    top bar.
+  - **Title:** `OLTitle` (Instrument Serif 36 on 40), 14 pt right of the
+    tile, centred on it with the line under; at the accessibility sizes
+    the tile sits beside the title's first line instead.
+  - **Line:** `OLFont.meta` in `muted`: "7 open · 2 of 9 done" ("All done" in
+    `successText`, "Empty", then "Archived"), each part its own VoiceOver
+    element; the parts stack when they don't fit.
+  - **Bar:** `OLProgressBar`, 4 pt high and 88 pt long, the list's readable
+    colour on `sunken`, at the line's trailing end (the column's edge), as
+    the Mac's sits at its header's end; under the line, the column's width,
+    when they don't fit side by side. None for an empty list.
+  - The first card 20 pt under the header: on an iPhone at the default
+    size the first task starts about a quarter of the way down (40% at AX).
 - **Empty list:** the skeleton of rows the list will hold
   (`OLSkeletonState(.rows)`), "Nothing here yet", "Add a task".
 
 ## List appearance sheet
 
-**0.5 s:** a miniature poster of the list in its colour at the top, then a
-row of colour discs, then a grid of emoji. Picking changes the poster under
-your thumb.
+**0.5 s:** the list's header in miniature at the top (its tile and name
+under the wash), then rows of colour discs, then a grid of emoji. Picking
+changes the header under your thumb.
 
 - **Who:** just made a list, or tidying their Lists shelf; a playful, short
   moment.
 - **Feel:** delighted and sure: what you pick is what you see.
 - **Goals:** pick a colour, pick an emoji, leave. Pain point: picking blind
   from a form and closing it to see the result.
-- **Features → components:** live preview (`OLPosterBackground` +
-  `OLGlassMonogram` + the name), colour swatches as a grid of 44 pt discs
-  with a tick on the chosen one (shape, not only a ring), emoji grid with a
-  raised, ringed selection, any-emoji field. One sheet, large detent, Done.
+- **Features → components:** live preview (`OLListTile` + the name on
+  `OLListWash`), colour swatches as 36 pt discs in 48 pt targets with a
+  tick on the chosen one (shape, not only a ring), in rows as even as the
+  width allows (`OLEvenGrid`: 6 and 5 on a phone, one row of 11 on an iPad;
+  round 3 left one alone on a row), emoji grid with a raised, ringed
+  selection, any-emoji field. One sheet, large detent, Done.
 
 ## Find
 
@@ -92,13 +121,15 @@ honey inside each title.
   to a list by name. Pain points: not seeing why something matched (it was
   in the note), and an empty screen that only explains syntax.
 - **Features → components:** field with chips (`OLSearchField`), the filter
-  chips as scopes, grouped results: Lists (rows with a 44 pt glass monogram
+  chips as scopes, grouped results: Lists (rows with the page's tile at 40 pt
   and the open count) when the words name one, then "N tasks" (open rows,
   then done ones under their own small header), the match highlighted by
   weight and colour, a note's matching phrase shown when the match was in
   the note. Before typing: the person's labels and lists as chips to start
   from (content, not instructions). No results: ghost rows and the two ways
-  on (Include done tasks, Clear search).
+  on (Include done tasks, Clear search). At the accessibility sizes the
+  focused field scrolls to the top, so its chips and the start's show above
+  the keyboard (round 3).
 
 ## The task row (every screen's)
 
@@ -117,7 +148,8 @@ text.
   "!!!" so priority has one mark everywhere, first among the row's facts as
   on the Mac), then chips:
   due (late in `dangerSoft`, today in `accentSoft`, otherwise `sunken`; the
-  date chip is the date menu), the list with its glyph, subtasks, repeat
+  date chip is the date menu), the list with its glyph (Today's rows too
+  since round 3, as the Mac's Today; the Inbox's is the tray), subtasks, repeat
   and star as glyphs. Wraps at accessibility sizes; one VoiceOver element
   per target, labels unchanged.
 
@@ -127,9 +159,10 @@ text.
   `OLTaskRowParts.swift`: `OLTaskChipRow` (the row), `OLTaskChip`,
   `OLTaskSource`, `OLTaskMetaFlow`, `OLMatchHighlight`.
   `OLListsParts.swift`: `OLAccentTone` (a list colour made readable, cached),
-  `OLListShelfCard`, `OLListNote`, `OLPosterHeader`, `OLGlassBackButton`,
-  `OLGlassCircle`, `OLListProgressCard`, `OLListPosterPreview`,
-  `OLColourSwatch`, `OLCompactLabelStyle`.
+  `OLListShelfCard`, `OLListNote`, `OLListHeader`, `OLListTile`,
+  `OLListWash`, `OLBarGlyph`, `OLListPosterPreview`, `OLColourSwatch`,
+  `OLEvenGrid`, `OLCompactLabelStyle` (round 3 retired `OLPosterHeader`,
+  `OLGlassBackButton`, `OLGlassCircle` and `OLListProgressCard`).
 - `PhoneTaskRow` keeps its API (one new optional `highlight:`), so Today,
   a list's page, Lists' Tasks view, Find and Task detail's subtasks take the
   new row. Inbox and Select still draw `OLTaskRow` directly (their sessions'

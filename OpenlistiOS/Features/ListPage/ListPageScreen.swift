@@ -6,14 +6,15 @@
 import SwiftData
 import SwiftUI
 
-/// A list's page (mockup 10), the screen become the list (ios-taste, the
-/// Contacts poster; docs/design/ios-taste/C.md): its colour behind the top
-/// bar, its glyph on a glass disc, its name, a glass card of how far through
-/// it is, then its tasks as its document orders them with subtasks under their task, the
-/// done ones folded under "N done", and lists nested in it. The check-circle
+/// A list's page (mockup 10; docs/design/ios-taste/C.md), headed as the
+/// Mac's is: on the page's own ground, its glyph on a tile of its colour,
+/// its serif name, "7 open · 2 of 9 done" and a thin bar in its colour, its
+/// colour otherwise only a soft wash at the very top. Then its tasks as its
+/// document orders them with subtasks under their task, the done ones
+/// folded under "N done", and lists nested in it. The check-circle
 /// selects many (mockup 11); the menu renames, sorts, archives or trashes it,
 /// trashing at once with Undo, as its long-press menu on Lists does.
-/// The glyph, like the menu's Icon & colour, changes the list's icon and colour.
+/// The tile, like the menu's Icon & colour, changes the list's icon and colour.
 struct ListPageScreen: View {
     let listID: UUID
     @Environment(PhoneEnvironment.self) private var env
@@ -55,39 +56,32 @@ struct ListPageScreen: View {
         let figures = list.map { library.figures(for: $0, now: env.now, calendar: env.settings.calendar) } ?? ListFigures()
         let isEmpty = page.rows.isEmpty && page.completed.isEmpty && children.isEmpty
         return OLScreen(identifier: PhoneRoute.list(listID).screenIdentifier) {
-            OLPosterHeader(hex: hex) {
-                VStack(spacing: 0) {
-                    // Opened from an iPad's sidebar, which shows where it is
-                    // and is the way back, the page has no bar of its own.
-                    if !env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) {
-                        OLTopBar {
-                            OLGlassBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
-                                .padding(.leading, 10)
-                        } trailing: {
-                            // Beside a sidebar they're in the window's toolbar,
-                            // in one row with its own buttons (below).
-                            if !showsSidebar {
-                                HStack(spacing: 10) {
-                                    selectButton(document, glass: true) { OLGlassCircle("checkmark.circle") }
-                                    if let list { menu(list) { OLGlassCircle("ellipsis") } }
-                                }
-                                .padding(.trailing, 10)
-                            }
+            VStack(alignment: .leading, spacing: 0) {
+                // Opened from an iPad's sidebar, which shows where it is
+                // and is the way back, the page has no bar of its own.
+                if !env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) {
+                    OLTopBar {
+                        OLBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
+                    } trailing: {
+                        // Beside a sidebar they're in the window's toolbar,
+                        // in one row with its own buttons (below).
+                        // Glyphs that stop growing show large on a long press.
+                        if !showsSidebar {
+                            selectButton(document, onPage: true) { OLBarGlyph("checkmark.circle") }
+                                .accessibilityShowsLargeContentViewer()
+                            if let list { menu(list) { OLBarGlyph("ellipsis") }.accessibilityShowsLargeContentViewer() }
                         }
                     }
-                    monogram(list)
-                        .padding(.top, 6)
-                    OLTitle(list?.displayTitle ?? "List")
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 14)
-                        .padding(.horizontal, 12)
-                    // "Empty" with no tasks at all, as its card says, not "All done".
-                    OLListProgressCard(open: page.openCount, total: figures.total, hex: hex,
-                                       archived: list?.isEffectivelyArchived == true)
-                        .padding(.top, 20)
                 }
-                .padding(.bottom, 8)
+                // "Empty" with no tasks at all, as the Lists card says, not "All done".
+                OLListHeader(title: list?.displayTitle ?? "List", open: page.openCount, total: figures.total, hex: hex,
+                             archived: list?.isEffectivelyArchived == true) {
+                    tile(list)
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 6)
             }
+            .background(alignment: .top) { OLListWash(hex: hex) }
         } content: {
             if isEmpty {
                 let archived = list?.isEffectivelyArchived == true
@@ -131,7 +125,7 @@ struct ListPageScreen: View {
             // bar. Select mode has a bar of its own.
             if showsSidebar, !isSelecting {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    selectButton(document, glass: false) { Label("Select tasks", systemImage: "checkmark.circle") }
+                    selectButton(document, onPage: false) { Label("Select tasks", systemImage: "checkmark.circle") }
                     if let list { menu(list) { Label("List options", systemImage: "ellipsis") } }
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -205,38 +199,32 @@ struct ListPageScreen: View {
         .padding(.top, 14)
     }
 
-    /// The list's glyph on a 120 pt glass disc, which opens its Icon & colour.
-    @ViewBuilder private func monogram(_ list: TaskList?) -> some View {
+    /// The list's glyph on its tile, which opens its Icon & colour.
+    @ViewBuilder private func tile(_ list: TaskList?) -> some View {
         // The Inbox in the tray glyph its tab and sidebar row wear.
         let icon = list?.isSystemInbox == true ? "tray" : list?.icon ?? "📋"
-        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex }
-        let disc = Group {
-            if ListIcon.isSymbolName(icon) {
-                OLGlassMonogram(symbol: icon, accent: hex)
-            } else {
-                OLGlassMonogram(icon.isEmpty ? "📋" : icon, accent: hex)
-            }
-        }
+        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex } ?? ListAccent.graphite.hex
+        let tile = OLListTile(icon: icon, hex: hex)
         if let list, !list.isSystemInbox {
             Button { editsAppearance = true } label: {
-                disc.contentShape(.circle).contentShape(.hoverEffect, .circle)
+                tile.contentShape(.rect(cornerRadius: 14)).contentShape(.hoverEffect, .rect(cornerRadius: 14))
             }
             .buttonStyle(OLPressStyle(hover: .lift))
             .accessibilityLabel("Icon & colour")
             .accessibilityValue(ListIcon.isSymbolName(icon) ? "" : icon)
             .accessibilityIdentifier("list.icon")
         } else {
-            disc
+            tile
         }
     }
 
     /// Select many, dimmed with nothing open to select; dimmed, it still
-    /// answers a tap with why. `glass`: drawn on the page as a glass disc,
+    /// answers a tap with why. `onPage`: drawn in the page's own top bar,
     /// rather than an item the toolbar draws.
     @ViewBuilder
-    private func selectButton(_ document: ListDocument, glass: Bool, @ViewBuilder label: () -> some View) -> some View {
+    private func selectButton(_ document: ListDocument, onPage: Bool, @ViewBuilder label: () -> some View) -> some View {
         let button = Button { isSelecting = true } label: { label() }
-        if glass {
+        if onPage {
             selectState(button.buttonStyle(OLPressStyle()), document: document)
         } else {
             selectState(button, document: document)
