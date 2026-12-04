@@ -21,6 +21,8 @@ struct ListPageScreen: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
     @Environment(\.showsWorkspaceToolbar) private var showsSidebar
+    /// The task open in the iPad's task column beside the page, if any.
+    @Environment(\.olOpenTaskID) private var openTaskID
     @Query private var blocks: [Block]
     @State private var isSelecting = false
     @State private var showsDone: Bool?
@@ -123,7 +125,9 @@ struct ListPageScreen: View {
             // after its Say tasks and + (the toolbar orders the window's
             // items first), rather than a second row of buttons under the
             // bar. Select mode has a bar of its own.
-            if showsSidebar, !isSelecting {
+            // With a task open in the column beside it, the column has its
+            // own ⋯, and the page's would read as the task's: they go.
+            if showsSidebar, !isSelecting, openTaskID == nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     selectButton(document, onPage: false) { Label("Select tasks", systemImage: "checkmark.circle") }
                     if let list { menu(list) { Label("List options", systemImage: "ellipsis") } }
