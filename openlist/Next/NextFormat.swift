@@ -124,11 +124,16 @@ enum NXFormat {
 
     static func clock(_ date: Date) -> String { MomentText.clock(date) }
 
+    /// What was typed, echoed in a sentence that has only so much room, as
+    /// the command palette's "No actions match …".
     static func short(_ text: String) -> String {
         text.count > 30 ? String(text.prefix(29)) + "…" : text
     }
 
-    static func quoted(_ text: String) -> String { "“\(short(text))”" }
+    /// A task's, list's or file's name, whole, in quotes: the line it sits in
+    /// cuts it to the room it has (Activity's rows, `NXChangeLabel`; the
+    /// tray's two lines), not at a fixed length.
+    static func quoted(_ text: String) -> String { "“\(text)”" }
 
     /// Files kept with a task as the tray names them: "Attached “a.pdf” to
     /// “Task”", or "Attached 3 files to “Task”", counting only those kept.

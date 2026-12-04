@@ -199,13 +199,14 @@ struct NextSidebar: View {
                 .foregroundStyle(on ? NX.ink : NX.textSecondary)
             Spacer(minLength: 4)
             if count > 0 {
-                // What waits to be triaged on the phone's badge, the highlight
-                // with white words, as the iPad's sidebar shows it.
+                // What waits to be triaged on the one accent's badge, its
+                // fill under its own words, as the iPhone's dock and the
+                // iPad's sidebar draw it: the honey with white digits.
                 if item.route == .inbox {
-                    countText(count, pulsing: pulsing, color: .white)
+                    countText(count, pulsing: pulsing, color: style.onAccent, badge: true)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 20, minHeight: 17)
-                        .background(NX.highlight, in: Capsule())
+                        .background(style.accent, in: Capsule())
                 } else {
                     // The secondary ink on the selection wash, where the
                     // tertiary's falls under 4.5:1 in dark.
@@ -226,9 +227,9 @@ struct NextSidebar: View {
         }
     }
 
-    private func countText(_ count: Int, pulsing: Bool, color: Color? = nil) -> some View {
+    private func countText(_ count: Int, pulsing: Bool, color: Color? = nil, badge: Bool = false) -> some View {
         Text("\(count)")
-            .font(.system(size: NXType.caption, weight: pulsing || color == .white ? .bold : .medium))
+            .font(.system(size: NXType.caption, weight: pulsing || badge ? .bold : .medium))
             .foregroundStyle(color ?? (pulsing ? NX.ink : NX.textTertiary))
             .monospacedDigit()
             .contentTransition(.numericText())

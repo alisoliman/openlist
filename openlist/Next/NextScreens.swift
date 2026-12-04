@@ -126,7 +126,7 @@ private struct NXTodayPage: View {
             let ids = overdue.map(\.id).filter(eligible.contains)
             groups.append(NXGroup(id: "overdue", title: "Overdue", icon: "exclamationmark.circle.fill", color: NX.red,
                                   rows: overdue.map(\.block), rowDepths: depths(overdue), taskCount: count(overdue),
-                                  actionLabel: "Move all to today") { workbench.schedule(ids, offset: 0) })
+                                  actionLabel: "Move All to Today") { workbench.schedule(ids, offset: 0) })
         }
         if !due.isEmpty {
             groups.append(NXGroup(id: "due", title: "Due today", icon: "calendar", color: NX.ink(0.45),
@@ -137,7 +137,7 @@ private struct NXTodayPage: View {
             let ids = planned.map(\.id).filter(eligible.contains)
             groups.append(NXGroup(id: "planned", title: "Planned for today", icon: "calendar.badge.clock", color: NX.ink(0.45),
                                   rows: planned.map(\.block), rowDepths: depths(planned), taskCount: count(planned),
-                                  actionLabel: "Fit into calendar") {
+                                  actionLabel: "Fit into Calendar") {
                 workbench.fit(ids.filter(isUnplaced))
             })
         }

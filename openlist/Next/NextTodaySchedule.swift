@@ -582,7 +582,7 @@ private struct NXTodaySchedule: View {
                                             padding: EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8),
                                             foreground: NX.ink(0.5), hoverForeground: NX.ink))
             .help(ids.count == 1 ? "Find it a slot on the calendar" : "Find each a slot on the calendar")
-            .accessibilityLabel("Fit into calendar")
+            .accessibilityLabel("Fit into Calendar")
         }
         .padding(.leading, 10)
         .padding(.top, 10)
@@ -898,8 +898,10 @@ private struct NXMeetingFramesKey: PreferenceKey {
 /// What's under way, what comes next, and the rest, drawn heavier to lighter.
 private enum NXScheduleEmphasis { case current, next, none }
 
-/// A meeting: a quiet grey block, its title in the secondary ink, darker and
-/// in full ink while it's on.
+/// A meeting: a quiet grey box with a hairline edge, its title in the
+/// secondary ink, darker and in full ink while it's on. One gone by keeps
+/// its box as Design sync's, over the day's darker past, so a short one in
+/// a lane beside a task's card reads as a meeting of its own, not a label.
 private struct NXScheduleMeeting: View {
     let meeting: FixedBusyTime
     let height: CGFloat
@@ -943,13 +945,15 @@ private struct NXScheduleMeeting: View {
                 .padding(.vertical, NXDay.titleLeading / 2)
             }
         }
-        .padding(.vertical, 3)
+        // A short one's line sits inside its box, clear of its edge.
+        .padding(.vertical, height >= 32 ? 3 : 1)
         .padding(.horizontal, 7)
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-        .background(NX.ink(emphasis == .current ? 0.085 : past ? 0.035 : 0.055), in: shape)
+        .background(NX.ink(emphasis == .current ? 0.085 : 0.055), in: shape)
         // Solid, so the now line passes under it.
         .background(NX.paper, in: shape)
         .clipShape(shape)
+        .overlay { NXHairlineBorder(shape, NX.ink(0.1)) }
         .contentShape(shape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(meeting.title.isEmpty ? "Busy" : meeting.title)

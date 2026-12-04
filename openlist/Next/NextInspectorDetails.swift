@@ -103,15 +103,14 @@ struct NXInspectorPlan: View {
                     Spacer(minLength: 6)
                     // Planning skips completed tasks, so the switch fades, and
                     // says why. An open task due today or earlier is on Today
-                    // whatever the switch says, so it shows On and can't be
-                    // changed, with why under it, rather than Off beside a
-                    // date of Today.
-                    NXToggle(isOn: onTodayByDate != nil || workbench.isPlanned(task), label: "Plan for today") {
+                    // whatever the switch says, so it shows On, locked, at
+                    // full strength, with why under it, rather than Off
+                    // beside a date of Today or a dimmed On that reads as Off.
+                    NXToggle(isOn: onTodayByDate != nil || workbench.isPlanned(task), label: "Plan for today",
+                             locked: !task.isCompleted && onTodayByDate != nil) {
                         workbench.plan([task.id])
                     }
-                    .disabled(task.isCompleted || onTodayByDate != nil)
-                    // On by its date, the disabled button's own dimming is
-                    // enough: any more and On no longer reads as On.
+                    .disabled(task.isCompleted)
                     .opacity(task.isCompleted ? 0.45 : 1)
                     .help(task.isCompleted ? "Reopen this task to plan it" : onTodayByDate ?? "Plan for today (P)")
                     .accessibilityHint(onTodayByDate ?? "")

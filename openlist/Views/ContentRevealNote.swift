@@ -65,13 +65,13 @@ struct ContentRevealNote: View {
             .textSelection(.enabled)
     }
 
-    /// The match as search marks it: ink on a faint grey, in the note's own
-    /// weight.
+    /// The match as search marks it: the ink on the match's honey
+    /// (`NX.matchWash`), in the note's own weight.
     private func highlighted(_ excerpt: String) -> AttributedString {
         var value = AttributedString(excerpt)
         if let range = value.range(of: query, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) {
             value[range].foregroundColor = NX.ink
-            value[range].backgroundColor = NX.ink(0.1)
+            value[range].backgroundColor = NX.matchWash
         }
         return value
     }
