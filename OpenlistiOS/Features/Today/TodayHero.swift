@@ -6,15 +6,13 @@
 import SwiftUI
 
 /// Today's hero (docs/design/ios-taste/A.md): the day's progress as the
-/// ring, the count done at display size in it, and beside it the day and
-/// what's left in a few words. The screen's one progress signal. At
-/// accessibility sizes the words go under the ring.
+/// ring, the count done at display size in it, and beside it what's left in
+/// a few words; the day is the header's. The screen's one progress signal.
+/// At accessibility sizes the words go under the ring.
 struct TodayHero: View {
-    let day: Date
     let done: Int
     let total: Int
     let overdue: Int
-    @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.olStyle) private var style
 
@@ -39,9 +37,6 @@ struct TodayHero: View {
     private var words: some View {
         let left = max(0, total - done)
         return VStack(alignment: .leading, spacing: 6) {
-            Text(OLFormat.eyebrowDate(day, calendar: env.settings.calendar))
-                .font(OLFont.eyebrow)
-                .foregroundStyle(OL.muted)
             HStack(spacing: 6) {
                 if isComplete {
                     Image(systemName: "checkmark.circle.fill")
@@ -147,25 +142,14 @@ struct TodayClear: View {
 }
 
 /// Today before there's a single task: the day's structure with nothing in
-/// it (the DNA's empty states). The empty ring beside the date, then ghost
-/// rows where the day's cards will be, and Add a task.
+/// it (the DNA's empty states). The empty ring, then ghost rows where the
+/// day's cards will be, and Add a task.
 struct TodaySkeleton: View {
-    let day: Date
     let add: () -> Void
-    @Environment(PhoneEnvironment.self) private var env
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: OLMetrics.headerGap) {
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: 22))
-            layout {
-                TodayRing(done: 0, total: 0)
-                Text(OLFormat.eyebrowDate(day, calendar: env.settings.calendar))
-                    .font(OLFont.eyebrow)
-                    .foregroundStyle(OL.muted)
-            }
+            TodayRing(done: 0, total: 0)
             OLSkeletonState(.rows(3), title: "No tasks yet",
                             message: "What’s due, planned or starred today gathers here.",
                             actionTitle: "Add a task", action: add)

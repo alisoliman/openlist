@@ -5,13 +5,21 @@
 
 import SwiftUI
 
-/// The Work tab's hero: the minutes worked today, large in the tab's amber,
-/// over the day drawn as a strip with each session filled in where it fell
-/// and now as a tick (ios-taste: show data, don't list it). One line says
-/// what's running, or when the last work ended. Before anything is
-/// recorded the strip is the empty skeleton of the day to come.
+/// The minutes worked today, in the tab's colour, over the day drawn as a
+/// strip with each session filled in where it fell and now as a tick
+/// (ios-taste: show data, don't list it), and a line saying when the work
+/// under way started, or when the last ended. Before anything is recorded
+/// the strip is the empty skeleton of the day to come.
+///
+/// With nothing in hand it is the Work tab's hero card, the minutes at stat
+/// size. With work in hand it is that card's foot (`TodayScheduleCard`'s
+/// footer), under the work it names, so one card holds the session and the
+/// day: the minutes a step down, beside its label, and the running line
+/// without the title the card already shows.
 struct WorkTodayCard: View {
     let now: Date
+    /// The foot of the work's card rather than a card of its own.
+    var isFooter = false
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
@@ -19,26 +27,73 @@ struct WorkTodayCard: View {
         let today = WorkToday(env: env, now: now, calendar: calendar)
         let bounds = OLDayStrip.bounds(for: today.spans, now: now, calendar: calendar)
         let tint = PhoneTab.work.identity.text
-        OLCard(padding: 16, spacing: 10) {
-            OLModuleLabel("Worked today", symbol: "timer", tint: tint)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .lastTextBaseline, spacing: 12) {
-                    figure(today, tint: tint)
-                    Spacer(minLength: 0)
-                    caption(today, alignment: .trailing)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    figure(today, tint: tint)
-                    caption(today, alignment: .leading)
+        let content = VStack(alignment: .leading, spacing: isFooter ? 12 : 10) {
+            if isFooter {
+                summaryLine(today, tint: tint)
+            } else {
+                OLModuleLabel("Worked today", symbol: "timer", tint: tint)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .lastTextBaseline, spacing: 12) {
+                        figure(today, tint: tint)
+                        Spacer(minLength: 0)
+                        caption(today, alignment: .trailing)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        figure(today, tint: tint)
+                        caption(today, alignment: .leading)
+                    }
                 }
             }
             OLDayStrip(spans: today.spans, from: bounds.from, to: bounds.to, now: now, tint: tint, calendar: calendar)
                 .padding(.top, 2)
         }
+        Group {
+            if isFooter {
+                content.frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                OLCard(padding: 16, spacing: 0) { content }
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Worked today")
         .accessibilityValue("\(today.minutes > 0 ? OLEstimateSlider.spoken(today.minutes) : "No time yet"). \(today.sentence(calendar: calendar))")
         .accessibilityIdentifier("work.today")
+    }
+
+    /// The foot's first line: "WORKED TODAY 40 min", and when the work
+    /// started at its end, or under it where the line is narrow; at the
+    /// largest sizes the label, the minutes and the line each on their own.
+    private func summaryLine(_ today: WorkToday, tint: Color) -> some View {
+        let label = OLModuleLabel("Worked today", symbol: "timer", tint: tint)
+        let figure = Text(Self.minutes(today.minutes))
+            .font(.system(.title3, design: .rounded, weight: .semibold).monospacedDigit())
+            .foregroundStyle(OL.ink)
+            .contentTransition(.numericText(value: Double(today.minutes)))
+        let lead = HStack(alignment: .firstTextBaseline, spacing: 8) {
+            label
+            figure.fixedSize()
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                lead
+                Spacer(minLength: 0)
+                caption(today, alignment: .trailing, namesWork: false).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                lead
+                caption(today, alignment: .leading, namesWork: false)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                label
+                figure
+                caption(today, alignment: .leading, namesWork: false)
+            }
+        }
+    }
+
+    /// "40 min", "1 h 05".
+    private static func minutes(_ minutes: Int) -> String {
+        minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(String(format: "%02d", minutes % 60))"
     }
 
     private func figure(_ today: WorkToday, tint: Color) -> some View {
@@ -47,8 +102,8 @@ struct WorkTodayCard: View {
                             value: Double(minutes), unit: minutes < 60 ? "min" : "h", tint: tint, scale: .stat)
     }
 
-    private func caption(_ today: WorkToday, alignment: TextAlignment) -> some View {
-        Text(today.sentence(calendar: env.settings.calendar))
+    private func caption(_ today: WorkToday, alignment: TextAlignment, namesWork: Bool = true) -> some View {
+        Text(today.sentence(calendar: env.settings.calendar, namesWork: namesWork))
             .font(OLFont.meta)
             .foregroundStyle(OL.muted)
             .multilineTextAlignment(alignment)
@@ -86,10 +141,14 @@ struct WorkToday {
         minutes = Int(total.rounded(.down))
     }
 
-    /// "Draft Q3 OKRs since 10:00", "2 sessions, the last ended 15:20", or
-    /// that nothing's recorded yet.
-    func sentence(calendar: Calendar) -> String {
-        if let running { return "\(running.title) since \(CompactText.clock(running.since, calendar: calendar))" }
+    /// "Draft Q3 OKRs since 10:00" ("Since 10:00" under a card that names
+    /// the work), "2 sessions, the last ended 15:20", or that nothing's
+    /// recorded yet.
+    func sentence(calendar: Calendar, namesWork: Bool = true) -> String {
+        if let running {
+            let since = CompactText.clock(running.since, calendar: calendar)
+            return namesWork ? "\(running.title) since \(since)" : "Since \(since)"
+        }
         guard let lastEnd else { return "Nothing recorded yet" }
         let count = spans.count == 1 ? "1 session" : "\(spans.count) sessions"
         return "\(count), the last ended \(CompactText.clock(lastEnd, calendar: calendar))"
