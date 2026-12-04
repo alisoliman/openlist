@@ -47,6 +47,11 @@ final class TriageSession {
             }
         }
 
+        /// The tally's word after its count: "1 filed", "2 in Trash".
+        var phrase: String {
+            self == .trashed ? "in Trash" : title.lowercased()
+        }
+
         var symbol: String {
             switch self {
             case .filed: "folder"

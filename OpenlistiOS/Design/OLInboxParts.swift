@@ -133,42 +133,6 @@ struct OLTokenChip: View {
     }
 }
 
-// MARK: - Stat tile
-
-/// A count in a small card (Fitness's stat cards): a glyph, the figure in
-/// the small stat's rounded type and its name under it. VoiceOver hears one
-/// element, "Filed, 2".
-struct OLStatTile: View {
-    let value: Int
-    let title: String
-    let symbol: String
-    var tint: Color = OL.muted
-    /// One line for every glyph, so the figures beside each other line up.
-    @ScaledMetric(relativeTo: .subheadline) private var glyphHeight: CGFloat = 22
-
-    init(_ value: Int, title: String, symbol: String, tint: Color = OL.muted) {
-        self.value = value
-        self.title = title
-        self.symbol = symbol
-        self.tint = tint
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(tint)
-                .frame(height: glyphHeight, alignment: .leading)
-                .accessibilityHidden(true)
-            OLHeroMetric(value, label: title, scale: .small)
-        }
-        // As tall as its row, where a grid gives it the row's height.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(14)
-        .olCard()
-    }
-}
-
 // MARK: - Primary label
 
 /// A filled primary button's words (`.olPrimaryButton()`): white on the
