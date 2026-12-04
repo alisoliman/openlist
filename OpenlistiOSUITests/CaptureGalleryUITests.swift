@@ -82,10 +82,16 @@ final class CaptureGalleryUITests: XCTestCase {
                 continue
             }
             // On the page and not under the tray, else the page scrolls to it.
-            if let next = rows.first(where: { app.frame.contains($0.frame) && $0.isHittable }) {
+            // A row under the tray still reads as hittable, and a tap there
+            // lands on its Undo, so the tray's frame is checked as well.
+            let trays = app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.filter(\.isHittable)
+            if let next = rows.first(where: { row in
+                app.frame.contains(row.frame) && row.isHittable
+                    && !trays.contains { $0.frame.intersects(row.frame) }
+            }) {
                 next.tap()
                 ticked += 1
-            } else if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
+            } else if !trays.isEmpty {
                 app.dismissTray()
             } else if first.frame.minY < app.frame.midY {
                 app.swipeDown()
