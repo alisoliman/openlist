@@ -242,9 +242,10 @@ struct PriorityFlag: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 2.5) {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
             Image(systemName: "flag.fill")
-                .font(.system(size: 8.5, weight: .semibold))
+                .font(.system(size: 10, weight: .medium))
+                .imageScale(.small)
             if showsWord {
                 Text(Self.word(priority))
                     .textStyle(10, .medium, lineHeight: 1.3)
