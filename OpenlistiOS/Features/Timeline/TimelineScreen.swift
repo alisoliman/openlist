@@ -161,7 +161,9 @@ private struct TimelinePage: View {
                     WorkDayLists(now: now, inHand: PhoneWork(env: env, now: now).task?.id, leadSpacing: 0)
                 }
             }
-            .frame(width: PadToday<EmptyView>.companionWidth)
+            // As Today's hours beside its list: an even split where the
+            // window is narrower than both columns' full measures.
+            .frame(width: PadToday<EmptyView>.companionWidth(in: viewport.width))
             .environment(\.olPadColumn, .companion)
         }
         .accessibilityElement(children: .contain)

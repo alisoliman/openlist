@@ -123,8 +123,8 @@ struct OLDock: View {
     /// `.badge`: 3 pt from the tab's top, by the symbol's top right, its left
     /// edge 5 pt right of centre.
     /// The halves split the tab, so the badge grows rightward from there. In
-    /// the accent with white digits (7:1 or more in every appearance), the
-    /// app's one accent, as the + beside it.
+    /// the accent with white digits (4.9:1 in light, 7:1 in dark and with
+    /// Increase Contrast), the app's one accent, as the + beside it.
     private var badge: some View {
         HStack(alignment: .top, spacing: 0) {
             Color.clear.frame(height: 0)
