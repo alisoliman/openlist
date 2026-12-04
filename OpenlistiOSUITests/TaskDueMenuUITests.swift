@@ -106,7 +106,7 @@ final class TaskDueMenuUITests: XCTestCase {
         snapshot(app, "today-tonight")
 
         // A row elsewhere offers it in its date menu, beside Today.
-        app.terminate()
+        app.terminateInBackground()
         let list = launch("list:Weekend in Kyoto", screen: "list")
         let due = list.buttons["task.due.Renew passports"]
         reveal(due, in: list)

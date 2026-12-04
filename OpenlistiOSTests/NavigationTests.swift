@@ -258,17 +258,17 @@ struct NavigationTests {
 
     /// A link to Working while the Settings sheet is up waits for it to go:
     /// the root presents one modal at a time.
-    @Test func aCoverWaitsForTheModalOnShowToClose() async throws {
+    @Test func aCoverWaitsForTheModalOnShowToClose() async {
         let navigator = PhoneNavigator()
         navigator.open(.settings)
         navigator.show(.working)
         #expect(navigator.sheet == nil && navigator.cover == nil)
-        try await Task.sleep(for: .milliseconds(700))
+        await navigator.waitingModalPresented()
         #expect(navigator.cover == .working)
         // And a sheet waits for a cover the same way.
         navigator.open(.capture(CaptureRequest()))
         #expect(navigator.cover == nil && navigator.sheet == nil)
-        try await Task.sleep(for: .milliseconds(700))
+        await navigator.waitingModalPresented()
         guard case .capture = navigator.sheet else { Issue.record("No capture sheet"); return }
     }
 

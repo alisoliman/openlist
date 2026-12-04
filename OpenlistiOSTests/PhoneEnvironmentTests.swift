@@ -187,7 +187,7 @@ struct PhoneEnvironmentTests {
 
         phone.env.sceneWillResignActive(toBackground: true)
         // The drain yields before its first save.
-        for _ in 0..<50 where phone.store.context.hasChanges { try await Task.sleep(for: .milliseconds(20)) }
+        await phone.env.backgroundSaveFinished()
 
         #expect(task.isCompleted)
         #expect(!phone.env.actions.isClosing(task.id))
@@ -207,7 +207,7 @@ struct PhoneEnvironmentTests {
         phone.store.setPriority(.low, for: task)
         phone.env.sceneWillResignActive(toBackground: true)
         #expect(recorder.backgroundTasksBegun == 1)
-        for _ in 0..<50 where recorder.backgroundTasksEnded == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        await phone.env.backgroundSaveFinished()
         #expect(recorder.backgroundTasksEnded == 1)
         #expect(!phone.store.context.hasChanges)
     }

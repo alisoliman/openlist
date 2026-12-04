@@ -31,7 +31,7 @@ final class TaskSwipeUITests: XCTestCase {
         app.waitForScreen("screen.taskDetail")
         XCTAssertEqual(app.switches["detail.plan"].value as? String, "1", "A second long swipe keeps the task in Today")
 
-        app.terminate()
+        app.terminateInBackground()
         app.launchEnvironment["OpenlistOpenRoute"] = "today"
         app.launch()
         app.waitForScreen("screen.today", timeout: 30)
@@ -105,13 +105,13 @@ final class TaskSwipeUITests: XCTestCase {
         app.buttons["Complete"].tap()
         snapshot(app, "swipe-settings-configured")
 
-        app.terminate()
+        app.terminateInBackground()
         app.launch()
         app.waitForScreen("screen.settings", timeout: 30)
         reveal(app.buttons["settings.swipe.first"], in: app)
         XCTAssertTrue(app.buttons["settings.swipe.first"].label.contains("Tomorrow"))
         XCTAssertTrue(app.buttons["settings.swipe.second"].label.contains("Complete"))
-        app.terminate()
+        app.terminateInBackground()
         app.launchEnvironment["OpenlistOpenRoute"] = "list:Reading"
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
@@ -155,7 +155,7 @@ final class TaskSwipeUITests: XCTestCase {
         drag(task, from: 0.88, to: 0.06)
         XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 5))
-        app.terminate()
+        app.terminateInBackground()
         app.launchEnvironment["OpenlistOpenRoute"] = "trash"
         app.launch()
         app.waitForScreen("screen.trash", timeout: 30)
@@ -172,7 +172,7 @@ final class TaskSwipeUITests: XCTestCase {
 
         // Reopening the saved archived list also clears the archive's Undo
         // message, so any new action below has its own observable feedback.
-        app.terminate()
+        app.terminateInBackground()
         app.launchEnvironment["OpenlistOpenRoute"] = "list:Reading"
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
@@ -215,7 +215,7 @@ final class TaskSwipeUITests: XCTestCase {
         reveal(first, in: app)
         first.tap()
         app.buttons["Start working"].tap()
-        app.terminate()
+        app.terminateInBackground()
         app.launchEnvironment["OpenlistOpenRoute"] = "list:Reading"
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)

@@ -99,6 +99,13 @@ final class PhoneNavigator {
     /// A sheet or cover waiting for the one on show to go first.
     @ObservationIgnored private var pendingModal: Task<Void, Never>?
 
+    /// Returns once the sheet or cover waiting for the one on show to go
+    /// has been presented, or straight away when none waits; tests await
+    /// this rather than guess how long the wait takes on a loaded runner.
+    func waitingModalPresented() async {
+        await pendingModal?.value
+    }
+
     func path(for tab: PhoneTab) -> [PhoneRoute] {
         switch tab {
         case .today: todayPath

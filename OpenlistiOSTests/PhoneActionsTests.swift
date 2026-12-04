@@ -15,13 +15,17 @@ struct PhoneActionsTests {
         let phone = try TestPhone(seeded: true)
         phone.env.settings.undoDwellSeconds = 2
         let task = try #require(phone.task("Start Piranesi"))
+        let ticked = ContinuousClock.now
         phone.env.actions.toggle(task)
         #expect(phone.env.actions.isClosing(task.id))
         #expect(!task.isCompleted)
         #expect(phone.env.tray.message?.text == "Completed “Start Piranesi”")
         #expect(phone.env.tray.message?.actionTitle == "Undo")
 
-        try await Task.sleep(for: .seconds(2.6))
+        // However late a loaded runner ends it, the dwell is never shorter
+        // than the two seconds set.
+        await phone.env.actions.dwellEnded(for: task.id)
+        #expect(ContinuousClock.now - ticked >= .seconds(2))
         #expect(task.isCompleted)
         #expect(!phone.env.actions.isClosing(task.id))
         #expect(!phone.store.completionRecords(taskID: task.id).isEmpty)
