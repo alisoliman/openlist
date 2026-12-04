@@ -166,10 +166,14 @@ final class PhoneNavigator {
         }
     }
 
-    /// Task detail carries its own action dock, and Select its bulk bar.
+    /// Task detail carries its own action dock, and Select its bulk bar. A
+    /// task's History, a page inside the task, goes without the dock as its
+    /// task does, so the dock doesn't come and go between the two.
     var showsDock: Bool {
-        if case .taskDetail = topRoute { return false }
-        return dockHiders.isEmpty
+        switch topRoute {
+        case .taskDetail, .taskHistory: return false
+        default: return dockHiders.isEmpty
+        }
     }
 
     /// Whether the screen on show has its own bar where the dock would be:

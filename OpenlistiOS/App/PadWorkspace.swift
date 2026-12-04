@@ -10,61 +10,113 @@ import UIKit
 /// (`PadDetail`). The iPad is composed for its own canvas rather than a
 /// phone's column stretched: someone planning at a desk sees what to do and
 /// when in one view, and moves between lists without losing their place.
+///
+/// A landscape window keeps the sidebar beside the page. A portrait one
+/// gives the page the whole width, as a split view does by default there:
+/// the sidebar starts hidden and comes in over the page (`.prominentDetail`),
+/// from the bar's sidebar button or a swipe from the edge, and goes once a
+/// place is picked, so Today has the width for its hours beside its tasks
+/// there too. Turned, the window starts afresh with its shape's default.
 struct PadWorkspace: View {
-    @Binding var sidebarVisibility: NavigationSplitViewVisibility
     /// The screens' own bottom bars, for the tray to clear.
     let screenBars: OLScreenBars
     @Environment(PhoneEnvironment.self) private var env
-    @State private var windowWidth: CGFloat = 0
+    /// Portrait: the sidebar is out, over the page.
+    @State private var sidebarOut = false
+    /// Landscape: the sidebar was put away with its button.
+    @State private var sidebarAway = false
 
     /// The sidebar's width as the window opens it.
     static let sidebarWidth: CGFloat = 300
 
     var body: some View {
-        let tab = env.navigator.tab
-        NavigationSplitView(columnVisibility: $sidebarVisibility) {
-            PadSidebar()
-                .navigationSplitViewColumnWidth(min: 260, ideal: Self.sidebarWidth, max: 360)
-        } detail: {
-            PadDetail(tab: tab)
+        let navigator = env.navigator
+        // The window's shape before the split view is built, so it's built
+        // once for it: a split view keeps its style for its life, so turning
+        // the window builds it again, from the navigator's stacks, which the
+        // task column (`taskColumnFits`) does on an 11-inch iPad anyway.
+        GeometryReader { proxy in
+            let portrait = proxy.size.height > proxy.size.width
+            // The window's, less the sidebar's beside it, not the page's,
+            // which a task column narrows; measured from the window, as the
+            // split view keeps only the views it hosts up to date.
+            let sidebarInset = portrait || sidebarAway ? 0 : Self.sidebarWidth + 1
+            let detailWidth = proxy.size.width - sidebarInset
+            split(portrait: portrait)
+                // The tray and Capture's anchor hang from the window rather
+                // than from the detail's stack, which the split view hosts
+                // itself and lays out from a zero frame on a pushed page, so
+                // the toast drew off screen there. The tray keeps to the
+                // detail, beside the sidebar.
+                .overlay(alignment: .bottom) {
+                    PadTrayHost(screenBars: screenBars, sidebarInset: sidebarInset)
+                }
+                // Capture hangs from under the bar's + as a popover, as
+                // Calendar's new event does: over the page it came from,
+                // beside the sidebar rather than over it, the keyboard below.
+                // One anchor that's always in the window, whatever opened it
+                // (the +, Say tasks, ⌘N, a link), rather than each page's
+                // toolbar item, which a route can ask for before it's there.
+                .overlay(alignment: .topTrailing) {
+                    Color.clear
+                        .frame(width: 44, height: 1)
+                        .padding(.trailing, 14)
+                        .modifier(PadCapturePopover())
+                        .accessibilityHidden(true)
+                }
+                // Turned, the sidebar takes the new shape's default: beside
+                // the page, or hidden until asked for.
+                .onChange(of: portrait) {
+                    sidebarOut = false
+                    sidebarAway = false
+                }
+                // A place picked in the sidebar over the page, or reached any
+                // other way while it's out (a link, a key), puts the sidebar
+                // away, as picking in a split view's overlay does: the page
+                // is what was asked for. Beside the page it stays.
+                .onChange(of: PadShownPlace(navigator)) { sidebarOut = false }
+                // The detail's width decides whether a task's page fits in a
+                // column beside the page it came from. The dock's window
+                // clears it as the workspace goes (`layoutChanged`).
+                .onChange(of: detailWidth >= PadTaskColumn.fitsWidth, initial: true) { _, fits in
+                    navigator.taskColumnChanged(fits: fits)
+                }
         }
-        .navigationSplitViewStyle(.balanced)
         // The glass sidebar floats over the page's own warm canvas rather
         // than the system's grey, so the two read as one surface.
         .background(OL.canvas.ignoresSafeArea())
-        // The tray and Capture's anchor hang from the window rather than
-        // from the detail's stack, which the split view hosts itself and
-        // lays out from a zero frame on a pushed page, so the toast drew off
-        // screen there. The tray keeps to the detail, beside the sidebar.
-        .overlay(alignment: .bottom) {
-            PadTrayHost(screenBars: screenBars,
-                        sidebarInset: sidebarVisibility == .detailOnly ? 0 : Self.sidebarWidth + 1)
-        }
-        // Capture hangs from under the bar's + as a popover, as Calendar's
-        // new event does: over the page it came from, beside the sidebar
-        // rather than over it, the keyboard below. One anchor that's always
-        // in the window, whatever opened it (the +, Say tasks, ⌘N, a link),
-        // rather than each page's toolbar item, which a route can ask for
-        // before it's there.
-        .overlay(alignment: .topTrailing) {
-            Color.clear
-                .frame(width: 44, height: 1)
-                .padding(.trailing, 14)
-                .modifier(PadCapturePopover())
-                .accessibilityHidden(true)
-        }
-        // The detail's width beside the sidebar decides whether a task's
-        // page fits in a column beside the page it came from: the window's
-        // less the sidebar's, not the page's, which the column narrows. The
-        // dock's window clears it as the workspace goes (`layoutChanged`).
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
-        .onChange(of: detailWidth >= PadTaskColumn.fitsWidth, initial: true) { _, fits in
-            env.navigator.taskColumnChanged(fits: fits)
-        }
     }
 
-    private var detailWidth: CGFloat {
-        windowWidth - (sidebarVisibility == .detailOnly ? 0 : Self.sidebarWidth + 1)
+    /// The sidebar beside the detail in landscape, over it in portrait.
+    @ViewBuilder private func split(portrait: Bool) -> some View {
+        let visibility = Binding<NavigationSplitViewVisibility>(
+            get: { portrait ? (sidebarOut ? .all : .detailOnly) : (sidebarAway ? .detailOnly : .all) },
+            set: { if portrait { sidebarOut = $0 != .detailOnly } else { sidebarAway = $0 == .detailOnly } })
+        let split = NavigationSplitView(columnVisibility: visibility) {
+            PadSidebar(picked: { sidebarOut = false })
+                .navigationSplitViewColumnWidth(min: 260, ideal: Self.sidebarWidth, max: 360)
+        } detail: {
+            PadDetail(tab: env.navigator.tab)
+        }
+        if portrait {
+            split.navigationSplitViewStyle(.prominentDetail)
+        } else {
+            split.navigationSplitViewStyle(.balanced)
+        }
+    }
+}
+
+/// What the sidebar's selection follows: the tab, its pages and Today's
+/// switch, and not a draft being typed into Capture.
+private struct PadShownPlace: Equatable {
+    let tab: PhoneTab
+    let path: [PhoneRoute]
+    let showsTimeline: Bool
+
+    @MainActor init(_ navigator: PhoneNavigator) {
+        tab = navigator.tab
+        path = navigator.path(for: navigator.tab)
+        showsTimeline = navigator.todayMode == .timeline
     }
 }
 
@@ -100,7 +152,7 @@ private struct PadDetail: View {
 /// Task detail's) by 12 pt, else sits 32 pt above the screen's edge.
 private struct PadTrayHost: View {
     let screenBars: OLScreenBars
-    /// The sidebar's width and its hairline, while it's on show.
+    /// The sidebar's width and its hairline, while it's beside the page.
     let sidebarInset: CGFloat
     @Environment(PhoneEnvironment.self) private var env
     @State private var isKeyboardUp = false
@@ -114,7 +166,8 @@ private struct PadTrayHost: View {
         TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
             .frame(maxWidth: OLMetrics.paperWidth)
             .frame(maxWidth: .infinity)
-            .padding(.trailing, column ? PadTaskColumn.width + 1 : besideToday ? PadToday<EmptyView>.companionWidth + 1 : 0)
+            .padding(.trailing, column ? PadTaskColumn.width + 1
+                : besideToday ? PadToday<EmptyView>.companionWidth(in: width - sidebarInset) + 1 : 0)
             .padding(.leading, sidebarInset)
             .padding(.bottom, screenBar ? screenBars.trayLift : max(0, 32 - bottomSafeArea))
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
@@ -229,15 +282,29 @@ extension PhoneRoute {
 /// when it fits on the right. Today's Timeline button still opens the
 /// timeline across the whole window, and its switch comes back here.
 /// Narrower, it's the phone's Today, list or timeline as its switch says.
+///
+/// An 11-inch iPad's portrait width, with the sidebar over the page rather
+/// than beside it, holds the two as halves, each a phone's measure; wider,
+/// the hours keep `companionWidth` and the tasks take the rest.
 struct PadToday<Single: View>: View {
     @ViewBuilder var single: Single
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
 
-    /// Two comfortable measures: Today's rows at 460 or more, the Timeline's
-    /// week strip and hours at `companionWidth`.
-    static var columnsWidth: CGFloat { 460 + 1 + companionWidth }
+    /// The least that's two columns: the tasks at `primaryWidth`, a
+    /// hairline, and the hours at `companionWidth`. An iPad's portrait
+    /// width (820 or 834 pt) holds it; an iPad mini's (744) doesn't.
+    static var columnsWidth: CGFloat { primaryWidth + 1 + companionWidth }
+    /// The tasks' least: a phone's measure.
+    static var primaryWidth: CGFloat { 390 }
+    /// The Timeline's week strip and hours at their most.
     static var companionWidth: CGFloat { 420 }
+
+    /// The hours' column in a detail `width` wide: half of it, up to
+    /// `companionWidth`.
+    static func companionWidth(in width: CGFloat) -> CGFloat {
+        min(companionWidth, ((width - 1) / 2).rounded(.down))
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -252,7 +319,7 @@ struct PadToday<Single: View>: View {
                         .accessibilityHidden(true)
                     TimelineScreen()
                         .environment(\.olPadColumn, .companion)
-                        .frame(width: Self.companionWidth)
+                        .frame(width: Self.companionWidth(in: proxy.size.width))
                 }
             } else {
                 single
@@ -356,6 +423,9 @@ private struct PadCapturePopover: ViewModifier {
 /// Inbox carries the dock's count to triage and each list its open count, as
 /// a mail or reminders sidebar does.
 private struct PadSidebar: View {
+    /// A row was picked, the place on show's included: over the page, the
+    /// sidebar goes.
+    let picked: () -> Void
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
 
@@ -426,10 +496,10 @@ private struct PadSidebar: View {
                 if count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
                         .font(OLFont.badge.monospacedDigit())
-                        .foregroundStyle(OL.onHighlight)
+                        .foregroundStyle(OL.onAccent)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 22, minHeight: 20)
-                        .background(OL.highlight, in: .capsule)
+                        .background(OL.accent, in: .capsule)
                         .contentTransition(.numericText())
                 }
             }
@@ -495,7 +565,10 @@ private struct PadSidebar: View {
                                            label: String, value: String? = nil,
                                            @ViewBuilder content: (Bool) -> Content) -> some View {
         let isSelected = selection == route
-        return Button { env.navigator.show(route) } label: {
+        return Button {
+            env.navigator.show(route)
+            picked()
+        } label: {
             content(isSelected)
                 .padding(.horizontal, Self.rowPadding)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

@@ -22,7 +22,6 @@ private struct PhoneShell: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.horizontalSizeClass) private var widthClass
     @State private var bottomSafeArea: CGFloat = 34
-    @State private var sidebarVisibility = NavigationSplitViewVisibility.all
     /// Task detail's and Select's own bars, as tall as their words make them.
     @State private var screenBars = OLScreenBars()
     /// The keyboard is up: the dock goes behind it, as a tab bar does,
@@ -36,7 +35,7 @@ private struct PhoneShell: View {
         @Bindable var navigator = env.navigator
         Group {
             if usesSidebar {
-                PadWorkspace(sidebarVisibility: $sidebarVisibility, screenBars: screenBars)
+                PadWorkspace(screenBars: screenBars)
             } else {
                 dockWorkspace
             }

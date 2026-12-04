@@ -53,16 +53,32 @@ side; a task opened beside the list it's in.
   edge, so a page's own buttons (a list's Select and ⋯) come first in the
   same row: ✓ ⋯ | mic | +, one row rather than two stacked. One primary
   action per page: the bar's +, which steps back to plain glass while a
-  task's Start working is on show.
+  task's Start working is on show. Round 3: while a task column is open the
+  page's own ✓ ⋯ stand down (`\.olOpenTaskID` set on the page), so the bar
+  over the column holds only mic | +, clear of the column's own × ☆ ⋯.
+- **Portrait (round 3):** a landscape window keeps the sidebar beside the
+  page (`.balanced`); a portrait one gives the page the whole width
+  (`.prominentDetail`): the sidebar starts hidden and comes in over the
+  page from the bar's sidebar button or a swipe from the edge, and goes once
+  a place is picked (or reached by a link or a key). Turned, the window
+  takes its new shape's default. The system's own `.automatic` style pushed
+  the page aside rather than covering it, and kept a hidden sidebar hidden
+  after turning to landscape, so the workspace picks the style from the
+  window's shape itself; a split view keeps its style for its life, so a
+  turn builds it again from the navigator's stacks (which the task column's
+  `.id(taskColumnFits)` already did on an 11-inch iPad). The pinned sidebar
+  took 301 of an 11-inch iPad's 834 pt and left the page a phone's column
+  with its lower half empty.
 - **Task column:** where the detail is 841 pt wide or more (an 11-inch iPad
-  in landscape and up, or portrait with the sidebar hidden), a task opens in
+  in landscape and up, or a 13-inch in portrait, the sidebar over the page
+  there), a task opens in
   a 420 pt column beside the page it came from, as the Mac's inspector does,
   and the page beside it stays usable. Its way back is a × (VoiceOver's
   escape closes it too); its History opens inside the column, with a back
   link to the task; picking another row replaces the task rather than
   stacking it; opening anything else (Find from a label, another list)
-  goes on the page and closes the column. Narrower, as an iPad in portrait
-  with the sidebar shown (534 pt of detail), the task pushes over the page
+  goes on the page and closes the column. Narrower, as an 11-inch iPad in
+  portrait (834 pt of detail), the task pushes over the page
   as on the phone: two columns there would leave neither its measure. It is
   the same route stack either way (`PhoneNavigator.taskColumn`), so links,
   state restoration and rotation land the same. The column is laid out in
@@ -76,7 +92,12 @@ side; a task opened beside the list it's in.
   wash (the person's colour, not the app's); a composition container in
   `PadWorkspace` that sets
   Today and the Timeline side by side when the detail is wide enough, instead
-  of one 760 pt column floating in a wide window.
+  of one 760 pt column floating in a wide window. Round 3: 811 pt is wide
+  enough (a phone's 390 for the tasks, the hairline, 420 for the hours), so
+  an iPad in portrait has both, as halves of its width; wider, the hours
+  keep 420 and the tasks take the rest. The Inbox's count is the dock's
+  honey badge (`OL.accent`, `OL.onAccent` digits), not the split
+  complement's teal: one accent.
 
 ## Notices and the tray
 
@@ -188,6 +209,11 @@ big rounded digits, and two capsules: Pause and Done.
 | iPad task detail | Round 2: a 420 pt column beside the page it came from at 841 pt of detail or more, × to close, History inside, another row replaces it; narrower it pushes | List and detail side by side, as the Mac's inspector |
 | Scrolling pages | Round 2: rows fade into the page over 48 pt above the dock, the dock's room plus 16 pt | Nothing parked half legible under the glass |
 | Off/On pill, back links | Round 2: one picked look, readable when locked; the previous title cut at a word, never "Back" | One selection grammar, wayfinding |
+| iPad portrait | Round 3: the sidebar starts hidden and comes in over the page (its button, an edge swipe), going once a place is picked; the page gets the whole width; landscape unchanged | Split view's portrait default; the canvas for the content |
+| iPad Today | Round 3: two columns from 811 pt of detail (an iPad in portrait, as halves); before, 881 | The screen composed for its canvas |
+| iPad sidebar badge | Round 3: the Inbox's count in honey (`OL.accent`, white digits), as the dock's and the Mac's | One accent |
+| Selection wash | Round 3: derived in `derive_tokens.py` (`OL.Pair.selection`): the app's own wash (40% light, 20% dark, through a utility card) of the collection's gold; `EBE1C2` / `463F2C` (Increase Contrast dark `3F392A`) for the hand-picked `EEDFC0` / `4A3F2C`, ΔE76 2.0 and 2.1; the words on it 4.7–4.8:1, 7.2–8.1:1 with Increase Contrast | No token picked by hand |
+| iPhone task History | Round 3: no dock, as its task's page has none, so the dock doesn't come and go between the two (`PhoneNavigator.showsDock`) | One rule for a task's pages |
 | iPad Today | At 881 pt of detail or more (11-inch landscape and up), Today's list and the Timeline side by side with a hairline between (`PadToday`); Today's Timeline button still opens the timeline full width and its switch comes back | The screen composed for its canvas, not a stretched phone |
 | Library failure | Ghost rows of a library under a danger disc, the serif title, "Your lists are untouched." first, the error, one filled Try again, the advice whispered; scrolls at accessibility sizes | Skeleton empty state, button hierarchy, restraint |
 | Today widget | Small: a gradient ring with the sun in Today's gold, the serif Today, "2 of 12 done" with the count rounded, the next block's time in honey. Medium: weekday in gold, the ring beside "10 open" and "1 overdue" as rounded figures (overdue red only when there is one), the rows to tick | Show data (ring), hierarchy through scale, rounded figures |
@@ -197,7 +223,7 @@ big rounded digits, and two capsules: Pause and Done.
 
 ## New components (to promote later)
 
-- `OpenlistiOS/Design/OLShell.swift`: `OLColorPair.selection` and `OL.selectionWash` (the shell's one selection: light `EEDFC0`, dark `4A3F2C`; every place colour's words, the accent's words and `muted` at 4.6–4.8:1, 7.2–7.4:1 with Increase Contrast), `OLColorPair.wash(_:)`, `OLColorPair.listWash(_:)`, `OLColorPair.mix(_:_:_:)`, `OLCollectionColor.wash` (now the selection wash). `OpenlistiOSTests/ShellTests.swift` holds their contrast.
+- `OpenlistiOS/Design/OLShell.swift`: `OL.selectionWash` (round 3: `OL.Pair.selection` in `SharediOS/OLTokens.swift`, derived; was `OLColorPair.selection`, light `EEDFC0`, dark `4A3F2C`; every place colour's words, the accent's words and `muted` at 4.6–4.8:1, 7.2–7.4:1 with Increase Contrast), `OLColorPair.wash(_:)`, `OLColorPair.listWash(_:)`, `OLColorPair.mix(_:_:_:)`, `OLCollectionColor.wash` (now the selection wash). `OpenlistiOSTests/ShellTests.swift` holds their contrast.
 - `OpenlistiOS/App/PadWorkspace.swift` (round 2): `PadTaskColumnHost`, `PadTaskColumn`, `PadTrayHost`; `PhoneNavigator.taskColumn(for:)`, `mainPath(for:)`, `closeTaskColumn()`; `\.olOpenTaskID` and `OLSidebarTopBar.closesColumn` in `OLScreen.swift`.
 - `OpenlistiOS/App/PadWorkspace.swift`: `PadToday` (the two-column Today) and `OLPadColumn` with `\.olPadColumn` (`.full`, `.primary`, `.companion`).
 - `OpenlistiOSWidget/WidgetRing.swift`: `WidgetRing` (the gradient ring for widgets, accent-only in tinted and vibrant modes) and `Font.widgetFigure(_:weight:)`.
@@ -215,5 +241,6 @@ big rounded digits, and two capsules: Pause and Done.
 
 - `Tools/run-ios-core-checks.sh`: all three iOS targets type-check in Debug, Dev and Release.
 - `Tools/run-widget-checks.sh` (633 passed) and `Tools/run-widget-snapshot-checks.sh` (164 passed). `Tools/render-widgets.sh` draws the Mac's widgets, which this session didn't change; the iPhone's widgets and Live Activity were checked in the simulator through `WidgetsUITests` (OCR of the rendered gallery, the Lock Screen gallery and the Live Activity's buttons).
+- Round 3: `IPadShellUITests` 7/7 (new: `testPortraitKeepsTheSidebarOverThePageUntilAskedFor`), `NavigationUITests` 7/7 but `testThePlaceComesBackAfterTheSystemEndsTheApp`, which fails after the unit tests in one run on the base commit too and passes alone, `ShellUITests` 5/5, `OpenlistiOSTests` 222/222. Every dock page scrolled to its end (iPhone light, dark, AX3, Increase Contrast) leaves its last row clear of the dock (fix 6: nothing to fix).
 - UI tests on throwaway iOS 27.2 simulators: `IPadShellUITests` 6/6, `ShellUITests` 5/5, `WidgetsUITests` 3/3 (and the gallery again in dark), `CaptureGalleryUITests` for the captures below; unit tests `ShellTests` 4/4 and `DesignTokenTests` 16/16.
 - Captures: iPad landscape and portrait (`01 08 13 15 18 21`, landscape `23`), iPhone `01` in light, dark, Increase Contrast and AX3, `23` in light, dark and AX3.
