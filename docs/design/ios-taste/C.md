@@ -7,9 +7,10 @@ foundation's (`docs/design/IOS_TASTE.md`); new parts are in
 
 ## Lists, Cards view (dashboard)
 
-**0.5 s:** a two-column shelf of cards, each topped by a band of the list's
-own colour with its emoji on glass, a large rounded number under it and a
-bar filling in that colour. A shelf of projects, not a table of names.
+**0.5 s:** a two-column shelf of cards, each headed as its list's page is:
+its emoji on a small tile of its colour, a soft wash of the colour at the
+card's top, a large number in ink and a bar filling in that colour. A shelf
+of projects, not a table of names.
 
 - **Who:** someone between two things, thumb on the Lists tab, deciding
   which project to give the next ten minutes, or checking how the trip
@@ -21,16 +22,20 @@ bar filling in that colour. A shelf of projects, not a table of names.
   list, reach a label or an archived list. Pain point: names alone make
   every list look equally urgent and equally finished.
 - **Features → components:** must: a card per list with name, colour and
-  emoji (`OLPosterBackground` band, `OLGlassMonogram`), the open count as a
-  rounded figure in the list's readable colour, a progress bar of done over
-  all (`OLProgressBar`, the list's colour, green when finished). Should: one
+  emoji (`OLListTile`, 44 pt, the list's colour at 20%, 26% in dark), the
+  open count as a rounded figure in ink, a progress bar of done over all
+  (`OLProgressBar`, the list's colour, green when finished). The card is the
+  utility card on its own surface; its colour is a wash at its top, the
+  page wash's 10% eased out over 76 pt, so a card and the page it opens
+  share one language (round 3: the gradient band was a miniature of the
+  retired poster, and the coloured figure set Reading in the brand's ochre). Should: one
   line saying the most pressing fact ("2 late", "Next due Sat", "All done",
   "Empty"), Weather's sentence under the figure. Could: none. Kept: Find,
   the Cards/Tasks switch, labels, the archived fold, New list.
 - **Screen:** `OLScreen(mode: .utility)` in both views (round 1 critique: the
-  page changed colour under the Cards/Tasks switch); the band is a
-  miniature of the list page's poster, so tapping a card lands in the same
-  colour (card to poster, one level deeper). The title shares its row with
+  page changed colour under the Cards/Tasks switch); the card's tile and
+  wash are its page's header in miniature, so tapping a card lands on the
+  same tile and wash, one level deeper. The title shares its row with
   Settings (none on an iPad, whose sidebar has it). Header sub-line states a
   fact, the same in both views, adding up the cards' tasks and the Inbox's
   (round 2: "19 open" over a queue of 25 read as a disagreement):
