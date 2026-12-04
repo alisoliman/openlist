@@ -203,6 +203,33 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["4 to triage"].waitForExistence(timeout: 5))
     }
 
+    /// On an iPad the Inbox triages beside its rows: the first capture's
+    /// card is on show, a tap on a row shows its card, and a decision moves
+    /// on to the next row still to triage, coming round to the first at the
+    /// end. Triage one by one isn't needed there.
+    @MainActor
+    func testTheInboxTriagesBesideItsRowsOnIPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "The rows beside the card are an iPad layout")
+        let app = launch(route: "inbox")
+        app.waitForScreen("screen.inbox", timeout: 20)
+        let title = app.buttons["triage.title"]
+        func shows(_ task: String) -> Bool {
+            let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", task), object: title)
+            return XCTWaiter().wait(for: [shown], timeout: 5) == .completed
+        }
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "The card stands beside the rows")
+        XCTAssertTrue(shows("Send Jun the photos from Nara"), "The first row's card is on show")
+        XCTAssertFalse(app.buttons["inbox.triage"].exists, "Beside the card, Triage one by one isn't needed")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Return the library books")).firstMatch.tap()
+        XCTAssertTrue(shows("Return the library books"), "A tap on a row shows its card")
+        app.buttons["triage.later"].tap()
+        XCTAssertTrue(shows("Gift ideas for Mika’s birthday"), "Skip moves on to the next row")
+        XCTAssertTrue(app.staticTexts["5 to triage"].waitForExistence(timeout: 5))
+        app.buttons["triage.done"].tap()
+        XCTAssertTrue(shows("Send Jun the photos from Nara"), "Past the last row, the first still to triage comes")
+        snap(app, "inbox-beside-card")
+    }
+
     // MARK: Helpers
 
     @MainActor

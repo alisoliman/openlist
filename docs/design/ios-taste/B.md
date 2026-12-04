@@ -9,8 +9,10 @@ with it one card at a time. Tokens, type roles and components are
 ## Inbox (utility)
 
 ```swift
-// 0.5s: A big number of what's waiting over a three-tone bar of how old it
-// is, a gold Triage capsule under them, then quiet rows.
+// 0.5s: A big number of what's waiting over a bar of how old it is, ink
+// growing stronger as it ages, a filled Triage capsule under them, then
+// quiet rows. On an iPad, the rows on the left and the first one's triage
+// card on the right.
 ```
 
 **Who.** Someone who has been capturing all day (the +, the widget, the
@@ -31,21 +33,39 @@ it's a second to-do list nobody reads.
 | Must-have | Component |
 | --- | --- |
 | How many are waiting | Hero figure (`.olHeroFont()`, ink: utility mode), unit "to triage" in small caps |
-| How old they are | `OLCompositionBar` by the day each came in: today, yesterday, earlier. Collection gold → amber → copper (3, 2, 1): warmer as it ages, ending on the Inbox's own copper; never brick (0), which reads as late. A legend of counts, not shares: "2 today" says more than "33%" of six. With Increase Contrast, where those tones all turn pale, the bar is the Inbox's own (`InboxAgeBar`): taller, three steps of lightness about 2:1 apart ending on a rust, 2 pt of page between parts, each part's count printed inside it |
+| How old they are | `OLCompositionBar` by the day each came in: today, yesterday, earlier, in ink at three strengths (0.3, 0.65, 1), so the oldest is the strongest in light, dark and Increase Contrast alike (round 4: the warm tones flipped in dark, earlier the faintest). Not red, which means late, and nothing in the Inbox is late. A legend of counts, not shares: "2 today" says more than "33%" of six. With Increase Contrast the bar is the Inbox's own (`InboxAgeBar`): taller, 2 pt of page between parts, each part's count printed inside it, ink on the faint part and the page on the two stronger, 4.5:1 or more on each |
 | Start triage | `.olPrimaryButton(block: true)`, the screen's one filled button |
 | The rows | `OLCardRows` of `OLTaskRow`, unchanged: quiet, newest first, each with its age |
 
 Should-have: "Review what you kept" as the outline secondary once
 everything left was set aside; the snoozed group; the No date link.
+
+**On a wide window (an iPad's, either way up).** The Inbox triages in
+place (`InboxTriagePane`, round 4): the rows in a column on the left, a
+phone's measure (45% of the page, 340–420 pt), a hairline, and on the right
+the picked row's triage card, the same card, choices and decisions Triage
+deals (`TriageCard`, `TriageDecisions`), centred in the column with the
+decisions one cluster under the choices. The first row still to triage is
+picked as the page opens, a tap on a row picks it (lit in the selection
+wash) rather than opening it, and each decision moves on to the next row
+down still to triage, then round to the first. Decisions are made on the
+Inbox's own pass, so the hero's count, Undo and a later Triage agree. With
+none left, the finished pass stands in the column (the ring, the tally,
+Review what you skipped). Triage one by one and Review what you skipped
+leave the rows' column there: the card does their job. The split needs
+341 pt of rows and 400 of card (`InboxScreen.splitWidth`); a task opened in
+a column beside the page takes that room, and the Inbox is one column
+again. The No date link still opens Triage's No date pass as a page; the
+iPhone and a compact window are unchanged.
 Empty: `OLSkeletonState(.rows(3))`, the ghost of the rows that will be
 there, not a disc and a sentence.
 
 ## Triage (dashboard)
 
 ```swift
-// 0.5s: One task in large type on a warm gradient card as tall as its
-// words, a gold segmented bar filling across the top, the choices under it
-// and the decisions right under those, the gold Next at the right.
+// 0.5s: One task in large type on a card as tall as its words, washed in
+// its list's colour, a segmented bar filling across the top, the choices
+// under it and the decisions at the thumb, Next filled at the right.
 ```
 
 **Who.** The same person, now committed: thumb on the screen, a decision
@@ -65,11 +85,11 @@ the pile you are, and a destructive button sitting where the thumb rests.
 
 | Must-have | Component |
 | --- | --- |
-| The task | Hero card: the title at `.title` semibold on a mesh of the card's identity: the Inbox's copper from Work's amber (not `OLMeshFill(PhoneTab.inbox.identity)`, whose deep corner is collection 0's brick and read as late), or, once a list is picked or for a No date card, that list's own colour (`OLPosterBackground.tones`). The card becomes the decision: pick Home and it turns Home's green. It's as tall as what's on it (round 3 undid round 2's fixed 212/264 pt and the iPad's growth into spare height, which left a poster of empty gradient): the header, 24 pt, the title, its facts. On a phone it keeps two of the title's lines whatever its length, so a one-line task doesn't deal a shorter card and move the decisions; not at the accessibility sizes. Everything on it is ink, since grey and the accent's words don't hold contrast on every tone |
+| The task | Hero card: the title at `.title` semibold on the page's own card, washed from its top in the list's colour as a list's page is (`TriageWash`: the colour at 14%, eased out to nothing at the card's foot, a little over the page's 10% since the card's wash is all there is of it). An Inbox card is a plain card until a list is picked; a No date card wears its own list's. The header (where it is, how long it has waited) is in the list's colour, walked until it holds 4.5:1 on the wash (7:1 with Increase Contrast), with the list's emoji in the tray's place once picked, else grey. Round 4 replaced the full-bleed mesh of the list's poster tones, the loudest colour in the app. The card still becomes the decision: pick Home and it takes Home's wash. It's as tall as what's on it (round 3 undid round 2's fixed 212/264 pt and the iPad's growth into spare height, which left a poster of empty gradient): the header, 24 pt, the title, its facts. On a phone it keeps two of the title's lines whatever its length, so a one-line task doesn't deal a shorter card and move the decisions; not at the accessibility sizes. The title and its facts are ink |
 | Where and when | A second, plain card of choices, Move to and When, set out by its width (`TriageChoiceArrangement`): chips on a phone; at the accessibility sizes rows the column's width whose names wrap (`TriageChoiceRow`), so "Weekend in Kyoto" is never cut to "Weekend in Ky…"; 560 pt or wider (an iPad's 760 pt column) the Mac's card, the lists as rows with their open counts on the left and the next eight days as tiles on the right (`TriageDayGrid`, a dot for each task already due that day, up to four), with Pick a date under them; a No date card, with no lists beside them, lays all eight days across. Today's and tomorrow's tiles are named so for VoiceOver. Chips wrap in `TriageFlowLayout`, which never leaves one chip alone under a row of three or more (the calendar chip on a row of its own in an iPad's portrait column) |
 | Progress | `OLSegmentedProgress`: one segment a card, filled in the ring's amber → gold, the current one marked, beside "2 of 6" |
-| Decide | One row of named discs: Trash alone at the leading edge, in ink, set apart by position (the DNA: destructive by position, not red); Snooze and Already done (a plain disc, its tick in the status green) grouped at the trailing side with the forward action. Each disc is named under it (Trash, Snooze, Done, Skip), as Working names Stop, Pause and Done. Skip (leaves the card where it is for another pass) is a plain disc with its arrow in the accent's words; once a list or day is picked it becomes Next, the row's one filled disc: picking upgrades it. Its slot keeps the wider of the two names' room, so Snooze and Done never shift as it turns (round 3: the Skip capsule was narrower than Next's and the only decision without a name). The row stands right under the choices, where the eye already is, wherever the page holds the bar, the switch, the hand, the row and the tray's place under it (`TriageScreen.decisionsInline`, from measured heights, the keyboard left out); else (the accessibility sizes, a long Move to, a small phone) it waits at the thumb in a dock of solid page fading in over its top 16 pt, its names reaching into the home indicator's room as the dock's tab names do. On an iPad it's always under the choices |
-| Finished | A closed gradient ring around the number reviewed, the serif title, then one tile per kind of decision (Filed, Dated, Done, Snoozed, Skipped, In Trash) with its count: all in one row where every tile holds its name on one line, else rows of three (two for four kinds), else one a row, measured, so no name breaks mid-word. The switch goes once the pass is done; its job passes to a link under the tiles to the other pass when it has cards ("4 without a date in your lists ›", "2 to triage in the Inbox ›"), worded as the Inbox's own. The primary action pinned at the thumb, or on an iPad right under the tiles with the whole summary at the top of the column, under the progress, no room left standing above the ring. A success haptic as it lands |
+| Decide | `TriageDecisions`, one row of named discs: Trash in ink, set apart by position (the DNA: destructive by position, not red); Snooze and Already done (a plain disc, its tick in the status green) grouped with the forward action. On a phone Trash stands alone at the leading edge, the rest at the trailing side; on an iPad (and beside the Inbox's rows) the four are one cluster centred under the choices, Trash 24 pt off the other three (12 pt apart), rather than 800 pt across the column. Each disc is named under it (Trash, Snooze, Done, Skip), as Working names Stop, Pause and Done. Skip (leaves the card where it is for another pass) is a plain disc with its arrow in the accent's words; once a list or day is picked it becomes Next, the row's one filled disc: picking upgrades it. Its slot keeps the wider of the two names' room, so Snooze and Done never shift as it turns (round 3: the Skip capsule was narrower than Next's and the only decision without a name). On a phone the row waits at the thumb on every card (round 4: it stood under the choices where they were short enough, so it jumped up the screen on a No date card), in a dock of solid page fading in over its top 16 pt, its names reaching into the home indicator's room as the dock's tab names do. On an iPad it's always under the choices, and the switch, the card, its choices and the cluster stand as one block in the middle of the page under the progress, a little above it by the tray's room, rather than at its top with half the screen empty |
+| Finished | A closed ring around the number reviewed, the serif title, then one centred line of what each decision took (`TriageTallyLine`) in the age legend's manner: the decision's glyph, its count in ink, its word in grey ("1 filed  1 dated  1 done  1 snoozed  1 skipped  1 in Trash"), decisions none took left out, wrapping between entries, never inside one; one VoiceOver line. Round 4 replaced six cards that each said "1". The switch goes once the pass is done; its job passes to a link under the tiles to the other pass when it has cards ("4 without a date in your lists ›", "2 to triage in the Inbox ›"), worded as the Inbox's own. The primary action pinned at the thumb, or on an iPad right under the tally with the whole summary centred in the page under the progress. A success haptic as it lands |
 
 ## Capture (utility sheet)
 
@@ -106,11 +126,13 @@ only notice later, and forms that slow a two-second thought down.
 | --- | --- |
 | `OLSegmentedProgress(done:total:showsCurrent:)` | A batch's progress, one segment a step, done ones in the ring gradient spread over the whole bar, the current in `lineStrong`; continuous past 24 steps. Hidden from VoiceOver: pair it with a count |
 | `OLTokenChip(_:symbol:glyph:dot:fill:foreground:symbolTint:)` | A small capsule on any fill/words pair the tokens guarantee (a collection `fill` under ink, a soft status chip under its words) |
-| `OLStatTile(_:title:symbol:tint:)` | A count in a small card: glyph, small rounded figure, name; one VoiceOver element ("Filed, 2") |
 | `OLPrimaryLabel(_:symbol:block:)` | A filled primary button's words, white on the accent, muted when disabled. Needed inside `OLScreen`, whose column sets `foregroundStyle(OL.ink)`: that overrides `.borderedProminent`'s white, and ink on the accent is under 4:1. Worth folding into `olPrimaryButton()` itself |
 
 Also, outside `Features/`: `Platform/CaptureTextView.swift` gained `textStyle` (the field at title 2) and `example` (a placeholder line in the prompt's grey, sized into the field's height; VoiceOver still hears "New task"). Capture is its only user.
 
+Also in `Features/`: `Triage/TriageDecisions.swift` holds what both Triage and the Inbox's pane deal with: `TriageDecider` (what each decision does, on its pass), `TriageDecisions` (the discs, a row or a cluster) and `TriageSheets` (Pick a date, More's lists and Snooze's date, landing on the card they were opened on); `Inbox/InboxTriagePane.swift` is the Inbox's right-hand column.
+
 ## Known limits
 
-- The Increase Contrast age bar's colours are the Inbox's own (`InboxAgeTone`), not tokens: the collection's `text` tones lighten to near-white in dark with Increase Contrast, which suits words, not three parts of a bar.
+- The age bar's strengths are opacities of `OL.ink` over the page, so the parts and their counts hold their contrast for ink near black or near white on a near-white or near-black page; a coloured page would need them checked again.
+- Beside the Inbox's rows a row's VoiceOver hint still says "Opens the task" (`OLTaskChipRow`'s), where a tap shows its card.

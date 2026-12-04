@@ -13,6 +13,13 @@ import SwiftUI
 /// several to file, date or clear at once. What's snoozed waits at the end,
 /// each with the day it's back. Under them, the lists' tasks without a date
 /// open triage's No date pass.
+///
+/// On a window wide enough for two columns (an iPad's, either way up), the
+/// Inbox triages in place: the rows on the left, and on the right the
+/// picked one's triage card, its choices and decisions, as Triage deals it
+/// (`InboxTriagePane`). The first still to triage is picked as it opens, a
+/// tap on a row picks it, and each decision moves on to the next still to
+/// triage, so the page is the pass and Triage one by one isn't needed.
 struct InboxScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -21,22 +28,93 @@ struct InboxScreen: View {
     @State private var isSelecting = false
     /// Inbox folds are local to this view, independent of document folds.
     @State private var expanded: Set<UUID> = []
+    /// The page's width, for whether the rows and the card stand side by side.
+    @State private var width: CGFloat = 0
+    /// The row picked beside the card, by a tap or a decision moving on;
+    /// nil for the first still to triage.
+    @State private var picked: UUID?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { _ in
             page(now: env.now)
         }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+    }
+
+    /// The least width that sets the rows and the card side by side: the
+    /// rows at `listWidth`'s least, a hairline, and the card's least. An
+    /// iPad's window holds it either way up, beside the sidebar too; a task
+    /// opened in a column beside the page takes it away.
+    static let splitWidth: CGFloat = minListWidth + 1 + InboxTriagePane.minWidth
+    private static let minListWidth: CGFloat = 340
+    private static let maxListWidth: CGFloat = 420
+
+    /// The rows' column in a page `width` wide: a phone's measure, a little
+    /// under half the page, the card taking the rest.
+    static func listWidth(in width: CGFloat) -> CGFloat {
+        min(maxListWidth, max(minListWidth, (width * 0.45).rounded()))
     }
 
     private func page(now: Date) -> some View {
-        let navigator = env.navigator
         let closing = env.actions.closing
         let captures = Self.captures(in: library, closing: closing, now: now)
         let snoozed = library.snoozedInbox(now: now)
-        let outline = InboxTaskOutline(library: library)
-        let rootIDs = Set((captures + snoozed).map(\.id))
         // Oldest first, as triage deals it.
         let queue = library.inboxQueue(triage: env.triage, closing: closing, now: now)
+        let splits = showsWorkspaceToolbar && width >= Self.splitWidth && !(captures.isEmpty && snoozed.isEmpty)
+        return Group {
+            if splits {
+                let card = card(captures: captures, snoozed: snoozed, queue: queue, closing: closing)
+                HStack(spacing: 0) {
+                    list(now: now, captures: captures, snoozed: snoozed, queue: queue, beside: true, picked: card?.id)
+                        .frame(width: Self.listWidth(in: width))
+                    Rectangle()
+                        .fill(OL.line)
+                        .frame(width: 1)
+                        .ignoresSafeArea()
+                        .accessibilityHidden(true)
+                    InboxTriagePane(card: card, queue: queue) { decided in
+                        picked = Self.next(after: decided.id, in: captures, queue: queue)
+                    }
+                }
+            } else {
+                list(now: now, captures: captures, snoozed: snoozed, queue: queue, beside: false, picked: nil)
+            }
+        }
+        .modifier(SelectMode(isSelecting: $isSelecting, listTitle: "Inbox",
+                             tasks: (captures + snoozed).filter { !$0.isCompleted }))
+    }
+
+    /// The card beside the rows: the row picked, while it's still an open
+    /// task of the Inbox's, else the first still to triage in the rows'
+    /// order, else none: the pass is done.
+    private func card(captures: [Block], snoozed: [Block], queue: [Block], closing: Set<UUID>) -> Block? {
+        if let picked, let task = (captures + snoozed).first(where: { $0.id == picked }),
+           !task.isCompleted, !closing.contains(task.id) {
+            return task
+        }
+        let waiting = Set(queue.map(\.id))
+        return captures.first { waiting.contains($0.id) }
+    }
+
+    /// The row to pick once a decision is made on `decided`: the next one
+    /// down still to triage, else the first, else none.
+    static func next(after decided: UUID, in captures: [Block], queue: [Block]) -> UUID? {
+        let waiting = Set(queue.map(\.id)).subtracting([decided])
+        let order = captures.filter { waiting.contains($0.id) || $0.id == decided }
+        let after = order.drop { $0.id != decided }.dropFirst()
+        return (after.first ?? order.first { $0.id != decided })?.id
+    }
+
+    /// The page, or `beside` the card, the rows' column: with the card
+    /// there it drops Triage one by one, whose job the card does, a tap on a
+    /// row picks it, and the row `picked` is lit.
+    private func list(now: Date, captures: [Block], snoozed: [Block], queue: [Block],
+                      beside: Bool, picked: UUID?) -> some View {
+        let navigator = env.navigator
+        let closing = env.actions.closing
+        let outline = InboxTaskOutline(library: library)
+        let rootIDs = Set((captures + snoozed).map(\.id))
         let toTriage = queue.count
         let kept = library.keptInbox(kept: library.kept(by: env.triage), now: now).count { !env.actions.isClosing($0.id) }
         // What No date would deal now; once all of it is set aside, what it
@@ -44,6 +122,7 @@ struct InboxScreen: View {
         let undatedLeft = library.undatedCount(triage: env.undatedTriage, closing: env.actions.closing, now: now)
         let undated = undatedLeft > 0 ? undatedLeft : library.undatedCount(kept: [], closing: env.actions.closing, now: now)
         let selectable = (captures + snoozed).filter { !$0.isCompleted }
+        let pick: ((Block) -> Void)? = beside ? { self.picked = $0.id } : nil
         return OLScreen(identifier: PhoneRoute.inbox.screenIdentifier) {
             OLTopBar {
                 OLTitle("Inbox").padding(.leading, 10)
@@ -75,7 +154,9 @@ struct InboxScreen: View {
             } else {
                 InboxSummary(queue: queue, kept: kept, now: now, calendar: env.settings.calendar)
                     .padding(.top, 12)
-                if toTriage > 0 || kept == 0 {
+                if beside {
+                    // The card beside the rows is the pass.
+                } else if toTriage > 0 || kept == 0 {
                     // The screen's one filled button.
                     Button { navigator.open(.triage(.inbox)) } label: {
                         OLPrimaryLabel("Triage one by one", block: true)
@@ -95,14 +176,15 @@ struct InboxScreen: View {
                     .accessibilityIdentifier("inbox.reviewKept")
                 }
                 if !captures.isEmpty {
-                    rows(outline.rows(for: captures, rootIDs: rootIDs, expanded: expanded, closing: closing, now: now), now: now)
-                        .padding(.top, OLMetrics.groupGap)
+                    rows(outline.rows(for: captures, rootIDs: rootIDs, expanded: expanded, closing: closing, now: now),
+                         now: now, picked: picked, pick: pick)
+                        .padding(.top, beside ? OLMetrics.headerGap : OLMetrics.groupGap)
                 }
                 if !snoozed.isEmpty {
                     // Back by themselves on their day.
                     OLGroup("Snoozed") {
                         rows(outline.rows(for: snoozed, rootIDs: rootIDs, expanded: expanded, closing: closing,
-                                          now: now, includesSnoozed: true), now: now)
+                                          now: now, includesSnoozed: true), now: now, picked: picked, pick: pick)
                     }
                     .accessibilityIdentifier("inbox.snoozed")
                 }
@@ -118,15 +200,16 @@ struct InboxScreen: View {
                 .accessibilityIdentifier("inbox.undated")
             }
         }
-        .modifier(SelectMode(isSelecting: $isSelecting, listTitle: "Inbox", tasks: selectable))
     }
 
-    private func rows(_ rows: [InboxTaskOutline.Row], now: Date) -> some View {
+    /// `pick`: beside the card, what a tap on a row does instead of opening
+    /// it; the row `picked` is lit.
+    private func rows(_ rows: [InboxTaskOutline.Row], now: Date, picked: UUID?, pick: ((Block) -> Void)?) -> some View {
         OLCardRows(rows, lazy: true, depth: \.depth, shadow: .softCard) { row, separator in
             PhoneTaskDisclosureRow(taskTitle: row.task.displayTitle, separator: separator, progress: row.progress,
                                    isExpanded: row.isExpanded, identifier: "inbox.disclosure.\(row.id)",
                                    toggle: row.progress == nil ? nil : { toggle(row.id) }, labelFont: .caption) {
-                InboxRow(task: row.task, depth: row.depth, now: now)
+                InboxRow(task: row.task, depth: row.depth, now: now, isPicked: row.id == picked, pick: pick)
             }
         }
     }
@@ -159,7 +242,7 @@ struct InboxScreen: View {
 
 /// How much is waiting and how long it has: the count to triage at hero
 /// scale, then a bar of the day each came in (today, yesterday, earlier),
-/// warmer as it ages, with a legend of counts. Once all of it is set aside,
+/// stronger as it ages, with a legend of counts. Once all of it is set aside,
 /// how many were.
 private struct InboxSummary: View {
     let queue: [Block]
@@ -194,13 +277,12 @@ private struct InboxSummary: View {
             .contentTransition(.numericText(value: Double(queue.count)))
     }
 
-    /// Today in Today's gold, yesterday in amber, earlier in the Inbox's
-    /// copper: the collection's neighbours in order, never its brick, which
-    /// would read as late. With Increase Contrast, where those words' tones
-    /// all turn pale, the bar is taller, its parts three clear steps of
-    /// lightness ending on a rust, each with its count inside.
+    /// Ink at three strengths, the oldest the strongest in every appearance:
+    /// waiting longer reads as weighing more, without red, which means late,
+    /// and nothing in the Inbox is late. With Increase Contrast the bar is
+    /// taller, each part with its count inside.
     private func ages(_ ages: [(title: String, count: Int)]) -> some View {
-        let tones = InboxAgeTone.all.map(\.fill.color)
+        let tones = InboxAgeTone.all.map(\.fill)
         let shown = ages.indices.filter { ages[$0].count > 0 }
         return VStack(alignment: .leading, spacing: 10) {
             if contrast == .increased {
@@ -235,26 +317,22 @@ private struct InboxSummary: View {
     }
 }
 
-/// An age's colour in the Inbox's bar: its fill, which is the collection's
-/// words' tone at standard contrast, and the count's colour on it, which
-/// only Increase Contrast prints. With Increase Contrast the three are
-/// steps of lightness a clear way apart (about 2:1 from each other), the
-/// count on each at 4.5:1 or more, so the parts tell apart without hue.
+/// An age's colour in the Inbox's bar: ink at a strength over the page,
+/// today's faintest and earlier's full, and the count's colour on it, which
+/// only Increase Contrast prints: ink on the faint part, the page on the
+/// two stronger. The strengths are about 2:1 apart in lightness, so the
+/// parts tell apart without hue, and each count holds 4.5:1 on its part
+/// in light and dark (today 0.3: ink on about 0xBBBBBB; yesterday 0.65:
+/// the page on about 0x6B6B6B in light, 0xA2A2A2 in dark).
 private struct InboxAgeTone {
-    let fill: OLColorPair
-    let count: OLColorPair
+    let fill: Color
+    let count: Color
 
     /// Today, yesterday, earlier.
     static let all = [
-        InboxAgeTone(fill: OLColorPair(light: OL.Pair.item3Text.light, dark: OL.Pair.item3Text.dark,
-                                       increasedLight: 0xBFA35A, increasedDark: 0xE6D8AD),
-                     count: OLColorPair(light: 0xFFFFFF, dark: 0x141413, increasedLight: 0x1A1A1A, increasedDark: 0x141413)),
-        InboxAgeTone(fill: OLColorPair(light: OL.Pair.item2Text.light, dark: OL.Pair.item2Text.dark,
-                                       increasedLight: 0x8F5E24, increasedDark: 0xB88A4A),
-                     count: OLColorPair(light: 0xFFFFFF, dark: 0x141413, increasedLight: 0xFFFFFF, increasedDark: 0x141413)),
-        InboxAgeTone(fill: OLColorPair(light: OL.Pair.item1Text.light, dark: OL.Pair.item1Text.dark,
-                                       increasedLight: 0x6A2814, increasedDark: 0xA04722),
-                     count: OLColorPair(light: 0xFFFFFF, dark: 0x141413, increasedLight: 0xFFFFFF, increasedDark: 0xFFFFFF)),
+        InboxAgeTone(fill: OL.ink.opacity(0.3), count: OL.ink),
+        InboxAgeTone(fill: OL.ink.opacity(0.65), count: OL.ground),
+        InboxAgeTone(fill: OL.ink, count: OL.ground),
     ]
 }
 
@@ -283,10 +361,10 @@ private struct InboxAgeBar: View {
                     .padding(.horizontal, 8)
                     Color.clear.frame(width: 4)
                 }
-                .foregroundStyle(part.tone.count.color)
+                .foregroundStyle(part.tone.count)
                 .padding(.vertical, 3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(part.tone.fill.color)
+                .background(part.tone.fill)
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -346,6 +424,10 @@ private struct InboxRow: View {
     let task: Block
     let depth: Int
     let now: Date
+    /// Lit as the one whose card is beside the rows.
+    var isPicked = false
+    /// Beside the card, a tap picks the row rather than opening it.
+    var pick: ((Block) -> Void)?
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
@@ -356,8 +438,10 @@ private struct InboxRow: View {
                       priority: task.isCompleted ? .none : task.priority,
                       depth: depth, subtitle: details.subtitle, emphasizesTitle: true, trailing: details.trailing,
                       onToggle: { env.actions.toggle(task) },
-                      onOpen: { env.navigator.open(.taskDetail(task.id)) },
-                      dueControl: PhoneTaskRow.dueMenu(for: task, trailing: details.trailing, closing: closing, style: .chip))
+                      onOpen: { if let pick, !task.isCompleted { pick(task) } else { env.navigator.open(.taskDetail(task.id)) } },
+                      dueControl: PhoneTaskRow.dueMenu(for: task, trailing: details.trailing, closing: closing, style: .chip),
+                      isOpen: isPicked)
+            .background(isPicked ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)
     }
