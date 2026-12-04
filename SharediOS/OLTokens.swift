@@ -201,6 +201,9 @@ nonisolated enum OL {
         static let item5 = OLColorPair(light: 0xD0E092, dark: 0x6C7A37, increasedLight: 0xD0E092, increasedDark: 0x525C2A)
         /// Palette.lightItem5 / Palette.item5 at 4.5:1: the set's glyphs, words and rings
         static let item5Text = OLColorPair(light: 0x58671D, dark: 0xA5B760, increasedLight: 0x3E4915, increasedDark: 0xD5DDB4)
+        /// Palette.item3's wash (40% light, 20% dark, through a utility card): the place on show's
+        /// selection, under every place's words at 4.5:1 (7:1)
+        static let selection = OLColorPair(light: 0xEBE1C2, dark: 0x463F2C, increasedLight: 0xEBE1C2, increasedDark: 0x3F392A)
 
         /// The analogous collection, in hue order: each one's fill (under ink)
         /// and its words, glyphs and rings on a surface.

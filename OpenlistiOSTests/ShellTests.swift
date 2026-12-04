@@ -7,7 +7,7 @@ import Testing
 @testable import OpenlistiOS
 
 /// The app shell's colours: the selection wash the dock and the iPad sidebar
-/// draw (`OLColorPair.selection`), a list's own wash (`OLColorPair.wash`),
+/// draw (`OL.Pair.selection`), a list's own wash (`OLColorPair.wash`),
 /// and the Live Activity's Done.
 @MainActor
 struct ShellTests {
@@ -36,7 +36,7 @@ struct ShellTests {
         var words = OL.Pair.items.dropFirst().map(\.text)
         words += [OL.Pair.accentText, OL.Pair.muted, OL.Pair.ink]
         for pair in words {
-            for (word, washed) in zip(Self.values(pair), Self.values(OLColorPair.selection)) {
+            for (word, washed) in zip(Self.values(pair), Self.values(OL.Pair.selection)) {
                 let ratio = OLColorMath.contrast(word.value, washed.value)
                 #expect(ratio >= (word.increased ? 7 : 4.5), "\(String(pair.light, radix: 16)) on the selection, \(word.name): \(ratio)")
             }
@@ -62,6 +62,8 @@ struct ShellTests {
         let today = OLColorPair.wash(OL.Pair.items[3].fill)
         #expect(today.light == OLColorPair.mix(OL.Pair.surface.light, OL.Pair.items[3].fill.light, 0.4))
         #expect(today.dark == OLColorPair.mix(OL.Pair.surface.dark, OL.Pair.items[3].fill.dark, 0.2))
+        // The shell's selection is that wash, as derive_tokens.py derives it.
+        #expect(Self.values(OL.Pair.selection).map(\.value) == Self.values(today).map(\.value))
     }
 
     /// A back link names where it goes, cut at a word with an ellipsis when

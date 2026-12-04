@@ -143,7 +143,13 @@ struct NavigationTests {
         #expect(navigator.showsDock)
         navigator.open(.taskDetail(Self.id))
         #expect(!navigator.showsDock)
+        // Its History is a page inside the task: no dock there either.
+        navigator.open(.taskHistory(Self.id))
+        #expect(!navigator.showsDock)
+        #expect(!navigator.showsScreenBar)
         navigator.pop()
+        navigator.pop()
+        #expect(navigator.showsDock)
         let token = UUID()
         navigator.hidesDock(true, for: token)
         #expect(!navigator.showsDock)

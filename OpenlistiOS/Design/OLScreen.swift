@@ -201,6 +201,10 @@ extension EnvironmentValues {
     @Entry var olCloseColumn: OLColumnClose?
     /// The task open in the iPad's task column, on the page beside it: its
     /// row there shows selected, as a list's row does beside an inspector.
+    /// Set, it also says the column is open: the page's own buttons in the
+    /// window's toolbar (a list's Select and ⋯) stand down while it is, so
+    /// the bar over the column holds only Say tasks and the +, and the
+    /// column's own ×, star and ⋯ aren't crowded by a second row.
     @Entry var olOpenTaskID: UUID?
 }
 
