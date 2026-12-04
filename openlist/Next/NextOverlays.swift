@@ -736,7 +736,7 @@ extension NXChipModel {
                 NXChipModel(id: chip.id, label: "New #\(chip.label)", icon: "plus", tone: .neutral)
             }
         case let .priority(priority):
-            NXChipModel(id: chip.id, label: chip.label, icon: "exclamationmark", tone: priorityTone(priority),
+            NXChipModel(id: chip.id, label: chip.label, icon: "flag.fill", tone: priorityTone(priority),
                         fill: priority == .high)
         case .estimate: NXChipModel(id: chip.id, label: chip.label, icon: "timer", tone: .place(.amber))
         case .list:
@@ -746,7 +746,7 @@ extension NXChipModel {
         return model
     }
 
-    /// In the ink, as the rows' meter: High a step darker, never the
+    /// In the ink, with the rows' flag: High a step darker, never the
     /// lateness red.
     private static func priorityTone(_ priority: TaskPriority) -> NXTone {
         priority == .high ? .accent : .neutral

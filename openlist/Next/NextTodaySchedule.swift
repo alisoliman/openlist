@@ -8,8 +8,10 @@ import SwiftUI
 
 /// The sizes Today's schedule is drawn at.
 private enum NXDay {
-    /// The schedule column beside the tasks.
-    static let column: CGFloat = 288
+    /// The schedule column beside the tasks: wide enough that a session's
+    /// title keeps to one line with its time trailing, and two overlapping
+    /// items side by side each keep a readable half.
+    static let column: CGFloat = 320
     static let gap: CGFloat = 32
     /// The narrowest the task groups get beside the column.
     static let tasks: CGFloat = 480
@@ -47,19 +49,6 @@ private enum NXDay {
 
     static func range(_ start: Date, _ end: Date) -> String { "\(NXFormat.clock(start))–\(NXFormat.clock(end))" }
 
-    /// A session whose title takes two lines: its padding and two of the
-    /// title's 11/1.25 lines.
-    static let wrappedHeight: CGFloat = 34
-
-    /// Whether a session's title runs past one line in a box `width` wide,
-    /// beside its circle and, in a wide box, its start time.
-    static func titleWraps(_ title: String, width: CGFloat) -> Bool {
-        let titleFont = NSFont.systemFont(ofSize: NXType.caption, weight: .semibold)
-        let timeFont = NSFont.monospacedDigitSystemFont(ofSize: NXType.micro, weight: .medium)
-        let time = width >= 150 ? 6 + ("00:00" as NSString).size(withAttributes: [.font: timeFont]).width : 0
-        let room = width - 12 - 12 - 5 - time
-        return (title as NSString).size(withAttributes: [.font: titleFont]).width > room
-    }
 }
 
 // MARK: - Layout
@@ -768,9 +757,8 @@ private struct NXScheduleGrid: View {
                     }
                     ForEach(items) { item in
                         if let slot = item.layoutID.flatMap({ layout[$0] }) {
-                            let wrapped = wrappedHeight(item, slot, layout: layout, width: geo.size.width)
-                            entry(item, height: wrapped ?? slot.height, width: width(slot, geo.size.width), wraps: wrapped != nil)
-                                .frame(width: width(slot, geo.size.width), height: wrapped ?? slot.height)
+                            entry(item, height: slot.height, width: width(slot, geo.size.width))
+                                .frame(width: width(slot, geo.size.width), height: slot.height)
                                 .offset(x: x(slot, geo.size.width), y: slot.top)
                                 .zIndex(item.kind == .session ? 2 : 1)
                         }
@@ -807,20 +795,8 @@ private struct NXScheduleGrid: View {
         .padding(.vertical, NXDay.labelRoom)
     }
 
-    /// A session too short for its title on one line takes two, drawn on
-    /// past its end into the free time below, never over what comes next on
-    /// the hours; with no room for that it keeps one line, cut short.
-    private func wrappedHeight(_ item: TodaySchedule.Item, _ slot: CalendarOverlapLayout.Placement,
-                               layout: [String: CalendarOverlapLayout.Placement], width: CGFloat) -> CGFloat? {
-        guard item.block != nil, slot.height < NXDay.wrappedHeight,
-              NXDay.titleWraps(item.title, width: self.width(slot, width)) else { return nil }
-        let next = layout.values.filter { $0.id != slot.id && $0.top > slot.top + 0.5 }.map(\.top).min()
-        let room = (next.map { CGFloat($0) } ?? height) - CGFloat(slot.top) - 2
-        return room >= NXDay.wrappedHeight ? NXDay.wrappedHeight : nil
-    }
-
     @ViewBuilder
-    private func entry(_ item: TodaySchedule.Item, height: CGFloat, width: CGFloat, wraps: Bool = false) -> some View {
+    private func entry(_ item: TodaySchedule.Item, height: CGFloat, width: CGFloat) -> some View {
         let emphasis: NXScheduleEmphasis = item.isCurrent(at: now) ? .current : schedule.next?.id == item.id ? .next : .none
         if let meeting = item.meeting {
             NXScheduleMeeting(meeting: meeting, height: height, width: width, now: now, emphasis: emphasis)
@@ -829,8 +805,7 @@ private struct NXScheduleGrid: View {
                 }
                 .anchorPreference(key: NXMeetingFramesKey.self, value: .bounds) { [item.id: $0] }
         } else if let block = item.block {
-            NXScheduleSession(block: block, title: item.title, height: height, width: width, now: now, emphasis: emphasis,
-                              wraps: wraps)
+            NXScheduleSession(block: block, title: item.title, height: height, width: width, now: now, emphasis: emphasis)
         }
     }
 
@@ -838,7 +813,7 @@ private struct NXScheduleGrid: View {
         ZStack(alignment: .topTrailing) {
             ForEach(Array(hours), id: \.self) { hour in
                 Text(String(format: "%02d:00", hour % 24))
-                    .font(NX.mono(NXType.micro))
+                    .font(.system(size: NXType.micro, weight: .medium).monospacedDigit())
                     .foregroundStyle(NX.textQuaternary)
                     .padding(.trailing, 8)
                     .offset(y: CGFloat(hour - hours.lowerBound) * NXDay.hourHeight - 6)
@@ -848,7 +823,7 @@ private struct NXScheduleGrid: View {
             }
             if let nowY {
                 Text(NXFormat.clock(now))
-                    .font(NX.mono(NXType.micro, weight: .semibold))
+                    .font(.system(size: NXType.micro, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .padding(.vertical, 2)
                     .padding(.horizontal, 4)
@@ -949,7 +924,8 @@ private struct NXScheduleMeeting: View {
             if height >= 32 {
                 VStack(alignment: .leading, spacing: 1) {
                     title
-                        .lineSpacing(NXDay.titleLeading)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                         .padding(.vertical, NXDay.titleLeading / 2)
                     Text(NXDay.range(meeting.start, meeting.end))
                         .font(.system(size: NXType.micro, weight: .medium))
@@ -992,12 +968,14 @@ private struct NXScheduleMeeting: View {
 
 /// A planned task session, drawn as the Calendar draws it (`NXSessionLook`):
 /// a grey card with the task's checkbox in its list's colour, work under way
-/// solid ink, done a green tint, a slot gone by without work dashed red. On
-/// Today what's on now, and next, is outlined a step heavier. A click
-/// selects its task, a double-click opens it, as a row's do.
+/// solid ink (raised, with an ink rule, in dark mode), done a green tint, a
+/// slot gone by without work dashed red. On Today what's on now, and next,
+/// is outlined a step heavier. A click selects its task, a double-click
+/// opens it, as a row's do.
 private struct NXScheduleSession: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.nextLibrary) private var library
     let block: PlannedBlock
     let title: String
@@ -1006,9 +984,6 @@ private struct NXScheduleSession: View {
     let width: CGFloat
     let now: Date
     let emphasis: NXScheduleEmphasis
-    /// Drawn two lines tall for its title, past its own end: the start
-    /// trails the title rather than the range going under it.
-    var wraps = false
     @State private var hovering = false
     @State private var entered = true
 
@@ -1024,7 +999,8 @@ private struct NXScheduleSession: View {
         let movable = block.placementID != nil && !block.isActive && !done && task?.occurrenceID == block.occurrenceID
         // The Calendar's look, so a session reads the same on both screens.
         let look = NXSessionLook(working: working, done: done, missed: missed, listColor: list?.nxColor,
-                                 accent: style.accent, onAccent: style.onAccent)
+                                 accent: style.accent, onAccent: style.onAccent,
+                                 raised: NXSessionLook.raises(colorScheme, style))
         // Today draws what's on now, and next, a step heavier.
         let plain = !working && !done && !missed
         let ring: Color = plain && emphasis == .current ? NX.ink(0.6) : plain && emphasis == .next ? NX.ink(0.3) : look.ring
@@ -1054,13 +1030,15 @@ private struct NXScheduleSession: View {
                         .font(.system(size: NXType.caption, weight: .semibold))
                         .strikethrough(done)
                         .foregroundStyle(look.foreground)
-                        .lineLimit(wraps ? 2 : height < 30 ? 1 : nil)
+                        // One line, cut short in a narrow lane, its whole
+                        // title under the pointer.
+                        .lineLimit(1)
                         .truncationMode(.tail)
                         .lineSpacing(NXDay.titleLeading)
                         .padding(.vertical, NXDay.titleLeading / 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     // Too short for a second line: its start trails the title.
-                    if height < 34 || wraps, width >= 150 {
+                    if height < 34, width >= 150 {
                         Text(NXFormat.clock(block.start))
                             .font(.system(size: NXType.micro, weight: .medium))
                             .monospacedDigit()
@@ -1070,7 +1048,7 @@ private struct NXScheduleSession: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            if height >= 34, !wraps {
+            if height >= 34 {
                 Text(NXDay.range(block.start, block.end) + (note.map { " · " + $0 } ?? ""))
                     .font(.system(size: NXType.micro, weight: .medium))
                     .monospacedDigit()
@@ -1082,6 +1060,7 @@ private struct NXScheduleSession: View {
         }
         .padding(.vertical, 3)
         .padding(.horizontal, 6)
+        .padding(.leading, look.rule != nil ? 3 : 0)
         // A missed block's content keeps inside its dashed border, as the Calendar's.
         .padding(missed ? 1 : 0)
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
@@ -1089,6 +1068,10 @@ private struct NXScheduleSession: View {
         .overlay(RoundedRectangle(cornerRadius: missed ? 6 : 7, style: .continuous)
             .strokeBorder(ring, lineWidth: plain && emphasis == .current ? 1.5 : 1)
             .padding(missed ? 1 : 0))
+        // Raised work's leading rule, in the ink.
+        .overlay(alignment: .leading) {
+            if let rule = look.rule { Rectangle().fill(rule).frame(width: 3) }
+        }
         .overlay {
             if missed {
                 shape.strokeBorder(NXSessionLook.missedDash, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))

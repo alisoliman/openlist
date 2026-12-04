@@ -164,19 +164,14 @@ private struct NXListCard: View {
         let details = [dueToday > 0 ? "\(dueToday) due today" : nil, done > 0 ? "\(done) done" : nil,
                        done == 0 && dueToday == 0 ? (open.isEmpty ? "Nothing open" : "None due today") : nil]
             .compactMap { $0 }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 0) {
-            // A wash of the list's own colour, so the band reads as the
-            // list's cover, its glyph set on its edge.
-            ZStack {
-                NX.card
-                list.nxColor.opacity(0.18)
-            }
-                .frame(height: 58)
-                .overlay(alignment: .bottomLeading) {
-                    NXListGlyph(list: list, size: 30)
-                        .offset(x: 16, y: 14)
-                }
-                .zIndex(1)
+        return VStack(alignment: .leading, spacing: 12) {
+            // The list's emoji on a neutral tile, as the iPad's card and the
+            // list's own header set it: the emoji is the card's one colour
+            // up top, over a faint wash of the list's (`wash`).
+            NXListGlyph(list: list, size: 22)
+                .frame(width: 40, height: 40)
+                .background(NXListTile.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 9) {
                 // Long names and paths wrap, as in the design; every card in
                 // the row grows to match. The title's 600 15/1.2 is a point
@@ -193,11 +188,11 @@ private struct NXListCard: View {
                 // leading between lines and, halved, around them.
                 let metaLeading = max(0, NXType.caption * 1.3 - NX.lineHeight(NXType.caption))
                 // The open count as the iPad's card sets it: a figure in the
-                // list's own colour, its unit in small caps beside it.
+                // ink, its unit in small caps beside it.
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text("\(open.count)")
                         .font(NX.rounded(NXType.display))
-                        .foregroundStyle(NXListTone.text(list.nxHex))
+                        .foregroundStyle(NX.ink)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                     Text("open")
@@ -238,9 +233,10 @@ private struct NXListCard: View {
                 }
                 .padding(.top, 2)
             }
-            .padding(EdgeInsets(top: 20, leading: 16, bottom: 14, trailing: 16))
         }
+        .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(alignment: .top) { wash }
         .background(NX.card)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.ink(hovering ? 0.14 : 0.12)))
@@ -249,6 +245,16 @@ private struct NXListCard: View {
         // The design's 200ms lift, whatever the Motion setting.
         .animation(NX.ease(200), value: hovering)
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// A faint wash of the list's colour at the card's top, fading into the
+    /// card by the title, as the iPad's card tints its top: a tint, not a
+    /// band, in the list's derived wash (`NXListTone.wash`).
+    private var wash: some View {
+        let tint = NXListTone.wash(list.nxHex)
+        return LinearGradient(colors: [tint, tint.opacity(0)], startPoint: .top, endPoint: .bottom)
+            .frame(height: 96)
+            .accessibilityHidden(true)
     }
 }
 

@@ -330,7 +330,7 @@ struct NextSidebar: View {
         let count = library.openCount(in: list.id)
         let editing = renaming == .list(list.id)
         let ring: Color? = dropTargetID == list.id ? NX.dropRing : pulsing ? NX.selectedRing : nil
-        NXSidebarRow(on: on, pulsing: pulsing, ring: ring, selection: NXListTone.wash(list.nxHex), height: 29, title: list.displayTitle,
+        NXSidebarRow(on: on, pulsing: pulsing, ring: ring, selection: style.placeSelection, height: 29, title: list.displayTitle,
                      value: "\(count) open \(count == 1 ? "task" : "tasks")", isEditing: editing) {
             NXListGlyph(list: list, size: 12)
                 .frame(width: 16)

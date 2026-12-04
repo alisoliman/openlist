@@ -30,6 +30,20 @@ enum NXFormat {
         dayOffset(Store.nextWeekDay(from: now, calendar: calendar), now: now)
     }
 
+    /// A late due day as the phone and the widgets say it, "3d late"
+    /// (`CompactText.due`), so overdue reads the same on both; nil for today
+    /// or later.
+    static func late(_ date: Date, now: Date = .now) -> String? {
+        let offset = dayOffset(date, now: now)
+        return offset < 0 ? "\(-offset)d late" : nil
+    }
+
+    /// A late day in words, for VoiceOver: "3 days late", "1 day late".
+    static func spokenLate(_ date: Date, now: Date = .now) -> String? {
+        let days = -dayOffset(date, now: now)
+        return days > 0 ? (days == 1 ? "1 day late" : "\(days) days late") : nil
+    }
+
     /// "Today", "Tomorrow", "Yesterday", "Fri 25" within the week, else "3 Oct".
     static func dueLabel(_ date: Date?, now: Date = .now) -> String {
         guard let date else { return "No date" }

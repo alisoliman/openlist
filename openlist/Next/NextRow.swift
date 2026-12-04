@@ -621,8 +621,8 @@ struct NXScheduleChip: View {
         }
         .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }
-        .help("Change the due date")
-        .accessibilityLabel("Due \(chip.label)")
+        .help(chip.help.map { "\($0). Change the due date" } ?? "Change the due date")
+        .accessibilityLabel(chip.spoken ?? "Due \(chip.label)")
         .accessibilityHint("Changes the due date")
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             TaskSchedulePicker(block: task, initialSection: .due)
@@ -683,8 +683,8 @@ enum NXRowChips {
     /// phone's: "Fri 25", "Fri 25, 18:00", "Today", or a time today alone
     /// ("Today, 18:00" where `namesToday`, as the triage card has no rows
     /// around it). A time wears the clock and a day the calendar (the bell
-    /// is a reminder's); an earlier day is late, in red, and a time today
-    /// never is. With `dayInHeading` the day is the group's heading's: only
+    /// is a reminder's); an earlier day is late, "3d late" in red as the
+    /// phone says it, and a time today never is. With `dayInHeading` the day is the group's heading's: only
     /// a time shows, or no chip.
     static func due(_ task: Block, now: Date, dayInHeading: Bool = false, namesToday: Bool = false) -> NXChipModel? {
         guard let due = task.dueDate else { return nil }
@@ -694,15 +694,25 @@ enum NXRowChips {
         if dayInHeading {
             guard timed else { return nil }
             label = NXFormat.clock(due)
+        } else if let late = NXFormat.late(due, now: now) {
+            label = late
         } else if offset == 0, timed, !namesToday {
             label = NXFormat.clock(due)
         } else {
             label = NXFormat.dueLabel(due, now: now) + (timed ? ", \(NXFormat.clock(due))" : "")
         }
-        return NXChipModel(id: "due", label: label,
-                           icon: offset < 0 ? "exclamationmark.circle.fill" : timed ? "clock" : "calendar",
-                           tone: offset < 0 ? .over : offset == 0 ? .accent : .neutral, fill: offset < 0,
-                           schedules: true)
+        var chip = NXChipModel(id: "due", label: label,
+                               icon: offset < 0 ? "exclamationmark.circle.fill" : timed ? "clock" : "calendar",
+                               tone: offset < 0 ? .over : offset == 0 ? .accent : .neutral, fill: offset < 0,
+                               schedules: true)
+        // A late chip says how late, as the phone's; the day it was due is
+        // under the pointer and in what VoiceOver reads.
+        if offset < 0, !dayInHeading, let spoken = NXFormat.spokenLate(due, now: now) {
+            let day = NXFormat.dueLabel(due, now: now) + (timed ? ", \(NXFormat.clock(due))" : "")
+            chip.help = "Due \(day)"
+            chip.spoken = "Due \(day), \(spoken)"
+        }
+        return chip
     }
 
     /// The order a row keeps its chips in when it can't show them all:

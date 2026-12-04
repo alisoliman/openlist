@@ -379,6 +379,9 @@ struct NXPage<Content: View>: View {
     var measure: CGFloat? = NXPageMeasure.reading
     /// Row IDs in on-screen order, published for j/k and ⌘A.
     var rowIDs: [UUID] = []
+    /// The room under the content, where the last rows can scroll up into;
+    /// a page that fills the window to its foot keeps a margin instead.
+    var bottomPadding: CGFloat = 120
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -391,7 +394,7 @@ struct NXPage<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .padding(.top, 26)
                 .padding(.horizontal, 40)
-                .padding(.bottom, 120)
+                .padding(.bottom, bottomPadding)
             }
             .modifier(NXPageEntrance())
         }
