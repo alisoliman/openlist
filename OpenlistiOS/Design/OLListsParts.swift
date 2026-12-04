@@ -6,8 +6,8 @@
 import SwiftUI
 
 // Session C's parts for Lists, a list's page and its Icon & colour
-// (docs/design/ios-taste/C.md): the shelf card, the poster header and its
-// glass controls, the progress card, the live preview and the swatch.
+// (docs/design/ios-taste/C.md): the shelf card, the page's header (its
+// tile, wash and bar glyphs), the live preview, the swatch and its grid.
 // Candidates for the foundation once another screen needs them.
 
 // MARK: - A person's colour, readable
@@ -158,189 +158,214 @@ struct OLCompactLabelStyle: LabelStyle {
     }
 }
 
-// MARK: - Poster header (a list's page)
+// MARK: - The page header (a list's page)
 
-/// The top of a thing's page when the screen becomes the thing (ios-taste,
-/// Contacts): `OLPosterBackground` behind `content` and the top bar it
-/// holds, full-bleed, fading into the page below so the cards under it rise
-/// out of the colour rather than meet an edge. Above the screen's top, where
-/// only a pull down shows it, the mesh's top edge carries on flat: the mesh
-/// is drawn only where it's seen, which keeps the page cheap to snapshot as
-/// the app goes to the background.
-struct OLPosterHeader<Content: View>: View {
+/// The top of a list's page, as the Mac's header: on the page's own ground,
+/// a 56 pt tile of the list's colour behind its glyph (Icon & colour, on a
+/// list's page), the serif name beside it, and a quiet line of what's left
+/// ("7 open · 2 of 9 done") with a thin bar of how far through it is at its
+/// end. The list's colour names it in three quiet places: the tile, the
+/// bar's fill and `OLListWash` at the very top of the page. The tile keeps
+/// its size at every text size; at the accessibility sizes it sits beside
+/// the name's first line, and the line's parts stack.
+///
+/// The parts of the line are each a VoiceOver element, read as they show:
+/// "7 open", "2 of 9 done", "Archived".
+struct OLListHeader<Tile: View>: View {
+    let title: String
+    let open: Int
+    let total: Int
     let hex: UInt32
-    /// How far below the header the colour fades out.
-    var fade: CGFloat = 120
-    @ViewBuilder var content: Content
-    @Environment(\.olSurfaceMode) private var mode
+    var archived = false
+    @ViewBuilder var tile: Tile
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    init(title: String, open: Int, total: Int, hex: UInt32, archived: Bool = false, @ViewBuilder tile: () -> Tile) {
+        self.title = title
+        self.open = open
+        self.total = total
+        self.hex = hex
+        self.archived = archived
+        self.tile = tile()
+    }
+
+    var body: some View {
+        let large = dynamicTypeSize.isAccessibilitySize
+        HStack(alignment: large ? .top : .center, spacing: OLListTile.gap) {
+            tile
+            VStack(alignment: .leading, spacing: 4) {
+                OLTitle(title)
+                figures
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The line, and the bar at its end as the Mac's header has it; under
+    /// the line when they don't fit side by side, and the line's parts one
+    /// under another when they don't fit on one line.
+    private var figures: some View {
+        let parts = Self.parts(open: open, total: total, archived: archived)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                inline(parts)
+                if total > 0 {
+                    Spacer(minLength: 0)
+                    bar.frame(width: Self.barWidth)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                inline(parts)
+                if total > 0 { bar }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in text(part) }
+                }
+                if total > 0 { bar }
+            }
+        }
+        .font(OLFont.meta.monospacedDigit())
+        .foregroundStyle(OL.muted)
+    }
+
+    /// The bar's length beside the line.
+    private static var barWidth: CGFloat { 88 }
+
+    /// How far through the list is, in its colour; the line says it in words.
+    private var bar: some View {
+        OLProgressBar(value: total == 0 ? 0 : Double(total - open) / Double(total), tint: OLAccentTone.readable(hex), height: 4)
+            .accessibilityHidden(true)
+    }
+
+    /// "7 open · 2 of 9 done", "All done", "Empty", with "Archived" after.
+    private func inline(_ parts: [Part]) -> some View {
+        HStack(spacing: 5) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                if index > 0 { Text("·").accessibilityHidden(true) }
+                text(part)
+            }
+        }
+        .fixedSize()
+    }
+
+    private func text(_ part: Part) -> some View {
+        Text(part.text)
+            .foregroundStyle(part.isDone ? OL.successText : OL.muted)
+            .contentTransition(.numericText())
+    }
+
+    struct Part: Equatable {
+        let text: String
+        var isDone = false
+    }
+
+    /// The line's parts: what's open (or "All done", or "Empty" with
+    /// nothing at all), how many of all are done once some are, and
+    /// "Archived".
+    static func parts(open: Int, total: Int, archived: Bool) -> [Part] {
+        var parts: [Part] = []
+        if open > 0 {
+            parts.append(Part(text: "\(open) open"))
+            if total > open { parts.append(Part(text: "\(total - open) of \(total) done")) }
+        } else {
+            parts.append(total == 0 ? Part(text: "Empty") : Part(text: "All done", isDone: true))
+        }
+        if archived { parts.append(Part(text: "Archived")) }
+        return parts
+    }
+}
+
+/// A list's glyph on a tile of its colour: its emoji, or a symbol in the
+/// colour made readable, on the colour at 20% over the page (26% in dark,
+/// where a fifth of a colour sinks into the near-black), radius 14. A fixed
+/// 56 pt at every text size, as a page's icon is; 40 in Find's rows. With
+/// Increase Contrast a hairline draws its edge.
+struct OLListTile: View {
+    let icon: String
+    let hex: UInt32
+    var size: CGFloat = OLListTile.size
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
-    /// How far above the screen's top the colour reaches.
+    static let size: CGFloat = 56
+    /// Between the tile and the name.
+    static let gap: CGFloat = 14
+
+    /// How much of the list's colour the tile is.
+    static func share(_ scheme: ColorScheme) -> Double { scheme == .dark ? 0.26 : 0.20 }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size / 4, style: .continuous)
+        // An emoji drawn small in its own box (🗻) still fills the tile.
+        OLListGlyph(icon: icon.isEmpty ? "📋" : icon, accent: OLAccentTone.readable(hex),
+                    size: (size * 0.6).rounded(), scalesWithText: false)
+            .frame(width: size, height: size)
+            .background { shape.fill(OLColorPair.color(hex, opacity: Self.share(scheme))) }
+            .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
+            .accessibilityHidden(true)
+    }
+}
+
+/// The list's colour as a soft wash at the very top of its page: 10% of the
+/// colour as chosen, flat behind the status bar and the top bar's overscroll,
+/// fading to nothing by `fade` (160 pt) below the page's top. Put it in the
+/// header's `.background(alignment: .top)`; it runs the scroll's width,
+/// scrolls with the page, and never takes a tap.
+struct OLListWash: View {
+    let hex: UInt32
+    var fade: CGFloat = OLListWash.fade
+
+    /// The strongest it gets.
+    static let strength = 0.10
+    static let fade: CGFloat = 160
+    /// How far above the page's top it reaches, for a pull down.
     private static var overscroll: CGFloat { 800 }
 
-    init(hex: UInt32, fade: CGFloat = 120, @ViewBuilder content: () -> Content) {
-        self.hex = hex
-        self.fade = fade
-        self.content = content()
-    }
-
     var body: some View {
-        content
-            .frame(maxWidth: .infinity)
-            .background {
-                // The mesh's top row: its palest tone, then its middle one.
-                let tones = OLPosterBackground.tones(hex).map { $0.resolved(scheme, contrast: contrast) }
-                VStack(spacing: 0) {
-                    LinearGradient(stops: [.init(color: tones[1], location: 0), .init(color: tones[1], location: 0.5),
-                                           .init(color: tones[2], location: 1)],
-                                   startPoint: .leading, endPoint: .trailing)
-                        .frame(height: Self.overscroll)
-                    OLPosterBackground(accent: hex)
-                        .overlay(alignment: .bottom) {
-                            LinearGradient(colors: [mode.page.opacity(0), mode.page], startPoint: .top, endPoint: .bottom)
-                                .frame(height: fade * 1.6)
-                        }
-                }
-                .containerRelativeFrame(.horizontal)
-                .padding(.top, -Self.overscroll)
-                .padding(.bottom, -fade)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-    }
-}
-
-/// "< Lists" on a poster: ink on a glass capsule, since the honey link of
-/// other screens doesn't hold its contrast on every list's colour.
-/// VoiceOver hears where it goes.
-struct OLGlassBackButton: View {
-    let title: String
-    let action: () -> Void
-    /// The chevron grows with the title beside it.
-    @ScaledMetric(relativeTo: .body) private var chevron: CGFloat = 17
-
-    init(_ title: String, action: @escaping () -> Void) {
-        self.title = title
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 3) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: chevron, weight: .semibold))
-                Text(title.count > OLBackButton.longestTitle ? "Back" : title)
-                    .lineLimit(1)
-            }
-            .font(OLFont.link)
-            .foregroundStyle(OL.ink)
-            .padding(.leading, 12)
-            .padding(.trailing, 16)
-            .frame(minHeight: 44)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .contentShape(.capsule)
+        let color = OLColorPair.color(hex)
+        VStack(spacing: 0) {
+            color.opacity(Self.strength).frame(height: Self.overscroll)
+            // Eased out, so it has no edge where it ends.
+            LinearGradient(stops: [.init(color: color.opacity(Self.strength), location: 0),
+                                   .init(color: color.opacity(Self.strength * 0.55), location: 0.4),
+                                   .init(color: color.opacity(Self.strength * 0.18), location: 0.75),
+                                   .init(color: color.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: fade)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
-        .accessibilityLabel("Back to \(title)")
+        .padding(.top, -Self.overscroll)
+        .containerRelativeFrame(.horizontal)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
-/// A top-bar glyph on a poster: ink on a 44 pt glass disc. The label of a
-/// `Button` or `Menu`. The glyph grows with the text, as the back button's
-/// words beside it do, to half again its size; the disc grows around it.
-struct OLGlassCircle: View {
+/// A top-bar glyph to be a `Button`'s or `Menu`'s label: ink in a 44 pt
+/// target, as `OLIconButton(kind: .bare)` draws it, growing with the text
+/// beside it as far as the target leaves room.
+struct OLBarGlyph: View {
     let symbol: String
-    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     init(_ symbol: String) { self.symbol = symbol }
 
     var body: some View {
-        let size = min(glyph, 30)
+        let size = max(22, min(22 * scale, 44 * 0.7))
         Image(systemName: symbol)
-            .font(.system(size: size, weight: .semibold))
+            .font(.system(size: size, weight: .medium))
             .foregroundStyle(OL.ink)
-            .frame(width: size + 26, height: size + 26)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .frame(width: 44, height: 44)
             .contentShape(.circle)
             .contentShape(.hoverEffect, .circle)
     }
 }
 
-// MARK: - Progress
-
-/// A list's progress on its poster, as a glass card: the open count large
-/// ("7 open", or "All done" or "Empty" in its place), how many of all are
-/// done, and a bar in the list's colour. The figure is one VoiceOver
-/// element, read as it shows.
-struct OLListProgressCard: View {
-    let open: Int
-    let total: Int
-    let hex: UInt32
-    var archived = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        let done = total - open
-        OLCard(.material, padding: 16, spacing: 10) {
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-            layout {
-                figure
-                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                if total > 0 {
-                    Text("\(done) of \(total) done")
-                        .font(OLFont.meta.monospacedDigit())
-                        .foregroundStyle(OL.ink)
-                        .contentTransition(.numericText(value: Double(done)))
-                }
-            }
-            OLProgressBar(value: total == 0 ? 0 : Double(done) / Double(total), tint: OLAccentTone.readable(hex),
-                          track: OLAccentTone.pale(hex), height: 6)
-                .accessibilityHidden(true)
-            if archived {
-                Label("Archived", systemImage: "archivebox")
-                    .labelStyle(OLCompactLabelStyle())
-                    .font(OLFont.meta)
-                    .foregroundStyle(OL.ink)
-            }
-        }
-    }
-
-    @ViewBuilder private var figure: some View {
-        if open > 0 {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(open, format: .number)
-                    .font(OLFont.stat)
-                    .contentTransition(.numericText(value: Double(open)))
-                Text("open").font(OLFont.unit)
-            }
-            .foregroundStyle(OL.ink)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(open) open")
-            .accessibilityAddTraits(.isStaticText)
-        } else {
-            Label {
-                Text(total == 0 ? "Empty" : "All done")
-            } icon: {
-                Image(systemName: total == 0 ? "circle.dashed" : "checkmark.circle.fill")
-                    .foregroundStyle(total == 0 ? OL.ink : OL.success)
-            }
-            .labelStyle(OLCompactLabelStyle())
-            .font(OLFont.statSmall)
-            .foregroundStyle(OL.ink)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(total == 0 ? "Empty" : "All done")
-            .accessibilityAddTraits(.isStaticText)
-        }
-    }
-}
-
 // MARK: - Icon & colour
 
-/// The list's poster in miniature, live as its colour and emoji change:
-/// what the page will look like, before leaving the sheet.
+/// The list's header in miniature, live as its colour and emoji change: its
+/// tile and name on the page's ground under the wash, as the page will
+/// show them, before leaving the sheet.
 struct OLListPosterPreview: View {
     let title: String
     let icon: String
@@ -348,25 +373,25 @@ struct OLListPosterPreview: View {
     @Environment(\.olStyle) private var style
 
     var body: some View {
-        VStack(spacing: 10) {
-            Group {
-                if ListIcon.isSymbolName(icon) {
-                    OLGlassMonogram(symbol: icon, accent: hex, size: 76)
-                } else {
-                    OLGlassMonogram(icon.isEmpty ? "📋" : icon, accent: hex, size: 76)
-                }
-            }
-            .id(icon)
-            .transition(.opacity)
-            OLTitle(title, size: 26, lineHeight: 30, style: .title2)
-                .multilineTextAlignment(.center)
+        HStack(spacing: OLListTile.gap) {
+            OLListTile(icon: icon, hex: hex)
+                .id(icon)
+                .transition(.opacity)
+            OLTitle(title, size: 28, lineHeight: 32, style: .title)
                 .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 16)
+        .padding(.vertical, 22)
+        .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
-        .background { OLPosterBackground(accent: hex) }
+        .background(alignment: .top) {
+            OLListWash(hex: hex, fade: 100)
+        }
+        .background(OL.canvas)
         .clipShape(.rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous).strokeBorder(OL.line, lineWidth: 1)
+        }
         .animation(style.animation(.easeOut(duration: 0.25)), value: hex)
         .animation(style.animation(.easeOut(duration: 0.2)), value: icon)
         .accessibilityElement(children: .ignore)
@@ -401,5 +426,41 @@ struct OLColourSwatch: View {
             .frame(width: 48, height: 48)
             .contentShape(.circle)
             .contentShape(.hoverEffect, .circle)
+    }
+}
+
+/// Cells of one size in rows as even as the width allows: as many columns
+/// as fit, then as few as still hold every cell in that many rows, so eleven
+/// colours on a phone are six and five, never ten and one. Each column is
+/// an equal share of the width, the cell in its middle, offered the whole
+/// share as its target.
+nonisolated struct OLEvenGrid: Layout {
+    var cell: CGFloat = 48
+    var spacing: CGFloat = 4
+
+    /// How many columns `count` cells take across `width`.
+    func columns(count: Int, width: CGFloat) -> Int {
+        guard count > 0 else { return 1 }
+        let fit = max(1, Int((width + spacing) / (cell + spacing)))
+        let rows = (count + fit - 1) / fit
+        return (count + rows - 1) / rows
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let natural = CGFloat(subviews.count) * (cell + spacing) - spacing
+        let width = proposal.width ?? natural
+        let columns = columns(count: subviews.count, width: width)
+        let rows = CGFloat((subviews.count + columns - 1) / max(columns, 1))
+        return CGSize(width: width, height: max(0, rows * cell + (rows - 1) * spacing))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let columns = columns(count: subviews.count, width: bounds.width)
+        let share = bounds.width / CGFloat(columns)
+        for (index, subview) in subviews.enumerated() {
+            let row = CGFloat(index / columns), column = CGFloat(index % columns)
+            subview.place(at: CGPoint(x: bounds.minX + share * (column + 0.5), y: bounds.minY + row * (cell + spacing) + cell / 2),
+                          anchor: .center, proposal: ProposedViewSize(width: share, height: cell))
+        }
     }
 }

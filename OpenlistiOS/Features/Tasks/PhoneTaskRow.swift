@@ -51,7 +51,10 @@ struct PhoneTaskRow: View {
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
                             showsDueToday: showsDueToday, now: env.now, calendar: env.settings.calendar)
-        let source = subtitle == nil || context == .today ? nil : library.list(task.listID)
+        // The list's glyph beside its name, as the Mac's rows wear it; not
+        // beside Today's "Subtask of …", which names a task.
+        let list = subtitle == nil ? nil : library.list(task.listID)
+        let source = context == .today && subtitle != list?.displayTitle ? nil : list
         let state = Self.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar)
         OLTaskChipRow(title: task.displayTitle,
                       state: state,
@@ -59,8 +62,9 @@ struct PhoneTaskRow: View {
                       depth: depth,
                       highlight: highlight,
                       subtitle: subtitle,
-                      subtitleIcon: source?.icon,
-                      subtitleAccent: source.map { OLAccentTone.readable($0.accent) } ?? OL.muted,
+                      // The Inbox in the tray glyph its tab wears.
+                      subtitleIcon: source.map { $0.isSystemInbox ? "tray" : $0.icon },
+                      subtitleAccent: source.map { OLAccentTone.readable($0.displayAccentHex) } ?? OL.muted,
                       note: Self.noteMatch(for: task, words: highlight),
                       emphasizesTitle: emphasizesTitle || context == .today,
                       trailing: trailing,

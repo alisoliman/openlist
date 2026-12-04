@@ -24,7 +24,9 @@ struct ListsTaskOverviewTests {
         #expect(library.open.count == tasks.count)
         #expect(ListsScreen.summary(open: library.open.count, inbox: library.open.count(where: library.isInbox),
                                     hasLists: true) == "25 open · 19 in lists · 6 in Inbox")
-        #expect(ListsTasksGroup.title(open: tasks.count) == "25 open")
+        // The queue says its count only once it's narrowed: the sentence says the whole.
+        #expect(ListsTasksGroup.title(open: tasks.count, filtered: false) == nil)
+        #expect(ListsTasksGroup.title(open: 3, filtered: true) == "3 open")
         #expect(ListsScreen.summary(open: 5, inbox: 0, hasLists: true) == "5 open")
         #expect(ListsScreen.summary(open: 2, inbox: 2, hasLists: false) == "2 open, all in Inbox")
         #expect(ListsScreen.summary(open: 0, inbox: 0, hasLists: true) == "Nothing open")

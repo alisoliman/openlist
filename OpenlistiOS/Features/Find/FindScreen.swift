@@ -97,8 +97,27 @@ private struct FindPage: View {
     @State private var didStart = false
     @FocusState private var isFocused: Bool
     @Environment(\.showsWorkspaceToolbar) private var showsSidebar
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.olStyle) private var style
 
     var body: some View {
+        ScrollViewReader { scroll in
+            page
+                // At the accessibility sizes the title and the way back take
+                // most of what the keyboard leaves: typing scrolls the field
+                // to the top, so its chips and the start's show above the keys.
+                .onChange(of: isFocused) { _, focused in
+                    guard focused, dynamicTypeSize.isAccessibilitySize else { return }
+                    withAnimation(style.animation(.easeOut(duration: 0.3))) {
+                        scroll.scrollTo(Self.field, anchor: .top)
+                    }
+                }
+        }
+    }
+
+    private static let field = "find.field"
+
+    @ViewBuilder private var page: some View {
         let navigator = env.navigator
         let language = library.findQuery
         let full = (tokens + filters + [text]).joined(separator: " ")
@@ -128,6 +147,7 @@ private struct FindPage: View {
                 }
             }
             .padding(.top, OLMetrics.headerGap)
+            .id(Self.field)
             .onChange(of: text) { _, typed in absorb(typed, language: language) }
             .onSubmit { absorb(text + " ", language: language) }
             .accessibilityIdentifier("find.field")
@@ -299,7 +319,7 @@ private struct FindPage: View {
     }
 }
 
-/// A list Find's words name: its glyph on a glass disc, its name with the
+/// A list Find's words name: its glyph on its tile, its name with the
 /// words lit, its open count. Opens the list. At the accessibility sizes
 /// the count goes under the name, which keeps the row's width for its words.
 private struct FindListRow: View {
@@ -316,13 +336,8 @@ private struct FindListRow: View {
         let stacks = dynamicTypeSize.isAccessibilitySize
         Button { env.navigator.open(.list(list.id)) } label: {
             HStack(spacing: 14) {
-                Group {
-                    if ListIcon.isSymbolName(list.icon) {
-                        OLGlassMonogram(symbol: list.icon, accent: hex, size: 40)
-                    } else {
-                        OLGlassMonogram(list.icon.isEmpty ? "📋" : list.icon, accent: hex, size: 40)
-                    }
-                }
+                // The tile that heads its page, smaller.
+                OLListTile(icon: list.isSystemInbox ? "tray" : list.icon, hex: hex, size: 40)
                 let layout = stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                     : AnyLayout(HStackLayout(spacing: 14))
                 layout {

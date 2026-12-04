@@ -9,8 +9,9 @@ import UIKit
 /// A list's Icon & colour, from its page's disc or menu, as the Mac's Icon &
 /// Colour: the list colours, the suggested emoji and any other from the
 /// emoji keyboard. A designed picker, not a form (docs/design/ios-taste/C.md):
-/// a live miniature of the list's poster on top, then the colours as discs
-/// and the emoji as a grid, each pick showing at once, one step with Undo.
+/// a live miniature of the list's header on top, then the colours as discs
+/// in rows as even as the width allows, and the emoji as a grid, each pick
+/// showing at once, one step with Undo.
 struct ListAppearanceSheet: View {
     let list: TaskList
     @Environment(PhoneEnvironment.self) private var env
@@ -18,7 +19,6 @@ struct ListAppearanceSheet: View {
     @Environment(\.colorScheme) private var scheme
 
     private static let emojiColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
-    private static let colourColumns = [GridItem(.adaptive(minimum: 48), spacing: 4)]
 
     var body: some View {
         let glyph = list.glyph
@@ -40,7 +40,7 @@ struct ListAppearanceSheet: View {
                             .foregroundStyle(OLAccentTone.readable(hex))
                             .accessibilityHidden(true)
                     } content: {
-                        LazyVGrid(columns: Self.colourColumns, spacing: 4) {
+                        OLEvenGrid(cell: 48, spacing: 4) {
                             ForEach(ListAccent.allCases) { accent in
                                 let isOn = list.accent == accent
                                 Button { env.actions.setAppearance(accent: accent, for: list) } label: {
