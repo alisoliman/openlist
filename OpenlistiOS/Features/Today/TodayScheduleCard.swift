@@ -173,14 +173,17 @@ struct TodayScheduleCard: View {
 
     @ViewBuilder private func line(_ line: TodayNowNext.Line, lead: Bool = false) -> some View {
         let id = "today.schedule.\(line.role == .next ? "next" : "now")"
-        let color = line.listID.flatMap { library.list($0) }?.accent.color
+        // The list's glyph, as its tasks' rows wear it: the Inbox's tray.
+        let list = line.listID.flatMap { library.list($0) }
+        let icon = list.map { $0.isSystemInbox ? "tray" : $0.icon }
+        let accent = list.map { OLAccentTone.readable($0.displayAccentHex) } ?? OL.muted
         let drawn = Group {
             if lead {
                 OLNowLead(role: line.role, label: line.leadLabel, symbol: line.symbol, title: line.title,
-                          figure: line.figure, context: line.context, listColor: color, detail: line.detail,
-                          tint: PhoneTab.today.identity.text)
+                          figure: line.figure, context: line.context, listIcon: icon, listAccent: accent,
+                          detail: line.detail, tint: PhoneTab.today.identity.text)
             } else {
-                OLNowCardLine(role: line.role, title: line.title, detail: line.detail, listColor: color)
+                OLNowCardLine(role: line.role, title: line.title, detail: line.detail, listIcon: icon, listAccent: accent)
             }
         }
         switch line.kind {

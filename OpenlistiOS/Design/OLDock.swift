@@ -9,12 +9,15 @@ import SwiftUI
 
 /// The floating dock: Today, Inbox, Lists and Work in a 64 pt capsule, and the
 /// accent + beside it (`.dock`, `.tabbar`, `.fab`), in Liquid Glass. Each tab
-/// shows its symbol over a one-word label, filled while it's on show and in
-/// its screen's colour (`PhoneTab.identity`) on the shell's one selection
-/// wash (`OL.selectionWash`), as the HIG asks of tab bars (Tab bars › Best
-/// practices: "Include tab labels to help with navigation", "Prefer filled
-/// symbols"). VoiceOver reads each as a tab ("Inbox, 6 to triage") and the
-/// + as "New task", or "New task in Weekend in Kyoto" on that list's page.
+/// shows its symbol over a one-word label, filled while it's on show. One
+/// accent, whichever tab: the tab on show in the accent's words
+/// (`OL.accentText`) on the shell's one selection wash (`OL.selectionWash`),
+/// the rest in the secondary ink, as a system tab bar keeps one tint, and
+/// the Inbox's count in the accent with white digits, as the iPad's and the
+/// Mac's sidebars draw it (HIG Tab bars › Best practices: "Include tab
+/// labels to help with navigation", "Prefer filled symbols"). VoiceOver
+/// reads each as a tab ("Inbox, 6 to triage") and the + as "New task", or
+/// "New task in Weekend in Kyoto" on that list's page.
 struct OLDock: View {
     @Binding var tab: PhoneTab
     var inboxCount: Int
@@ -88,7 +91,7 @@ struct OLDock: View {
                     .minimumScaleFactor(0.85)
             }
             .dynamicTypeSize(.large)
-            .foregroundStyle(isOn ? item.identity.text : OL.muted)
+            .foregroundStyle(isOn ? OL.accentText : OL.muted)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background {
                 if isOn {
@@ -120,17 +123,18 @@ struct OLDock: View {
     /// `.badge`: 3 pt from the tab's top, by the symbol's top right, its left
     /// edge 5 pt right of centre.
     /// The halves split the tab, so the badge grows rightward from there. In
-    /// the highlight, the palette's 10% for badges.
+    /// the accent with white digits (4.9:1 in light, 7:1 in dark and with
+    /// Increase Contrast), the app's one accent, as the + beside it.
     private var badge: some View {
         HStack(alignment: .top, spacing: 0) {
             Color.clear.frame(height: 0)
             Text(inboxCount > 99 ? "99+" : "\(inboxCount)")
                 .font(OLFont.badge)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .foregroundStyle(OL.onHighlight)
+                .foregroundStyle(OL.onAccent)
                 .padding(.horizontal, 5)
                 .frame(minWidth: 18, minHeight: 18)
-                .background(OL.highlight, in: .capsule)
+                .background(OL.accent, in: .capsule)
                 .fixedSize()
                 .contentTransition(.numericText())
                 .padding(.leading, 5)
@@ -286,12 +290,15 @@ extension View {
 
 // MARK: - C24 Tray
 
-/// The tray (`.tray`): a `floatingBar` card (a warm dark in both
-/// appearances), 16 pt corners, a message in white, its Undo, and a 2 pt
-/// bar in the honey draining over the message's time, whatever happened: a
-/// failure says so in words and a glyph, not in the bar's colour. At the
-/// accessibility sizes the task it names keeps to one line and Undo takes a
-/// line of its own, so the tray stays a few lines high.
+/// The tray (`.tray`): a card in the other appearance's colours, so it
+/// stands off whatever page it's over: the warm dark with white words over
+/// a light page, the paper with ink over a dark one, where a dark tray
+/// would sink among the cards. A hairline holds its edge (stronger with
+/// Increase Contrast), 16 pt corners, its Undo, and a 2 pt bar in the honey
+/// draining over the message's time, whatever happened: a failure says so
+/// in words and a glyph, not in the bar's colour. At the accessibility
+/// sizes the task it names keeps to one line and Undo takes a line of its
+/// own, so the tray stays a few lines high.
 struct OLTrayView: View {
     let message: TrayMessage
     let action: () -> Void
@@ -300,7 +307,7 @@ struct OLTrayView: View {
     var announces = true
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var colorScheme
     @State private var drained = false
     /// How far it's being swiped down, which it follows; let go short of
     /// dismissing, it settles back.
@@ -329,20 +336,23 @@ struct OLTrayView: View {
                 .frame(minHeight: 56)
             }
         }
-        .background(OL.floatingBar)
+        .background(Self.surface)
         .overlay(alignment: .bottomLeading) {
             GeometryReader { proxy in
                 Rectangle()
-                    .fill(onBar(OL.Pair.accentText))
+                    .fill(OL.accentText)
                     .frame(width: proxy.size.width * remaining, height: 2)
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             .accessibilityHidden(true)
         }
         .clipShape(shape)
-        .background { shape.fill(OL.floatingBar).olShadow(.float) }
-        // A hairline to hold its edge against a dark page.
-        .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
+        // A hairline to hold its edge: the tray's own appearance's line.
+        .overlay { shape.strokeBorder(OL.line, lineWidth: 1) }
+        // Every colour inside, the tokens included, from the other appearance.
+        .environment(\.colorScheme, colorScheme == .dark ? .light : .dark)
+        // The shadow the page's appearance casts.
+        .background { shape.fill(Self.surface).olShadow(.float) }
         // It goes down with the finger, a little up against it, and a flick
         // down sends it off however short.
         .offset(y: pull > 0 ? pull : pull / 4)
@@ -369,7 +379,7 @@ struct OLTrayView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if message.tone == .danger {
                 Image(systemName: message.icon ?? "exclamationmark.circle")
-                    .foregroundStyle(onBar(OL.Pair.danger))
+                    .foregroundStyle(OL.danger)
                     .accessibilityHidden(true)
             }
             if stacks, let quoted = message.quoted {
@@ -391,7 +401,7 @@ struct OLTrayView: View {
             }
         }
         .font(OLFont.note)
-        .foregroundStyle(OL.onTray)
+        .foregroundStyle(OL.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -401,10 +411,10 @@ struct OLTrayView: View {
         Button(action: action) {
             Text(title)
                 .font(OLFont.buttonSmall)
-                .foregroundStyle(OL.onTray)
+                .foregroundStyle(OL.ink)
                 .padding(.horizontal, 14)
                 .frame(maxWidth: fills ? .infinity : nil, minHeight: fills ? 44 : 36)
-                .background(OL.onTray.opacity(0.14), in: .capsule)
+                .background(OL.ink.opacity(0.12), in: .capsule)
                 .contentShape(.hoverEffect, .capsule)
                 // A 44 pt target around the 36 pt capsule.
                 .padding(.vertical, fills ? 0 : 4)
@@ -415,11 +425,12 @@ struct OLTrayView: View {
         .accessibilityIdentifier("tray.action")
     }
 
-    /// A token as the dark palette draws it, whatever the appearance: the
-    /// bar is dark in both.
-    private func onBar(_ pair: OLColorPair) -> Color {
-        pair.resolved(.dark, contrast: contrast)
-    }
+    /// The tray's card, drawn in the other appearance: its dark (the light
+    /// page's) is the warm dark of a dark mode's utility card, darker with
+    /// Increase Contrast, the floating bar's; its light (the dark page's) the
+    /// paper. Ink reads on each at 12:1 or more.
+    private static let surface = OLColorPair(light: 0xF7F4ED, dark: 0x35322D,
+                                             increasedLight: 0xFCFBF7, increasedDark: 0x24221F).color
 
     private var remaining: CGFloat {
         guard !message.stays else { return 1 }

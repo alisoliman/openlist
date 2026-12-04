@@ -488,8 +488,8 @@ struct OLMeetingDetails: View {
         if !calendar.isDate(start, inSameDayAs: now), !calendar.isDate(end, inSameDayAs: now) || end <= now {
             return CompactText.day(start, now: now, calendar: calendar)
         }
-        if start > now { return "In \(OLFormat.span(OLFormat.minutes(from: now, to: start)))" }
-        if end > now { return "Now · \(OLFormat.span(OLFormat.minutes(from: now, to: end))) left" }
+        if start > now { return "In \(OLFormat.span(PhoneWork.clockMinutes(from: now, to: start)))" }
+        if end > now { return "Now · \(OLFormat.span(PhoneWork.clockMinutes(from: now, to: end))) left" }
         return "Ended " + NXFormat.relative(end, now: now)
     }
 

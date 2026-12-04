@@ -13,13 +13,16 @@ struct WorkDayLists: View {
     let now: Date
     /// What's in hand, which the card above shows and the queue leaves out.
     let inHand: UUID?
+    /// Above the first group: a group's gap under the cards, none where it
+    /// heads a column of its own (a wide iPad's).
+    var leadSpacing: CGFloat = OLMetrics.groupGap
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
         let planned = Self.planned(env.calendar.visibleBlocks, now: now, inHand: inHand, calendar: env.settings.calendar)
         let sessions = Self.sessions(env.store.workSessions(), now: now, calendar: env.settings.calendar)
         VStack(alignment: .leading, spacing: 0) {
-            OLGroup("Planned today") {
+            OLGroup("Planned today", topSpacing: leadSpacing) {
                 if planned.isEmpty {
                     WorkQueueEmpty(inHand: inHand != nil)
                 } else {

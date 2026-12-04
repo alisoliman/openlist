@@ -107,19 +107,16 @@ struct OLNowLead: View {
     let figure: String
     /// What follows the figure: "in 50 min · Hiring loop", a list's name.
     var context: String?
-    /// A session's list colour, a dot before its context.
-    var listColor: Color?
+    /// A session's list's glyph before its context, as task rows wear it:
+    /// its emoji, or its symbol in `listAccent` (the Inbox's tray).
+    var listIcon: String?
+    var listAccent: Color = OL.muted
     /// VoiceOver's whole detail: "Working · 50 min left · Q3 planning".
     let detail: String
     var tint: Color = OL.accentText
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// How far above its words' baseline the list's dot sits: the middle of
-    /// a footnote's lowercase, at any text size.
-    @ScaledMetric(relativeTo: .footnote) private var dotLift: CGFloat = 4
 
     var body: some View {
-        // Read here: the guide's closure runs off the main actor.
-        let lift = dotLift
         VStack(alignment: .leading, spacing: 6) {
             OLModuleLabel(label, symbol: symbol, tint: tint)
             Text(title)
@@ -139,12 +136,8 @@ struct OLNowLead: View {
                     .lineLimit(1)
                     .layoutPriority(1)
                 if let context {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if let listColor {
-                            Circle().fill(listColor)
-                                .frame(width: 7, height: 7)
-                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + lift }
-                        }
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        if let listIcon { OLListGlyph(icon: listIcon, accent: listAccent, size: 12) }
                         Text(context)
                             .font(OLFont.meta)
                             .monospacedDigit()

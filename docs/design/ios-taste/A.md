@@ -67,8 +67,8 @@ Mode: Dashboard.
 
 ## Activity
 
-**0.5 s:** a big gold "81" over a field of honey bars, one per day for twelve
-weeks; then the picked day's list.
+**0.5 s:** a big "81" beside a grid of honey squares, a week a column for
+twelve weeks, each with its count; then the picked day's list.
 
 **Who.** Someone at the end of the day or week, curious or wanting a lift:
 "am I getting things done?", or looking for what they did on Tuesday, or
@@ -85,11 +85,11 @@ that say nothing about rhythm.
 
 | Feature | Priority | Component |
 | --- | --- | --- |
-| How much got done | Must | Hero card: `OLHeroMetric` for the twelve weeks' total in the accent, the streak as a stat beside it. |
-| The trend, and picking a day | Must | A Swift Charts bar chart of completions per day across the twelve weeks in the same card, the daily average as a dashed rule, the picked day's bar in ink with a rule and its count above (not colour alone). A tap picks the day nearest it; each day is its own VoiceOver button. Replaces the heatmap: one visualisation of one data set. |
+| How much got done | Must | Hero card: `OLHeroMetric` for the twelve weeks' total, the streak as a stat beside it, both in ink. |
+| The trend, and picking a day | Must | `OLActivityHeatmap`, the Mac's heatmap: a column a week, its days down it, each shaded by its band with its count written in it, months over it, weekdays beside it, the bands named under it. The picked day has an ink ring, today an accent one (not colour alone: the heavier ring is the picked one, and each says so to VoiceOver). A tap picks the day; each day is its own VoiceOver button. |
 | What happened that day | Must | The picked day's card of rows, its count as a small stat in the header. |
 | Recent changes, Undo | Should | The card of change rows as before. |
-| Nothing done yet | Could | `OLSkeletonState(.chart)` in the hero card. |
+| Nothing done yet | Could | The empty grid, and a line under it: "Nothing done yet. Each task you complete shades its day." |
 
 Mode: Dashboard.
 
@@ -138,15 +138,48 @@ Mode: Dashboard.
 
 ### Activity
 
-- **Hero card**: the twelve weeks' count as an `OLHeroMetric` in the accent,
-  the streak as a stat beside it, and `OLDailyBars` under them: a bar a day,
-  the average as a dashed rule with its value, the picked day in ink with a pin
-  and its date and count. A tap picks the day; each day is a VoiceOver button.
-  The heatmap it replaces drew the same data a second way. Skill: show data;
-  Health's metric template; one visualisation per data set.
+- **Hero card** (round 3): the twelve weeks' count and the streak, both in
+  ink (round 2 set the count in the accent and the streak in ink, two colours
+  for two figures of one kind), and `OLActivityHeatmap` under them on the
+  phone, beside them on a wide card (an iPad), at the Mac's 30 pt day. It
+  replaces round 2's daily bars (`OLDailyBars`), which read as a barcode and
+  drew the data differently from the Mac's heatmap. A day's count is written
+  in it in ink, or on the two strongest bands white (light) or the page's
+  near-black (dark): 4.5:1 or more on every band in every appearance. The
+  grid keeps its size at every text size (its labels to extra large), with
+  the Large Content Viewer on each day; the picked day below says it in full.
 - **The picked day**: its count as a small stat in the group's header.
-- With nothing done, the chart's skeleton.
+- With nothing done, the empty grid and a line saying how it fills.
 - Dashboard mode.
+
+### Round 3: the dock, the tray, Select, the iPad's columns
+
+- **Dock** (`OLDock`): one accent. The tab on show draws its symbol and word
+  in `OL.accentText` on `OL.selectionWash` whichever tab it is, the others in
+  the secondary ink; the Inbox's count is `OL.accent` with white digits, as
+  the iPad's and Mac's sidebars draw it. Round 2 drew each tab in its
+  screen's colour and the badge in the teal highlight. The tabs keep their
+  size at every text size, with the Large Content Viewer on each.
+- **Tray** (`OLTrayView`): drawn in the other appearance's colours, so it
+  stands off any page: the warm dark with white words over a light page, the
+  paper with ink over a dark one, where the dark tray sank among the cards.
+  A hairline in the tray's own line colour holds its edge (stronger with
+  Increase Contrast); the shadow stays the page's.
+- **Select** (`SelectMode`): subtasks stay indented under their task, as on
+  the list page. A subtask whose task isn't open to pick steps out to the
+  nearest one that is.
+- **Today beside its hours** (iPad, `PadToday`): with the schedule column on
+  show, Today drops its Timeline button, which would open the hours already
+  beside it.
+- **Work on a wide iPad**: "Planned today" sits on the line "Work" does, the
+  two columns' headings on one baseline.
+- **The Now card's lists** (`OLNowLead`, and `OLNowCardLine` for Next): a
+  session's list is marked by its glyph, as task rows mark it (round 3's
+  fix 16, session C): its emoji, or its symbol in its readable colour, the
+  Inbox's tray; no longer a colour dot.
+- **Minutes**: "50 min left" and "in 50 min" count from the clock's minute
+  (`PhoneWork.clockMinutes`), so the work's end and the next start, a few
+  seconds apart, can't read a minute apart on one card.
 
 ## New components (to promote)
 
@@ -159,7 +192,7 @@ Mode: Dashboard.
 | `OLTightLabel` | same | A label style with the glyph close to its words |
 | `OLWeekScale` | `OpenlistiOS/Design/OLTimelineParts.swift` | The week strip as a scale, with each day's load |
 | `OLDayTimeline`, `OLDayBlock` | same | `OLTimeline` with meetings drawn apart by shape |
-| `OLDailyBars` | `OpenlistiOS/Design/OLActivityParts.swift` | Completions per day as Swift Charts bars that pick a day |
+| `OLActivityHeatmap` | `OpenlistiOS/Design/OLActivityParts.swift` | The Mac's twelve-week heatmap, counts in its days, which pick a day |
 
 ## For the foundation
 
@@ -181,6 +214,6 @@ rows sit on either mode's card.
 
 ## Follow-ups after merge
 
-- On a wide iPad (session E's `OLPadColumn`), Timeline at `.companion` can
-  drop its "Today" header, eyebrow and view toggle, and Today at `.primary` its
-  Timeline button.
+- On a wide iPad (session E's `OLPadColumn`), Timeline at `.companion` drops
+  its "Today" header and view toggle, and Today at `.primary` its Timeline
+  button (round 3).
