@@ -348,7 +348,38 @@ final class CaptureGalleryUITests: XCTestCase {
                   screen: "screen.gallery"))
     }
 
+    // MARK: Session C
+
+    /// Lists' cards scrolled to their end: the last card, New list and
+    /// the folds come to rest clear of the dock, at every text size.
+    func test31_lists_end() {
+        let app = open("lists", screen: "screen.lists")
+        let cards = app.buttons["lists.view.cards"]
+        if cards.exists, !cards.isSelected { cards.tap() }
+        scrollToEnd(app)
+        snap(app)
+    }
+
+    /// A list's page scrolled to its end: "1 done" clear of the dock.
+    func test32_list_page_end() {
+        let app = open("list:Weekend in Kyoto", screen: "screen.list")
+        scrollToEnd(app)
+        snap(app)
+    }
+
+    /// Find's results scrolled to their end, the last row clear of the dock.
+    func test33_find_end() {
+        let app = open("find:#travel", screen: "screen.find")
+        scrollToEnd(app)
+        snap(app)
+    }
+
     // MARK: Helpers
+
+    /// Swipes up past the end of any of the fixture's pages, at any text size.
+    private func scrollToEnd(_ app: XCUIApplication) {
+        for _ in 0..<6 { app.swipeUp() }
+    }
 
     /// `test07_triage_inbox` → `07-triage-inbox`.
     private var shotName: String {

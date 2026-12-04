@@ -21,8 +21,6 @@ struct ListPageScreen: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
     @Environment(\.showsWorkspaceToolbar) private var showsSidebar
-    /// The task open in the iPad's task column beside the page, if any.
-    @Environment(\.olOpenTaskID) private var openTaskID
     @Query private var blocks: [Block]
     @State private var isSelecting = false
     @State private var showsDone: Bool?
@@ -65,20 +63,20 @@ struct ListPageScreen: View {
                     OLTopBar {
                         OLBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
                     } trailing: {
-                        // Beside a sidebar they're in the window's toolbar,
-                        // in one row with its own buttons (below).
-                        // Glyphs that stop growing show large on a long press.
-                        if !showsSidebar {
-                            selectButton(document, onPage: true) { OLBarGlyph("checkmark.circle") }
-                                .accessibilityShowsLargeContentViewer()
-                            if let list { menu(list) { OLBarGlyph("ellipsis") }.accessibilityShowsLargeContentViewer() }
-                        }
+                        // Beside a sidebar they're on the title's row (below).
+                        if !showsSidebar { pageButtons(document, list: list) }
                     }
                 }
                 // "Empty" with no tasks at all, as the Lists card says, not "All done".
                 OLListHeader(title: list?.displayTitle ?? "List", open: page.openCount, total: figures.total, hex: hex,
                              archived: list?.isEffectivelyArchived == true) {
                     tile(list)
+                } accessory: {
+                    // An iPad's: by the title, as the Inbox's Select sits
+                    // by its own, which leaves the window's toolbar the
+                    // sidebar, Say tasks and +. They stay with a task open
+                    // in the column beside: here they read as the page's.
+                    if showsSidebar { pageButtons(document, list: list) }
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 6)
@@ -118,21 +116,6 @@ struct ListPageScreen: View {
                         }
                     }
                 }
-            }
-        }
-        .toolbar {
-            // The page's Select and options join the window's toolbar row,
-            // after its Say tasks and + (the toolbar orders the window's
-            // items first), rather than a second row of buttons under the
-            // bar. Select mode has a bar of its own.
-            // With a task open in the column beside it, the column has its
-            // own ⋯, and the page's would read as the task's: they go.
-            if showsSidebar, !isSelecting, openTaskID == nil {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    selectButton(document, onPage: false) { Label("Select tasks", systemImage: "checkmark.circle") }
-                    if let list { menu(list) { Label("List options", systemImage: "ellipsis") } }
-                }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
         }
         .modifier(SelectMode(isSelecting: $isSelecting, listTitle: list?.displayTitle ?? "",
@@ -222,17 +205,21 @@ struct ListPageScreen: View {
         }
     }
 
-    /// Select many, dimmed with nothing open to select; dimmed, it still
-    /// answers a tap with why. `onPage`: drawn in the page's own top bar,
-    /// rather than an item the toolbar draws.
-    @ViewBuilder
-    private func selectButton(_ document: ListDocument, onPage: Bool, @ViewBuilder label: () -> some View) -> some View {
-        let button = Button { isSelecting = true } label: { label() }
-        if onPage {
-            selectState(button.buttonStyle(OLPressStyle()), document: document)
-        } else {
-            selectState(button, document: document)
+    /// The page's Select and ⋯ as bare ink glyphs in 44 pt targets: in the
+    /// top bar on a phone, on the title's row beside an iPad's sidebar.
+    /// Glyphs that stop growing show large on a long press.
+    private func pageButtons(_ document: ListDocument, list: TaskList?) -> some View {
+        HStack(spacing: 4) {
+            selectButton(document) { OLBarGlyph("checkmark.circle") }
+                .accessibilityShowsLargeContentViewer()
+            if let list { menu(list) { OLBarGlyph("ellipsis") }.accessibilityShowsLargeContentViewer() }
         }
+    }
+
+    /// Select many, dimmed with nothing open to select; dimmed, it still
+    /// answers a tap with why.
+    private func selectButton(_ document: ListDocument, @ViewBuilder label: () -> some View) -> some View {
+        selectState(Button { isSelecting = true } label: { label() }.buttonStyle(OLPressStyle()), document: document)
     }
 
     private func selectState(_ button: some View, document: ListDocument) -> some View {
