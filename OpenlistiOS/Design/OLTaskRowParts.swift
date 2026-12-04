@@ -205,6 +205,11 @@ enum OLTaskRowMetrics {
     static let gap: CGFloat = 12
     /// A chip's words: 12 pt medium, tabular.
     static let chipFont = Font.caption.weight(.medium).monospacedDigit()
+    /// The date chip's target: the HIG's 44 pt and a point to spare, so it
+    /// still measures 44 wherever the row lands. A row under a header of
+    /// fractional height sits between points, where a 44 pt frame turned to
+    /// screen coordinates measured a hair under 44.
+    static let dueTarget: CGFloat = 45
 }
 
 /// A task in a card: a 24 pt checkbox in its 44 pt target, the title, and
@@ -215,8 +220,8 @@ enum OLTaskRowMetrics {
 /// 54 pt with one line, 66 with chips.
 ///
 /// The checkbox ticks; the rest of the row opens the task. A `dueControl`
-/// draws the date chip itself, as a target of its own 44 pt tall over the
-/// chip (the row's date menu), outside the button that opens the task.
+/// draws the date chip itself, as a target of its own at least 44 pt tall
+/// over the chip (the row's date menu), outside the button that opens the task.
 struct OLTaskChipRow<DueControl: View>: View {
     let title: String
     var state: OLCheck = .open
@@ -317,11 +322,12 @@ struct OLTaskChipRow<DueControl: View>: View {
                 .accessibilityHint("Opens the task")
                 .accessibilityAddTraits(isOpen ? .isSelected : [])
             if let dueControl, let chipFrame, trailing != nil {
-                // Centred on the chip it draws, 44 pt tall at least.
-                let height = max(44, chipFrame.height)
+                // Centred on the chip it draws, at least the target's size.
+                let target = OLTaskRowMetrics.dueTarget
+                let height = max(target, chipFrame.height)
                 dueControl
-                    .frame(width: max(44, chipFrame.width), height: height)
-                    .offset(x: chipFrame.minX - max(0, 44 - chipFrame.width) / 2,
+                    .frame(width: max(target, chipFrame.width), height: height)
+                    .offset(x: chipFrame.minX - max(0, target - chipFrame.width) / 2,
                             y: chipFrame.midY - height / 2)
             }
         }
