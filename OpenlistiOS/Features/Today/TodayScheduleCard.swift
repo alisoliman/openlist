@@ -13,14 +13,17 @@ import SwiftUI
 /// as the screen's one filled primary action; the lines after it stay quiet. A
 /// session's line opens its task and a long press gives its menu; a
 /// meeting's long press shows its details. Under the lines, quiet notes: the
-/// tasks for today with no time yet, which Fit gives a slot, and a calendar
-/// to connect. On Today a chevron folds the card to its first line, what's
-/// on now or next and when, and a tap on that line opens it again.
-struct TodayScheduleCard: View {
+/// tasks for today with no time yet, which Fit into calendar gives a slot,
+/// and a calendar to connect. On Today a chevron folds the card to its
+/// first line, what's on now or next and when, and a tap on that line opens
+/// it again. On Work the card is the page's one hero: the work in hand,
+/// then `footer` (the minutes worked today over the day's strip) under a
+/// hairline.
+struct TodayScheduleCard<Footer: View>: View {
     let schedule: TodaySchedule
     let work: PhoneWork
     let now: Date
-    /// Today's tasks with no time yet, for Fit.
+    /// Today's tasks with no time yet, for Fit into calendar.
     var toPlan: [Block] = []
     /// The notes under the lines, and the card when it has no line: off on
     /// the Work tab, which plans nothing.
@@ -33,6 +36,8 @@ struct TodayScheduleCard: View {
     /// already, stays open.
     var folds = false
     var cardShadow: OLShadow = .softCard
+    /// Drawn at the card's foot, under the lines: Work's day so far.
+    @ViewBuilder var footer: Footer
     @AppStorage(Self.foldedKey, store: ReviewSession.defaults) private var storedFold = false
     /// The fold as last set here, ahead of the stored one: a stored value's
     /// change doesn't carry its animation, a state's does.
@@ -46,7 +51,21 @@ struct TodayScheduleCard: View {
     @Environment(\.openURL) private var openURL
 
     /// Where Today keeps the card folded.
-    static let foldedKey = "phone.today.scheduleFolded"
+    static var foldedKey: String { "phone.today.scheduleFolded" }
+
+    init(schedule: TodaySchedule, work: PhoneWork, now: Date, toPlan: [Block] = [], showsNotes: Bool = true,
+         showsOnlyWork: Bool = false, folds: Bool = false, cardShadow: OLShadow = .softCard,
+         @ViewBuilder footer: () -> Footer) {
+        self.schedule = schedule
+        self.work = work
+        self.now = now
+        self.toPlan = toPlan
+        self.showsNotes = showsNotes
+        self.showsOnlyWork = showsOnlyWork
+        self.folds = folds
+        self.cardShadow = cardShadow
+        self.footer = footer()
+    }
 
     var body: some View {
         let calendar = env.settings.calendar
@@ -56,7 +75,8 @@ struct TodayScheduleCard: View {
         let connection = PhoneSchedule.connection(env.calendar.externalCalendars)
         let isFolded = folds && (folded ?? storedFold)
         let notes = !isFolded && showsNotes && (!toPlan.isEmpty || connection != .connected)
-        if showsNotes || !model.lines.isEmpty {
+        let hasFooter = Footer.self != EmptyView.self
+        if showsNotes || !model.lines.isEmpty || hasFooter {
             OLNowCard(shadow: cardShadow) {
                 VStack(alignment: .leading, spacing: 0) {
                     // The top line, folded or not, with the fold beside it;
@@ -101,7 +121,7 @@ struct TodayScheduleCard: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if !toPlan.isEmpty {
                             OLNowNote(toPlan.count == 1 ? "1 task has no time yet" : "\(toPlan.count) tasks have no time yet",
-                                      actionTitle: "Fit", identifier: "today.fit") { env.actions.fit(toPlan) }
+                                      actionTitle: "Fit into calendar", identifier: "today.fit") { env.actions.fit(toPlan) }
                                 .accessibilityHint(toPlan.count == 1 ? "Finds it a free slot today" : "Finds each a free slot today")
                         }
                         switch connection {
@@ -121,6 +141,15 @@ struct TodayScheduleCard: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 4)
+                }
+                if hasFooter {
+                    if !model.lines.isEmpty {
+                        Rectangle().fill(OL.line).frame(height: 1).accessibilityHidden(true)
+                    }
+                    footer
+                        .padding(.horizontal, 18)
+                        .padding(.top, 14)
+                        .padding(.bottom, 16)
                 }
             }
             .animation(style.animation(.snappy(duration: 0.25)), value: model.lines.map(\.id))
@@ -249,5 +278,13 @@ struct TodayScheduleCard: View {
 
     private func openCalendar(at date: Date) {
         if let url = PhoneSchedule.calendarApp(at: date) { openURL(url) }
+    }
+}
+
+extension TodayScheduleCard where Footer == EmptyView {
+    init(schedule: TodaySchedule, work: PhoneWork, now: Date, toPlan: [Block] = [], showsNotes: Bool = true,
+         showsOnlyWork: Bool = false, folds: Bool = false, cardShadow: OLShadow = .softCard) {
+        self.init(schedule: schedule, work: work, now: now, toPlan: toPlan, showsNotes: showsNotes,
+                  showsOnlyWork: showsOnlyWork, folds: folds, cardShadow: cardShadow) { EmptyView() }
     }
 }

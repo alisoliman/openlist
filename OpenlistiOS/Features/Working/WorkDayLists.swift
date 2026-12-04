@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The Work tab's day after its two cards, as the Mac's Work page lists it:
 /// the rest of today's planned work, each slot with a play that starts it,
-/// then today's recorded sessions, each its span and minutes. Work is the
+/// then today's sessions, each its span and minutes. Work is the
 /// day's work done and to do; the hours themselves are Today's.
 struct WorkDayLists: View {
     let now: Date
@@ -35,7 +35,9 @@ struct WorkDayLists: View {
                 }
             }
             if !sessions.isEmpty {
-                OLGroup("Recorded today") {
+                // "Sessions", as the Mac's Work page names them: the card
+                // above says how long was worked today.
+                OLGroup("Sessions") {
                     VStack(spacing: 0) {
                         ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
                             WorkSessionRow(session: session, now: now, separator: index == 0 ? .none : .inset(48))

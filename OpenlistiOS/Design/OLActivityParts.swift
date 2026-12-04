@@ -10,17 +10,20 @@
 import SwiftUI
 
 /// The twelve weeks as the Mac's heatmap draws them (`NXHeatmapCard`): a
-/// column a week, its days down it, each day shaded by how many were done
-/// (`ActivityBand`, `OL.heat`) with the count written in it, months along
-/// the top and every other weekday down the side, and the legend's bands
-/// named under it ("Less 0 1 2–3 4–6 7+ More"). The picked day has an ink
-/// ring, today an accent one, a day still to come only its outline. A tap
-/// picks a day; to VoiceOver each day is a button of its own ("Tuesday 22
-/// September, 5 done").
+/// column a week, its days down it, each day that saw a task done filled by
+/// how many (`ActivityBand`, `OL.heat`), months along the top and every
+/// other weekday down the side, and the bands named under it, each swatch
+/// with its count beside it ("0 1 2–3 4–6 7+"). No day writes its count:
+/// a number in every cell reads as a table. A day with nothing done is an
+/// outline, so the first fill is the first task; a day still to come this
+/// week isn't drawn. The picked day has an ink ring, today an accent one. A
+/// tap picks a day, whose count the page says below; to VoiceOver each day
+/// is a button of its own ("Tuesday 22 September, 5 done"), and a long
+/// press at the accessibility sizes shows it large (Large Content Viewer).
 ///
-/// The grid keeps its size at every text size, as a chart's marks do: its
-/// labels grow to extra large, and a long press shows a day large (Large
-/// Content Viewer). The day picked is told in full below it, at any size.
+/// At the accessibility text sizes it draws the last six weeks with days
+/// twice the size, and its labels grow with the text; below them its labels
+/// stop at extra large.
 struct OLActivityHeatmap: View {
     let heatmap: ActivityHeatmap
     let selection: Date
@@ -30,31 +33,42 @@ struct OLActivityHeatmap: View {
     let pick: (Date) -> Void
     @State private var width: CGFloat = 0
     @Environment(\.olStyle) private var style
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption2) private var swatch: CGFloat = 12
 
     static let gap: CGFloat = 4
     /// The Mac's 30 pt day.
     static let maxCell: CGFloat = 30
+    /// A day at the accessibility sizes, six weeks across.
+    static let largeCell: CGFloat = 48
+    /// The weeks drawn at the accessibility sizes.
+    static let largeWeeks = 6
+
+    private var isLarge: Bool { typeSize.isAccessibilitySize }
+
     /// The weekday names' column.
-    static let labelWidth: CGFloat = 30
+    private var labelWidth: CGFloat { isLarge ? 54 : 30 }
 
-    /// Its width with days of `cell`: the weekdays, then twelve columns.
-    static func width(cell: CGFloat, weeks: Int = 12) -> CGFloat {
-        labelWidth + CGFloat(weeks) * (cell + gap)
-    }
-
+    /// The weeks in the history.
     private var weeks: Int { Int((Double(heatmap.days.count) / 7).rounded(.up)) }
 
+    /// The first week drawn: the last six at the accessibility sizes.
+    private var firstWeek: Int { isLarge ? max(0, weeks - Self.largeWeeks) : 0 }
+
     private var side: CGFloat {
+        let shown = weeks - firstWeek
+        let share = (width - labelWidth - CGFloat(shown) * Self.gap) / CGFloat(max(1, shown))
+        if isLarge { return max(12, min(Self.largeCell, share.rounded(.down))) }
         if let cell { return cell }
-        let share = (width - Self.labelWidth - CGFloat(weeks) * Self.gap) / CGFloat(max(1, weeks))
         return max(12, min(Self.maxCell, share.rounded(.down)))
     }
 
     var body: some View {
         let side = side
+        let shown = Array(firstWeek..<weeks)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Self.gap) {
-                ForEach(0..<weeks, id: \.self) { week in
+                ForEach(shown, id: \.self) { week in
                     Text(monthLabel(week: week))
                         .fixedSize()
                         .frame(width: side, alignment: .leading)
@@ -62,7 +76,7 @@ struct OLActivityHeatmap: View {
             }
             .font(.caption2.weight(.medium))
             .foregroundStyle(OL.muted)
-            .padding(.leading, Self.labelWidth + Self.gap)
+            .padding(.leading, labelWidth + Self.gap)
             .padding(.bottom, 6)
             .accessibilityHidden(true)
             HStack(alignment: .top, spacing: Self.gap) {
@@ -72,49 +86,52 @@ struct OLActivityHeatmap: View {
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(OL.muted)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(width: Self.labelWidth, height: side, alignment: .leading)
+                            .minimumScaleFactor(0.7)
+                            .frame(width: labelWidth, height: side, alignment: .leading)
                     }
                 }
                 .accessibilityHidden(true)
-                ForEach(0..<weeks, id: \.self) { week in
+                ForEach(shown, id: \.self) { week in
                     VStack(spacing: Self.gap) {
                         ForEach(0..<7, id: \.self) { row in
                             let index = week * 7 + row
                             if index < heatmap.days.count {
                                 day(heatmap.days[index], side: side)
                             } else {
-                                upcoming(row, side: side)
+                                // A day to come: nothing yet, as nothing's drawn.
+                                Color.clear
+                                    .frame(width: side, height: side)
+                                    .accessibilityHidden(true)
                             }
                         }
                     }
                 }
             }
             legend
+                .frame(maxWidth: CGFloat(shown.count) * (side + Self.gap), alignment: .leading)
                 .padding(.top, 14)
-                .padding(.leading, Self.labelWidth + Self.gap)
+                .padding(.leading, labelWidth + Self.gap)
         }
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .frame(maxWidth: cell == nil ? .infinity : nil, alignment: .leading)
+        .dynamicTypeSize(...(isLarge ? DynamicTypeSize.accessibility2 : .xLarge))
+        .frame(maxWidth: cell == nil || isLarge ? .infinity : nil, alignment: .leading)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         .olFeedback(.selection, trigger: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Completions by day")
     }
 
+    private func shape(side: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: min(7, side * 0.24), style: .continuous)
+    }
+
     private func day(_ day: ActivityHeatmapDay, side: CGFloat) -> some View {
         let calendar = heatmap.calendar
         let isToday = calendar.isDate(day.id, inSameDayAs: today)
         let isPicked = calendar.isDate(day.id, inSameDayAs: selection)
-        let level = ActivityBand.level(day.count)
-        let shape = RoundedRectangle(cornerRadius: min(7, side * 0.24), style: .continuous)
+        let shape = shape(side: side)
         let label = "\(OLFormat.eyebrowDate(day.id, calendar: calendar))\(isToday ? ", Today" : ""), \(day.count) done"
-        return Text(day.count > 0 ? "\(day.count)" : "")
-            .font(.system(size: min(11, side * 0.5), weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(Self.words(level))
+        return Self.band(ActivityBand.level(day.count), shape: shape)
             .frame(width: side, height: side)
-            .background(OL.heat(level), in: shape)
             .overlay {
                 // Apart by more than colour: the picked day's ring is the
                 // heavier, out in the gap.
@@ -137,68 +154,49 @@ struct OLActivityHeatmap: View {
             }
     }
 
-    /// A day of this week still to come: its outline, "Friday, upcoming".
-    private func upcoming(_ row: Int, side: CGFloat) -> some View {
-        let calendar = heatmap.calendar
-        let date = calendar.date(byAdding: .day, value: (weeks - 1) * 7 + row, to: heatmap.start)
-        let shape = RoundedRectangle(cornerRadius: min(7, side * 0.24), style: .continuous)
-        return shape.strokeBorder(OL.line, lineWidth: 1)
-            .frame(width: side, height: side)
-            .accessibilityElement()
-            .accessibilityLabel(date.map { "\($0.formatted(.dateTime.weekday(.wide))), upcoming" } ?? "Upcoming")
+    /// A band as a day draws it: nothing done an outline in the hairline,
+    /// each band after it filled in its shade.
+    @ViewBuilder static func band(_ level: Int, shape: RoundedRectangle) -> some View {
+        if level > 0 {
+            shape.fill(OL.heat(level))
+        } else {
+            shape.strokeBorder(OL.line, lineWidth: 1)
+        }
     }
 
-    /// The bands as the Mac names them, each in its own shade.
+    /// The bands, as the Mac names them: each a day's swatch with its counts
+    /// beside it, wrapping where the grid is narrow.
     private var legend: some View {
-        HStack(spacing: 5) {
-            Text("Less")
+        OLFlowLayout(spacing: 12, lineSpacing: 6) {
             ForEach([(0, "0"), (1, "1"), (2, "2–3"), (3, "4–6"), (4, "7+")], id: \.0) { level, label in
-                Text(label)
-                    .font(.caption2.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Self.words(level))
-                    .padding(.horizontal, 4)
-                    .frame(minWidth: 22, minHeight: 17)
-                    .background(OL.heat(level), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                HStack(spacing: 5) {
+                    Self.band(level, shape: RoundedRectangle(cornerRadius: min(4, swatch * 0.3), style: .continuous))
+                        .frame(width: swatch, height: swatch)
+                    Text(label)
+                        .monospacedDigit()
+                        .fixedSize()
+                }
             }
-            Text("More")
         }
         .font(.caption2.weight(.medium))
         .foregroundStyle(OL.muted)
-        .fixedSize()
         // Each day says its own count.
         .accessibilityHidden(true)
     }
-
-    /// A count's words on its band, each 4.5:1 or more on the band over a
-    /// dashboard's card (light 6.5–12.4, dark 4.6–10.2, Increase Contrast
-    /// 5.0–12.9): the ink on the lighter bands, and on the two strongest,
-    /// which are mostly honey, white where the honey is dark (light mode's
-    /// fill) and the page's near-black where it's light (dark mode's).
-    static func words(_ level: Int) -> Color {
-        switch level {
-        case 4...: strongWords
-        case 3: middleWords
-        default: OL.ink
-        }
-    }
-
-    private static let strongWords = OLColorPair(light: 0xFFFFFF, dark: 0x141413).color
-    private static let middleWords = OLColorPair(light: 0x1A1A1A, dark: 0x141413).color
 
     private func weekdaySymbol(_ row: Int) -> String {
         let calendar = heatmap.calendar
         return calendar.shortWeekdaySymbols[(calendar.firstWeekday - 1 + row) % 7]
     }
 
-    /// A month's name over the first week of the range and each week a new
-    /// month starts in, as the Mac's: the first week's gives way to a month
-    /// that starts the week after, whose name it would run into.
+    /// A month's name over the first week drawn and each week a new month
+    /// starts in, as the Mac's: the first week's gives way to a month that
+    /// starts the week after, whose name it would run into.
     private func monthLabel(week: Int) -> String {
         let calendar = heatmap.calendar
         guard let start = calendar.date(byAdding: .day, value: week * 7, to: heatmap.start),
               let end = calendar.date(byAdding: .day, value: 6, to: start) else { return "" }
-        guard week == 0 ? !startsMonth(week: 1) : startsMonth(week: week) else { return "" }
+        guard week == firstWeek ? !startsMonth(week: week + 1) : startsMonth(week: week) else { return "" }
         let month = calendar.component(.day, from: end) < 7 ? end : start
         return month.formatted(.dateTime.month(.abbreviated))
     }

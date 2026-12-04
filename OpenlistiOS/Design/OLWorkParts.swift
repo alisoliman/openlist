@@ -28,7 +28,8 @@ struct OLDayStrip: View {
     let now: Date
     var tint: Color = OL.accentRing
     var calendar: Calendar = .current
-    @ScaledMetric(relativeTo: .caption) private var height: CGFloat = 10
+    /// Thick enough to read a session's span at a glance, not a sliver.
+    @ScaledMetric(relativeTo: .caption) private var height: CGFloat = 14
 
     var body: some View {
         VStack(spacing: 4) {
