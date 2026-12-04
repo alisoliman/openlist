@@ -426,7 +426,7 @@ private struct NXActivityDayPanel: View {
                             NXListGlyph.text(item.listIcon.isEmpty ? "📋" : item.listIcon, size: 10.5)
                                 .foregroundStyle(NX.ink(0.42)).help(item.listTitle)
                         }
-                        Text(NXFormat.clock(item.date)).font(NX.mono(NXType.caption)).foregroundStyle(NX.textTertiary)
+                        Text(NXFormat.clock(item.date)).font(.system(size: NXType.caption, weight: .medium).monospacedDigit()).foregroundStyle(NX.textTertiary)
                     }
                     .padding(.vertical, 7)
                     .padding(.horizontal, 4)

@@ -46,8 +46,7 @@ struct WorkSessionCard: View {
                         let elapsed = env.calendar.trackedMinutes(for: task, now: tick.now) * 60
                         VStack(alignment: .leading, spacing: 0) {
                             Text(NXFormat.mmss(elapsed))
-                                .font(NX.mono(NXType.timer, weight: .semibold))
-                                .monospacedDigit()
+                                .font(.system(size: NXType.timer, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(elapsed > estimate * 60 ? NX.amberText : style.accentText)
                                 .padding(.top, 14)
                             // How much of the estimate the recording has used,

@@ -787,7 +787,7 @@ struct NextInspector: View {
         .accessibilityHint("Moves the task to another list")
     }
 
-    /// The priority's meter, as a row draws it, and its name; a menu of the four.
+    /// The priority's flag, as a row draws it, and its name; a menu of the four.
     private var priorityMenu: some View {
         let priority = task.priority
         return Menu {
@@ -802,14 +802,17 @@ struct NextInspector: View {
             }
         } label: {
             HStack(spacing: 5) {
-                NXPriorityMeter(priority: priority)
+                // The rows' flag and the level's word, in the ink, as the
+                // phone's PRIORITY field.
+                Image(systemName: priority == .none ? "flag" : "flag.fill")
+                    .font(.system(size: NXType.caption, weight: .medium))
                 if priority != .none { Text(Self.priorityTitle(priority)) }
             }
             .font(.system(size: NXType.callout, weight: .medium))
             .frame(height: 16)
         }
         .menuStyle(.button)
-        .buttonStyle(Self.detailStyle(set: priority != .none))
+        .buttonStyle(Self.detailStyle(set: priority != .none, foreground: priority != .none ? NX.ink : nil))
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Priority")

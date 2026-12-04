@@ -3,6 +3,7 @@
 //  openlist
 //
 
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -172,6 +173,10 @@ private enum NXCal {
         guard room >= title else { return nil }
         return max(1, Int((room / title).rounded(.down)))
     }
+
+    /// Two title lines inside a block's 3pt padding, the height a short
+    /// block grows to for a title one line cuts short.
+    static let twoLines: CGFloat = (6 + 2 * NXType.caption * 1.25).rounded(.up)
 
     /// How many title lines the slot holds with its time line given up:
     /// where a one-line title would be cut short over its time, the title
@@ -578,7 +583,7 @@ private struct NXHourGutter: View {
                 // The design's 500 10/1 box (SF Mono has SF's line), so the
                 // label sits where the design's top puts it on its hour line.
                 Text(String(format: "%02d:00", hour))
-                    .font(NX.mono(NXType.micro))
+                    .font(.system(size: NXType.micro, weight: .medium).monospacedDigit())
                     .foregroundStyle(NX.textTertiary)
                     .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                     .padding(.trailing, 8)
@@ -589,7 +594,7 @@ private struct NXHourGutter: View {
             if let y = nowY {
                 // 600 10/1 in its 2pt padding: a 14pt pill.
                 Text(NXFormat.clock(now))
-                    .font(NX.mono(NXType.micro, weight: .semibold))
+                    .font(.system(size: NXType.micro, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                     .padding(.vertical, 2)
@@ -669,9 +674,12 @@ private struct NXDayColumn: View {
                 }
                 ForEach(blocks) { block in
                     if let slot = layout[block.id] {
-                        NXCalendarBlock(block: block, now: now, height: slot.height, isToday: isToday, isPastDay: isPast,
-                                        compact: width(slot, geo.size.width) < NXCal.compactBlock)
-                            .frame(width: width(slot, geo.size.width), height: slot.height)
+                        let compact = width(slot, geo.size.width) < NXCal.compactBlock
+                        let height = grown(block, slot, layout: layout, width: width(slot, geo.size.width),
+                                           compact: compact, columnHeight: geo.size.height) ?? slot.height
+                        NXCalendarBlock(block: block, now: now, height: height, isToday: isToday, isPastDay: isPast,
+                                        compact: compact)
+                            .frame(width: width(slot, geo.size.width), height: height)
                             .offset(x: x(slot, geo.size.width), y: slot.top)
                             .zIndex(2)
                             .id(anchors.contains(block.id) ? AnyHashable(block.taskID) : AnyHashable(block.id))
@@ -719,6 +727,25 @@ private struct NXDayColumn: View {
 
     private func width(_ slot: CalendarOverlapLayout.Placement, _ width: CGFloat) -> CGFloat {
         max(0, slot.laneCount > 1 ? width / CGFloat(slot.laneCount) - 4 : width - 6)
+    }
+
+    /// A block too short for a second line whose title its one line cuts
+    /// short ("Write interview feedback for…") takes two lines' height,
+    /// drawn on past its end into free time below, never over the next thing
+    /// on the column; its time stays under the pointer and with VoiceOver.
+    /// Nil where the title fits or there's no room for it.
+    private func grown(_ block: PlannedBlock, _ slot: CalendarOverlapLayout.Placement,
+                       layout: [String: CalendarOverlapLayout.Placement], width: CGFloat, compact: Bool,
+                       columnHeight: CGFloat) -> CGFloat? {
+        guard slot.height < NXCal.twoLines else { return nil }
+        let title = env.store.block(id: block.taskID)?.displayTitle ?? block.titleSnapshot ?? "Task"
+        let font = NSFont.systemFont(ofSize: NXType.caption, weight: .semibold)
+        // The block's padding, and its checkbox and gap unless it's compact.
+        let room = width - (compact ? 11 : 29)
+        guard (title as NSString).size(withAttributes: [.font: font]).width > room else { return nil }
+        let next = layout.values.filter { $0.id != slot.id && $0.top > slot.top + 0.5 }.map(\.top).min()
+        let free = (next.map { CGFloat($0) } ?? columnHeight) - CGFloat(slot.top) - 2
+        return free >= NXCal.twoLines ? NXCal.twoLines : nil
     }
 
     /// Lanes over the items' times, as the design's: one starting when another
@@ -859,14 +886,29 @@ struct NXSessionLook {
     /// timeline too.
     var accent: Color = NX.primaryButton
     var onAccent: Color = NX.onPrimary
+    /// Work under way on the raised fill with the ink's words and a 3pt ink
+    /// rule down its leading edge, rather than filled with the accent: the
+    /// Neutral accent in dark mode, whose ink fill is white and made the
+    /// block a glaring slab, the brightest thing on a dark screen
+    /// (`raises(_:_:)`).
+    var raised = false
 
-    var foreground: Color { working ? onAccent : done ? NX.ink(0.5) : NX.ink }
-    var fill: Color { working ? accent : done ? NX.green.opacity(0.1) : missed ? NX.card.opacity(0.7) : NX.surface }
-    var ring: Color { working ? .clear : done ? NX.green.opacity(0.28) : missed ? NX.red.opacity(0.35) : NX.ink(0.12) }
+    /// Whether work under way is `raised`: in dark mode, while the accent
+    /// is Neutral. A hue's fill stays as dark mode draws it.
+    static func raises(_ scheme: ColorScheme, _ style: NextStyle) -> Bool {
+        scheme == .dark && style.accentChoice == .neutral
+    }
+
+    private var filled: Bool { working && !raised }
+    var foreground: Color { filled ? onAccent : done ? NX.ink(0.5) : NX.ink }
+    var fill: Color { filled ? accent : working ? NX.surface : done ? NX.green.opacity(0.1) : missed ? NX.card.opacity(0.7) : NX.surface }
+    var ring: Color { filled ? .clear : working ? NX.ink(0.2) : done ? NX.green.opacity(0.28) : missed ? NX.red.opacity(0.35) : NX.ink(0.12) }
     /// The checkbox's ring while the task is open.
-    var circle: Color { working ? onAccent : listColor ?? NX.ink(0.45) }
+    var circle: Color { filled ? onAccent : working ? NX.ink : listColor ?? NX.ink(0.45) }
     /// The time and state under the title.
-    var detail: Color { working ? onAccent.opacity(0.85) : missed ? NX.redText : NX.textTertiary }
+    var detail: Color { filled ? onAccent.opacity(0.85) : working ? NX.textSecondary : missed ? NX.redText : NX.textTertiary }
+    /// The raised work's leading rule, in the ink.
+    var rule: Color? { working && raised ? NX.ink : nil }
     /// The dashes around a slot gone by.
     static let missedDash = NX.red.opacity(0.45)
 }
@@ -874,6 +916,7 @@ struct NXSessionLook {
 private struct NXCalendarBlock: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.nextLibrary) private var library
     let block: PlannedBlock
     let now: Date
@@ -911,7 +954,8 @@ private struct NXCalendarBlock: View {
         // The list's colour marks only the block's circle: the block is a
         // grey card, and work under way is solid ink, as on Today.
         let look = NXSessionLook(working: working, done: done, missed: missed, listColor: library.list(task?.listID)?.nxColor,
-                                 accent: style.accent, onAccent: style.onAccent)
+                                 accent: style.accent, onAccent: style.onAccent,
+                                 raised: NXSessionLook.raises(colorScheme, style))
         let fg = look.foreground
         let background = look.fill
         let ring = look.ring
@@ -963,7 +1007,7 @@ private struct NXCalendarBlock: View {
             }
         }
         .padding(.vertical, 3)
-        .padding(.leading, compact ? 7 : 6)
+        .padding(.leading, (compact ? 7 : 6) + (look.rule != nil && !compact ? 3 : 0))
         .padding(.trailing, compact ? 4 : 6)
         // A missed block's content keeps inside its dashed border, as the design's does.
         .padding(missed ? 1 : 0)
@@ -984,9 +1028,11 @@ private struct NXCalendarBlock: View {
                     .strokeBorder(NXSessionLook.missedDash, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
             }
         }
-        // A narrow block's checkbox colour, as its edge.
+        // A narrow block's checkbox colour, as its edge, and raised work's rule.
         .overlay(alignment: .leading) {
-            if compact {
+            if let rule = look.rule {
+                Rectangle().fill(rule).frame(width: 3)
+            } else if compact {
                 Rectangle().fill(done ? NX.green : look.circle).frame(width: 3)
             }
         }
@@ -1184,6 +1230,8 @@ private struct NXUnplannedColumn: View {
     let now: Date
     /// Plan at…'s picker: the task, as the block it would become.
     @State private var planning: PlannedBlock?
+    /// The card under the pointer, which shows its own Find a Slot.
+    @State private var hoveredID: UUID?
 
     var body: some View {
         let tasks = unplanned
@@ -1196,9 +1244,28 @@ private struct NXUnplannedColumn: View {
                 Text("Not planned yet").font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.ink)
                     .padding(.vertical, (NXType.body - NX.lineHeight(NXType.body)) / 2)
                 Text("\(tasks.count)").font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textTertiary)
+                    .monospacedDigit()
                     .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
             }
-            .padding(EdgeInsets(top: 4, leading: 2, bottom: 6, trailing: 2))
+            .padding(EdgeInsets(top: 4, leading: 2, bottom: tasks.isEmpty ? 6 : 2, trailing: 2))
+            // One Fit for them all, the width of the cards, where each
+            // card's own Find a Slot waits for the pointer or the keys.
+            if !tasks.isEmpty {
+                Button { env.workbench.fit(tasks.map(\.id)) } label: {
+                    Label(tasks.count == 1 ? "Fit into Calendar" : "Fit All into Calendar", systemImage: "sparkles")
+                        .labelStyle(NXTightLabel())
+                        .font(.system(size: NXType.caption, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 15)
+                }
+                // Grey, as Today's Fit into Calendar.
+                .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.09), rest: NX.ink(0.05), radius: 8,
+                                                padding: EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8),
+                                                foreground: NX.textSecondary, hoverForeground: NX.ink))
+                .help(tasks.count == 1 ? "Plan it into the next free slot on the calendar"
+                      : "Plan each into the next free slot on the calendar")
+                .padding(.bottom, 2)
+            }
             ForEach(tasks) { task in
                 // Each card plays the design's liftIn as it appears, the Calendar
                 // opening too. A planned one goes at once and the cards under
@@ -1265,6 +1332,8 @@ private struct NXUnplannedColumn: View {
 
     private func card(_ task: Block) -> some View {
         let overdue = task.dueDate.map { NXFormat.dayOffset($0, now: now) < 0 } ?? false
+        let focused = env.workbench.focusID == task.id || env.navigator.openTaskID == task.id
+        let showsFind = focused || hoveredID == task.id
         let minutes = task.schedulingEstimateMinutes > 0 ? task.schedulingEstimateMinutes : env.workbench.defaultEstimate
         // The title's 13/1.35, as the hint's; the due date and estimate are 11/1.
         let titleLeading = NXType.body * 1.35 - NX.lineHeight(NXType.body)
@@ -1281,10 +1350,16 @@ private struct NXUnplannedColumn: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 6) {
-                Text(task.dueDate.map { NXFormat.dueLabel($0, now: now) } ?? "Picked for today")
+                // Late as the rows and the phone say it, "3d late".
+                let dueText = task.dueDate.map { NXFormat.late($0, now: now) ?? NXFormat.dueLabel($0, now: now) } ?? "Picked for today"
+                let spokenLate = task.dueDate.flatMap { due in
+                    NXFormat.spokenLate(due, now: now).map { "Due \(NXFormat.dueLabel(due, now: now)), \($0)" }
+                }
+                Text(dueText)
                     .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(overdue ? NX.redText : NX.textTertiary)
                     .padding(.vertical, chipLine)
+                    .accessibilityLabel(spokenLate ?? dueText)
                 Text(NXCal.estimate(minutes))
                     .font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textTertiary)
                     .padding(.vertical, chipLine)
@@ -1302,6 +1377,14 @@ private struct NXUnplannedColumn: View {
                                                 padding: EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8),
                                                 foreground: style.chosenText, hoverForeground: style.chosenText))
                 .help("Plan it into the next free slot on the calendar")
+                // Only on the card under the pointer or picked, so the rail
+                // isn't a stack of the same button; it keeps its room, so
+                // the card never changes height. VoiceOver has it as the
+                // card's action.
+                .opacity(showsFind ? 1 : 0)
+                .allowsHitTesting(showsFind)
+                .accessibilityHidden(!showsFind)
+                .animation(NX.cssEase(120), value: showsFind)
             }
         }
         .padding(.vertical, 10)
@@ -1309,9 +1392,11 @@ private struct NXUnplannedColumn: View {
         .background(NX.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.ink(0.12)))
         .modifier(NXCardHover())
+        .onHover { inside in
+            if inside { hoveredID = task.id } else if hoveredID == task.id { hoveredID = nil }
+        }
         // Its row focused for the keys, or inspected, as a block's is.
         .overlay {
-            let focused = env.workbench.focusID == task.id || env.navigator.openTaskID == task.id
             NXFocusRing(spread: focused ? 2 : 0, radius: 10)
                 .fill(style.accent.opacity(focused ? 1 : 0), style: FillStyle(eoFill: true))
                 .animation(NX.cssEase(240), value: focused)
@@ -1334,6 +1419,7 @@ private struct NXUnplannedColumn: View {
         // Keeps the Plan button its own element under the card's tap target.
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Open details") { env.workbench.inspect(task.id) }
+        .accessibilityAction(named: "Find a Slot") { env.workbench.fit(task.id) }
         .accessibilityAction(named: "Plan at…") {
             planning = Self.slot(for: task, minutes: minutes, calendar: env.settings.calendar)
         }
