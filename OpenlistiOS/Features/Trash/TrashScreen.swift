@@ -77,13 +77,15 @@ struct TrashScreen: View {
                     .accessibilityIdentifier("trash.eraseHint")
                 Text("Hold to empty Trash")
                     .font(OLFont.button)
-                    // Red words on a red tint in both appearances, as the
-                    // Mac's: the pale well in light; in dark a wash of the
-                    // light red over the canvas (6:1, 8:1 with Increase
-                    // Contrast), where the solid deep red shouted.
+                    // Red words on a soft red fill in both appearances, as
+                    // the Mac's: the pale red well in light; in dark the
+                    // deep red well at half strength over the page, which
+                    // reads as red where a wash of the light red went
+                    // brown, and stops short of the solid well's shout
+                    // (6:1, 8:1 with Increase Contrast).
                     .foregroundStyle(OL.danger)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(colorScheme == .dark ? OL.danger.opacity(0.16) : OL.dangerSoft, in: .capsule)
+                    .background(OL.dangerSoft.opacity(colorScheme == .dark ? 0.5 : 1), in: .capsule)
                     // Its edge drawn where Increase Contrast draws cards'.
                     .overlay {
                         if contrast == .increased { Capsule().strokeBorder(OL.danger.opacity(0.6), lineWidth: 1) }

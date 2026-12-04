@@ -709,6 +709,23 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.taskDetail")
     }
 
+    /// Scrolled to its end, Task detail leaves History, its last card, at
+    /// least 16 pt clear of Trash and Start working, never under them.
+    @MainActor
+    func testTaskDetailScrollsClearOfItsBar() {
+        let app = launch(environment: ["OpenlistOpenRoute": "task:Write interview feedback for Priya"])
+        app.waitForScreen("screen.taskDetail", timeout: 45)
+        let start = app.buttons["detail.start"]
+        let trash = app.buttons["detail.trash"]
+        let history = app.buttons["detail.history"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        for _ in 0..<3 { app.swipeUp() }
+        sleep(1)
+        XCTAssertTrue(history.isHittable)
+        let gap = min(start.frame.minY, trash.frame.minY) - history.frame.maxY
+        XCTAssertGreaterThanOrEqual(gap, 16, "History must scroll clear of Trash and Start working")
+    }
+
     // MARK: Find
 
     @MainActor

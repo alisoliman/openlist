@@ -108,15 +108,28 @@ struct OLCardPair<Leading: View, Trailing: View>: View {
     }
 }
 
+// MARK: - Priority flag
+
+/// A task's priority, wherever it's marked: SF Symbols' `flag.fill` in ink,
+/// at the size of the words it leads (the font it's given), before its
+/// level's word, "Low", "Medium" or "High". One glyph at every level, the
+/// word saying which: no colour (Differentiate Without Color), and red
+/// stays lateness's alone, so a high-priority task never reads as a late
+/// one. No priority, no flag. Decorative: the words beside it say it.
+/// Task detail's PRIORITY card draws it at its title 3 value's size.
+struct OLPriorityFlag: View {
+    var body: some View {
+        Image(systemName: "flag.fill")
+            .foregroundStyle(OL.ink)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Priority meter
 
-/// A task's priority as a meter of three rising bars, as many filled as it
-/// is urgent, in the secondary ink at every level, as the Mac draws it: the
-/// count says it, without a colour (Differentiate Without Color), and red
-/// stays lateness's alone, so a high-priority task never reads as a late one. Decorative: the words
-/// beside it say the priority. Task detail's at 4 pt a step beside the
-/// title 3 value; a row's smaller, `unit` 3 from its meta line's style, so
-/// a task's priority is one glyph wherever it shows.
+/// The rows' priority until they draw `OLPriorityFlag` (round 4, fix 8):
+/// three rising bars, as many filled as it is urgent, in the secondary ink.
+/// Task detail no longer draws it; once no row does, it goes.
 struct OLPriorityMeter: View {
     let priority: TaskPriority
     @ScaledMetric private var unit: CGFloat

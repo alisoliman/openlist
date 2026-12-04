@@ -348,6 +348,31 @@ final class CaptureGalleryUITests: XCTestCase {
                   screen: "screen.gallery"))
     }
 
+    // MARK: Session D, round 4
+
+    /// Task detail scrolled to its end: History, its last card, clear of
+    /// Trash and Start working at every text size, on the iPhone and in the
+    /// iPad's task column.
+    func test31_task_detail_end() {
+        let app = open("task:Write interview feedback for Priya", screen: "screen.taskDetail")
+        let page = app.screen("screen.taskDetail")
+        let history = app.buttons["detail.history"]
+        for _ in 0..<6 {
+            page.swipeUp()
+            if history.exists, history.isHittable { break }
+        }
+        // Once more, to the end of the scroll, and let it come to rest.
+        page.swipeUp()
+        expect(history, "Task detail's History")
+        snap(app, settle: 1.5)
+    }
+
+    /// A fuller task's page: high priority (the flag the rows draw, and
+    /// "High"), a note, a label, planned for today and being worked on.
+    func test32_task_detail_priority() {
+        snap(open("task:Draft Q3 OKRs", screen: "screen.taskDetail"))
+    }
+
     // MARK: Helpers
 
     /// `test07_triage_inbox` → `07-triage-inbox`.
