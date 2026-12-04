@@ -175,7 +175,7 @@ struct NXTray: View {
         switch tone {
         case .green: Color(hex: 0x2F9E6E)
         case .red: Color(hex: 0xC03A42)
-        case .amber: Color(hex: 0xA87A06)
+        case .amber: Color(hex: 0x8E8E93)
         case .accent: style.accentChoice == .neutral ? Color.white.opacity(0.45) : style.accent
         case .neutral: Color(hex: 0x17161A, opacity: 0.6)
         }
@@ -187,7 +187,7 @@ struct NXTray: View {
         switch tone {
         case .green: Color(hex: 0x6FD3A4)
         case .red: Color(hex: 0xFF8A8A)
-        case .amber: Color(hex: 0xF2C14E)
+        case .amber: Color.white.opacity(0.7)
         case .accent, .neutral: Color.white.opacity(0.7)
         }
     }

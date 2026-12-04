@@ -2,78 +2,69 @@
 //  OLPalette.swift
 //  SharediOS
 //
-//  The iPhone and iPad app's palette, from the ios-taste skill's generator
-//  (.claude/skills/ios-taste/scripts/generate_palette.py), pasted verbatim
-//  below its own header. Regenerate with:
+//  The iPhone and iPad app's base palette: ink on neutral grounds, from
+//  round 4 of the design critique (December 2026), when the owner retired
+//  the honey accent. Printed by
 //
-//      python3 .claude/skills/ios-taste/scripts/generate_palette.py \
-//          --seed 38 --mode both --items 6 --app Openlist
+//      python3 docs/design/ios-taste/derive_tokens.py --palette
 //
-//  Seed 38°, in the skill's productivity band (30–60°). Its primary sits at
-//  CIE LCh hue 79°, goldenrod's own, and reads as honey/gold. Seeds 30–34 put
-//  the primary at 67–73°, copper and terracotta (the cream, terracotta and
-//  serif look is a known generated default); from 42° on it passes 85°, where
-//  a gold as dark as white words need (L* 47–50) turns khaki and olive. 38 is
-//  the seed furthest from both. Six collection items cover the app's own sets
-//  (the dock's four screens, Today's sections, dashboard cards); a list's or
-//  label's colour is the person's own (`ListAccent`) and stays as picked.
+//  which holds the same values as `BASE`. Light mode is white and Apple's
+//  system greys, dark a neutral near-black under them; the ink is
+//  apple.com's near-black and near-white, and it is the accent too. Colour
+//  stays where it means something: a list's or label's own colour
+//  (`ListAccent`, the person's), red for late and green for done, the honey
+//  palette's own two, kept.
 //
 //  Views don't draw with `Palette` directly: `OL` (OLTokens.swift) derives
 //  every token from it with docs/design/ios-taste/derive_tokens.py, adding
-//  the contrast the generator leaves out (words on every surface, a fill's
+//  the contrast the base leaves out (words on every surface, a fill's
 //  words, Increase Contrast). See docs/design/IOS_TASTE.md.
 //
-
-// Generated palette for Openlist — seed hue: 38°
-// Analogous harmony, WCAG contrast validated
-// Usage: Palette.primary, Palette.cardBackground, etc.
 
 import SwiftUI
 
 enum Palette {
 
-    // MARK: - Dark Mode
-
-    static let primary = Color(hue: 0.1056, saturation: 0.700, brightness: 0.590)  // 30% brand — #966f2d
-    static let secondary = Color(hue: 0.1056, saturation: 0.220, brightness: 0.490)  // 60% surfaces — #7c7261
-    static let accent = Color(hue: 0.5226, saturation: 0.700, brightness: 0.550)  // 10% accent — #2a7e8c
-    static let cardBackground = Color(hue: 0.1056, saturation: 0.120, brightness: 0.140)  // dark card
-    static let surface = Color(hue: 0.1056, saturation: 0.050, brightness: 0.080)  // elevated surface
-    static let textPrimary = Color.white
-    static let textSecondary = Color(white: 0.65)
-
-    // MARK: - Light Mode
-
-    static let lightPrimary = Color(hue: 0.1056, saturation: 0.650, brightness: 0.550)  // 30% brand — #8c6a31
-    static let lightSecondary = Color(hue: 0.1056, saturation: 0.100, brightness: 0.900)  // 60% surfaces — #e5ddce
-    static let lightAccent = Color(hue: 0.5226, saturation: 0.550, brightness: 0.600)  // 10% accent — #448d99
-    static let lightCardBackground = Color(hue: 0.1056, saturation: 0.040, brightness: 0.970)  // light card
-    static let lightSurface = Color(hue: 0.1056, saturation: 0.020, brightness: 0.990)  // page background
-    static let lightTextPrimary = Color(white: 0.1)
-    static let lightTextSecondary = Color(white: 0.45)
-
-    // MARK: - Collection (6 items)
-
-    static let item0 = Color(hue: 0.0096, saturation: 0.700, brightness: 0.550)  // #8c2f2a
-    static let lightItem0 = Color(hue: 0.0096, saturation: 0.450, brightness: 0.820)  // #d17873
-    static let item1 = Color(hue: 0.0480, saturation: 0.400, brightness: 0.580)  // #936958
-    static let lightItem1 = Color(hue: 0.0480, saturation: 0.200, brightness: 0.950)  // #f2cfc1
-    static let item2 = Color(hue: 0.0864, saturation: 0.550, brightness: 0.580)  // #936c42
-    static let lightItem2 = Color(hue: 0.0864, saturation: 0.350, brightness: 0.880)  // #e0ba91
-    static let item3 = Color(hue: 0.1248, saturation: 0.700, brightness: 0.550)  // #8c732a
-    static let lightItem3 = Color(hue: 0.1248, saturation: 0.450, brightness: 0.820)  // #d1b973
-    static let item4 = Color(hue: 0.1632, saturation: 0.400, brightness: 0.460)  // #757446
-    static let lightItem4 = Color(hue: 0.1632, saturation: 0.200, brightness: 0.950)  // #f2f1c1
-    static let item5 = Color(hue: 0.2016, saturation: 0.550, brightness: 0.480)  // #6c7a37
-    static let lightItem5 = Color(hue: 0.2016, saturation: 0.350, brightness: 0.880)  // #cfe091
-
-    // MARK: - Semantic
-
-    static let success = Color(hue: 0.3889, saturation: 0.65, brightness: 0.70)  // #3fb34f
-    static let warning = Color(hue: 0.1111, saturation: 0.75, brightness: 0.90)  // #e6a31a
-    static let error   = Color(hue: 0.0000, saturation: 0.70, brightness: 0.85)  // #d94141
+    /// systemBackground: a dashboard's page, a utility card
+    static let lightSurface = Color(.sRGB, red: 1.0000, green: 1.0000, blue: 1.0000)  // #ffffff
+    /// apple.com's tile grey: a dashboard's card
+    static let lightCardBackground = Color(.sRGB, red: 0.9608, green: 0.9608, blue: 0.9686)  // #f5f5f7
+    /// systemGroupedBackground: a utility page
+    static let lightGrouped = Color(.sRGB, red: 0.9490, green: 0.9490, blue: 0.9686)  // #f2f2f7
+    /// systemGray5: wells, chips, tracks, the selection
+    static let lightSecondary = Color(.sRGB, red: 0.8980, green: 0.8980, blue: 0.9176)  // #e5e5ea
+    /// systemGray5: a hairline
+    static let lightRule = Color(.sRGB, red: 0.8980, green: 0.8980, blue: 0.9176)  // #e5e5ea
+    /// systemGray: an open checkbox's ring
+    static let lightBorder = Color(.sRGB, red: 0.5569, green: 0.5569, blue: 0.5765)  // #8e8e93
+    /// apple.com's near-black: the ink
+    static let lightTextPrimary = Color(.sRGB, red: 0.1137, green: 0.1137, blue: 0.1216)  // #1d1d1f
+    /// apple.com's secondary grey
+    static let lightTextSecondary = Color(.sRGB, red: 0.4314, green: 0.4314, blue: 0.4510)  // #6e6e73
+    /// the ink: the accent is the ink
+    static let lightPrimary = Color(.sRGB, red: 0.1137, green: 0.1137, blue: 0.1216)  // #1d1d1f
+    /// a neutral near-black: every page
+    static let surface = Color(.sRGB, red: 0.0549, green: 0.0549, blue: 0.0627)  // #0e0e10
+    /// secondarySystemBackground: a dashboard's card
+    static let cardBackground = Color(.sRGB, red: 0.1098, green: 0.1098, blue: 0.1176)  // #1c1c1e
+    /// tertiarySystemBackground: a utility card, row or sheet
+    static let elevated = Color(.sRGB, red: 0.1725, green: 0.1725, blue: 0.1804)  // #2c2c2e
+    /// systemGray4: wells, chips, tracks, the selection
+    static let secondary = Color(.sRGB, red: 0.2275, green: 0.2275, blue: 0.2353)  // #3a3a3c
+    /// systemGray3: a hairline
+    static let rule = Color(.sRGB, red: 0.2824, green: 0.2824, blue: 0.2902)  // #48484a
+    /// systemGray: an open checkbox's ring
+    static let border = Color(.sRGB, red: 0.5569, green: 0.5569, blue: 0.5765)  // #8e8e93
+    /// systemGray2: a picked segment, as UISegmentedControl's
+    static let raised = Color(.sRGB, red: 0.3882, green: 0.3882, blue: 0.4000)  // #636366
+    /// apple.com's near-white: the ink
+    static let textPrimary = Color(.sRGB, red: 0.9608, green: 0.9608, blue: 0.9686)  // #f5f5f7
+    /// apple.com's secondary grey
+    static let textSecondary = Color(.sRGB, red: 0.6314, green: 0.6314, blue: 0.6510)  // #a1a1a6
+    /// the ink: the accent is the ink
+    static let primary = Color(.sRGB, red: 0.9608, green: 0.9608, blue: 0.9686)  // #f5f5f7
+    /// the honey palette's green, kept: done
+    static let success = Color(.sRGB, red: 0.2471, green: 0.7020, blue: 0.3843)  // #3fb362
+    /// the honey palette's red, kept: late, destructive
+    static let error = Color(.sRGB, red: 0.8510, green: 0.2549, blue: 0.2549)  // #d94141
 }
-
-// Seed: 38° | Mode: both | Items: 6
-// Harmony: analogous (±30°) | Contrast: WCAG AA validated
-// Dark text on light backgrounds, white text on dark backgrounds

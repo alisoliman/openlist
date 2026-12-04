@@ -181,7 +181,7 @@ struct SelectMode: ViewModifier {
     /// hide them; a clear step up from the card in dark, where the soft
     /// accent nearly is the card. The filled checkbox says it's picked;
     /// the wash only shows the run.
-    private static let pickedWash = OLColorPair(light: 0xF3EBD9, dark: 0x514737).color
+    private static let pickedWash = OLColorPair(light: 0xEEEEF3, dark: 0x444446).color
 }
 
 /// Select's actions in the dock's place, with the design DNA's hierarchy:

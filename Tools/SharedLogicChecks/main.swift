@@ -965,20 +965,24 @@ do {
           "Day and month names come from the calendar's locale")
 }
 
-// The Mac took the phone's honey: a stored accent, Neutral included, moves
-// to Honey once, and an accent chosen after that stays.
+// The honey was retired for the ink: a stored Honey, or no accent, moves to
+// Neutral once; a hue chosen in the picker stays, and Honey is no choice.
 do {
     let suite = "SharedLogicChecks-accent-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
-    check(AppSettings(defaults: defaults).accent == .honey, "A new install starts on the Honey accent")
-    defaults.removeObject(forKey: "settings.accentMovedToHoney")
-    defaults.set("neutral", forKey: "settings.accent")
+    check(AppSettings(defaults: defaults).accent == .neutral, "A new install starts on the Neutral accent, the ink")
+    defaults.removeObject(forKey: "settings.accentMovedToInk")
+    defaults.set("honey", forKey: "settings.accent")
     let moved = AppSettings(defaults: defaults)
-    check(moved.accent == .honey && defaults.string(forKey: "settings.accent") == "honey",
-          "A device on Neutral moves to Honey once")
-    moved.accent = .neutral
-    check(AppSettings(defaults: defaults).accent == .neutral, "An accent chosen after the move stays, Neutral too")
+    check(moved.accent == .neutral && defaults.string(forKey: "settings.accent") == "neutral",
+          "A device on Honey moves to Neutral once")
+    moved.accent = .violet
+    check(AppSettings(defaults: defaults).accent == .violet, "An accent chosen after the move stays")
+    defaults.removeObject(forKey: "settings.accentMovedToInk")
+    check(AppSettings(defaults: defaults).accent == .violet, "A hue chosen before the move stays too")
+    check(!NextAccent.allCases.contains(.honey) && NextAccent.honey.hex == NextAccent.neutral.hex,
+          "Honey is no longer offered, and a stored one draws as Neutral")
 }
 
 print("Passed \(checks) shared logic checks")

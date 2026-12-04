@@ -8,67 +8,68 @@ import CoreText
 import SwiftUI
 
 /// Tokens for the Openlist Next interface, on the iPhone's and iPad's
-/// numbers (`OL`, SharediOS/OLTokens.swift, the ios-taste generator's seed-38
-/// honey palette): warm paper surfaces, one ink used at several strengths,
-/// the honey accent for what's chosen, on and primary, and a small semantic
-/// palette kept for what colour means: overdue, done and priority. The Mac
-/// keeps its own density and native controls; only the values are shared,
-/// copied here rather than imported, as the Mac target builds no iOS code.
+/// numbers (`OL`, SharediOS/OLTokens.swift): ink on neutral grounds, white
+/// and Apple's system greys in light mode, a neutral near-black in dark, one
+/// ink used at several strengths, and the ink itself as the default accent
+/// (Neutral). Colour is kept for what it means: a list's own colour, red for
+/// late and green for done. The Mac keeps its own density and native
+/// controls; only the values are shared, copied here rather than imported, as
+/// the Mac target builds no iOS code.
 ///
 /// Every colour that carries words, symbols or edges has an Increase
 /// Contrast value too, as the HIG asks of custom colours (Color › Best
 /// practices: "an increased contrast option for each variant that provides a
 /// significantly higher amount of visual differentiation"): the ink goes to
 /// pure black or white, its weaker strengths and hairlines grow stronger
-/// (`NXContrast.increasedAlpha`), and the semantic and honey hues darken or
-/// lighten to 7:1 for words.
+/// (`NXContrast.increasedAlpha`), and the semantic hues darken or lighten to
+/// 7:1 for words.
 enum NX {
     // MARK: Surfaces
 
-    /// The page: `OL.ground`, #FCFBF7 and #141413.
-    static let paper = dynamic(light: 0xFCFBF7, dark: 0x141413)
-    /// The sidebar: the iPad sidebar's tone, halfway from `OL.canvas` to
-    /// `OL.sunken`, a step apart from the page and warm where the system's
-    /// grey would read cold beside it.
-    static let sidebar = dynamic(light: 0xEFE9DE, dark: 0x35322D)
-    /// The inspector: `OL.canvas`, #F7F4ED and #24221F.
-    static let inspector = dynamic(light: 0xF7F4ED, dark: 0x24221F)
-    /// Raised cards, focused rows, popovers: `OL.card`, #F7F4ED and #24221F,
+    /// The page: `OL.ground`, white and a neutral near-black, #0E0E10.
+    static let paper = dynamic(light: 0xFFFFFF, dark: 0x0E0E10)
+    /// The sidebar: the iPad sidebar's tone, halfway from `OL.canvas`
+    /// (#F2F2F7) to `OL.sunken` (#E5E5EA), a step apart from the page, as a
+    /// Mac's sidebar is; `OL.surface`, #2C2C2E, in dark.
+    static let sidebar = dynamic(light: 0xEBEBF0, dark: 0x2C2C2E)
+    /// The inspector: `OL.canvas` in light, #F2F2F7, and `OL.card` in dark,
+    /// #1C1C1E.
+    static let inspector = dynamic(light: 0xF2F2F7, dark: 0x1C1C1E)
+    /// Raised cards, focused rows, popovers: `OL.card`, #F5F5F7 and #1C1C1E,
     /// as the phone's dashboard cards on its ground.
-    static let card = dynamic(light: 0xF7F4ED, dark: 0x24221F)
+    static let card = dynamic(light: 0xF5F5F7, dark: 0x1C1C1E)
     /// A segmented control's chosen segment and other controls raised off a
-    /// card: `OL.surface`, #FCFBF7 and #35322D.
-    static let surface = dynamic(light: 0xFCFBF7, dark: 0x35322D)
-    /// Ink — every text colour is this at some opacity.
-    static let ink = dynamic(light: 0x17161A, dark: 0xF1EFEC, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
-    /// The tray and other inverted surfaces: `OL.tray`, #141413 and #46423B.
-    static let inverse = dynamic(light: 0x141413, dark: 0x46423B)
-    /// A filled button in the ink, for the Neutral accent: solid ink,
+    /// card: `OL.surface`, white and #2C2C2E.
+    static let surface = dynamic(light: 0xFFFFFF, dark: 0x2C2C2E)
+    /// Ink — every text colour is this at some opacity: `OL.ink`, #1D1D1F
+    /// and #F5F5F7, black and white with Increase Contrast.
+    static let ink = dynamic(light: 0x1D1D1F, dark: 0xF5F5F7, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+    /// The tray and other inverted surfaces: `OL.tray`, #1C1C1E and #3A3A3C.
+    static let inverse = dynamic(light: 0x1C1C1E, dark: 0x3A3A3C)
+    /// A filled button in the ink, the Neutral accent's: solid ink,
     /// inverted in either appearance, with `onPrimary` words. Primary
-    /// actions take `NextStyle.accent`, which is this only while the accent
-    /// is Neutral.
+    /// actions take `NextStyle.accent`, which is this while the accent is
+    /// Neutral, the default.
     static let primaryButton = ink
-    static let primaryButtonHover = dynamic(light: 0x34333A, dark: 0xD9D7D3)
+    /// The ink's fill under the pointer: a step toward the paper.
+    static let primaryButtonHover = dynamic(light: 0x3A3A3C, dark: 0xD1D1D6)
     static let onPrimary = paper
 
-    /// The ink at `opacity`, for fills, hairlines and symbols. Its base is a
-    /// near-black honey brown, #1C1405 (a cream, #FFF2DC, in dark mode), so
-    /// every wash, rule and glyph sits warm on the paper as the phone's wells
-    /// do; at the strengths symbols and quiet words take (0.45–0.6) it reads
-    /// at least as well as the neutral ink did, 4.5:1 at 0.6 on the sidebar. Increase Contrast strengthens it and turns it to pure
-    /// black or white, so every wash, rule and glyph darkens with the
-    /// setting. One colour per strength, made once: SwiftUI compares a
-    /// dynamic colour by identity, and a fresh one each render would redraw
-    /// whatever wears it.
+    /// The ink at `opacity`, for fills, hairlines and symbols, on the ink's
+    /// own neutral base (#1D1D1F, #F5F5F7 in dark mode). Increase Contrast
+    /// strengthens it and turns it to pure black or white, so every wash,
+    /// rule and glyph darkens with the setting. One colour per strength,
+    /// made once: SwiftUI compares a dynamic colour by identity, and a fresh
+    /// one each render would redraw whatever wears it.
     static func ink(_ opacity: Double) -> Color {
         if let shade = inkShades[opacity] { return shade }
         let alpha = CGFloat(opacity)
         let shade = Color(nsColor: NSColor(name: nil) { appearance in
             switch NXContrast.match(appearance) {
-            case (true, false): NSColor(hex: 0xFFF2DC).withAlphaComponent(alpha)
+            case (true, false): NSColor(hex: 0xF5F5F7).withAlphaComponent(alpha)
             case (true, true): NSColor(srgbRed: 1, green: 1, blue: 1, alpha: NXContrast.increasedAlpha(alpha))
             case (false, true): NSColor(srgbRed: 0, green: 0, blue: 0, alpha: NXContrast.increasedAlpha(alpha))
-            case (false, false): NSColor(hex: 0x1C1405).withAlphaComponent(alpha)
+            case (false, false): NSColor(hex: 0x1D1D1F).withAlphaComponent(alpha)
             }
         })
         inkShades[opacity] = shade
@@ -77,54 +78,45 @@ enum NX {
 
     private static var inkShades: [Double: Color] = [:]
 
-    // MARK: Honey
+    // MARK: The ink as the phone draws it
 
-    // The phone's brand, `OL`'s accent pairs, which the Honey accent
-    // (`NextStyle`) draws with: a fill under white words, the same hue as
-    // words and figures, and as rings, bars and symbols.
+    // The phone's accent tokens, which are the ink since the honey was
+    // retired in December 2026 (`OL.accent`, `OL.accentText`, `OL.star`,
+    // `OL.accentSoft`, `OL.selection`). The names stay from the Honey accent,
+    // which is gone from the picker; a stored Honey moves to Neutral
+    // (`AppSettings`), so these are drawn only where a view names them.
 
-    /// `OL.accent`: filled buttons and on-states, under white words at 4.5:1
-    /// (7:1 with Increase Contrast).
-    static let honey = dynamic(light: 0x8C6B31, dark: 0x96702D, increasedLight: 0x6E5426, increasedDark: 0x715422)
-    /// The fill under the pointer: each sRGB channel 0x12 darker, as another
-    /// accent's hover is.
-    static let honeyHover = dynamic(light: 0x7A591F, dark: 0x845E1B, increasedLight: 0x5C4214, increasedDark: 0x5F4210)
-    /// `OL.accentText`: links, figures and words in the accent, 4.5:1 on the
-    /// paper, cards and the sidebar (7:1 with Increase Contrast).
-    static let honeyText = dynamic(light: 0x795D2A, dark: 0xD0A963, increasedLight: 0x57431E, increasedDark: 0xE9D6B5)
-    /// `OL.star`: the accent as a ring, bar, dot or symbol, 3:1 on every
-    /// surface (4.5:1 with Increase Contrast).
-    static let honeyMark = dynamic(light: 0x8C6B31, dark: 0xB38636, increasedLight: 0x795D2A, increasedDark: 0xD0A963)
-    /// `OL.accentSoft`: what's chosen, a selected row or an option that's
-    /// on, and the accent's quiet buttons. Ink and the honey's words read on it.
-    static let honeySoft = dynamic(light: 0xE6DDCF, dark: 0x3F3A31)
-    /// `OL.selectionWash`: the place on show's sidebar row, whichever place
-    /// it is, as the iPhone's dock and the iPad's sidebar select. Each
-    /// place's colour stays in its glyph; a list's row keeps its own wash.
-    /// The iPhone's and iPad's values, which the palette derives
-    /// (`OL.selectionWash`). Measured: the ink 13.8:1 (light) and 9.1:1
-    /// (dark), every place's glyph colour 4.7:1 (7.2–8.1:1 with Increase
-    /// Contrast), the secondary ink 8.1 and 6.3:1.
-    static let selectionWash = dynamic(light: 0xEBE1C2, dark: 0x463F2C, increasedDark: 0x3F392A)
-    /// What a search matched, behind the match's words in the ink: a honey
-    /// deep enough to stand off the card and off the soft wash of the row
-    /// on show (1.2:1 and more), as the soft wash alone faded into dark
-    /// mode's cards. The ink reads on it at 10.9:1 (light) and 6.2:1
-    /// (dark); with Increase Contrast, 11:1 and 7.3:1.
-    static let matchWash = dynamic(light: 0xE5C684, dark: 0x6B5530, increasedLight: 0xDDB86C, increasedDark: 0x5E4B2B)
-    /// `honeySoft` under the pointer: a step deeper, toward the fill, with
-    /// the ink's words on it, as the honey's would fall under 4.5:1.
-    static let honeySoftHover = dynamic(light: 0xDDD0BB, dark: 0x4A4337)
+    /// `OL.accent`: the ink's fill, under the paper's words.
+    static let honey = dynamic(light: 0x1D1D1F, dark: 0xF5F5F7, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+    /// The fill under the pointer: `primaryButtonHover`.
+    static let honeyHover = dynamic(light: 0x3A3A3C, dark: 0xD1D1D6)
+    /// `OL.accentText`: the ink.
+    static let honeyText = honey
+    /// `OL.star`: the ink as a ring, bar, dot or symbol.
+    static let honeyMark = honey
+    /// `OL.accentSoft`: the well, #E5E5EA and #3A3A3C, under the ink's words.
+    static let honeySoft = dynamic(light: 0xE5E5EA, dark: 0x3A3A3C)
+    /// `OL.selection`: the place on show's wash on the phone, #E8E8ED and
+    /// #3A3A3C. The Mac's sidebar draws Neutral's ink wash instead
+    /// (`NextStyle.placeSelection`), as this one would vanish into it.
+    static let selectionWash = dynamic(light: 0xE8E8ED, dark: 0x3A3A3C)
+    /// What a search matched, behind the match's words in the ink: a grey
+    /// deep enough to stand off the card and off the selection's wash (1.2:1
+    /// and more). The ink reads on it at 11:1 (light) and 7.9:1 (dark);
+    /// with Increase Contrast, 12:1 and 8.5:1.
+    static let matchWash = dynamic(light: 0xD1D1D6, dark: 0x545456, increasedLight: 0xC7C7CC, increasedDark: 0x48484A)
+    /// `honeySoft` under the pointer: a step deeper.
+    static let honeySoftHover = dynamic(light: 0xDADADF, dark: 0x444446)
 
-    /// A progress ring's stroke, the phone's `OL.ringColors`: the honey
-    /// between its two collection neighbours, each 3:1 on the paper.
+    /// A progress ring's stroke, the phone's `OL.ringColors`: the ink, from
+    /// a step off it to the ink itself.
     static let ringColors: [Color] = [
-        dynamic(light: 0xAB7131, dark: 0xB28555, increasedLight: 0x855826, increasedDark: 0xC9AA88),
+        dynamic(light: 0x3A3A3C, dark: 0xD1D1D6, increasedLight: 0x000000, increasedDark: 0xFFFFFF),
         honeyMark,
-        dynamic(light: 0x947B31, dark: 0xA78B32, increasedLight: 0x736026, increasedDark: 0xCAAC4D),
+        honeyMark,
     ]
     /// A ring's or bar's empty track: `OL.sunken`.
-    static let track = dynamic(light: 0xE6DDCF, dark: 0x46423B)
+    static let track = dynamic(light: 0xE5E5EA, dark: 0x3A3A3C)
 
     // MARK: States
 
@@ -147,9 +139,9 @@ enum NX {
     /// Where a drag would land: a list, the inspector, a calendar column.
     static let dropRing = ink(0.35)
     /// Native switches and sliders while the accent is Neutral: the ink in
-    /// light mode, a lighter grey in dark mode, where a white knob on white
-    /// ink would disappear.
-    static let controlTint = dynamic(light: 0x2E2D33, dark: 0x8F8C95, increasedLight: 0x17161A, increasedDark: 0xA9A6AF)
+    /// light mode, systemGray in dark mode, where a white knob on white ink
+    /// would disappear (`OL.controlTint`).
+    static let controlTint = dynamic(light: 0x1D1D1F, dark: 0x8E8E93, increasedLight: 0x000000, increasedDark: 0x6C6C70)
 
     // MARK: Text
 
@@ -178,8 +170,13 @@ enum NX {
     static let greenText = dynamic(light: 0x217F56, dark: 0x5CC596, increasedLight: 0x185E40, increasedDark: 0x7DD3AB)
     static let red = dynamic(light: 0xD8434B, dark: 0xD8434B, increasedLight: 0xA8323A, increasedDark: 0xF27E84)
     static let redText = dynamic(light: 0xC03A42, dark: 0xF07A80, increasedLight: 0x962D33, increasedDark: 0xF49FA4)
-    static let amber = dynamic(light: 0xE8A917, dark: 0xE8A917, increasedLight: 0x8F6200, increasedDark: 0xF6D07A)
-    static let amberText = dynamic(light: 0x906905, dark: 0xE8B84A, increasedLight: 0x6A4D04, increasedDark: 0xF0CB75)
+    /// What drew in amber (a paused timer, time past its estimate, a
+    /// warning's words): the ink's grey since the palette went to ink, as
+    /// amber meant nothing red or green doesn't; the words say what's wrong.
+    /// The names stay. `amber` is systemGray as a dot, bar or soft fill;
+    /// `amberText` the secondary ink's words.
+    static let amber = dynamic(light: 0x8E8E93, dark: 0x8E8E93, increasedLight: 0x6C6C70, increasedDark: 0xAEAEB2)
+    static let amberText = textSecondary
     /// The Inbox's own colour, which its glyph wears as a list's does.
     static let inbox = Color(hex: ListAccent.inboxHex)
 
@@ -190,8 +187,8 @@ enum NX {
     static let priority = textSecondary
 
     /// An open checkbox's ring: the phone's `OL.lineStrong`, 3:1 on the
-    /// paper, cards and the sidebar (5:1 with Increase Contrast).
-    static let openRing = dynamic(light: 0x967A4E, dark: 0x968C78, increasedLight: 0x745F3D, increasedDark: 0xB5AEA0)
+    /// paper, cards and the sidebar (4.5:1 with Increase Contrast).
+    static let openRing = dynamic(light: 0x828288, dark: 0x8E8E93, increasedLight: 0x66666C, increasedDark: 0xA3A3A7)
 
     // MARK: Type
 
@@ -237,7 +234,8 @@ enum NX {
 
     // MARK: Shadows
 
-    static let shadowWarm = Color(red: 40 / 255, green: 30 / 255, blue: 20 / 255)
+    /// Black: shadows are neutral since the palette went to ink (the name stays).
+    static let shadowWarm = Color(red: 0, green: 0, blue: 0)
 
     // MARK: Helpers
 
@@ -369,7 +367,7 @@ struct NextStyle: Equatable {
     /// primary buttons, selection and chosen options, progress, links and
     /// on-states; hover and the chips at rest stay in the ink, and colour
     /// that means something (overdue, done, a list's own) keeps its meaning.
-    var accentChoice: NextAccent = .honey
+    var accentChoice: NextAccent = .neutral
     /// Multiplies the durations the design paces with ms() (rows, screens,
     /// triage, the inspector): 0.6 restrained, 1 expressive, 1.2 playful, 0.4
     /// reduced. Its fixed timings go through `NX` instead.
@@ -386,14 +384,13 @@ struct NextStyle: Equatable {
     var serifTitles = true
 
     var rowVerticalPadding: CGFloat { compact ? 3 : 5 }
-    /// The accent's fill, under `onAccent` words: Honey's `OL.accent`, the
-    /// ink while it's Neutral, else its hue.
+    /// The accent's fill, under `onAccent` words: the ink while it's
+    /// Neutral, the default, as the phone's `OL.accent`, else its hue.
     var accent: Color { accentChoice.color }
-    /// The accent as words and figures on any surface: Honey's `OL.accentText`,
-    /// the fill itself for the others, which already read as words.
+    /// The accent as words and figures on any surface: the fill itself,
+    /// which already reads as words.
     var accentText: Color { accentChoice == .honey ? NX.honeyText : accent }
-    /// The accent as a ring, bar, dot or symbol: Honey's `OL.star`, 3:1 on
-    /// every surface where its dark fill isn't.
+    /// The accent as a ring, bar, dot or symbol: the fill itself.
     var accentMark: Color { accentChoice == .honey ? NX.honeyMark : accent }
     /// Words and symbols on a filled accent: the paper on ink, white on a hue.
     var onAccent: Color { accentChoice == .neutral ? NX.onPrimary : .white }
@@ -407,11 +404,9 @@ struct NextStyle: Equatable {
         return Color(.sRGB, red: shade(rgb.redComponent), green: shade(rgb.greenComponent),
                      blue: shade(rgb.blueComponent), opacity: rgb.alphaComponent)
     }
-    /// A selected row or tile, and a chosen option: Honey's soft wash, as the
-    /// phone's selected segment and Fit button, else the ink's grey.
+    /// A selected row or tile, and a chosen option: the ink's grey.
     var selectedFill: Color { accentChoice == .honey ? NX.honeySoft : NX.selectedFill }
-    /// The place on show's sidebar row: one honey wash for every place
-    /// (`NX.selectionWash`), the ink's grey while the accent isn't Honey.
+    /// The place on show's sidebar row: the ink's grey, one for every place.
     var placeSelection: Color { accentChoice == .honey ? NX.selectionWash : NX.selectedFill }
     /// A chip or pill that's on, like capture's destination.
     var chosenFill: Color { accentChoice == .honey ? NX.honeySoft : NX.chosenFill }
@@ -427,10 +422,8 @@ struct NextStyle: Equatable {
         default: accent
         }
     }
-    /// The inspector's and Settings' own switches' on-track: Honey's mark
-    /// (`OL.star`, 3:1 on every surface), the bright ochre in dark mode
-    /// where the fill for words (`honey`) reads as a muddy, disabled brown;
-    /// the other accents' `controlTint`.
+    /// The inspector's and Settings' own switches' on-track: the accent's
+    /// `controlTint`.
     var switchTint: Color { accentChoice == .honey ? NX.honeyMark : controlTint }
     /// A text field's border while it has focus.
     var focusRing: Color { accent.opacity(accentChoice == .neutral ? 0.38 : 0.6) }
@@ -464,8 +457,7 @@ extension NextAccent {
     /// would be a new colour on every update.
     var editorColor: NSColor {
         switch self {
-        case .honey: NXEditor.accentHoney
-        case .neutral: NXEditor.ink
+        case .honey, .neutral: NXEditor.ink
         case .violet: NXEditor.accentViolet
         case .blue: NXEditor.accentBlue
         case .green: NXEditor.accentGreen
@@ -485,40 +477,32 @@ extension NSColor {
 
 // MARK: - Places
 
-/// Each place's own colour, the iPad sidebar's (`PhoneTab.identity`,
-/// OpenlistiOS/Design/OLIdentity.swift): its glyph wears `text`, from the
-/// palette's analogous collection at 4.5:1 on the sidebar and on the
-/// selection wash, and its page's tile and its capture chips sit in `wash`,
-/// the collection's fill washed into `OL.surface` (40% in light, 20% in
-/// dark). Its row on show sits in the one selection wash every place
-/// shares (`NextStyle.placeSelection`), as on the iPhone and iPad. The places the Mac alone has take the
-/// colour of the phone's place that holds them: Activity is Today's, Tasks
-/// is Lists' Tasks mode, and Calendar takes straw, the iPad's Find, as the
-/// Mac's search is a field, not a place.
+/// A place's glyph and wash, the iPad sidebar's (`PhoneTab.identity`,
+/// OpenlistiOS/Design/OLIdentity.swift): since the palette went to ink, one
+/// neutral for every place, as no place's colour means anything a list's,
+/// red or green doesn't. Its glyph wears `text`, the secondary ink (7:1 on
+/// the sidebar, as Finder's sidebar draws its glyphs in grey), and its
+/// page's tile and its capture chips sit in `wash`, a quiet well. Its row on
+/// show sits in the selection every place shares (`NextStyle.placeSelection`).
+/// The names stay from the honey palette's collection.
 struct NXPlaceColor {
     let text: Color
     let wash: Color
 
-    /// Collection 1: Inbox.
-    static let copper = NXPlaceColor(
-        text: NX.dynamic(light: 0xA04722, dark: 0xC5A99E, increasedLight: 0x723218, increasedDark: 0xE4D6D1),
-        wash: NX.dynamic(light: 0xF8EAE2, dark: 0x483D36, increasedLight: 0xF8EAE2, increasedDark: 0x413832))
-    /// Collection 2: Work.
-    static let amber = NXPlaceColor(
-        text: NX.dynamic(light: 0x855826, dark: 0xC8A986, increasedLight: 0x5F3F1B, increasedDark: 0xE5D6C5),
-        wash: NX.dynamic(light: 0xF1E1CF, dark: 0x483E31, increasedLight: 0xF1E1CF, increasedDark: 0x41392E))
-    /// Collection 3: Today and Activity.
-    static let gold = NXPlaceColor(
-        text: NX.dynamic(light: 0x736026, dark: 0xCAAC4F, increasedLight: 0x52451B, increasedDark: 0xE6D8AD),
-        wash: NX.dynamic(light: 0xEBE1C2, dark: 0x463F2C, increasedLight: 0xEBE1C2, increasedDark: 0x3F392A))
-    /// Collection 4: Calendar.
-    static let straw = NXPlaceColor(
-        text: NX.dynamic(light: 0x676516, dark: 0xB2B17E, increasedLight: 0x4A4810, increasedDark: 0xDADAC1),
-        wash: NX.dynamic(light: 0xF8F7E2, dark: 0x423F32, increasedLight: 0xF8F7E2, increasedDark: 0x3D3A2F))
-    /// Collection 5: Lists and Tasks.
-    static let olive = NXPlaceColor(
-        text: NX.dynamic(light: 0x58671D, dark: 0xA5B760, increasedLight: 0x3E4915, increasedDark: 0xD5DDB4),
-        wash: NX.dynamic(light: 0xEAF0CF, dark: 0x40402F, increasedLight: 0xEAF0CF, increasedDark: 0x3B3A2C))
+    private static let neutral = NXPlaceColor(
+        text: NX.textSecondary,
+        wash: NX.dynamic(light: 0xEBEBF0, dark: 0x2C2C2E, increasedLight: 0xE5E5EA, increasedDark: 0x3A3A3C))
+
+    /// Inbox.
+    static let copper = neutral
+    /// Work.
+    static let amber = neutral
+    /// Today and Activity.
+    static let gold = neutral
+    /// Calendar.
+    static let straw = neutral
+    /// Lists and Tasks.
+    static let olive = neutral
 
     @MainActor
     static func of(_ route: AppRoute) -> NXPlaceColor? {
@@ -551,9 +535,9 @@ enum NXListTone {
 
     private static func tones(_ hex: UInt32) -> (text: Color, wash: Color) {
         if let known = cache[hex] { return known }
-        let lightWash = mix(0xFCFBF7, hex, 0.16), darkWash = mix(0x24221F, hex, 0.26)
-        let light: [UInt32] = [0xFCFBF7, 0xF7F4ED, 0xEFE9DE, lightWash]
-        let dark: [UInt32] = [0x141413, 0x24221F, 0x35322D, darkWash]
+        let lightWash = mix(0xFFFFFF, hex, 0.16), darkWash = mix(0x1C1C1E, hex, 0.26)
+        let light: [UInt32] = [0xFFFFFF, 0xF5F5F7, 0xF2F2F7, 0xEBEBF0, lightWash]
+        let dark: [UInt32] = [0x0E0E10, 0x1C1C1E, 0x2C2C2E, darkWash]
         let lightText = readable(hex, darker: true, on: light, ratio: 4.5)
         let darkText = readable(hex, darker: false, on: dark, ratio: 4.5)
         let tones = (text: NX.dynamic(light: lightText, dark: darkText,

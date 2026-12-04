@@ -10,7 +10,8 @@ import WidgetKit
 // MARK: - Today
 
 /// The dock's screen colours (`PhoneTab.identity` in the app), so a widget
-/// wears its screen's colour: Today's gold, the Inbox's copper.
+/// wears its screen's set: since the palette went to ink, the ink on a quiet
+/// neutral, the same for both.
 extension OLCollectionColor {
     static let today = OLCollectionColor(index: 3)
     static let inbox = OLCollectionColor(index: 1)
@@ -42,8 +43,8 @@ struct TodayWidgetView: View {
     }
 }
 
-/// 0.5 s: a gold ring part-way round, the serif Today, and the next thing's
-/// time in honey. The ring is the day's progress; the sentence under the
+/// 0.5 s: an ink ring part-way round, the serif Today, and the next thing's
+/// time in the ink. The ring is the day's progress; the sentence under the
 /// title says what it means ("2 of 12 done").
 private struct TodaySmall: View {
     let entry: SnapshotEntry
@@ -244,7 +245,7 @@ private struct TodayRing: View {
 
 // MARK: - Inbox
 
-/// 0.5 s: one large number in the Inbox's copper corner and a honey Capture
+/// 0.5 s: one large number in the Inbox's corner and an ink Capture
 /// capsule. The number is what's waiting; Capture is the one thing to do
 /// from here.
 struct InboxWidgetView: View {

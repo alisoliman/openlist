@@ -192,15 +192,19 @@ final class AppSettings {
         mcpAllowsWrites = defaults.bool(forKey: Key.mcpAllowsWrites)
         mcpPort = defaults.integer(forKey: Key.mcpPort)
         takesDailySnapshots = defaults.bool(forKey: Key.dailySnapshots)
-        // The Mac took the iPhone's and iPad's honey in December 2026, as it
-        // had gone monochrome that November: every device moves to Honey once,
-        // then keeps whatever accent is chosen after that.
-        if !defaults.bool(forKey: Key.accentMovedToHoney) {
-            defaults.set(NextAccent.honey.rawValue, forKey: Key.accent)
-            defaults.set(true, forKey: Key.accentMovedToHoney)
-            defaults.set(true, forKey: Key.accentMovedToNeutral)
+        // The honey the Mac took from the iPhone and iPad in December 2026
+        // was retired that same month for the ink: a device on Honey, or on
+        // no accent at all, moves to Neutral once; a hue chosen in the
+        // picker stays. Honey is no longer a choice, so a stored one reads
+        // as Neutral whatever the flag says.
+        if !defaults.bool(forKey: Key.accentMovedToInk) {
+            if (NextAccent(rawValue: defaults.string(forKey: Key.accent) ?? "") ?? .honey) == .honey {
+                defaults.set(NextAccent.neutral.rawValue, forKey: Key.accent)
+            }
+            defaults.set(true, forKey: Key.accentMovedToInk)
         }
-        accent = NextAccent(rawValue: defaults.string(forKey: Key.accent) ?? "") ?? .honey
+        let stored = NextAccent(rawValue: defaults.string(forKey: Key.accent) ?? "") ?? .neutral
+        accent = stored == .honey ? .neutral : stored
         density = NextDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .comfortable
         serifTitles = defaults.bool(forKey: Key.serifTitles)
         motion = NextMotion(rawValue: defaults.string(forKey: Key.motion) ?? "") ?? .expressive
@@ -237,8 +241,7 @@ final class AppSettings {
         static let mcpAllowsWrites = "settings.mcpAllowsWrites"
         static let mcpPort = "settings.mcpPort"
         static let accent = "settings.accent"
-        static let accentMovedToNeutral = "settings.accentMovedToNeutral"
-        static let accentMovedToHoney = "settings.accentMovedToHoney"
+        static let accentMovedToInk = "settings.accentMovedToInk"
         static let density = "settings.density"
         static let serifTitles = "settings.serifTitles"
         static let motion = "settings.motion"
@@ -314,12 +317,15 @@ struct CaptureShortcut: Codable, Equatable {
 }
 
 /// The accent the caret, focus, primary buttons, selection, progress, links
-/// and on-states take. Honey, the default, is the iPhone's and iPad's brand
-/// (`OL.accent`, SharediOS/OLTokens.swift), so the apps read as one product.
-/// Neutral is the ink itself, the monochrome Mac of November 2026; a hue is
-/// an opt-in.
+/// and on-states take. Neutral, the default, is the ink itself, as the
+/// iPhone's and iPad's accent is (`OL.accent`, SharediOS/OLTokens.swift), so
+/// the apps read as one product; a hue is an opt-in. Honey, the accent of
+/// early December 2026, is retired: it stays a case only so a stored value
+/// still decodes, isn't offered (`allCases`), and draws as Neutral.
 enum NextAccent: String, CaseIterable, Identifiable {
     case honey, neutral, violet, blue, green, orange
+    /// The choices the picker offers: every accent but the retired Honey.
+    static var allCases: [NextAccent] { [.neutral, .violet, .blue, .green, .orange] }
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -333,40 +339,36 @@ enum NextAccent: String, CaseIterable, Identifiable {
     }
     /// The accent as 0xRRGGBB, which the widget snapshot carries. A hue's
     /// `color` is built from it, so the widgets can never drift from the
-    /// app. Neutral's is the light appearance's ink, which the widgets turn
-    /// to their own ink in dark mode; Honey's is its light fill.
+    /// app. Neutral's is the widgets' token for the ink
+    /// (`WidgetSnapshot.neutralAccentHex`), which they draw as their own ink
+    /// in each appearance; the retired Honey's is Neutral's.
     nonisolated var hex: UInt32 {
         switch self {
-        case .honey: 0x8C6B31
-        case .neutral: 0x17161A
+        case .honey, .neutral: 0x17161A
         case .violet: 0x7C4DF0
         case .blue: 0x2F6FE0
         case .green: 0x1F8A6D
         case .orange: 0xC2532B
         }
     }
-    /// Neutral is the ink, near black on light paper and near white on dark,
-    /// as `NX.ink`; Honey is the phone's `OL.accent` fill in each appearance
-    /// and contrast; a hue is one sRGB value in both appearances. Spelled out
-    /// rather than `Color(hex:)` or `NX`: the dev-isolation checks build these
-    /// settings without Shared/ListAccent.swift or the Mac's tokens.
+    /// Neutral (and the retired Honey) is the ink, near black on light paper
+    /// and near white on dark, as `NX.ink` and the phone's `OL.accent`; a hue
+    /// is one sRGB value in both appearances. Spelled out rather than
+    /// `Color(hex:)` or `NX`: the dev-isolation checks build these settings
+    /// without Shared/ListAccent.swift or the Mac's tokens.
     var color: Color {
         switch self {
-        case .neutral: return Self.ink
-        case .honey: return Self.honeyFill
+        case .neutral, .honey: return Self.ink
         default:
             return Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
                          blue: Double(hex & 0xFF) / 255)
         }
     }
 
-    /// #17161A, or #F1EFEC in dark mode.
-    private static let ink: Color = Self.dynamic(light: 0x17161A, dark: 0xF1EFEC)
-
-    /// `OL.Pair.accent`: #8C6B31, #96702D in dark mode, and #6E5426 and
-    /// #715422 with Increase Contrast, each under white words at 4.5:1 (7:1).
-    private static let honeyFill: Color = Self.dynamic(light: 0x8C6B31, dark: 0x96702D,
-                                                       increasedLight: 0x6E5426, increasedDark: 0x715422)
+    /// `NX.ink` and `OL.Pair.ink`: #1D1D1F, or #F5F5F7 in dark mode, black
+    /// and white with Increase Contrast.
+    private static let ink: Color = Self.dynamic(light: 0x1D1D1F, dark: 0xF5F5F7,
+                                                 increasedLight: 0x000000, increasedDark: 0xFFFFFF)
 
     static func dynamic(light: UInt32, dark: UInt32, increasedLight: UInt32? = nil, increasedDark: UInt32? = nil) -> Color {
         let increasedLight = increasedLight ?? light, increasedDark = increasedDark ?? dark
