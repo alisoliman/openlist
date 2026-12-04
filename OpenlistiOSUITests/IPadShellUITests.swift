@@ -214,6 +214,52 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.list")
     }
 
+    /// Portrait gives the page the whole width: the sidebar starts hidden,
+    /// comes in over the page from the bar's sidebar button or a swipe from
+    /// the edge, and goes once a place is picked; Today has its hours beside
+    /// its tasks, as in landscape. Turned to landscape, the sidebar is beside
+    /// the page again.
+    func testPortraitKeepsTheSidebarOverThePageUntilAskedFor() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        let today = app.waitForScreen("screen.today", timeout: 20)
+        XCTAssertLessThan(app.frame.width, app.frame.height)
+        let inbox = sidebar("inbox", in: app)
+        XCTAssertFalse(inbox.isHittable, "The sidebar starts hidden in portrait")
+        XCTAssertEqual(today.frame.minX, app.frame.minX, accuracy: 1, "Today starts at the window's edge")
+        let hours = app.screen("screen.timeline")
+        XCTAssertTrue(hours.waitForExistence(timeout: 5), "Today's hours sit beside its tasks")
+        XCTAssertGreaterThanOrEqual(hours.frame.minX, today.frame.maxX - 1)
+
+        let toggle = app.buttons.matching(NSPredicate(format: "identifier == 'ToggleSidebar' OR label IN {'Show Sidebar', 'Sidebar'}"))
+            .firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "The bar has a sidebar button")
+        toggle.tap()
+        XCTAssertTrue(inbox.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(today.frame.minX, app.frame.minX, accuracy: 1, "The sidebar comes in over the page, not beside it")
+        inbox.tap()
+        app.waitForScreen("screen.inbox")
+        XCTAssertTrue(inbox.wait(for: \.isHittable, toEqual: false, timeout: 5), "Picking a place puts the sidebar away")
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        XCTAssertTrue(inbox.wait(for: \.isHittable, toEqual: true, timeout: 5), "A swipe from the edge brings the sidebar")
+        XCTAssertTrue(inbox.isSelected)
+        sidebar("lists", in: app).tap()
+        app.waitForScreen("screen.lists")
+        XCTAssertTrue(inbox.wait(for: \.isHittable, toEqual: false, timeout: 5))
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let lists = sidebar("lists", in: app)
+        XCTAssertTrue(lists.wait(for: \.isHittable, toEqual: true, timeout: 10), "Landscape sets the sidebar beside the page")
+        XCTAssertTrue(lists.isSelected)
+        XCTAssertLessThanOrEqual(lists.frame.maxX, app.screen("screen.lists").frame.minX + 1)
+    }
+
     private func expectTitle(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields["detail.title"]
         let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: field)

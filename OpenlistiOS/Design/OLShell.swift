@@ -15,16 +15,15 @@ import SwiftUI
 /// person's list keeps its own colour's wash (`listWash`): their colour,
 /// not the app's.
 ///
-/// Measured on it: the accent's words and every place's colour's words
-/// (collection 1–5) and `muted` at 4.6–4.8:1 in light and dark, 7.2–7.4:1
-/// with Increase Contrast; ink at 13:1 (light) and 10:1 (dark).
-extension OLColorPair {
-    static let selection = OLColorPair(light: 0xEEDFC0, dark: 0x4A3F2C)
-}
-
+/// It's derived, not picked (`docs/design/ios-taste/derive_tokens.py`,
+/// `OL.Pair.selection`): this file's own wash of the collection's gold
+/// (Today's, the brand's neighbour at a ring's end). Measured on it: the
+/// accent's words, every place's colour's words (collection 1–5) and
+/// `muted` at 4.7–4.8:1 in light and dark, 7.2–8.1:1 with Increase Contrast;
+/// ink at 13:1 (light) and 10:1 (dark).
 extension OL {
-    /// The tab or sidebar row on show's background (`OLColorPair.selection`).
-    static let selectionWash = OLColorPair.selection.color
+    /// The tab or sidebar row on show's background (`OL.Pair.selection`).
+    static let selectionWash = Pair.selection.color
 }
 
 /// A colour's own wash, for a person's list's selected row (`listWash`):
