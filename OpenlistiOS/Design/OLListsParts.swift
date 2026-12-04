@@ -62,8 +62,8 @@ struct OLListNote: Equatable {
 /// A list on Lists' shelf, headed as its page is: on the card's own
 /// surface, its emoji on the list's 20% tile (`OLListTile`, 44 pt) under a
 /// soft wash of its colour at the card's top, its name, its open count
-/// large in ink, a bar of how far through it is in its colour, and one line
-/// saying what's most pressing. The colour names the list in the wash, the
+/// large in ink, a bar of how far through it is in its colour once any is
+/// done, and one line saying what's most pressing. The colour names the list in the wash, the
 /// tile and the bar, and nowhere it would compete with the honey. One
 /// VoiceOver element: the name, then "7 open"; the rest as custom content.
 struct OLListShelfCard: View {
@@ -104,8 +104,12 @@ struct OLListShelfCard: View {
                         .foregroundStyle(OL.muted)
                 }
                 .padding(.top, 4)
+                // Only once something's done: an empty track says nothing
+                // the figure doesn't. Its room stays, so the line under it
+                // sits level with its neighbour's.
                 OLProgressBar(value: total == 0 ? 0 : Double(total - open) / Double(total),
                               tint: OLAccentTone.readable(hex), height: 5)
+                    .opacity(total > open ? 1 : 0)
                     .accessibilityHidden(true)
                     .padding(.top, 6)
                 if let note {
@@ -173,22 +177,27 @@ struct OLCompactLabelStyle: LabelStyle {
 ///
 /// The parts of the line are each a VoiceOver element, read as they show:
 /// "7 open", "2 of 9 done", "Archived".
-struct OLListHeader<Tile: View>: View {
+struct OLListHeader<Tile: View, Accessory: View>: View {
     let title: String
     let open: Int
     let total: Int
     let hex: UInt32
     var archived = false
     @ViewBuilder var tile: Tile
+    /// At the title row's trailing edge, beside the name, as the Inbox's
+    /// Select sits by its title: an iPad's Select and ⋯ for the page.
+    @ViewBuilder var accessory: Accessory
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(title: String, open: Int, total: Int, hex: UInt32, archived: Bool = false, @ViewBuilder tile: () -> Tile) {
+    init(title: String, open: Int, total: Int, hex: UInt32, archived: Bool = false, @ViewBuilder tile: () -> Tile,
+         @ViewBuilder accessory: () -> Accessory) {
         self.title = title
         self.open = open
         self.total = total
         self.hex = hex
         self.archived = archived
         self.tile = tile()
+        self.accessory = accessory()
     }
 
     var body: some View {
@@ -196,7 +205,11 @@ struct OLListHeader<Tile: View>: View {
         HStack(alignment: large ? .top : .center, spacing: OLListTile.gap) {
             tile
             VStack(alignment: .leading, spacing: 4) {
-                OLTitle(title)
+                HStack(alignment: large ? .top : .center, spacing: 8) {
+                    OLTitle(title)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    accessory
+                }
                 figures
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -208,23 +221,26 @@ struct OLListHeader<Tile: View>: View {
     /// under another when they don't fit on one line.
     private var figures: some View {
         let parts = Self.parts(open: open, total: total, archived: archived)
+        // A bar once something's done, as the Lists card has it: before
+        // that, an empty track says nothing "3 open" doesn't.
+        let showsBar = total > open
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
                 inline(parts)
-                if total > 0 {
+                if showsBar {
                     Spacer(minLength: 0)
                     bar.frame(width: Self.barWidth)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
                 inline(parts)
-                if total > 0 { bar }
+                if showsBar { bar }
             }
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(parts.enumerated()), id: \.offset) { _, part in text(part) }
                 }
-                if total > 0 { bar }
+                if showsBar { bar }
             }
         }
         .font(OLFont.meta.monospacedDigit())
@@ -275,6 +291,12 @@ struct OLListHeader<Tile: View>: View {
         }
         if archived { parts.append(Part(text: "Archived")) }
         return parts
+    }
+}
+
+extension OLListHeader where Accessory == EmptyView {
+    init(title: String, open: Int, total: Int, hex: UInt32, archived: Bool = false, @ViewBuilder tile: () -> Tile) {
+        self.init(title: title, open: open, total: total, hex: hex, archived: archived, tile: tile) { EmptyView() }
     }
 }
 

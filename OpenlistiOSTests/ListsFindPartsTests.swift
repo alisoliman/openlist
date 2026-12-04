@@ -36,7 +36,7 @@ struct ListsFindPartsTests {
 
         let garden = lib.figures(for: phone.store.createList(title: "Garden"), now: phone.env.now, calendar: calendar)
         #expect(garden == ListFigures())
-        #expect(garden.note(now: phone.env.now, calendar: calendar)?.text == "Empty")
+        #expect(garden.note(now: phone.env.now, calendar: calendar).text == "Empty")
     }
 
     @Test func aCardsLineNamesTheMostPressingFact() {
@@ -45,11 +45,12 @@ struct ListsFindPartsTests {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now)!
         #expect(ListFigures(open: 3, total: 4, late: 2, nextDue: tomorrow).note(now: now, calendar: calendar)
             == OLListNote(text: "2 late", tone: .late), "Late wins over what's next")
-        #expect(ListFigures(open: 3, total: 4, nextDue: tomorrow).note(now: now, calendar: calendar)?.text
+        #expect(ListFigures(open: 3, total: 4, nextDue: tomorrow).note(now: now, calendar: calendar).text
             == "Next due \(CompactText.day(tomorrow, now: now, calendar: calendar))")
         #expect(ListFigures(open: 0, total: 2).note(now: now, calendar: calendar) == OLListNote(text: "All done", tone: .done))
-        #expect(ListFigures().note(now: now, calendar: calendar)?.text == "Empty")
-        #expect(ListFigures(open: 2, total: 2).note(now: now, calendar: calendar) == nil, "Nothing pressing, nothing said")
+        #expect(ListFigures().note(now: now, calendar: calendar).text == "Empty")
+        #expect(ListFigures(open: 2, total: 2).note(now: now, calendar: calendar) == OLListNote(text: "Nothing due"),
+                "Every card has its line, so the shelf's cards line up")
     }
 
     // MARK: Find

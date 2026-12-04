@@ -10,7 +10,7 @@ import SwiftUI
 enum PhoneRowContext: Equatable {
     /// Today: "3d late", "11:30", a repeat's glyph, a starred task's "1 of 3".
     case today
-    /// A list's page, its Select and Find: dates with a repeat's glyph, or a star.
+    /// A list's page, its Select and Find: dates with a repeat's glyph.
     case list
 }
 
@@ -18,8 +18,9 @@ enum PhoneRowContext: Equatable {
 /// `PhoneActions`, so it dwells with Undo, its date chip offers other days,
 /// and the rest opens Task detail. Long-pressing offers the task's quick
 /// actions. Open in an iPad's task column beside it, the row sits in the
-/// shell's selection wash and reads as selected, as a split view's row does. An open task's priority shows as bars, first among its facts,
-/// and only there.
+/// shell's selection wash and reads as selected, as a split view's row does.
+/// An open task's priority (a flag and its word) and its star end the
+/// title's first line, whatever date the row shows.
 struct PhoneTaskRow: View {
     let task: Block
     var context: PhoneRowContext = .list
@@ -50,7 +51,7 @@ struct PhoneTaskRow: View {
         let isOpen = openTaskID == task.id
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
-                            showsDueToday: showsDueToday, now: env.now, calendar: env.settings.calendar)
+                            showsDueToday: showsDueToday, showsStar: false, now: env.now, calendar: env.settings.calendar)
         // The list's glyph beside its name, as the Mac's rows wear it; not
         // beside Today's "Subtask of …", which names a task.
         let list = subtitle == nil ? nil : library.list(task.listID)
@@ -59,6 +60,8 @@ struct PhoneTaskRow: View {
         OLTaskChipRow(title: task.displayTitle,
                       state: state,
                       priority: task.isCompleted ? .none : task.priority,
+                      // Its own mark, beside whatever date the row shows.
+                      starred: task.isStarred && !task.isCompleted,
                       depth: depth,
                       highlight: highlight,
                       subtitle: subtitle,
@@ -98,16 +101,19 @@ struct PhoneTaskRow: View {
 
     /// Done while it dwells or once written, red when it's late, else plain.
     /// The ring's red means late and nothing else: a priority shows as its
-    /// bars among the row's facts, never in the ring as well.
+    /// flag at the title's end, never in the ring as well.
     static func check(for task: Block, closing: Bool, now: Date, calendar: Calendar) -> OLCheck {
         if closing || task.isCompleted { return .done }
         if let due = task.dueDate, CompactText.dayOffset(from: now, to: due, calendar: calendar) < 0 { return .late }
         return .open
     }
 
+    /// The one value at a row's end. `showsStar`: an undated starred task
+    /// on a list's page gives its star here, for a row that doesn't mark it
+    /// itself (`OLTaskChipRow`'s `starred:`), which then shows it as a mark.
     static func trailing(for task: Block, closing: Bool = false, context: PhoneRowContext, slot: Date? = nil,
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
-                         now: Date, calendar: Calendar) -> OLTrailing? {
+                         showsStar: Bool = true, now: Date, calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
         if task.isCompleted && !closing {
             guard let done = task.completedAt else { return nil }
@@ -122,7 +128,7 @@ struct PhoneTaskRow: View {
                     : "Due \(CompactText.day(due, now: now, calendar: calendar))"
                 let deadline = CompactText.Due(text: text, tone: .upcoming,
                                                dayOffset: CompactText.dayOffset(from: now, to: due, calendar: calendar))
-                return .due(deadline, repeats: repeats)
+                return .due(deadline, repeats: repeats, hasTime: task.includesTime)
             }
             if let slot, calendar.isDate(slot, inSameDayAs: day) {
                 return .text("Scheduled at \(CompactText.clock(slot, calendar: calendar))")
@@ -136,7 +142,8 @@ struct PhoneTaskRow: View {
                 }
                 if !task.includesTime && !showsDueToday { return repeats.map { .repeats($0) } }
             }
-            return .due(due, repeats: repeats)
+            return .due(withTime(due, of: task, now: now, calendar: calendar), repeats: repeats,
+                        hasTime: task.includesTime && due.tone != .late)
         }
         switch context {
         case .today:
@@ -146,9 +153,21 @@ struct PhoneTaskRow: View {
             if let subtasks, subtasks.total > 0 { return .text("\(subtasks.done) of \(subtasks.total)") }
             return repeats.map { .repeats($0) }
         case .list:
-            if task.isStarred { return .star }
+            if showsStar, task.isStarred { return .star }
             return repeats.map { .repeats($0) }
         }
+    }
+}
+
+extension PhoneTaskRow {
+    /// A timed task's due chip: its day and time in one, as the Mac's chip
+    /// says it ("18:00" today, "Tomorrow, 18:00", "Fri 25, 18:00" within
+    /// the week, "Fri 2 Oct, 18:00" after); late, how late, by day.
+    static func withTime(_ due: CompactText.Due, of task: Block, now: Date, calendar: Calendar) -> CompactText.Due {
+        guard task.includesTime, due.tone == .upcoming, let date = task.dueDate else { return due }
+        var timed = due
+        timed.text = CompactText.captureWhen(date, includesTime: true, now: now, calendar: calendar)
+        return timed
     }
 }
 

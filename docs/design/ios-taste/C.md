@@ -24,13 +24,17 @@ of projects, not a table of names.
 - **Features → components:** must: a card per list with name, colour and
   emoji (`OLListTile`, 44 pt, the list's colour at 20%, 26% in dark), the
   open count as a rounded figure in ink, a progress bar of done over all
-  (`OLProgressBar`, the list's colour, green when finished). The card is the
+  (`OLProgressBar`, the list's colour, green when finished; round 4: drawn
+  only once something's done, its room kept so the line under it sits level
+  with its neighbour's). The card is the
   utility card on its own surface; its colour is a wash at its top, the
   page wash's 10% eased out over 76 pt, so a card and the page it opens
   share one language (round 3: the gradient band was a miniature of the
   retired poster, and the coloured figure set Reading in the brand's ochre). Should: one
-  line saying the most pressing fact ("2 late", "Next due Sat", "All done",
-  "Empty"), Weather's sentence under the figure. Could: none. Kept: Find,
+  line saying the most pressing fact, Weather's sentence under the figure,
+  on every card by one rule (round 4, fix 14): late first ("2 late"), then
+  the next due date ("Next due Sat"), otherwise "Nothing due" ("All done"
+  with nothing open, "Empty" with nothing at all). Could: none. Kept: Find,
   the Cards/Tasks switch, labels, the archived fold, New list.
 - **Screen:** `OLScreen(mode: .utility)` in both views (round 1 critique: the
   page changed colour under the Cards/Tasks switch); the card's tile and
@@ -72,8 +76,12 @@ quarter full at its end. Then the tasks, starting in the top third of the screen
     then eased out to 0 over the 160 pt below the page's top (stops 10%,
     5.5% at 40%, 1.8% at 75%, 0 at 160 pt). Full scroll width, scrolls with
     the page.
-  - **Top bar:** the standard one: `OLBackButton` (honey link) and bare ink
-    glyphs, 22 pt in 44 pt targets (`OLBarGlyph`), for Select and ⋯.
+  - **Top bar:** the standard one: `OLBackButton` and bare ink glyphs, 22 pt
+    in 44 pt targets (`OLBarGlyph`), for Select and ⋯. On an iPad (beside
+    the sidebar) Select and ⋯ sit on the title's row at its trailing edge,
+    as the Inbox's Select sits by its title, and stay there with a task
+    open in the column beside (round 4, fix 22); the window's toolbar holds
+    only the sidebar button, the mic and the +.
   - **Tile** (`OLListTile`): 56 pt, radius 14 continuous, the list's colour
     at 20% opacity (26% in dark), the emoji at 34 pt, 60% of it, so one drawn
     small in its own box (🗻) still fills it (a symbol at 27 pt in the colour
@@ -89,7 +97,8 @@ quarter full at its end. Then the tasks, starting in the top third of the screen
   - **Bar:** `OLProgressBar`, 4 pt high and 88 pt long, the list's readable
     colour on `sunken`, at the line's trailing end (the column's edge), as
     the Mac's sits at its header's end; under the line, the column's width,
-    when they don't fit side by side. None for an empty list.
+    when they don't fit side by side. None until a task is done (round 4,
+    as the cards).
   - The first card 20 pt under the header: on an iPhone at the default
     size the first task starts about a quarter of the way down (40% at AX).
 - **Empty list:** the skeleton of rows the list will hold
@@ -111,7 +120,10 @@ changes the header under your thumb.
   tick on the chosen one (shape, not only a ring), in rows as even as the
   width allows (`OLEvenGrid`: 6 and 5 on a phone, one row of 11 on an iPad;
   round 3 left one alone on a row), emoji grid with a raised, ringed
-  selection, any-emoji field. One sheet, large detent, Done.
+  selection (each emoji on a plate of the list's colour: its palest tone in
+  light, the colour at 25% in dark and 45% under the pick, as the list's
+  tile is; round 4, fix 16: the pale tone over the dark card read as
+  lavender-grey), any-emoji field. One sheet, large detent, Done.
 
 ## Find
 
@@ -131,7 +143,9 @@ honey inside each title.
   then done ones under their own small header), the match highlighted by
   weight and colour, a note's matching phrase shown when the match was in
   the note. Before typing: the person's labels and lists as chips to start
-  from (content, not instructions). No results: ghost rows and the two ways
+  from (content, not instructions). The filter chips in sentence case,
+  "Today", "Overdue", "Starred", "Done", as every other control (round 4,
+  fix 24); typed, the words stay lowercase. No results: ghost rows and the two ways
   on (Include done tasks, Clear search). At the accessibility sizes the
   focused field scrolls to the top, so its chips and the start's show above
   the keyboard (round 3).
@@ -147,17 +161,33 @@ text.
 - **Goals:** tick, open, change the date in place. Pain points: metadata
   that reads as one grey run; priority told only by a ring's hue.
 - **Components:** 54 pt rows (the DNA's), 16 pt sides, a 24 pt checkbox in a
-  44 pt target, the title in 16/22, metadata led by priority as Task
-  detail's three rising bars (`OLPriorityMeter`), as many filled as it's
-  urgent, in ink (readable without colour; round 2 retired Reminders' "!!!"
-  so priority has one mark everywhere, first among the row's facts as on the
-  Mac; round 3: red means late and nothing else, so the checkbox ring never
-  carries priority either, though VoiceOver and Differentiate Without
-  Color's ring dash still do), then chips:
+  44 pt target, the title in 16/22, and at the end of the title's first line
+  the task's marks (`OLTaskMarks`; round 4, critique fix 8: the bars and the
+  star sat alone on a second line, and the bars read as signal strength):
+  - **Priority** (`OLRowPriorityFlag`), as Task detail's PRIORITY field
+    draws it: SF Symbol `flag.fill` at its words' size, one step smaller
+    (`.imageScale(.small)`), then its level word, "Low", "Medium" or
+    "High", 3 pt after it, both in the chip font (12 pt medium, `.caption`)
+    and `OL.ink` at every level. Always with the word on a row, so the level
+    reads without colour or counting; no priority, no flag. VoiceOver hears
+    "High priority". The same flag as the PRIORITY field and the widgets.
+  - **Star:** `star.fill`, 12 pt semibold (`.caption`), in `OL.star`, 8 pt
+    after the flag. Shown for every open starred task, whatever date the
+    row shows (round 4, fix 19: on a list's page the date won the row's one
+    trailing value, so starring a dated task never showed).
+  - A done task has neither. At the accessibility sizes the flag and its
+    word lead the chips under the title instead, leaving the title the
+    row's width; the star, one glyph, stays at the title's end rather than
+    alone on a line of its own.
+  - Then, under the title (or at the row's end on a wide iPad row), chips:
   due (late in `dangerSoft`, today in `accentSoft`, otherwise `sunken`; the
-  date chip is the date menu), the list with its glyph (Today's rows too
-  since round 3, as the Mac's Today; the Inbox's is the tray), subtasks, repeat
-  and star as glyphs. Wraps at accessibility sizes; one VoiceOver element
+  date chip is the date menu; a calendar glyph for a day, a `clock` for a
+  due time, with the day and time in one chip, "18:00" today, "Fri 25,
+  18:00" later, as the Mac's chip since round 4's fix 20), the list with its glyph (Today's rows too
+  since round 3, as the Mac's Today; the Inbox's is the tray), subtasks and
+  repeat as glyphs. Red means late and nothing else, so the checkbox ring
+  never carries priority (VoiceOver and Differentiate Without Color's ring
+  dash still do). Wraps at accessibility sizes; one VoiceOver element
   per target, labels unchanged.
 
 ## What was built
@@ -185,3 +215,20 @@ text.
   only words it knew survived the launch.
 - New capture states: `test25_find_words`, `test26_find_start`,
   `test27_list_priority`.
+
+## Round 4
+
+- **Fix 4, bars over content.** `OLScreen` gives every page the dock's
+  room plus 16 pt and 40 pt below the last card, so Lists' last card and
+  New list, a list's "N done" and Find's last row each scroll fully clear of
+  the dock at every text size; at rest a scrolling page's content runs under
+  the floating bar, the platform's norm. New capture states scrolled to
+  their end: `test31_lists_end`, `test32_list_page_end`, `test33_find_end`.
+- **Fix 8 and 19:** the row's marks, above. `OLTaskChipRow` gains
+  `starred:`; a bare star given as `trailing` is drawn as the mark too, so
+  Select's rows (session A's) show it without a change, though only for
+  undated tasks until Select passes `starred:`.
+- **Fix 14, 16, 22, 24:** above.
+- **Fix 20 (the Mac's, matched here):** a due time's chip wears the clock
+  and says day and time in one ("Fri 25, 18:00"); the bell is for
+  reminders only. `OLTrailing.hasTime` carries it.

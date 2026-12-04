@@ -109,23 +109,30 @@ struct ListAppearanceSheet: View {
     }
 }
 
-/// An emoji to pick, on a plate of the list's colour, light in either
-/// appearance: dark emoji (paw prints, a bicycle, a wrench) would sink into
-/// a dark sheet. The list's own is on its colour's palest tone and
-/// ringed in its colour, so the pick shows in the list's own hue, by the
-/// ring's shape as well as its colour.
+/// An emoji to pick, on a plate of the list's colour. In light, the
+/// colour's palest tone over the sheet's card; in dark, the colour itself
+/// at a quarter, as the list's tile is (round 4: the pale tone over the
+/// dark card read as lavender-grey, the colour lost). The list's own is
+/// on a stronger plate and ringed in its colour, so the pick shows in the
+/// list's own hue, by the ring's shape as well as its colour.
 private struct EmojiCell: View {
     let emoji: String
     let isOn: Bool
     let hex: UInt32
     /// Under the others (`plate(_:scheme:)`).
     var plate: Color = .clear
+    @Environment(\.colorScheme) private var scheme
 
-    /// The colour's palest light tone, which stays light in the dark too, a
-    /// little over a third of the way over the sheet's card, dark or light:
-    /// a lift under each glyph rather than a tile.
+    /// A lift under each glyph rather than a tile: the colour's palest
+    /// light tone at about a third in light, the colour at 25% in dark.
     static func plate(_ hex: UInt32, scheme: ColorScheme) -> Color {
-        OLColorPair.color(OLColorPair.posterTone(hex, tier: 1).light, opacity: scheme == .dark ? 0.38 : 0.35)
+        scheme == .dark ? OLColorPair.color(hex, opacity: 0.25)
+            : OLColorPair.color(OLColorPair.posterTone(hex, tier: 1).light, opacity: 0.35)
+    }
+
+    /// The list's own: its palest tone in light, the colour at 45% in dark.
+    private var picked: Color {
+        scheme == .dark ? OLColorPair.color(hex, opacity: 0.45) : OLAccentTone.pale(hex)
     }
 
     var body: some View {
@@ -133,7 +140,7 @@ private struct EmojiCell: View {
         Text(emoji)
             .font(.system(size: 26))
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background { shape.fill(isOn ? OLAccentTone.pale(hex) : plate) }
+            .background { shape.fill(isOn ? picked : plate) }
             .overlay { if isOn { shape.strokeBorder(OLAccentTone.readable(hex), lineWidth: 2.5) } }
             .contentShape(shape)
             .contentShape(.hoverEffect, shape)

@@ -196,6 +196,10 @@ struct OLTrailing: Equatable {
     var accessibilityLabel: String?
     /// It's the task's due date, which a row can offer to change in place.
     var isDue = false
+    /// A due date with a time ("18:00", "Fri 25, 18:00"): its chip wears a
+    /// clock rather than a calendar, as the Mac's does. The bell is for
+    /// reminders only.
+    var hasTime = false
 
     static func text(_ text: String, tone: Tone = .muted) -> OLTrailing { OLTrailing(text: text, tone: tone) }
     static let star = OLTrailing(symbol: "star.fill", tone: .star, accessibilityLabel: "Starred")
@@ -205,7 +209,7 @@ struct OLTrailing: Equatable {
 
     /// A due date as `CompactText` words it: late in `danger`, today in the
     /// accent, later days muted (the Mac's rule).
-    static func due(_ due: CompactText.Due, repeats: String? = nil) -> OLTrailing {
+    static func due(_ due: CompactText.Due, repeats: String? = nil, hasTime: Bool = false) -> OLTrailing {
         let tone: Tone = switch due.tone {
         case .late: .late
         case .today: .due
@@ -213,6 +217,7 @@ struct OLTrailing: Equatable {
         }
         var trailing = repeats.map { OLTrailing.repeats($0, text: due.text, tone: tone) } ?? OLTrailing(text: due.text, tone: tone)
         trailing.isDue = true
+        trailing.hasTime = hasTime
         return trailing
     }
 }
