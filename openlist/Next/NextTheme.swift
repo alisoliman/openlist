@@ -101,10 +101,11 @@ enum NX {
     /// `OL.selectionWash`: the place on show's sidebar row, whichever place
     /// it is, as the iPhone's dock and the iPad's sidebar select. Each
     /// place's colour stays in its glyph; a list's row keeps its own wash.
-    /// Measured: the ink 13.7:1 (light) and 9.0:1 (dark), every place's
-    /// glyph colour 4.6–4.7:1 (7.2–7.4:1 with Increase Contrast), the
-    /// secondary ink 8.0 and 6.2:1.
-    static let selectionWash = dynamic(light: 0xEEDFC0, dark: 0x4A3F2C)
+    /// The iPhone's and iPad's values, which the palette derives
+    /// (`OL.selectionWash`). Measured: the ink 13.8:1 (light) and 9.1:1
+    /// (dark), every place's glyph colour 4.7:1 (7.2–8.1:1 with Increase
+    /// Contrast), the secondary ink 8.1 and 6.3:1.
+    static let selectionWash = dynamic(light: 0xEBE1C2, dark: 0x463F2C, increasedDark: 0x3F392A)
     /// What a search matched, behind the match's words in the ink: a honey
     /// deep enough to stand off the card and off the soft wash of the row
     /// on show (1.2:1 and more), as the soft wash alone faded into dark
