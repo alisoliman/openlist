@@ -1014,10 +1014,9 @@ private struct NXChangeRow: View {
                     .frame(width: 26, height: 26)
                     .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .accessibilityHidden(true)
-                Text(item.label)
+                NXChangeLabel(text: item.label)
                     .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(NX.ink)
-                    .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let list = item.list {
                     HStack(spacing: 4) {
@@ -1080,5 +1079,39 @@ private struct NXChangeRow: View {
     /// Only a completion keeps its green; every other change is neutral.
     private var colors: (Color, Color) {
         item.tone == .green ? (NX.green, NX.green.opacity(0.14)) : (NX.ink(0.5), NX.ink(0.05))
+    }
+}
+
+/// A change's sentence on one line, cut to the room the row leaves rather
+/// than at a fixed length. Where it quotes one name, the name gives way
+/// first, its quotes and the words around it staying whole:
+/// "“Reply to Kasuga about the t…” done".
+private struct NXChangeLabel: View {
+    let text: String
+
+    var body: some View {
+        Group {
+            if let parts = Self.parts(of: text) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(verbatim: parts.lead).layoutPriority(2)
+                    Text(verbatim: parts.name).truncationMode(.tail)
+                    Text(verbatim: parts.tail).layoutPriority(1)
+                }
+            } else {
+                Text(verbatim: text).truncationMode(.tail)
+            }
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+
+    /// The words up to and with the opening quote, the name, and the closing
+    /// quote with what follows, when the sentence quotes one name alone.
+    static func parts(of text: String) -> (lead: String, name: String, tail: String)? {
+        guard let open = text.firstIndex(of: "“"), let close = text.lastIndex(of: "”"), open < close else { return nil }
+        let name = text[text.index(after: open)..<close]
+        guard !name.isEmpty, !name.contains("“"), !name.contains("”") else { return nil }
+        return (String(text[...open]), String(name), String(text[close...]))
     }
 }

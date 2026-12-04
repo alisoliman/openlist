@@ -313,10 +313,10 @@ private struct NXTriageCard: View {
             chips.append(NXChipModel(id: "repeat", label: recurrence.displayText, icon: "repeat"))
         }
         if task.priority != .none {
-            // Only High reads as urgent, in red; the others name their level
-            // in the chip's quiet ink, which stays legible on the card.
+            // In the ink, never the lateness red: High a step darker, the
+            // others in the chip's quiet ink, which stays legible on the card.
             chips.append(NXChipModel(id: "prio", label: "\(task.priority.title) priority", icon: "flag.fill",
-                                     tone: task.priority == .high ? .over : .neutral))
+                                     tone: task.priority == .high ? .accent : .neutral))
         }
         for id in task.labelIDs {
             if let label = library.label(id) {

@@ -794,6 +794,10 @@ private struct NXDayColumn: View {
         // Solid, so the now line passes under it.
         .background(NX.card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        // Its edge, as Today's schedule draws a meeting, so a short one in a
+        // lane beside a task's card reads as a box, not a label, on the
+        // day's shaded past too.
+        .overlay { NXHairlineBorder(RoundedRectangle(cornerRadius: 6, style: .continuous), NX.ink(0.1)) }
         .help("\(title), \(span)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -1322,7 +1326,7 @@ private struct NXUnplannedColumn: View {
         // A time of its choosing, as a drop on the calendar gives it, from
         // the keyboard too; then everything a task's row offers.
         .contextMenu {
-            Button("Plan at…") { planning = Self.slot(for: task, minutes: minutes, calendar: env.settings.calendar) }
+            Button("Plan At…") { planning = Self.slot(for: task, minutes: minutes, calendar: env.settings.calendar) }
             Divider()
             NXTaskMenu(ids: [task.id])
         }

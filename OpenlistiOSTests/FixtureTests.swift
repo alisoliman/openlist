@@ -22,6 +22,23 @@ struct FixtureTests {
         #expect(phone.env.settings.firstWeekday == 2)
     }
 
+    /// The Mac's review sample (`SampleData`) is this library: the same
+    /// lists, glyphs and colours, so both apps' captures show one library.
+    /// No list wears the amber, which reads as the app's own honey.
+    @Test func macSampleHasTheFixturesListsInTheirColours() throws {
+        let phone = try TestPhone(seeded: true)
+        let mac = try TestLibrary()
+        SampleData.seed(into: mac.store, now: TestClock.mockupNow)
+        func lists(_ store: Store) -> [String] {
+            store.allLists().filter { !$0.isSystemInbox }.map { "\($0.icon) \($0.title) \($0.accent.rawValue)" }
+        }
+        #expect(lists(phone.store) == ["🗻 Weekend in Kyoto violet", "🏡 Home green", "📚 Reading teal",
+                                       "💼 Q3 planning blue", "🎯 Hiring loop pink"])
+        #expect(lists(mac.store) == lists(phone.store))
+        func labels(_ store: Store) -> [String] { store.allLabels().map { "\($0.name) \($0.accent.rawValue)" }.sorted() }
+        #expect(labels(mac.store) == labels(phone.store))
+    }
+
     @Test func inboxHoldsSixCapturesAgedAsTheMockup() throws {
         let phone = try TestPhone(seeded: true)
         let inbox = try #require(phone.store.inboxList())
