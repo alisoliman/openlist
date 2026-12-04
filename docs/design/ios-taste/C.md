@@ -149,9 +149,11 @@ text.
 - **Components:** 54 pt rows (the DNA's), 16 pt sides, a 24 pt checkbox in a
   44 pt target, the title in 16/22, metadata led by priority as Task
   detail's three rising bars (`OLPriorityMeter`), as many filled as it's
-  urgent, in its colour (readable without colour; round 2 retired Reminders'
-  "!!!" so priority has one mark everywhere, first among the row's facts as
-  on the Mac), then chips:
+  urgent, in ink (readable without colour; round 2 retired Reminders' "!!!"
+  so priority has one mark everywhere, first among the row's facts as on the
+  Mac; round 3: red means late and nothing else, so the checkbox ring never
+  carries priority either, though VoiceOver and Differentiate Without
+  Color's ring dash still do), then chips:
   due (late in `dangerSoft`, today in `accentSoft`, otherwise `sunken`; the
   date chip is the date menu), the list with its glyph (Today's rows too
   since round 3, as the Mac's Today; the Inbox's is the tray), subtasks, repeat

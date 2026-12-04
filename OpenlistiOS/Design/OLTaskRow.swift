@@ -16,8 +16,11 @@ enum OLCheck: Equatable {
     case done
     /// Picked in Select: an `accent` fill.
     case selected
-    /// An open task's priority as its ring: high `danger`, medium `amber`,
-    /// low `info`. Late wins over priority, as in the widgets.
+    /// An open task with a priority: the plain open ring, as red means late
+    /// and nothing else (round 3); the row's meter shows priority. VoiceOver
+    /// hears it ("Open, high priority"), and with Differentiate Without
+    /// Color the ring's dash still says it. Late wins over priority, as in
+    /// the widgets.
     case priority(TaskPriority)
 
     var isFilled: Bool { self == .done || self == .selected }
@@ -52,8 +55,8 @@ struct OLCheckbox: View {
         .accessibilityValue(spokenValue)
     }
 
-    /// "Completed", "Selected", or "Open" with what the ring's colour says:
-    /// late, or the task's priority.
+    /// "Completed", "Selected", or "Open" with what the ring says: late, or
+    /// the task's priority.
     private var spokenValue: String {
         switch state {
         case .done: "Completed"
@@ -127,7 +130,7 @@ struct OLCheckmark: View {
     }
 
     /// With Differentiate Without Color on, a priority shows in the ring's
-    /// shape as well as its hue: high stays solid, medium dashes, low dots.
+    /// shape: high stays solid, medium dashes, low dots.
     private var ringDash: [CGFloat] {
         guard differentiatesWithoutColor, case let .priority(priority) = state else { return [] }
         return priority.ringDash(diameter: size)
@@ -150,13 +153,8 @@ struct OLCheckmark: View {
         case .late: OL.danger
         case .done: OL.success
         case .selected: OL.accent
-        case let .priority(priority):
-            switch priority {
-            case .high: OL.danger
-            case .medium: OL.amber
-            case .low: OL.info
-            case .none: OL.lineStrong
-            }
+        // Priority never in the lateness red, nor any hue of its own.
+        case .priority: OL.lineStrong
         }
     }
 }
