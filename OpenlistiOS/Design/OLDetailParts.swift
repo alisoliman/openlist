@@ -125,38 +125,6 @@ struct OLPriorityFlag: View {
     }
 }
 
-// MARK: - Priority meter
-
-/// The rows' priority until they draw `OLPriorityFlag` (round 4, fix 8):
-/// three rising bars, as many filled as it is urgent, in the secondary ink.
-/// Task detail no longer draws it; once no row does, it goes.
-struct OLPriorityMeter: View {
-    let priority: TaskPriority
-    @ScaledMetric private var unit: CGFloat
-
-    init(_ priority: TaskPriority, unit: CGFloat = 4, relativeTo style: Font.TextStyle = .title3) {
-        self.priority = priority
-        _unit = ScaledMetric(wrappedValue: unit, relativeTo: style)
-    }
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: unit * 0.75) {
-            ForEach(1...3, id: \.self) { level in
-                RoundedRectangle(cornerRadius: unit * 0.4, style: .continuous)
-                    .fill(level <= priority.rawValue ? Self.color(priority) : OL.sunken)
-                    .frame(width: unit * 1.25, height: unit * (1.5 + CGFloat(level)))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// A filled bar's colour: the secondary ink at every priority (4.5:1,
-    /// 7:1 with Increase Contrast), the empty ones a well.
-    static func color(_ priority: TaskPriority) -> Color {
-        priority == .none ? OL.lineStrong : OL.muted
-    }
-}
-
 // MARK: - Timeline
 
 /// One change on a thing's timeline (Calendar's time as space, turned on

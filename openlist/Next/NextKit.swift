@@ -184,8 +184,9 @@ struct NXChip: View {
 // MARK: - Priority
 
 /// A task's priority as three rising bars, as many filled as it is urgent,
-/// in the ink (`NX.priority`), never the lateness red: the phone's
-/// `OLPriorityMeter`, in rows and the inspector alike. The count says it,
+/// in the ink (`NX.priority`), never the lateness red, in rows and the
+/// inspector alike. (The phone and the widgets draw a flag and the level's
+/// word since round 4.) The count says it,
 /// colour plays no part. Decorative: the checkbox or the words beside it
 /// say the priority.
 struct NXPriorityMeter: View {

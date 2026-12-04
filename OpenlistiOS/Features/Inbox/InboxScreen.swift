@@ -436,9 +436,11 @@ private struct InboxRow: View {
         OLTaskChipRow(title: task.displayTitle,
                       state: PhoneTaskRow.check(for: task, closing: closing, now: now, calendar: env.settings.calendar),
                       priority: task.isCompleted ? .none : task.priority,
+                      starred: task.isStarred && !task.isCompleted,
                       depth: depth, subtitle: details.subtitle, emphasizesTitle: true, trailing: details.trailing,
                       onToggle: { env.actions.toggle(task) },
                       onOpen: { if let pick, !task.isCompleted { pick(task) } else { env.navigator.open(.taskDetail(task.id)) } },
+                      openHint: pick != nil && !task.isCompleted ? "Shows its triage card" : "Opens the task",
                       dueControl: PhoneTaskRow.dueMenu(for: task, trailing: details.trailing, closing: closing, style: .chip),
                       isOpen: isPicked)
             .background(isPicked ? OL.selectionWash : .clear)
@@ -458,7 +460,8 @@ private struct InboxRow: View {
             return ("Snoozed until \(day)", nil)
         }
         if let due = CompactText.due(task.dueDate, includesTime: task.includesTime, now: now, calendar: calendar) {
-            return (nil, .due(due))
+            return (nil, .due(PhoneTaskRow.withTime(due, of: task, now: now, calendar: calendar),
+                              hasTime: task.includesTime && due.tone != .late))
         }
         return (CompactText.age(of: task.createdAt, now: now), nil)
     }
