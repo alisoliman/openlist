@@ -246,14 +246,14 @@ struct MenuBarTaskRow: View {
         .onHover { hovering = $0 }
     }
 
-    /// The rows' own priority meter, time and due chips (`NXRowChips`): the
-    /// meter is where an open task's priority shows, as its ring doesn't; a
-    /// time stays grey all day beside the darker Today, and only an earlier
-    /// day reads as late.
+    /// The rows' own priority meter and due chip (`NXRowChips`): the
+    /// meter is where an open task's priority shows, as its ring doesn't;
+    /// the due chip is its day and time in one, and only an earlier day
+    /// reads as late.
     private var dueChips: [NXChipModel] {
         NXRowChips.chips(for: block, options: NXRowOptions(showList: false),
                          library: NextLibrary(lists: [], sections: [], labels: [], tasks: []), workbench: env.workbench)
-            .filter { ["priority", "time", "due"].contains($0.id) }
+            .filter { ["priority", "due"].contains($0.id) }
     }
 
     /// As a search hit opens a task: on its list's screen, the Inbox's being

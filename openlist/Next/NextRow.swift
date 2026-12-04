@@ -11,8 +11,14 @@ struct NXRowOptions {
     /// Show the list chip, except for tasks in `listID`.
     var showList = true
     var listID: UUID?
-    /// Tasks screen: text-only chips, the open icon hidden until focus.
-    var quiet = false
+    /// The group's heading names the day, as Today's Due today does: a due
+    /// chip leaves the day to it, so only a time shows.
+    var dayInHeading = false
+    /// The group's heading is the star, as Today's Starred: rows don't repeat it.
+    var starInHeading = false
+    /// The most chips a row shows; the rest fold into a "+N" chip, whose
+    /// help and VoiceOver name them. The inspector shows them all.
+    var maxChips = 3
     /// The clock the due and done-ago chips read. Screens on a timeline pass its
     /// date so rows refresh with it; nil reads the time when the row draws.
     var now: Date?
@@ -191,14 +197,16 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             // only to keep a title that doesn't fit beside them its first 96pt,
             // where the design would squeeze it to nothing.
             NXChipFlow(spacing: 6, titleRoom: min(96, NXStrikeText.lineWidth(task.displayTitle))) {
-                ForEach(leadingChips + NXRowChips.chips(for: task, options: options, library: library, workbench: workbench)) { chip in
+                let chips = NXRowChips.capped(NXRowChips.chips(for: task, options: options, library: library, workbench: workbench),
+                                              to: options.maxChips)
+                ForEach(leadingChips + chips) { chip in
                     // A change pops every chip but the subtask count and done time; a new
                     // row pops all but those and its list and star.
                     let pops = chip.pops.plays(fresh: fresh, changed: freshChip)
                     if chip.schedules {
-                        NXScheduleChip(task: task, chip: chip, fresh: pops, quiet: options.quiet)
+                        NXScheduleChip(task: task, chip: chip, fresh: pops)
                     } else {
-                        NXChip(chip: chip, fresh: pops, quiet: options.quiet)
+                        NXChip(chip: chip, fresh: pops)
                     }
                 }
                 // It pops in with its own chipIn and goes at once, as the
@@ -594,7 +602,6 @@ struct NXScheduleChip: View {
     let task: Block
     let chip: NXChipModel
     var fresh = false
-    var quiet = false
     @State private var presented = false
     @State private var hovering = false
 
@@ -604,16 +611,13 @@ struct NXScheduleChip: View {
             NXDocumentEditing.end()
             presented = true
         } label: {
-            NXChip(chip: chip, fresh: fresh, quiet: quiet)
+            NXChip(chip: chip, fresh: fresh)
+                // A wash under the chip's own fill.
                 .background {
-                    // A wash under the chip's own fill; a quiet chip, only
-                    // text, gets room around it.
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .animation(NX.cssEase(140)) { $0.foregroundStyle(NX.ink(hovering || presented ? 0.07 : 0)) }
-                        .padding(quiet ? EdgeInsets(top: -2, leading: -4, bottom: -2, trailing: -4) : EdgeInsets())
                 }
-                // A quiet chip, only text, takes clicks across its wash too.
-                .contentShape(Rectangle().inset(by: quiet ? -4 : 0))
+                .contentShape(Rectangle())
         }
         .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }
@@ -653,25 +657,16 @@ enum NXRowChips {
         if let recurrence = task.recurrence {
             chips.append(NXChipModel(id: "repeat", label: recurrence.displayText, icon: "repeat"))
         }
-        if task.includesTime, let due = task.dueDate, !done {
-            // Neutral all day, as the design's: only an earlier day reads as late.
-            chips.append(NXChipModel(id: "time", label: NXFormat.clock(due), icon: "bell.fill", fill: true, schedules: true))
-        }
         if !done, workbench.isPlanned(task) {
             // Neutral: being on the calendar is information, not a call to act.
             let minutes = task.schedulingEstimateMinutes
             chips.append(NXChipModel(id: "planned", label: minutes > 0 ? "\(minutes)m" : "Planned",
                                      icon: "calendar.badge.clock"))
         }
-        if let due = task.dueDate, !done {
-            // By day, as the design: earlier days are overdue, a time today never is.
-            let offset = NXFormat.dayOffset(due, now: now)
-            chips.append(NXChipModel(id: "due", label: NXFormat.dueLabel(due, now: now),
-                                     icon: offset < 0 ? "exclamationmark.circle.fill" : "calendar",
-                                     tone: offset < 0 ? .over : offset == 0 ? .accent : .neutral, fill: offset < 0,
-                                     schedules: true))
+        if !done, let due = due(task, now: now, dayInHeading: options.dayInHeading) {
+            chips.append(due)
         }
-        if task.isStarred {
+        if task.isStarred, !options.starInHeading {
             chips.append(NXChipModel(id: "star", label: "", icon: "star.fill", tone: .amber, fill: true, pops: .onChange))
         }
         // Snoozed, or deferred, to a day still ahead: when it's back.
@@ -682,6 +677,59 @@ enum NXRowChips {
             chips.append(NXChipModel(id: "done", label: NXFormat.relative(at, now: now), pops: .never))
         }
         return chips
+    }
+
+    /// A task's due chip, one for its day and time together, as the
+    /// phone's: "Fri 25", "Fri 25, 18:00", "Today", or a time today alone
+    /// ("Today, 18:00" where `namesToday`, as the triage card has no rows
+    /// around it). A time wears the clock and a day the calendar (the bell
+    /// is a reminder's); an earlier day is late, in red, and a time today
+    /// never is. With `dayInHeading` the day is the group's heading's: only
+    /// a time shows, or no chip.
+    static func due(_ task: Block, now: Date, dayInHeading: Bool = false, namesToday: Bool = false) -> NXChipModel? {
+        guard let due = task.dueDate else { return nil }
+        let offset = NXFormat.dayOffset(due, now: now)
+        let timed = task.includesTime
+        let label: String
+        if dayInHeading {
+            guard timed else { return nil }
+            label = NXFormat.clock(due)
+        } else if offset == 0, timed, !namesToday {
+            label = NXFormat.clock(due)
+        } else {
+            label = NXFormat.dueLabel(due, now: now) + (timed ? ", \(NXFormat.clock(due))" : "")
+        }
+        return NXChipModel(id: "due", label: label,
+                           icon: offset < 0 ? "exclamationmark.circle.fill" : timed ? "clock" : "calendar",
+                           tone: offset < 0 ? .over : offset == 0 ? .accent : .neutral, fill: offset < 0,
+                           schedules: true)
+    }
+
+    /// The order a row keeps its chips in when it can't show them all:
+    /// when it's due or was done, its list, priority and star, then the
+    /// rest as they come.
+    private static func rank(_ chip: NXChipModel) -> Int {
+        switch chip.id {
+        case "due", "done", "snoozed": 0
+        case "list": 1
+        case "priority": 2
+        case "star": 3
+        default: chip.id.hasPrefix("label-") ? 4 : 5
+        }
+    }
+
+    /// `chips` with at most `limit` of them, in their own order, the rest
+    /// folded into one "+N" chip that names them under the pointer and to
+    /// VoiceOver.
+    static func capped(_ chips: [NXChipModel], to limit: Int) -> [NXChipModel] {
+        guard limit > 0, chips.count > limit else { return chips }
+        let kept = Set(chips.indices.sorted { (rank(chips[$0]), $0) < (rank(chips[$1]), $1) }.prefix(limit))
+        let folded = chips.indices.filter { !kept.contains($0) }.map { chips[$0] }
+        let names = folded.map(\.spokenName).joined(separator: ", ")
+        var more = NXChipModel(id: "more", label: "+\(folded.count)", pops: .never)
+        more.help = names
+        more.spoken = "\(folded.count) more: \(names)"
+        return chips.indices.filter(kept.contains).map { chips[$0] } + [more]
     }
 }
 
@@ -710,6 +758,10 @@ struct NXGroup: Identifiable {
     /// shows over the last fold.
     var listID: UUID?
     var emptyText = ""
+    /// Its heading names the day, so its rows' due chips leave it out.
+    var dayInHeading = false
+    /// Its heading is the star, so its rows don't repeat it.
+    var starInHeading = false
     var actionLabel: String?
     var action: (() -> Void)?
 }
@@ -745,6 +797,14 @@ struct NXGroupView: View {
     let group: NXGroup
     var options = NXRowOptions()
 
+    /// The screen's row options, with what this group's heading already says.
+    private var rowOptions: NXRowOptions {
+        var options = options
+        options.dayInHeading = options.dayInHeading || group.dayInHeading
+        options.starInHeading = options.starInHeading || group.starInHeading
+        return options
+    }
+
     var body: some View {
         let open = group.isOpen(in: env.workbench)
         VStack(alignment: .leading, spacing: 0) {
@@ -756,7 +816,7 @@ struct NXGroupView: View {
                     ForEach(group.rows, id: \.id) { task in
                         // Rows come and go at once, as the design's, however the
                         // change was animated: only a fresh row plays its own rowIn.
-                        NextTaskRow(task: task, options: options, depth: group.rowDepths[task.id] ?? 0)
+                        NextTaskRow(task: task, options: rowOptions, depth: group.rowDepths[task.id] ?? 0)
                             .transition(.identity)
                     }
                     if group.rows.isEmpty, !group.emptyText.isEmpty {

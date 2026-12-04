@@ -129,8 +129,11 @@ private struct NXTodayPage: View {
                                   actionLabel: "Move All to Today") { workbench.schedule(ids, offset: 0) })
         }
         if !due.isEmpty {
+            // The heading says today, so a row's chip only gives its time. Overdue
+            // keeps its rows' days, which say how late each is.
             groups.append(NXGroup(id: "due", title: "Due today", icon: "calendar", color: NX.ink(0.45),
-                                  rows: due.map(\.block), rowDepths: depths(due), taskCount: count(due)))
+                                  rows: due.map(\.block), rowDepths: depths(due), taskCount: count(due),
+                                  dayInHeading: true))
         }
         if !planned.isEmpty {
             let eligible = Set(agenda.planned.map(\.id))
@@ -143,11 +146,13 @@ private struct NXTodayPage: View {
         }
         if !tonight.isEmpty {
             groups.append(NXGroup(id: "tonight", title: "Tonight", icon: "moon", color: NX.ink(0.45),
-                                  rows: tonight.map(\.block), rowDepths: depths(tonight), taskCount: count(tonight)))
+                                  rows: tonight.map(\.block), rowDepths: depths(tonight), taskCount: count(tonight),
+                                  dayInHeading: true))
         }
         if !starred.isEmpty {
             groups.append(NXGroup(id: "starred", title: "Starred", icon: "star.fill", color: NX.ink(0.45),
-                                  rows: starred.map(\.block), rowDepths: depths(starred), taskCount: count(starred)))
+                                  rows: starred.map(\.block), rowDepths: depths(starred), taskCount: count(starred),
+                                  starInHeading: true))
         }
         if !doneToday.isEmpty {
             groups.append(NXGroup(id: "done", title: "Completed today", icon: "checkmark.circle.fill", color: NX.green,
