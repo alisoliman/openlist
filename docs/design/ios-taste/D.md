@@ -193,7 +193,6 @@ In `OpenlistiOS/Design/`, named for this session's areas:
 | --- | --- | --- |
 | `OLDetailParts.swift` | `OLPropertyCard` | A fact as a module card (label, large value) inside a `Button` or `Menu` label |
 | | `OLCardPair` | Two cards at one height, stacked at accessibility sizes |
-| | `OLPosterBackButton` | `OLBackButton` in ink, for a poster (honey words miss 4.5:1 on its tones); unused since round 3 |
 | | `OLPriorityMeter` | Priority as three rising bars in the secondary ink, the count its non-colour cue |
 | | `OLTimelineNode` | One change on a vertical timeline: glyph node, rule, sentence, time |
 | | `OLFont.propertyValue`, `OLFont.posterTitle` | 20 semibold; the serif at 36, as a list page's name |
