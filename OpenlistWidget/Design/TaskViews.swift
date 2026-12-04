@@ -132,6 +132,12 @@ struct TaskRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // An open task's priority, where the row has room for it: the
+            // apps' three rising bars in the ink, never the lateness red.
+            if check == .open, item.priority > 0 {
+                PriorityMeter(priority: item.priority)
+                    .padding(.top, 3)
+            }
             if item.isStarred {
                 Image(systemName: "star.fill")
                     .font(.system(size: 10))
@@ -191,7 +197,7 @@ struct TaskRow: View {
         if showsList, !item.listName.isEmpty { parts.append(item.listName) }
         if !dueText.isEmpty { parts.append(dueText) }
         if item.isStarred { parts.append("starred") }
-        // The ring says priority in colour only; say it in words too.
+        // The meter's bars are drawn, not read; say the priority in words.
         switch item.priority {
         case 3...: parts.append("high priority")
         case 2: parts.append("medium priority")
@@ -199,6 +205,29 @@ struct TaskRow: View {
         default: break
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// A task's priority as three rising bars, as many filled as it is urgent
+/// (1 low, 2 medium, 3 high), in the secondary ink: the apps' meter
+/// (`NXPriorityMeter`, `OLPriorityMeter`), so the count says it, not a
+/// colour. Decorative: the row's words say the priority to VoiceOver.
+struct PriorityMeter: View {
+    let priority: Int
+    /// The bars' module: 2.5 sits beside the rows' 12-point titles.
+    var unit: CGFloat = 2.5
+    @Environment(\.widgetStyle) private var style
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: unit * 0.75) {
+            ForEach(1...3, id: \.self) { level in
+                RoundedRectangle(cornerRadius: unit * 0.4, style: .continuous)
+                    .fill(level <= priority ? style.sub : style.track)
+                    .frame(width: unit * 1.25, height: unit * (1.5 + CGFloat(level)))
+            }
+        }
+        .fixedSize()
+        .accessibilityHidden(true)
     }
 }
 

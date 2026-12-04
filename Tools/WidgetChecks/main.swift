@@ -579,12 +579,17 @@ do {
     check(neutralDark.acc == neutralDark.ink && neutralDark.onAcc == neutralDark.bg
           && WidgetStyle.light.acc == WidgetStyle.light.ink && WidgetStyle.light.onAcc == WidgetStyle.light.bg,
           "the Neutral accent is each appearance's ink, with the background's colour on it")
+    // Red is lateness alone, as in the apps' rows; priority is the row's
+    // meter in the ink, never the ring's colour.
     var ring = item("k2")
-    ring.priority = 2
-    check(WidgetStyle.light.checkColor(for: ring, isLate: false) == WidgetStyle.light.amber, "medium priority rings are amber, as in the app's rows")
-    check(WidgetStyle.light.checkColor(for: ring, isLate: true) == WidgetStyle.light.red, "late work rings red whatever its priority")
-    ring.priority = 0
-    check(WidgetStyle.light.checkColor(for: ring, isLate: false) == WidgetStyle.light.listColor(ring.accentHex), "other rings wear their list's colour")
+    for priority in 0...3 {
+        ring.priority = priority
+        check(WidgetStyle.light.checkColor(for: ring, isLate: false) == WidgetStyle.light.listColor(ring.accentHex)
+              && WidgetStyle.dark.checkColor(for: ring, isLate: false) == WidgetStyle.dark.listColor(ring.accentHex),
+              "an open ring wears its list's colour whatever its priority (\(priority))")
+        check(WidgetStyle.light.checkColor(for: ring, isLate: true) == WidgetStyle.light.red,
+              "late work rings red whatever its priority (\(priority))")
+    }
     check(WidgetStyle.darkAccent(0x2F6FE0) >> 16 > 0x2F && WidgetStyle.darkAccent(0x2F6FE0) & 0xFF == 0xFF, "other accents brighten for dark mode")
 }
 
