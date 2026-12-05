@@ -13,7 +13,14 @@ import SwiftUI
 /// the screen's edge.
 ///
 /// The design draws its top bar in the content, where it scrolls with the
-/// page. The iPad workspace also uses the system bar for its sidebar toggle.
+/// page. Once the page scrolls, a compact bar takes the top bar's place under
+/// the status bar (`OLCompactBar`), as a navigation bar's inline state does:
+/// the way back as a chevron and the top bar's own buttons as soon as the
+/// top bar would go under it, and the page's title inline once its serif
+/// title is more than half under it, on the system's bar material, so
+/// nothing smears under the status bar. At rest the page is as
+/// drawn. The iPad workspace uses the system bar instead, for its sidebar
+/// toggle and its +.
 /// Swiping back uses `Platform/SwipeBack.swift`. VoiceOver's escape gesture
 /// goes back or closes the sheet or cover unless the screen supplies its own
 /// `escape` action.
@@ -34,6 +41,13 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.olCloseColumn) private var closeColumn
     @Environment(\.isPresented) private var isPresented
     @Environment(\.dismiss) private var dismiss
+    /// The page's title and way back, from its own `OLTitle` (or
+    /// `olScreenTitle`) and `OLBackButton`, for the compact bar.
+    @State private var titleMark: OLScreenTitleMark?
+    @State private var back: OLScreenBack?
+    /// How far the compact bar has come: not at all, its chevron, or its
+    /// chevron and title.
+    @State private var bar = OLCompactBar.Phase.rest
 
     init(identifier: String? = nil, mode: OLSurfaceMode = .utility, scrolls: Bool = true,
          escape: (() -> Void)? = nil, @ViewBuilder topBar: () -> TopBar, @ViewBuilder content: () -> Content) {
@@ -55,6 +69,14 @@ struct OLScreen<TopBar: View, Content: View>: View {
                         column.id(Self.top)
                     }
                     .scrollDismissesKeyboard(.interactively)
+                    // Only a crossing redraws the screen, not each point
+                    // scrolled, which would break off a row's swipe.
+                    .onScrollGeometryChange(for: OLCompactBar.Phase.self) { [barOffset, titleOffset] geometry in
+                        let scrolled = geometry.contentOffset.y + geometry.contentInsets.top
+                        return scrolled <= barOffset ? .rest : scrolled > titleOffset ? .title : .back
+                    } action: { _, phase in
+                        bar = phase
+                    }
                     // The tab on show tapped again at its root, as a tab bar does.
                     .onChange(of: scrollToTop) {
                         withAnimation(style.animation(.snappy(duration: 0.35))) { proxy.scrollTo(Self.top, anchor: .top) }
@@ -73,6 +95,14 @@ struct OLScreen<TopBar: View, Content: View>: View {
         .overlay(alignment: .bottom) {
             if dockRoom > 0 { DockFade(page: mode.page, dockRoom: dockRoom) }
         }
+        .overlayPreferenceValue(OLScreenTrailingKey.self, alignment: .top) { trailing in
+            if barPhase != .rest {
+                OLCompactBar(title: barPhase == .title ? titleMark?.text : nil, back: back, trailing: trailing?.view)
+                    .transition(.opacity)
+            }
+        }
+        .transformPreference(OLScreenTrailingKey.self) { $0 = nil }
+        .animation(style.fading(.easeInOut(duration: 0.2)), value: barPhase)
         .background(mode.page.ignoresSafeArea())
         .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
@@ -92,6 +122,26 @@ struct OLScreen<TopBar: View, Content: View>: View {
 
     private static var top: String { "OLScreen.top" }
 
+    /// The compact bar's phase on show: a phone's page that scrolls, with a
+    /// title or a way back to pin.
+    private var barPhase: OLCompactBar.Phase {
+        scrolls && !showsWorkspaceToolbar && (titleMark != nil || back != nil) ? bar : .rest
+    }
+
+    /// How far the page scrolls before the compact bar comes up: until the
+    /// top bar's foot would pass under it (the way back's, or on a page with
+    /// none, its title's, which sits in the top bar or under it).
+    private var barOffset: CGFloat {
+        (back?.bottom ?? titleMark?.bottom).map { max(1, $0 - OLCompactBar.height) } ?? .infinity
+    }
+
+    /// Before the bar shows the title too: until the serif title is more
+    /// than half under it, so a page that can't scroll it wholly away still
+    /// names itself.
+    private var titleOffset: CGFloat {
+        titleMark.map { max(1, $0.middle - OLCompactBar.height) } ?? .infinity
+    }
+
     /// The page's colour from clear, 48 pt above the dock's top, to solid at
     /// its top and on to the screen's edge: drawn under the dock, over the
     /// rows, and never in the way of a tap.
@@ -100,14 +150,16 @@ struct OLScreen<TopBar: View, Content: View>: View {
         let dockRoom: CGFloat
 
         var body: some View {
+            // Measured from the bottom safe area's top, which the dock stands
+            // on, so the solid part starts at the dock's top; the page runs
+            // on under the home indicator.
             VStack(spacing: 0) {
                 LinearGradient(colors: [page.opacity(0), page], startPoint: .top, endPoint: .bottom)
                     .frame(height: 48)
                 page
+                    .frame(height: dockRoom)
+                    .background(page.ignoresSafeArea(edges: .bottom))
             }
-            // From the bottom safe area's top, which the dock stands on.
-            .frame(height: 48 + dockRoom)
-            .ignoresSafeArea(edges: .bottom)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -129,6 +181,17 @@ struct OLScreen<TopBar: View, Content: View>: View {
         .frame(maxWidth: .infinity)
         .padding(.top, OLMetrics.screenTop)
         .padding(.bottom, OLMetrics.screenBottom)
+        // Where the title and the way back are, measured from the scroll's
+        // top, which scrolling doesn't move.
+        .coordinateSpace(.named(OLScreenTitleMark.space))
+        // The covered top bar's way back and buttons leave VoiceOver (and
+        // the tests) the compact bar's, the ones on show.
+        .environment(\.olTopBarCovered, barPhase != .rest)
+        .onPreferenceChange(OLScreenTitleKey.self) { titleMark = $0 }
+        .onPreferenceChange(OLScreenBackKey.self) { back = $0 }
+        // A screen inside this one (a column's) keeps its title to itself.
+        .transformPreference(OLScreenTitleKey.self) { $0 = nil }
+        .transformPreference(OLScreenBackKey.self) { $0 = nil }
     }
 }
 
@@ -137,6 +200,171 @@ extension OLScreen where TopBar == EmptyView {
          @ViewBuilder content: () -> Content) {
         self.init(identifier: identifier, mode: mode, scrolls: scrolls, escape: escape, topBar: { EmptyView() },
                   content: content)
+    }
+}
+
+// MARK: - Compact bar
+
+/// The page's title, where its middle is in the screen's scroll: put there by
+/// `OLTitle` at a page's size, or by `olScreenTitle` on a title drawn
+/// another way (Task detail's field). The first in the page wins.
+nonisolated struct OLScreenTitleMark: Equatable {
+    let text: String
+    let middle: CGFloat
+    let bottom: CGFloat
+
+    static let space = "OLScreen.column"
+}
+
+nonisolated struct OLScreenTitleKey: PreferenceKey {
+    static var defaultValue: OLScreenTitleMark? { nil }
+    static func reduce(value: inout OLScreenTitleMark?, nextValue: () -> OLScreenTitleMark?) {
+        if value == nil { value = nextValue() }
+    }
+}
+
+/// The page's way back (`OLBackButton`), for the compact bar's chevron: the
+/// same action, under the same name, and where its foot is in the scroll.
+/// Equal by name and place, as its action is the same pop whatever the page
+/// draws.
+nonisolated struct OLScreenBack: Equatable {
+    let title: String
+    let bottom: CGFloat
+    let action: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.title == rhs.title && lhs.bottom == rhs.bottom }
+}
+
+nonisolated struct OLScreenBackKey: PreferenceKey {
+    static var defaultValue: OLScreenBack? { nil }
+    static func reduce(value: inout OLScreenBack?, nextValue: () -> OLScreenBack?) {
+        if value == nil { value = nextValue() }
+    }
+}
+
+/// The page's top bar's own buttons (`OLTopBar`'s trailing), for the
+/// compact bar to carry while it covers them, as a navigation bar keeps its
+/// items when its title goes inline.
+nonisolated struct OLScreenTrailing {
+    let view: AnyView
+}
+
+nonisolated struct OLScreenTrailingKey: PreferenceKey {
+    static var defaultValue: OLScreenTrailing? { nil }
+    static func reduce(value: inout OLScreenTrailing?, nextValue: () -> OLScreenTrailing?) {
+        if value == nil { value = nextValue() }
+    }
+}
+
+extension View {
+    /// Marks this view as the page's title, for the compact bar `OLScreen`
+    /// pins once it has scrolled away. `OLTitle` at a page's size does it
+    /// itself.
+    func olScreenTitle(_ text: String) -> some View {
+        modifier(OLScreenTitleMarker(text: text))
+    }
+}
+
+private struct OLScreenTitleMarker: ViewModifier {
+    let text: String
+    @State private var frame = CGRect.zero
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(OLScreenTitleMark.space)) } action: {
+                frame = $0
+            }
+            .preference(key: OLScreenTitleKey.self,
+                        value: OLScreenTitleMark(text: text, middle: frame.midY, bottom: frame.maxY))
+    }
+}
+
+/// `OLBackButton`'s word to its screen: its name, action and foot.
+private struct OLScreenBackMarker: ViewModifier {
+    let title: String
+    let action: () -> Void
+    @State private var bottom: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(OLScreenTitleMark.space)).maxY } action: {
+                bottom = $0
+            }
+            .preference(key: OLScreenBackKey.self, value: OLScreenBack(title: title, bottom: bottom, action: action))
+    }
+}
+
+/// The bar a phone's page pins under the status bar once it scrolls: the
+/// way back as a chevron and the top bar's own buttons, and once the serif
+/// title is more than half under it, the title inline in 17 pt semibold, on
+/// the system's bar material with a hairline under it, as a navigation
+/// bar's inline state is. It holds at the largest standard text size, as
+/// the system's bars do, and its chevron offers the Large Content Viewer;
+/// the page's own title, in the scroll, still grows to AX5.
+struct OLCompactBar: View {
+    let title: String?
+    let back: OLScreenBack?
+    var trailing: AnyView?
+    @Environment(\.displayScale) private var displayScale
+    /// The trailing buttons' width, which the title clears on both sides
+    /// so it stays centred.
+    @State private var trailingWidth: CGFloat = 0
+
+    static let height: CGFloat = 44
+
+    /// Not up; up with the way back; up with the title too.
+    nonisolated enum Phase: Equatable {
+        case rest, back, title
+    }
+
+    var body: some View {
+        ZStack {
+            if let title {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(OL.ink)
+                    .lineLimit(1)
+                    .padding(.horizontal, max(44, trailingWidth) + 8)
+                    // VoiceOver has the page's own title, a header, in the scroll.
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+            HStack(spacing: 0) {
+                if let back {
+                    Button { back.action() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(OL.accentText)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(OLPressStyle())
+                    .accessibilityLabel("Back to \(back.title)")
+                    .accessibilityShowsLargeContentViewer {
+                        Label(back.title, systemImage: "chevron.left")
+                    }
+                }
+                Spacer(minLength: 0)
+                if let trailing {
+                    HStack(spacing: 0) { trailing }
+                        .onGeometryChange(for: CGFloat.self, of: \.size.width) { trailingWidth = $0 }
+                }
+            }
+        }
+        .foregroundStyle(OL.ink)
+        .frame(minHeight: Self.height)
+        .padding(.horizontal, OLMetrics.gutter - 10)
+        .frame(maxWidth: OLMetrics.paperWidth)
+        .frame(maxWidth: .infinity)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .background {
+            Rectangle()
+                .fill(.bar)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(OL.line).frame(height: 1 / displayScale)
+                }
+                .ignoresSafeArea(edges: .top)
+        }
     }
 }
 
@@ -206,6 +434,9 @@ extension EnvironmentValues {
     /// the bar over the column holds only Say tasks and the +, and the
     /// column's own ×, star and ⋯ aren't crowded by a second row.
     @Entry var olOpenTaskID: UUID?
+    /// The screen's compact bar is up over its top bar: the top bar's way
+    /// back and buttons give VoiceOver (and the tests) the bar's instead.
+    @Entry var olTopBarCovered = false
 }
 
 private struct ScreenIdentifier: ViewModifier {
@@ -237,6 +468,7 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     @Environment(\.olSidebarTopBar) private var sidebar
     @Environment(\.olCloseColumn) private var closeColumn
+    @Environment(\.olTopBarCovered) private var covered
 
     init(@ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         self.leading = leading()
@@ -278,10 +510,15 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
             HStack(spacing: 8) {
                 leading
                 Spacer(minLength: 0)
+                // Under the compact bar, which carries them, VoiceOver
+                // (and a test) finds them there, once.
                 HStack(spacing: 0) { trailing }
+                    .accessibilityHidden(covered)
             }
             .frame(minHeight: 44)
             .padding(.horizontal, -10)
+            .preference(key: OLScreenTrailingKey.self,
+                        value: Trailing.self == EmptyView.self ? nil : OLScreenTrailing(view: AnyView(trailing)))
         }
     }
 }
@@ -345,6 +582,7 @@ struct OLBackButton: View {
     let action: () -> Void
     /// The chevron grows with the text beside it.
     @ScaledMetric(relativeTo: .body) private var chevron: CGFloat = 20
+    @Environment(\.olTopBarCovered) private var covered
 
     /// The longest title the bar shows in full beside a screen's own buttons.
     static let longestTitle = 20
@@ -382,6 +620,9 @@ struct OLBackButton: View {
         }
         .buttonStyle(OLPressStyle())
         .accessibilityLabel("Back to \(title)")
+        // Under the compact bar, which offers the same way back.
+        .accessibilityHidden(covered)
+        .modifier(OLScreenBackMarker(title: title, action: action))
     }
 }
 
@@ -449,6 +690,16 @@ struct OLTitle: View {
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
             .padding(.vertical, -overflow)
             .accessibilityAddTraits(.isHeader)
+            // A page's title (not a card's, at 28): the compact bar's.
+            .modifier(PageTitle(text: style == .largeTitle ? text : nil))
+    }
+
+    private struct PageTitle: ViewModifier {
+        let text: String?
+
+        func body(content: Content) -> some View {
+            if let text { content.olScreenTitle(text) } else { content }
+        }
     }
 }
 

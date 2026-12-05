@@ -11,16 +11,17 @@ extension View {
     /// and spaces wrapped lines to match, so rows measure what the design
     /// does. A multiple below the font's own height (the design's `/ 1`
     /// labels) tightens the box instead.
-    func lineHeight(_ multiple: CGFloat, fontSize size: CGFloat, monospaced: Bool = false) -> some View {
-        let extra = size * multiple - WidgetFonts.naturalLineHeight(size, monospaced: monospaced)
+    func lineHeight(_ multiple: CGFloat, fontSize size: CGFloat) -> some View {
+        let extra = size * multiple - WidgetFonts.naturalLineHeight(size)
         return lineSpacing(max(0, extra)).padding(.vertical, extra / 2)
     }
 
     /// The design's `font: <weight> <size>px / <lineHeight> SF` in one call;
-    /// `monospaced` for its `ui-monospace` times.
-    func textStyle(_ size: CGFloat, _ weight: Font.Weight = .regular, lineHeight: CGFloat = 1.2, monospaced: Bool = false) -> some View {
-        font(.system(size: size, weight: weight, design: monospaced ? .monospaced : .default))
-            .lineHeight(lineHeight, fontSize: size, monospaced: monospaced)
+    /// `digits` for its times and timers: SF with tabular digits, so a
+    /// ticking clock keeps its width without a third, monospaced face.
+    func textStyle(_ size: CGFloat, _ weight: Font.Weight = .regular, lineHeight: CGFloat = 1.2, digits: Bool = false) -> some View {
+        font(digits ? .system(size: size, weight: weight).monospacedDigit() : .system(size: size, weight: weight))
+            .lineHeight(lineHeight, fontSize: size)
     }
 }
 

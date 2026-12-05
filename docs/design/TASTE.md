@@ -46,18 +46,18 @@ match its line is the thing to fix.
 - Colour: one palette on every platform, ink on neutral grounds
   (`SharediOS/OLPalette.swift`, derived into `OL` in
   `SharediOS/OLTokens.swift`; `docs/design/IOS_TASTE.md` has the table). The
-  grounds are white and Apple's system greys in light mode (a dashboard's
-  page white with #F5F5F7 cards, a utility page the grouped #F2F2F7 with
-  white cards, wells #E5E5EA) and a neutral near-black in dark (#0E0E10
-  under #1C1C1E, #2C2C2E and #3A3A3C). The accent is the ink itself,
+  grounds are white and Apple's system greys in light mode (on iPhone and
+  iPad every page the grouped #F2F2F7 under white cards, from round 5; on
+  the Mac a white page under #F5F5F7 cards; wells #E5E5EA) and a neutral
+  near-black in dark (#0E0E10 under #1C1C1E, #2C2C2E and #3A3A3C). The accent is the ink itself,
   near-black #1D1D1F in light and near-white #F5F5F7 in dark, black and
   white with Increase Contrast: primary buttons, the +, selection, rings,
   hero figures, the star, switches and the heatmap all draw in it, with the
   page's colour for words on its fill. No gold, honey, ochre, amber or cream
   anywhere. The Mac copies the numbers into `NX`
-  (`openlist/Next/NextTheme.swift`) rather than importing iOS code (page
-  `OL.ground`, sidebar the iPad's sidebar tone, cards and inspector
-  `OL.card`), and its default accent is Neutral, the ink, with grey
+  (`openlist/Next/NextTheme.swift`) rather than importing iOS code (a
+  white page, sidebar the iPad's sidebar tone, cards #F5F5F7 and the
+  inspector the grouped grey, `OL.card` in dark), and its default accent is Neutral, the ink, with grey
   selection; a hue (Violet, Blue, Green, Orange) stays a choice in Settings ▸
   Appearance. The Honey accent is retired: a device on it moves to Neutral
   once. Every value keeps its light, dark and Increase Contrast forms: 4.5:1
@@ -69,40 +69,55 @@ match its line is the thing to fix.
   every place), and a page's tile a quiet well. Places select with one
   neutral wash, whichever is on show (`OL.selectionWash` on the iPhone's
   dock and the iPad's sidebar; the ink's grey, `NextStyle.placeSelection`, in
-  the Mac's sidebar), as a system sidebar keeps one selection colour; a
-  list's row keeps its own colour's wash. A count that asks for attention,
+  the Mac's sidebar), as a system sidebar keeps one selection colour, a
+  list's row too. A count that asks for attention,
   the Inbox's to triage, is the accent's badge on every platform:
   `OL.accent` with `OL.onAccent` digits (the Mac's `NextStyle.accent` and
   `onAccent`).
-- Colour is left to what means something: overdue and destructive red,
-  done green, and each list's or label's own colour, on its glyph, its chip
-  (`NXListTone`), its card's figure and progress, and its selected row. Red
-  is lateness and destruction alone. Priority is ink: a filled flag with
-  its level's word ("High"), a checkbox's ring its open ring whatever the
-  priority, a typed `!high` and its chip in the ink. What drew in amber (a
-  paused timer, time past its estimate, a warning) is grey now, its words
-  saying what's wrong. A calendar's meetings are grey.
+- Colour is left to what means something: overdue and destructive red, done
+  green, and each list's or label's own colour, on its progress fill, its
+  dot and a faint wash at the top of its card (`NXListTone.wash`, derived as
+  the phone's `OLListTint`: the same ΔE from the card for every colour, and
+  in dark kept at the card's lightness so it never turns muddy). All words
+  are ink: a list card's title and open count, a list's chip (its emoji says
+  which), eyebrows. A list's emoji sits on a neutral tile, the phone's well
+  (`NXListTile`, `NX.tile`, `OL.sunken`'s values), on its card and its
+  page's header, never a tile in its colour, and Icon & Colour rings the
+  chosen emoji in the ink. Red is lateness and destruction alone, and a late
+  chip is red words and symbol on the chips' neutral fill, saying how late
+  as the phone does ("3d late", the day itself under the pointer). Priority
+  is ink, as on the phone: SF Symbols' `flag.fill` with its level's word
+  ("High") on rows, the triage card and the inspector (`NXPriorityFlag`), a
+  checkbox's ring its open ring whatever the priority, a typed `!high` and
+  its chip in the ink. What drew in amber (a paused timer, time past its
+  estimate, a warning) is grey now, its words saying what's wrong. A
+  calendar's meetings are grey.
 - The sample libraries keep the swatch the honey accent ruled out: no list
   or label wears the amber, and Reading is teal on both (`SampleData`,
   `PhoneFixture`; `FixtureTests` and TaskHistoryChecks hold them to one
   library). Every swatch stays a choice people can make.
-- On-states read at full strength in both appearances. A switch's on-track
-  is the ink in light mode; in dark, a native switch's is systemGray
-  (`OL.controlTint`, `NX.controlTint`), where a white knob would vanish on
-  a near-white track. A switch held on by something else (Plan for today on
-  a task due today) keeps its colour and wears a lock on its knob instead of
-  dimming. A search match is the ink on `NX.matchWash`, a grey that stands
+- On-states read at full strength in both appearances. The Mac's switches
+  are all `NXSwitch`: On with the Neutral accent is the ink's track under a
+  paper knob, as a primary button is, so in dark mode a white track and a
+  dark knob, 9:1 off Off's grey where systemGray's 3.3:1 read as Off; a hue
+  keeps its track under a white knob. A switch held on by something else
+  (Plan for today on a task due today) wears a lock on its knob and its
+  track a step dimmer, on and unavailable, still 3:1 off Off. A search match is the ink on `NX.matchWash`, a grey that stands
   off the card and the row on show in both appearances.
 - Meetings are boxes: a grey fill and a hairline edge on Today's schedule
   and the Calendar, a gone-by one too, so a short one in a lane beside a
   task's card reads as a meeting, not a label.
+- Work under way on a schedule (Today's, the Calendar's, Work's day) is the
+  accent's fill in light mode. In dark, with the Neutral accent, it's the
+  raised fill (`NX.surface`) with ink words and a 3 pt ink rule down its
+  leading edge (`NXSessionLook.raised`), never a white slab.
 
 **Hierarchy through scale.** The screen's subject is the largest thing on it.
 Working's minutes sit in a ring; Activity's count is a figure in SF Rounded
 in the ink (34 pt on both), not a grey line. The Mac's Today carries the
 phone's ring with the done count at its centre, Work its live timer (the
-day's total is a line in the card's footer, so the same minutes don't lead
-twice), and each list card its open count in the list's colour (`NXType.hero`,
+day's total is a line over the day's hours, so the same minutes don't lead
+twice), and each list card its open count in the ink (`NXType.display`,
 `NX.rounded`).
 
 **One map.** The places both platforms have keep one name and order:
@@ -112,10 +127,17 @@ Tasks, Activity); ⌘1 to ⌘7 follow the sidebar.
 **Show data.** Progress is a ring or a bar, a count is a figure, a sentence
 only says what a number means. The Mac's work card draws its recorded time
 against the estimate as well as saying it.
-- Work is one card on both platforms: the work in hand, its timer and
-  controls on top, and Worked today's total with the day drawn as a strip
-  (from 07:00, or the first work, to 21:00, or the hour after the last) in
-  its footer; the sessions are listed beside it.
+- Work is one card on every platform: the work in hand, its timer and
+  controls. The iPhone draws Worked today's total with the day as a strip
+  under it (from 07:00, or the first work, to 21:00, or the hour after the
+  last): flat segments and a hairline for now, nothing that looks like a
+  slider. Where there's height, a wide iPad and the Mac, the strip grows
+  into the day's hours: Worked today's total over a column from 07:00 to
+  21:00, the work recorded as flat segments down a rail, the day's slots
+  beside it and the now line across both. The Mac sets it full height
+  beside the card, Planned today and Sessions, as Today sets its schedule.
+- The Calendar's Not planned yet has one Fit All into Calendar at its top;
+  a card's own Find a Slot shows under the pointer and on the card picked.
 - Activity's heatmap is a picture, not a table: no count is written in a
   day (it's under the pointer, in the day's panel once picked, and in
   VoiceOver's words), a day with none recorded is outlined rather than
@@ -139,8 +161,10 @@ goes.
 - A due day and time are one chip, as the phone's: "Fri 25, 18:00", or the
   time alone today. A time wears the clock and a day the calendar; the
   bell is a reminder's alone.
-- A block on Today's schedule too short for its title on one line takes
-  two, drawn on into the free time below it, never over what comes next.
+- Today's schedule is 320 pt wide, so a session's title keeps to one line
+  with its start trailing; overlapping items share the width in equal
+  lanes. On the Calendar, a block too short for its title on one line
+  takes two where the time below it is free, never over what comes next.
 
 **Copy.** From the taste skill's `copy.md` and `copy-tells.md`:
 - Buttons are a verb and what it acts on: Open timer, not Working….
@@ -176,13 +200,13 @@ honoured. Animate only the value that changed, in its own transaction, so a
 layout settling never drags a part with it (`OLProgressRing`).
 
 **Craft and access.** Tabular digits and numeric text transitions on changing
-numbers; `@ScaledMetric` for the iPhone's custom sizes; haptics only for state
+numbers: times, timers, hour labels and counters are SF with
+`.monospacedDigit()`, never SF Mono, which only code and keycaps keep; `@ScaledMetric` for the iPhone's custom sizes; haptics only for state
 changes. A shape that can't hold accessibility text sizes gives way to a
 linear layout, as Working's ring does to its bar. VoiceOver reads a group of
 figures as one line. A row's metadata line under its title (Trash's "From
 Q3 planning · deleted 3 h ago") is 12 pt in the secondary ink, never 11 pt
-in the tertiary, and a list's tile in dark mode is the list's colour at
-35%, so a dark emoji on it still reads.
+in the tertiary.
 
 ## The pass
 

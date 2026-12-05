@@ -163,14 +163,19 @@ final class ScreensUITests: XCTestCase {
         let card = app.descendants(matching: .any)["timeline.card"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         snap(app, "timeline-day")
+        // The card runs on under the dock, where its hours fade: the hours in
+        // sight end 56 pt above the dock's bar (its tabs sit 6 pt inside it).
+        let inSight = min(card.frame.maxY, app.dock("today").frame.minY - 62) - card.frame.minY
+        let onCard = { (fraction: CGFloat) in
+            card.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0)).withOffset(CGVector(dx: 0, dy: inSight * fraction))
+        }
         // The row's first chip, the most late task, in view at the row's start.
         let chip = app.buttons.matching(identifier: "plan.chip").firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 5))
         let title = chip.label.components(separatedBy: ", ").dropLast().joined(separator: ", ")
         XCTAssertEqual(title, "Close out Q2 retro actions")
         chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 1.2, thenDragTo: card.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.75)),
-                   withVelocity: .slow, thenHoldForDuration: 1.0)
+            .press(forDuration: 1.2, thenDragTo: onCard(0.75), withVelocity: .slow, thenHoldForDuration: 1.0)
         XCTAssertTrue(app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Planned “\(title)” · Today"))
             .firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(identifier: "plan.chip").matching(NSPredicate(format: "label BEGINSWITH %@", title))
@@ -181,8 +186,7 @@ final class ScreensUITests: XCTestCase {
         let block = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Write interview feedback for Priya, 11:30'")).firstMatch
         XCTAssertTrue(block.exists)
         block.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-            .press(forDuration: 1.2, thenDragTo: card.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.95)),
-                   withVelocity: .slow, thenHoldForDuration: 1.0)
+            .press(forDuration: 1.2, thenDragTo: onCard(0.95), withVelocity: .slow, thenHoldForDuration: 1.0)
         XCTAssertTrue(app.screen("tray").staticTexts
             .matching(NSPredicate(format: "label BEGINSWITH 'Planned “Write interview feedback for Priya” · Today'"))
             .firstMatch.waitForExistence(timeout: 5))
@@ -710,7 +714,12 @@ final class ScreensUITests: XCTestCase {
         let app = launch()
         app.buttons["Write interview feedback for Priya"].tap()
         app.waitForScreen("screen.taskDetail")
-        app.buttons["detail.history"].tap()
+        // Scrolled clear of Trash and Start working, which stand over the
+        // page's foot, as a person would before tapping it.
+        let history = app.buttons["detail.history"]
+        let trash = app.buttons["detail.trash"]
+        for _ in 0..<6 where !(history.isHittable && history.frame.maxY <= trash.frame.minY) { app.swipeUp() }
+        history.tap()
         app.waitForScreen("screen.taskHistory")
         app.buttons["history.activity"].tap()
         app.waitForScreen("screen.activity")
@@ -745,15 +754,22 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.lists", timeout: 20)
         app.buttons["#travel"].tap()
         app.waitForScreen("screen.find")
-        XCTAssertTrue(app.staticTexts["4 tasks"].waitForExistence(timeout: 5))
+        // Every #travel task is in one list: the header names it once.
+        XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))
         snap(app, "find")
         app.buttons["find.filter.done"].tap()
-        XCTAssertTrue(app.staticTexts["5 tasks"].waitForExistence(timeout: 5))
+        XCTAssertTrue(results(beginningWith: "5 tasks", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Reply to Kasuga about the tatami room"].exists)
         app.buttons["find.filter.done"].tap()
-        XCTAssertTrue(app.staticTexts["4 tasks"].waitForExistence(timeout: 5))
+        XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
         app.buttons["find.filter.starred"].tap()
-        XCTAssertTrue(app.staticTexts["1 task"].waitForExistence(timeout: 5))
+        XCTAssertTrue(results(beginningWith: "1 task", in: app).waitForExistence(timeout: 5))
+    }
+
+    /// Find's results header: "4 tasks", with "in <list>" after when they share one.
+    @MainActor
+    private func results(beginningWith count: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", count, count + " in ")).firstMatch
     }
 
     // MARK: Activity, Settings and Trash

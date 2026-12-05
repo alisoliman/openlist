@@ -135,7 +135,7 @@ private struct SessionColumn: View {
                     .foregroundStyle(style.sub)
                     .lineLimit(1)
                     .fixedSize()
-                    .textStyle(10, .medium, lineHeight: 1, monospaced: true)
+                    .textStyle(10, .medium, lineHeight: 1, digits: true)
             }
         }
     }
@@ -160,7 +160,7 @@ private struct SessionColumn: View {
                         .foregroundStyle(style.acc)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                        .textStyle(19, .semibold, lineHeight: 1, monospaced: true)
+                        .textStyle(19, .semibold, lineHeight: 1, digits: true)
                         .invalidatableContent()
                 } else if !upNext.note.isEmpty {
                     Text(upNext.note)
@@ -261,7 +261,7 @@ private struct LaterRow: View {
                 .foregroundStyle(style.sub)
                 .lineLimit(1)
                 .fixedSize()
-                .textStyle(10, .medium, lineHeight: 1, monospaced: true)
+                .textStyle(10, .medium, lineHeight: 1, digits: true)
                 .frame(width: 32, alignment: .leading)
             bar
             Text(row.title)

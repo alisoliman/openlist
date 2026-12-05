@@ -38,17 +38,23 @@ widgets. It replaces the ios-taste generator's seed-38 honey of rounds 1–3.
   buttons, the +, selection, rings, hero numbers, the star, switches and the
   heatmap all draw in it; words on its fill are the page's colour
   (`onAccent`).
-- **Neutral grounds.** White and Apple's system greys in light mode: a
-  dashboard sits on white with `F5F5F7` cards, a utility screen on the
-  grouped grey `F2F2F7` with white cards, wells and chips `E5E5EA`. A
-  neutral near-black in dark, `0E0E10`, under `1C1C1E` cards, `2C2C2E` rows
-  and sheets, `3A3A3C` wells. Apple's greys carry their own faint cool cast
+- **Neutral grounds, one page.** Every page in light mode sits on the
+  grouped grey `F2F2F7` under white cards, Today and Work as much as Inbox,
+  Lists and Settings (the owner's call, round 5: a dashboard on white with
+  grey cards made the ground change as you moved between tabs); wells and
+  chips are `E5E5EA`, which stands off both the card (ΔE 9.3) and the page
+  (ΔE 4.6). A neutral near-black in dark, `0E0E10`, under `1C1C1E` cards,
+  `2C2C2E` rows and sheets, `3A3A3C` wells. Apple's greys carry their own faint cool cast
   (a few percent of saturation at 240°), which is what reads as "system";
   nothing is warm.
 - **Colour only where it means something.** Each list's and label's own
   colour (`Shared/ListAccent.swift`, values unchanged, its tints derived at
   run time on the new grounds), red for late and destructive, and green for
-  the done tick. Nothing else has a hue: no gold, honey, ochre, amber or
+  the done tick. A list's colour shows as its dot, its progress fill and a
+  faint wash at the top of its card, its page and a triage card
+  (`OLListTint`, below); every word is ink, numerals and eyebrows included,
+  and a list's emoji sits on a neutral tile (`OL.sunken`), not one in its
+  colour. Nothing else has a hue: no gold, honey, ochre, amber or
   cream anywhere, and the honey palette's teal (`info`, `highlight`) and its
   warm collection are neutral too.
 
@@ -132,9 +138,9 @@ near-white track.
 
 | Token | Light | Dark | Increased light | Increased dark | From |
 | --- | --- | --- | --- | --- | --- |
-| `ground` | `FFFFFF` | `0E0E10` | `FFFFFF` | `0E0E10` | systemBackground / a neutral near-black: a dashboard's page |
-| `card` | `F5F5F7` | `1C1C1E` | `F5F5F7` | `1C1C1E` | apple.com's tile grey / secondarySystemBackground: a dashboard's card |
-| `canvas` | `F2F2F7` | `0E0E10` | `F2F2F7` | `0E0E10` | systemGroupedBackground / the near-black: a utility page (the dashboard's ground in dark) |
+| `ground` | `F2F2F7` | `0E0E10` | `F2F2F7` | `0E0E10` | systemGroupedBackground / a neutral near-black: a dashboard's page (the utility page's too) |
+| `card` | `FFFFFF` | `1C1C1E` | `FFFFFF` | `1C1C1E` | White / secondarySystemBackground: a dashboard's card (white in light, as a utility card) |
+| `canvas` | `F2F2F7` | `0E0E10` | `F2F2F7` | `0E0E10` | systemGroupedBackground / the near-black: a utility page (the dashboard's ground in both) |
 | `surface` | `FFFFFF` | `2C2C2E` | `FFFFFF` | `2C2C2E` | White / tertiarySystemBackground: a utility card, row or sheet |
 | `sunken` | `E5E5EA` | `3A3A3C` | `E5E5EA` | `3A3A3C` | systemGray5 / systemGray4: wells, chips, tracks, bands |
 | `accentSoft` | `E5E5EA` | `3A3A3C` | `E5E5EA` | `3A3A3C` | The well: the ink's quiet buttons and soft fills (Fit, play), ink words on it |
@@ -144,7 +150,7 @@ near-white track.
 | `muted` | `65656A` | `A4A4A8` | `4A4A4D` | `CBCBCD` | apple.com's secondary grey at 4.5:1 |
 | `raised` | `FFFFFF` | `636366` | `FFFFFF` | `58585A` | White / systemGray2, ink at 4.5:1 (7:1): the picked part on a well |
 | `accent` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: filled buttons, the +, on-states, the selection's mark, the heatmap |
-| `onAccent` | `FFFFFF` | `0E0E10` | `FFFFFF` | `0E0E10` | The page: words on the accent |
+| `onAccent` | `FFFFFF` | `0E0E10` | `FFFFFF` | `0E0E10` | White / the page: words on the accent |
 | `accentText` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: links, the tab on show, hero figures |
 | `controlTint` | `1D1D1F` | `8E8E93` | `000000` | `6C6C70` | The ink in light; systemGray in dark, under a native switch's white knob (3.3:1, 5:1 with Increase Contrast) |
 | `star` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: the star |
@@ -199,10 +205,12 @@ list in `DesignTokenTests`.
 
 ## Dashboard vs Utility mode
 
-From the design DNA. A screen declares which it is. In dark every screen
-sits on the same near-black page, so moving between a dashboard and a
-utility screen (Today to Inbox, Lists' Cards to its Tasks) never changes the
-ground; the modes differ in their cards.
+From the design DNA. A screen declares which it is. Every screen sits on
+the same page in both appearances, the grouped grey in light and the
+near-black in dark, so moving between a dashboard and a utility screen
+(Today to Inbox, Lists' Cards to its Tasks) never changes the ground. In
+light both modes' cards are white too; in dark the modes differ in their
+cards' layer.
 
 ```swift
 OLScreen(identifier: "screen.working", mode: .dashboard) { topBar } content: { … }
@@ -211,8 +219,8 @@ OLScreen(identifier: "screen.working", mode: .dashboard) { topBar } content: { �
 | | Dashboard (`.dashboard`) | Utility (`.utility`, the default) |
 | --- | --- | --- |
 | Purpose | Monitoring, progress, a summary | Finding, managing, organising |
-| Page | `OL.ground`: near-black `0E0E10` in dark, white in light | `OL.canvas`: the same near-black `0E0E10` in dark, the grouped grey `F2F2F7` in light |
-| Card | `OL.card` (`1C1C1E` / `F5F5F7`), one layer up, floating: no ring, no shadow in dark, a soft shadow in light | `OL.surface` (`2C2C2E` / white), two layers up, the card shadow, a 1 pt `line` ring in dark |
+| Page | `OL.ground`: near-black `0E0E10` in dark, the grouped grey `F2F2F7` in light | `OL.canvas`: the same near-black `0E0E10` in dark, the same grouped grey `F2F2F7` in light |
+| Card | `OL.card` (`1C1C1E` / white), one layer up, floating: no ring, no shadow in dark, a soft shadow in light | `OL.surface` (`2C2C2E` / white), two layers up, the card shadow, a 1 pt `line` ring in dark |
 | Content | Cards (`OLCard`), hero figures, rings, sparklines, bars | Rows, grouped cards of rows, forms |
 | Openlist screens | Working, Activity, a Today summary, any stats view | Lists, a list page, Inbox, Task detail, Find, Settings, Trash, Capture |
 
@@ -254,6 +262,12 @@ skill's rounded-type rule covers figures, and a serif title is the app's
 character ("Character: cover the nav bar — can you still tell what app this
 is?"). Everything else is SF, and every figure that is a screen's subject is
 SF Rounded.
+
+Two faces and no third: times, timers, hour labels and counters are SF with
+tabular digits (`.monospacedDigit()`), so a ticking figure keeps its width,
+never SF Mono (the owner's call, round 5). Only what is monospaced on
+purpose keeps that face: code spans in notes and keyboard keycaps. The
+widgets and the Mac follow (`NX.digits`; `NX.mono` is for keycaps and code).
 
 | Role | Signature | Size, weight | Scales | Use |
 | --- | --- | --- | --- | --- |
@@ -524,7 +538,49 @@ edit mode preserves beauty).
 `OLColorMath` (SharediOS, nonisolated) is the script's maths for colours that
 only exist at run time: `luminance`, `contrast`, `hsl`/`hsb` and back,
 `walk(_:darker:until:)`, `readable(_:darker:on:ratio:)`,
-`under(_:words:ratio:)`. A test checks it lands on the script's values.
+`under(_:words:ratio:)`, `mix`, `lab`/`deltaE` and `washTop`. A test checks
+it lands on the script's values.
+
+### A list's wash
+
+```swift
+enum OLListTint {
+    static func washPair(_ hex: UInt32, over surface: OLColorPair = OL.Pair.surface) -> OLColorPair
+    static func wash(_ hex: UInt32, over surface: OLColorPair = OL.Pair.surface) -> Color
+    static func stops(_ hex: UInt32, over surface: OLColorPair = OL.Pair.surface) -> [Gradient.Stop]
+}
+```
+
+A list's colour may stay as a faint wash at the top of its card, its page
+and a triage card: a tint, never a fill, and never muddy in dark (the
+owner's call, round 5). Its strength is derived, not picked
+(`OLColorMath.washTop`, the script's `wash_top`; `--washes` prints every
+list colour's):
+
+- **Light:** the colour mixed into the card or page until it's ΔE 6 from it,
+  about the step from the grouped grey to a white card, stopping sooner if
+  it would grow darker than a well, so every word that reads on a well
+  (`muted`, `danger`) reads on it. Every colour sits the same distance from
+  what's beneath, so amber is as faint as violet (a fixed 10% put violet at
+  ΔE 10.5 and amber at 8).
+- **Dark:** ΔE 5, and the mix is walked back down to the card's or page's
+  own lightness at its hue and saturation, the design's one move. Mixing a
+  colour into a dark grey lifts it into a grey haze, and a warm one into
+  brown: the mud. Kept at the ground's lightness, the wash adds only the
+  list's hue.
+- **A grey list stays grey:** graphite never gets that far, and in dark
+  barely shows.
+- **Increase Contrast** keeps the same wash: the words on it already reach
+  7:1.
+
+Pass the surface it lies on, `OL.Pair.surface` for a card and
+`OL.Pair.canvas` for a page, and draw `LinearGradient(stops:
+OLListTint.stops(hex, over:), startPoint: .top, endPoint: .bottom)`: the
+wash at its strongest, about half by 40%, a fifth by 75%, gone at the foot.
+A page's flat part above its top (the overscroll) is `OLListTint.wash`.
+The Mac's cards take the same derivation over its `NX.card`
+(`NXListTone.wash`, `washStops`), and its list tile the same well
+(`NX.tile`).
 
 ## Component swaps (the skill's quick reference, in Openlist terms)
 

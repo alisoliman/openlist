@@ -73,8 +73,7 @@ struct TemplateCopySheet: View {
                     .onTapGesture { keepsRecurrence.toggle() }
                     .accessibilityHidden(true)
                     Toggle("Keep repeating rules", isOn: $keepsRecurrence)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
+                        .toggleStyle(NXSwitchToggleStyle())
                         .labelsHidden()
                         .accessibilityHint(hint)
                         .accessibilityIdentifier("template-keep-recurrence")

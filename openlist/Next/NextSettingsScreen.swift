@@ -782,7 +782,7 @@ struct NXSettingField: View {
     var body: some View {
         TextField(placeholder, text: $text)
             .textFieldStyle(.plain)
-            .font(monospaced ? NX.mono(NXType.callout, weight: .regular) : .system(size: NXType.body))
+            .font(monospaced ? .system(size: NXType.callout).monospacedDigit() : .system(size: NXType.body))
             .foregroundStyle(NX.ink)
             .focused($focused)
             .onSubmit(onSubmit)

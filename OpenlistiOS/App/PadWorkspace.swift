@@ -325,9 +325,10 @@ struct PadToday<Single: View>: View {
 // MARK: - Toolbar
 
 /// Each pushed page supplies these items to the detail navigation bar: Say
-/// tasks in its own glass, then the + filled in the accent, the window's one
+/// tasks in its own glass, then the + filled in the ink, the window's one
 /// primary action as the dock's + is the phone's, at the bar's trailing
-/// edge. With the system's sidebar button at its leading edge, they're all
+/// edge. It stays filled whatever the page shows, a task's Start working
+/// beside it included, and only dims while it can't be used. With the system's sidebar button at its leading edge, they're all
 /// the bar holds on every page: a page's own buttons (a list's Select and
 /// ⋯, a task's × ☆ ⋯) sit in the page by its title, so the bar never grows a
 /// cluster of four over the page. Capture opens as a popover under the +
@@ -360,14 +361,7 @@ struct PadWorkspaceToolbar: ToolbarContent {
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
-            // Where the phone hides its dock for a page's own bar (Task
-            // detail's Start working, Select's actions), the + steps back to
-            // plain glass so the page's action stays the one filled.
-            if navigator.showsScreenBar {
-                newTask.buttonStyle(.glass)
-            } else {
-                newTask.buttonStyle(.glassProminent).tint(OL.accent)
-            }
+            newTask.buttonStyle(.glassProminent).tint(OL.accent)
         }
     }
 }
@@ -648,11 +642,10 @@ private struct PadSidebar: View {
         ForEach(library.outline(lists)) { row in
             let open = library.openCount(in: row.id)
             sidebarRow(route: .list(row.id), identifier: "sidebar.list.\(row.id.uuidString)",
-                       wash: OLColorPair.listWash(row.list.accent.hex).color, label: row.list.displayTitle,
+                       wash: OL.selectionWash, label: row.list.displayTitle,
                        value: open > 0 ? "\(open) open" : nil) { isSelected in
                 HStack(spacing: 12) {
-                    OLListGlyph(icon: row.list.icon, accent: row.list.accent.color, size: 18)
-                        .frame(width: 24)
+                    PadListTile(icon: row.list.icon, accent: row.list.accent.color)
                     Text(row.list.displayTitle)
                         .font(isSelected ? OLFont.rowTitleStrong : .body)
                         .foregroundStyle(OL.ink)
@@ -699,6 +692,26 @@ private struct PadSidebar: View {
     }
 }
 
+/// A list's emoji on a neutral tile, as its card and page show it: the
+/// surface, a step up from the sidebar's grey and from the selection's,
+/// with a hairline at its edge with Increase Contrast. 28 pt, so the row
+/// keeps the system sidebar's 44 pt; the places' glyphs line up with it.
+private struct PadListTile: View {
+    let icon: String
+    let accent: Color
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    static let size: CGFloat = 28
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        OLListGlyph(icon: icon, accent: accent, size: 17, scalesWithText: false)
+            .frame(width: Self.size, height: Self.size)
+            .background(OL.surface, in: shape)
+            .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
+    }
+}
+
 /// A place's glyph in its colour beside its name, and whatever trails it.
 private struct PadPlaceLabel<Trailing: View>: View {
     let title: String
@@ -722,7 +735,7 @@ private struct PadPlaceLabel<Trailing: View>: View {
                 .font(.body.weight(.medium))
                 .symbolVariant(isSelected ? .fill : .none)
                 .foregroundStyle(tint)
-                .frame(width: 24)
+                .frame(width: PadListTile.size)
             Text(title)
                 .font(isSelected ? OLFont.rowTitleStrong : .body)
                 .foregroundStyle(OL.ink)

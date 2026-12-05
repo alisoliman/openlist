@@ -54,8 +54,9 @@ side; a task opened beside the list it's in.
   measure on every other page is a must.
 - **Information architecture:** the sidebar replaces the dock; the + and
   voice stay in the detail's bar, as its primary actions at the trailing
-  edge. One primary action per page: the bar's +, which steps back to plain
-  glass while a task's Start working is on show. Round 4: the bar holds
+  edge. One primary action per page: the bar's +, filled in ink in every
+  state (round 5: it no longer steps back to plain glass beside a task's
+  Start working) and dimmed only while it can't be used. Round 4: the bar holds
   only the system's sidebar button, the mic and the +, on every page; a
   page's own buttons sit in the page by its title (a list's Select and ⋯
   on its title row, as the Inbox's select button sits; a task column's
@@ -242,6 +243,10 @@ big rounded digits, and two capsules: Pause and Done.
 | iPad toolbar | Round 4: only the sidebar button, the mic and the +, on every page; a list's Select and ⋯ move to its title row (session C) | One floating pair; a page's controls in the page |
 | iPad Capture popover | Round 4: hangs under the +, its arrow 8 pt clear of the +'s glass, placed from where the + is in the window | A popover points at what opened it and covers nothing of it |
 | Picked segment | Round 4: in dark, a 1 pt `lineStrong` hairline round the raised part (1.5 pt with Increase Contrast, as before) | Selection legible without relying on a fill step |
+| Pushed pages (iPhone) | Round 5: once the page scrolls, a compact bar comes up under the status bar (`OLCompactBar`, in `OLScreen`): the way back as a chevron and the top bar's own buttons (Select, ⋯, Done) as soon as the top bar would go under it, then the title inline in 17 pt semibold once the serif title is more than half under it, on the system's bar material with a hairline, so nothing smears under the status bar. At rest the page is as it was. (The system's hard scroll edge was tried and dropped: it drew a band over the list page's wash at rest.) The title comes from `OLTitle` at a page's size or `olScreenTitle(_:)`, the way back from `OLBackButton`; while the bar is up the covered back link and buttons leave VoiceOver (and the UI tests) the bar's, so each identifier is one element. The bar holds at xxxLarge, as system bars do, its chevron offering the Large Content Viewer. Not on the iPad workspace, whose system bar is already pinned | A navigation bar's large-to-inline title; no content under the status bar |
+| iPad toolbar | Round 5: the + stays filled ink (`.glassProminent`) whatever the page shows, dimmed only when disabled | One primary action, one look |
+| iPad sidebar | Round 5: each list's emoji on a 28 pt neutral tile (`OL.surface`, a hairline with Increase Contrast), as its card and page show it; the places' glyphs line up with the tiles | Emoji on neutral tiles (owner's O1) |
+| Hours | Round 5: `OLFont.hour` (was `monoHour`, SF Mono) is SF with tabular digits; `mono` is for code alone | Two typefaces, not three (owner's O3) |
 | Library failure | Ghost rows of a library under a danger disc, the serif title, "Your lists are untouched." first, the error, one filled Try again, the advice whispered; scrolls at accessibility sizes | Skeleton empty state, button hierarchy, restraint |
 | Today widget | Small: a gradient ring with the sun in Today's gold, the serif Today, "2 of 12 done" with the count rounded, the next block's time in honey. Medium: weekday in gold, the ring beside "10 open" and "1 overdue" as rounded figures (overdue red only when there is one), the rows to tick | Show data (ring), hierarchy through scale, rounded figures |
 | Inbox widget | The count at 44 pt rounded bold, "Inbox" and its tray in copper, Capture a full-width honey capsule | Hero number, one filled action |
@@ -262,6 +267,8 @@ big rounded digits, and two capsules: Pause and Done.
 - List page (session C): on a regular-width window, the list's poster could sit beside its document (poster column left, rows right) instead of above it; it needs a size-class branch in `ListPageScreen`.
 - Every screen: `OLScreen` caps the column at `OLMetrics.paperWidth` (760); on an iPad in landscape that leaves about 95 pt either side, which a dashboard could fill with an `OLCardGrid` of two columns.
 
+- Task detail (session D), round 5: put `.olScreenTitle(task.displayTitle)` on the title field (`titleField(done:)` in `TaskDetailScreen.swift`), so its compact bar names the task once the title is more than half under it; without it the bar shows only the chevron, once the top bar has scrolled away.
+
 - Rows (sessions A, B, C), round 2: read `\.olOpenTaskID` and, when it is the row's task, draw `OL.selectionWash` behind the row and add `.isSelected`, so the row whose task is open in the iPad's task column shows selected.
 
 ## Verification
@@ -271,3 +278,4 @@ big rounded digits, and two capsules: Pause and Done.
 - Round 3: `IPadShellUITests` 7/7 (new: `testPortraitKeepsTheSidebarOverThePageUntilAskedFor`), `NavigationUITests` 7/7 but `testThePlaceComesBackAfterTheSystemEndsTheApp`, which fails after the unit tests in one run on the base commit too and passes alone, `ShellUITests` 5/5, `OpenlistiOSTests` 222/222. Every dock page scrolled to its end (iPhone light, dark, AX3, Increase Contrast) leaves its last row clear of the dock (fix 6: nothing to fix).
 - UI tests on throwaway iOS 27.2 simulators: `IPadShellUITests` 6/6, `ShellUITests` 5/5, `WidgetsUITests` 3/3 (and the gallery again in dark), `CaptureGalleryUITests` for the captures below; unit tests `ShellTests` 4/4 and `DesignTokenTests` 16/16.
 - Captures: iPad landscape and portrait (`01 08 13 15 18 21`, landscape `23`), iPhone `01` in light, dark, Increase Contrast and AX3, `23` in light, dark and AX3.
+- Round 5: the whole iPhone suite (`Tools/run-ios-checks.sh`, iOS 27.2) 331 passed, and its iPad part (`OPENLIST_IOS_PART=ipad`) 9 passed. A first run with a compact bar that carried only the chevron and title failed four (`NavigationUITests.testPlanHoursPushesInsideSettings`, `PaperAppearanceUITests.testDarkAppearanceAndReduceMotionActions`, `ScreensUITests.testListPageFoldAndSelect`, `ShellUITests.testTabsCaptureAndSettings`): the bar covered Settings' Done and a list's Select. The bar now carries the top bar's buttons. Captures: iPhone `01 04 15 18 21 26 31 33 34 35` in light, dark, AX3 and Increase Contrast; iPad `01 06 13 17 18 31` in landscape and portrait.

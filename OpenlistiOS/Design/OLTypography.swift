@@ -29,7 +29,9 @@ enum OLFont {
     static let rowTitleStrong = Font.body.weight(.bold)
     /// 13/18: `.lbl`, `.sub`, `.ts`.
     static let meta = Font.footnote
-    /// 13/18 tabular: a row's trailing value (`.tr`).
+    /// 13/18 tabular: a row's trailing value (`.tr`), a time, "10:00–11:30".
+    /// Times, timers, hours and counts are SF with tabular digits, never a
+    /// monospaced face, which is for code alone (`mono`).
     static let trailing = Font.footnote.monospacedDigit()
     /// 11/14 bold, tracked and upper-cased: "TRIAGE" (`.caps`).
     static let caps = Font.caption2.weight(.bold)
@@ -53,10 +55,11 @@ enum OLFont {
     static let tabLabel = Font.system(size: 11, weight: .semibold)
     /// 11/18 bold: the dock's badge.
     static let badge = Font.caption2.weight(.bold)
-    /// 13/18 monospaced: "10:00–11:30".
+    /// 13/18 monospaced: a code line in a list's notes. Code only: times
+    /// are `trailing`.
     static let mono = Font.footnote.monospaced()
-    /// 11/14 monospaced: the timeline's hours.
-    static let monoHour = Font.caption2.monospaced()
+    /// 11/14 tabular: the timeline's hours, "07:00", in SF.
+    static let hour = Font.caption2.monospacedDigit()
     /// 22/28 bold: Task detail's title.
     static let detailTitle = Font.title2.weight(.bold)
     /// 22/28: the triage card's title.

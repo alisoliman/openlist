@@ -36,10 +36,8 @@ nonisolated enum WidgetFonts {
     /// line-height tables decide it, not a formula over its metrics; TextKit's
     /// line-fragment measurement reads the same tables and agrees with
     /// SwiftUI at every size and weight.
-    static func naturalLineHeight(_ size: CGFloat, weight: NSFont.Weight = .regular, monospaced: Bool = false) -> CGFloat {
-        let font = monospaced
-            ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
-            : NSFont.systemFont(ofSize: size, weight: weight)
+    static func naturalLineHeight(_ size: CGFloat, weight: NSFont.Weight = .regular) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: size, weight: weight)
         let line = NSAttributedString(string: "Hg", attributes: [.font: font])
         return line.boundingRect(with: CGSize(width: 1000, height: 1000), options: .usesLineFragmentOrigin).height
     }

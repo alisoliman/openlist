@@ -41,7 +41,8 @@ struct NXChipModel: Identifiable {
     /// A list chip drawn as the list's glyph alone, with no pill, its name
     /// under the pointer and to VoiceOver.
     var glyphOnly = false
-    /// A priority chip, drawn as its meter alone (`NXPriorityMeter`).
+    /// A priority chip, drawn as its flag and level word, with no pill
+    /// (`NXPriorityFlag`).
     var priority: TaskPriority?
     /// Shown under the pointer, as a "+2" chip names the chips it folds.
     var help: String?
@@ -53,7 +54,7 @@ struct NXChipModel: Identifiable {
     var spokenName: String {
         switch id {
         case "star": "Starred"
-        case "due": "Due \(label)"
+        case "due": spoken ?? "Due \(label)"
         case "planned": "Planned \(label)"
         default: spoken ?? label
         }
@@ -96,7 +97,7 @@ struct NXChip: View {
     var body: some View {
         if let priority = chip.priority {
             // The checkbox already tells VoiceOver the priority.
-            NXPriorityMeter(priority: priority)
+            NXPriorityFlag(priority: priority)
                 .help(chip.label)
                 .accessibilityHidden(true)
         } else if chip.glyphOnly, let list = chip.glyph {
@@ -167,13 +168,17 @@ struct NXChip: View {
     }
 
     private var colors: (Color, Color) {
-        if let list = chip.glyph, chip.tone == .neutral {
-            return (NXListTone.text(list.nxHex), NXListTone.wash(list.nxHex))
+        // A list's chip in the ink on the chips' grey, its emoji saying
+        // which: words are never in a list's colour.
+        if chip.glyph != nil, chip.tone == .neutral {
+            return (NX.textSecondary, NX.ink(0.05))
         }
         return switch chip.tone {
         case .neutral, .label: (NX.textTertiary, NX.ink(0.05))
         case .accent: (NX.textSecondary, NX.ink(0.05))
-        case .over: (NX.redText, NX.red.opacity(0.13))
+        // Late: red words and symbol on the chips' neutral fill, as the
+        // phone's late chip, never a red slab.
+        case .over: (NX.redText, NX.ink(0.05))
         case .green: (NX.greenText, NX.green.opacity(0.14))
         case .amber: (NX.amberText, NX.amber.opacity(0.18))
         case let .place(text, wash): (text, wash)
@@ -183,28 +188,43 @@ struct NXChip: View {
 
 // MARK: - Priority
 
-/// A task's priority as three rising bars, as many filled as it is urgent,
-/// in the ink (`NX.priority`), never the lateness red, in rows and the
-/// inspector alike. (The phone and the widgets draw a flag and the level's
-/// word since round 4.) The count says it,
-/// colour plays no part. Decorative: the checkbox or the words beside it
-/// say the priority.
-struct NXPriorityMeter: View {
+/// A task's priority as the phone and the widgets mark it
+/// (`OLRowPriorityFlag`): SF Symbols' `flag.fill` one step smaller than its
+/// words, then the level's word, "Low", "Medium" or "High", both in the ink
+/// at every level. The word says the level, so it reads without colour or a
+/// count of bars, and red stays lateness's alone. `word: false` leaves the
+/// flag alone where there's no room, with the level under the pointer.
+/// Decorative: the checkbox or the words beside it say the priority.
+struct NXPriorityFlag: View {
     let priority: TaskPriority
-    /// The bars' module: 3 is a row's, 11pt words' height.
-    var unit: CGFloat = 3
+    var word = true
+    var size: CGFloat = NXType.caption
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: unit * 0.75) {
-            ForEach(1...3, id: \.self) { level in
-                RoundedRectangle(cornerRadius: unit * 0.4, style: .continuous)
-                    .fill(level <= priority.rawValue ? NX.priority : NX.ink(0.14))
-                    .frame(width: unit * 1.25, height: unit * (1.5 + CGFloat(level)))
+        if priority != .none {
+            HStack(spacing: 3) {
+                Image(systemName: "flag.fill").imageScale(.small)
+                if word { Text(priority.title) }
             }
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(NX.ink)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityHidden(true)
         }
-        .fixedSize()
-        .accessibilityHidden(true)
     }
+}
+
+// MARK: - A list's tile
+
+/// A list's emoji on its tile, wherever one sits on a tile (its card in
+/// Lists, its page's header): a neutral well (`NX.tile`), never a tint of the
+/// list's colour, so the emoji is
+/// the only colour on it and the tile reads on a card and on the page, in
+/// light, dark and Increase Contrast. The list's colour stays on its
+/// progress fill and its dot.
+enum NXListTile {
+    static var fill: Color { NX.tile }
 }
 
 // MARK: - Keys & small controls
@@ -270,9 +290,9 @@ struct NXToggle: View {
     /// What VoiceOver announces; the visible label sits beside the switch.
     var label: String = ""
     /// Held where it is by something else, as a task due today is on Today
-    /// whatever its switch says: drawn at full strength with a lock on its
-    /// knob, not dimmed as if it were off or unavailable, and a click does
-    /// nothing. VoiceOver hears it dimmed, with the hint saying why.
+    /// whatever its switch says: On with a lock on its knob and its track a
+    /// step dimmer, so it reads as on and unavailable, never as Off, and a
+    /// click does nothing. VoiceOver hears it dimmed, with the hint saying why.
     var locked = false
     var action: () -> Void
 
@@ -299,37 +319,46 @@ private struct NXSwitchButtonStyle: ButtonStyle {
 /// The switch itself, as the inspector draws it: the design's
 /// `background 180ms ease` on the track and 200ms spring on the knob, at
 /// those speeds whatever the Motion setting. On, its track is the accent as
-/// a mark (`NextStyle.switchTint`), the honey light mode shows in dark mode
-/// too, rather than its darker fill for words.
+/// a mark (`NextStyle.switchTint`) under a white knob. While the accent is
+/// Neutral, On is the ink under a paper knob, as the primary button is: the
+/// ink on white in light mode, and in dark mode a white track and a dark
+/// knob, which stands off Off's grey track at 9:1 where the grey On did at
+/// 3.3:1 and read as Off.
 struct NXSwitch: View {
     @Environment(\.nextStyle) private var style
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     let isOn: Bool
-    /// A lock on the knob: on, and held there.
+    /// A lock on the knob: on, and held there. The track dims a step, as a
+    /// switch that can't change does, and still stands off Off at 3:1.
     var locked = false
+
+    private var neutral: Bool { style.accentChoice == .neutral }
+    private var onTrack: Color { neutral ? NX.primaryButton : style.switchTint }
+    private var knob: Color { neutral && isOn ? NX.onPrimary : .white }
 
     var body: some View {
         Capsule()
-            .animation(NX.cssEase(180)) { $0.foregroundStyle(isOn ? style.switchTint : NX.ink(0.16)) }
+            .animation(NX.cssEase(180)) { $0.foregroundStyle(isOn ? onTrack : NX.ink(0.16)) }
+            .opacity(locked && isOn ? 0.6 : 1)
             .frame(width: 34, height: 20)
             .overlay(alignment: .leading) {
                 // With Differentiate Without Color, On also carries the
                 // switch's "I" mark, as the system's labelled switches do.
                 if withoutColor && isOn {
-                    Capsule().fill(.white).frame(width: 1.5, height: 8).offset(x: 9).accessibilityHidden(true)
+                    Capsule().fill(knob).frame(width: 1.5, height: 8).offset(x: 9).accessibilityHidden(true)
                 }
             }
             .overlay(alignment: .leading) {
-                Circle().fill(.white)
+                Circle().fill(knob)
                     .frame(width: 16, height: 16)
                     .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
                     .overlay {
                         if locked {
                             // The switch's own track colour, so it reads as
-                            // part of the switch (3:1 on white, the honey's mark).
+                            // part of the switch.
                             Image(systemName: "lock.fill")
                                 .font(.system(size: NXGlyph.check, weight: .bold))
-                                .foregroundStyle(isOn ? style.switchTint : NX.textTertiary)
+                                .foregroundStyle(isOn ? onTrack : NX.textTertiary)
                                 .accessibilityHidden(true)
                         }
                     }
@@ -462,7 +491,6 @@ struct NXTitleRename {
 
 struct NXScreenHeader<Trailing: View>: View {
     @Environment(\.nextStyle) private var style
-    @Environment(\.colorScheme) private var colorScheme
     enum Tile { case icon(String), list(TaskList) }
     let tile: Tile
     /// An icon tile's symbol: its place's colour (`place`), or grey; a
@@ -518,14 +546,11 @@ struct NXScreenHeader<Trailing: View>: View {
         return nil
     }
 
-    /// Its place's wash, a list's own, or the ink's grey.
+    /// Its place's wash, or a list's neutral tile (`NXListTile.fill`), or
+    /// the ink's grey.
     private var tileFill: Color {
         if let place { return place.wash }
-        // In dark mode the list's colour, in its light tone for words, at
-        // 35%: light enough that a dark emoji (🗻) still reads on it.
-        if case let .list(list) = tile {
-            return colorScheme == .dark ? NXListTone.text(list.nxHex).opacity(0.35) : NXListTone.wash(list.nxHex)
-        }
+        if case .list = tile { return NXListTile.fill }
         return NX.ink(0.05)
     }
 

@@ -56,8 +56,7 @@ struct RecurrencePicker: View {
                 .onTapGesture { enabledBinding.wrappedValue.toggle() }
                 .accessibilityHidden(true)
                 Toggle("Repeat this task", isOn: enabledBinding)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
+                    .toggleStyle(NXSwitchToggleStyle())
                     .labelsHidden()
             }
 

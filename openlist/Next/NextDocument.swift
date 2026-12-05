@@ -765,10 +765,10 @@ private struct NXDocumentBlock: View {
                 .frame(width: 26)
         case .numbered:
             // The ordinal's baseline on the text's first baseline.
-            let font = NSFont.monospacedSystemFont(ofSize: NXEditor.ordinalPointSize, weight: .regular)
+            let font = NSFont.monospacedDigitSystemFont(ofSize: NXEditor.ordinalPointSize, weight: .regular)
             let baseline = NXEditor.lineBoxInset(for: .numbered) + NXEditor.baselineOffset(for: .numbered)
             Text("\(row.ordinal).")
-                .font(.system(size: NXEditor.ordinalPointSize, design: .monospaced))
+                .font(.system(size: NXEditor.ordinalPointSize).monospacedDigit())
                 .foregroundStyle(NX.textTertiary)
                 .padding(.top, max(0, baseline - font.ascender))
                 .frame(width: 26, alignment: .leading)

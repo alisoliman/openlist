@@ -24,9 +24,9 @@ struct ListAppearancePicker: View {
                 ForEach(ListIcon.suggestions, id: \.self) { symbol in
                     let isOn = glyph == symbol
                     Button { env.workbench.setAppearance(icon: symbol, for: list) } label: {
-                        Self.cell(symbol)
+                        Self.cell(symbol).overlay { if isOn { Self.ring } }
                     }
-                    // Chosen, a darker grey, as chips mark what's on.
+                    // Chosen, a darker grey ringed in the ink, as the phone's grid marks it.
                     .buttonStyle(NXHoverButtonStyle(hover: isOn ? NX.ink(0.16) : NX.hoverFill,
                                                     rest: isOn ? NX.chosenFill : .clear, radius: 7,
                                                     padding: EdgeInsets()))
@@ -38,6 +38,7 @@ struct ListAppearancePicker: View {
                 if !ListIcon.suggestions.contains(glyph), !ListIcon.isSymbolName(glyph) {
                     Self.cell(glyph)
                         .background(NX.chosenFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay { Self.ring }
                         .accessibilityAddTraits(.isSelected)
                 }
                 NXEmojiField { env.workbench.setAppearance(icon: $0, for: list) }
@@ -69,6 +70,11 @@ struct ListAppearancePicker: View {
         .tint(style.controlTint)
         // Presented from the list's header, outside the Next shell's style.
         .environment(\.nextStyle, style)
+    }
+
+    /// The chosen emoji's ring, in the ink.
+    private static var ring: some View {
+        RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(NX.ink, lineWidth: 1.5)
     }
 
     private static func cell(_ emoji: String) -> some View {

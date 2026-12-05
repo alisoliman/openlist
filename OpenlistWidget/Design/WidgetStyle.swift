@@ -201,9 +201,10 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
         serifTitles ? serif(size) : .system(size: size * 0.8, weight: .bold)
     }
 
-    /// `ui-monospace` in the design: times, ranges and hour labels.
-    func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+    /// Times, ranges and hour labels: SF with tabular digits, as the app
+    /// sets them, not a monospaced face.
+    func digits(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
+        .system(size: size, weight: weight).monospacedDigit()
     }
 
     // MARK: - Colour maths

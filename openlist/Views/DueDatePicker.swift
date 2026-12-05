@@ -68,8 +68,7 @@ struct DueDatePicker: View {
                     }
                 }
                 Toggle("Include a time", isOn: includesTimeBinding)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
+                    .toggleStyle(NXSwitchToggleStyle())
                     .labelsHidden()
             }
         }

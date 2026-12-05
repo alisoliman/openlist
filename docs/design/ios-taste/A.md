@@ -86,7 +86,7 @@ that say nothing about rhythm.
 | Feature | Priority | Component |
 | --- | --- | --- |
 | How much got done | Must | Hero card: `OLHeroMetric` for the twelve weeks' total, the streak as a stat beside it, both in ink. |
-| The trend, and picking a day | Must | `OLActivityHeatmap`, the Mac's heatmap: a column a week, its days down it, each shaded by its band with its count written in it, months over it, weekdays beside it, the bands named under it. The picked day has an ink ring, today an accent one (not colour alone: the heavier ring is the picked one, and each says so to VoiceOver). A tap picks the day; each day is its own VoiceOver button. |
+| The trend, and picking a day | Must | `OLActivityHeatmap`, the Mac's heatmap: a column a week, its days down it, each shaded by its band with its count written in it, months over it, weekdays beside it, the bands named under it. The picked day has an ink ring, today an ink dot (apart by shape, and each says so to VoiceOver). A tap picks the day; each day is its own VoiceOver button. |
 | What happened that day | Must | The picked day's card of rows, its count as a small stat in the header. |
 | Recent changes, Undo | Should | The card of change rows as before. |
 | Nothing done yet | Could | The empty grid, and a line under it: "Nothing done yet. Each task you complete shades its day." |
@@ -218,6 +218,48 @@ Mode: Dashboard.
   up to AX1 (20 pt), the largest at which the four fit the 64 pt bar on a
   375 pt iPhone; past it the Large Content Viewer shows each tab large.
 
+### Round 5: the day in Work, a raised now in dark, Fit once
+
+- **Work fills a wide iPad** (fix 5): under the work in hand, the left
+  column's height is the day: "Worked today 40 min · Since 10:00" over the
+  hours from 07:00 to 21:00 (earlier or later for work or a slot outside
+  them) on Today's timeline grid (`OLDayColumn`). Each session is a flat
+  segment down a rail beside the hours, and the day's slots are the
+  timeline's blocks beside the rail, done, under way and to come, with the
+  now-line across both; a key under the minutes names the rail "Worked" and
+  a block "Planned". A slot opens its task, the one under way Working. Planned
+  today and Sessions stay on the right. The hours share out the column's
+  height; a window under 640 pt, or the accessibility sizes, keep the phone's
+  strip under the work and scroll. The phone's Work is as it was.
+- **The strip is a chart** (fix 17, with the Mac's session F): each session a
+  flat, square-cut segment on a bar only 3 pt round, 12 pt tall, and now a
+  1 pt ink hairline a little past its edges. Nothing round to read as a knob.
+- **Now in dark** (fix 7, with the Mac): work under way is the raised fill
+  (`OL.raised`) with ink words and a 3 pt ink rule down its leading edge, not
+  the light mode's solid ink, which in dark was a white slab. Light is as it
+  was.
+- **Fit into calendar once a screen** (fix 11): beside Today's list, whose
+  Now card has the pill, the Timeline's header counts instead ("4 to plan").
+  Where the Timeline stands alone (the phone, the iPad's whole-window
+  timeline) no card offers it, so its header holds the same pill rather than
+  the text it had; at the accessibility sizes the pill goes under the header.
+- **The timeline ends cleanly** (fix 13): on the phone the hours' card runs
+  on under the dock, where the dock's fade takes them, so no block is cut at
+  the card's edge and no band is left empty above the dock; the scroll keeps
+  the last hour clear of the fade. With no dock (iPad) the card is as tall as
+  the whole hours it holds, so the hour at its top and the one at its foot
+  show whole.
+- **AX sizes** (fix 10): "Open Working" (and Resume, Start working) is the
+  card's full width at the accessibility sizes. The dock's Inbox count sits
+  beside the tray, its left edge 2 pt past the symbol and its middle on the
+  symbol's top, so it covers the symbol at no size.
+- **Overdue, calmly**: Today's Overdue section is a section like the others,
+  its words in the section's ink and only its symbol red (the rows' chips say
+  how late), and its header on the same fill as its rows, not a band.
+- **Today in the heatmap** (K1): the picked day keeps its ink ring; today is
+  an ink dot in the middle of its day (the page's colour on the darkest
+  bands), so the two read apart by shape.
+
 ## New components (to promote)
 
 | Component | File | What |
@@ -231,13 +273,15 @@ Mode: Dashboard.
 | `OLDayTimeline`, `OLDayBlock` | same | `OLTimeline` with meetings drawn apart by shape |
 | `OLActivityHeatmap` | `OpenlistiOS/Design/OLActivityParts.swift` | The Mac's twelve-week heatmap, which picks a day; six weeks at the accessibility sizes |
 | `OLDayHeader` | `OpenlistiOS/Design/OLTodayParts.swift` | A tab's day header: the title in the top bar, its buttons, the day under it |
+| `OLDayColumn`, `OLDayColumnKey` | `OpenlistiOS/Design/OLWorkParts.swift` | The day's hours filling a height: sessions down a rail, slots as the timeline's blocks, and their key |
 
 ## For the foundation
 
-`PhoneTaskSwipe` paints `OL.surface` under every task row, so on a dashboard
-(`OL.card`) a card of rows shows two tones. `OLSectionCard` fills itself with
-`OL.surface` to match; the swipe reading `\.olSurfaceMode`'s card would let
-rows sit on either mode's card.
+`PhoneTaskSwipe` paints the mode's card (`\.olSurfaceMode`'s `card`) under
+every task row, and `OLSectionCard` now fills itself with the same, so a
+section's header and its rows are one surface on either mode (round 5; it
+filled `OL.surface`, which drew the header as a band of its own on a
+dashboard).
 
 ## Tests changed
 
@@ -254,6 +298,12 @@ rows sit on either mode's card.
   (round 4): the tasks to plan now wrap onto two rows behind a "+N" chip,
   so the test shows them all (`plan.more`) before looking for the task it
   added to Friday's.
+
+- `ScreensUITests.testTimelineDragToPlan` (round 5): the hours' card runs on
+  under the dock now, so the drops are measured against the hours in sight
+  (down to 56 pt above the dock's bar, where its fade begins) rather than the
+  card's whole height, which put the first drop in the edge that scrolls the
+  grid and the second under the dock.
 
 ## Follow-ups after merge
 

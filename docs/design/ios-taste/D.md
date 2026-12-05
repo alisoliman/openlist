@@ -39,9 +39,12 @@ components, nothing picked by hand.
   ⋯ only, round 3 fix 11).
   Properties as module cards (Weather's anatomy: label, value): When (full
   width, toned late or today), Priority (`OLPriorityFlag`, the filled flag in
-  ink, before the level's word, "High"; "None" in grey without it: the
-  glyph the rows draw, round 4 fix 8; red is lateness's alone), Labels (their
-  dots and names). Plan card: Plan for today as an `OLPillToggle`, the
+  ink, before the level's word, "High": the glyph the rows draw, round 4
+  fix 8; red is lateness's alone), Labels (their dots and names). A card
+  with nothing set says what a tap does, "Add date", "Add priority", "Add
+  labels", in the secondary grey at body size (`OLPropertyPrompt`), a step
+  under a set value's title 3, so it reads as a place to fill rather than
+  a large "None" (round 5 fix 23); VoiceOver still says None. Plan card: Plan for today as an `OLPillToggle`, the
   Settings pill, the only look "on" has (round 4 fix 5); for a task its date
   already puts on Today, that pill set On and disabled (its picked part an
   outline, its word still in ink) after a small grey lock, the reason in the
@@ -49,11 +52,16 @@ components, nothing picked by hand.
   under them where they don't (the accessibility sizes), never with its
   words broken. Then the estimate's slider. Subtasks: a ring of done over
   total beside the count. History: a card with its first fact, Created …
-  ago. Start working stays the one primary, in the dock's place, floating
-  over the page as the dock does over a tab's: the page scrolls under it,
-  its last card coming to rest clear of it (`olDockRoom`, the bar's height,
-  plus 16 pt and the page's 40 pt foot, at every text size); Trash beside it
-  in ink, set apart by position.
+  ago. Start working stays the one primary, in the dock's place, with
+  Trash beside it in ink, set apart by position. The bar is the scroll's
+  bottom inset (`safeAreaInset`), so the page's last card comes to rest 56
+  pt above it (16 pt and the page's 40 pt foot) at every text size, on
+  iPhone and in the iPad's column. It stands on a band of the page's ground
+  (`DetailBarGround`): solid from 28 pt above its top to the screen's edge,
+  fading out, eased, over the 20 pt above that, so what scrolls under the
+  bar is gone before it and nothing shows under or between its buttons, at
+  rest or scrolled (round 5 fix 1: the shared dock fade had been anchored to the
+  screen's edge, 34 pt below the bar's top, and let History show through).
 
 ## Task history
 

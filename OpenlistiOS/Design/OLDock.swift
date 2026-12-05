@@ -87,6 +87,9 @@ struct OLDock: View {
                     .symbolVariant(isOn ? .fill : .none)
                     .symbolEffect(.bounce.down, value: taps[item, default: 0])
                     .frame(height: 22)
+                    .overlay(alignment: .topTrailing) {
+                        if showsBadge { badge }
+                    }
                 Text(item.title)
                     .font(Self.label)
                     .lineLimit(1)
@@ -101,9 +104,6 @@ struct OLDock: View {
                         .fill(OL.selectionWash)
                         .matchedGeometryEffect(id: "tab", in: namespace)
                 }
-            }
-            .overlay(alignment: .top) {
-                if showsBadge { badge }
             }
             .contentShape(.capsule)
             .contentShape(.hoverEffect, .capsule)
@@ -129,29 +129,28 @@ struct OLDock: View {
     /// "Today" fits a quarter of the bar beside the + on a 375 pt iPhone.
     static let largestLabel = DynamicTypeSize.accessibility1
 
-    /// `.badge`: 3 pt from the tab's top, by the symbol's top right, its left
-    /// edge 5 pt right of centre.
-    /// The halves split the tab, so the badge grows rightward from there. In
-    /// the accent with white digits (4.9:1 in light, 7:1 in dark and with
+    /// `.badge`: beside the symbol's top right, its left edge 2 pt past the
+    /// symbol's right and its middle by the symbol's top, so it never
+    /// covers the symbol at any text size (the symbol keeps its 17 pt, the
+    /// count stops at extra large) and grows rightward into the tab's room.
+    /// In the accent with white digits (4.9:1 in light, 7:1 in dark and with
     /// Increase Contrast), the app's one accent, as the + beside it.
     private var badge: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Color.clear.frame(height: 0)
-            Text(inboxCount > 99 ? "99+" : "\(inboxCount)")
-                .font(OLFont.badge)
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .foregroundStyle(OL.onAccent)
-                .padding(.horizontal, 5)
-                .frame(minWidth: 18, minHeight: 18)
-                .background(OL.accent, in: .capsule)
-                .fixedSize()
-                .contentTransition(.numericText())
-                .padding(.leading, 5)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.top, 3)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        Text(inboxCount > 99 ? "99+" : "\(inboxCount)")
+            .font(OLFont.badge)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundStyle(OL.onAccent)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 18)
+            .background(OL.accent, in: .capsule)
+            .fixedSize()
+            .contentTransition(.numericText())
+            // Hung from a point at the symbol's top right: a frame with no
+            // size there, the count running out of it to the right.
+            .frame(width: 0, height: 0, alignment: .leading)
+            .offset(x: 2, y: 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var captureButton: some View {

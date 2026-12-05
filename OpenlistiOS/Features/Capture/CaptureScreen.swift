@@ -28,6 +28,7 @@ struct CaptureScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.olStyle) private var style
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var text = ""
     @State private var listID: UUID?
     @State private var dueDate = CaptureDueDate.automatic
@@ -90,6 +91,10 @@ struct CaptureScreen: View {
     var body: some View {
         let parse = parse(text)
         let snapshot = snapshot(parse)
+        // At the accessibility sizes the field, its chips and the lists can
+        // be taller than the room over the keyboard: the sheet scrolls,
+        // rather than cutting off what's under them.
+        let scrolls = dynamicTypeSize.isAccessibilitySize && !showsDuePicker
         Group {
             if showsDuePicker {
                 DuePickerForm(date: snapshot.date, includesTime: snapshot.includesTime, now: env.now,
@@ -98,12 +103,21 @@ struct CaptureScreen: View {
                 }
                 .padding(.bottom, 20)
                 .transition(.opacity)
+            } else if scrolls {
+                ScrollView {
+                    capture(parse, snapshot: snapshot)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+                }
+                // As tall as what it holds, as far as there's room.
+                .frame(idealHeight: height)
+                .scrollBounceBehavior(.basedOnSize)
+                .transition(.opacity)
             } else {
                 capture(parse, snapshot: snapshot)
                     .transition(.opacity)
             }
         }
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !scrolls { height = $0 } }
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         // A sheet as tall as what it holds; a popover takes that height
         // itself, and ignores this.
@@ -160,9 +174,13 @@ struct CaptureScreen: View {
         .animation(style.fading(.snappy(duration: 0.25)), value: showsDuePicker)
     }
 
-    /// The field, its chips and the lists, or what voice heard.
+    /// The field, its chips and the lists, or what voice heard. At the
+    /// accessibility sizes the gaps between them close a little, where the
+    /// words themselves keep the lines apart and every point over the
+    /// keyboard counts.
     private func capture(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let tight = dynamicTypeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 0) {
             // With nothing typed after Return added some, Done closes.
             let done = spoken.isEmpty && parse.title.isEmpty && added != nil && !hasDraft
             CaptureHeader(confirmTitle: done ? "Done" : spoken.count > 1 ? "Add \(spoken.count)" : "Add",
@@ -218,7 +236,7 @@ struct CaptureScreen: View {
                         .accessibilityHint("Keeps “\(chip.raw)” as text in the title")
                     }
                 }
-                .padding(.top, 10)
+                .padding(.top, tight ? 6 : 10)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(details.isEmpty ? "Task details" : "Saves as \(details.joined(separator: ", "))")
                 if let added {
@@ -264,10 +282,10 @@ struct CaptureScreen: View {
                     .accessibilityIdentifier("capture.saveError")
             }
             destinations
-                .padding(.top, 16)
+                .padding(.top, tight ? 8 : 16)
         }
         .padding(.horizontal, OLMetrics.gutter)
-        .padding(.top, 8)
+        .padding(.top, tight ? 4 : 8)
         .padding(.bottom, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -746,12 +764,19 @@ struct CaptureScreen: View {
     /// line that runs off the sheet's edge, where there's width for that
     /// and height under it: an iPad's form sheet or popover, not a phone,
     /// whose few lines above the keyboard a sideways scroll leaves free.
+    /// At the accessibility sizes, where a chip can be most of a line and a
+    /// line that scrolls sideways shows one and a half, they wrap anywhere.
     private var wrapsLists: Bool {
-        width >= 440 && heightClass != .compact
+        (width >= 440 && heightClass != .compact) || dynamicTypeSize.isAccessibilitySize
     }
 
-    /// The lists the wrapped lines show before More: two lines' worth.
-    private static let shownLists = 9
+    /// The lists the wrapped lines show before More: two lines' worth; at
+    /// the accessibility sizes, where the field and its chips leave about a
+    /// line over the keyboard, only the one it goes to, every other a tap
+    /// away behind More.
+    private var shownListCount: Int {
+        dynamicTypeSize.isAccessibilitySize ? 0 : 9
+    }
 
     private var destinations: some View {
         let chosen = spoken.isEmpty ? destination(parse(text))?.id : destination?.id
@@ -781,7 +806,7 @@ struct CaptureScreen: View {
     /// The first lists, and the one picked when it's further down; every
     /// list behind More.
     private func shownLists(chosen: UUID?) -> [TaskList] {
-        var shown = Array(library.lists.prefix(Self.shownLists))
+        var shown = Array(library.lists.prefix(shownListCount))
         if let picked = library.lists.first(where: { $0.id == chosen }), !shown.contains(where: { $0.id == picked.id }) {
             shown.append(picked)
         }

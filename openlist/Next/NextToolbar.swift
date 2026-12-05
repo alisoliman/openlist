@@ -269,8 +269,7 @@ struct NXWorkNotch: View {
                         .truncationMode(.tail)
                 }
                 Text(NXFormat.mmss(elapsed))
-                    .font(NX.mono(NXType.callout, weight: .semibold))
-                    .monospacedDigit()
+                    .font(.system(size: NXType.callout, weight: .semibold).monospacedDigit())
                     .foregroundStyle(over ? NX.amberText : style.accentText)
                     .fixedSize()
             }

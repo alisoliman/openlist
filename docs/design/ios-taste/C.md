@@ -7,8 +7,8 @@ foundation's (`docs/design/IOS_TASTE.md`); new parts are in
 
 ## Lists, Cards view (dashboard)
 
-**0.5 s:** a two-column shelf of cards, each headed as its list's page is:
-its emoji on a small tile of its colour, a soft wash of the colour at the
+**0.5 s:** a shelf of cards in full rows, each headed as its list's page
+is: its emoji on a small neutral tile, a faint wash of the colour at the
 card's top, a large number in ink and a bar filling in that colour. A shelf
 of projects, not a table of names.
 
@@ -22,13 +22,16 @@ of projects, not a table of names.
   list, reach a label or an archived list. Pain point: names alone make
   every list look equally urgent and equally finished.
 - **Features → components:** must: a card per list with name, colour and
-  emoji (`OLListTile`, 44 pt, the list's colour at 20%, 26% in dark), the
+  emoji (`OLListTile`, 44 pt, on the neutral `sunken`; round 5, owner
+  decision O1: the pastel tile in the list's colour was the loudest thing
+  on the screen), the
   open count as a rounded figure in ink, a progress bar of done over all
   (`OLProgressBar`, the list's colour, green when finished; round 4: drawn
   only once something's done, its room kept so the line under it sits level
   with its neighbour's). The card is the
-  utility card on its own surface; its colour is a wash at its top, the
-  page wash's 10% eased out over 76 pt, so a card and the page it opens
+  utility card on its own surface; its colour is a faint wash at its top,
+  the page wash's strength (`OLListWash.strength`, P's to set) eased out
+  over 76 pt, and every word and figure is ink (round 5, O2), so a card and the page it opens
   share one language (round 3: the gradient band was a miniature of the
   retired poster, and the coloured figure set Reading in the brand's ochre). Should: one
   line saying the most pressing fact, Weather's sentence under the figure,
@@ -36,6 +39,15 @@ of projects, not a table of names.
   the next due date ("Next due Sat"), otherwise "Nothing due" ("All done"
   with nothing open, "Empty" with nothing at all). Could: none. Kept: Find,
   the Cards/Tasks switch, labels, the archived fold, New list.
+- **Shelf** (`OLListShelf`, `OLShelfGrid`; round 5, fix 25): as many
+  columns of at least 150 pt as fit, then as few as still hold every card
+  in that many rows, so five lists and New list are 3 + 3 on an iPad in
+  either orientation and 2 + 2 + 2 on a phone, never 4 + 2 over half a row
+  of nothing. Rows are as tall as their tallest card. The labels are a card
+  (`OLLabelsShelfCard`) in whatever slots the last row leaves, or a row of
+  their own, the shelf's width, under the cards when it's full (or when
+  they'd stand taller than the cards beside them). One column at the
+  accessibility sizes.
 - **Screen:** `OLScreen(mode: .utility)` in both views (round 1 critique: the
   page changed colour under the Cards/Tasks switch); the card's tile and
   wash are its page's header in miniature, so tapping a card lands on the
@@ -52,15 +64,15 @@ of projects, not a table of names.
 
 ## A list's page (headed as the Mac's)
 
-**0.5 s:** the list's emoji on a small tile of its colour, its name in the
+**0.5 s:** the list's emoji on a small neutral tile, its name in the
 serif beside it, "7 open · 2 of 9 done" under the name with a thin bar a
-quarter full at its end. Then the tasks, starting in the top third of the screen.
+quarter full right under that. Then the tasks, starting in the top third of the screen.
 
 - **Who:** inside one project, often mid-task: ticking off, adding the next
   step under a heading, moving a date. They arrived from a card of the same
   colour.
 - **Feel:** focused and at home, on the app's own paper: the project's
-  colour names it without shouting over the honey.
+  colour names it without shouting over the ink.
 - **Goals:** primary, act on the next task (tick, open, change its date).
   Secondary: see progress, add under a section, select many, change the
   list's look. Pain point: a long document where it's hard to see how far
@@ -82,8 +94,9 @@ quarter full at its end. Then the tasks, starting in the top third of the screen
     as the Inbox's Select sits by its title, and stay there with a task
     open in the column beside (round 4, fix 22); the window's toolbar holds
     only the sidebar button, the mic and the +.
-  - **Tile** (`OLListTile`): 56 pt, radius 14 continuous, the list's colour
-    at 20% opacity (26% in dark), the emoji at 34 pt, 60% of it, so one drawn
+  - **Tile** (`OLListTile`): 56 pt, radius 14 continuous, on `sunken`
+    (round 5, O1: neutral, not the list's colour; the same fill everywhere
+    a list's emoji sits on a tile), the emoji at 34 pt, 60% of it, so one drawn
     small in its own box (🗻) still fills it (a symbol at 27 pt in the colour
     made readable), a hairline edge (`OL.line`) with Increase
     Contrast. Fixed at every text size. Tap: Icon & colour. 8 pt under the
@@ -94,11 +107,12 @@ quarter full at its end. Then the tasks, starting in the top third of the screen
   - **Line:** `OLFont.meta` in `muted`: "7 open · 2 of 9 done" ("All done" in
     `successText`, "Empty", then "Archived"), each part its own VoiceOver
     element; the parts stack when they don't fit.
-  - **Bar:** `OLProgressBar`, 4 pt high and 88 pt long, the list's readable
-    colour on `sunken`, at the line's trailing end (the column's edge), as
-    the Mac's sits at its header's end; under the line, the column's width,
-    when they don't fit side by side. None until a task is done (round 4,
-    as the cards).
+  - **Bar:** `OLProgressBar`, 4 pt high, the list's readable colour on
+    `sunken`, 8 pt under the line, as long as the name or the line,
+    whichever is wider (88 pt at least), so it belongs to the words (round
+    5, fix 14: at the column's trailing edge it floated under the iPad's
+    Select and ⋯, far from "1 of 5 done"). None until a task is done (round
+    4, as the cards).
   - The first card 20 pt under the header: on an iPhone at the default
     size the first task starts about a quarter of the way down (40% at AX).
 - **Empty list:** the skeleton of rows the list will hold
@@ -119,17 +133,21 @@ changes the header under your thumb.
   `OLListWash`), colour swatches as 36 pt discs in 48 pt targets with a
   tick on the chosen one (shape, not only a ring), in rows as even as the
   width allows (`OLEvenGrid`: 6 and 5 on a phone, one row of 11 on an iPad;
-  round 3 left one alone on a row), emoji grid with a raised, ringed
-  selection (each emoji on a plate of the list's colour: its palest tone in
-  light, the colour at 25% in dark and 45% under the pick, as the list's
-  tile is; round 4, fix 16: the pale tone over the dark card read as
-  lavender-grey), any-emoji field. One sheet, large detent, Done.
+  round 3 left one alone on a row), the colour's name in ink beside its
+  header (O2), then the Icon card: the any-emoji field first, where it's on
+  screen as the sheet opens at every text size and in an iPad's shorter
+  sheet (round 5, fix 10: last, it was cut off at AX sizes), then the emoji
+  grid, each on the neutral tile the list's own will sit on
+  (`OLListTile.fill`; round 5, O1: the lavender plates read as a stock
+  picker, and the paws vanished on purple in dark), the pick ringed in ink
+  (2.5 pt), a hairline edge on every tile with Increase Contrast. One
+  sheet, large detent, scrolling, its indicator flashed as it opens; Done.
 
 ## Find
 
 **0.5 s:** a search field at the top; under it, results in small groups
 (Lists, then tasks, then done ones) with the words you typed lit in bold
-honey inside each title.
+ink on a grey well inside each title.
 
 - **Who:** remembers a word ("ryokan", "passport") or a label and wants
   the task now, often one-handed while talking about it.
@@ -139,9 +157,14 @@ honey inside each title.
   in the note), and an empty screen that only explains syntax.
 - **Features → components:** field with chips (`OLSearchField`), the filter
   chips as scopes, grouped results: Lists (rows with the page's tile at 40 pt
-  and the open count) when the words name one, then "N tasks" (open rows,
-  then done ones under their own small header), the match highlighted by
-  weight and colour, a note's matching phrase shown when the match was in
+  and the open count in ink; round 5, fix 18: in the list's colour it read
+  as a link) when the words name one, then "N tasks" (open rows, then done
+  ones under their own small header; "4 tasks in Weekend in Kyoto" when
+  every result is in one list, whose rows then leave out the list chip they
+  would all repeat, round 5, fix 19), the match bold in ink on the ink at
+  20% (`OLMatchHighlight.fill`: a mid grey on a white card, a lift on a dark
+  one, deeper with Increase Contrast; round 5, fix 18: `accentSoft` sank
+  into the dark card), a note's matching phrase shown when the match was in
   the note. Before typing: the person's labels and lists as chips to start
   from (content, not instructions). The filter chips in sentence case,
   "Today", "Overdue", "Starred", "Done", as every other control (round 4,
@@ -180,7 +203,9 @@ text.
     row's width; the star, one glyph, stays at the title's end rather than
     alone on a line of its own.
   - Then, under the title (or at the row's end on a wide iPad row), chips:
-  due (late in `dangerSoft`, today in `accentSoft`, otherwise `sunken`; the
+  due (today in `accentSoft`, otherwise `sunken`, late too: late is `danger`
+  words and the calendar-with-"!" glyph on the neutral well, round 5, fix
+  22, as the saturated red fill was the heaviest thing on a dark screen; the
   date chip is the date menu; a calendar glyph for a day, a `clock` for a
   due time, with the day and time in one chip, "18:00" today, "Fri 25,
   18:00" later, as the Mac's chip since round 4's fix 20), the list with its glyph (Today's rows too
@@ -198,6 +223,7 @@ text.
   `OLListsParts.swift`: `OLAccentTone` (a list colour made readable, cached),
   `OLListShelfCard`, `OLListNote`, `OLListHeader`, `OLListTile`,
   `OLListWash`, `OLBarGlyph`, `OLListPosterPreview`, `OLColourSwatch`,
+  `OLShelfGrid`, `OLListShelf`, `OLLabelsShelfCard` (round 5),
   `OLEvenGrid`, `OLCompactLabelStyle` (round 3 retired `OLPosterHeader`,
   `OLGlassBackButton`, `OLGlassCircle` and `OLListProgressCard`).
 - `PhoneTaskRow` keeps its API (one new optional `highlight:`), so Today,
