@@ -75,7 +75,12 @@ final class NavigationUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
         app.buttons["Write interview feedback for Priya"].tap()
         app.waitForScreen("screen.taskDetail")
-        app.buttons["detail.history"].tap()
+        // Scrolled clear of Trash and Start working, which stand over the
+        // page's foot, as a person would before tapping it.
+        let history = app.buttons["detail.history"]
+        let trash = app.buttons["detail.trash"]
+        for _ in 0..<6 where !(history.isHittable && history.frame.maxY <= trash.frame.minY) { app.swipeUp() }
+        history.tap()
         app.waitForScreen("screen.taskHistory")
         app.buttons["history.activity"].tap()
         app.waitForScreen("screen.activity")

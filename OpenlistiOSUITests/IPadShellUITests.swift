@@ -233,7 +233,11 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(page.wait(for: \.isHittable, toEqual: true, timeout: 10))
         let column = detail.frame
         let history = app.buttons["detail.history"]
-        for _ in 0..<6 where !(history.exists && history.isHittable) { detail.swipeUp() }
+        // Clear of Trash and Start working, which stand over the column's foot.
+        let trash = app.buttons["detail.trash"]
+        for _ in 0..<6 where !(history.exists && history.isHittable && history.frame.maxY <= trash.frame.minY) {
+            detail.swipeUp()
+        }
         history.tap()
         let historyPage = app.waitForScreen("screen.taskHistory")
         XCTAssertTrue(page.isHittable, "The list stays beside the task's History")

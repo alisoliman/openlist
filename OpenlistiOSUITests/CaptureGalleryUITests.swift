@@ -216,7 +216,13 @@ final class CaptureGalleryUITests: XCTestCase {
     func test19_task_history() {
         let app = open("task:Write interview feedback for Priya", screen: "screen.taskDetail")
         let history = app.buttons["detail.history"]
-        for _ in 0..<6 where !(history.exists && history.isHittable) { app.swipeUp() }
+        // Clear of Trash and Start working, which stand over the page's
+        // foot; swiped on the page, which on iPad is the task's column.
+        let page = app.screen("screen.taskDetail")
+        let trash = app.buttons["detail.trash"]
+        for _ in 0..<6 where !(history.exists && history.isHittable && history.frame.maxY <= trash.frame.minY) {
+            page.swipeUp()
+        }
         require(history.exists, "Task detail has no History button")
         history.tap()
         expect(app.screen("screen.taskHistory"), "the task's History")
@@ -397,6 +403,18 @@ final class CaptureGalleryUITests: XCTestCase {
         let app = open("find:#travel", screen: "screen.find")
         scrollToEnd(app)
         snap(app)
+    }
+
+    // MARK: Session D
+
+    /// The fuller task's page (32's) scrolled to its end: History at rest
+    /// clear of "Open timer" and Trash, at every text size.
+    func test36_task_detail_priority_end() {
+        let app = open("task:Draft Q3 OKRs", screen: "screen.taskDetail")
+        let page = app.screen("screen.taskDetail")
+        for _ in 0..<6 { page.swipeUp() }
+        expect(app.buttons["detail.history"], "Task detail's History")
+        snap(app, settle: 1.5)
     }
 
     // MARK: Helpers

@@ -66,9 +66,28 @@ struct OLPropertyCard<Value: View>: View {
     }
 }
 
+/// An empty property card's value: what a tap does ("Add priority"), in the
+/// secondary grey at body size, a step under a set value's, so an empty
+/// field reads as a place to fill rather than a large "None". VoiceOver
+/// says None, as the card's value, after the card's name.
+struct OLPropertyPrompt: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(OLFont.propertyPrompt)
+            .foregroundStyle(OL.muted)
+            .accessibilityLabel("None")
+    }
+}
+
 extension OLFont {
     /// 20 semibold: a property card's value, "Today, 11:30–11:50".
     static let propertyValue = Font.title3.weight(.semibold)
+    /// Body: an empty property card's prompt, "Add labels".
+    static let propertyPrompt = Font.body
     /// Serif 36 on the large title's scale: the title of the task the page
     /// is (Task detail's), in the face Working and the triage card set a
     /// task's name in, at the size a list's page header sets its name
