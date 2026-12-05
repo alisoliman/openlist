@@ -46,18 +46,18 @@ match its line is the thing to fix.
 - Colour: one palette on every platform, ink on neutral grounds
   (`SharediOS/OLPalette.swift`, derived into `OL` in
   `SharediOS/OLTokens.swift`; `docs/design/IOS_TASTE.md` has the table). The
-  grounds are white and Apple's system greys in light mode (a dashboard's
-  page white with #F5F5F7 cards, a utility page the grouped #F2F2F7 with
-  white cards, wells #E5E5EA) and a neutral near-black in dark (#0E0E10
-  under #1C1C1E, #2C2C2E and #3A3A3C). The accent is the ink itself,
+  grounds are white and Apple's system greys in light mode (on iPhone and
+  iPad every page the grouped #F2F2F7 under white cards, from round 5; on
+  the Mac a white page under #F5F5F7 cards; wells #E5E5EA) and a neutral
+  near-black in dark (#0E0E10 under #1C1C1E, #2C2C2E and #3A3A3C). The accent is the ink itself,
   near-black #1D1D1F in light and near-white #F5F5F7 in dark, black and
   white with Increase Contrast: primary buttons, the +, selection, rings,
   hero figures, the star, switches and the heatmap all draw in it, with the
   page's colour for words on its fill. No gold, honey, ochre, amber or cream
   anywhere. The Mac copies the numbers into `NX`
-  (`openlist/Next/NextTheme.swift`) rather than importing iOS code (page
-  `OL.ground`, sidebar the iPad's sidebar tone, cards and inspector
-  `OL.card`), and its default accent is Neutral, the ink, with grey
+  (`openlist/Next/NextTheme.swift`) rather than importing iOS code (a
+  white page, sidebar the iPad's sidebar tone, cards #F5F5F7 and the
+  inspector the grouped grey, `OL.card` in dark), and its default accent is Neutral, the ink, with grey
   selection; a hue (Violet, Blue, Green, Orange) stays a choice in Settings ▸
   Appearance. The Honey accent is retired: a device on it moves to Neutral
   once. Every value keeps its light, dark and Increase Contrast forms: 4.5:1
@@ -74,22 +74,24 @@ match its line is the thing to fix.
   the Inbox's to triage, is the accent's badge on every platform:
   `OL.accent` with `OL.onAccent` digits (the Mac's `NextStyle.accent` and
   `onAccent`).
-- Colour is left to what means something: overdue and destructive red,
-  done green, and each list's or label's own colour, on its progress fill,
-  its dot and a faint wash at the top of its card (`NXListTone.wash`). All
-  words are ink: a list card's title and open count, a list's chip (its
-  emoji says which), eyebrows. A list's emoji sits on a neutral tile, the
-  places' page tiles' well (`NXListTile`), on its card and its page's
-  header, never a tile in its colour, and Icon & Colour rings the chosen
-  emoji in the ink. Red is lateness and destruction alone, and a late chip
-  is red words and symbol on the chips' neutral fill, saying how late as
-  the phone does ("3d late", the day itself under the pointer). Priority is
-  ink, as on the phone: SF Symbols' `flag.fill` with its level's word
+- Colour is left to what means something: overdue and destructive red, done
+  green, and each list's or label's own colour, on its progress fill, its
+  dot and a faint wash at the top of its card (`NXListTone.wash`, derived as
+  the phone's `OLListTint`: the same ΔE from the card for every colour, and
+  in dark kept at the card's lightness so it never turns muddy). All words
+  are ink: a list card's title and open count, a list's chip (its emoji says
+  which), eyebrows. A list's emoji sits on a neutral tile, the phone's well
+  (`NXListTile`, `NX.tile`, `OL.sunken`'s values), on its card and its
+  page's header, never a tile in its colour, and Icon & Colour rings the
+  chosen emoji in the ink. Red is lateness and destruction alone, and a late
+  chip is red words and symbol on the chips' neutral fill, saying how late
+  as the phone does ("3d late", the day itself under the pointer). Priority
+  is ink, as on the phone: SF Symbols' `flag.fill` with its level's word
   ("High") on rows, the triage card and the inspector (`NXPriorityFlag`), a
   checkbox's ring its open ring whatever the priority, a typed `!high` and
-  its chip in the ink. What drew in amber (a
-  paused timer, time past its estimate, a warning) is grey now, its words
-  saying what's wrong. A calendar's meetings are grey.
+  its chip in the ink. What drew in amber (a paused timer, time past its
+  estimate, a warning) is grey now, its words saying what's wrong. A
+  calendar's meetings are grey.
 - The sample libraries keep the swatch the honey accent ruled out: no list
   or label wears the amber, and Reading is teal on both (`SampleData`,
   `PhoneFixture`; `FixtureTests` and TaskHistoryChecks hold them to one

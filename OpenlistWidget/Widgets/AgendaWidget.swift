@@ -182,7 +182,7 @@ private struct HourLabels: View {
         ZStack(alignment: .topLeading) {
             ForEach(window.labelHours(step: 2), id: \.self) { hour in
                 Text(String(format: "%02d", hour))
-                    .font(style.mono(10))
+                    .font(style.digits(10))
                     .foregroundStyle(style.faint)
                     .lineLimit(1)
                     .frame(width: width, alignment: .trailing)
@@ -322,7 +322,7 @@ private struct AgendaBlock: View {
                 Text(range)
                     .foregroundStyle(style.faint)
                     .lineLimit(1)
-                    .textStyle(10, .medium, lineHeight: 1.2, monospaced: true)
+                    .textStyle(10, .medium, lineHeight: 1.2, digits: true)
             }
         }
         .padding(padding)

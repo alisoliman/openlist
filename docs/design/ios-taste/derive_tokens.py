@@ -7,6 +7,7 @@ from the base palette below, so no token is picked by hand.
     python3 docs/design/ios-taste/derive_tokens.py --report   # each token's contrast
     python3 docs/design/ios-taste/derive_tokens.py --markdown # IOS_TASTE.md's table
     python3 docs/design/ios-taste/derive_tokens.py --palette  # SharediOS/OLPalette.swift's enum
+    python3 docs/design/ios-taste/derive_tokens.py --washes   # each list colour's wash, as OLListTint derives it
 
 From round 4 the palette is ink on neutral grounds (the owner's call, December
 2026): the accent is the ink itself, near-black in light mode and near-white
@@ -15,9 +16,11 @@ a list's own colour (`ListAccent`, never derived here), red for late and the
 done tick's green. `BASE` holds the seeds, the same values SharediOS/OLPalette.swift
 spells out as `enum Palette`:
 
-- Surfaces are Apple's system backgrounds and greys: white and the grouped
-  grey (#F2F2F7) in light, a neutral near-black under #1C1C1E, #2C2C2E and
-  #3A3A3C in dark, each layer at least ΔE 4.5 from the one beneath.
+- Surfaces are Apple's system backgrounds and greys: every page on the
+  grouped grey (#F2F2F7) under white cards in light (round 5, the owner's
+  call: Today and Work too, as Settings), a neutral near-black under
+  #1C1C1E, #2C2C2E and #3A3A3C in dark, each layer at least ΔE 4.5 from the
+  one beneath.
 - Words are apple.com's near-black (#1D1D1F) and near-white (#F5F5F7), and its
   secondary grey (#6E6E73, #A1A1A6), walked to their ratio.
 - A colour that words, rings or a fill's words must read against moves its
@@ -130,9 +133,8 @@ def at_luminance_of(hex_, reference):
 # Every seed, with where it comes from. Light first, then dark.
 BASE = {
     # Light mode
-    "lightSurface": (0xFFFFFF, "systemBackground: a dashboard's page, a utility card"),
-    "lightCardBackground": (0xF5F5F7, "apple.com's tile grey: a dashboard's card"),
-    "lightGrouped": (0xF2F2F7, "systemGroupedBackground: a utility page"),
+    "lightSurface": (0xFFFFFF, "secondarySystemGroupedBackground: every card, row and sheet"),
+    "lightGrouped": (0xF2F2F7, "systemGroupedBackground: every page"),
     "lightSecondary": (0xE5E5EA, "systemGray5: wells, chips, tracks, the selection"),
     "lightRule": (0xE5E5EA, "systemGray5: a hairline"),
     "lightBorder": (0x8E8E93, "systemGray: an open checkbox's ring"),
@@ -173,16 +175,16 @@ def derive():
                         ic_dark if ic_dark is not None else dark)
         notes[name] = note
 
-    # Surfaces
-    put("ground", B["lightSurface"], B["surface"], note="systemBackground / a neutral near-black: a dashboard's page")
-    put("card", B["lightCardBackground"], B["cardBackground"],
-        note="apple.com's tile grey / secondarySystemBackground: a dashboard's card")
-    # One page in dark: a utility screen sits on the same near-black as a
-    # dashboard, so moving between screens never changes the ground; the
-    # modes differ in their cards. Light pages a utility screen in the
-    # grouped grey, its cards white, as Settings does.
+    # Surfaces. One page in both modes: every screen, dashboard or utility,
+    # sits on the grouped grey under white cards in light (round 5: Today
+    # and Work too, as Settings does), and on the same near-black in dark,
+    # where the modes differ in their cards' layer.
+    put("ground", B["lightGrouped"], B["surface"],
+        note="systemGroupedBackground / a neutral near-black: a dashboard's page (the utility page's too)")
+    put("card", B["lightSurface"], B["cardBackground"],
+        note="White / secondarySystemBackground: a dashboard's card (white in light, as a utility card)")
     put("canvas", B["lightGrouped"], B["surface"],
-        note="systemGroupedBackground / the near-black: a utility page (the dashboard's ground in dark)")
+        note="systemGroupedBackground / the near-black: a utility page (the dashboard's ground in both)")
     put("surface", B["lightSurface"], B["elevated"],
         note="White / tertiarySystemBackground: a utility card, row or sheet")
     put("sunken", B["lightSecondary"], B["secondary"],
@@ -244,7 +246,7 @@ def derive():
     ink = tokens["ink"]
     put("accent", ink[0], ink[1], ink[2], ink[3],
         "The ink: filled buttons, the +, on-states, the selection's mark, the heatmap")
-    put("onAccent", tokens["ground"][0], tokens["ground"][1], note="The page: words on the accent")
+    put("onAccent", tokens["surface"][0], tokens["ground"][1], note="White / the page: words on the accent")
     put("accentText", *ink, note="The ink: links, the tab on show, hero figures")
     # A native switch's on-track: the ink in light; in dark a grey a white
     # knob shows on, as an ink track would hide it.
@@ -324,6 +326,69 @@ def derive():
     return tokens, notes, light_bgs, dark_bgs
 
 
+# MARK: a list's wash
+
+# The list colours as Shared/ListAccent.swift stores them (the person's, never
+# derived), and the Inbox's blue: only for the report; the app derives each
+# wash at run time (`OLListTint`, SharediOS/OLColorMath.swift).
+LIST_COLOURS = {
+    "graphite": 0x6E6A73, "red": 0xD8434B, "orange": 0xE0861F, "amber": 0xE8A917, "green": 0x2F9E6E,
+    "teal": 0x12807F, "blue": 0x2F6FE0, "indigo": 0x5B5BD6, "violet": 0x7C4DF0, "pink": 0xB8479A,
+    "brown": 0xA0694B, "inbox": 0x3A7BD8,
+}
+
+# How far a list's wash sits from the card or page beneath it at its
+# strongest, in CIE76 ΔE: a tint, about the step from the grouped grey to a
+# white card, never a fill. The same for every colour, so amber is as faint
+# as violet; a little less in dark, where a hue shows more.
+WASH_DELTA_E = {"light": 6.0, "dark": 5.0}
+
+
+def wash_top(hex_, base, dark, well):
+    """A list's colour as a faint wash over `base`, at its strongest (the
+    card's or page's top): `hex_` mixed into `base` until the mix is
+    `WASH_DELTA_E` from it. In light it stops sooner if it would grow darker
+    than a well (`well`, the sunken grey), so every word that reads on a well
+    reads on it. In dark the mix is walked back down to the base's own
+    lightness at its hue and saturation (the design's one move), so the wash
+    adds the list's hue and never lifts the near-black into a grey haze: a
+    warm colour mixed into a dark grey is what reads as mud. A grey list
+    stays grey: one that never gets that far keeps the whole colour, walked
+    down."""
+    target = WASH_DELTA_E["dark" if dark else "light"]
+
+    def at(share):
+        mixed = mix(base, hex_, share)
+        return walk(mixed, True, lambda c: luminance(c) <= luminance(base)) if dark else mixed
+
+    def faint(colour):
+        return delta_e(colour, base) <= target and (dark or luminance(colour) >= luminance(well))
+
+    lo, hi = 0.0, 1.0
+    if faint(at(hi)):
+        return at(hi)
+    for _ in range(24):
+        mid = (lo + hi) / 2
+        if faint(at(mid)):
+            lo = mid
+        else:
+            hi = mid
+    return at(lo)
+
+
+def washes(tokens):
+    ink, muted = tokens["ink"], tokens["muted"]
+    for scheme, i, bases in (("light", 0, ("card", "canvas")), ("dark", 1, ("surface", "card", "ground"))):
+        for base_name in bases:
+            base = tokens[base_name][i]
+            print(f"{scheme} over {base_name} ({base:06X})")
+            for name, hex_ in LIST_COLOURS.items():
+                top = wash_top(hex_, base, scheme == "dark", tokens["sunken"][i])
+                print(f"  {name:9} {top:06X}  ΔE {delta_e(top, base):4.1f}  ink {contrast(ink[i], top):5.2f}  "
+                      f"muted {contrast(muted[i], top):4.2f} ({contrast(muted[i + 2], top):4.2f} increased)  "
+                      f"danger {contrast(tokens['danger'][i], top):4.2f}")
+
+
 def palette_swift():
     lines = ["enum Palette {", ""]
     for name, (value, note) in BASE.items():
@@ -351,11 +416,15 @@ def main():
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--palette", action="store_true", help="print the base as OLPalette.swift's enum Palette")
     parser.add_argument("--markdown", action="store_true", help="print the token table for IOS_TASTE.md")
+    parser.add_argument("--washes", action="store_true", help="print each list colour's wash and its words' contrast")
     args = parser.parse_args()
     if args.palette:
         print(palette_swift())
         return
     tokens, notes, light_bgs, dark_bgs = derive()
+    if args.washes:
+        washes(tokens)
+        return
     if args.markdown:
         print("| Token | Light | Dark | Increased light | Increased dark | From |")
         print("| --- | --- | --- | --- | --- | --- |")

@@ -94,12 +94,13 @@ nonisolated struct OLColorPair: Equatable, Hashable, Sendable {
 /// black and white. Don't edit a value here; change the base or the script
 /// and paste its output. docs/design/IOS_TASTE.md has the table.
 ///
-/// Two surface modes, after the design DNA, on one page in dark: every screen
-/// sits on the near-black `ground` (`canvas` is the same in dark), a
-/// dashboard's `card`s floating on it, a utility screen's `surface` cards and
-/// rows a layer higher. In light a dashboard sits on white with grey cards,
-/// a utility page on the grouped grey `canvas` with white cards.
-/// `OLScreen(mode:)` picks the page and tells `olCard()` which card to draw.
+/// Two surface modes, after the design DNA, on one page: every screen sits
+/// on the same ground whatever its mode (`ground` and `canvas` are one
+/// colour). In light that's the grouped grey under white cards, Today and
+/// Work as much as Settings (the owner's call, round 5). In dark it's the
+/// near-black, a dashboard's `card`s floating on it and a utility screen's
+/// `surface` cards and rows a layer higher. `OLScreen(mode:)` picks the page
+/// and tells `olCard()` which card to draw.
 ///
 /// Colour is left to what means something: a list's or label's colour is the
 /// person's (`ListAccent`), the same everywhere; red is late or destructive;
@@ -108,11 +109,11 @@ nonisolated struct OLColorPair: Equatable, Hashable, Sendable {
 /// steps of one neutral with the ink for words.
 nonisolated enum OL {
     enum Pair {
-        /// systemBackground / a neutral near-black: a dashboard's page
-        static let ground = OLColorPair(light: 0xFFFFFF, dark: 0x0E0E10)
-        /// apple.com's tile grey / secondarySystemBackground: a dashboard's card
-        static let card = OLColorPair(light: 0xF5F5F7, dark: 0x1C1C1E)
-        /// systemGroupedBackground / the near-black: a utility page (the dashboard's ground in dark)
+        /// systemGroupedBackground / a neutral near-black: a dashboard's page (the utility page's too)
+        static let ground = OLColorPair(light: 0xF2F2F7, dark: 0x0E0E10)
+        /// White / secondarySystemBackground: a dashboard's card (white in light, as a utility card)
+        static let card = OLColorPair(light: 0xFFFFFF, dark: 0x1C1C1E)
+        /// systemGroupedBackground / the near-black: a utility page (the dashboard's ground in both)
         static let canvas = OLColorPair(light: 0xF2F2F7, dark: 0x0E0E10)
         /// White / tertiarySystemBackground: a utility card, row or sheet
         static let surface = OLColorPair(light: 0xFFFFFF, dark: 0x2C2C2E)
@@ -132,7 +133,7 @@ nonisolated enum OL {
         static let raised = OLColorPair(light: 0xFFFFFF, dark: 0x636366, increasedLight: 0xFFFFFF, increasedDark: 0x58585A)
         /// The ink: filled buttons, the +, on-states, the selection's mark, the heatmap
         static let accent = OLColorPair(light: 0x1D1D1F, dark: 0xF5F5F7, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
-        /// The page: words on the accent
+        /// White / the page: words on the accent
         static let onAccent = OLColorPair(light: 0xFFFFFF, dark: 0x0E0E10)
         /// The ink: links, the tab on show, hero figures
         static let accentText = OLColorPair(light: 0x1D1D1F, dark: 0xF5F5F7, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
@@ -280,7 +281,7 @@ nonisolated enum OL {
     /// 0.2 / 0.4 / 0.65 / 1 over an empty day's quiet well, in dark at
     /// 0.26 / 0.45 / 0.7 / 1, so the first step stands clear of the card and
     /// of a hairline's outline (`OL.line`, #48484A): #535355 on the dark
-    /// card, #CACACC on the light one. Increase Contrast spaces the steps further
+    /// card, #D2D2D2 on the light one. Increase Contrast spaces the steps further
     /// apart and sets the empty day a layer off, so neighbouring levels stay
     /// tellable without the count beside them.
     static func heat(_ level: Int) -> Color {

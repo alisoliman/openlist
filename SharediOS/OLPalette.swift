@@ -25,11 +25,9 @@ import SwiftUI
 
 enum Palette {
 
-    /// systemBackground: a dashboard's page, a utility card
+    /// secondarySystemGroupedBackground: every card, row and sheet
     static let lightSurface = Color(.sRGB, red: 1.0000, green: 1.0000, blue: 1.0000)  // #ffffff
-    /// apple.com's tile grey: a dashboard's card
-    static let lightCardBackground = Color(.sRGB, red: 0.9608, green: 0.9608, blue: 0.9686)  // #f5f5f7
-    /// systemGroupedBackground: a utility page
+    /// systemGroupedBackground: every page
     static let lightGrouped = Color(.sRGB, red: 0.9490, green: 0.9490, blue: 0.9686)  // #f2f2f7
     /// systemGray5: wells, chips, tracks, the selection
     static let lightSecondary = Color(.sRGB, red: 0.8980, green: 0.8980, blue: 0.9176)  // #e5e5ea
