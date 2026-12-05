@@ -237,7 +237,7 @@ private struct NXHeatmapCard: View {
         .padding(.horizontal, 20)
         .fixedSize()
         .background(NX.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.ink(0.12)))
+        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.border))
     }
 
     /// The arrows on the grid: the day picked moves a day up or down its
@@ -303,7 +303,7 @@ private struct NXActivityFigures: View {
     private func figure(_ value: Int, label: String, lead: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text("\(value)")
-                .font(NX.rounded(lead ? NXType.hero : NXType.display))
+                .font(NX.figure(lead ? NXType.hero : NXType.display))
                 .monospacedDigit()
                 .foregroundStyle(NX.ink)
                 .contentTransition(.numericText())
@@ -352,8 +352,8 @@ private struct NXHeatCell: View {
             .help("\(day.id.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) · "
                   + (count == 0 ? "None recorded" : "\(count) done"))
             // The design's `background 500ms ease, box-shadow 150ms ease`.
-            .animation(NX.cssEase(500), value: count)
-            .animation(NX.cssEase(150), value: selected)
+            .animation(NX.ease(500), value: count)
+            .animation(NX.ease(150), value: selected)
             .contentShape(shape)
             .contentShape(.focusEffect, shape.inset(by: -2))
             .onTapGesture(perform: action)
@@ -433,7 +433,7 @@ private struct NXActivityDayPanel: View {
                     // The design's 0.5pt top border takes its own half point,
                     // so the row is 31.4pt.
                     .padding(.top, 0.5)
-                    .overlay(alignment: .top) { NXHairline(NX.ink(0.06)) }
+                    .overlay(alignment: .top) { NXHairline(NX.border) }
                     .contentShape(Rectangle())
                     // One element, which opens the task while it's there.
                     .accessibilityElement(children: .ignore)
@@ -449,7 +449,7 @@ private struct NXActivityDayPanel: View {
                 // is going whatever the day picked holds.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(week.count)")
-                        .font(NX.rounded(NXType.title, weight: .semibold))
+                        .font(NX.figure(NXType.title, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(NX.ink)
                         .contentTransition(.numericText())
@@ -459,7 +459,7 @@ private struct NXActivityDayPanel: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.top, 10)
-                .overlay(alignment: .top) { NXHairline(NX.ink(0.08)) }
+                .overlay(alignment: .top) { NXHairline(NX.border) }
                 .accessibilityElement(children: .combine)
             }
         }
@@ -467,12 +467,12 @@ private struct NXActivityDayPanel: View {
         .padding(.vertical, 16)
         .padding(.horizontal, 18)
         .background(NX.inspector, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.ink(0.08)))
+        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.border))
         // The design's fadeIn plays once, as the screen opens, at its own
         // speed whatever the Motion setting; a day picked after that changes
         // the panel in place.
         .opacity(shown ? 1 : 0)
-        .onAppear { withAnimation(NX.cssEase(200)) { shown = true } }
+        .onAppear { withAnimation(NX.ease(200)) { shown = true } }
     }
 
     /// Completions in the week `day` falls in, by the calendar's own weeks,

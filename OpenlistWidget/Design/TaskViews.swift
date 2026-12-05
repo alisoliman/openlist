@@ -36,7 +36,7 @@ struct TaskCheckbox: View {
 
 /// The checkbox's circle: the ring while open, the accent disc a touch larger
 /// while closing (ticked, but not yet completed in the snapshot), and the
-/// green disc once done.
+/// checked disc once done.
 private struct TaskCheckStyle: ToggleStyle {
     let ring: Color
     /// Completed in the published snapshot.
@@ -50,7 +50,7 @@ private struct TaskCheckStyle: ToggleStyle {
                 // Only the disc is accentable: a tinted checkmark would vanish
                 // into the tinted disc behind it.
                 Circle()
-                    .fill(closing ? style.acc : style.green)
+                    .fill(style.acc)
                     .widgetAccentable()
                 Image(systemName: "checkmark")
                     .font(.system(size: 7.5, weight: .heavy))
@@ -204,7 +204,7 @@ struct TaskRow: View {
     /// A row being ticked off keeps its red "3d late" until it settles out.
     private var dueColor: Color {
         if check == .done { return style.faint }
-        return item.isOverdue(at: state.now, calendar: state.calendar) ? style.red : style.sub
+        return item.isOverdue(at: state.now, calendar: state.calendar) ? style.ink : style.sub
     }
 
     private var accessibilityText: String {

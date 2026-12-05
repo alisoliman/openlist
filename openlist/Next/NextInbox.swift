@@ -227,7 +227,7 @@ private struct NXTriageCard: View {
         // Done rings the card in place of its shadow, on the design's own
         // `box-shadow 200ms ease`, which motion doesn't scale.
         .transaction { transaction in
-            if exit != nil, transaction.animation != nil { transaction.animation = NX.cssEase(200) }
+            if exit != nil, transaction.animation != nil { transaction.animation = NX.ease(200) }
         } body: { card in
             card
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -241,7 +241,7 @@ private struct NXTriageCard: View {
         // The card moves on the standard curve but fades on plain `ease`.
         .transaction { transaction in
             if exit != nil, transaction.animation != nil {
-                transaction.animation = style.cssEase(230)
+                transaction.animation = style.ease(230)
             }
         } body: { $0.opacity(exit == nil ? 1 : 0) }
         .offset(y: lifted ? 0 : 10)
@@ -350,7 +350,7 @@ private struct NXTriageCard: View {
                 }
             }
             // The design's `transition: all 300ms ease`.
-            .animation(NX.cssEase(300), value: workbench.reviewed)
+            .animation(NX.ease(300), value: workbench.reviewed)
             Text("\(remaining) to go")
                 .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
@@ -487,7 +487,7 @@ private struct NXTriageCard: View {
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
         .background(NX.ink(0.02))
-        .overlay(alignment: .top) { NXHairline(NX.ink(0.08)) }
+        .overlay(alignment: .top) { NXHairline(NX.border) }
     }
 
     /// The list the card's primary button files into, and its key: the one
@@ -672,6 +672,7 @@ private struct NXTriageDay: View {
 }
 
 private struct NXTriageEmpty: View {
+    @Environment(\.nextStyle) private var style
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     /// Tasks kept for later this session are still in the Inbox.
@@ -692,7 +693,7 @@ private struct NXTriageEmpty: View {
                     .foregroundStyle(untouched ? NX.ink(0.4) : NX.greenText))
             VStack(alignment: .leading, spacing: 4) {
                 Text(untouched ? "Inbox is empty" : "Inbox triaged")
-                    .font(NX.serif(26)).padding(.vertical, NX.serifLeading(26, lineHeight: 1.1)).foregroundStyle(NX.ink)
+                    .font(style.serifTitles ? NX.serif(26) : .system(size: NXType.largeTitle, weight: .medium)).foregroundStyle(NX.ink)
                 Text(untouched ? "Tasks you capture land here, ready to sort into lists." : "\(workbench.reviewed) reviewed this session.")
                     .font(.system(size: NXType.body))
                     .lineSpacing(summaryLeading)
@@ -723,7 +724,7 @@ private struct NXTriageEmpty: View {
         .padding(.vertical, 34)
         .padding(.horizontal, 28)
         .background(NX.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .nxCardShadow(radius: 16, hairline: 0.1, drop: 0.06, y: 10, blur: 30)
+        .nxCardShadow(radius: 16)
         .modifier(NXLiftIn())
     }
 }

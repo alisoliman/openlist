@@ -278,7 +278,7 @@ struct NXDurationField: View {
         .padding(.horizontal, 6)
         .background(NX.ink(draft != nil ? 0.06 : hovering ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .strokeBorder(draft != nil ? style.focusRing : .clear, lineWidth: 1))
+            .strokeBorder(draft != nil ? style.focusRing : .clear, lineWidth: 2))
         .onHover { hovering = $0 }
         // The text, not its hover fill, lines up with what's beside it.
         .padding(alignment == .leading ? .leading : .trailing, -6)
@@ -392,7 +392,7 @@ struct NXInspectorPlanOptions: View {
             }
         }
         .padding(.top, 9)
-        .overlay(alignment: .top) { NXHairline(NX.ink(0.07)) }
+        .overlay(alignment: .top) { NXHairline(NX.border) }
     }
 
     private func toggle(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
@@ -454,7 +454,7 @@ struct NXInspectorSubtasks: View {
                             .animation(nil) { $0.foregroundStyle(!rows.isEmpty && done == rows.count ? NX.green : style.accentMark) }
                             .frame(width: proxy.size.width * fraction)
                     }
-                    .animation(NX.cssEase(400), value: fraction)
+                    .animation(NX.ease(400), value: fraction)
                 }
                 .frame(height: 3)
                 // No track until there's a subtask to count: an empty bar
@@ -522,7 +522,7 @@ private struct NXInspectorSubtaskRow: View {
         .padding(.horizontal, 8)
         .background(hovering ? NX.ink(0.04) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         // The design's `opacity 300ms ease`, which eases nothing else.
-        .animation(NX.cssEase(300)) { $0.opacity(closing != nil ? 0.6 : 1) }
+        .animation(NX.ease(300)) { $0.opacity(closing != nil ? 0.6 : 1) }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { workbench.inspect(task.id) }

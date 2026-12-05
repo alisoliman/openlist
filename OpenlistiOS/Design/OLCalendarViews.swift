@@ -41,7 +41,7 @@ struct OLWeekStrip: View {
         let isSelected = calendar.isDate(day, inSameDayAs: selection)
         let isToday = calendar.isDate(day, inSameDayAs: today)
         return Button {
-            withAnimation(style.animation(.snappy(duration: 0.22))) { selection = day }
+            withAnimation(style.animation(OLStyle.press)) { selection = day }
         } label: {
             VStack(spacing: 2) {
                 Text(day.formatted(.dateTime.weekday(.abbreviated)))
@@ -116,7 +116,7 @@ struct OLDayStepper: View {
     }
 
     private func choose(_ day: Date) {
-        withAnimation(style.animation(.snappy(duration: 0.22))) { selection = day }
+        withAnimation(style.animation(OLStyle.press)) { selection = day }
     }
 }
 

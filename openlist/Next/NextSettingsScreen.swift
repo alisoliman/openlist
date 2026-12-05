@@ -161,10 +161,9 @@ private struct NXSettingsGroups: View {
                 }
             }
             if tabs.contains(.appearance) {
-                // No light or dark choice here: Openlist follows the system's
-                // appearance, as the HIG asks (Dark Mode › Best practices:
-                // "Avoid offering an app-specific appearance setting").
                 NXSettingsGroup(title: "Appearance") {
+                    NXSettingMenu(label: "Appearance", hint: "System follows the Mac’s appearance", value: settings.appearance.title,
+                                  entries: nxChoices(AppSettings.Appearance.allCases, selection: $settings.appearance, title: \.title))
                     NXSettingMenu(label: "Accent", hint: "The caret, focus, main buttons and progress", value: settings.accent.title,
                                   swatch: settings.accent.color,
                                   entries: nxChoices(NextAccent.allCases, selection: $settings.accent, title: \.title))
@@ -706,7 +705,7 @@ struct NXSettingDetail<Content: View>: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(NX.inspector, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.ink(0.08)))
+            .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.border))
             .padding(.horizontal, 14)
             .padding(.bottom, 14)
             .transition(.opacity)
@@ -795,7 +794,7 @@ struct NXSettingField: View {
             .frame(width: width)
             .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(focused ? style.focusRing : .clear, lineWidth: 1))
+                .strokeBorder(focused ? style.focusRing : .clear, lineWidth: 2))
             .accessibilityLabel(label ?? placeholder)
     }
 }

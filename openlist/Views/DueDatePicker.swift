@@ -46,7 +46,7 @@ struct DueDatePicker: View {
                 apply()
             }
 
-            NXHairline(NX.ink(0.07))
+            NXHairline(NX.border)
 
             HStack(spacing: 8) {
                 // The switch speaks for the row; its words toggle it too.

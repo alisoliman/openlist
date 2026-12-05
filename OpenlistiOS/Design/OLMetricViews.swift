@@ -77,7 +77,7 @@ struct OLHeroMetric: View {
                     .multilineTextAlignment(alignment == .center ? .center : .leading)
             }
         }
-        .animation(style.animation(.snappy(duration: 0.35)), value: value)
+        .animation(style.animation(OLStyle.progress), value: value)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label ?? spoken)
         .accessibilityValue(label == nil ? "" : spoken)
@@ -116,10 +116,6 @@ struct OLSparkline: View {
     var body: some View {
         Chart {
             ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-                AreaMark(x: .value("Index", index), y: .value(label, value))
-                    .foregroundStyle(LinearGradient(colors: [tint.opacity(0.28), tint.opacity(0)],
-                                                    startPoint: .top, endPoint: .bottom))
-                    .interpolationMethod(.monotone)
                 LineMark(x: .value("Index", index), y: .value(label, value))
                     .foregroundStyle(tint)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))

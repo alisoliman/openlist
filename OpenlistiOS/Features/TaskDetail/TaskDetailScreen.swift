@@ -7,15 +7,7 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// Task detail (mockup 12), pushed. The screen becomes the task (ios-taste,
-/// "The Screen Becomes the Content"): its list's colour washes the top
-/// behind the list's glyph in glass, the list's name (a menu that moves the
-/// task) and the title, large, beside its checkbox. Under it the note, the
-/// task's facts as module cards (When; Priority and Labels side by side),
-/// Plan for today with its estimate, its subtasks with a ring of how many
-/// are done, and its History, which opens the task's timeline. Trash and
-/// Start working sit where the dock would be. Every change but typing is
-/// one step with Undo in the tray.
+/// A task's editable title, note, list, schedule, subtasks and history.
 struct TaskDetailScreen: View {
     let taskID: UUID
     @Environment(PhoneEnvironment.self) private var env
@@ -86,10 +78,11 @@ private struct TaskDetailPage: View {
                 .foregroundStyle(OL.ink)
                 .focused($focus, equals: .note)
                 .accessibilityIdentifier("detail.note")
-                // The empty note is one short line: the room around it, to the
-                // cards below, takes the tap too.
-                .padding(.horizontal, 4)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .background(OL.surface, in: .rect(cornerRadius: 6))
+                .olFieldBorder(focused: focus == .note)
                 .contentShape(.rect)
                 .onTapGesture { focus = .note }
             properties(now: now)
@@ -112,7 +105,7 @@ private struct TaskDetailPage: View {
             }
         }
         .background(OLSurfaceMode.utility.page.ignoresSafeArea())
-        .animation(style.fading(.snappy(duration: 0.2)), value: focus == nil)
+        .animation(style.fading(OLStyle.press), value: focus == nil)
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .due:
@@ -146,19 +139,13 @@ private struct TaskDetailPage: View {
 
     // MARK: Header
 
-    /// The top of the page: on the page's own ground, the list's colour only
-    /// as `OLListWash` at the very top; the task's title in the serif after
-    /// its checkbox, the one glyph that leads it; under the title, its
-    /// metadata line, as the Mac's inspector has: the list's emoji and name,
-    /// which move the task. In the iPad's task column the star sits at the
-    /// title's end.
+    /// The task's checkbox and title lead the page. Its list menu sits below.
     private func header(done: Bool, closing: Bool) -> some View {
         let list = library.list(task.listID)
-        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex } ?? ListAccent.graphite.hex
         return VStack(alignment: .leading, spacing: 0) {
             topBar
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                // Ringed as the task's row is: red when it's late; its priority is the card below.
+                // Match the checkbox state used by this task's row.
                 OLCheckbox(PhoneTaskRow.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar),
                            size: 26, title: task.displayTitle) { env.actions.toggle(task) }
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
@@ -171,14 +158,12 @@ private struct TaskDetailPage: View {
                 }
             }
             .padding(.top, 8)
-            // Close under the title, as the Mac's: its 44 pt target
-            // reaches into the room under the serif's last line.
+            // Keep the 44 pt menu target close to the title.
             metadataLine(list)
                 .padding(.leading, Self.titleInset)
                 .padding(.top, -8)
             parentLink
         }
-        .background(alignment: .top) { OLListWash(hex: hex) }
     }
 
     /// From the page's edge to the title's words: the checkbox and its gap.
@@ -214,8 +199,6 @@ private struct TaskDetailPage: View {
     }
 
     private func titleField(done: Bool) -> some View {
-        // The task's name in the serif Working and the triage card set it
-        // in, at the size a list's page sets its own.
         TextField("Task", text: $title.value, axis: .vertical)
             .font(OLFont.posterTitle(bold: legibilityWeight == .bold))
             // The compact bar's title once the page has scrolled.
@@ -223,6 +206,15 @@ private struct TaskDetailPage: View {
             .foregroundStyle(done ? OL.muted : OL.ink)
             .strikethrough(done, color: OL.muted)
             .focused($focus, equals: .title)
+            .padding(.horizontal, 4)
+            .frame(minHeight: 44)
+            .overlay {
+                if focus == .title {
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(OL.accentRing, lineWidth: 2)
+                        .padding(-2)
+                        .allowsHitTesting(false)
+                }
+            }
             .submitLabel(.done)
             .onSubmit { commitTitle() }
             // A field that wraps takes Return as a new line; here it's Done.
@@ -609,6 +601,9 @@ private struct TaskDetailPage: View {
                 .frame(width: 22, height: 22)
             TextField("Add a subtask", text: $newSubtask)
                 .font(OLFont.rowTitle)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 44)
+                .olFieldBorder(focused: focus == .subtask)
                 .focused($focus, equals: .subtask)
                 .submitLabel(.next)
                 .onSubmit(submitSubtask)
@@ -634,7 +629,7 @@ private struct TaskDetailPage: View {
         .contentShape(.rect)
         .onTapGesture { focus = .subtask }
         .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
-        .animation(style.fading(.snappy(duration: 0.2)), value: text.isEmpty)
+        .animation(style.fading(OLStyle.press), value: text.isEmpty)
     }
 
     /// Opens the field and gives it the keyboard once it's there; from the
@@ -663,7 +658,7 @@ private struct TaskDetailPage: View {
     private func addSubtask() -> Bool {
         let text = newSubtask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
-        withAnimation(style.fading(.snappy(duration: 0.25))) {
+        withAnimation(style.fading(OLStyle.progress)) {
             let child = env.store.insertChild(kind: .task, text: "", of: task, at: .last)
             env.store.setPlainText(child, text)
             env.store.save()
@@ -811,36 +806,16 @@ private struct TaskDetailPage: View {
     }
 }
 
-/// The page's ground under Trash and Start working: clear 48 pt above the
-/// bar's top, solid from 28 pt above it on down to the screen's edge, so
-/// what scrolls under the bar fades out before it and nothing shows between
-/// its buttons. The page's last card rests 56 pt above the bar, clear of it.
-/// The solid part takes the taps that would otherwise reach a card hidden
-/// under it; the fade lets them through to what it's over.
+/// A solid footer keeps scrolling content clear of the task actions.
 private struct DetailBarGround: View {
-    /// How far the bar is drawn below its frame (`olDockDrop`).
     let drop: CGFloat
 
-    private static let fade: CGFloat = 20
-    private static let solidAbove: CGFloat = 28
-
     var body: some View {
-        let page = OLSurfaceMode.utility.page
-        VStack(spacing: 0) {
-            // Short and eased, so what's at the fold is all but gone
-            // before the solid part starts, not a half-line cut by it.
-            LinearGradient(stops: [.init(color: page.opacity(0), location: 0),
-                                   .init(color: page.opacity(0.6), location: 0.35),
-                                   .init(color: page.opacity(0.92), location: 0.7),
-                                   .init(color: page, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.fade)
-                .allowsHitTesting(false)
-            page
-        }
-        .padding(.top, drop - Self.fade - Self.solidAbove)
-        .ignoresSafeArea(edges: .bottom)
-        .accessibilityHidden(true)
+        OL.canvas
+            .overlay(alignment: .top) { Divider().overlay(OL.line) }
+            .padding(.top, drop - 8)
+            .ignoresSafeArea(edges: .bottom)
+            .accessibilityHidden(true)
     }
 }
 

@@ -57,7 +57,7 @@ private struct ActivityHeader: View {
         HStack(spacing: 0) {
             Image(systemName: "square.grid.2x2.fill")
                 .font(.system(size: 10))
-                .foregroundStyle(style.acc)
+                .foregroundStyle(style.accentText)
                 .widgetAccentable()
                 .frame(width: 13, height: 13)
                 .padding(.trailing, 6)

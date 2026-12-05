@@ -77,9 +77,6 @@ struct OLListShelfCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private static let tile: CGFloat = 44
-    /// How far down the card its colour's wash reaches.
-    private static let wash: CGFloat = 76
-
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
@@ -123,7 +120,6 @@ struct OLListShelfCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(alignment: .top) { wash }
             .olCard(shadow: shadow)
             .contentShape(.rect(cornerRadius: OLMetrics.cardRadius))
             .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
@@ -136,15 +132,7 @@ struct OLListShelfCard: View {
         .accessibilityCustomContent("Status", note?.text ?? "")
     }
 
-    /// The list's colour at the page wash's strength (`OLListWash`), eased
-    /// out by `wash` points down: its page's top, in miniature, faint
-    /// enough to read as a tint. The card clips it.
-    private var wash: some View {
-        LinearGradient(stops: OLListTint.stops(hex, over: OL.Pair.surface), startPoint: .top, endPoint: .bottom)
-            .frame(height: Self.wash)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
+
 }
 
 /// A label with its glyph tight against its words.
@@ -324,33 +312,6 @@ struct OLListTile: View {
     }
 }
 
-/// The list's colour as a soft wash at the very top of its page: 10% of the
-/// colour as chosen, flat behind the status bar and the top bar's overscroll,
-/// fading to nothing by `fade` (160 pt) below the page's top. Put it in the
-/// header's `.background(alignment: .top)`; it runs the scroll's width,
-/// scrolls with the page, and never takes a tap.
-struct OLListWash: View {
-    let hex: UInt32
-    var fade: CGFloat = OLListWash.fade
-
-    static let fade: CGFloat = 160
-    /// How far above the page's top it reaches, for a pull down.
-    private static var overscroll: CGFloat { 800 }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            OLListTint.wash(hex, over: OL.Pair.canvas).frame(height: Self.overscroll)
-            // Eased out, so it has no edge where it ends.
-            LinearGradient(stops: OLListTint.stops(hex, over: OL.Pair.canvas), startPoint: .top, endPoint: .bottom)
-                .frame(height: fade)
-        }
-        .padding(.top, -Self.overscroll)
-        .containerRelativeFrame(.horizontal)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 /// A top-bar glyph to be a `Button`'s or `Menu`'s label: ink in a 44 pt
 /// target, as `OLIconButton(kind: .bare)` draws it, growing with the text
 /// beside it as far as the target leaves room.
@@ -387,23 +348,20 @@ struct OLListPosterPreview: View {
             OLListTile(icon: icon, hex: hex)
                 .id(icon)
                 .transition(.opacity)
-            OLTitle(title, size: 28, lineHeight: 32, style: .title)
+            OLTitle(title, size: 28, style: .title)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 22)
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
-        .background(alignment: .top) {
-            OLListWash(hex: hex, fade: 100)
-        }
         .background(OL.canvas)
         .clipShape(.rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous).strokeBorder(OL.line, lineWidth: 1)
         }
-        .animation(style.animation(.easeOut(duration: 0.25)), value: hex)
-        .animation(style.animation(.easeOut(duration: 0.2)), value: icon)
+        .animation(style.animation(OLStyle.press), value: hex)
+        .animation(style.animation(OLStyle.press), value: icon)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Preview")
         .accessibilityValue(title)

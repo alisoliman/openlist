@@ -160,7 +160,7 @@ private struct AgendaGrid: View {
         HStack(spacing: 0) {
             Color.clear.frame(width: AgendaMetrics.gutter)
             ForEach(days) { day in
-                CapsLabel(day.label, color: day.isToday ? style.acc : style.faint, size: 10, tracking: 0.05, weight: .semibold)
+                CapsLabel(day.label, color: day.isToday ? style.accentText : style.faint, size: 10, tracking: 0.05, weight: .semibold)
                     .widgetAccentable(day.isToday)
                     .padding(.leading, 4)
                     .frame(width: columnWidth, alignment: .leading)
@@ -278,10 +278,10 @@ private struct NowLine: View {
     var body: some View {
         ZStack(alignment: .leading) {
             Rectangle()
-                .fill(style.red)
+                .fill(style.ink)
                 .frame(width: width, height: Self.thickness)
             Circle()
-                .fill(style.red)
+                .fill(style.ink)
                 .frame(width: Self.dot, height: Self.dot)
                 .offset(x: -Self.dot / 2)
         }

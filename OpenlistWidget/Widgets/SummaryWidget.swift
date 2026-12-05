@@ -65,12 +65,12 @@ private struct SummaryCounts: View {
             Spacer(minLength: 10)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
-                    count(snapshot.dueTodayCount, "Due today", style.acc, link: .today)
-                    count(snapshot.overdueCount, "Overdue", style.red, link: .today)
+                    count(snapshot.dueTodayCount, "Due today", style.accentText, link: .today)
+                    count(snapshot.overdueCount, "Overdue", style.ink, link: .today)
                 }
                 HStack(alignment: .top, spacing: 10) {
-                    count(snapshot.inboxCount, "In Inbox", style.blue, link: .inbox)
-                    count(snapshot.completedTodayCount, "Done", style.green, link: .today)
+                    count(snapshot.inboxCount, "In Inbox", style.accentText, link: .inbox)
+                    count(snapshot.completedTodayCount, "Done", style.sub, link: .today)
                 }
             }
         }
@@ -80,7 +80,7 @@ private struct SummaryCounts: View {
         HStack(spacing: 6) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 10.5, weight: .bold))
-                .foregroundStyle(style.acc)
+                .foregroundStyle(style.accentText)
                 .widgetAccentable()
                 .frame(width: 13, height: 13)
                 .accessibilityHidden(true)
@@ -191,7 +191,7 @@ private struct SummaryWeekChart: View {
     }
 
     private func column(_ day: SummaryDay, barHeight: CGFloat) -> some View {
-        let labelColor = day.isToday ? style.acc : style.faint
+        let labelColor = day.isToday ? style.accentText : style.faint
         return VStack(spacing: 5) {
             if let count = day.count {
                 Text(count, format: .number)
@@ -272,8 +272,8 @@ extension SummaryWidget {
                 snapshot.activity.days[days - 2].count = 5
                 snapshot.activity.days[days - 1].count = 9
             }, view: view)
-            // The app's serif titles turned off.
-            + RenderCase.families("summary", [.systemMedium], state: "sans", entry: sample { $0.serifTitles = false }, view: view)
+            // The app's serif titles turned on.
+            + RenderCase.families("summary", [.systemMedium], state: "serif", entry: sample { $0.serifTitles = true }, view: view)
             + RenderCase.families("summary", families, state: "placeholder", entry: placeholder, view: view)
     }
 

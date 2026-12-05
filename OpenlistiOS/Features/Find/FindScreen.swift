@@ -33,7 +33,7 @@ struct FindScreen: View {
         FindPage(query: query, pool: library.tasksInOutlineOrder(blocks: blocks))
     }
 
-    /// A token's words: done in green, everything else ink. A label's
+    /// Emphasize date and status filters. A label's
     /// colour is its dot's (`dot(of:in:library:)`), not its words'.
     static func tint(of token: String, in language: TaskQuery) -> Color {
         switch language.vocab.first(where: { $0.word == token })?.kind {
@@ -124,7 +124,7 @@ private struct FindPage: View {
                 // to the top, so its chips and the start's show above the keys.
                 .onChange(of: isFocused) { _, focused in
                     guard focused, dynamicTypeSize.isAccessibilitySize else { return }
-                    withAnimation(style.animation(.easeOut(duration: 0.3))) {
+                    withAnimation(style.animation(OLStyle.progress)) {
                         scroll.scrollTo(Self.field, anchor: .top)
                     }
                 }
@@ -145,7 +145,7 @@ private struct FindPage: View {
         let words = isEmpty ? [] : language.parse(full).filter.text
         let lists = FindScreen.lists(matching: words, in: library)
         // From an iPad's sidebar, which shows where it is, there's no back
-        // button: the serif title starts the page, where Lists has its own.
+        // button: the title starts the page, where Lists has its own.
         let isSidebarPlace = env.isSidebarPlace(.find(query), showsSidebar: showsSidebar)
         OLScreen(identifier: PhoneRoute.find(query).screenIdentifier) {
             if !isSidebarPlace {

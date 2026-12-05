@@ -356,7 +356,7 @@ private extension NextAccent {
     var listAccent: ListAccent {
         switch self {
         case .honey: .amber
-        case .neutral: .graphite
+        case .neutral, .lavender: .graphite
         case .violet: .violet
         case .blue: .blue
         case .green: .green

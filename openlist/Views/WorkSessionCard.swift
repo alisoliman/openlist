@@ -143,7 +143,7 @@ struct WorkSessionCard: View {
                     }
                     .padding(.top, 14)
                 }
-                NXHairline(NX.ink(0.08)).padding(.top, 16)
+                NXHairline(NX.border).padding(.top, 16)
                 HStack(spacing: 14) {
                     NXWorkLink(session == nil ? "Choose Another Task" : "Switch Task…", action: chooseTask)
                     Spacer(minLength: 8)

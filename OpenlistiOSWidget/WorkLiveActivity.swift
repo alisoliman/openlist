@@ -10,12 +10,12 @@ import WidgetKit
 
 /// Work under way on the Lock Screen and in the Dynamic Island (mockup 05),
 /// on the palette's dark ground in either appearance: the work's progress as
-/// the brand's gradient ring round a stopwatch, Working or Paused, the task,
-/// the minutes left counting down on their own in the rounded timer
+/// a progress ring round a stopwatch, Working or Paused, the task,
+/// the minutes left counting down on their own in the timer
 /// figure, and Pause or Resume and Done, which act in the app.
 ///
 /// 0.5 s: a ring closing round a stopwatch, and the minutes left in big
-/// rounded digits.
+/// tabular digits.
 struct WorkLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkActivityAttributes.self) { context in
@@ -76,7 +76,7 @@ private struct WorkLockScreen: View {
     }
 }
 
-/// The work's progress round its stopwatch: the brand's gradient ring,
+/// The work's progress around its stopwatch,
 /// filling on the activity's own clock while the work runs, and holding
 /// still round a pause symbol while it's paused.
 private struct WorkRing: View {
@@ -92,22 +92,18 @@ private struct WorkRing: View {
                 Circle().stroke(palette.sunken, lineWidth: lineWidth)
                 Circle()
                     .trim(from: 0, to: state.progress(at: .now))
-                    .stroke(state.isPaused ? AnyShapeStyle(palette.lineStrong) : AnyShapeStyle(gradient),
+                    .stroke(state.isPaused ? palette.lineStrong : palette.accent,
                             style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             } else {
-                // Live: the system's ring, track and arc, runs on the
-                // activity's clock; the gradient shows through it.
-                gradient
-                    .mask {
-                        ProgressView(timerInterval: state.startedAt...state.endsAt, countsDown: false) {
-                            EmptyView()
-                        } currentValueLabel: {
-                            EmptyView()
-                        }
-                        .progressViewStyle(.circular)
-                        .tint(.white)
-                    }
+                // The ring advances on the Live Activity's own clock.
+                ProgressView(timerInterval: state.startedAt...state.endsAt, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(.circular)
+                .tint(palette.accent)
             }
             Image(systemName: state.isPaused ? "pause.fill" : "stopwatch")
                 .font(.system(size: size * 0.36, weight: .semibold))
@@ -115,11 +111,6 @@ private struct WorkRing: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-    }
-
-    private var gradient: AngularGradient {
-        AngularGradient(colors: palette.ringColors + [palette.ringColors[0]], center: .center,
-                        startAngle: .degrees(-90), endAngle: .degrees(270))
     }
 }
 
@@ -172,8 +163,8 @@ private struct MinutesLeft: View {
                     Text("0")
                 }
             }
-            // The hero timer figure: SF Rounded, tabular, as Working's.
-            .font(.system(size: size, weight: .semibold, design: .rounded).monospacedDigit())
+            // The timer uses the same tabular digits as the Working screen.
+            .font(.system(size: size, weight: .medium).monospacedDigit())
             .tracking(-0.5)
             .foregroundStyle(palette.ink)
             .lineLimit(1)
@@ -287,17 +278,15 @@ private struct WorkButtons: View {
                 }
                 .buttonStyle(WorkButtonStyle(fill: palette.sunken, ink: palette.ink))
             }
-            // The one filled primary: Done in the success green, its words
-            // the green darkened (5.5:1, 11:1 with Increase Contrast).
             Button(intent: FinishWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) {
                 Label("Done", systemImage: "checkmark")
             }
-            .buttonStyle(WorkButtonStyle(fill: palette.successText, ink: palette.color(OL.Pair.onSuccess)))
+            .buttonStyle(WorkButtonStyle(fill: palette.accent, ink: palette.onAccent))
         }
     }
 }
 
-/// The Live Activity's buttons (mockup 05): 40 pt capsules sharing the row,
+/// The Live Activity's buttons (mockup 05): 44 pt capsules sharing the row,
 /// filled with the tint, in the callout's semibold.
 private struct WorkButtonStyle: ButtonStyle {
     let fill: Color
@@ -307,7 +296,7 @@ private struct WorkButtonStyle: ButtonStyle {
         configuration.label
             .font(.callout.weight(.semibold))
             .foregroundStyle(ink)
-            .frame(maxWidth: .infinity, minHeight: 40)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(fill, in: .capsule)
             .opacity(configuration.isPressed ? 0.8 : 1)
     }

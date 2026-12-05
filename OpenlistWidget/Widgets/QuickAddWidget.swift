@@ -114,16 +114,15 @@ private struct CapturePanel: View {
     }
 }
 
-/// The 46-point accent tile with its soft glow.
+/// The 46-point capture action.
 private struct CaptureTile: View {
     @Environment(\.widgetStyle) private var style
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 15, style: .continuous)
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(style.acc)
             // Only the tile is accentable: a tinted "+" would vanish into it.
             .widgetAccentable()
-            .shadow(color: style.accShadow, radius: 9, y: 8)
             .overlay {
                 Image(systemName: "plus")
                     .font(.system(size: 17.5, weight: .semibold))
@@ -145,7 +144,7 @@ private struct InboxHeader: View {
                 HStack(spacing: 6) {
                     Image(systemName: "tray.fill")
                         .font(.system(size: 10))
-                        .foregroundStyle(style.blue)
+                        .foregroundStyle(style.accentText)
                         .frame(width: 13, height: 13)
                     Text("Inbox")
                         .foregroundStyle(style.ink)
@@ -165,12 +164,12 @@ private struct InboxHeader: View {
             if count > 0 {
                 AppLink(.triage) {
                     Text("Triage")
-                        .foregroundStyle(style.blue)
+                        .foregroundStyle(style.accentText)
                         .lineLimit(1)
                         .textStyle(10.5, .semibold, lineHeight: 1)
                         .padding(.vertical, 5)
                         .padding(.horizontal, 8)
-                        .background(style.blueChip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .background(style.chip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 .accessibilityLabel("Triage Inbox")
             }

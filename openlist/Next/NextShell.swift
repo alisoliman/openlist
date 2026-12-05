@@ -167,7 +167,7 @@ private struct NXSidebarScrim: View {
                     .accessibilityHidden(true)
             }
         }
-        .animation(NX.cssEase(140), value: open)
+        .animation(NX.ease(140), value: open)
     }
 }
 
@@ -720,7 +720,7 @@ struct NXEmptyState: View {
         .accessibilityElement(children: .combine)
         .opacity(shown ? 1 : 0)
         // The design's fadeIn, whatever the Motion setting.
-        .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
+        .onAppear { withAnimation(NX.ease(240)) { shown = true } }
     }
 }
 
@@ -728,6 +728,7 @@ struct NXEmptyState: View {
 /// the glyph large in a soft tile, what the page is for, and how things come
 /// to it, centred.
 struct NXCentredEmpty: View {
+    @Environment(\.nextStyle) private var style
     let icon: String
     let title: String
     let detail: String
@@ -743,7 +744,7 @@ struct NXCentredEmpty: View {
                 .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .accessibilityHidden(true)
             Text(title)
-                .font(NX.serif(28))
+                .font(style.serifTitles ? NX.serif(28) : .system(size: NXType.display, weight: .medium))
                 .foregroundStyle(NX.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(detail)
@@ -757,7 +758,7 @@ struct NXCentredEmpty: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .opacity(shown ? 1 : 0)
-        .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
+        .onAppear { withAnimation(NX.ease(240)) { shown = true } }
     }
 }
 
@@ -784,6 +785,6 @@ struct NXDashedEmpty: View {
                 .strokeBorder(NX.ink(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
             .opacity(shown ? 1 : 0)
             // The design's fadeIn, whatever the Motion setting.
-            .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
+            .onAppear { withAnimation(NX.ease(240)) { shown = true } }
     }
 }

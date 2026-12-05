@@ -43,7 +43,7 @@ struct OLHoldModifier<Fill: Shape>: ViewModifier {
                 if pressing {
                     withAnimation(.linear(duration: duration)) { progress = 1 }
                 } else {
-                    withAnimation(style.fading(.easeOut(duration: 0.2))) { progress = 0 }
+                    withAnimation(style.fading(OLStyle.press)) { progress = 0 }
                 }
             }
             // After the hold, so it fires only once a press has let go early.

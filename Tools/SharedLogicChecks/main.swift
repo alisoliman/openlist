@@ -965,24 +965,33 @@ do {
           "Day and month names come from the calendar's locale")
 }
 
-// The honey was retired for the ink: a stored Honey, or no accent, moves to
-// Neutral once; a hue chosen in the picker stays, and Honey is no choice.
+// A fresh library and a library upgrading from the old default share the
+// new palette. A chosen accent and appearance survive subsequent launches.
 do {
-    let suite = "SharedLogicChecks-accent-\(UUID().uuidString)"
+    let suite = "SharedLogicChecks-appearance-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
-    check(AppSettings(defaults: defaults).accent == .neutral, "A new install starts on the Neutral accent, the ink")
-    defaults.removeObject(forKey: "settings.accentMovedToInk")
-    defaults.set("honey", forKey: "settings.accent")
-    let moved = AppSettings(defaults: defaults)
-    check(moved.accent == .neutral && defaults.string(forKey: "settings.accent") == "neutral",
-          "A device on Honey moves to Neutral once")
-    moved.accent = .violet
-    check(AppSettings(defaults: defaults).accent == .violet, "An accent chosen after the move stays")
-    defaults.removeObject(forKey: "settings.accentMovedToInk")
-    check(AppSettings(defaults: defaults).accent == .violet, "A hue chosen before the move stays too")
-    check(!NextAccent.allCases.contains(.honey) && NextAccent.honey.hex == NextAccent.neutral.hex,
-          "Honey is no longer offered, and a stored one draws as Neutral")
+    let fresh = AppSettings(defaults: defaults)
+    check(fresh.appearance == .dark && fresh.accent == .lavender && !fresh.serifTitles && fresh.motion == .restrained,
+          "The default is a dark, lavender interface with sans titles and restrained motion")
+    for previous in ["neutral", "honey"] {
+        defaults.removeObject(forKey: "settings.usesLavenderPalette")
+        defaults.set(previous, forKey: "settings.accent")
+        check(AppSettings(defaults: defaults).accent == .lavender, "The previous \(previous) default moves to lavender")
+    }
+    for choice in [NextAccent.violet, .neutral] {
+        fresh.accent = choice
+        check(AppSettings(defaults: defaults).accent == choice, "A \(choice.title) choice is kept on relaunch")
+    }
+    defaults.removeObject(forKey: "settings.usesLavenderPalette")
+    fresh.accent = .blue
+    fresh.appearance = .light
+    fresh.serifTitles = true
+    let restored = AppSettings(defaults: defaults)
+    check(restored.accent == .blue && restored.appearance == .light && restored.serifTitles,
+          "An upgrade preserves a selected hue, typeface and explicit appearance")
+    restored.appearance = .system
+    check(AppSettings(defaults: defaults).appearance == .system, "System remains an available appearance")
 }
 
 print("Passed \(checks) shared logic checks")

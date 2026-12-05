@@ -16,7 +16,7 @@ import SwiftUI
 /// Standard pointers and effects). A label that isn't a rectangle gives its
 /// shape as `.contentShape(.hoverEffect, …)`, so the effect takes that shape.
 struct OLPressStyle: ButtonStyle {
-    var scale: CGFloat = 0.94
+    var scale: CGFloat = 0.98
     var hover: HoverEffect = .highlight
     @Environment(\.olStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
@@ -186,15 +186,15 @@ struct OLButtonStyle: ButtonStyle {
             switch self {
             case .regular: 48
             case .large: 56
-            case .small: 36
+            case .small: 44
             }
         }
 
         var padding: CGFloat {
             switch self {
-            case .regular: 22
-            case .large: 26
-            case .small: 18
+            case .regular: 16
+            case .large: 24
+            case .small: 16
             }
         }
 
@@ -218,9 +218,7 @@ struct OLButtonStyle: ButtonStyle {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeBody(configuration: Configuration) -> some View {
-        // A 44 pt target around the 36 pt capsule (Add, Set, Save), which
-        // keeps its own height in the layout, as `OLChipButton` does.
-        let slack = max(0, (44 - size.height) / 2)
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         configuration.label
             .font(size.font)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
@@ -233,17 +231,15 @@ struct OLButtonStyle: ButtonStyle {
             .frame(maxWidth: block ? .infinity : nil)
             .frame(minHeight: size.height)
             .background {
-                if glows && isEnabled {
-                    Capsule(style: .continuous).fill(background).olShadow(.fab)
-                } else {
-                    Capsule(style: .continuous).fill(background)
+                if glows && isEnabled { shape.fill(background).olShadow(.fab) } else { shape.fill(background) }
+            }
+            .overlay {
+                if kind == .neutral {
+                    shape.strokeBorder(OL.line, lineWidth: 1).allowsHitTesting(false)
                 }
             }
-            // The pointer lifts the capsule it sees, its opaque fill and all.
-            .contentShape(.hoverEffect, Capsule(style: .continuous))
-            .padding(.vertical, slack)
+            .contentShape(.hoverEffect, shape)
             .contentShape(.rect)
-            .padding(.vertical, -slack)
             .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.97 : 1)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
             .hoverEffect(.lift, isEnabled: isEnabled)
@@ -328,7 +324,7 @@ private struct OLPrimaryButton: ViewModifier {
         content
             .frame(maxWidth: block ? .infinity : nil)
             .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
+            .buttonBorderShape(.roundedRectangle(radius: 6))
             .controlSize(.large)
             .tint(OL.accent)
             // `OLScreen` gives its column ink, which would otherwise win over
@@ -348,25 +344,26 @@ struct OLOutlineButtonStyle: ButtonStyle {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         configuration.label
             .font(OLFont.buttonLarge)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             .multilineTextAlignment(.center)
-            .foregroundStyle(isEnabled ? OL.accentText : OL.muted)
+            .foregroundStyle(isEnabled ? OL.ink : OL.muted)
             .padding(.horizontal, 22)
             .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 10 : 0)
             .frame(maxWidth: block ? .infinity : nil)
             .frame(minHeight: 50)
             .background {
-                Capsule(style: .continuous)
-                    .fill(configuration.isPressed ? OL.accentSoft : .clear)
+                shape
+                    .fill(configuration.isPressed ? OL.sunken : OL.surface)
             }
             .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(isEnabled ? OL.accentRing : OL.lineStrong, lineWidth: 1.5)
+                shape
+                    .strokeBorder(OL.lineStrong, lineWidth: 1)
             }
-            .contentShape(.capsule)
-            .contentShape(.hoverEffect, .capsule)
+            .contentShape(shape)
+            .contentShape(.hoverEffect, shape)
             .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.97 : 1)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
             .hoverEffect(.highlight, isEnabled: isEnabled)

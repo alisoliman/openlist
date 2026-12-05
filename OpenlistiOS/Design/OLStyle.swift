@@ -23,11 +23,11 @@ struct OLStyle: Equatable {
     /// should still be seen to happen.
     func fading(_ animation: Animation) -> Animation { reduceMotion ? .easeOut(duration: 0.15) : animation }
 
-    /// The design's curves (design-system.css).
-    static let checkbox = Animation.easeOut(duration: 0.2)
-    static let progress = Animation.timingCurve(0.2, 0.9, 0.2, 1, duration: 0.56)
-    static let fold = Animation.easeOut(duration: 0.16)
-    static let press = Animation.snappy(duration: 0.15)
+    /// The same ease-out curve for control feedback and changes of view.
+    static let press = Animation.timingCurve(0.25, 0.46, 0.45, 0.94, duration: 0.1)
+    static let progress = Animation.timingCurve(0.25, 0.46, 0.45, 0.94, duration: 0.4)
+    static let checkbox = press
+    static let fold = press
 }
 
 extension EnvironmentValues {

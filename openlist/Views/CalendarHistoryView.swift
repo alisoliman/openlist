@@ -103,7 +103,7 @@ struct CalendarHistoryView: View {
     }
 
     private var hairline: some View {
-        NXHairline(NX.ink(0.07))
+        NXHairline(NX.border)
     }
 }
 

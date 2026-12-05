@@ -8,8 +8,7 @@ import SwiftUI
 
 /// A list's page (mockup 10; docs/design/ios-taste/C.md), headed as the
 /// Mac's is: on the page's own ground, its glyph on a neutral tile, its
-/// serif name, "7 open · 2 of 9 done" with a thin bar in its colour right
-/// under it, its colour otherwise only a soft wash at the very top. Then its tasks as its
+/// name, and "7 open · 2 of 9 done" with a thin bar in its colour. Then its tasks as its
 /// document orders them with subtasks under their task, the done ones
 /// folded under "N done", and lists nested in it. The check-circle
 /// selects many (mockup 11); the menu renames, sorts, archives or trashes it,
@@ -81,7 +80,6 @@ struct ListPageScreen: View {
                 .padding(.top, 8)
                 .padding(.bottom, 6)
             }
-            .background(alignment: .top) { OLListWash(hex: hex) }
         } content: {
             if isEmpty {
                 let archived = list?.isEffectivelyArchived == true
@@ -153,7 +151,7 @@ struct ListPageScreen: View {
             guard let activeSection else { return }
             // The entry moves with the new row. Keep it above the Undo tray
             // that appears at the bottom of the keyboard's safe area.
-            withAnimation(style.animation(.easeOut(duration: 0.2))) {
+            withAnimation(style.animation(OLStyle.press)) {
                 scroll.scrollTo(ListDocument.Item.ID.taskEntry(activeSection), anchor: .center)
             }
         }

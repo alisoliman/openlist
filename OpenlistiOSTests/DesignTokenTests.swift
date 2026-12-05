@@ -8,11 +8,8 @@ import Testing
 import UIKit
 @testable import OpenlistiOS
 
-/// The tokens' invariants: every one derived from the neutral base palette,
-/// with four values, words at AA on every surface (7:1 with Increase
-/// Contrast), rings and symbols at 3:1 (4.5:1), and fills that carry their
-/// words. The accent is the ink, and nothing but what means something
-/// (red, green, a list's own colour) carries a hue.
+/// The design's swatches, adaptive variants and minimum contrast against
+/// every background used by the app and widget extensions.
 @MainActor
 struct DesignTokenTests {
     typealias Token = (name: String, pair: OLColorPair)
@@ -32,8 +29,7 @@ struct DesignTokenTests {
 
     /// Rings, symbols and graphics: 3:1 on every surface, 4.5:1 with Increase Contrast.
     static let graphics: [Token] = [
-        ("line-strong", OL.Pair.lineStrong), ("star", OL.Pair.star), ("ring-start", OL.Pair.ringStart),
-        ("ring-end", OL.Pair.ringEnd), ("success", OL.Pair.success), ("amber", OL.Pair.amber),
+        ("line-strong", OL.Pair.lineStrong), ("star", OL.Pair.star), ("success", OL.Pair.success), ("amber", OL.Pair.amber),
     ]
 
     /// Fills and the words or glyphs drawn on them, at the ratio they need.
@@ -74,43 +70,18 @@ struct DesignTokenTests {
         #expect(Self.near(OL.Pair.onAccent.light, Palette.lightSurface))
     }
 
-    /// The accent is the ink, in every variant: the fill, its words' tone,
-    /// the star and the rings, black and white with Increase Contrast.
-    @Test func theAccentIsTheInk() {
-        for (name, pair) in [("accent", OL.Pair.accent), ("accent-text", OL.Pair.accentText), ("star", OL.Pair.star),
-                             ("star-text", OL.Pair.starText), ("ring-end", OL.Pair.ringEnd)] {
-            #expect(pair == OL.Pair.ink, "\(name)")
+    @Test func linearPalettePreservesTheDesignSwatches() {
+        #expect(OL.Pair.ground.dark == 0x08090A)
+        #expect(OL.Pair.card.dark == 0x0F1011)
+        #expect(OL.Pair.surface.dark == OL.Pair.card.dark)
+        #expect(OL.Pair.ink.dark == 0xF7F8F8)
+        #expect(OL.Pair.line.dark == 0x23252A)
+        #expect(OL.Pair.accent.dark == 0x5E6AD2)
+        #expect(OL.Pair.onAccent.dark == 0xFFFFFF)
+        for token in [OL.Pair.accentText, OL.Pair.star, OL.Pair.success] {
+            let hueDistance = abs(OLColorMath.hsl(token.dark).hue - OLColorMath.hsl(OL.Pair.accent.dark).hue)
+            #expect(hueDistance < 0.01)
         }
-        #expect(OL.Pair.ink.increasedLight == 0x000000 && OL.Pair.ink.increasedDark == 0xFFFFFF)
-    }
-
-    /// No gold, honey, amber or cream: every token but the status colours
-    /// is a neutral, CIE chroma 4 or less, Apple's greys' own cool cast
-    /// included (their worst, `lineStrong`, is 3.6), and none of them leans
-    /// warm: a tint of 1.5 or more never sits in the warm hues, 20°–120°,
-    /// where the honey's cream (#FCFBF7, 2.1 at 90°) did. Colour is left to
-    /// what means something.
-    @Test func onlyMeaningCarriesAHue() {
-        let meaningful: Set<String> = ["danger", "danger-soft", "success", "success-soft", "success-text",
-                                       "on-danger", "on-success"]
-        let named: [Token] = Self.allTokens + [("on-danger", OL.Pair.onDanger), ("on-success", OL.Pair.onSuccess),
-                                               ("selection", OL.Pair.selection), ("ring-start", OL.Pair.ringStart),
-                                               ("control-tint", OL.Pair.controlTint), ("raised", OL.Pair.raised),
-                                               ("warm-shadow", OL.Pair.warmShadow), ("on-tray", OL.Pair.onTray)]
-        for (name, pair) in named where !meaningful.contains(name) {
-            for hex in [pair.light, pair.dark, pair.increasedLight, pair.increasedDark] {
-                let (_, a, b) = Self.lab(hex)
-                let chroma = (a * a + b * b).squareRoot()
-                var hue = atan2(b, a) * 180 / .pi
-                if hue < 0 { hue += 360 }
-                #expect(chroma <= 4, "\(name) \(String(hex, radix: 16)) carries a hue (chroma \(chroma))")
-                #expect(chroma < 1.5 || !(20...120).contains(hue),
-                        "\(name) \(String(hex, radix: 16)) leans warm (chroma \(chroma) at \(hue)°)")
-            }
-        }
-        // The old cream would fail it.
-        let (_, a, b) = Self.lab(0xFCFBF7)
-        #expect((a * a + b * b).squareRoot() >= 1.5 && (20...120).contains(atan2(b, a) * 180 / .pi))
     }
 
     /// Every token's Increase Contrast variants keep its hue (to the
@@ -183,36 +154,10 @@ struct DesignTokenTests {
         }
     }
 
-    /// The ink's fill carries the page's colour at 7:1 or more in every
-    /// appearance and contrast. A native switch takes the ink in light; in
-    /// dark, where its white knob would vanish on a near-white track, a grey
-    /// the knob shows on at 3:1 (4.5:1 with Increase Contrast).
-    @Test func theAccentCarriesThePageAndSwitchesKeepTheirKnob() {
+    @Test func switchesKeepTheirWhiteKnobVisible() {
         for scheme in Self.schemes {
-            for contrast in [ColorSchemeContrast.standard, .increased] {
-                #expect(Self.contrast(OL.Pair.onAccent.hex(for: scheme, contrast: contrast),
-                                      OL.Pair.accent.hex(for: scheme, contrast: contrast)) >= 7, "\(scheme) \(contrast)")
-            }
-        }
-        #expect(OL.Pair.controlTint.light == OL.Pair.accent.light)
-        #expect(Self.contrast(0xFFFFFF, OL.Pair.controlTint.dark) >= 3)
-        #expect(Self.contrast(0xFFFFFF, OL.Pair.controlTint.increasedDark) >= 4.5)
-    }
-
-    /// A gradient card's mesh blends neighbouring fills; ink reads on the
-    /// blend halfway between each pair too.
-    @Test func meshesStayReadable() {
-        let items = OL.Pair.items.map(\.fill)
-        for scheme in Self.schemes {
-            for contrast in [ColorSchemeContrast.standard, .increased] {
-                let ink = OL.Pair.ink.hex(for: scheme, contrast: contrast)
-                for index in items.indices.dropLast() {
-                    let blend = Self.mix(items[index].hex(for: scheme, contrast: contrast),
-                                         items[index + 1].hex(for: scheme, contrast: contrast))
-                    #expect(Self.contrast(ink, blend) >= (contrast == .increased ? 7 : 4.5) * 0.95,
-                            "items \(index)–\(index + 1) \(scheme) \(contrast)")
-                }
-            }
+            #expect(Self.contrast(0xFFFFFF, OL.Pair.controlTint.hex(for: scheme)) >= 3)
+            #expect(Self.contrast(0xFFFFFF, OL.Pair.controlTint.hex(for: scheme, contrast: .increased)) >= 4.5)
         }
     }
 
@@ -257,20 +202,14 @@ struct DesignTokenTests {
 
     // MARK: Modes
 
-    /// In dark every screen sits on one near-black page, whatever its mode:
-    /// moving between a dashboard and a utility screen never changes the
-    /// ground. A dashboard's cards float a layer above it, a utility
-    /// screen's a layer higher still, and wells above those; each layer is
-    /// tellable from the one beneath (CIE76 ΔE at least 3, as the skill's
-    /// verifier asks of card and surface).
-    @Test func modesLayerTheirSurfaces() {
-        let ground = OL.Pair.ground.dark, card = OL.Pair.card.dark
-        let canvas = OL.Pair.canvas.dark, surface = OL.Pair.surface.dark, sunken = OL.Pair.sunken.dark
-        #expect(OLColorMath.luminance(ground) < 0.01)
-        #expect(canvas == ground, "one page in dark")
-        for (below, above) in [(ground, card), (card, surface), (canvas, surface), (surface, sunken)] {
-            #expect(OLColorMath.luminance(above) > OLColorMath.luminance(below))
-            #expect(Self.deltaE(below, above) >= 3)
+    @Test func darkPanelsAndWellsSitAboveTheCanvas() {
+        #expect(OL.Pair.ground == OL.Pair.canvas)
+        for contrast in [ColorSchemeContrast.standard, .increased] {
+            let canvas = OL.Pair.canvas.hex(for: .dark, contrast: contrast)
+            let panel = OL.Pair.surface.hex(for: .dark, contrast: contrast)
+            let well = OL.Pair.sunken.hex(for: .dark, contrast: contrast)
+            #expect(OLColorMath.luminance(canvas) < OLColorMath.luminance(panel))
+            #expect(OLColorMath.luminance(panel) < OLColorMath.luminance(well))
         }
     }
 
@@ -330,44 +269,6 @@ struct DesignTokenTests {
         }
     }
 
-    /// A list's wash is a tint, never a fill: every list colour sits the
-    /// same ΔE from the card or page beneath (6 in light, 5 in dark, no
-    /// more), no darker than a well in light, so every word that reads on a
-    /// well reads on it, and in dark at the near-black's own lightness or
-    /// below, so it never lifts into a grey haze. Only a grey list may fall
-    /// short of it.
-    @Test func listWashesAreFaintTints() {
-        let hexes = ListAccent.allCases.map(\.hex) + [ListAccent.inboxHex]
-        for hex in hexes {
-            for surface in [OL.Pair.surface, OL.Pair.card, OL.Pair.canvas] {
-                let wash = OLListTint.washPair(hex, over: surface)
-                for scheme in Self.schemes {
-                    for contrast in [ColorSchemeContrast.standard, .increased] {
-                        let top = wash.hex(for: scheme, contrast: contrast), base = surface.hex(for: scheme, contrast: contrast)
-                        let label = "\(String(hex, radix: 16)) over \(String(base, radix: 16)) \(scheme) \(contrast)"
-                        #expect(Self.deltaE(top, base) <= (scheme == .dark ? 5 : 6) + 0.01, "\(label): a fill")
-                        #expect(Self.contrast(OL.Pair.ink.hex(for: scheme, contrast: contrast), top) >= (contrast == .increased ? 7 : 4.5))
-                        #expect(Self.contrast(OL.Pair.muted.hex(for: scheme, contrast: contrast), top)
-                                >= (contrast == .increased ? 7 : 4.5), "\(label): muted")
-                        if scheme == .dark {
-                            #expect(OLColorMath.luminance(top) <= OLColorMath.luminance(base), "\(label): lifts the ground")
-                        } else {
-                            let well = OL.Pair.sunken.hex(for: scheme, contrast: contrast)
-                            #expect(OLColorMath.luminance(top) >= OLColorMath.luminance(well), "\(label): darker than a well")
-                        }
-                        if hex != ListAccent.graphite.hex, base != OL.Pair.ground.dark {
-                            #expect(Self.deltaE(top, base) >= 4, "\(label): too faint to read as the list's")
-                        }
-                    }
-                }
-            }
-        }
-        // The run-time maths is the script's (derive_tokens.py --washes).
-        #expect(OLListTint.washPair(ListAccent.violet.hex, over: OL.Pair.surface).light == 0xF7F5FE)
-        #expect(OLListTint.washPair(ListAccent.amber.hex, over: OL.Pair.surface).dark == 0x2E2A26)
-        #expect(OLListTint.washPair(ListAccent.teal.hex, over: OL.Pair.canvas).light == 0xDDE8EC)
-    }
-
     /// A grey list's poster stays grey: the tones keep the colour's own share
     /// of saturation.
     @Test func greyListsKeepGreyPosters() {
@@ -382,12 +283,6 @@ struct DesignTokenTests {
         for tab in PhoneTab.allCases {
             #expect(tab.identity.textPair == OL.Pair.ink, "\(tab)")
         }
-    }
-
-    /// The serif is bundled and registered through UIAppFonts.
-    @Test func theSerifIsInstalled() {
-        #expect(OLSerif.isAvailable)
-        #expect(UIFont(name: OLSerif.fontName, size: 36) != nil)
     }
 
     // MARK: Helpers

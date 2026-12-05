@@ -145,10 +145,10 @@ struct NXChip: View {
         }
         .lineLimit(1)
         // The design's 200ms colour transition, as a chip changes tone in place.
-        .animation(NX.cssEase(200)) { $0.foregroundStyle(fg) }
+        .animation(NX.ease(200)) { $0.foregroundStyle(fg) }
         .padding(.horizontal, bare ? 2 : 7)
         .padding(.vertical, 3)
-        .animation(NX.cssEase(200)) {
+        .animation(NX.ease(200)) {
             $0.background(bare ? Color.clear : bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .fixedSize()
@@ -338,7 +338,7 @@ struct NXSwitch: View {
 
     var body: some View {
         Capsule()
-            .animation(NX.cssEase(180)) { $0.foregroundStyle(isOn ? onTrack : NX.ink(0.16)) }
+            .animation(NX.ease(180)) { $0.foregroundStyle(isOn ? onTrack : NX.ink(0.16)) }
             .opacity(locked && isOn ? 0.6 : 1)
             .frame(width: 34, height: 20)
             .overlay(alignment: .leading) {
@@ -363,7 +363,7 @@ struct NXSwitch: View {
                         }
                     }
                     .offset(x: isOn ? 16 : 2)
-                    .animation(style.bounce(200), value: isOn)
+                    .animation(NX.ease(200), value: isOn)
             }
     }
 }
@@ -437,7 +437,7 @@ struct NXHoverButtonStyle: ButtonStyle {
                 // as it lets go, so a click always feels heard. Only the
                 // scale animates: a label the action changes changes at once.
                 // Reduce Motion keeps the fill alone.
-                .animation(NX.ease(pressed ? 90 : 180)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+                .animation(NX.ease(100)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
                 .onHover { hovering = $0 }
         }
     }
@@ -457,7 +457,7 @@ struct NXPressStyle: ButtonStyle {
         var body: some View {
             let pressed = configuration.isPressed
             configuration.label
-                .animation(NX.ease(pressed ? 90 : 180)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+                .animation(NX.ease(100)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
         }
     }
 }
@@ -468,10 +468,10 @@ extension View {
         if let text { help(text) } else { self }
     }
 
-    /// The design's warm card shadow: hairline plus a soft drop.
-    func nxCardShadow(radius: CGFloat = 12, hairline: Double = 0.12, drop: Double = 0.09, y: CGFloat = 14, blur: CGFloat = 40) -> some View {
+    /// Overlays get a deeper shadow. In-flow cards only need an edge.
+    func nxCardShadow(radius: CGFloat = 12, drop: Double = 0.03, y: CGFloat = 1, blur: CGFloat = 0) -> some View {
         self
-            .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: radius, style: .continuous), NX.ink(hairline)))
+            .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: radius, style: .continuous), NX.border))
             .shadow(color: NX.shadowWarm.opacity(drop), radius: blur / 2, y: y)
     }
 }
@@ -644,8 +644,7 @@ private struct NXHeaderFlow: Layout {
     }
 }
 
-/// A screen header's title: serif 34 on the design's 1.05 line box, or bold
-/// 27 on its 1.1 without serif titles. VoiceOver reads it as a heading.
+/// Screen titles wrap at narrow window sizes and retain their heading trait.
 struct NXHeaderTitle: View {
     @Environment(\.nextStyle) private var style
     let text: String
@@ -656,9 +655,7 @@ struct NXHeaderTitle: View {
             // Long names wrap, as the design's header does, rather than truncate.
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
-            // The design's 34px/1.05 line box, not the serif's taller metrics,
-            // or its sans 27px/1.1 over SwiftUI's line.
-            .padding(.vertical, style.serifTitles ? NX.serifLeading(34, lineHeight: 1.05) : (NXType.display * 1.1 - NX.lineHeight(NXType.display)) / 2)
+            .padding(.vertical, style.serifTitles ? NX.serifLeading(34, lineHeight: 1.05) : 0)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -669,8 +666,8 @@ private struct NXHeaderTitleType: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(style.serifTitles ? NX.serif(34) : .system(size: NXType.display, weight: .bold))
-            .kerning(style.serifTitles ? 0 : -0.27)
+            .font(style.serifTitles ? NX.serif(34) : .system(size: NXType.screenTitle, weight: .medium))
+            .kerning(style.serifTitles ? 0 : -1.056)
             .foregroundStyle(NX.ink)
     }
 }
@@ -771,7 +768,7 @@ struct NXProgress: View {
                 .frame(width: 110 * fraction)
         }
         .frame(width: 110, height: 4)
-        .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.56), value: fraction)
+        .animation(style.ease(400), value: fraction)
     }
 }
 
@@ -798,7 +795,7 @@ struct NXDayProgress: View {
                     .opacity(done > 0 ? 1 : 0)
                 VStack(spacing: 0) {
                     Text("\(done)")
-                        .font(NX.rounded(NXType.largeTitle))
+                        .font(NX.figure(NXType.largeTitle))
                         .foregroundStyle(style.accentText)
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -811,7 +808,7 @@ struct NXDayProgress: View {
                 }
             }
             .frame(width: 58, height: 58)
-            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.56), value: fraction)
+            .animation(style.ease(400), value: fraction)
             VStack(alignment: .leading, spacing: 3) {
                 Text(total - done > 0 ? "\(total - done) to go" : "All done")
                     .font(.system(size: NXType.headline, weight: .semibold))
@@ -895,7 +892,7 @@ struct NXBreathingDot: View {
             .scaleEffect(active && dim ? 0.8 : 1)
             .onAppear { restart() }
             .onChange(of: active) { _, _ in restart() }
-            .onChange(of: style.slides) { _, _ in restart() }
+            .onChange(of: style.lively) { _, _ in restart() }
     }
 
     private func restart() {
@@ -903,8 +900,8 @@ struct NXBreathingDot: View {
         withTransaction(Transaction(animation: nil)) { dim = false }
         // Reduce Motion holds it still: a pulse that never ends is the kind
         // of motion it asks to stop.
-        guard active, style.slides else { return }
-        withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+        guard active, style.lively else { return }
+        withAnimation(NX.ease(1600).repeatForever(autoreverses: true)) { dim = true }
     }
 }
 

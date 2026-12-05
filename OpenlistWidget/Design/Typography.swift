@@ -30,11 +30,13 @@ extension View {
     /// `style.display`. `textStyle` only knows the system face's line
     /// heights; Instrument Serif's are much taller (1.3 em), so without this
     /// titles and big numbers would stand apart by far more than the design's.
-    /// With serif titles off the face is smaller bold SF, and the box keeps
+    /// With serif titles off the face is system display type, and the box keeps
     /// the design's height so layouts do not shift.
     func displayStyle(_ size: CGFloat, lineHeight multiple: CGFloat, style: WidgetStyle) -> some View {
         let extra = size * multiple - WidgetFonts.naturalDisplayLineHeight(size, serifTitles: style.serifTitles)
-        return font(style.display(size)).padding(.vertical, extra / 2)
+        return font(style.display(size))
+            .tracking(style.serifTitles ? 0 : -0.022 * size * 0.84)
+            .padding(.vertical, extra / 2)
     }
 }
 

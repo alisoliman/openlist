@@ -45,7 +45,7 @@ nonisolated enum WidgetFonts {
     /// The height SwiftUI gives one line of `WidgetStyle.display(size)`,
     /// measured the same way.
     static func naturalDisplayLineHeight(_ size: CGFloat, serifTitles: Bool) -> CGFloat {
-        guard serifTitles else { return naturalLineHeight(size * 0.8, weight: .bold) }
+        guard serifTitles else { return naturalLineHeight(size * 0.84, weight: .medium) }
         let serif = hasSerif ? NSFont(name: serifName, size: size) : nil
         let font = serif
             ?? NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) }

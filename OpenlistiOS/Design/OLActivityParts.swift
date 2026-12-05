@@ -149,7 +149,7 @@ struct OLActivityHeatmap: View {
                         .frame(width: Self.dot(side), height: Self.dot(side))
                 }
             }
-            .animation(style.animation(.easeOut(duration: 0.15)), value: isPicked)
+            .animation(style.animation(OLStyle.press), value: isPicked)
             // The gaps around it pick it too.
             .contentShape(Rectangle().inset(by: -Self.gap / 2))
             .onTapGesture { pick(day.id) }

@@ -50,6 +50,9 @@ struct LabelPickerSheet: View {
                             // A label is a name, not a word to correct.
                             .autocorrectionDisabled()
                             .focused($naming)
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 44)
+                            .olFieldBorder(focused: naming)
                             .submitLabel(.done)
                             .onSubmit {
                                 addNew()

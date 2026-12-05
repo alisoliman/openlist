@@ -99,7 +99,7 @@ private struct NXWorkCard: ViewModifier {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(NX.card, in: shape)
             .clipShape(shape)
-            .nxCardShadow(radius: 14, hairline: 0.08, drop: 0.05, y: 6, blur: 18)
+            .nxCardShadow(radius: 14)
     }
 }
 

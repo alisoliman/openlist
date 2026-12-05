@@ -37,7 +37,7 @@ struct NXNoteSlashCard: View {
         .padding(5)
         .frame(width: 250, alignment: .leading)
         .background(NX.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .nxCardShadow(radius: 11, hairline: 0.14, drop: 0.18, y: 16, blur: 40)
+        .nxCardShadow(radius: 11, drop: 0.18, y: 16, blur: 40)
         .background(SlashMenuDismissal(onDismiss: dismiss))
         .scaleEffect(shown || !style.slides ? 1 : 0.97, anchor: .topLeading)
         .opacity(shown ? 1 : 0)

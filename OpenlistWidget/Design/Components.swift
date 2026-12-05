@@ -41,7 +41,7 @@ struct ChipLink: View {
             HStack(spacing: 5) {
                 Image(systemName: systemImage)
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(style.acc)
+                    .foregroundStyle(style.accentText)
                     .widgetAccentable()
                     .frame(width: 14, height: 14)
                 Text(title)
@@ -58,7 +58,7 @@ struct ChipLink: View {
     }
 }
 
-/// Today's completion ring: green progress on a track, starting at twelve.
+/// Today's completion ring: accent progress on a track, starting at twelve.
 ///
 /// The design draws it as an r=10 circle in a 24-point box scaled to `size`,
 /// so the stroke defaults to the matching share of the design's 3.2.
@@ -66,7 +66,7 @@ struct ProgressRing: View {
     let fraction: Double
     var size: CGFloat = 20
     var lineWidth: CGFloat?
-    /// Defaults to `green`.
+    /// Defaults to the accent.
     var color: Color?
     @Environment(\.widgetStyle) private var style
 
@@ -83,7 +83,7 @@ struct ProgressRing: View {
             Circle().stroke(style.track, lineWidth: width)
             Circle()
                 .trim(from: 0, to: min(1, max(0, fraction)))
-                .stroke(color ?? style.green, style: StrokeStyle(lineWidth: width, lineCap: .round))
+                .stroke(color ?? style.acc, style: StrokeStyle(lineWidth: width, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .widgetAccentable()
         }
@@ -169,11 +169,11 @@ struct ListGlyph: View {
 /// The 32-point round buttons on Up Next: Start, Pause, Resume and Done.
 struct RoundIconButton<Intent: AppIntent>: View {
     enum Role {
-        /// Accent fill with a soft accent shadow: Start.
+        /// Accent fill for Start.
         case primary
         /// Quiet chip fill: Pause and Resume.
         case secondary
-        /// Green fill: Done.
+        /// Checkmark on an accent fill for Done.
         case confirm
     }
 
@@ -200,7 +200,6 @@ struct RoundIconButton<Intent: AppIntent>: View {
                     Circle()
                         .fill(fill)
                         .widgetAccentable(role != .secondary)
-                        .shadow(color: role == .primary ? style.accShadow : .clear, radius: 6, y: 5)
                 }
                 .contentShape(Circle())
         }
@@ -210,9 +209,8 @@ struct RoundIconButton<Intent: AppIntent>: View {
 
     private var fill: Color {
         switch role {
-        case .primary: style.acc
+        case .primary, .confirm: style.acc
         case .secondary: style.chip
-        case .confirm: style.green
         }
     }
 
@@ -248,7 +246,7 @@ struct WidgetEmptyState: View {
     let systemImage: String
     let title: String
     var message: String?
-    /// Defaults to `green`, for the "all done" states.
+    /// Defaults to the accent, for the "all done" states.
     var tint: Color?
     @Environment(\.widgetStyle) private var style
 
@@ -263,7 +261,7 @@ struct WidgetEmptyState: View {
         VStack(spacing: 5) {
             Image(systemName: systemImage)
                 .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(tint ?? style.green)
+                .foregroundStyle(tint ?? style.acc)
                 .widgetAccentable()
                 .padding(.bottom, 2)
             Text(title)

@@ -52,14 +52,11 @@ final class AppSettings {
         }
     }
 
-    /// Light or dark for this run only, from a `-settings.appearance` launch
-    /// argument (UI tests and screenshots); otherwise `.system`. Openlist has
-    /// no appearance setting of its own: it follows the system's, as the HIG
-    /// asks (Dark Mode › Best practices: "Avoid offering an app-specific
-    /// appearance setting"). A choice saved by an earlier version is cleared
-    /// at launch, so nobody is left stuck in one appearance with no control
-    /// to leave it.
-    let appearance: Appearance
+    /// The app uses its dark canvas by default. A launch override takes
+    /// precedence for screenshot and UI-test runs.
+    var appearance: Appearance {
+        didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
+    }
     /// Default for list documents and Today; lists may explicitly override it.
     var showsCompletedTasks: Bool {
         didSet { defaults.set(showsCompletedTasks, forKey: Key.showsCompleted) }
@@ -166,15 +163,14 @@ final class AppSettings {
             Key.mcpEnabled: false,
             Key.mcpAllowsWrites: false,
             Key.mcpPort: defaultMCPPort,
-            Key.serifTitles: true,
+            Key.serifTitles: false,
             Key.undoDwell: 5,
             Key.dailySnapshots: true,
             Key.haptics: true,
         ])
 
         let launchAppearance = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.appearance] as? String
-        appearance = Appearance(rawValue: launchAppearance ?? "") ?? .system
-        defaults.removeObject(forKey: Key.appearance)
+        appearance = Appearance(rawValue: launchAppearance ?? defaults.string(forKey: Key.appearance) ?? "") ?? .dark
         showsCompletedTasks = defaults.bool(forKey: Key.showsCompleted)
         parsesNaturalLanguageDates = defaults.bool(forKey: Key.naturalLanguage)
         defaultDestination = DefaultDestination(rawValue: defaults.string(forKey: Key.defaultDestination) ?? "") ?? .inbox
@@ -192,22 +188,20 @@ final class AppSettings {
         mcpAllowsWrites = defaults.bool(forKey: Key.mcpAllowsWrites)
         mcpPort = defaults.integer(forKey: Key.mcpPort)
         takesDailySnapshots = defaults.bool(forKey: Key.dailySnapshots)
-        // The honey the Mac took from the iPhone and iPad in December 2026
-        // was retired that same month for the ink: a device on Honey, or on
-        // no accent at all, moves to Neutral once; a hue chosen in the
-        // picker stays. Honey is no longer a choice, so a stored one reads
-        // as Neutral whatever the flag says.
-        if !defaults.bool(forKey: Key.accentMovedToInk) {
-            if (NextAccent(rawValue: defaults.string(forKey: Key.accent) ?? "") ?? .honey) == .honey {
-                defaults.set(NextAccent.neutral.rawValue, forKey: Key.accent)
-            }
-            defaults.set(true, forKey: Key.accentMovedToInk)
+        let savedAccent = defaults.string(forKey: Key.accent).flatMap(NextAccent.init(rawValue:))
+        // Earlier versions wrote Neutral even when a person never picked an
+        // accent. Track subsequent choices separately so picking Neutral in
+        // the new palette survives the next launch.
+        if !defaults.bool(forKey: Key.usesLavenderPalette), savedAccent == .neutral || savedAccent == .honey {
+            defaults.removeObject(forKey: Key.accent)
+            accent = .lavender
+        } else {
+            accent = savedAccent == .honey ? .lavender : savedAccent ?? .lavender
         }
-        let stored = NextAccent(rawValue: defaults.string(forKey: Key.accent) ?? "") ?? .neutral
-        accent = stored == .honey ? .neutral : stored
+        defaults.set(true, forKey: Key.usesLavenderPalette)
         density = NextDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .comfortable
         serifTitles = defaults.bool(forKey: Key.serifTitles)
-        motion = NextMotion(rawValue: defaults.string(forKey: Key.motion) ?? "") ?? .expressive
+        motion = NextMotion(rawValue: defaults.string(forKey: Key.motion) ?? "") ?? .restrained
         reducesMotion = defaults.bool(forKey: Key.reducesMotion)
         undoDwellSeconds = min(8, max(2, defaults.integer(forKey: Key.undoDwell)))
         tasksFilterStyle = TasksFilterStyle(rawValue: defaults.string(forKey: Key.tasksFilterStyle) ?? "") ?? .query
@@ -241,7 +235,7 @@ final class AppSettings {
         static let mcpAllowsWrites = "settings.mcpAllowsWrites"
         static let mcpPort = "settings.mcpPort"
         static let accent = "settings.accent"
-        static let accentMovedToInk = "settings.accentMovedToInk"
+        static let usesLavenderPalette = "settings.usesLavenderPalette"
         static let density = "settings.density"
         static let serifTitles = "settings.serifTitles"
         static let motion = "settings.motion"
@@ -316,19 +310,14 @@ struct CaptureShortcut: Codable, Equatable {
     ]
 }
 
-/// The accent the caret, focus, primary buttons, selection, progress, links
-/// and on-states take. Neutral, the default, is the ink itself, as the
-/// iPhone's and iPad's accent is (`OL.accent`, SharediOS/OLTokens.swift), so
-/// the apps read as one product; a hue is an opt-in. Honey, the accent of
-/// early December 2026, is retired: it stays a case only so a stored value
-/// still decodes, isn't offered (`allCases`), and draws as Neutral.
+/// Lavender is the interface accent. Prior color choices remain selectable.
 enum NextAccent: String, CaseIterable, Identifiable {
-    case honey, neutral, violet, blue, green, orange
-    /// The choices the picker offers: every accent but the retired Honey.
-    static var allCases: [NextAccent] { [.neutral, .violet, .blue, .green, .orange] }
+    case lavender, honey, neutral, violet, blue, green, orange
+    static var allCases: [NextAccent] { [.lavender, .neutral, .violet, .blue, .green, .orange] }
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .lavender: "Lavender"
         case .honey: "Honey"
         case .neutral: "Neutral"
         case .violet: "Violet"
@@ -344,6 +333,7 @@ enum NextAccent: String, CaseIterable, Identifiable {
     /// in each appearance; the retired Honey's is Neutral's.
     nonisolated var hex: UInt32 {
         switch self {
+        case .lavender: 0x5E6AD2
         case .honey, .neutral: 0x17161A
         case .violet: 0x7C4DF0
         case .blue: 0x2F6FE0
@@ -367,7 +357,7 @@ enum NextAccent: String, CaseIterable, Identifiable {
 
     /// `NX.ink` and `OL.Pair.ink`: #1D1D1F, or #F5F5F7 in dark mode, black
     /// and white with Increase Contrast.
-    private static let ink: Color = Self.dynamic(light: 0x1D1D1F, dark: 0xF5F5F7,
+    private static let ink: Color = Self.dynamic(light: 0x17181B, dark: 0xF7F8F8,
                                                  increasedLight: 0x000000, increasedDark: 0xFFFFFF)
 
     static func dynamic(light: UInt32, dark: UInt32, increasedLight: UInt32? = nil, increasedDark: UInt32? = nil) -> Color {

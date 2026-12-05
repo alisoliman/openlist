@@ -407,7 +407,7 @@ private struct NXTodaySchedule: View {
                         .font(.system(size: NXType.micro, weight: .semibold))
                         .foregroundStyle(NX.ink(0.36))
                         .rotationEffect(.degrees(open ? 90 : 0))
-                        .animation(style.slides ? NX.cssEase(180) : nil, value: open)
+                        .animation(style.slides ? NX.ease(180) : nil, value: open)
                         .accessibilityHidden(true)
                 }
             }
@@ -958,7 +958,7 @@ private struct NXScheduleMeeting: View {
         // Solid, so the now line passes under it.
         .background(NX.paper, in: shape)
         .clipShape(shape)
-        .overlay { NXHairlineBorder(shape, NX.ink(0.1)) }
+        .overlay { NXHairlineBorder(shape, NX.border) }
         .contentShape(shape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(meeting.title.isEmpty ? "Busy" : meeting.title)
@@ -1012,7 +1012,7 @@ private struct NXScheduleSession: View {
                 ZStack {
                     if done {
                         // From the accent to green as the completion settles, as the Calendar's.
-                        Circle().animation(NX.cssEase(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
+                        Circle().animation(NX.ease(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
                         Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
                             .foregroundStyle(closing ? style.onAccent : .white)
                     } else {
@@ -1082,7 +1082,7 @@ private struct NXScheduleSession: View {
         .overlay {
             NXFocusRing(spread: focused ? 2 : 0)
                 .fill(style.accent.opacity(focused ? 1 : 0), style: FillStyle(eoFill: true))
-                .animation(NX.cssEase(240), value: focused)
+                .animation(NX.ease(240), value: focused)
                 .allowsHitTesting(false)
         }
         .brightness(hovering ? -0.03 : 0)

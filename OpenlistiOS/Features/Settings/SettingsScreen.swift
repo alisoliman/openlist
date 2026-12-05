@@ -7,13 +7,7 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-/// Settings (mockup 15), a sheet over everything, with its own stack. It
-/// opens on the app's identity (its icon, name, version and how sync
-/// stands), then the task, swipe, notification, motion and calendar
-/// settings this device keeps (each kept as it's changed), every row's tile
-/// in one ochre on paper, binary ones as pills; then Activity, Trash and
-/// iCloud sync, and About. The rest of the options live on the Mac. Its
-/// title is the serif large title the iPad's Settings page has, beside Done.
+/// Device preferences, library destinations and sync status.
 struct SettingsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Query(filter: #Predicate<Block> { $0.trashID != nil }) private var trashedBlocks: [Block]
@@ -34,6 +28,21 @@ struct SettingsScreen: View {
             }
         } content: {
             identity
+            OLGroup("Appearance") {
+                Menu {
+                    Picker("Colour scheme", selection: $settings.appearance) {
+                        ForEach(AppSettings.Appearance.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    SettingsRow("Colour scheme", tile: .symbol("circle.lefthalf.filled")) {
+                        OLRowValue(settings.appearance.title)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(OLRowPressStyle())
+                .accessibilityIdentifier("settings.appearance")
+                .olCard()
+            }
             OLGroup("Tasks") {
                 VStack(spacing: 0) {
                     SettingsRow("Show done in lists", tile: .symbol("checkmark")) {
@@ -187,8 +196,7 @@ struct SettingsScreen: View {
         }
     }
 
-    /// The app's own identity before its settings: its icon, its name in the
-    /// serif, and the version with how sync stands, in one line.
+    /// The app identity, version and sync status above its preferences.
     private var identity: some View {
         let sync = identitySync
         return HStack(spacing: 16) {
@@ -339,8 +347,7 @@ struct SettingsScreen: View {
 
     // MARK: Sync
 
-    /// How sync stands, in the values' grey; only a problem takes a colour,
-    /// red. "On" is never green: one look for on, the pill's.
+    /// The current sync status and its text colour.
     private var syncStatus: (text: String, color: Color) {
         let state = env.sync.state
         guard state.isEnabled else { return ("Off", OL.muted) }
@@ -360,10 +367,7 @@ struct SettingsScreen: View {
     }
 }
 
-/// A settings row's glyph: the brand's ochre words on a paper well, one
-/// tone for every row, settings and places alike, so the page reads as
-/// one list rather than a run of colours (the Mac's Settings has none).
-/// 30 pt, growing with the words to 44.
+/// A neutral glyph tile that scales with its row's text.
 struct SettingsTile: View {
     let symbol: String
     var icon: OLIcon?
@@ -378,9 +382,9 @@ struct SettingsTile: View {
             if let icon { OLIconView(icon: icon, size: side * 0.6) }
             else { Image(systemName: symbol).font(.system(size: side * 0.5, weight: .semibold)) }
         }
-        .foregroundStyle(OL.accentText)
+        .foregroundStyle(OL.ink)
         .frame(width: side, height: side)
-        .background(OL.accentSoft, in: RoundedRectangle(cornerRadius: side * 0.27, style: .continuous))
+        .background(OL.sunken, in: RoundedRectangle(cornerRadius: side * 0.27, style: .continuous))
         .accessibilityHidden(true)
     }
 }

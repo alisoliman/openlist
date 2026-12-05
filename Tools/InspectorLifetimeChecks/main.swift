@@ -452,34 +452,29 @@ do {
             && !NXPanelRowStyle.greys(highlighted: nil, hovering: false, pressed: false),
           "A menu row with no highlight to follow greys on hover")
 }
-// The inspector's switch, like the row's tick, keeps the design's fixed
-// spring at every Motion setting; only Reduce Motion drops its overshoot.
-// What the design paces with ms() still scales.
+// The common ease-out follows the user's motion settings.
 do {
     let restrained = NextStyle(motion: 0.6, lively: false)
     let playful = NextStyle(motion: 1.2)
     let reduced = NextStyle(motion: 0.4, lively: false, slides: false)
-    check(restrained.bounce(200) == NX.spring(200) && playful.bounce(200) == NX.spring(200),
-          "The switch knob springs over the design's 200ms under Restrained and Playful")
-    check(reduced.bounce(200) == NX.ease(200), "Reduce Motion eases the knob over 200ms without its overshoot")
-    check(restrained.ease(320) == NX.ease(192) && playful.ease(320) == NX.ease(384) && restrained.spring(240) == NX.ease(144),
-          "A row's rowIn still follows the Motion setting, and Restrained drops the checkbox's bounce")
+    check(restrained.ease(320) == NX.ease(192) && playful.ease(320) == NX.ease(384),
+          "Transitions follow the selected motion pace")
+    check(reduced.ease(400) == NX.ease(160) && !reduced.lively && !reduced.slides, "Reduce Motion uses a short fade")
 }
-// A filled hue button's hover takes 0x12 off each sRGB channel, as the
-// design's Planned now Start goes from #7C4DF0 to #6A3BDE. Neutral, the
-// default, is solid ink with the paper's words, as the phone's accent, and
-// lifts to the primary button's.
 do {
     func hex(_ color: Color) -> String {
         let rgb = NSColor(color).usingColorSpace(.sRGB)!
         return String(format: "#%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
                       Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
     }
-    let neutral = NextStyle()
+    let standard = NextStyle()
+    check(standard.accentChoice == .lavender && hex(standard.accent) == "#5E6AD2" && standard.onAccent == .white,
+          "Lavender and white are the default action colors")
+    let neutral = NextStyle(accentChoice: .neutral)
     check(neutral.accentChoice == .neutral && neutral.accent == NextAccent.neutral.color && neutral.onAccent == NX.onPrimary
           && neutral.accentHover == NX.primaryButtonHover && neutral.controlTint == NX.controlTint
           && neutral.selectedFill == NX.selectedFill && neutral.accentText == neutral.accent,
-          "The default accent is Neutral: ink buttons with paper words, grey selection and grey native controls")
+          "The optional Neutral accent preserves its ink buttons and gray controls")
     check(NextAccent.honey.color == NextAccent.neutral.color, "A stored Honey draws as the ink")
     check(hex(NextStyle(accentChoice: .violet).accentHover) == "#6A3BDE", "The violet accent's hover is the design's #6A3BDE")
     check(hex(NextStyle(accentChoice: .orange).accentHover) == "#B04119",

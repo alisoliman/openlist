@@ -111,7 +111,7 @@ struct WorkPanelContent: View {
             }
 
             if let summary = env.calendar.rescheduleSummary {
-                NXHairline(NX.ink(0.08))
+                NXHairline(NX.border)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "calendar.badge.clock").font(.system(size: NXType.callout)).foregroundStyle(NX.ink(0.45))
                     VStack(alignment: .leading, spacing: 3) {

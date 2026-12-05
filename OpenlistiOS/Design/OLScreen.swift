@@ -79,7 +79,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
                     }
                     // The tab on show tapped again at its root, as a tab bar does.
                     .onChange(of: scrollToTop) {
-                        withAnimation(style.animation(.snappy(duration: 0.35))) { proxy.scrollTo(Self.top, anchor: .top) }
+                        withAnimation(style.animation(OLStyle.progress)) { proxy.scrollTo(Self.top, anchor: .top) }
                     }
                 }
             } else {
@@ -93,7 +93,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
         // its top, so none rests half legible under its glass or peeks
         // between the bar and the +.
         .overlay(alignment: .bottom) {
-            if dockRoom > 0 { DockFade(page: mode.page, dockRoom: dockRoom) }
+            if dockRoom > 0 { DockBackground(page: mode.page, dockRoom: dockRoom) }
         }
         .overlayPreferenceValue(OLScreenTrailingKey.self, alignment: .top) { trailing in
             if barPhase != .rest {
@@ -102,7 +102,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
             }
         }
         .transformPreference(OLScreenTrailingKey.self) { $0 = nil }
-        .animation(style.fading(.easeInOut(duration: 0.2)), value: barPhase)
+        .animation(style.fading(OLStyle.press), value: barPhase)
         .background(mode.page.ignoresSafeArea())
         .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
@@ -142,26 +142,16 @@ struct OLScreen<TopBar: View, Content: View>: View {
         titleMark.map { max(1, $0.middle - OLCompactBar.height) } ?? .infinity
     }
 
-    /// The page's colour from clear, 48 pt above the dock's top, to solid at
-    /// its top and on to the screen's edge: drawn under the dock, over the
-    /// rows, and never in the way of a tap.
-    private struct DockFade: View {
+    /// An opaque edge keeps scrolling rows from showing beneath the dock.
+    private struct DockBackground: View {
         let page: Color
         let dockRoom: CGFloat
 
         var body: some View {
-            // Measured from the bottom safe area's top, which the dock stands
-            // on, so the solid part starts at the dock's top; the page runs
-            // on under the home indicator.
-            VStack(spacing: 0) {
-                LinearGradient(colors: [page.opacity(0), page], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 48)
-                page
-                    .frame(height: dockRoom)
-                    .background(page.ignoresSafeArea(edges: .bottom))
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            page.frame(height: dockRoom)
+                .background(page.ignoresSafeArea(edges: .bottom))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
@@ -359,7 +349,7 @@ struct OLCompactBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background {
             Rectangle()
-                .fill(.bar)
+                .fill(OL.surface)
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(OL.line).frame(height: 1 / displayScale)
                 }
@@ -372,25 +362,25 @@ struct OLCompactBar: View {
 /// (ios-taste, references/apple-design-dna.md) where it has one.
 enum OLMetrics {
     /// Screen edge padding: the DNA's ~18 pt.
-    static let gutter: CGFloat = 18
+    static let gutter: CGFloat = 16
     /// The maximum width of the reading column, including its gutters.
     static let paperWidth: CGFloat = 760
     /// Between the status bar and the top bar: the mockup's 54 less the
     /// status bar it drew.
-    static let screenTop: CGFloat = 6
+    static let screenTop: CGFloat = 8
     /// Below the last card, above the dock (or the screen's bottom edge).
     static let screenBottom: CGFloat = 40
     /// Header to the first card.
-    static let headerGap: CGFloat = 20
+    static let headerGap: CGFloat = 16
     /// Between stacked cards: the DNA's ~10 pt.
-    static let cardGap: CGFloat = 10
+    static let cardGap: CGFloat = 12
     /// Between groups (`.group`).
     static let groupGap: CGFloat = 24
     /// A card's corners: the DNA's ~16 pt, the same in every card.
-    static let cardRadius: CGFloat = 16
+    static let cardRadius: CGFloat = 12
     /// Inside a card (`OLCard`): 18 pt, as ios-taste's universal measurements
     /// give it (the DNA's crawl measured 16–18).
-    static let cardPadding: CGFloat = 18
+    static let cardPadding: CGFloat = 16
     /// The DNA's list row: ~54 pt.
     static let rowHeight: CGFloat = 54
     /// A monogram or glyph circle in a row, and on a poster.
@@ -658,39 +648,28 @@ struct OLHeader: View {
     }
 }
 
-/// Instrument Serif at 36 on the design's 40 pt line. The face has one
-/// weight, so with Bold Text on the title is the system's bold serif instead,
-/// as custom fonts must answer the setting (Typography › Using custom fonts:
-/// "respond when people turn on accessibility features, such as Bold Text").
+/// A display title uses the system sans with optical spacing. Scale the chosen
+/// point size with Dynamic Type, including smaller titles in compact cards.
 struct OLTitle: View {
     let text: String
-    var size: CGFloat = 36
-    var lineHeight: CGFloat = 40
-    var style: Font.TextStyle = .largeTitle
-    @ScaledMetric private var scale: CGFloat = 1
+    let style: Font.TextStyle
+    @ScaledMetric private var size: CGFloat
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(_ text: String, size: CGFloat = 36, lineHeight: CGFloat = 40, style: Font.TextStyle = .largeTitle) {
+    init(_ text: String, size: CGFloat = 36, style: Font.TextStyle = .largeTitle) {
         self.text = text
-        self.size = size
-        self.lineHeight = lineHeight
         self.style = style
-        _scale = ScaledMetric(wrappedValue: 1, relativeTo: style)
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
     }
 
     var body: some View {
-        let boldText = legibilityWeight == .bold
-        let overflow = boldText ? 0 : OLFont.serifOverflow(size: size, lineHeight: lineHeight) * scale
         Text(text)
-            .font(boldText ? .system(style, design: .serif, weight: .bold) : OLSerif.font(size: size, relativeTo: style))
+            .font(.system(size: size, weight: legibilityWeight == .bold ? .bold : .medium))
+            .tracking(-0.022 * size)
             .foregroundStyle(OL.ink)
-            // Whole at the accessibility sizes, where three lines can't hold
-            // a long task's name (Typography › Supporting Dynamic Type).
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
-            .padding(.vertical, -overflow)
             .accessibilityAddTraits(.isHeader)
-            // A page's title (not a card's, at 28): the compact bar's.
             .modifier(PageTitle(text: style == .largeTitle ? text : nil))
     }
 

@@ -297,31 +297,10 @@ struct ComponentGallery: View {
     // MARK: Cards
 
     private var tasteCards: some View {
-        OLGroup("Cards: plain · material · gradient · brand") {
-            OLCardStack {
-                OLCard {
-                    Text("Plain").font(OLFont.rowTitleStrong)
-                    Text("The mode's card: surface on a utility page, card on a dashboard.")
-                        .font(OLFont.meta).foregroundStyle(OL.muted)
-                }
-                ZStack {
-                    OLMeshFill(PhoneTab.lists.identity)
-                        .clipShape(.rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
-                    OLCard(.material) {
-                        Text("Material").font(OLFont.rowTitleStrong)
-                        Text("Regular material over a gradient: glass on gradient.").font(OLFont.meta)
-                    }
-                    .padding(18)
-                }
-                ForEach(OL.collection, id: \.self) { colour in
-                    OLCard(.gradient(colour)) {
-                        Text("Gradient \(colour.index)").font(OLFont.rowTitleStrong)
-                        Text("Ink on every point of the mesh.").font(OLFont.meta)
-                    }
-                }
-                OLCard(.brand) {
-                    OLHeroMetric(42, unit: "done", label: "This week", scale: .stat)
-                }
+        OLGroup("Cards") {
+            OLCard {
+                OLModuleLabel("This week")
+                OLHeroMetric(42, unit: "done", scale: .stat)
             }
         }
     }
@@ -364,14 +343,14 @@ struct ComponentGallery: View {
                     OLGlassAction("Share", symbol: "square.and.arrow.up") {}
                     OLGlassAction("Pin", symbol: "pin") {}
                 }
-                OLCard(.material) {
+                OLCard {
                     Text("7 open · 3 done this week").font(OLFont.note)
                 }
             }
             .padding(.vertical, 28)
             .padding(.horizontal, 18)
             .frame(maxWidth: .infinity)
-            .background { OLPosterBackground(accent: ListAccent.violet.hex) }
+            .background(OL.surface)
             .clipShape(.rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
             HStack(spacing: 10) {
                 ForEach(ListAccent.allCases) { accent in

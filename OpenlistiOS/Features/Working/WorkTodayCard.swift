@@ -97,7 +97,7 @@ struct WorkTodayCard: View {
     private func summaryLine(_ today: WorkToday, tint: Color) -> some View {
         let label = OLModuleLabel("Worked today", symbol: "timer", tint: tint)
         let figure = Text(Self.minutes(today.minutes))
-            .font(.system(.title3, design: .rounded, weight: .semibold).monospacedDigit())
+            .font(.system(.title3, weight: .medium).monospacedDigit())
             .foregroundStyle(OL.ink)
             .contentTransition(.numericText(value: Double(today.minutes)))
         let lead = HStack(alignment: .firstTextBaseline, spacing: 8) {

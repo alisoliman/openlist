@@ -63,7 +63,7 @@ struct ShellTests {
         #expect(today.dark == OLColorPair.mix(OL.Pair.surface.dark, OL.Pair.items[3].fill.dark, 0.2))
         // The shell's selection is a neutral step off the surface it sits
         // on, the well's in dark, as derive_tokens.py sets it.
-        #expect(OL.Pair.selection.dark == OL.Pair.sunken.dark)
+        #expect(OL.Pair.selection == OL.Pair.accentSoft)
         #expect(OLColorMath.luminance(OL.Pair.selection.light) < OLColorMath.luminance(OL.Pair.surface.light))
     }
 

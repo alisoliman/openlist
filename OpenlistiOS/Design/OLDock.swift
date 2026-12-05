@@ -28,17 +28,12 @@ struct OLDock: View {
     let capture: () -> Void
     @Namespace private var namespace
     @Environment(\.olStyle) private var style
-    @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
     @State private var capturePressed = false
-    /// Taps on each tab, which bounce its symbol.
-    @State private var taps: [PhoneTab: Int] = [:]
 
     var body: some View {
-        GlassEffectContainer(spacing: 14) {
-            HStack(spacing: 14) {
-                tabBar
-                captureButton
-            }
+        HStack(spacing: 12) {
+            tabBar
+            captureButton
         }
         .padding(.horizontal, OLMetrics.gutter)
         .olFeedback(.selection, trigger: tab)
@@ -52,15 +47,8 @@ struct OLDock: View {
         }
         .padding(6)
         .frame(height: OLMetrics.dockHeight)
-        // Regular glass tinted toward the surface, so rows scrolling beneath
-        // stay a soft shade behind the labels; no fill painted under it, which
-        // would replace the material (Layout › Visual hierarchy). Reduce
-        // Transparency gets the opaque surface instead.
-        .background {
-            if reducesTransparency { Capsule(style: .continuous).fill(OL.surface) }
-        }
-        .glassEffect(.regular.tint(OL.surface.opacity(reducesTransparency ? 1 : 0.86)), in: .capsule)
-        .olGlassShadow(.float, in: Capsule(), fill: OL.surface)
+        .background { Capsule().fill(OL.surface).olShadow(.float) }
+        .overlay { Capsule().strokeBorder(OL.line, lineWidth: 1).allowsHitTesting(false) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
         .accessibilityLabel("Tabs")
@@ -70,9 +58,8 @@ struct OLDock: View {
         let isOn = tab == item
         let showsBadge = item == .inbox && inboxCount > 0
         return Button {
-            taps[item, default: 0] += 1
             if isOn { reselect(item) } else {
-                withAnimation(style.animation(.snappy(duration: 0.28))) { tab = item }
+                withAnimation(style.animation(OLStyle.progress)) { tab = item }
             }
         } label: {
             // The symbol over its one-word label, as a system tab bar draws a
@@ -85,7 +72,6 @@ struct OLDock: View {
                 Image(systemName: item.symbol)
                     .font(.system(size: 17, weight: .medium))
                     .symbolVariant(isOn ? .fill : .none)
-                    .symbolEffect(.bounce.down, value: taps[item, default: 0])
                     .frame(height: 22)
                     .overlay(alignment: .topTrailing) {
                         if showsBadge { badge }
@@ -165,11 +151,10 @@ struct OLDock: View {
             OLCaptureButton(label: captureLabel, isPressed: $capturePressed, sayTasks: captureByVoice, typeTask: capture)
         }
         .frame(width: OLMetrics.dockHeight, height: OLMetrics.dockHeight)
-        .glassEffect(.regular.tint(OL.accent).interactive(), in: .circle)
-        .olGlassShadow(.fab, in: Circle(), fill: OL.accent)
+        .background { Circle().fill(OL.accent).olShadow(.fab) }
         .scaleEffect(capturePressed && !style.reduceMotion ? 0.96 : 1)
         .opacity(capturePressed ? 0.9 : 1)
-        .animation(style.animation(.easeOut(duration: 0.12)), value: capturePressed)
+        .animation(style.animation(OLStyle.press), value: capturePressed)
     }
 }
 
@@ -319,7 +304,7 @@ struct OLTrayView: View {
     @State private var drained = false
     /// How far it's being swiped down, which it follows; let go short of
     /// dismissing, it settles back.
-    @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.25))) private var pull: CGFloat = 0
+    @GestureState(resetTransaction: Transaction()) private var pull: CGFloat = 0
 
     /// Its words and button on their own lines.
     private var stacks: Bool { dynamicTypeSize.isAccessibilitySize }

@@ -244,7 +244,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             // Out of sight at rest, so a screen of rows reads as their titles
             // and chips; it comes up with the pointer or the caret, and to
             // full strength under the pointer or on the focused row.
-            .animation(NX.cssEase(140)) {
+            .animation(NX.ease(140)) {
                 $0.opacity(focused || openHovering ? 1 : hovering || editing ? 0.55 : 0)
             }
             // Return opens details from a focused row, not from a line being written.
@@ -273,9 +273,9 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             let highlight = editing ? NX.ink(0.035) : !chosen && (fresh || restored) ? NX.highlightFill : Color.clear
             let washes = hovering && hoverFill && !editing && !focused && !selected && !fresh && !restored
             ZStack {
-                shape.animation(NX.cssEase(editing ? 180 : 700)) { $0.foregroundStyle(highlight) }
-                shape.animation(NX.cssEase(120)) { $0.foregroundStyle(chosen ? style.selectedFill : .clear) }
-                shape.animation(NX.cssEase(washes ? 80 : 160)) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
+                shape.animation(NX.ease(editing ? 180 : 700)) { $0.foregroundStyle(highlight) }
+                shape.animation(NX.ease(120)) { $0.foregroundStyle(chosen ? style.selectedFill : .clear) }
+                shape.animation(NX.ease(washes ? 80 : 160)) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
             }
         }
         .contentShape(Rectangle())
@@ -288,8 +288,8 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         // As the design's `opacity Tms ease, transform Tms cubic-bezier(0.4,0,0.2,1)`:
         // the closing dim and the fly's fade on CSS ease, only its slide and
         // shrink on the standard curve.
-        .animation(style.cssEase(280)) { $0.opacity(flying ? 0 : closing != nil ? 0.62 : 1) }
-        .animation(style.standard(280)) { $0.offset(x: flying ? -56 : 0).scaleEffect(flying ? 0.97 : 1) }
+        .animation(style.ease(280)) { $0.opacity(flying ? 0 : closing != nil ? 0.62 : 1) }
+        .animation(style.ease(280)) { $0.offset(x: flying ? -56 : 0).scaleEffect(flying ? 0.97 : 1) }
         .zIndex(editing ? 4 : focused ? 3 : 0)
         .onHover { hovering = $0 }
         .onTapGesture {
@@ -371,7 +371,7 @@ struct NXSelectionMark: View {
             .onAppear {
                 // Plays on insertion whether or not the selection change was
                 // animated, at the design's 180ms whatever the Motion setting.
-                withAnimation(NX.cssEase(180)) { shown = true }
+                withAnimation(NX.ease(180)) { shown = true }
             }
             // Read with the row's chips, where the check shows.
             .accessibilityElement(children: .ignore)
@@ -409,7 +409,7 @@ struct NXStrikeText: View {
                         .mask(alignment: .leading) {
                             Capsule()
                                 .frame(width: struck ? geo.size.width + 2 : 0)
-                                .animation(.timingCurve(0.3, 0.8, 0.2, 1, duration: style.ms(340) / 1000), value: struck)
+                                .animation(style.ease(400), value: struck)
                         }
                         .offset(y: min(geo.size.height, line) * 0.52)
                 }
@@ -463,12 +463,12 @@ struct NXCheckbox: View {
                 // setting. Its inspector boxes ease only the fill, `background
                 // 200ms ease`, also whatever the setting.
                 Circle()
-                    .animation(pops ? style.cssEase(200) : NX.cssEase(200)) {
+                    .animation(pops ? style.ease(200) : NX.ease(200)) {
                         $0.foregroundStyle(filled ? (closing != nil ? style.accent : NX.green) : .clear)
                     }
                 Circle()
                     .strokeBorder(lineWidth: 1.5)
-                    .animation(pops ? NX.cssEase(160) : nil) {
+                    .animation(pops ? NX.ease(160) : nil) {
                         $0.foregroundStyle(filled ? .clear : NX.openRing)
                     }
                 // The design's row tick: a 140ms fade and a 200ms spring, at
@@ -478,14 +478,14 @@ struct NXCheckbox: View {
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.6, weight: .heavy))
                     .foregroundStyle(closing != nil ? style.onAccent : .white)
-                    .animation(pops ? NX.cssEase(140) : nil) { $0.opacity(filled ? 1 : 0) }
-                    .animation(pops ? style.bounce(200) : nil) { $0.scaleEffect(filled || !pops ? 1 : 0.3) }
+                    .animation(pops ? NX.ease(140) : nil) { $0.opacity(filled ? 1 : 0) }
+                    .animation(pops ? NX.ease(200) : nil) { $0.scaleEffect(filled || !pops ? 1 : 0.3) }
                     .accessibilityHidden(true)
             }
             .frame(width: size, height: size)
             // Without the pop, as the design's inspector boxes, the box keeps its size.
             .scaleEffect(pops && style.lively && closing == false ? 1.18 : 1)
-            .animation(pops ? style.spring(240) : nil, value: closing)
+            .animation(pops ? style.ease(240) : nil, value: closing)
             // The box's sibling in the design, so it grows at its own size
             // whatever the pop does, and shows and goes at once.
             .overlay {
@@ -615,7 +615,7 @@ struct NXScheduleChip: View {
                 // A wash under the chip's own fill.
                 .background {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .animation(NX.cssEase(140)) { $0.foregroundStyle(NX.ink(hovering || presented ? 0.07 : 0)) }
+                        .animation(NX.ease(140)) { $0.foregroundStyle(NX.ink(hovering || presented ? 0.07 : 0)) }
                 }
                 .contentShape(Rectangle())
         }
@@ -890,7 +890,7 @@ struct NXGroupView: View {
                         .rotationEffect(.degrees(open ? 90 : 0))
                         // Only the chevron turns, in the design's 180ms whatever the
                         // Motion setting; the rows show or go at once, as its do.
-                        .animation(NX.cssEase(180), value: open)
+                        .animation(NX.ease(180), value: open)
                         .accessibilityHidden(true)
                 }
             }

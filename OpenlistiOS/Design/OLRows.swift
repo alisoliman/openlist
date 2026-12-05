@@ -240,7 +240,9 @@ struct OLSearchField<Tokens: View>: View {
     /// What VoiceOver calls the field: "Find tasks".
     var label = "Find tasks"
     @ViewBuilder var tokens: Tokens
+    @FocusState private var fieldFocus: Bool
     var focus: FocusState<Bool>.Binding?
+    private var activeFocus: FocusState<Bool>.Binding { focus ?? $fieldFocus }
     /// Empties the chips, while the field holds any; the clear button then
     /// shows with no text too, and empties both. Nil while it holds none.
     var clearTokens: (() -> Void)?
@@ -287,13 +289,12 @@ struct OLSearchField<Tokens: View>: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 44)
         .background {
-            // A tap anywhere in the capsule focuses the field, not only on
-            // its line of text. Taller than a line, its ends stay round.
-            (wraps ? AnyShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) : AnyShape(Capsule()))
-                .fill(OL.sunken)
-                .onTapGesture { focus?.wrappedValue = true }
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(OL.surface)
+                .onTapGesture { activeFocus.wrappedValue = true }
                 .accessibilityHidden(true)
         }
+        .olFieldBorder(focused: activeFocus.wrappedValue, radius: 6)
     }
 
     private var magnifier: some View {
@@ -309,7 +310,7 @@ struct OLSearchField<Tokens: View>: View {
                 Button {
                     text = ""
                     clearTokens?()
-                    focus?.wrappedValue = true
+                    activeFocus.wrappedValue = true
                 } label: {
                     // A 44 pt target over the capsule's end around the glyph,
                     // which keeps its own width in the layout.
@@ -351,7 +352,7 @@ struct OLSearchField<Tokens: View>: View {
         .foregroundStyle(OL.ink)
         .submitLabel(.search)
         .autocorrectionDisabled()
-        if let focus { field.focused(focus) } else { field }
+        field.focused(activeFocus)
     }
 
     /// The wrapping field's text. Its Return types a line break rather than
@@ -364,7 +365,7 @@ struct OLSearchField<Tokens: View>: View {
                 return
             }
             text = String(typed.map { $0.isNewline ? " " : $0 })
-            focus?.wrappedValue = false
+            activeFocus.wrappedValue = false
         })
     }
 }

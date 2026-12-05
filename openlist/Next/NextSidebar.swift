@@ -118,7 +118,7 @@ struct NextSidebar: View {
         }
         .frame(width: 236)
         .background(NX.sidebar)
-        .overlay(alignment: .trailing) { NXHairline(NX.ink(0.09), axis: .vertical) }
+        .overlay(alignment: .trailing) { NXHairline(NX.border, axis: .vertical) }
     }
 
     // MARK: Search
@@ -306,7 +306,7 @@ struct NextSidebar: View {
                     .rotationEffect(.degrees(open ? 90 : 0))
                     // Only the chevron turns, over the design's 160ms whatever the
                     // Motion setting; the lists show or go at once, as its do.
-                    .animation(NX.cssEase(160), value: open)
+                    .animation(NX.ease(160), value: open)
                 Spacer()
             }
             .padding(.top, 4)
@@ -523,7 +523,7 @@ struct NextSidebar: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 8)
-        .overlay(alignment: .top) { NXHairline(NX.ink(0.09)) }
+        .overlay(alignment: .top) { NXHairline(NX.border) }
     }
 
     /// An icon button; `title` is what VoiceOver reads.
@@ -598,11 +598,11 @@ private struct NXSidebarRow<Content: View>: View {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .strokeBorder(ring ?? (on && contrast == .increased ? NX.ink(0.3) : .clear), lineWidth: 1)
                     }
-                    .animation(NX.cssEase(300), value: pulsing)
-                    .animation(fades ? NX.cssEase(300) : nil, value: on)
+                    .animation(NX.ease(300), value: pulsing)
+                    .animation(fades ? NX.ease(300) : nil, value: on)
                     // The wash arrives with the pointer and trails it only
                     // briefly, where the design fades it over its 300ms too.
-                    .animation(fades ? NX.cssEase(hovering ? 60 : 140) : nil, value: hovering)
+                    .animation(fades ? NX.ease(hovering ? 60 : 140) : nil, value: hovering)
             }
             .contentShape(Rectangle())
             .onHover { hovering = $0 }

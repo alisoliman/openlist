@@ -48,7 +48,7 @@ struct OLWeekScale: View {
         let ink = isSelected ? OL.onAccent : isPast ? OL.muted : OL.ink
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return Button {
-            withAnimation(style.animation(.snappy(duration: 0.22))) { selection = day }
+            withAnimation(style.animation(OLStyle.press)) { selection = day }
         } label: {
             VStack(spacing: 3) {
                 Group {

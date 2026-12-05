@@ -221,7 +221,7 @@ struct PadTaskColumnHost: ViewModifier {
                         .transition(style.reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                 }
             }
-            .animation(style.fading(.snappy(duration: 0.3)), value: column.first)
+            .animation(style.fading(OLStyle.progress), value: column.first)
         } else {
             content
         }
@@ -318,7 +318,7 @@ struct PadToday<Single: View>: View {
                 single
             }
         }
-        .animation(style.fading(.easeInOut(duration: 0.22)), value: env.navigator.todayMode)
+        .animation(style.fading(OLStyle.press), value: env.navigator.todayMode)
     }
 }
 
@@ -361,7 +361,7 @@ struct PadWorkspaceToolbar: ToolbarContent {
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
-            newTask.buttonStyle(.glassProminent).tint(OL.accent)
+            newTask.buttonStyle(.borderedProminent).tint(OL.accent)
         }
     }
 }
@@ -654,7 +654,6 @@ private struct PadSidebar: View {
                     if open > 0 {
                         Text("\(open)")
                             .font(.subheadline.monospacedDigit())
-                            .fontDesign(.rounded)
                             .foregroundStyle(OL.muted)
                             .contentTransition(.numericText())
                     }
@@ -734,7 +733,7 @@ private struct PadPlaceLabel<Trailing: View>: View {
             Image(systemName: symbol)
                 .font(.body.weight(.medium))
                 .symbolVariant(isSelected ? .fill : .none)
-                .foregroundStyle(tint)
+                .foregroundStyle(isSelected ? OL.accentText : tint)
                 .frame(width: PadListTile.size)
             Text(title)
                 .font(isSelected ? OLFont.rowTitleStrong : .body)
@@ -755,11 +754,11 @@ private struct PadSelectionWash: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        Capsule(style: .continuous)
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
             .fill(isSelected ? wash : .clear)
             .overlay {
                 if isSelected && contrast == .increased {
-                    Capsule(style: .continuous).strokeBorder(OL.line, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(OL.line, lineWidth: 1)
                 }
             }
             .padding(.horizontal, 8)

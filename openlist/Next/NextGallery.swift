@@ -150,7 +150,7 @@ private struct NXListCard: View {
     var body: some View {
         // A button, which Tab reaches with Keyboard navigation on.
         Button { env.workbench.go(env.workbench.route(for: list)) } label: { card }
-            .buttonStyle(NXBareButtonStyle(radius: 14))
+            .buttonStyle(NXBareButtonStyle(radius: 12))
             .onHover { hovering = $0 }
             .accessibilityElement(children: .combine)
             .contextMenu { NXListMenu(list: list, surface: .gallery) }
@@ -165,9 +165,7 @@ private struct NXListCard: View {
                        done == 0 && dueToday == 0 ? (open.isEmpty ? "Nothing open" : "None due today") : nil]
             .compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 12) {
-            // The list's emoji on a neutral tile, as the iPad's card and the
-            // list's own header set it: the emoji is the card's one colour
-            // up top, over a faint wash of the list's (`wash`).
+            // Keep the list's own glyph on a neutral surface.
             NXListGlyph(list: list, size: 22)
                 .frame(width: 40, height: 40)
                 .background(NXListTile.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -191,7 +189,7 @@ private struct NXListCard: View {
                 // ink, its unit in small caps beside it.
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text("\(open.count)")
-                        .font(NX.rounded(NXType.display))
+                        .font(NX.figure(NXType.display))
                         .foregroundStyle(NX.ink)
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -216,7 +214,7 @@ private struct NXListCard: View {
                         }
                     }
                     .clipShape(Capsule())
-                    .animation(NX.cssEase(500), value: fraction)
+                    .animation(NX.ease(500), value: fraction)
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(peek) { task in
                         HStack(spacing: 7) {
@@ -236,25 +234,12 @@ private struct NXListCard: View {
         }
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(alignment: .top) { wash }
         .background(NX.card)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.ink(hovering ? 0.14 : 0.12)))
-        .shadow(color: NX.shadowWarm.opacity(hovering ? 0.1 : 0.04), radius: hovering ? 14 : 3, y: hovering ? 12 : 2)
-        .offset(y: hovering ? -2 : 0)
-        // The design's 200ms lift, whatever the Motion setting.
-        .animation(NX.ease(200), value: hovering)
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    /// A faint wash of the list's colour at the card's top, fading into the
-    /// card by the title, as the iPad's card tints its top: a tint, not a
-    /// band, in the list's derived wash (`NXListTone.wash`).
-    private var wash: some View {
-        let tint = NXListTone.wash(list.nxHex)
-        return LinearGradient(colors: [tint, tint.opacity(0)], startPoint: .top, endPoint: .bottom)
-            .frame(height: 96)
-            .accessibilityHidden(true)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 12, style: .continuous), hovering ? style.focusRing : NX.border))
+        .shadow(color: .black.opacity(0.03), radius: 0, y: 1)
+        .animation(NX.ease(100), value: hovering)
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -277,11 +262,11 @@ private struct NXNewListCard: View {
             }
             .foregroundStyle(hovering ? NX.textSecondary : NX.textTertiary)
             .frame(maxWidth: .infinity, minHeight: 150, maxHeight: .infinity)
-            .background(hovering ? NX.ink(0.02) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .background(hovering ? NX.ink(0.02) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(NX.ink(hovering ? 0.22 : 0.13), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .animation(NX.cssEase(120), value: hovering)
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .animation(NX.ease(120), value: hovering)
         }
         .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }
@@ -369,7 +354,7 @@ struct NextTrashScreen: View {
         }
         .onAppear(perform: reload)
         .onChange(of: blocks.map(\.id) + lists.map(\.id)) {
-            withAnimation(NX.standard(300)) { reload() }
+            withAnimation(NX.ease(300)) { reload() }
         }
     }
 
@@ -452,8 +437,8 @@ private struct NXTrashRow: View {
         // The design's fixed flight, whatever the Motion setting: the fade on
         // CSS's ease, the slide on the standard curve. Reduce Motion only
         // fades it, as its hint promises.
-        .animation(NX.cssEase(300)) { $0.opacity(flying ? 0 : 1) }
-        .animation(NX.standard(300)) { $0.offset(x: flying && style.slides ? -56 : 0) }
+        .animation(NX.ease(300)) { $0.opacity(flying ? 0 : 1) }
+        .animation(NX.ease(300)) { $0.offset(x: flying && style.slides ? -56 : 0) }
         .onHover { hovering = $0 }
     }
 

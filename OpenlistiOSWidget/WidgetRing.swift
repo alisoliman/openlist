@@ -8,8 +8,7 @@ import WidgetKit
 
 /// Progress as a ring for the widgets, the app's `OLProgressRing` drawn
 /// with a fixed palette: the arc runs clockwise from twelve on a `sunken`
-/// track, in the ink's gradient (a step off the ink → the ink) spread along the
-/// arc drawn, with `content` in its middle. A `value` of 0 is the empty
+/// track, with a solid accent arc and `content` in its middle. A `value` of 0 is the empty
 /// track: the skeleton of a day not begun.
 ///
 /// Tinted and vibrant Home and Lock Screens draw every shape in one colour,
@@ -37,7 +36,7 @@ struct WidgetRing<Content: View>: View {
                 .stroke(fullColor ? palette.sunken : palette.ink.opacity(0.22), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: fraction)
-                .stroke(fullColor ? AnyShapeStyle(gradient(fraction)) : AnyShapeStyle(palette.ink),
+                .stroke(fullColor ? palette.accent : palette.ink,
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .widgetAccentable()
@@ -45,11 +44,6 @@ struct WidgetRing<Content: View>: View {
                 .padding(lineWidth * 1.5)
         }
         .padding(lineWidth / 2)
-    }
-
-    private func gradient(_ arc: Double) -> AngularGradient {
-        AngularGradient(colors: palette.ringColors, center: .center,
-                        startAngle: .zero, endAngle: .degrees(360 * max(arc, 0.01)))
     }
 }
 
@@ -59,10 +53,10 @@ extension WidgetRing where Content == EmptyView {
     }
 }
 
-/// A figure in the hero type the app's metrics use: SF Rounded, tabular, so
+/// Tabular figures use the system face, so
 /// a count that changes keeps its width.
 extension Font {
-    static func widgetFigure(_ style: Font.TextStyle, weight: Font.Weight = .bold) -> Font {
-        .system(style, design: .rounded, weight: weight).monospacedDigit()
+    static func widgetFigure(_ style: Font.TextStyle, weight: Font.Weight = .medium) -> Font {
+        .system(style, weight: weight).monospacedDigit()
     }
 }

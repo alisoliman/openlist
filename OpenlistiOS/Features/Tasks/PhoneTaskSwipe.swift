@@ -23,7 +23,7 @@ struct PhoneTaskSwipe: ViewModifier {
     func body(content: Content) -> some View {
         ZStack(alignment: .leading) {
             controls
-                .animation(style.animation(.spring(duration: 0.3, bounce: 0.35)), value: armed)
+                .animation(style.animation(OLStyle.press), value: armed)
             content
                 .background(surfaceMode.card)
                 .offset(x: offset)
@@ -83,10 +83,6 @@ struct PhoneTaskSwipe: ViewModifier {
         .onChange(of: env.navigator.arrivals) { picksList = false }
     }
 
-    /// Past the threshold, the full swipe's word springs in with the tap
-    /// that says so, and the band's colour floods behind it.
-    private static let armedTransition = AnyTransition.scale(scale: 0.6).combined(with: .opacity)
-
     @ViewBuilder private var controls: some View {
         if offset > 0 {
             HStack(spacing: 8) {
@@ -95,7 +91,7 @@ struct PhoneTaskSwipe: ViewModifier {
                         .font(OLFont.meta)
                         .foregroundStyle(OL.onAccent)
                         .padding(.leading, 10)
-                        .transition(Self.armedTransition)
+                        .transition(.opacity)
                         .accessibilityHidden(true)
                 } else {
                     actionButton(env.taskSwipes.first, slot: "first")
@@ -114,7 +110,7 @@ struct PhoneTaskSwipe: ViewModifier {
                         .font(OLFont.meta)
                         .foregroundStyle(OL.onDanger)
                         .padding(.trailing, 6)
-                        .transition(Self.armedTransition)
+                        .transition(.opacity)
                         .accessibilityHidden(true)
                 } else {
                     circleButton("Move to Trash", symbol: "trash", ink: OL.onDanger, fill: OL.danger) {
@@ -251,7 +247,7 @@ struct PhoneTaskSwipe: ViewModifier {
     }
 
     private func settle(at value: CGFloat) {
-        withAnimation(style.animation(.snappy(duration: 0.22))) { offset = value }
+        withAnimation(style.animation(OLStyle.press)) { offset = value }
     }
 
     private func reset() {

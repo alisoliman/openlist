@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Triage (mockup 08), a full-screen cover dealing one card at a time from
 /// the pass its switch picks, on a dashboard page: the task large on a card
-/// washed in its list's colour and as tall as what's on it, the choices on
+/// beside its list's glyph, the choices on
 /// a card under it, the decisions at the thumb, each disc named under it, a
 /// segmented bar across the top filling as it goes
 /// (docs/design/ios-taste/B.md). On a wide, tall window (an iPad's) the
@@ -103,20 +103,9 @@ struct TriageScreen: View {
                 // are, so the discs stand where they stood before they were
                 // named and the tray still clears them.
                 .padding(.bottom, -min(12, max(0, bottomInset - 22)))
-                // The page fades in over the dock's top edge and is solid
-                // behind its discs and names, so the choices scrolling under
-                // it never show between them: at the accessibility sizes
-                // the cards run on under the dock at rest.
-                .padding(.top, Self.dockFade)
-                .background {
-                    VStack(spacing: 0) {
-                        LinearGradient(colors: [OL.ground.opacity(0), OL.ground], startPoint: .top, endPoint: .bottom)
-                            .frame(height: Self.dockFade)
-                        OL.ground
-                    }
-                    .ignoresSafeArea(edges: .bottom)
-                    .accessibilityHidden(true)
-                }
+                .padding(.top, 8)
+                .background(OL.ground, ignoresSafeAreaEdges: .bottom)
+                .overlay(alignment: .top) { Divider().overlay(OL.line) }
             }
         }
         .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
@@ -128,8 +117,8 @@ struct TriageScreen: View {
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { pageHeight = $0 }
                 .accessibilityHidden(true)
         }
-        .animation(style.fading(.snappy(duration: 0.3)), value: card?.id)
-        .animation(style.fading(.snappy(duration: 0.2)), value: draft)
+        .animation(style.fading(OLStyle.progress), value: card?.id)
+        .animation(style.fading(OLStyle.press), value: draft)
         .onChange(of: card?.id, initial: true) { old, id in
             draft = TriageDraft()
             if old != id { dealt += 1 }
@@ -240,9 +229,6 @@ struct TriageScreen: View {
     /// The tray's place at the foot of the screen: a message 56 high, 76
     /// above the bottom edge of the safe area, and a little air.
     static let trayRoom: CGFloat = 148
-
-    /// The dock's fade over the page above it.
-    private static let dockFade: CGFloat = 16
 
     /// Closes triage: the cover it's in, or, shown as a page of the window,
     /// back to the page it came from.
@@ -373,10 +359,7 @@ struct TriageCard: View {
     var body: some View {
         let picked = library.list(draft.listID)
         VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
-            // A plain card until a list is picked, then faintly washed in
-            // that list's own colour, its emoji in the Inbox's tray's
-            // place: the card becomes where it's going.
-            TriageTaskCard(accent: picked?.accent.hex) {
+            TriageTaskCard {
                 TriageCardHeader(task: task, icon: picked?.icon, words: CompactText.captured(task.createdAt, now: now))
             } title: {
                 if let editing {
@@ -571,6 +554,8 @@ struct TriageCard: View {
                 .font(TriageType.title)
                 .foregroundStyle(OL.ink)
                 .focused($editFocused)
+                .padding(8)
+                .olFieldBorder(focused: editFocused)
                 .submitLabel(.done)
                 .onSubmit { apply(text: editing ?? text) }
                 // A field that wraps takes Return as a new line; here it's Done.
@@ -614,8 +599,7 @@ struct TriageCard: View {
 /// waited, one quiet line in the secondary ink ("🏔 Weekend in Kyoto · 3
 /// days ago"), the list's emoji first and the Inbox's tray before a list is
 /// picked; and Details, which opens the task's page over triage, Back
-/// returning to the card. Not the list's colour, nor capitals: the wash says
-/// which list, and the title is the card's voice. At the accessibility
+/// returning to the card. At the accessibility
 /// sizes it wraps as a sentence does, back to the card's edge under the
 /// emoji. The whole screen is triage, so the card doesn't name its pass
 /// again; the picker above does.
@@ -658,20 +642,12 @@ private struct TriageCardHeader: View {
     }
 }
 
-/// The card the task is on, which is the screen's subject: the page's own
-/// card, faintly washed from its top in the list's colour (`accent`) as a
-/// list's page is (`OLListWash`), the header at its top and the title,
-/// large, at its foot, as a poster sets its name. With no list yet (an
-/// Inbox card before one is picked) it's a plain card: colour only where it
-/// says something. Its words are ink and secondary ink, which read on any
-/// wash.
+/// The selected list's glyph and the task title share one neutral panel.
 private struct TriageTaskCard<Header: View, Title: View>: View {
-    var accent: UInt32?
     @ViewBuilder var header: Header
     @ViewBuilder var title: Title
 
-    init(accent: UInt32?, @ViewBuilder header: () -> Header, @ViewBuilder title: () -> Title) {
-        self.accent = accent
+    init(@ViewBuilder header: () -> Header, @ViewBuilder title: () -> Title) {
         self.header = header()
         self.title = title()
     }
@@ -687,26 +663,7 @@ private struct TriageTaskCard<Header: View, Title: View>: View {
         }
         .padding(OLMetrics.cardPadding)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background {
-            ZStack {
-                if let accent { TriageWash(hex: accent).id(accent).transition(.opacity) }
-            }
-        }
         .olCard()
-    }
-}
-
-/// A list's colour over a triage card, as its page's header wears it: the
-/// list's derived wash (`OLListTint`, the same as the page's) at the card's
-/// top, eased out to nothing at its foot, so the card reads as tinted, not
-/// filled. Everything on it is ink.
-struct TriageWash: View {
-    let hex: UInt32
-
-    var body: some View {
-        LinearGradient(stops: OLListTint.stops(hex, over: OL.Pair.card), startPoint: .top, endPoint: .bottom)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }
 
@@ -827,8 +784,7 @@ private struct UndatedTriageCard: View {
         let calendar = env.settings.calendar
         let list = library.list(task.listID)
         VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
-            // The task washed in its list's own colour.
-            TriageTaskCard(accent: list?.accent.hex) {
+            TriageTaskCard {
                 // "🏡 Home · 4 days ago": a nested list by its path.
                 TriageCardHeader(task: task, icon: list?.icon ?? "",
                                  words: [ListsTaskOverview.source(of: task, in: library), CompactText.ago(task.createdAt, now: now)]
@@ -881,7 +837,7 @@ private struct UndatedTriageCard: View {
 }
 
 /// The pass done, as an accomplishment: a closed ring round the number
-/// reviewed, filling as it appears, the serif title, then a line of how
+/// reviewed, filling as it appears, the title, then a line of how
 /// many each kind of decision took (`TriageTallyLine`). With nothing
 /// reviewed, the ring holds a tick and a line says why there was nothing
 /// to do.
@@ -937,7 +893,7 @@ struct TriageFinished<Accessory: View>: View {
                         .stroke(OL.success, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                         .frame(width: 44, height: 44)
                         .onAppear {
-                            withAnimation(style.animation(.easeOut(duration: 0.35).delay(0.12))) { tickDrawn = true }
+                            withAnimation(style.animation(OLStyle.progress)) { tickDrawn = true }
                         }
                 }
             }
@@ -948,7 +904,7 @@ struct TriageFinished<Accessory: View>: View {
             .accessibilityAddTraits(.isStaticText)
             .accessibilityHidden(reviewed == 0)
             VStack(spacing: 6) {
-                OLTitle(title, size: 28, lineHeight: 32, style: .title)
+                OLTitle(title, size: 28, style: .title)
                     .multilineTextAlignment(.center)
                 if let message {
                     Text(message)
@@ -994,7 +950,7 @@ struct TriageTallyLine: View {
             .accessibilityIdentifier("triage.tally")
     }
 
-    /// The done tick in the status green, the rest in grey.
+    /// Emphasize the completed count.
     private func tint(_ decision: TriageSession.Decision) -> Color {
         decision == .done ? OL.success : OL.muted
     }

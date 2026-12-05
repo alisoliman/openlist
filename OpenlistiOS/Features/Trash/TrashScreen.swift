@@ -11,7 +11,7 @@ import UIKit
 /// as data: how many, split by how long ago each went in, and that nothing
 /// leaves until Trash is emptied (Openlist never empties it on a timer).
 /// Then the items, newest first, where from and when, each with the Mac's
-/// two words: Restore (with Undo), and Hold to erase in red, which erases it
+/// two words: Restore (with Undo), and Hold to erase, which erases it
 /// for good; a swipe to the left shows Erase too. Emptying Trash stands
 /// alone at the foot, set apart by place. A tap on Hold to erase or on Empty
 /// Trash asks instead, as VoiceOver's activation does: it can't hold. Empty,
@@ -22,7 +22,6 @@ struct TrashScreen: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
     @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 52
     @ScaledMetric(relativeTo: .footnote) private var legendDot: CGFloat = 8
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var entries: [TrashEntry] = []
     /// Trash couldn't be read: it says so, with Try again, rather than look
@@ -77,15 +76,9 @@ struct TrashScreen: View {
                     .accessibilityIdentifier("trash.eraseHint")
                 Text("Hold to empty Trash")
                     .font(OLFont.button)
-                    // Red words on a soft red fill in both appearances, as
-                    // the Mac's: the pale red well in light; in dark the
-                    // deep red well at half strength over the page, which
-                    // reads as red where a wash of the light red went
-                    // brown, and stops short of the solid well's shout
-                    // (6:1, 8:1 with Increase Contrast).
                     .foregroundStyle(OL.danger)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(OL.dangerSoft.opacity(colorScheme == .dark ? 0.5 : 1), in: .capsule)
+                    .background(OL.dangerSoft, in: .capsule)
                     // Its edge drawn where Increase Contrast draws cards'.
                     .overlay {
                         if contrast == .increased { Capsule().strokeBorder(OL.danger.opacity(0.6), lineWidth: 1) }
@@ -165,7 +158,7 @@ struct TrashScreen: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-        // The Mac's two words: Restore in the brand's, Hold to erase in red,
+        // The Mac's two words: Restore in the brand's, Hold to erase,
         // each in a 44 pt target.
         let restore = Button("Restore") { env.actions.restore([entry.id]) }
             .buttonStyle(.olLink(small: true))
@@ -296,7 +289,7 @@ struct TrashAges {
 }
 
 /// A Trash row's swipe to the left, as Mail's: it slides to show Erase on
-/// a red well, which asks before erasing for good, as a full swipe does,
+/// a destructive action, which asks before erasing for good, as a full swipe does,
 /// since nothing brings it back. One row open at a time; a tap on the
 /// row, or another row's swipe, closes it. VoiceOver has the row's own
 /// Erase button.
@@ -391,7 +384,7 @@ private struct TrashRowSwipe: ViewModifier {
     }
 
     private func settle(at value: CGFloat) {
-        withAnimation(style.animation(.snappy(duration: 0.22))) { offset = value }
+        withAnimation(style.animation(OLStyle.press)) { offset = value }
     }
 
     private func close() {

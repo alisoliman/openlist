@@ -323,7 +323,7 @@ final class AppEnvironment {
     /// it sees.
     private func watchWidgetInputs() {
         withObservationTracking {
-            _ = (settings.accent, settings.serifTitles, settings.firstWeekday, calendar.externalCalendars.revision)
+            _ = (settings.appearance, settings.accent, settings.serifTitles, settings.firstWeekday, calendar.externalCalendars.revision)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.widgetPublisher.scheduleRefresh()

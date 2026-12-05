@@ -153,7 +153,7 @@ struct TodayScheduleCard<Footer: View>: View {
                         .padding(.bottom, 16)
                 }
             }
-            .animation(style.animation(.snappy(duration: 0.25)), value: model.lines.map(\.id))
+            .animation(style.animation(OLStyle.progress), value: model.lines.map(\.id))
             .olFeedback(.selection, trigger: isFolded)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("today.schedule")
@@ -190,7 +190,7 @@ struct TodayScheduleCard<Footer: View>: View {
     /// Folds the card or opens it, the page below moving up or down with it,
     /// and keeps it so for the next launch.
     private func fold(_ isFolded: Bool) {
-        withAnimation(style.animation(.snappy(duration: 0.3))) { folded = isFolded }
+        withAnimation(style.animation(OLStyle.progress)) { folded = isFolded }
         storedFold = isFolded
     }
 

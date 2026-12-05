@@ -159,7 +159,7 @@ struct NXPanelRowStyle: ButtonStyle {
                 Image(systemName: "checkmark")
                     .font(.system(size: NXType.callout, weight: .bold))
                     .foregroundStyle(NX.ink)
-                    .animation(NX.cssEase(120)) { $0.opacity(isOn ? 1 : 0) }
+                    .animation(NX.ease(120)) { $0.opacity(isOn ? 1 : 0) }
                     .accessibilityHidden(true)
             }
             .foregroundStyle(NX.ink)
@@ -222,7 +222,7 @@ struct NXPanelField<Field: View>: View {
         .padding(.horizontal, 9)
         .background(NX.ink(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(focused ? style.focusRing : NX.ink(0.08), lineWidth: focused ? 1 : 0.5))
+            .strokeBorder(focused ? style.focusRing : NX.border, lineWidth: focused ? 2 : 0.5))
         .animation(.easeOut(duration: 0.12), value: focused)
     }
 }
@@ -262,7 +262,7 @@ struct NXNoticeCard<Actions: View>: View {
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
         .background(NX.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 11, style: .continuous), NX.ink(0.12)))
+        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 11, style: .continuous), NX.border))
         .accessibilityElement(children: .contain)
     }
 
