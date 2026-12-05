@@ -1,5 +1,7 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
+import WidgetKit
 
 var checks = 0
 
