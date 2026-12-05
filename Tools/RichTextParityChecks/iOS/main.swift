@@ -35,4 +35,6 @@ for sample in Parity.samples {
     try own.write(to: folder.appendingPathComponent("ios-\(sample.name).rtf"))
     try edited.write(to: folder.appendingPathComponent("ios-\(sample.name)-edited.rtf"))
 }
+let legacy = try Data(contentsOf: folder.appendingPathComponent("legacy-ios-task-styles.rtf"))
+check(Parity.preservesLegacyInlineCode(in: legacy), "The iPhone reads and edits inline code from older archives")
 print("\(checks) iPhone rich text checks passed; wrote \(Parity.samples.count * 2) fixtures")

@@ -24,7 +24,7 @@ enum NXEditor {
     static let heading2PointSize: CGFloat = 15.5
     /// 600 13.8/1.45.
     static let heading3PointSize: CGFloat = 13.8
-    static let codePointSize: CGFloat = 12.5
+    static let codePointSize: CGFloat = 14
     /// Heading 1's letter-spacing, −0.01em.
     static let heading1Kern: CGFloat = -0.2
 

@@ -45,9 +45,8 @@ enum OLFont {
     static let tabLabel = Font.system(size: 11, weight: .semibold)
     /// 11/18 bold: the dock's badge.
     static let badge = Font.caption2.weight(.bold)
-    /// 13/18 monospaced: a code line in a list's notes. Code only: times
-    /// are `trailing`.
-    static let mono = Font.footnote.monospaced()
+    /// Code uses the document editor's 14-point face at the default text size.
+    static let mono = Font.footnote.scaled(by: NXEditor.codePointSize / 13).monospaced()
     /// 11/14 tabular: the timeline's hours, "07:00", in SF.
     static let hour = Font.caption2.monospacedDigit()
     /// 22/28 bold: Task detail's title.
