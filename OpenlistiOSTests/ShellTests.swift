@@ -75,10 +75,9 @@ struct ShellTests {
         #expect(OLBackButton.shown("Supercalifragilisticexpialidocious") == "Supercalifragilisti…")
     }
 
-    /// The Live Activity's Done: the success words' green as the fill, its
-    /// words the green darkened, on the dark palette it always draws.
+    /// Done stays readable on the Live Activity's primary fill in both contrast settings.
     @Test func liveActivityDoneReads() {
-        #expect(OLColorMath.contrast(OL.Pair.onSuccess.dark, OL.Pair.successText.dark) >= 4.5)
-        #expect(OLColorMath.contrast(OL.Pair.onSuccess.increasedDark, OL.Pair.successText.increasedDark) >= 7)
+        #expect(OLColorMath.contrast(OL.Pair.onAccent.dark, OL.Pair.accent.dark) >= 4.5)
+        #expect(OLColorMath.contrast(OL.Pair.onAccent.increasedDark, OL.Pair.accent.increasedDark) >= 7)
     }
 }
