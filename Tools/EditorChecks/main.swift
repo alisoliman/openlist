@@ -798,7 +798,7 @@ check(NXEditor.nsFont(for: .heading1) == NSFont.systemFont(ofSize: 20, weight: .
     && NXEditor.nsFont(for: .bullet) == NSFont.systemFont(ofSize: 13.8)
     && NXEditor.nsFont(for: .paragraph) == NSFont.systemFont(ofSize: 13.5)
     && NXEditor.nsFont(for: .quote) == NSFont.systemFont(ofSize: 13.5)
-    && NXEditor.nsFont(for: .code) == NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular),
+    && NXEditor.nsFont(for: .code) == NSFont.monospacedSystemFont(ofSize: 14, weight: .regular),
     "Each kind uses the design's document font")
 check(NXEditor.lineHeight(for: .task) == 13.8 * 1.45 && NXEditor.lineHeight(for: .paragraph) == 13.5 * 1.55
     && NXEditor.lineHeight(for: .heading1) == 20 * 1.3 && NXEditor.lineHeight(for: .heading2) == 15.5 * 1.35,

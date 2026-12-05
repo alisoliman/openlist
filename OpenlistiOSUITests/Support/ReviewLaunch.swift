@@ -74,14 +74,29 @@ extension XCUIApplication {
     /// never hands the app its saved scene state again, so a later test of
     /// the place coming back after the system ends the app fails, however
     /// the app saved it.
-    func terminateInBackground() {
+    func terminateInBackground(file: StaticString = #filePath, line: UInt = #line) {
         if state == .runningForeground {
-            XCUIDevice.shared.press(.home)
-            let left = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "state != %d", XCUIApplication.State.runningForeground.rawValue), object: self)
-            XCTAssertEqual(XCTWaiter().wait(for: [left], timeout: 10), .completed, "Home must put the app in the background")
+            for _ in 0..<2 {
+                XCUIDevice.shared.press(.home)
+                // A predicate on the app captures its accessibility hierarchy,
+                // which can stall after Home. Wait for the process state itself.
+                if isBackgroundedOrStopped || wait(for: .runningBackground, timeout: 5) || isBackgroundedOrStopped {
+                    break
+                }
+            }
+            guard isBackgroundedOrStopped else {
+                XCTFail("Home did not background Openlist (state \(state.rawValue))", file: file, line: line)
+                return
+            }
         }
         terminate()
+    }
+
+    private var isBackgroundedOrStopped: Bool {
+        switch state {
+        case .runningBackground, .runningBackgroundSuspended, .notRunning: true
+        default: false
+        }
     }
 
     /// A screen by its route's identifier ("screen.today"), whatever its type.
