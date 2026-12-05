@@ -8,9 +8,10 @@ import SwiftUI
 /// Lists (mockup 09): browse the list cards or one task queue across lists.
 /// Labels open Find and archived lists remain folded away under the cards.
 ///
-/// 0.5 s (docs/design/ios-taste/C.md): a shelf of cards, each headed as its
-/// list's page is (its emoji on a tile of its colour under a soft wash of
-/// it), a large open count and a bar of how far through it is. The Tasks view is a queue of rows; both are on the utility canvas,
+/// 0.5 s (docs/design/ios-taste/C.md): a shelf of cards in full rows, each
+/// headed as its list's page is (its emoji on a neutral tile under a faint
+/// wash of its colour), a large open count in ink and a bar of how far
+/// through it is; the labels as a card in the last row's free slots. The Tasks view is a queue of rows; both are on the utility canvas,
 /// so the switch between them leaves the page as it is.
 struct ListsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
@@ -64,7 +65,9 @@ struct ListsScreen: View {
                 OLLoadingState("Getting your lists from iCloud…")
                     .padding(.top, 60)
             } else {
-                OLListGrid {
+                // Rows as full as the width allows, and the labels as a card
+                // in whatever slots the last row leaves (fix 25).
+                OLListShelf {
                     ForEach(lists) { list in
                         card(list)
                     }
@@ -73,22 +76,22 @@ struct ListsScreen: View {
                         namesList = true
                     }
                     .accessibilityIdentifier("lists.new")
-                }
-                .padding(.top, 16)
-                if !library.labels.isEmpty {
-                    let query = library.findQuery
-                    OLGroup("Labels") {
-                        OLFlowLayout {
+                    if !library.labels.isEmpty {
+                        let query = library.findQuery
+                        OLLabelsShelfCard {
                             ForEach(library.labels) { label in
                                 let key = query.key(for: label)
                                 OLChipButton(OLChip(key, dot: label.accent.color)) { navigator.open(.find(key)) }
                             }
                         }
+                        .accessibilityIdentifier("lists.labels")
+                        .olShelfFiller()
                     }
                 }
+                .padding(.top, 16)
                 if !archived.isEmpty {
                     OLFold("archived", count: archived.count, isExpanded: $showsArchived) {
-                        OLListGrid {
+                        OLListShelf {
                             ForEach(archived) { list in card(list) }
                         }
                     }

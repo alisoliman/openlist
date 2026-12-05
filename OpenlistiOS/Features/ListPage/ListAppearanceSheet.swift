@@ -10,13 +10,14 @@ import UIKit
 /// Colour: the list colours, the suggested emoji and any other from the
 /// emoji keyboard. A designed picker, not a form (docs/design/ios-taste/C.md):
 /// a live miniature of the list's header on top, then the colours as discs
-/// in rows as even as the width allows, and the emoji as a grid, each pick
-/// showing at once, one step with Undo.
+/// in rows as even as the width allows, and the emoji: a field for any
+/// emoji first, where it shows without scrolling at every text size, then
+/// the suggestions as a grid on neutral tiles. Each pick shows at once, one
+/// step with Undo. It opens full height and scrolls.
 struct ListAppearanceSheet: View {
     let list: TaskList
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
 
     private static let emojiColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
 
@@ -35,9 +36,10 @@ struct ListAppearanceSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     OLListPosterPreview(title: list.displayTitle, icon: glyph, hex: hex)
                     OLGroup("Colour", topSpacing: 20) {
+                        // In ink, as every word is (O2): the disc says the colour.
                         Text(list.accent.title)
                             .font(OLFont.groupHeader)
-                            .foregroundStyle(OLAccentTone.readable(hex))
+                            .foregroundStyle(OL.ink)
                             .accessibilityHidden(true)
                     } content: {
                         OLEvenGrid(cell: 48, spacing: 4) {
@@ -58,12 +60,12 @@ struct ListAppearanceSheet: View {
                         .olFeedback(.selection, trigger: list.accent)
                     }
                     OLGroup("Icon", topSpacing: 20) {
-                        let plate = EmojiCell.plate(hex, scheme: scheme)
                         VStack(spacing: 0) {
+                            otherEmoji(glyph)
                             LazyVGrid(columns: Self.emojiColumns, spacing: 4) {
                                 ForEach(ListIcon.suggestions, id: \.self) { emoji in
                                     Button { env.actions.setAppearance(icon: emoji, for: list) } label: {
-                                        EmojiCell(emoji: emoji, isOn: glyph == emoji, hex: hex, plate: plate)
+                                        EmojiCell(emoji: emoji, isOn: glyph == emoji)
                                     }
                                     .buttonStyle(OLPressStyle())
                                     .accessibilityAddTraits(glyph == emoji ? .isSelected : [])
@@ -71,8 +73,8 @@ struct ListAppearanceSheet: View {
                                 }
                             }
                             .padding(10)
+                            .overlay(alignment: .top) { OLSeparatorLine(separator: .inset(16)) }
                             .olFeedback(.selection, trigger: glyph)
-                            otherEmoji(glyph, hex: hex)
                         }
                         .olCard()
                     }
@@ -80,6 +82,9 @@ struct ListAppearanceSheet: View {
                 .padding(.bottom, 12)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // There's more below at the larger text sizes and in an iPad's
+            // shorter sheet: the indicator says so as it opens.
+            .scrollIndicatorsFlash(onAppear: true)
             // The emoji keyboard has no key that puts it away.
             .scrollDismissesKeyboard(.immediately)
             .accessibilityIdentifier("appearance.scroll")
@@ -90,58 +95,46 @@ struct ListAppearanceSheet: View {
     }
 
     /// Any emoji the suggestions don't have, from the emoji keyboard, with
-    /// the list's own beside it while it's one of those.
-    private func otherEmoji(_ glyph: String, hex: UInt32) -> some View {
+    /// the list's own beside it while it's one of those. First in the card,
+    /// so it's on screen as the sheet opens, whatever the text size.
+    private func otherEmoji(_ glyph: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "face.smiling").foregroundStyle(OL.muted).accessibilityHidden(true)
             EmojiField(prompt: "Any emoji") { env.actions.setAppearance(icon: $0, for: list) }
                 .frame(maxWidth: .infinity)
             if !ListIcon.suggestions.contains(glyph), !ListIcon.isSymbolName(glyph) {
-                EmojiCell(emoji: glyph, isOn: true, hex: hex)
+                EmojiCell(emoji: glyph, isOn: true)
                     .frame(width: 48)
+                    .padding(.vertical, 4)
                     .accessibilityAddTraits(.isSelected)
             }
         }
         .padding(.leading, 16)
         .padding(.trailing, 10)
         .frame(minHeight: 52)
-        .overlay(alignment: .top) { OLSeparatorLine(separator: .inset(16)) }
     }
 }
 
-/// An emoji to pick, on a plate of the list's colour. In light, the
-/// colour's palest tone over the sheet's card; in dark, the colour itself
-/// at a quarter, as the list's tile is (round 4: the pale tone over the
-/// dark card read as lavender-grey, the colour lost). The list's own is
-/// on a stronger plate and ringed in its colour, so the pick shows in the
-/// list's own hue, by the ring's shape as well as its colour.
+/// An emoji to pick, on the neutral tile every list's emoji sits on
+/// (`OLListTile.fill`, owner decision O1), so the grid reads as the icons
+/// will, not as the list's colour. The list's own is ringed in ink, so the
+/// pick shows by the ring's shape, not by a colour.
 private struct EmojiCell: View {
     let emoji: String
     let isOn: Bool
-    let hex: UInt32
-    /// Under the others (`plate(_:scheme:)`).
-    var plate: Color = .clear
-    @Environment(\.colorScheme) private var scheme
-
-    /// A lift under each glyph rather than a tile: the colour's palest
-    /// light tone at about a third in light, the colour at 25% in dark.
-    static func plate(_ hex: UInt32, scheme: ColorScheme) -> Color {
-        scheme == .dark ? OLColorPair.color(hex, opacity: 0.25)
-            : OLColorPair.color(OLColorPair.posterTone(hex, tier: 1).light, opacity: 0.35)
-    }
-
-    /// The list's own: its palest tone in light, the colour at 45% in dark.
-    private var picked: Color {
-        scheme == .dark ? OLColorPair.color(hex, opacity: 0.45) : OLAccentTone.pale(hex)
-    }
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         Text(emoji)
             .font(.system(size: 26))
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background { shape.fill(isOn ? picked : plate) }
-            .overlay { if isOn { shape.strokeBorder(OLAccentTone.readable(hex), lineWidth: 2.5) } }
+            .background { shape.fill(OLListTile.fill) }
+            .overlay {
+                // With Increase Contrast every tile has its edge, as the list's own tile does.
+                if isOn { shape.strokeBorder(OL.ink, lineWidth: 2.5) }
+                else if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) }
+            }
             .contentShape(shape)
             .contentShape(.hoverEffect, shape)
     }

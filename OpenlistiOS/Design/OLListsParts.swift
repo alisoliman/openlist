@@ -27,10 +27,6 @@ enum OLAccentTone {
 
     static func readable(_ hex: UInt32) -> Color { readablePair(hex).color }
     static func readable(_ accent: ListAccent) -> Color { readable(accent.hex) }
-
-    /// A colour's palest poster tone, which follows the appearance: a well
-    /// in the list's own hue.
-    static func pale(_ hex: UInt32) -> Color { OLColorPair.posterTone(hex, tier: 1).color }
 }
 
 // MARK: - The shelf card (Lists)
@@ -60,12 +56,13 @@ struct OLListNote: Equatable {
 }
 
 /// A list on Lists' shelf, headed as its page is: on the card's own
-/// surface, its emoji on the list's 20% tile (`OLListTile`, 44 pt) under a
-/// soft wash of its colour at the card's top, its name, its open count
+/// surface, its emoji on the neutral tile (`OLListTile`, 44 pt) under a
+/// faint wash of its colour at the card's top, its name, its open count
 /// large in ink, a bar of how far through it is in its colour once any is
-/// done, and one line saying what's most pressing. The colour names the list in the wash, the
-/// tile and the bar, and nowhere it would compete with the honey. One
-/// VoiceOver element: the name, then "7 open"; the rest as custom content.
+/// done, and one line saying what's most pressing. Every word and figure is
+/// ink (owner decision O2): the colour names the list only in the faint
+/// wash and the bar's fill. One VoiceOver element: the name, then "7 open";
+/// the rest as custom content.
 struct OLListShelfCard: View {
     let title: String
     let icon: String
@@ -139,8 +136,9 @@ struct OLListShelfCard: View {
         .accessibilityCustomContent("Status", note?.text ?? "")
     }
 
-    /// The list's colour at the page wash's 10%, eased out by `wash`
-    /// points down: its page's top, in miniature. The card clips it.
+    /// The list's colour at the page wash's strength (`OLListWash`), eased
+    /// out by `wash` points down: its page's top, in miniature, faint
+    /// enough to read as a tint. The card clips it.
     private var wash: some View {
         let color = OLColorPair.color(hex)
         return LinearGradient(stops: [.init(color: color.opacity(OLListWash.strength), location: 0),
@@ -167,13 +165,14 @@ struct OLCompactLabelStyle: LabelStyle {
 // MARK: - The page header (a list's page)
 
 /// The top of a list's page, as the Mac's header: on the page's own ground,
-/// a 56 pt tile of the list's colour behind its glyph (Icon & colour, on a
-/// list's page), the serif name beside it, and a quiet line of what's left
-/// ("7 open · 2 of 9 done") with a thin bar of how far through it is at its
-/// end. The list's colour names it in three quiet places: the tile, the
-/// bar's fill and `OLListWash` at the very top of the page. The tile keeps
-/// its size at every text size; at the accessibility sizes it sits beside
-/// the name's first line, and the line's parts stack.
+/// its glyph on the 56 pt neutral tile (Icon & colour, on a list's page),
+/// the serif name beside it, a quiet line of what's left ("7 open · 2 of 9
+/// done") and, right under that line, a thin bar of how far through it is,
+/// as wide as the name or the line, whichever is wider. The list's colour
+/// names it in two quiet places: the bar's fill and `OLListWash` at the
+/// very top of the page. The tile keeps its size at every text size; at the
+/// accessibility sizes it sits beside the name's first line, and the line's
+/// parts stack.
 ///
 /// The parts of the line are each a VoiceOver element, read as they show:
 /// "7 open", "2 of 9 done", "Archived".
@@ -200,6 +199,11 @@ struct OLListHeader<Tile: View, Accessory: View>: View {
         self.accessory = accessory()
     }
 
+    /// The name's and the line's own widths, which the bar under them
+    /// matches: it belongs to the words, not to the page's edge.
+    @State private var titleWidth: CGFloat = 0
+    @State private var lineWidth: CGFloat = 0
+
     var body: some View {
         let large = dynamicTypeSize.isAccessibilitySize
         HStack(alignment: large ? .top : .center, spacing: OLListTile.gap) {
@@ -207,6 +211,7 @@ struct OLListHeader<Tile: View, Accessory: View>: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: large ? .top : .center, spacing: 8) {
                     OLTitle(title)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     accessory
                 }
@@ -216,39 +221,32 @@ struct OLListHeader<Tile: View, Accessory: View>: View {
         }
     }
 
-    /// The line, and the bar at its end as the Mac's header has it; under
-    /// the line when they don't fit side by side, and the line's parts one
-    /// under another when they don't fit on one line.
+    /// The line, its parts one under another when they don't fit on one
+    /// line, and right under it the bar, as wide as the name or the line,
+    /// whichever is wider: the Mac's bar sits by "2 of 9 done" too.
     private var figures: some View {
         let parts = Self.parts(open: open, total: total, archived: archived)
         // A bar once something's done, as the Lists card has it: before
         // that, an empty track says nothing "3 open" doesn't.
         let showsBar = total > open
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
+        return VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
                 inline(parts)
-                if showsBar {
-                    Spacer(minLength: 0)
-                    bar.frame(width: Self.barWidth)
-                }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                inline(parts)
-                if showsBar { bar }
-            }
-            VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(parts.enumerated()), id: \.offset) { _, part in text(part) }
                 }
-                if showsBar { bar }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { lineWidth = $0 }
+            if showsBar {
+                bar.frame(maxWidth: max(titleWidth, lineWidth, Self.barMinimum))
             }
         }
         .font(OLFont.meta.monospacedDigit())
         .foregroundStyle(OL.muted)
     }
 
-    /// The bar's length beside the line.
-    private static var barWidth: CGFloat { 88 }
+    /// The bar's least length, under a short name and line ("Home", "1 open").
+    private static var barMinimum: CGFloat { 88 }
 
     /// How far through the list is, in its colour; the line says it in words.
     private var bar: some View {
@@ -300,24 +298,24 @@ extension OLListHeader where Accessory == EmptyView {
     }
 }
 
-/// A list's glyph on a tile of its colour: its emoji, or a symbol in the
-/// colour made readable, on the colour at 20% over the page (26% in dark,
-/// where a fifth of a colour sinks into the near-black), radius 14. A fixed
-/// 56 pt at every text size, as a page's icon is; 40 in Find's rows. With
-/// Increase Contrast a hairline draws its edge.
+/// A list's glyph on a neutral tile: its emoji (or a symbol in the colour
+/// made readable) on `sunken`, radius a quarter of its side. Neutral, not
+/// the list's colour (owner decision O1): the emoji is colour enough, and
+/// `sunken` reads on a card and on the page's ground alike, in light, dark
+/// and Increase Contrast, where a hairline draws its edge too. A fixed
+/// 56 pt at every text size, as a page's icon is; 44 on a Lists card, 40
+/// in Find's rows.
 struct OLListTile: View {
     let icon: String
     let hex: UInt32
     var size: CGFloat = OLListTile.size
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     static let size: CGFloat = 56
     /// Between the tile and the name.
     static let gap: CGFloat = 14
-
-    /// How much of the list's colour the tile is.
-    static func share(_ scheme: ColorScheme) -> Double { scheme == .dark ? 0.26 : 0.20 }
+    /// The tile's fill, the same wherever a list's emoji sits.
+    static var fill: Color { OL.sunken }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size / 4, style: .continuous)
@@ -325,7 +323,7 @@ struct OLListTile: View {
         OLListGlyph(icon: icon.isEmpty ? "📋" : icon, accent: OLAccentTone.readable(hex),
                     size: (size * 0.6).rounded(), scalesWithText: false)
             .frame(width: size, height: size)
-            .background { shape.fill(OLColorPair.color(hex, opacity: Self.share(scheme))) }
+            .background { shape.fill(Self.fill) }
             .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
             .accessibilityHidden(true)
     }
@@ -486,5 +484,169 @@ nonisolated struct OLEvenGrid: Layout {
             subview.place(at: CGPoint(x: bounds.minX + share * (column + 0.5), y: bounds.minY + row * (cell + spacing) + cell / 2),
                           anchor: .center, proposal: ProposedViewSize(width: share, height: cell))
         }
+    }
+}
+
+// MARK: - The shelf
+
+/// Lists' cards in rows as full as the width allows: as many columns of at
+/// least `minimum` as fit, then as few as still hold every card in that
+/// many rows, so five lists and "New list" are three and three on an iPad,
+/// not four and two over half a row of nothing. Each row is as tall as its
+/// tallest card, and every card in it is offered that height, so their last
+/// lines sit level. One column with `single` (the accessibility sizes).
+///
+/// A view marked `.olShelfFiller()` (Labels) takes the last row's free
+/// slots when the cards leave some, spanning them; otherwise it's a row of
+/// its own, the shelf's width, under the cards.
+nonisolated struct OLShelfGrid: Layout {
+    var minimum: CGFloat = 150
+    var spacing: CGFloat
+    var single = false
+
+    /// Where everything goes: each card's column and row, and the filler's
+    /// first column, span and row.
+    struct Plan: Equatable {
+        var columns: Int
+        var rows: Int
+        var fillerColumn = 0
+        var fillerSpan = 0
+        var fillerRow: Int?
+    }
+
+    /// The columns `cards` cards take across `width`, and where a filler goes.
+    func plan(cards: Int, hasFiller: Bool, width: CGFloat) -> Plan {
+        let fit = single ? 1 : max(1, Int((width + spacing) / (minimum + spacing)))
+        guard cards > 0 else { return Plan(columns: fit, rows: 0, fillerSpan: fit, fillerRow: hasFiller ? 0 : nil) }
+        let rows = (cards + fit - 1) / fit
+        let columns = (cards + rows - 1) / rows
+        var plan = Plan(columns: columns, rows: rows)
+        guard hasFiller else { return plan }
+        let free = rows * columns - cards
+        if free > 0 {
+            plan.fillerColumn = columns - free
+            plan.fillerSpan = free
+            plan.fillerRow = rows - 1
+        } else {
+            plan.fillerSpan = columns
+            plan.fillerRow = rows
+        }
+        return plan
+    }
+
+    private func split(_ subviews: Subviews) -> (cards: [LayoutSubview], filler: LayoutSubview?) {
+        var cards: [LayoutSubview] = []
+        var filler: LayoutSubview?
+        for subview in subviews {
+            if subview[OLShelfFillerKey.self], filler == nil { filler = subview } else { cards.append(subview) }
+        }
+        return (cards, filler)
+    }
+
+    private func cellWidth(_ width: CGFloat, columns: Int) -> CGFloat {
+        max(0, (width - CGFloat(columns - 1) * spacing) / CGFloat(columns))
+    }
+
+    private func spanWidth(_ cell: CGFloat, span: Int) -> CGFloat {
+        cell * CGFloat(span) + spacing * CGFloat(span - 1)
+    }
+
+    /// Each row's height: its tallest card's. A filler that would stand
+    /// taller than the cards beside it (many labels in one slot) takes a
+    /// row of its own instead, so no row grows past its cards.
+    private func rowHeights(_ subviews: Subviews, width: CGFloat) -> (plan: Plan, cell: CGFloat, heights: [CGFloat]) {
+        let (cards, filler) = split(subviews)
+        var plan = plan(cards: cards.count, hasFiller: filler != nil, width: width)
+        let cell = cellWidth(width, columns: plan.columns)
+        var heights = Array(repeating: CGFloat(0), count: plan.rows)
+        for (index, card) in cards.enumerated() {
+            let row = index / plan.columns
+            heights[row] = max(heights[row], card.sizeThatFits(ProposedViewSize(width: cell, height: nil)).height)
+        }
+        guard let filler, let row = plan.fillerRow else { return (plan, cell, heights) }
+        if row < plan.rows {
+            let beside = filler.sizeThatFits(ProposedViewSize(width: spanWidth(cell, span: plan.fillerSpan), height: nil)).height
+            if beside <= heights[row] { return (plan, cell, heights) }
+            plan.fillerColumn = 0
+            plan.fillerSpan = plan.columns
+            plan.fillerRow = plan.rows
+        }
+        heights.append(filler.sizeThatFits(ProposedViewSize(width: spanWidth(cell, span: plan.fillerSpan), height: nil)).height)
+        return (plan, cell, heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? (minimum * 2 + spacing)
+        let heights = rowHeights(subviews, width: width).heights
+        let height = heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1))
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (plan, cell, heights) = rowHeights(subviews, width: bounds.width)
+        var tops: [CGFloat] = []
+        var y = bounds.minY
+        for height in heights {
+            tops.append(y)
+            y += height + spacing
+        }
+        var card = 0
+        for subview in subviews {
+            if subview[OLShelfFillerKey.self], let row = plan.fillerRow {
+                let x = bounds.minX + CGFloat(plan.fillerColumn) * (cell + spacing)
+                subview.place(at: CGPoint(x: x, y: tops[row]), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: spanWidth(cell, span: plan.fillerSpan), height: heights[row]))
+                continue
+            }
+            let row = card / plan.columns, column = card % plan.columns
+            card += 1
+            subview.place(at: CGPoint(x: bounds.minX + CGFloat(column) * (cell + spacing), y: tops[row]), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: cell, height: heights[row]))
+        }
+    }
+}
+
+nonisolated private struct OLShelfFillerKey: LayoutValueKey {
+    static let defaultValue = false
+}
+
+extension View {
+    /// Marks the view `OLShelfGrid` puts in the last row's free slots.
+    func olShelfFiller() -> some View { layoutValue(key: OLShelfFillerKey.self, value: true) }
+}
+
+/// Lists' shelf: `OLShelfGrid` with the design's card gap, one column at
+/// the accessibility sizes, as the card grid has it.
+struct OLListShelf<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        OLShelfGrid(spacing: OLMetrics.cardGap, single: dynamicTypeSize.isAccessibilitySize) { content }
+    }
+}
+
+/// The person's labels as a card on the shelf, each a chip that opens Find
+/// on it: in the free slots beside the last list cards, or a row of its own
+/// under them. Its top is level with the cards' beside it.
+struct OLLabelsShelfCard<Chips: View>: View {
+    @ViewBuilder var chips: Chips
+
+    init(@ViewBuilder chips: () -> Chips) { self.chips = chips() }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Labels")
+                .font(OLFont.groupHeader)
+                .foregroundStyle(OL.muted)
+                .accessibilityAddTraits(.isHeader)
+            OLFlowLayout { chips }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .olCard()
+        .accessibilityElement(children: .contain)
     }
 }
