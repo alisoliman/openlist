@@ -49,6 +49,7 @@ struct TodayScheduleCard<Footer: View>: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Where Today keeps the card folded.
     static var foldedKey: String { "phone.today.scheduleFolded" }
@@ -223,11 +224,19 @@ struct TodayScheduleCard<Footer: View>: View {
                 // The screen's one primary action, under the line it acts on.
                 VStack(alignment: .leading, spacing: 4) {
                     workButton(drawn, id: id)
+                    let large = dynamicTypeSize.isAccessibilitySize
                     Button { work.play(env) } label: {
                         // The page sets ink on everything; the fill's words are white.
-                        Label(title, systemImage: symbol).foregroundStyle(OL.onAccent)
+                        // At the accessibility sizes the capsule is the card's
+                        // width and its words keep one line, giving up a
+                        // little size before they'd break.
+                        Label(title, systemImage: symbol)
+                            .foregroundStyle(OL.onAccent)
+                            .lineLimit(large ? 1 : nil)
+                            .minimumScaleFactor(large ? 0.8 : 1)
+                            .frame(maxWidth: large ? .infinity : nil)
                     }
-                    .olPrimaryButton()
+                    .olPrimaryButton(block: large)
                     .padding(.bottom, 10)
                 }
             } else {

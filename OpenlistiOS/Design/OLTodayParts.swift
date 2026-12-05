@@ -198,23 +198,31 @@ struct OLNowLead: View {
 
 /// One of a dashboard's sections as a card (the DNA's card grammar, the rows
 /// a level down inside it): its label and count as a module label at the top
-/// of the card, then its rows, separated as `OLCardRows` separates them.
+/// of the card, then its rows, separated as `OLCardRows` separates them. The
+/// card is the fill its task rows paint under them (their swipe), so the
+/// header and the rows are one surface. A section that means something
+/// (Overdue) says so in its symbol's colour alone (`symbolTint`); its words
+/// stay the section's ink, so no header shouts.
 struct OLSectionCard<Item: Identifiable, Row: View>: View {
     let title: String
     let symbol: String
     var tint: Color = OL.muted
+    /// The symbol's colour where it differs from the words'.
+    var symbolTint: Color?
     let count: Int
     let items: [Item]
     var depth: (Item) -> Int = { _ in 0 }
     var shadow: OLShadow?
     @ViewBuilder var row: (Item, _ separator: OLSeparator) -> Row
+    @Environment(\.olSurfaceMode) private var surfaceMode
 
-    init(_ title: String, symbol: String, tint: Color = OL.muted, count: Int, items: [Item],
+    init(_ title: String, symbol: String, tint: Color = OL.muted, symbolTint: Color? = nil, count: Int, items: [Item],
          depth: @escaping (Item) -> Int = { _ in 0 }, shadow: OLShadow? = nil,
          @ViewBuilder row: @escaping (Item, _ separator: OLSeparator) -> Row) {
         self.title = title
         self.symbol = symbol
         self.tint = tint
+        self.symbolTint = symbolTint
         self.count = count
         self.items = items
         self.depth = depth
@@ -227,7 +235,15 @@ struct OLSectionCard<Item: Identifiable, Row: View>: View {
             // The header's element is its words alone, not the row's empty
             // end: VoiceOver's ring hugs them, and a point on them finds it.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                OLModuleLabel(title, symbol: symbol, tint: tint)
+                // `OLModuleLabel`'s, with the symbol's own colour.
+                HStack(spacing: 5) {
+                    Image(systemName: symbol)
+                        .imageScale(.small)
+                        .foregroundStyle(symbolTint ?? tint)
+                    Text(title)
+                }
+                .font(OLFont.unit)
+                .foregroundStyle(tint)
                 Text("\(count)")
                     .font(OLFont.unit.monospacedDigit())
                     .foregroundStyle(OL.muted)
@@ -247,9 +263,7 @@ struct OLSectionCard<Item: Identifiable, Row: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Task rows paint the surface under them (their swipe), so the card
-        // is the surface too, on a dashboard as on a utility page.
-        .olCard(fill: OL.surface, shadow: shadow ?? .card)
+        .olCard(fill: surfaceMode.card, shadow: shadow ?? .card)
     }
 }
 
