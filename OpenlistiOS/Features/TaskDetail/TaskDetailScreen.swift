@@ -218,6 +218,8 @@ private struct TaskDetailPage: View {
         // in, at the size a list's page sets its own.
         TextField("Task", text: $title.value, axis: .vertical)
             .font(OLFont.posterTitle(bold: legibilityWeight == .bold))
+            // The compact bar's title once the page has scrolled.
+            .olScreenTitle(task.displayTitle)
             .foregroundStyle(done ? OL.muted : OL.ink)
             .strikethrough(done, color: OL.muted)
             .focused($focus, equals: .title)

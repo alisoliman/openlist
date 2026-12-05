@@ -268,7 +268,6 @@ big rounded digits, and two capsules: Pause and Done.
 - Every screen: `OLScreen` caps the column at `OLMetrics.paperWidth` (760); on an iPad in landscape that leaves about 95 pt either side, which a dashboard could fill with an `OLCardGrid` of two columns.
 
 - Task detail (session D), round 5: put `.olScreenTitle(task.displayTitle)` on the title field (`titleField(done:)` in `TaskDetailScreen.swift`), so its compact bar names the task once the title is more than half under it; without it the bar shows only the chevron, once the top bar has scrolled away.
-- Timeline and Work (session A), round 5: `OLFont.monoHour` is now SF with tabular digits; switch `OLCalendarViews.swift` and `OLWorkParts.swift` to its new name, `OLFont.hour`, and the alias can go.
 
 - Rows (sessions A, B, C), round 2: read `\.olOpenTaskID` and, when it is the row's task, draw `OL.selectionWash` behind the row and add `.isSelected`, so the row whose task is open in the iPad's task column shows selected.
 

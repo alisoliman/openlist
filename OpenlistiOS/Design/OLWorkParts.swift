@@ -65,7 +65,7 @@ struct OLDayStrip: View {
                 Spacer()
                 Text(CompactText.clock(to, calendar: calendar))
             }
-            .font(OLFont.monoHour)
+            .font(OLFont.hour)
             .foregroundStyle(OL.muted)
         }
         .accessibilityHidden(true)

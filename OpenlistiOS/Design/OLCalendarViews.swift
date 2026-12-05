@@ -199,7 +199,7 @@ struct OLTimelineGrid: View {
                 // text grows, so the hour grows too; only past the gutter's
                 // widest does it shrink to fit rather than run under the blocks.
                 Text(String(format: "%02d:00", hour))
-                    .font(OLFont.monoHour)
+                    .font(OLFont.hour)
                     .foregroundStyle(OL.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)

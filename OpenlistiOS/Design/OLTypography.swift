@@ -60,9 +60,6 @@ enum OLFont {
     static let mono = Font.footnote.monospaced()
     /// 11/14 tabular: the timeline's hours, "07:00", in SF.
     static let hour = Font.caption2.monospacedDigit()
-    /// The hours' old name, for the callers still using it: `hour`, in SF
-    /// with tabular digits.
-    static let monoHour = hour
     /// 22/28 bold: Task detail's title.
     static let detailTitle = Font.title2.weight(.bold)
     /// 22/28: the triage card's title.

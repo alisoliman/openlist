@@ -150,14 +150,16 @@ struct OLScreen<TopBar: View, Content: View>: View {
         let dockRoom: CGFloat
 
         var body: some View {
+            // Measured from the bottom safe area's top, which the dock stands
+            // on, so the solid part starts at the dock's top; the page runs
+            // on under the home indicator.
             VStack(spacing: 0) {
                 LinearGradient(colors: [page.opacity(0), page], startPoint: .top, endPoint: .bottom)
                     .frame(height: 48)
                 page
+                    .frame(height: dockRoom)
+                    .background(page.ignoresSafeArea(edges: .bottom))
             }
-            // From the bottom safe area's top, which the dock stands on.
-            .frame(height: 48 + dockRoom)
-            .ignoresSafeArea(edges: .bottom)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
