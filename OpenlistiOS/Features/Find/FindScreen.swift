@@ -50,6 +50,19 @@ struct FindScreen: View {
 
     // MARK: Results
 
+    /// The list every one of `results` is in, when they share one.
+    static func sharedList(of results: [Block], in library: NextLibrary) -> TaskList? {
+        guard let id = results.first?.listID ?? nil, results.allSatisfy({ $0.listID == id }) else { return nil }
+        return library.list(id)
+    }
+
+    /// The results' header: "4 tasks", or "4 tasks in Weekend in Kyoto"
+    /// when they're all in one list.
+    static func resultsTitle(count: Int, list: String?) -> String {
+        let tasks = "\(count) \(count == 1 ? "task" : "tasks")"
+        return list.map { "\(tasks) in \($0)" } ?? tasks
+    }
+
     /// Active lists whose name holds every word typed, in the sidebar's
     /// order: Find's Lists group.
     static func lists(matching words: [String], in library: NextLibrary) -> [TaskList] {
@@ -185,12 +198,15 @@ private struct FindPage: View {
                 if !results.isEmpty {
                     let open = results.filter { !$0.isCompleted }
                     let done = results.filter(\.isCompleted)
-                    OLGroup("\(results.count) \(results.count == 1 ? "task" : "tasks")") {
-                        if !open.isEmpty { rows(open, words: words) }
+                    // Every result in one list: the header names it, once,
+                    // and the rows leave out the list they'd all repeat.
+                    let shared = FindScreen.sharedList(of: results, in: library)
+                    OLGroup(FindScreen.resultsTitle(count: results.count, list: shared?.displayTitle)) {
+                        if !open.isEmpty { rows(open, words: words, namesList: shared == nil) }
                         if !done.isEmpty {
                             OLGroupHeader("Done")
                                 .padding(.top, open.isEmpty ? 0 : 10)
-                            rows(done, words: words)
+                            rows(done, words: words, namesList: shared == nil)
                         }
                     }
                     .accessibilityIdentifier("find.results")
@@ -208,9 +224,11 @@ private struct FindPage: View {
         }
     }
 
-    private func rows(_ tasks: [Block], words: [String]) -> some View {
+    /// The tasks as card rows, each with its list unless the group's
+    /// header names the one they share.
+    private func rows(_ tasks: [Block], words: [String], namesList: Bool) -> some View {
         OLCardRows(tasks, lazy: true) { task, separator in
-            PhoneTaskRow(task: task, context: .list, subtitle: library.list(task.listID)?.displayTitle,
+            PhoneTaskRow(task: task, context: .list, subtitle: namesList ? library.list(task.listID)?.displayTitle : nil,
                          separator: separator, highlight: words)
         }
     }
@@ -325,7 +343,7 @@ private struct FindPage: View {
 }
 
 /// A list Find's words name: its glyph on its tile, its name with the
-/// words lit, its open count. Opens the list. At the accessibility sizes
+/// words lit, its open count in ink. Opens the list. At the accessibility sizes
 /// the count goes under the name, which keeps the row's width for its words.
 private struct FindListRow: View {
     let list: TaskList
@@ -351,9 +369,10 @@ private struct FindListRow: View {
                         .foregroundStyle(OL.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        // Ink, as every figure is: in a colour it read as a link.
                         Text(open, format: .number)
                             .font(OLFont.statSmall)
-                            .foregroundStyle(OLAccentTone.readable(hex))
+                            .foregroundStyle(OL.ink)
                         Text("open")
                             .font(OLFont.unit)
                             .foregroundStyle(OL.muted)

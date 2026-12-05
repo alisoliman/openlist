@@ -745,15 +745,22 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.lists", timeout: 20)
         app.buttons["#travel"].tap()
         app.waitForScreen("screen.find")
-        XCTAssertTrue(app.staticTexts["4 tasks"].waitForExistence(timeout: 5))
+        // Every #travel task is in one list: the header names it once.
+        XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))
         snap(app, "find")
         app.buttons["find.filter.done"].tap()
-        XCTAssertTrue(app.staticTexts["5 tasks"].waitForExistence(timeout: 5))
+        XCTAssertTrue(results(beginningWith: "5 tasks", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Reply to Kasuga about the tatami room"].exists)
         app.buttons["find.filter.done"].tap()
-        XCTAssertTrue(app.staticTexts["4 tasks"].waitForExistence(timeout: 5))
+        XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
         app.buttons["find.filter.starred"].tap()
-        XCTAssertTrue(app.staticTexts["1 task"].waitForExistence(timeout: 5))
+        XCTAssertTrue(results(beginningWith: "1 task", in: app).waitForExistence(timeout: 5))
+    }
+
+    /// Find's results header: "4 tasks", with "in <list>" after when they share one.
+    @MainActor
+    private func results(beginningWith count: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", count, count + " in ")).firstMatch
     }
 
     // MARK: Activity, Settings and Trash

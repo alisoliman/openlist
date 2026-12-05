@@ -7,9 +7,9 @@ import SwiftData
 import SwiftUI
 
 /// A list's page (mockup 10; docs/design/ios-taste/C.md), headed as the
-/// Mac's is: on the page's own ground, its glyph on a tile of its colour,
-/// its serif name, "7 open · 2 of 9 done" and a thin bar in its colour, its
-/// colour otherwise only a soft wash at the very top. Then its tasks as its
+/// Mac's is: on the page's own ground, its glyph on a neutral tile, its
+/// serif name, "7 open · 2 of 9 done" with a thin bar in its colour right
+/// under it, its colour otherwise only a soft wash at the very top. Then its tasks as its
 /// document orders them with subtasks under their task, the done ones
 /// folded under "N done", and lists nested in it. The check-circle
 /// selects many (mockup 11); the menu renames, sorts, archives or trashes it,
@@ -110,7 +110,7 @@ struct ListPageScreen: View {
             }
             if !children.isEmpty {
                 OLGroup("Lists") {
-                    OLListGrid {
+                    OLListShelf {
                         ForEach(children) { child in
                             ListShelfCard(list: child, shadow: .softCard) { navigator.open(.list(child.id)) }
                         }

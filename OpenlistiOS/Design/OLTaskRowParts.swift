@@ -12,11 +12,14 @@ import SwiftUI
 // MARK: - Metadata chips
 
 /// A row's value as a small capsule (`OLTrailing`'s chip form): a date on a
-/// tinted well (late in `dangerSoft`, today in `accentSoft`, done in
-/// `successSoft`, any other day in `sunken`) with a calendar glyph, or a
-/// clock for a due time ("18:00", "Fri 25, 18:00", as the Mac's chip), so
-/// the chip says "date" by its shape as well as its colour; a star or a
-/// repeat alone as a bare glyph. 21 pt high at the default text size.
+/// well (today in `accentSoft`, done in `successSoft`, any other day in
+/// `sunken`, late too) with a calendar glyph, or a clock for a due time
+/// ("18:00", "Fri 25, 18:00", as the Mac's chip), so the chip says "date"
+/// by its shape as well as its colour; a star or a repeat alone as a bare
+/// glyph. Late is `danger` words and a calendar with a "!" on the neutral
+/// well every other day's chip has: a red fill under red words was the
+/// heaviest thing on a dark screen, and the glyph says late without the
+/// red. 21 pt high at the default text size.
 struct OLTaskChip: View {
     let trailing: OLTrailing
     @ScaledMetric(relativeTo: .caption) private var glyphSize: CGFloat = 10.5
@@ -72,10 +75,9 @@ struct OLTaskChip: View {
 
     private var fill: Color {
         switch trailing.tone {
-        case .late: OL.dangerSoft
         case .due: OL.accentSoft
         case .done: OL.successSoft
-        case .muted, .star: OL.sunken
+        case .muted, .star, .late: OL.sunken
         }
     }
 }
@@ -209,11 +211,15 @@ struct OLTaskMarks: View {
 
 // MARK: - Highlight
 
-/// Words found in a title or note, lit where they occur: semibold, in the
-/// accent's words on its soft well, so a match reads by weight as well as
-/// colour.
+/// Words found in a title or note, lit where they occur: bold, in ink, on
+/// the ink at a fifth (`fill`), so a match reads by weight as well as by its
+/// well. A fifth of the ink is a mid grey on a white card and a lift on a
+/// dark one, where `accentSoft` sank into the card; with Increase Contrast
+/// the ink is pure black or white, so the well deepens with it.
 enum OLMatchHighlight {
     static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+    /// The well behind a match.
+    static var fill: Color { OL.accent.opacity(0.2) }
 
     static func attributed(_ text: String, words: [String]) -> AttributedString {
         var attributed = AttributedString(text)
@@ -222,7 +228,7 @@ enum OLMatchHighlight {
             while start < attributed.endIndex, let range = attributed[start...].range(of: word, options: options) {
                 attributed[range].inlinePresentationIntent = .stronglyEmphasized
                 attributed[range].foregroundColor = OL.accentText
-                attributed[range].backgroundColor = OL.accentSoft
+                attributed[range].backgroundColor = fill
                 start = range.upperBound
             }
         }

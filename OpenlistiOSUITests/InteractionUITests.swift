@@ -57,7 +57,8 @@ final class InteractionUITests: XCTestCase {
         snapshot(app, "find-no-results-done")
         include.tap()
         XCTAssertTrue(app.buttons["Reply to Kasuga about the tatami room"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["1 task"].exists)
+        // One list holds it: the header names the list (round 5, fix 19).
+        XCTAssertTrue(app.staticTexts["1 task in Weekend in Kyoto"].exists)
 
         let field = app.textFields.firstMatch
         field.tap()
@@ -76,7 +77,7 @@ final class InteractionUITests: XCTestCase {
     @MainActor
     func testSearchFieldClearButton() {
         let app = launch("find:#travel", screen: "find")
-        XCTAssertTrue(app.staticTexts["4 tasks"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
         XCTAssertTrue(app.screen("find.start").waitForExistence(timeout: 5), "An empty search offers labels and lists")
         XCTAssertFalse(app.buttons["Clear"].exists)
