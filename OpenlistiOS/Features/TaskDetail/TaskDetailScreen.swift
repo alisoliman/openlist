@@ -53,8 +53,6 @@ private struct TaskDetailPage: View {
     /// The subtask field is up, from Add subtask.
     @State private var addsSubtask = false
     @State private var sheet: DetailSheet?
-    /// How tall Trash and Start working stand, for the page to scroll clear of.
-    @State private var barHeight: CGFloat = 56
     @FocusState private var focus: Field?
 
     private enum Field: Hashable { case title, note, subtask }
@@ -70,11 +68,14 @@ private struct TaskDetailPage: View {
         let now = env.now
         let closing = actions.isClosing(task.id)
         let done = task.isCompleted || closing
-        // Trash and Start working float in the dock's place over the page,
-        // as the dock floats over a tab's: the page's last card scrolls up
-        // clear of them (`olDockRoom`), fading as it goes under them. Out of
-        // the way while typing, as the tab dock goes behind the keyboard:
-        // the field being edited keeps the room above it.
+        // Trash and Start working stand in the dock's place, on a band of
+        // the page's ground (`DetailBarGround`) that the page scrolls under:
+        // nothing shows under or between them, at rest or scrolled. The
+        // bar is the scroll's bottom inset, so its last card comes to rest
+        // 56 pt above the bar, as a tab's does above the dock, at every
+        // text size and in the iPad's task column. Out of the way while
+        // typing, as the tab dock goes behind the keyboard: the field
+        // being edited keeps the room above it.
         OLScreen(identifier: PhoneRoute.taskDetail(task.id).screenIdentifier) {
             header(done: done, closing: closing)
             // The note in ink, as what's written; the prompt for one in
@@ -99,15 +100,18 @@ private struct TaskDetailPage: View {
             history(now: now)
                 .padding(.top, OLMetrics.groupGap)
         }
-        .environment(\.olDockRoom, focus == nil ? max(0, barHeight - dockDrop) : 0)
-        .overlay(alignment: .bottom) {
+        // The bar's room is the inset below, not the tab dock's.
+        .environment(\.olDockRoom, 0)
+        // 16 pt over the bar's top (which drops with the dock's, `olDockDrop`),
+        // and the 40 pt under the page's last card: 56 pt clear of it.
+        .safeAreaInset(edge: .bottom, spacing: max(0, 16 - dockDrop)) {
             if focus == nil {
                 dock(done: done)
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
+                    .background(alignment: .top) { DetailBarGround(drop: dockDrop) }
                     .transition(.opacity)
             }
         }
-        .background(OL.canvas.ignoresSafeArea())
+        .background(OLSurfaceMode.utility.page.ignoresSafeArea())
         .animation(style.fading(.snappy(duration: 0.2)), value: focus == nil)
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -363,10 +367,10 @@ private struct TaskDetailPage: View {
                     }
                 } label: {
                     // The flag the rows draw, in ink, before its level's
-                    // word; None in grey, without one.
+                    // word; with none set, what a tap does, quietly.
                     OLPropertyCard("Priority", symbol: "flag") {
                         if task.priority == .none {
-                            Text("None").foregroundStyle(OL.muted)
+                            OLPropertyPrompt("Add priority")
                         } else {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 // A step under the words' size, so the
@@ -383,12 +387,16 @@ private struct TaskDetailPage: View {
             } trailing: {
                 Button { sheet = .labels } label: {
                     OLPropertyCard("Labels", symbol: "number", accessory: "chevron.right") {
-                        // Each label's colour as a dot before its name.
-                        (labels.isEmpty ? Text("None") : Text.olLabels(labels.map { ($0.name, $0.accent.color) }))
-                            .font(OLFont.rowTitleStrong)
-                            .foregroundStyle(labels.isEmpty ? OL.muted : OL.ink)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
-                            .accessibilityLabel(labels.isEmpty ? "None" : labels.map { "#\($0.name)" }.joined(separator: " "))
+                        if labels.isEmpty {
+                            OLPropertyPrompt("Add labels")
+                        } else {
+                            // Each label's colour as a dot before its name.
+                            Text.olLabels(labels.map { ($0.name, $0.accent.color) })
+                                .font(OLFont.rowTitleStrong)
+                                .foregroundStyle(OL.ink)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                                .accessibilityLabel(labels.map { "#\($0.name)" }.joined(separator: " "))
+                        }
                     }
                 }
                 .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
@@ -407,7 +415,7 @@ private struct TaskDetailPage: View {
     }
 
     /// The calendar slot when it has one, "Today, 10:00–11:30"; else when
-    /// it's due, toned as a row's date is; else None.
+    /// it's due, toned as a row's date is; else, quietly, Add date.
     @ViewBuilder private func when(now: Date) -> some View {
         let calendar = env.settings.calendar
         if let slot = slot(now: now) {
@@ -421,7 +429,7 @@ private struct TaskDetailPage: View {
         } else if let until = task.deferredUntil, InboxPolicy.isSnoozed(task, now: now, calendar: calendar) {
             Text("Snoozed until \(CompactText.day(until, now: now, calendar: calendar))").foregroundStyle(OL.muted)
         } else {
-            Text("None").foregroundStyle(OL.muted)
+            OLPropertyPrompt("Add date")
         }
     }
 
@@ -798,6 +806,39 @@ private struct TaskDetailPage: View {
         else { return }
         env.store.setNote(text, for: task)
         note.reset(to: text)
+    }
+}
+
+/// The page's ground under Trash and Start working: clear 48 pt above the
+/// bar's top, solid from 28 pt above it on down to the screen's edge, so
+/// what scrolls under the bar fades out before it and nothing shows between
+/// its buttons. The page's last card rests 56 pt above the bar, clear of it.
+/// The solid part takes the taps that would otherwise reach a card hidden
+/// under it; the fade lets them through to what it's over.
+private struct DetailBarGround: View {
+    /// How far the bar is drawn below its frame (`olDockDrop`).
+    let drop: CGFloat
+
+    private static let fade: CGFloat = 20
+    private static let solidAbove: CGFloat = 28
+
+    var body: some View {
+        let page = OLSurfaceMode.utility.page
+        VStack(spacing: 0) {
+            // Short and eased, so what's at the fold is all but gone
+            // before the solid part starts, not a half-line cut by it.
+            LinearGradient(stops: [.init(color: page.opacity(0), location: 0),
+                                   .init(color: page.opacity(0.6), location: 0.35),
+                                   .init(color: page.opacity(0.92), location: 0.7),
+                                   .init(color: page, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.fade)
+                .allowsHitTesting(false)
+            page
+        }
+        .padding(.top, drop - Self.fade - Self.solidAbove)
+        .ignoresSafeArea(edges: .bottom)
+        .accessibilityHidden(true)
     }
 }
 
