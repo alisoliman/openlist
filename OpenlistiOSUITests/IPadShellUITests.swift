@@ -297,6 +297,9 @@ final class IPadShellUITests: XCTestCase {
     /// end. Triage one by one isn't needed there.
     func testTheInboxTriagesBesideItsRows() throws {
         try requireIPad()
+        // Landscape, where a card centred in its column stood well above the rows.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "inbox"])
         app.launch()
         app.waitForScreen("screen.inbox", timeout: 20)
@@ -307,6 +310,12 @@ final class IPadShellUITests: XCTestCase {
         }
         XCTAssertTrue(title.waitForExistence(timeout: 10), "The card stands beside the rows")
         XCTAssertTrue(shows("Send Jun the photos from Nara"), "The first row's card is on show")
+        // Details sits at the card's top; the row's button is the whole row
+        // (the card's title has the same words).
+        let firstRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@",
+                                                        "Send Jun the photos from Nara", "triage.title")).firstMatch
+        XCTAssertLessThan(abs(app.buttons["triage.details"].frame.minY - firstRow.frame.minY), 24,
+                          "The card's top is level with the first row's")
         XCTAssertFalse(app.buttons["inbox.triage"].exists, "Beside the card, Triage one by one isn't needed")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Return the library books")).firstMatch.tap()
         XCTAssertTrue(shows("Return the library books"), "A tap on a row shows its card")
