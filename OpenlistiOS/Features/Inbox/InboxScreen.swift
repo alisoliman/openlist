@@ -33,6 +33,10 @@ struct InboxScreen: View {
     /// The row picked beside the card, by a tap or a decision moving on;
     /// nil for the first still to triage.
     @State private var picked: UUID?
+    /// The rows' column's top bar's height, and how far under it the first
+    /// row stands: where the card beside them starts, level with that row.
+    @State private var barHeight: CGFloat = 0
+    @State private var rowsTop: CGFloat = 0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { _ in
@@ -73,7 +77,8 @@ struct InboxScreen: View {
                         .frame(width: 1)
                         .ignoresSafeArea()
                         .accessibilityHidden(true)
-                    InboxTriagePane(card: card, queue: queue) { decided in
+                    InboxTriagePane(card: card, queue: queue,
+                                    top: rowsTop > 0 ? OLMetrics.screenTop + barHeight + rowsTop : 0) { decided in
                         picked = Self.next(after: decided.id, in: captures, queue: queue)
                     }
                 }
@@ -139,66 +144,75 @@ struct InboxScreen: View {
                 }
             }
             .padding(.top, 4)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
         } content: {
-            if captures.isEmpty && snoozed.isEmpty {
-                if env.awaitsFirstImport(library) {
-                    OLLoadingState("Getting your lists from iCloud…")
-                        .padding(.top, 80)
+            // One column, so the first row's place in it holds still as it
+            // scrolls.
+            VStack(alignment: .leading, spacing: 0) {
+                if captures.isEmpty && snoozed.isEmpty {
+                    if env.awaitsFirstImport(library) {
+                        OLLoadingState("Getting your lists from iCloud…")
+                            .padding(.top, 80)
+                    } else {
+                        // The rows' ghost: what will be here, not a sentence about it.
+                        OLSkeletonState(.rows(3), title: "Inbox is empty",
+                                        message: "What you capture lands here, to file or schedule later.",
+                                        actionTitle: "Capture something") { navigator.open(.capture(CaptureRequest())) }
+                            .padding(.top, OLMetrics.headerGap)
+                    }
                 } else {
-                    // The rows' ghost: what will be here, not a sentence about it.
-                    OLSkeletonState(.rows(3), title: "Inbox is empty",
-                                    message: "What you capture lands here, to file or schedule later.",
-                                    actionTitle: "Capture something") { navigator.open(.capture(CaptureRequest())) }
+                    InboxSummary(queue: queue, kept: kept, now: now, calendar: env.settings.calendar)
+                        .padding(.top, 12)
+                    if beside {
+                        // The card beside the rows is the pass.
+                    } else if toTriage > 0 || kept == 0 {
+                        // The screen's one filled button.
+                        Button { navigator.open(.triage(.inbox)) } label: {
+                            OLPrimaryLabel("Triage one by one", block: true)
+                        }
+                        .olPrimaryButton(block: true)
                         .padding(.top, OLMetrics.headerGap)
-                }
-            } else {
-                InboxSummary(queue: queue, kept: kept, now: now, calendar: env.settings.calendar)
-                    .padding(.top, 12)
-                if beside {
-                    // The card beside the rows is the pass.
-                } else if toTriage > 0 || kept == 0 {
-                    // The screen's one filled button.
-                    Button { navigator.open(.triage(.inbox)) } label: {
-                        OLPrimaryLabel("Triage one by one", block: true)
+                        .disabled(toTriage == 0 && captures.isEmpty)
+                        .accessibilityIdentifier("inbox.triage")
+                    } else {
+                        // Everything left was skipped this session: go over it again.
+                        Button("Review what you skipped") {
+                            env.triage.reviewKept()
+                            navigator.open(.triage(.inbox))
+                        }
+                        .buttonStyle(.olOutline(block: true))
+                        .padding(.top, OLMetrics.headerGap)
+                        .accessibilityIdentifier("inbox.reviewKept")
                     }
-                    .olPrimaryButton(block: true)
-                    .padding(.top, OLMetrics.headerGap)
-                    .disabled(toTriage == 0 && captures.isEmpty)
-                    .accessibilityIdentifier("inbox.triage")
-                } else {
-                    // Everything left was skipped this session: go over it again.
-                    Button("Review what you skipped") {
-                        env.triage.reviewKept()
-                        navigator.open(.triage(.inbox))
+                    if !captures.isEmpty {
+                        rows(outline.rows(for: captures, rootIDs: rootIDs, expanded: expanded, closing: closing, now: now),
+                             now: now, picked: picked, pick: pick)
+                            .modifier(FirstRowTop(measures: beside) { rowsTop = $0 })
+                            .padding(.top, beside ? OLMetrics.headerGap : OLMetrics.groupGap)
                     }
-                    .buttonStyle(.olOutline(block: true))
-                    .padding(.top, OLMetrics.headerGap)
-                    .accessibilityIdentifier("inbox.reviewKept")
-                }
-                if !captures.isEmpty {
-                    rows(outline.rows(for: captures, rootIDs: rootIDs, expanded: expanded, closing: closing, now: now),
-                         now: now, picked: picked, pick: pick)
-                        .padding(.top, beside ? OLMetrics.headerGap : OLMetrics.groupGap)
-                }
-                if !snoozed.isEmpty {
-                    // Back by themselves on their day.
-                    OLGroup("Snoozed") {
-                        rows(outline.rows(for: snoozed, rootIDs: rootIDs, expanded: expanded, closing: closing,
-                                          now: now, includesSnoozed: true), now: now, picked: picked, pick: pick)
+                    if !snoozed.isEmpty {
+                        // Back by themselves on their day.
+                        OLGroup("Snoozed") {
+                            rows(outline.rows(for: snoozed, rootIDs: rootIDs, expanded: expanded, closing: closing,
+                                              now: now, includesSnoozed: true), now: now, picked: picked, pick: pick)
+                                .modifier(FirstRowTop(measures: beside && captures.isEmpty) { rowsTop = $0 })
+                        }
+                        .accessibilityIdentifier("inbox.snoozed")
                     }
-                    .accessibilityIdentifier("inbox.snoozed")
+                }
+                if undated > 0 {
+                    // Not the captures above, which have no date either.
+                    OLLinkRow("without a date in your lists", count: undated) {
+                        // Everything left was set aside this session: go over it again.
+                        if undatedLeft == 0 { env.undatedTriage.reviewKept() }
+                        navigator.open(.triage(.undated))
+                    }
+                    .accessibilityHint("Triages them one by one")
+                    .accessibilityIdentifier("inbox.undated")
                 }
             }
-            if undated > 0 {
-                // Not the captures above, which have no date either.
-                OLLinkRow("without a date in your lists", count: undated) {
-                    // Everything left was set aside this session: go over it again.
-                    if undatedLeft == 0 { env.undatedTriage.reviewKept() }
-                    navigator.open(.triage(.undated))
-                }
-                .accessibilityHint("Triages them one by one")
-                .accessibilityIdentifier("inbox.undated")
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .coordinateSpace(.named(FirstRowTop.space))
         }
     }
 
@@ -237,6 +251,23 @@ struct InboxScreen: View {
             .filter { library.isInbox($0) && (!$0.isCompleted || closing.contains($0.id)) && !library.isUnderOpenTask($0) }
             .filter { !InboxPolicy.isSnoozed($0, now: now) }
             .sorted { $0.createdAt > $1.createdAt }
+    }
+}
+
+/// Where the first row's card stands in the rows' column, for the triage
+/// card beside it to line up with: measured in the column, so it holds
+/// still as the rows scroll.
+private struct FirstRowTop: ViewModifier {
+    nonisolated static let space = "inbox.rows"
+    let measures: Bool
+    let update: (CGFloat) -> Void
+
+    func body(content: Content) -> some View {
+        if measures {
+            content.onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { update($0) }
+        } else {
+            content
+        }
     }
 }
 

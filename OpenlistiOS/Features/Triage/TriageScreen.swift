@@ -48,9 +48,9 @@ struct TriageScreen: View {
     /// reach into as the dock's tab names do.
     @State private var bottomInset: CGFloat = 0
 
-    /// How tall the page and its top bar stand, measured, for centring the
-    /// card and its decisions on an iPad.
-    @State private var room = TriageRoom()
+    /// How tall the page stands without the keyboard, measured, for
+    /// centring the bar, the card and its decisions on an iPad.
+    @State private var pageHeight: CGFloat = 0
 
     var body: some View {
         @Bindable var navigator = env.navigator
@@ -65,77 +65,25 @@ struct TriageScreen: View {
         let card = queue.first
         let centres = centresCard
         OLScreen(identifier: PhoneRoute.triage(mode).screenIdentifier, mode: .dashboard) {
-            OLTopBar {
-                HStack(spacing: 6) {
-                    OLIconButton("xmark", label: "Close triage", kind: .bare, iconSize: 22) { close() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("triage.close")
-                    if total > 0 {
-                        OLSegmentedProgress(done: reviewed, total: total, showsCurrent: card != nil)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-            } trailing: {
-                // "1 of 6" as it goes, and "6 of 6" once it's done.
-                if total > 0 {
-                    Text("\(card == nil ? reviewed : reviewed + 1) of \(total)")
-                        .font(OLFont.eyebrow.monospacedDigit())
-                        .foregroundStyle(OL.muted)
-                        .padding(.leading, 8)
-                        .padding(.trailing, 10)
-                        .contentTransition(.numericText())
-                        .accessibilityIdentifier("triage.position")
-                }
-            }
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { room.bar = $0 }
+            if !centres { bar(card: card, reviewed: reviewed, total: total) }
         } content: {
-            VStack(alignment: .leading, spacing: 0) {
-                if let card {
-                    OLViewPicker("Triage", options: TriageMode.allCases.map { pass in
-                        OLViewPicker.Option(value: pass, title: pass.title, symbol: pass.symbol, identifier: "triage.mode.\(pass.rawValue)")
-                    }, selection: $navigator.triageMode)
-                        .padding(.top, 6)
-                    // The card leaving and the one coming in share the
-                    // spot, rather than stacking for the moment both show.
-                    ZStack(alignment: .top) {
-                        cardView(card, mode: mode)
-                            .id(card.id)
-                            // With Reduce Motion the next card fades in rather than sliding.
-                            .transition(style.reduceMotion ? .opacity
-                                        : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
-                                                      removal: .opacity))
+            if centres {
+                // On an iPad the progress, the card and its decisions (or
+                // the finished pass) are one block in the middle of the
+                // page, the card right under the bar that counts it, rather
+                // than the bar at the top and the card far below it.
+                TriageCentring(height: centredHeight, floor: Self.trayRoom - OLMetrics.screenBottom) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        bar(card: card, reviewed: reviewed, total: total)
+                        hand(card: card, mode: mode, session: session, queue: queue, reviewed: reviewed)
                     }
-                    .padding(.top, 16)
-                    if centres {
-                        // One cluster right under the choices, where the eye
-                        // already is.
-                        TriageDecisions(task: card, mode: mode, draft: draft, picksSnooze: $picksSnooze, clustered: true)
-                            .padding(.top, Self.handGap)
-                    }
-                } else if centres {
-                    // As a card was: no switch once the pass is done.
-                    finished(mode, reviewed: reviewed, tally: session.tally(queue: queue), fills: false) {
-                        VStack(spacing: 4) {
-                            finishedButton(mode)
-                            otherPass(after: mode)
-                        }
-                        .padding(.top, 8)
-                    }
-                } else {
-                    finished(mode, reviewed: reviewed, tally: session.tally(queue: queue), fills: true) {
-                        otherPass(after: mode)
-                    }
+                    .frame(maxWidth: Self.columnWidth)
+                    .frame(maxWidth: .infinity)
                 }
+            } else {
+                hand(card: card, mode: mode, session: session, queue: queue, reviewed: reviewed)
+                    .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: centres ? Self.columnWidth : nil)
-            .frame(maxWidth: .infinity)
-            // On an iPad the card and its decisions, or the finished pass,
-            // stand in the middle of the page under the progress rather than
-            // at its top with the rest of the screen empty under them; a
-            // little above the middle, by the tray's place under them,
-            // which answers each decision with Undo and mustn't cover the next.
-            .padding(.bottom, centres ? Self.trayRoom - OLMetrics.screenBottom : 0)
-            .frame(minHeight: centres ? centredHeight : nil, alignment: .center)
         }
         .environment(\.olScrollToTop, dealt)
         .scrollBounceBehavior(.basedOnSize)
@@ -177,7 +125,7 @@ struct TriageScreen: View {
         .background {
             Color.clear
                 .ignoresSafeArea(.keyboard)
-                .onGeometryChange(for: CGFloat.self, of: \.size.height) { room.page = $0 }
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { pageHeight = $0 }
                 .accessibilityHidden(true)
         }
         .animation(style.fading(.snappy(duration: 0.3)), value: card?.id)
@@ -196,6 +144,78 @@ struct TriageScreen: View {
         }
     }
 
+    /// The way out, the pass's progress and where it stands: "1 of 6" as
+    /// it goes, "6 of 6" once it's done.
+    @ViewBuilder private func bar(card: Block?, reviewed: Int, total: Int) -> some View {
+        OLTopBar {
+            HStack(spacing: 6) {
+                OLIconButton("xmark", label: "Close triage", kind: .bare, iconSize: 22) { close() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("triage.close")
+                if total > 0 {
+                    OLSegmentedProgress(done: reviewed, total: total, showsCurrent: card != nil)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        } trailing: {
+            if total > 0 {
+                Text("\(card == nil ? reviewed : reviewed + 1) of \(total)")
+                    .font(OLFont.eyebrow.monospacedDigit())
+                    .foregroundStyle(OL.muted)
+                    .padding(.leading, 8)
+                    .padding(.trailing, 10)
+                    .contentTransition(.numericText())
+                    .accessibilityIdentifier("triage.position")
+            }
+        }
+    }
+
+    /// The switch, the card and, on an iPad, its decisions right under it;
+    /// or the pass done.
+    @ViewBuilder private func hand(card: Block?, mode: TriageMode, session: TriageSession, queue: [Block],
+                                   reviewed: Int) -> some View {
+        @Bindable var navigator = env.navigator
+        let centres = centresCard
+        VStack(alignment: .leading, spacing: 0) {
+            if let card {
+                OLViewPicker("Triage", options: TriageMode.allCases.map { pass in
+                    OLViewPicker.Option(value: pass, title: pass.title, symbol: pass.symbol, identifier: "triage.mode.\(pass.rawValue)")
+                }, selection: $navigator.triageMode)
+                    .padding(.top, 6)
+                // The card leaving and the one coming in share the
+                // spot, rather than stacking for the moment both show.
+                ZStack(alignment: .top) {
+                    cardView(card, mode: mode)
+                        .id(card.id)
+                        // With Reduce Motion the next card fades in rather than sliding.
+                        .transition(style.reduceMotion ? .opacity
+                                    : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                                  removal: .opacity))
+                }
+                .padding(.top, 16)
+                if centres {
+                    // One cluster right under the choices, where the eye
+                    // already is.
+                    TriageDecisions(task: card, mode: mode, draft: draft, picksSnooze: $picksSnooze, clustered: true)
+                        .padding(.top, Self.handGap)
+                }
+            } else if centres {
+                // As a card was: no switch once the pass is done.
+                finished(mode, reviewed: reviewed, tally: session.tally(queue: queue), fills: false) {
+                    VStack(spacing: 4) {
+                        finishedButton(mode)
+                        otherPass(after: mode)
+                    }
+                    .padding(.top, 8)
+                }
+            } else {
+                finished(mode, reviewed: reviewed, tally: session.tally(queue: queue), fills: true) {
+                    otherPass(after: mode)
+                }
+            }
+        }
+    }
+
     /// A wide, tall window, an iPad's: the card dealt in a centred column
     /// with its decisions right under it, rather than a phone's column
     /// stretched with them at the screen's foot, a long way from the card.
@@ -203,12 +223,11 @@ struct TriageScreen: View {
         widthClass == .regular && heightClass == .regular
     }
 
-    /// The room under the top bar that an iPad's card and decisions are
-    /// centred in: the page without the keyboard, less the top bar and the
-    /// screen's margins above and below.
+    /// The room an iPad's bar, card and decisions are centred in: the page
+    /// without the keyboard, less the screen's margins above and below.
     private var centredHeight: CGFloat {
-        guard room.page > 0, room.bar > 0 else { return 0 }
-        return max(0, room.page - OLMetrics.screenTop - room.bar - OLMetrics.screenBottom)
+        guard pageHeight > 0 else { return 0 }
+        return max(0, pageHeight - OLMetrics.screenTop - OLMetrics.screenBottom)
     }
 
     /// Between the choices and the decisions under them.
@@ -354,20 +373,11 @@ struct TriageCard: View {
     var body: some View {
         let picked = library.list(draft.listID)
         VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
-            // A plain card until a list is picked, then washed in that
-            // list's own colour, its emoji in the Inbox's tray's place:
-            // the card becomes where it's going.
+            // A plain card until a list is picked, then faintly washed in
+            // that list's own colour, its emoji in the Inbox's tray's
+            // place: the card becomes where it's going.
             TriageTaskCard(accent: picked?.accent.hex) {
-                TriageCardHeader(task: task, tint: picked.map { TriageWash.words($0.accent.hex) }) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if let picked {
-                            OLListGlyph(icon: picked.icon, accent: TriageWash.words(picked.accent.hex), size: 13)
-                        } else {
-                            Image(systemName: "tray")
-                        }
-                        Text(CompactText.captured(task.createdAt, now: now))
-                    }
-                }
+                TriageCardHeader(task: task, icon: picked?.icon, words: CompactText.captured(task.createdAt, now: now))
             } title: {
                 if let editing {
                     editLine(editing)
@@ -601,27 +611,33 @@ struct TriageCard: View {
 }
 
 /// The top of a triage card: where the task stands and how long it has
-/// waited, in a module's small capitals, in its list's colour once it has
-/// one, and Details, which opens the task's
-/// page over triage, Back returning to the card. The whole screen is triage,
-/// so the card doesn't name its pass again; the picker above does.
-private struct TriageCardHeader<Detail: View>: View {
+/// waited, one quiet line in the secondary ink ("🏔 Weekend in Kyoto · 3
+/// days ago"), the list's emoji first and the Inbox's tray before a list is
+/// picked; and Details, which opens the task's page over triage, Back
+/// returning to the card. Not the list's colour, nor capitals: the wash says
+/// which list, and the title is the card's voice. At the accessibility
+/// sizes it wraps as a sentence does, back to the card's edge under the
+/// emoji. The whole screen is triage, so the card doesn't name its pass
+/// again; the picker above does.
+private struct TriageCardHeader: View {
     let task: Block
-    /// The list's colour as words on its wash (`TriageWash.words`), or nil
-    /// for the plain card's grey.
-    var tint: Color?
-    @ViewBuilder var detail: Detail
+    /// The list's emoji (or, from older data, its symbol's name); nil for
+    /// the Inbox's tray.
+    let icon: String?
+    let words: String
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(alignment: .center) {
-            detail
-                .font(OLFont.unit)
-                .foregroundStyle(tint ?? OL.muted)
+            Text("\(glyph)\u{00A0}\u{00A0}\(words)")
+                .font(OLFont.meta.weight(.medium))
+                .foregroundStyle(OL.muted)
                 // Whole at the accessibility sizes, where two lines can't
                 // hold a list's path and the age.
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(words)
             Spacer(minLength: 8)
             OLIconButton("info.circle", label: "Details", kind: .bare, iconSize: 18) {
                 env.navigator.open(.taskDetail(task.id))
@@ -632,14 +648,23 @@ private struct TriageCardHeader<Detail: View>: View {
             .accessibilityIdentifier("triage.details")
         }
     }
+
+    /// The emoji as the words' first character, so a second line starts
+    /// under it rather than indented past it.
+    private var glyph: Text {
+        guard let icon else { return Text(Image(systemName: "tray")) }
+        if ListIcon.isSymbolName(icon) { return Text(Image(systemName: icon)) }
+        return Text(icon.isEmpty ? "📋" : icon)
+    }
 }
 
 /// The card the task is on, which is the screen's subject: the page's own
-/// card, washed from its top in the list's colour (`accent`) as a list's
-/// page is (`OLListWash`), the header at its top and the title, large, at
-/// its foot, as a poster sets its name. With no list yet (an Inbox card
-/// before one is picked) it's a plain card: colour only where it says
-/// something. The title and its facts are in ink, which reads on any wash.
+/// card, faintly washed from its top in the list's colour (`accent`) as a
+/// list's page is (`OLListWash`), the header at its top and the title,
+/// large, at its foot, as a poster sets its name. With no list yet (an
+/// Inbox card before one is picked) it's a plain card: colour only where it
+/// says something. Its words are ink and secondary ink, which read on any
+/// wash.
 private struct TriageTaskCard<Header: View, Title: View>: View {
     var accent: UInt32?
     @ViewBuilder var header: Header
@@ -671,15 +696,14 @@ private struct TriageTaskCard<Header: View, Title: View>: View {
     }
 }
 
-/// A list's colour over a triage card, as its page's header wears it: the
-/// colour at `strength` at the card's top, eased out to nothing at its foot,
-/// so the card fades into the page's own card rather than standing as a
-/// block of colour. A little stronger than the page's 10%, as the card's
-/// wash is all there is of it rather than the top of a page.
+/// A list's colour over a triage card, as its page's header wears it: a
+/// faint tint at the card's top at the list page's own strength
+/// (`OLListWash.strength`, one value for both), eased out to nothing at its
+/// foot, so the card reads as tinted, not filled. Everything on it is ink.
 struct TriageWash: View {
     let hex: UInt32
 
-    static let strength = 0.14
+    static var strength: Double { OLListWash.strength }
 
     var body: some View {
         let color = OLColorPair.color(hex)
@@ -690,26 +714,6 @@ struct TriageWash: View {
                        startPoint: .top, endPoint: .bottom)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-    }
-
-    private static var wordPairs: [UInt32: OLColorPair] = [:]
-
-    /// The list's colour as words at the wash's strongest, on either page's
-    /// card: walked darker (lighter in dark) until it holds 4.5:1 there,
-    /// 7:1 with Increase Contrast, whatever the tokens' values.
-    static func words(_ hex: UInt32) -> Color {
-        if let pair = wordPairs[hex] { return pair.color }
-        let cards = [OL.Pair.card, OL.Pair.surface]
-        func washed(_ fills: [UInt32]) -> [UInt32] { fills.map { OLColorPair.mix($0, hex, strength) } }
-        let light = OLColorMath.readable(hex, darker: true, on: washed(cards.map(\.light)), ratio: 4.5)
-        let dark = OLColorMath.readable(hex, darker: false, on: washed(cards.map(\.dark)), ratio: 4.5)
-        let pair = OLColorPair(light: light, dark: dark,
-                               increasedLight: OLColorMath.readable(light, darker: true,
-                                                                    on: washed(cards.map(\.increasedLight)), ratio: 7),
-                               increasedDark: OLColorMath.readable(dark, darker: false,
-                                                                   on: washed(cards.map(\.increasedDark)), ratio: 7))
-        wordPairs[hex] = pair
-        return pair.color
     }
 }
 
@@ -832,15 +836,10 @@ private struct UndatedTriageCard: View {
         VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
             // The task washed in its list's own colour.
             TriageTaskCard(accent: list?.accent.hex) {
-                // "🏡 Home · added 4 days ago": a nested list by its path,
-                // in the list's colour.
-                TriageCardHeader(task: task, tint: list.map { TriageWash.words($0.accent.hex) }) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if let list { OLListGlyph(icon: list.icon, accent: TriageWash.words(list.accent.hex), size: 13) }
-                        Text([ListsTaskOverview.source(of: task, in: library), CompactText.added(task.createdAt, now: now)]
-                            .compactMap(\.self).joined(separator: " · "))
-                    }
-                }
+                // "🏡 Home · 4 days ago": a nested list by its path.
+                TriageCardHeader(task: task, icon: list?.icon ?? "",
+                                 words: [ListsTaskOverview.source(of: task, in: library), CompactText.ago(task.createdAt, now: now)]
+                                    .compactMap(\.self).joined(separator: " · "))
             } title: {
                 Text(task.displayTitle)
                     .font(TriageType.title)
@@ -1008,9 +1007,25 @@ struct TriageTallyLine: View {
     }
 }
 
-/// How tall the triage page and its top bar stand: the page without the
-/// keyboard, and the bar.
-private struct TriageRoom: Equatable {
-    var page: CGFloat = 0
-    var bar: CGFloat = 0
+/// Its one subview centred in `height`, keeping `floor` free under it
+/// where it can: an iPad's triage hand in the middle of the page, lifted
+/// only as far as it must be to keep the tray's place under its decisions
+/// clear, and as tall as it is where it's taller than the page, to scroll.
+private struct TriageCentring: Layout {
+    let height: CGFloat
+    let floor: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: proposal.width ?? size.width, height: max(height, size.height + floor))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        let free = bounds.height - size.height
+        let top = max(0, min(free / 2, free - floor))
+        subview.place(at: CGPoint(x: bounds.minX, y: bounds.minY + top),
+                      proposal: ProposedViewSize(width: bounds.width, height: size.height))
+    }
 }

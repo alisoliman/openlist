@@ -7,8 +7,8 @@ import SwiftUI
 
 /// The Inbox's right-hand column on a wide window: the picked capture's
 /// triage card, the same card, choices and decisions Triage deals
-/// (`TriageCard`, `TriageDecisions`), standing in the middle of the column
-/// with the decisions one cluster right under the choices. Each decision is
+/// (`TriageCard`, `TriageDecisions`), its top level with the first row's
+/// beside it, the decisions one cluster right under the choices. Each decision is
 /// made on the Inbox's own pass, so the hero's count, Undo and a later
 /// Triage agree with it, and `decided` hears of it first, so the rows can
 /// move on to the next. With nothing left to triage, the finished pass
@@ -19,6 +19,9 @@ struct InboxTriagePane: View {
     let card: Block?
     /// What's still to triage, for the finished pass's tally.
     let queue: [Block]
+    /// How far down the rows' column its first row stands, which the card's
+    /// top lines up with; until it's measured, the page's top margin.
+    var top: CGFloat = 0
     /// Told before each decision, with the card it's made on.
     let decided: (Block) -> Void
     @Environment(PhoneEnvironment.self) private var env
@@ -28,8 +31,6 @@ struct InboxTriagePane: View {
     @State private var picksDate = false
     @State private var picksList = false
     @State private var picksSnooze = false
-    /// The column's height, which the card and its decisions centre in.
-    @State private var height: CGFloat = 0
 
     /// The least the card is composed for: its chips' card a phone's width.
     static let minWidth: CGFloat = 400
@@ -56,22 +57,15 @@ struct InboxTriagePane: View {
             .foregroundStyle(OL.ink)
             .padding(.horizontal, OLMetrics.gutter)
             .frame(maxWidth: TriageScreen.columnWidth)
-            // A little above the middle, by the tray's place under the
-            // decisions, which answers each with Undo and mustn't cover them.
-            .padding(.bottom, TriageScreen.trayRoom - OLMetrics.screenBottom)
-            .padding(.vertical, OLMetrics.screenBottom)
-            .frame(maxWidth: .infinity, minHeight: height, alignment: .center)
+            // Level with the first row, so the card reads as that row's,
+            // and room under the decisions for the tray, which answers each
+            // with Undo and mustn't cover them.
+            .padding(.top, max(OLMetrics.screenTop, top))
+            .padding(.bottom, TriageScreen.trayRoom)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        // The column's height without the keyboard, which an edited title
-        // brings up: the card stays where it was.
-        .background {
-            Color.clear
-                .ignoresSafeArea(.keyboard)
-                .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
-                .accessibilityHidden(true)
-        }
         .background(OLSurfaceMode.utility.page.ignoresSafeArea())
         .environment(\.olSurfaceMode, .utility)
         .animation(style.fading(.snappy(duration: 0.3)), value: card?.id)
