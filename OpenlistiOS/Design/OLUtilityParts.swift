@@ -18,11 +18,6 @@ import SwiftUI
 struct OLAppMark: View {
     var size: CGFloat = 64
 
-    /// The icon's fill and glyph colours (`icon.json`, `List.svg`).
-    private static let fill = Color(red: 0.0235, green: 0.0275, blue: 0.0392)
-    private static let lift = Color(red: 0.16, green: 0.17, blue: 0.20)
-    private static let glyph = Color(red: 0.929, green: 0.961, blue: 1)
-
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
         Canvas { context, canvas in
@@ -40,10 +35,11 @@ struct OLAppMark: View {
                 polygon([(314, 672), (628, 672), (574, 726), (260, 726)]),
             ]
             let tick = polygon([(260, 340), (298, 302), (348, 352), (438, 262), (514, 262), (348, 428)])
-            for path in bars + [tick] { context.fill(path, with: .color(Self.glyph)) }
+            for path in bars { context.fill(path, with: .color(Palette.textPrimary)) }
+            context.fill(tick, with: .color(Palette.primary))
         }
         .frame(width: size, height: size)
-        .background(LinearGradient(colors: [Self.lift, Self.fill], startPoint: .top, endPoint: .bottom), in: shape)
+        .background(Palette.cardBackground, in: shape)
         .olDarkRing(shape)
         .olShadow(.card)
         .accessibilityHidden(true)

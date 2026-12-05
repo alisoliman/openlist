@@ -158,7 +158,7 @@ struct MenuBarView: View {
     }
 
     private var hairline: some View {
-        NXHairline(NX.ink(0.08))
+        NXHairline(NX.border)
     }
 
     private var activeOpenTasks: [Block] {

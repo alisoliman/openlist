@@ -1,5 +1,7 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
+import WidgetKit
 
 var checks = 0
 
@@ -83,7 +85,7 @@ do {
     check(old.overdueCount == 2 && old.dueTodayCount == 3 && old.completedTodayCount == 1 && old.inboxCount == 4 && old.totalOpenCount == 9,
           "a version 1 file keeps its counters")
     check(old.todayItems.isEmpty && old.lists.isEmpty, "rows in the old shape fall back to empty instead of failing the file")
-    check(old.agenda.isEmpty && old.work == nil && old.accentHex == WidgetSnapshot.neutralAccentHex && old.serifTitles, "fields a version 1 file lacks take their defaults")
+    check(old.agenda.isEmpty && old.work == nil && old.accentHex == WidgetSnapshot.defaultAccentHex && old.appearance == "dark" && !old.serifTitles, "fields a version 1 file lacks take their defaults")
     check((try? WidgetSnapshotStore.decode(Data("not json".utf8))) == nil, "a corrupt file is rejected")
 
     var later = sample
@@ -575,20 +577,31 @@ do {
     check(WidgetFormat.weekRange(from: at(0, day: 5), calendar: calendar) == "28 September – 4 October", "a week across a month end")
     check(WidgetFormat.count(1, "meeting") == "1 meeting" && WidgetFormat.count(4, "meeting") == "4 meetings", "counted nouns")
     check(WidgetStyle.darkAccent(0x7C4DF0) == 0x9B78FF, "violet lifts to the design's dark value")
+    var looks = WidgetSnapshot()
+    func lightDesktopStyle() -> WidgetStyle {
+        WidgetStyle(colorScheme: .light, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
+    }
+    check(lightDesktopStyle().mode == .dark, "a new widget uses the dark canvas on a light desktop")
+    looks.appearance = "system"
+    check(lightDesktopStyle().mode == .light, "the System preference follows the desktop")
+    looks.appearance = "light"
+    check(WidgetStyle(colorScheme: .dark, renderingMode: .accented, showsBackground: false, snapshot: looks).isVibrant,
+          "desktop tinting takes precedence over the app appearance")
     let neutralDark = WidgetStyle(mode: .dark, accentHex: WidgetSnapshot.neutralAccentHex)
+    let neutralLight = WidgetStyle(mode: .light, accentHex: WidgetSnapshot.neutralAccentHex)
+    check(WidgetStyle.dark.acc == WidgetStyle.rgb(0x5E6AD2) && WidgetStyle.dark.onAcc == WidgetStyle.rgb(0xFFFFFF)
+          && !WidgetStyle.dark.serifTitles, "new widgets use the lavender action and system display face")
     check(neutralDark.acc == neutralDark.ink && neutralDark.onAcc == neutralDark.bg
-          && WidgetStyle.light.acc == WidgetStyle.light.ink && WidgetStyle.light.onAcc == WidgetStyle.light.bg,
+          && neutralLight.acc == neutralLight.ink && neutralLight.onAcc == neutralLight.bg,
           "the Neutral accent is each appearance's ink, with the background's colour on it")
-    // Red is lateness alone, as in the apps' rows; priority is the row's
-    // meter in the ink, never the ring's colour.
     var ring = item("k2")
     for priority in 0...3 {
         ring.priority = priority
         check(WidgetStyle.light.checkColor(for: ring, isLate: false) == WidgetStyle.light.listColor(ring.accentHex)
               && WidgetStyle.dark.checkColor(for: ring, isLate: false) == WidgetStyle.dark.listColor(ring.accentHex),
               "an open ring wears its list's colour whatever its priority (\(priority))")
-        check(WidgetStyle.light.checkColor(for: ring, isLate: true) == WidgetStyle.light.red,
-              "late work rings red whatever its priority (\(priority))")
+        check(WidgetStyle.light.checkColor(for: ring, isLate: true) == WidgetStyle.light.ink,
+              "late work uses the strong ring whatever its priority (\(priority))")
     }
     check(WidgetStyle.darkAccent(0x2F6FE0) >> 16 > 0x2F && WidgetStyle.darkAccent(0x2F6FE0) & 0xFF == 0xFF, "other accents brighten for dark mode")
 }

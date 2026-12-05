@@ -35,30 +35,30 @@ extension XCUIApplication {
     /// `now`, an ISO 8601 date, pins the fixture's clock. The tray keeps each
     /// message until it's dismissed or replaced (`OpenlistTraysStay`), as a
     /// loaded simulator can take longer than a message's seconds to reach it.
-    static func reviewSession(now: String? = mockupNow, environment: [String: String] = [:]) -> XCUIApplication {
+    static func reviewSession(now: String? = mockupNow, environment: [String: String] = [:],
+                              preservingSystemScene: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        // A new runner can initially report a stale .notRunning state for
-        // the target Xcode prepared. Explicitly end it before configuring
-        // this launch, so fixture variables and Dynamic Type arguments apply.
-        app.terminateInBackground()
-        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "The previous app instance must end before configuring a review session")
-        if !ReviewLaunchState.hasResolvedInitialProcess {
-            // Xcode can leave its prepared app running while a fresh UI
-            // runner reports PID 0. The first launch resolves that process
-            // but may only activate it, ignoring this session's environment.
-            // Once its PID is known, terminate it so the caller's launch
-            // applies the fixture, route and any accessibility arguments.
-            // It gets a session of its own: where no prepared app is running
-            // (a freshly booted simulator), this launch starts the app for
-            // real, and in the caller's session it would seed the fixture
-            // and take the work it starts as its latest step, leaving the
-            // caller's launch a library already seeded and no step to undo.
+        if preservingSystemScene {
+            // Activate resolves Xcode's prepared process without replacing it.
+            // If none exists it launches with a disposable fixture. End it as
+            // iOS would, so even this setup leaves SpringBoard's scene intact.
             app.launchEnvironment = ["OpenlistReviewSession": "UITest-\(UUID().uuidString)"]
-            app.launch()
-            app.terminateInBackground()
-            XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+            app.activate()
+            app.terminateAfterGoingHome()
             ReviewLaunchState.hasResolvedInitialProcess = true
+        } else {
+            app.terminate()
+            if !ReviewLaunchState.hasResolvedInitialProcess {
+                // A fresh runner can report PID 0 for Xcode's prepared app.
+                // Its first launch resolves that process. Use a disposable
+                // fixture so the real session retains its initial undo step.
+                app.launchEnvironment = ["OpenlistReviewSession": "UITest-\(UUID().uuidString)"]
+                app.launch()
+                app.terminate()
+                ReviewLaunchState.hasResolvedInitialProcess = true
+            }
         }
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "The previous app instance must end before configuring a review session")
         var variables = ["OpenlistReviewSession": "UITest-\(UUID().uuidString)", "OpenlistTraysStay": "1"]
         if let now { variables["OpenlistFixtureNow"] = now }
         variables.merge(environment) { _, supplied in supplied }
@@ -66,20 +66,12 @@ extension XCUIApplication {
         return app
     }
 
-    /// Ends the app the way iOS does, from the background: Home first, then
-    /// the end. An app ended in front, as `terminate()` alone does, can make
-    /// the simulator's SpringBoard drop its scene from the app switcher (it
-    /// logs "Unable to retrieve any SBDeviceApplicationSceneEntity") without
-    /// the app's scene session going with it. From then on that simulator
-    /// never hands the app its saved scene state again, so a later test of
-    /// the place coming back after the system ends the app fails, however
-    /// the app saved it.
-    func terminateInBackground() {
-        if state == .runningForeground {
-            XCUIDevice.shared.press(.home)
-            let left = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "state != %d", XCUIApplication.State.runningForeground.rawValue), object: self)
-            XCTAssertEqual(XCTWaiter().wait(for: [left], timeout: 10), .completed, "Home must put the app in the background")
+    /// Used only when checking restoration of an actual background scene.
+    func terminateAfterGoingHome(file: StaticString = #filePath, line: UInt = #line) {
+        XCUIDevice.shared.press(.home)
+        guard wait(for: .runningBackgroundSuspended, timeout: 10) || state == .runningBackground else {
+            XCTFail("The app must be in the background before the system ends it", file: file, line: line)
+            return
         }
         terminate()
     }

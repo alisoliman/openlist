@@ -60,7 +60,7 @@ struct LibraryFailureScreen: View {
                 library
                     .padding(.bottom, 28)
             }
-            OLTitle("Openlist can’t open your library", size: 30, lineHeight: 34, style: .title)
+            OLTitle("Openlist can’t open your library", size: 30, style: .title)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
             VStack(spacing: 8) {

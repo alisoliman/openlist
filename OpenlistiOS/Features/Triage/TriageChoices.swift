@@ -70,6 +70,10 @@ struct TriageChoiceRow: View {
                 Text(title)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if isOn {
+                    Image(systemName: "checkmark").font(.footnote.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
                 if let count {
                     Text(count.formatted())
                         .monospacedDigit()
@@ -150,11 +154,17 @@ private struct TriageDayTile: View {
                     .foregroundStyle(isOn ? OL.onAccent : OL.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text(day.formatted(.dateTime.day()))
-                    .font(.title3.weight(.semibold))
-                    .fontDesign(.rounded)
-                    .monospacedDigit()
-                    .foregroundStyle(isOn ? OL.onAccent : OL.ink)
+                HStack(spacing: 2) {
+                    if isOn {
+                        Image(systemName: "checkmark")
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                    Text(day.formatted(.dateTime.day()))
+                        .font(.title3.weight(.medium))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(isOn ? OL.onAccent : OL.ink)
                 HStack(spacing: 3) {
                     ForEach(0..<min(load, 4), id: \.self) { _ in
                         Circle().fill(isOn ? OL.onAccent : OL.muted).frame(width: 5, height: 5)

@@ -22,7 +22,7 @@ struct NXSelectionBar: View {
         .environment(\.colorScheme, .dark)
         // Outside the dark scheme, so the surface follows the window's appearance.
         .background(NX.inverse, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .shadow(color: Color(hex: 0x17161A).opacity(0.36), radius: 20, y: 16)
+        .shadow(color: NX.overlayShadow, radius: 20, y: 16)
     }
 
     /// The selected rows the current screen shows, in screen order: what the
@@ -60,7 +60,7 @@ struct NXSelectionBar: View {
             barButton("Tomorrow", icon: "sun.horizon", key: "M", fit: fit) { workbench.schedule(ids, offset: 1) }
             barButton("Plan", icon: "calendar.badge.clock", key: "P", fit: fit) { workbench.plan(ids) }
             barButton("Star", icon: "star", key: "F", fit: fit) { workbench.star(ids) }
-            barButton("Trash", icon: "trash", key: "D", hover: Color(red: 1, green: 0.47, blue: 0.47).opacity(0.14), fit: fit) {
+            barButton("Trash", icon: "trash", key: "D", hover: Color.white.opacity(0.14), fit: fit) {
                 workbench.trash(ids)
             }
             divider
@@ -155,7 +155,7 @@ struct NXTray: View {
         // Outside the dark scheme, so the surface follows the window's appearance.
         .background(NX.inverse)
         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .shadow(color: Color(hex: 0x17161A).opacity(0.34), radius: 17, y: 14)
+        .shadow(color: NX.overlayShadow, radius: 17, y: 14)
         // A new message swaps in without animating the tray's size.
         .animation(nil, value: message.id)
     }
@@ -167,29 +167,12 @@ struct NXTray: View {
         return EdgeInsets(top: vertical, leading: 9, bottom: vertical, trailing: 9)
     }()
 
-    /// The drain takes the saturated tone, not the icon's pastel. An accent
-    /// message's drain is progress, so a hue shows there; Neutral's is a
-    /// light line on the tray, the neutral one the design's dark ink, barely
-    /// there.
     static func drain(_ tone: TrayTone, style: NextStyle) -> Color {
-        switch tone {
-        case .green: Color(hex: 0x2F9E6E)
-        case .red: Color(hex: 0xC03A42)
-        case .amber: Color(hex: 0x8E8E93)
-        case .accent: style.accentChoice == .neutral ? Color.white.opacity(0.45) : style.accent
-        case .neutral: Color(hex: 0x17161A, opacity: 0.6)
-        }
+        tone == .accent && style.accentChoice != .neutral ? style.accent : .white.opacity(0.45)
     }
 
-    /// The icon's colour: status keeps its pastel hue, and everything else,
-    /// an accent message's too, is the tray's soft white.
     static func tint(_ tone: TrayTone) -> Color {
-        switch tone {
-        case .green: Color(hex: 0x6FD3A4)
-        case .red: Color(hex: 0xFF8A8A)
-        case .amber: Color.white.opacity(0.7)
-        case .accent, .neutral: Color.white.opacity(0.7)
-        }
+        tone == .red ? .white : .white.opacity(0.8)
     }
 }
 
@@ -254,7 +237,7 @@ struct NXGoHint: View {
         .padding(.horizontal, 12)
         .environment(\.colorScheme, .dark)
         .background(NX.inverse, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .shadow(color: Color(hex: 0x17161A).opacity(0.34), radius: 17, y: 14)
+        .shadow(color: NX.overlayShadow, radius: 17, y: 14)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Go to: " + Self.stops.map { "\($0.key) \($0.title)" }.joined(separator: ", "))
         .onAppear {

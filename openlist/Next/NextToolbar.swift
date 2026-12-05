@@ -77,7 +77,7 @@ struct NextToolbar: View {
                 }
                 .padding(.leading, showsBack ? 4 : 0)
                 .opacity(showsCrumb ? 1 : 0)
-                .animation(NX.cssEase(160), value: showsCrumb)
+                .animation(NX.ease(160), value: showsCrumb)
                 // The window's title says it all the same, for VoiceOver.
                 .accessibilityHidden(!showsCrumb)
             }
@@ -92,7 +92,7 @@ struct NextToolbar: View {
                     undoButton(undo)
                         // The design's fadeIn, 200ms ease, as it shows; it goes at
                         // once, and its name changes in place.
-                        .transition(.asymmetric(insertion: .opacity.animation(NX.cssEase(200)), removal: .identity))
+                        .transition(.asymmetric(insertion: .opacity.animation(NX.ease(200)), removal: .identity))
                 }
                 toolButton(icon: "bolt", help: "Actions (⌘K)") { env.navigator.isCommandPaletteOpen.toggle() }
                 .fixedSize()
@@ -130,7 +130,7 @@ struct NextToolbar: View {
         .background {
             Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture())
         }
-        .overlay(alignment: .bottom) { NXHairline(NX.ink(0.07)) }
+        .overlay(alignment: .bottom) { NXHairline(NX.border) }
         .overlay(alignment: .top) {
             // Centred, but never over the crumb or the buttons.
             NXNotchPlacement(leading: 18 + trafficLightsInset + leadingWidth + 8, trailing: 18 + trailingWidth + 8) {
@@ -323,7 +323,7 @@ struct NXWorkNotch: View {
             notchButton("xmark", help: "Stop", color: NX.ink(0.42), hover: NX.ink(0.06)) { workbench.stopWork() }
         }
         .padding(.leading, 5)
-        .overlay(alignment: .leading) { NXHairline(NX.ink(0.1), axis: .vertical) }
+        .overlay(alignment: .leading) { NXHairline(NX.border, axis: .vertical) }
     }
 
     private func toggleWorkPanel() {

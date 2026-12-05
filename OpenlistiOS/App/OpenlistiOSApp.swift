@@ -25,7 +25,6 @@ struct OpenlistiOSApp: App {
     @State private var env: PhoneEnvironment?
 
     init() {
-        _ = OLSerif.isAvailable
         // Decided before the container exists: an unentitled process opens a
         // CloudKit-backed store without complaint, then crashes at CKContainer.
         let reason = ICloudConfiguration.unavailableReason
@@ -57,6 +56,7 @@ struct OpenlistiOSApp: App {
                     })
             } else {
                 LibraryFailureScreen(message: startupError ?? "", failedRetries: failedRetries, retry: retry)
+                    .preferredColorScheme(AppSettings().appearance.colorScheme)
             }
         }
         .onChange(of: scenePhase) { _, phase in

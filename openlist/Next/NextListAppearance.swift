@@ -43,7 +43,7 @@ struct ListAppearancePicker: View {
                 }
                 NXEmojiField { env.workbench.setAppearance(icon: $0, for: list) }
             }
-            NXHairline(NX.ink(0.07))
+            NXHairline(NX.border)
                 .padding(.vertical, 2)
             NXCapsTitle(text: "Colour")
             HStack(spacing: 2) {
@@ -126,7 +126,7 @@ private struct NXEmojiField: View {
         // NXPanelField's look, whose focus this field needs for the button.
         .background(NX.ink(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(focused ? style.focusRing : NX.ink(0.08), lineWidth: focused ? 1 : 0.5))
+            .strokeBorder(focused ? style.focusRing : NX.border, lineWidth: focused ? 2 : 0.5))
         .animation(.easeOut(duration: 0.12), value: focused)
     }
 }

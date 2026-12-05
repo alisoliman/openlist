@@ -247,7 +247,7 @@ struct OLSegmented<Value: Hashable>: View {
                 let option = options[index]
                 let isOn = option.value == selection
                 Button {
-                    withAnimation(style.animation(.snappy(duration: 0.22))) { selection = option.value }
+                    withAnimation(style.animation(OLStyle.press)) { selection = option.value }
                 } label: {
                     Text(option.title)
                         .font(OLFont.segment(picked: isOn))
@@ -354,7 +354,7 @@ struct OLPillToggle: View {
     private func part(_ value: Bool, label: String) -> some View {
         let picked = isOn == value
         return Button {
-            withAnimation(style.animation(.snappy(duration: 0.22))) { isOn = value }
+            withAnimation(style.animation(OLStyle.press)) { isOn = value }
         } label: {
             HStack(spacing: 4) {
                 if picked && differentiates {
@@ -507,11 +507,11 @@ struct OLViewToggle: View {
             guard pill != selection else { return }
             // A turn after the first frame, so the slide is drawn.
             Task { @MainActor in
-                withAnimation(style.animation(.snappy(duration: 0.32))) { pill = selection }
+                withAnimation(style.animation(OLStyle.progress)) { pill = selection }
             }
         }
         .onChange(of: selection) { _, new in
-            withAnimation(style.animation(.snappy(duration: 0.32))) { pill = new }
+            withAnimation(style.animation(OLStyle.progress)) { pill = new }
         }
     }
 
@@ -521,7 +521,7 @@ struct OLViewToggle: View {
         return Button {
             guard mode != selection else { return }
             taps += 1
-            withAnimation(style.animation(.snappy(duration: 0.32))) { pill = mode }
+            withAnimation(style.animation(OLStyle.progress)) { pill = mode }
             select(mode)
         } label: {
             // Ink on the picked part: the honey words' tone sits too close
@@ -697,7 +697,7 @@ struct OLProgressRing<Content: View>: View {
                 .stroke(track, lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: arc)
-                .stroke(stroke(arc), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(tint ?? OL.accentRing, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             content
                 .padding(lineWidth * 2)
@@ -706,14 +706,6 @@ struct OLProgressRing<Content: View>: View {
         .onChange(of: fraction) { _, new in
             withAnimation(style.animation(OLStyle.progress)) { drawn = new }
         }
-    }
-
-    /// The gradient spread along the arc drawn, so a short arc still runs
-    /// from its first colour to its last.
-    private func stroke(_ arc: Double) -> AnyShapeStyle {
-        if let tint { return AnyShapeStyle(tint) }
-        return AnyShapeStyle(AngularGradient(colors: OL.ringColors, center: .center,
-                                             startAngle: .zero, endAngle: .degrees(360 * max(arc, 0.01))))
     }
 
     private static func clamped(_ value: Double) -> Double { min(1, max(0, value.isFinite ? value : 0)) }

@@ -1,12 +1,27 @@
-# Taste rubric
+# Openlist interface design
 
-How the two taste skills in `.claude/skills/` apply to Openlist, a native app.
-`ios-taste` (pproenca/dot-skills) leads: it is written for SwiftUI. The
-`design-taste-frontend` skill (Leonxlnx/taste-skill) builds marketing websites,
-so only its rules about copy, one system and motion carry over; its web kit,
-browser checker, photographs, shaders and hero sections do not apply. The
-Apple interaction and Emil Kowalski skills still decide navigation, states and
-motion details.
+Openlist uses the Linear design brief for its Mac, iPhone, iPad and widget interfaces. New installations open on a near-black canvas. Use the same visual roles in each native layout.
+
+| Role | Dark appearance |
+| --- | --- |
+| Window or page background | `#08090A` |
+| Card or sidebar | `#0F1011` |
+| Hairline separator | `#23252A` |
+| Primary text | `#F7F8F8` |
+| Disabled or nontext detail | `#62666D` |
+| Primary action or focus | `#5E6AD2` |
+
+Use a brighter gray for secondary text and a lighter lavender for small accent text on dark surfaces. A white label sits on the lavender action fill. The control's shape, label, checkmark or progress length should communicate its state. Keep user-selected list colors, glyphs and photographs.
+
+Use system sans for display and body text and system mono for technical values. Set display text at medium weight with slightly tighter tracking. Choose sizes for the native layout and support Dynamic Type on iPhone and iPad. Full-color widgets use the app’s appearance preference. Tinted and vibrant widgets use the host’s rendering mode.
+
+Group content on flat panels with subtle borders, 4-point spacing increments and 6-, 12- or 22-point corners where geometry allows. Use short eased feedback for presses and selection. Honor Reduce Motion, Increase Contrast, native keyboard focus and the 44-point mobile touch target.
+
+The current native implementations are `openlist/Next/NextTheme.swift`, `SharediOS/OLTokens.swift` and `OpenlistWidget/Design/WidgetStyle.swift`.
+
+## Earlier design reviews
+
+The following rubric records earlier rounds of the Openlist design. It explains the screen structure and the historical appearance of their fixtures.
 
 ## Who and what
 

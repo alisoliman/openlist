@@ -63,7 +63,7 @@ struct ShellTests {
         #expect(today.dark == OLColorPair.mix(OL.Pair.surface.dark, OL.Pair.items[3].fill.dark, 0.2))
         // The shell's selection is a neutral step off the surface it sits
         // on, the well's in dark, as derive_tokens.py sets it.
-        #expect(OL.Pair.selection.dark == OL.Pair.sunken.dark)
+        #expect(OL.Pair.selection == OL.Pair.accentSoft)
         #expect(OLColorMath.luminance(OL.Pair.selection.light) < OLColorMath.luminance(OL.Pair.surface.light))
     }
 
@@ -75,10 +75,9 @@ struct ShellTests {
         #expect(OLBackButton.shown("Supercalifragilisticexpialidocious") == "Supercalifragilisti…")
     }
 
-    /// The Live Activity's Done: the success words' green as the fill, its
-    /// words the green darkened, on the dark palette it always draws.
+    /// Done stays readable on the Live Activity's primary fill in both contrast settings.
     @Test func liveActivityDoneReads() {
-        #expect(OLColorMath.contrast(OL.Pair.onSuccess.dark, OL.Pair.successText.dark) >= 4.5)
-        #expect(OLColorMath.contrast(OL.Pair.onSuccess.increasedDark, OL.Pair.successText.increasedDark) >= 7)
+        #expect(OLColorMath.contrast(OL.Pair.onAccent.dark, OL.Pair.accent.dark) >= 4.5)
+        #expect(OLColorMath.contrast(OL.Pair.onAccent.increasedDark, OL.Pair.accent.increasedDark) >= 7)
     }
 }

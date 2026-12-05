@@ -340,7 +340,7 @@ private struct NXCalendarBody: View {
         .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 12))
         .background(NX.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(NX.ink(0.1), lineWidth: 1))
-        .modifier(NXLiftIn(animation: NX.cssEase(260)))
+        .modifier(NXLiftIn(animation: NX.ease(260)))
     }
 
     private func grid(_ range: ClosedRange<Int>) -> some View {
@@ -352,7 +352,7 @@ private struct NXCalendarBody: View {
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .background(NX.card)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 12, style: .continuous), NX.ink(0.12)))
+        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 12, style: .continuous), NX.border))
         // A new hour range re-lays the grid at once, as the design's range
         // re-renders, whatever change brought it.
         .transaction(value: range) { $0.animation = nil }
@@ -379,7 +379,7 @@ private struct NXCalendarBody: View {
                               open: dates.count > 1 ? { showDay(date) } : nil)
                 }
             }
-            .overlay(alignment: .bottom) { NXHairline(NX.ink(0.09)) }
+            .overlay(alignment: .bottom) { NXHairline(NX.border) }
             HStack(alignment: .top, spacing: 0) {
                 NXHourGutter(range: range, now: now, showsNow: dates.contains { cal.isDate($0, inSameDayAs: now) })
                     .frame(width: NXCal.gutter, height: height)
@@ -524,8 +524,8 @@ private struct NXDayHead: View {
         .padding(EdgeInsets(top: 9, leading: 9, bottom: 8, trailing: 9))
         .frame(minWidth: NXCal.minColumn, maxWidth: .infinity, alignment: .leading)
         .background(open != nil && hovering ? NX.ink(0.035) : .clear)
-        .animation(NX.cssEase(hovering ? 60 : 140), value: hovering)
-        .overlay(alignment: .leading) { NXHairline(NX.ink(0.07), axis: .vertical) }
+        .animation(NX.ease(hovering ? 60 : 140), value: hovering)
+        .overlay(alignment: .leading) { NXHairline(NX.border, axis: .vertical) }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { open?() }
@@ -646,7 +646,7 @@ private struct NXDayColumn: View {
                 (weekend ? NX.ink(0.015) : Color.clear)
                 ForEach(1..<(range.upperBound - range.lowerBound), id: \.self) { index in
                     // Just above the hour, on whole pixels, so a 1x screen shows it too.
-                    NXHairline(NX.ink(0.06))
+                    NXHairline(NX.border)
                         .offset(y: CGFloat(index) * NXCal.hourHeight - 1 / displayScale)
                 }
                 ForEach(Array(breaks.enumerated()), id: \.offset) { _, window in
@@ -690,7 +690,7 @@ private struct NXDayColumn: View {
                     NXDropGhost(target: target)
                         .frame(width: max(0, geo.size.width - 6), height: max(18, top(target.end) - top(target.start) - 2))
                         .offset(x: 3, y: top(target.start) + 1)
-                        .animation(NX.cssEase(90), value: target)
+                        .animation(NX.ease(90), value: target)
                         .zIndex(4)
                 }
 
@@ -716,7 +716,7 @@ private struct NXDayColumn: View {
             // The design's 420ms top and height, whatever the Motion setting.
             .animation(NX.ease(420), value: layout.mapValues { [$0.top, $0.height, Double($0.lane), Double($0.laneCount)] })
         }
-        .overlay(alignment: .leading) { NXHairline(NX.ink(0.07), axis: .vertical) }
+        .overlay(alignment: .leading) { NXHairline(NX.border, axis: .vertical) }
         .onDrop(of: [NXCalendarDrag.type], delegate: NXDayDrop(date: date, range: range, drag: drag, workbench: env.workbench,
                                                                session: env.navigator.blockDragSessionID))
     }
@@ -824,7 +824,7 @@ private struct NXDayColumn: View {
         // Its edge, as Today's schedule draws a meeting, so a short one in a
         // lane beside a task's card reads as a box, not a label, on the
         // day's shaded past too.
-        .overlay { NXHairlineBorder(RoundedRectangle(cornerRadius: 6, style: .continuous), NX.ink(0.1)) }
+        .overlay { NXHairlineBorder(RoundedRectangle(cornerRadius: 6, style: .continuous), NX.border) }
         .help("\(title), \(span)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -1042,7 +1042,7 @@ private struct NXCalendarBlock: View {
         .overlay {
             NXFocusRing(spread: focused ? 2 : 0)
                 .fill(style.accent.opacity(focused ? 1 : 0), style: FillStyle(eoFill: true))
-                .animation(NX.cssEase(240), value: focused)
+                .animation(NX.ease(240), value: focused)
         }
         .brightness(hovering ? -0.03 : 0)
         // The design's rowIn entrance.
@@ -1062,8 +1062,8 @@ private struct NXCalendarBlock: View {
                                   grab: Double(pointer.y + 1) / NXCal.hourHeight * 60)
         })
         // The design's `background 240ms ease, box-shadow 240ms ease`.
-        .animation(NX.cssEase(240), value: done)
-        .animation(NX.cssEase(240), value: working)
+        .animation(NX.ease(240), value: done)
+        .animation(NX.ease(240), value: working)
         .onChange(of: fresh, initial: true) { _, isFresh in
             if isFresh { enter() }
         }
@@ -1119,7 +1119,7 @@ private struct NXCalendarBlock: View {
             if done {
                 // The design's `background 200ms ease`, from the accent to
                 // green as the completion settles.
-                Circle().animation(NX.cssEase(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
+                Circle().animation(NX.ease(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
                 Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
                     .foregroundStyle(closing ? style.onAccent : .white)
             } else {
@@ -1216,7 +1216,7 @@ private struct NXCardHover: ViewModifier {
             .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous),
                 NX.ink(hovering ? 0.1 : 0)))
             .shadow(color: NX.shadowWarm.opacity(hovering ? 0.09 : 0), radius: 6, y: 3)
-            .animation(NX.cssEase(hovering ? 80 : 160), value: hovering)
+            .animation(NX.ease(hovering ? 80 : 160), value: hovering)
             .onHover { hovering = $0 }
     }
 }
@@ -1271,7 +1271,7 @@ private struct NXUnplannedColumn: View {
                 // opening too. A planned one goes at once and the cards under
                 // it close up at once, as the design's list re-renders.
                 card(task)
-                    .modifier(NXLiftIn(animation: NX.cssEase(220)))
+                    .modifier(NXLiftIn(animation: NX.ease(220)))
                     .transition(.identity)
             }
             if tasks.isEmpty {
@@ -1384,13 +1384,13 @@ private struct NXUnplannedColumn: View {
                 .opacity(showsFind ? 1 : 0)
                 .allowsHitTesting(showsFind)
                 .accessibilityHidden(!showsFind)
-                .animation(NX.cssEase(120), value: showsFind)
+                .animation(NX.ease(120), value: showsFind)
             }
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 11)
         .background(NX.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.ink(0.12)))
+        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.border))
         .modifier(NXCardHover())
         .onHover { inside in
             if inside { hoveredID = task.id } else if hoveredID == task.id { hoveredID = nil }
@@ -1399,7 +1399,7 @@ private struct NXUnplannedColumn: View {
         .overlay {
             NXFocusRing(spread: focused ? 2 : 0, radius: 10)
                 .fill(style.accent.opacity(focused ? 1 : 0), style: FillStyle(eoFill: true))
-                .animation(NX.cssEase(240), value: focused)
+                .animation(NX.ease(240), value: focused)
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())

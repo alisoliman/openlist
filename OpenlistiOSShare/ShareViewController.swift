@@ -18,6 +18,7 @@ final class ShareViewController: UIViewController {
         super.viewDidLoad()
         let host = UIHostingController(rootView: ShareCaptureView(model: model, cancel: { [weak self] in self?.cancel() },
                                                                   add: { [weak self] in self?.add() }))
+        host.view.backgroundColor = OL.Pair.canvas.uiColor
         addChild(host)
         host.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(host.view)
@@ -104,31 +105,48 @@ struct ShareCaptureView: View {
                     TextField("New task", text: $model.title, axis: .vertical)
                         .lineLimit(1...5)
                         .focused($focused)
+                        .foregroundStyle(OL.ink)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(OL.surface, in: .rect(cornerRadius: 6))
+                        .olFieldBorder(focused: focused)
                         .accessibilityIdentifier("share.title")
                     if !model.note.isEmpty {
                         Label(model.note, systemImage: "link")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(OL.muted)
                             .lineLimit(2)
                             .truncationMode(.middle)
                     }
                 } footer: {
-                    Text(model.failure ?? "Goes to your Inbox the next time you open Openlist. A date, #label or @list in the words is read then too.")
-                        .foregroundStyle(model.failure == nil ? Color.secondary : Color.red)
+                    if let failure = model.failure {
+                        Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(OL.danger)
+                    } else {
+                        Text("Goes to your Inbox the next time you open Openlist. A date, #label or @list in the words is read then too.")
+                            .foregroundStyle(OL.muted)
+                    }
                 }
+                .listRowBackground(OL.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(OL.canvas)
+            .toolbarBackground(OL.canvas, for: .navigationBar)
             .navigationTitle("Add to Openlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add", action: add)
-                        .fontWeight(.semibold)
+                        .buttonStyle(.borderedProminent)
+                        .tint(OL.accent)
+                        .foregroundStyle(OL.onAccent)
                         .disabled(model.isLoading || (model.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             && model.note.isEmpty))
                 }
             }
         }
+        .tint(OL.accentText)
+        .preferredColorScheme(MobileAppearance.preferredScheme)
         .onChange(of: model.isLoading) { _, loading in if !loading { focused = true } }
     }
 }

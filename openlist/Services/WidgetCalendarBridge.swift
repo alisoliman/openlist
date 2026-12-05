@@ -20,6 +20,7 @@ extension WidgetSnapshotSources {
                      libraryID: UUID?, isAppActive: @escaping @MainActor () -> Bool = appIsActive) -> WidgetSnapshotSources {
         var sources = WidgetSnapshotSources()
         sources.libraryID = libraryID
+        sources.appearance = { settings.appearance.rawValue }
         sources.accentHex = { settings.accent.hex }
         sources.serifTitles = { settings.serifTitles }
         sources.calendar = { settings.calendar }

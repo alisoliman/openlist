@@ -52,6 +52,7 @@ struct NextTodayScreen: View {
 
 /// Today in outline order, with each task's subtasks underneath it.
 private struct NXTodayPage: View {
+    @Environment(\.nextStyle) private var style
     @Environment(AppEnvironment.self) private var env
     let outline: [BlockRow]
 
@@ -173,7 +174,7 @@ private struct NXTodayPage: View {
         HStack(spacing: 18) {
             Image(systemName: "sun.max.fill").font(.system(size: NXGlyph.hero)).foregroundStyle(NX.ink(0.3))
             VStack(alignment: .leading, spacing: 4) {
-                Text("Today is clear").font(NX.serif(26)).padding(.vertical, NX.serifLeading(26, lineHeight: 1.1)).foregroundStyle(NX.ink)
+                Text("Today is clear").font(style.serifTitles ? NX.serif(26) : .system(size: NXType.largeTitle, weight: .medium)).foregroundStyle(NX.ink)
                 // The design's 13/1.45: the extra leading between lines and,
                 // halved, above the first and below the last.
                 let leading = NXType.body * 1.45 - NX.lineHeight(NXType.body)
@@ -355,7 +356,7 @@ private struct NXListCover: View {
                             .scaledToFill()
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.ink(0.1)))
+                    .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.border))
                     .padding(.bottom, 22)
                     .accessibilityElement()
                     .accessibilityLabel("List cover: \(list.coverMetadata?.displayName ?? list.displayTitle)")
@@ -562,7 +563,7 @@ private struct NXListDescription: View {
             try? await Task.sleep(for: .milliseconds(1200))
             guard !Task.isCancelled else { return }
             // The design's row background transition: 700ms ease.
-            withAnimation(NX.cssEase(700)) { litRevealID = nil }
+            withAnimation(NX.ease(700)) { litRevealID = nil }
         }
         .task(id: readyRevealID) {
             guard readyRevealID != nil, let reveal = env.navigator.contentReveal else { return }

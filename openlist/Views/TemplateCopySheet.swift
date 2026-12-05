@@ -79,7 +79,7 @@ struct TemplateCopySheet: View {
                         .accessibilityIdentifier("template-keep-recurrence")
                         .padding(.trailing, 14)
                 }
-                .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 12, style: .continuous), NX.ink(0.12)))
+                .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 12, style: .continuous), NX.border))
             }
             if let error {
                 NXSheetError(error)

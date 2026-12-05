@@ -157,7 +157,7 @@ struct ShortcutsSheet: View {
                 .padding(.horizontal, 22)
                 .padding(.top, 14)
                 .padding(.bottom, 14)
-                .overlay(alignment: .bottom) { NXHairline(NX.ink(0.07)) }
+                .overlay(alignment: .bottom) { NXHairline(NX.border) }
 
             ScrollView {
                 // Each group starts at the top of its row, rather than centred

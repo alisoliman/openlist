@@ -1,12 +1,6 @@
-# iOS taste: the iPhone and iPad design foundation
+# iPhone and iPad design foundation
 
-The shared design API for Openlist's iPhone and iPad app after applying the
-`ios-taste` skill (`.claude/skills/ios-taste/`) literally. Feature sessions
-redesigning screens in `OpenlistiOS/Features/` should need nothing but this
-file. It replaces parts of the HIG pass in
-[`APPLE_DESIGN_REVIEW.md`](../APPLE_DESIGN_REVIEW.md) on iPhone and iPad; the
-Mac copies its colour values ([`TASTE.md`](TASTE.md)). The palette is ink on
-neutral grounds (below); it replaced the honey of rounds 1–3.
+The [Openlist interface design](TASTE.md) gives the current palette, type and surface rules. The component references and review notes below document the earlier iOS design rounds. Use the Swift definitions and the palette generator for current values.
 
 Where the code lives:
 

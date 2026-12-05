@@ -108,7 +108,7 @@ private struct TodayMedium: View {
     private var dateColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                CapsLabel(WidgetFormat.weekdayName(today.now, calendar: today.calendar), color: style.today)
+                CapsLabel(WidgetFormat.weekdayName(today.now, calendar: today.calendar), color: style.ink)
                 Text(today.dayNumber)
                     .lineLimit(1)
                     .displayStyle(50, lineHeight: 0.9, style: style)
@@ -231,7 +231,7 @@ private struct TodayHeader<Title: View>: View {
             HStack(spacing: 6) {
                 Image(systemName: "sun.max.fill")
                     .font(.system(size: 12))
-                    .foregroundStyle(style.today)
+                    .foregroundStyle(style.ink)
                     .widgetAccentable()
                     .frame(width: 14, height: 14)
                 title
@@ -269,7 +269,7 @@ private struct LateCount: View {
             Text(count, format: .number).fixedSize()
         }
         .contentTransition(.numericText(value: Double(count)))
-        .foregroundStyle(style.red)
+        .foregroundStyle(style.ink)
         .lineLimit(1)
         .textStyle(10.5, .semibold, lineHeight: 1)
         .invalidatableContent()
@@ -327,7 +327,7 @@ private struct SectionLabel: View {
     @Environment(\.widgetStyle) private var style
 
     var body: some View {
-        CapsLabel(title, color: isLate ? style.red : style.faint)
+        CapsLabel(title, color: isLate ? style.ink : style.faint)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -355,7 +355,7 @@ private struct TodayClear: View {
                 .font(.system(size: 10, weight: .heavy))
                 .foregroundStyle(style.onAcc)
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(style.green).widgetAccentable())
+                .background(Circle().fill(style.acc).widgetAccentable())
                 .padding(.bottom, 2)
             Text("All clear")
                 .lineLimit(1)
@@ -443,7 +443,7 @@ extension TodayWidget {
             + RenderCase.families("today", families, state: "clear", entry: clearEntry(done: true), view: view)
             + RenderCase.families("today", families, state: "empty", entry: clearEntry(done: false), view: view)
             + RenderCase.families("today", families, state: "short", entry: shortTitlesEntry, view: view)
-            + RenderCase.families("today", families, state: "sans", entry: sansEntry, view: view)
+            + RenderCase.families("today", families, state: "serif", entry: serifEntry, view: view)
             // A three-digit backlog: "128 late" beside the small title, and
             // "14 of 165" beside the medium ring.
             + RenderCase.families("today", families, state: "backlog", entry: backlogEntry(overdue: 128), view: view)
@@ -484,11 +484,11 @@ extension TodayWidget {
         return SnapshotEntry(date: base.date, snapshot: snapshot, calendar: base.state.calendar)
     }
 
-    /// The app's serif-titles setting turned off.
-    private static var sansEntry: SnapshotEntry {
+    /// The app's serif-titles setting turned on.
+    private static var serifEntry: SnapshotEntry {
         let base = SnapshotEntry.mockup()
         var snapshot = base.snapshot
-        snapshot.serifTitles = false
+        snapshot.serifTitles = true
         return SnapshotEntry(date: base.date, snapshot: snapshot, calendar: base.state.calendar)
     }
 

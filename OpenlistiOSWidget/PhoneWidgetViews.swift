@@ -9,14 +9,6 @@ import WidgetKit
 
 // MARK: - Today
 
-/// The dock's screen colours (`PhoneTab.identity` in the app), so a widget
-/// wears its screen's set: since the palette went to ink, the ink on a quiet
-/// neutral, the same for both.
-extension OLCollectionColor {
-    static let today = OLCollectionColor(index: 3)
-    static let inbox = OLCollectionColor(index: 1)
-}
-
 struct TodayWidgetView: View {
     let entry: SnapshotEntry
     @Environment(\.widgetFamily) private var family
@@ -24,7 +16,7 @@ struct TodayWidgetView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let palette = OLPalette(scheme, contrast: contrast)
+        let palette = OLPalette(MobileAppearance.preferredScheme ?? scheme, contrast: contrast)
         Group {
             switch family {
             case .systemMedium: TodayMedium(entry: entry, palette: palette)
@@ -43,9 +35,7 @@ struct TodayWidgetView: View {
     }
 }
 
-/// 0.5 s: an ink ring part-way round, the serif Today, and the next thing's
-/// time in the ink. The ring is the day's progress; the sentence under the
-/// title says what it means ("2 of 12 done").
+/// Today's progress ring, its count in words, and the next task.
 private struct TodaySmall: View {
     let entry: SnapshotEntry
     let palette: OLPalette
@@ -59,7 +49,7 @@ private struct TodaySmall: View {
                 WidgetRing(value: state.phoneTodayFraction, palette: palette, lineWidth: 7) {
                     Image(systemName: "sun.max.fill")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(palette.collection(.today).text)
+                        .foregroundStyle(palette.ink)
                 }
                 // A graphic, so it keeps its size: the words below take the
                 // room larger text needs.
@@ -72,7 +62,8 @@ private struct TodaySmall: View {
             }
             Spacer(minLength: 4)
             Text("Today")
-                .font(OLSerif.fixed(size: 26))
+                .font(.title2.weight(.medium))
+                .tracking(-0.45)
                 .foregroundStyle(palette.ink)
             Group {
                 if entry.isPlaceholder {
@@ -86,7 +77,7 @@ private struct TodaySmall: View {
             .minimumScaleFactor(0.8)
             if let next {
                 let time = Text(next.time).font(.widgetFigure(.caption, weight: .semibold))
-                    .foregroundStyle(palette.accentText)
+                    .foregroundStyle(palette.ink)
                 Text("\(time) \(Text(next.title).foregroundStyle(palette.ink))")
                     .font(.caption)
                     .lineLimit(1)
@@ -95,7 +86,7 @@ private struct TodaySmall: View {
         }
     }
 
-    /// "2 of 12 done", the count in the rounded figure.
+    /// The completed count has fixed-width digits.
     private func progressLine(_ progress: (done: Int, total: Int)) -> Text {
         let done = Text("\(progress.done)").font(.widgetFigure(.subheadline)).foregroundStyle(palette.ink)
         return Text("\(done) of \(progress.total) done").foregroundStyle(palette.muted)
@@ -106,7 +97,7 @@ private struct TodaySmall: View {
     }
 }
 
-/// 0.5 s: the ring and two rounded figures on the left, the next tasks to
+/// The ring and open counts on the left, the next tasks to
 /// tick on the right.
 private struct TodayMedium: View {
     let entry: SnapshotEntry
@@ -115,15 +106,15 @@ private struct TodayMedium: View {
     var body: some View {
         let state = entry.state
         let progress = state.phoneTodayProgress
-        let rows = state.phoneTodayRows(limit: 4)
         let overdue = state.snapshot.overdueCount
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(WidgetFormat.weekdayName(state.now, calendar: state.calendar))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(palette.collection(.today).text)
+                    .foregroundStyle(palette.ink)
                 Text("Today")
-                    .font(OLSerif.fixed(size: 26))
+                    .font(.title2.weight(.medium))
+                    .tracking(-0.45)
                     .foregroundStyle(palette.ink)
                 Spacer(minLength: 6)
                 HStack(alignment: .center, spacing: 8) {
@@ -142,15 +133,19 @@ private struct TodayMedium: View {
                 .accessibilityElement(children: .combine)
             }
             .frame(width: 104, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                if rows.isEmpty {
-                    Text(entry.isPlaceholder ? "Open Openlist to see today." : "Today is clear.")
-                        .font(.footnote)
-                        .foregroundStyle(palette.muted)
-                        .frame(maxHeight: .infinity)
-                } else {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
-                        TodayWidgetRow(item: item, state: state, palette: palette, separator: index < rows.count - 1)
+            GeometryReader { area in
+                let capacity = Int(min(4, max(1, area.size.height / 44)))
+                let rows = state.phoneTodayRows(limit: capacity)
+                VStack(alignment: .leading, spacing: 0) {
+                    if rows.isEmpty {
+                        Text(entry.isPlaceholder ? "Open Openlist to see today." : "Today is clear.")
+                            .font(.footnote)
+                            .foregroundStyle(palette.muted)
+                            .frame(maxHeight: .infinity)
+                    } else {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
+                            TodayWidgetRow(item: item, state: state, palette: palette, separator: index < rows.count - 1)
+                        }
                     }
                 }
             }
@@ -158,7 +153,7 @@ private struct TodayMedium: View {
         }
     }
 
-    /// "10 open": the figure rounded and in its colour, its word small.
+    /// Emphasize the count in "10 open".
     private func figureLine(_ value: Int, _ word: String, tint: Color) -> Text {
         let figure = Text("\(value)").font(.widgetFigure(.subheadline)).foregroundStyle(tint)
         return Text("\(figure) \(word)")
@@ -176,13 +171,13 @@ private struct TodayWidgetRow: View {
     var body: some View {
         let check = state.check(for: item)
         let late = item.isOverdue(at: state.now, calendar: state.calendar)
-        HStack(spacing: 10) {
+        HStack(spacing: 4) {
             Button(intent: ToggleTaskIntent(taskID: item.id, occurrenceID: item.occurrenceID, completed: check == .open)) {
                 WidgetCheckbox(done: check != .open, late: late, palette: palette)
             }
             .buttonStyle(.plain)
             // The circle alone says nothing to VoiceOver; the Mac widget's toggle reads the same.
-            // A late task's red ring is said in words too.
+            // The overdue marker also reads aloud.
             .accessibilityLabel(check == .open ? "Complete \(item.title)" : "Reopen \(item.title)")
             .accessibilityValue(check == .open && late ? "Overdue" : "")
             // The title opens its task, as the Mac's rows do (Widgets › Adding
@@ -192,10 +187,11 @@ private struct TodayWidgetRow: View {
                 text(done: check != .open)
                     .font(.footnote)
                     .lineLimit(2)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
             }
-            Spacer(minLength: 0)
         }
-        .frame(minHeight: 34)
+        .frame(minHeight: 44)
         .overlay(alignment: .bottom) {
             if separator { Rectangle().fill(palette.line).frame(height: 1) }
         }
@@ -204,7 +200,7 @@ private struct TodayWidgetRow: View {
     private func text(done: Bool) -> Text {
         let title = Text(item.title).foregroundStyle(done ? palette.muted : palette.ink).strikethrough(done)
         guard !done, let time = time else { return title }
-        return Text("\(title) \(Text(time).foregroundStyle(palette.accentText))")
+        return Text("\(title) \(Text(time).monospacedDigit().foregroundStyle(palette.muted))")
     }
 
     /// Its slot today, else the time it's due today.
@@ -219,9 +215,7 @@ private struct TodayWidgetRow: View {
 }
 
 /// The Lock Screen's ring: the system's capacity gauge, which the Lock
-/// Screen draws in its own vibrant tone, closing round "2/12" in the
-/// rounded figure. Where an accessory is drawn in full colour it wears the
-/// brand's gradient.
+/// Screen draws in its vibrant tone. The arc closes around "2/12".
 private struct TodayRing: View {
     let entry: SnapshotEntry
     let palette: OLPalette
@@ -232,11 +226,11 @@ private struct TodayRing: View {
             Text("Today")
         } currentValueLabel: {
             Text("\(progress.done)/\(progress.total)")
-                .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: 15, weight: .medium).monospacedDigit())
                 .minimumScaleFactor(0.7)
         }
         .gaugeStyle(.accessoryCircularCapacity)
-        .tint(Gradient(colors: palette.ringColors))
+        .tint(palette.accent)
         .widgetAccentable()
         .accessibilityLabel("Today")
         .accessibilityValue("\(progress.done) of \(progress.total) done")
@@ -254,23 +248,22 @@ struct InboxWidgetView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let palette = OLPalette(scheme, contrast: contrast)
-        let identity = palette.collection(.inbox)
+        let palette = OLPalette(MobileAppearance.preferredScheme ?? scheme, contrast: contrast)
         let count = entry.state.snapshot.inboxCount
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Inbox")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(identity.text)
+                    .foregroundStyle(palette.ink)
                 Spacer(minLength: 0)
                 Image(systemName: "tray.fill")
                     .font(.body.weight(.medium))
-                    .foregroundStyle(identity.text)
+                    .foregroundStyle(palette.ink)
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
             Text("\(count)")
-                .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: 44, weight: .medium).monospacedDigit())
                 .foregroundStyle(count == 0 ? palette.muted : palette.ink)
                 .contentTransition(.numericText())
                 .lineLimit(1)
@@ -307,7 +300,7 @@ struct UpNextWidgetView: View {
             if family == .accessoryInline {
                 Text(line.map { "\($0.label) · \($0.time) \($0.title)" } ?? "Nothing else planned")
             } else {
-                // The time in the rounded figure, the thing to read at a
+                // The time in tabular digits, the thing to read at a
                 // glance, and what it is under it, whole. The Lock Screen
                 // draws both in its one vibrant tone, so size and weight carry
                 // the order. A name too long for two lines at these sizes
@@ -333,7 +326,7 @@ struct UpNextWidgetView: View {
                              whole: Bool) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             if let line {
-                let time = Text(line.time).font(.system(timeStyle, design: .rounded, weight: .bold).monospacedDigit())
+                let time = Text(line.time).font(.system(timeStyle, weight: .medium).monospacedDigit())
                 Text("\(time)  \(Text(line.label).font(.caption.weight(.semibold)))")
                     .widgetAccentable()
             } else {
@@ -400,7 +393,7 @@ private struct CaptureCapsule: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(accented ? palette.ink : palette.onAccent)
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 34)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background {
                 if accented {
                     Capsule().strokeBorder(palette.ink, lineWidth: 1.5).widgetAccentable()
@@ -426,16 +419,17 @@ struct WidgetCheckbox: View {
                     .resizable()
                     .widgetAccentable()
             } else {
-                Circle().fill(done ? palette.success : .clear)
-                Circle().strokeBorder(done ? palette.success : late ? palette.danger : palette.lineStrong, lineWidth: 1.6)
+                Circle().fill(done ? palette.accent : .clear)
+                Circle().strokeBorder(done ? palette.accent : late ? palette.danger : palette.lineStrong, lineWidth: 1.6)
                 if done {
-                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(palette.onAccent)
+                } else if late {
+                    Image(systemName: "exclamationmark").font(.system(size: 10, weight: .bold)).foregroundStyle(palette.danger)
                 }
             }
         }
         .frame(width: 18, height: 18)
-        // 30 by 34: past the 28-point minimum target (Accessibility › Mobility).
-        .frame(width: 30, height: 34)
+        .frame(width: 44, height: 44)
         .contentShape(.rect)
     }
 }

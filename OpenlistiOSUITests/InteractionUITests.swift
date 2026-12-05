@@ -125,7 +125,6 @@ final class InteractionUITests: XCTestCase {
         app.buttons["Reading"].firstMatch.press(forDuration: 1)
         app.buttons["Archive"].tap()
         XCTAssertTrue(app.staticTexts["Archived “Reading”"].waitForExistence(timeout: 5))
-        app.terminateInBackground()
         app.launchEnvironment["OpenlistOpenRoute"] = "list:Reading"
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)

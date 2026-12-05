@@ -88,13 +88,9 @@ extension OLFont {
     static let propertyValue = Font.title3.weight(.semibold)
     /// Body: an empty property card's prompt, "Add labels".
     static let propertyPrompt = Font.body
-    /// Serif 36 on the large title's scale: the title of the task the page
-    /// is (Task detail's), in the face Working and the triage card set a
-    /// task's name in, at the size a list's page header sets its name
-    /// (`OLListHeader`). With Bold Text, the system serif in bold, as
-    /// `OLTitle` swaps.
+    /// An editable task title shares the page heading's native font.
     static func posterTitle(bold: Bool) -> Font {
-        bold ? .system(.largeTitle, design: .serif, weight: .bold) : OLSerif.font(size: 36, relativeTo: .largeTitle)
+        .system(.largeTitle, weight: bold ? .bold : .medium)
     }
 }
 

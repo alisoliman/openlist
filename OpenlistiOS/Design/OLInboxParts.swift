@@ -67,9 +67,7 @@ struct OLSegmentedProgress: View {
     /// Increase Contrast, so the steps to come still show.
     private var track: Color { contrast == .increased ? OL.line : OL.sunken }
 
-    private var fill: LinearGradient {
-        LinearGradient(colors: OL.ringColors, startPoint: .leading, endPoint: .trailing)
-    }
+    private var fill: Color { OL.accentRing }
 
     private func segments(total: Int, color: @escaping (Int) -> Color) -> some View {
         HStack(spacing: 3) {

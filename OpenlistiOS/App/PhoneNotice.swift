@@ -106,7 +106,7 @@ struct PhoneNoticeBanner: View {
                 .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
             }
         }
-        .animation(style.fading(.snappy(duration: 0.3)), value: env.notice)
+        .animation(style.fading(OLStyle.progress), value: env.notice)
     }
 
     /// Saves again. A save that fails again may say the same words, so it's

@@ -68,8 +68,8 @@ struct InboxTriagePane: View {
         .scrollDismissesKeyboard(.interactively)
         .background(OLSurfaceMode.utility.page.ignoresSafeArea())
         .environment(\.olSurfaceMode, .utility)
-        .animation(style.fading(.snappy(duration: 0.3)), value: card?.id)
-        .animation(style.fading(.snappy(duration: 0.2)), value: draft)
+        .animation(style.fading(OLStyle.progress), value: card?.id)
+        .animation(style.fading(OLStyle.press), value: draft)
         .onChange(of: card?.id) { draft = TriageDraft() }
         .modifier(TriageSheets(card: card, mode: .inbox, draft: $draft, picksDate: $picksDate, picksList: $picksList,
                                picksSnooze: $picksSnooze, deciding: decided))

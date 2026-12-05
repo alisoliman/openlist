@@ -248,7 +248,7 @@ struct NextInspector: View {
                 topBar
                     .padding(.vertical, 9)
                     .padding(.horizontal, 12)
-                    .overlay(alignment: .bottom) { NXHairline(NX.ink(0.07)) }
+                    .overlay(alignment: .bottom) { NXHairline(NX.border) }
             }
 
             ScrollViewReader { proxy in
@@ -280,7 +280,7 @@ struct NextInspector: View {
 
             column { footer }
                 .padding(.vertical, 10)
-                .overlay(alignment: .top) { NXHairline(NX.ink(0.07)) }
+                .overlay(alignment: .top) { NXHairline(NX.border) }
         }
         .frame(width: isPage ? nil : panelWidth)
         .frame(maxWidth: isPage ? .infinity : nil, maxHeight: .infinity)
@@ -304,7 +304,7 @@ struct NextInspector: View {
         // over it, by an edge that drags to resize it.
         .overlay(alignment: .leading) {
             if !isPage {
-                NXHairline(NX.ink(0.1), axis: .vertical)
+                NXHairline(NX.border, axis: .vertical)
                 NXDetailsResizeEdge()
             }
         }
@@ -393,7 +393,7 @@ struct NextInspector: View {
                 detailsLine
                 TaskReminderStatus(block: task, attentionOnly: true)
             }
-            NXHairline(NX.ink(0.07))
+            NXHairline(NX.border)
                 .padding(.top, isPage ? 20 : 16)
             // The note and every section after it share one column: on the
             // page, the note's reading measure, so their rules, toggles and
@@ -918,11 +918,11 @@ struct NextInspector: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(entries) { entry in
                         activityRow(icon: entry.icon, text: entry.label, date: entry.at)
-                            .modifier(NXLiftIn(animation: NX.cssEase(220)))
+                            .modifier(NXLiftIn(animation: NX.ease(220)))
                             .transition(.identity)
                     }
                     activityRow(icon: "plus.circle", text: "Captured in \(captured)", date: task.createdAt)
-                        .modifier(NXLiftIn(animation: NX.cssEase(220)))
+                        .modifier(NXLiftIn(animation: NX.ease(220)))
                         .transition(.identity)
                         .id(task.id)
                     NXInspectorHistory(task: task)
@@ -1064,7 +1064,7 @@ private struct NXInspectorPillFade: ViewModifier {
         content
             .foregroundStyle(colors.text)
             .background(colors.fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .onChange(of: isOn) { _, now in withAnimation(NX.cssEase(140)) { shown = now } }
+            .onChange(of: isOn) { _, now in withAnimation(NX.ease(140)) { shown = now } }
     }
 }
 

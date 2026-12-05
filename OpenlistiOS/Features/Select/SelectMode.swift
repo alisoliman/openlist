@@ -36,7 +36,7 @@ struct SelectMode: ViewModifier {
                         .transition(style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(style.fading(.snappy(duration: 0.3)), value: isSelecting)
+            .animation(style.fading(OLStyle.progress), value: isSelecting)
             .onChange(of: isSelecting, initial: true) { _, selecting in
                 env.navigator.hidesDock(selecting, for: token)
                 SwipeBack.suspend(selecting, for: token)
@@ -119,7 +119,7 @@ struct SelectMode: ViewModifier {
                 .font(OLFont.statSmall)
                 .foregroundStyle(OL.ink)
                 .contentTransition(.numericText(value: Double(picked)))
-                .animation(style.animation(.snappy(duration: 0.25)), value: picked)
+                .animation(style.animation(OLStyle.progress), value: picked)
                 .accessibilityAddTraits(.isHeader)
             Text("of \(tasks.count) open in \(listTitle)")
                 .font(OLFont.meta)
@@ -161,7 +161,7 @@ struct SelectMode: ViewModifier {
         // The checkbox and the rest of the row both pick it.
         return OLTaskChipRow(title: task.displayTitle, state: isOn ? .selected : .open, priority: task.priority,
                              starred: task.isStarred, depth: depth, trailing: trailing, separator: separator, onToggle: toggle, onOpen: toggle)
-            .background(isOn ? Self.pickedWash : .clear)
+            .background(isOn ? OL.selectionWash : .clear)
             .olFeedback(.selection, trigger: isOn)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(task.displayTitle)
@@ -176,17 +176,10 @@ struct SelectMode: ViewModifier {
         isSelecting = false
     }
 
-    /// A picked row's wash: the honey (the dark accent text) over the row's
-    /// card, 20% in light and 18% in dark. Lighter than the chips' well and
-    /// the hairlines in light, where the soft accent is that well and would
-    /// hide them; a clear step up from the card in dark, where the soft
-    /// accent nearly is the card. The filled checkbox says it's picked;
-    /// the wash only shows the run.
-    private static let pickedWash = OLColorPair(light: 0xEEEEF3, dark: 0x444446).color
 }
 
 /// Select's actions in the dock's place, with the design DNA's hierarchy:
-/// the one primary (Mark done) as a filled honey capsule with its words,
+/// the one primary (Mark done) as a filled accent capsule with its words,
 /// the moves as white glyphs each named under it, as the dock's tabs are,
 /// and the destructive one last, set apart by a rule rather than by red. On
 /// the `floatingBar` slab, 64 high. The names keep the dock's size at every text

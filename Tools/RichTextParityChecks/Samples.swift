@@ -167,6 +167,21 @@ enum Parity {
         return RichTextCodec.encode(RichTextCodec.replacingText(in: decoded, with: sample.edited), kind: sample.kind)
     }
 
+    /// The previous iPhone release archived inline code at 12.5 points.
+    /// Both readers restore its traits and write an edited title at the current size.
+    static func preservesLegacyInlineCode(in archive: Data) -> Bool {
+        let sample = samples[0]
+        let current = RichTextCodec.encode(build(sample), kind: sample.kind)
+        guard let edited = editing(archive, for: sample), let expected = editing(current, for: sample) else { return false }
+        let decoded = RichTextCodec.decode(archive, plainText: sample.text, kind: sample.kind)
+        let code = (sample.text as NSString).range(of: "code")
+        let font = decoded.attribute(.font, at: code.location, effectiveRange: nil) as? RichTextCodec.PlatformFont
+        return font?.pointSize == NXEditor.codePointSize
+            && describe(decoded, kind: sample.kind) == intended(sample)
+            && self.decoded(edited, text: sample.edited, for: sample) == self.decoded(expected, text: sample.edited, for: sample)
+            && storedPointSizes(edited) == storedPointSizes(expected)
+    }
+
     /// Point sizes of the fonts an archive names, read at the Mac's scale.
     static func storedPointSizes(_ data: Data) -> Set<Double> {
         #if os(macOS)

@@ -29,7 +29,7 @@ xcrun swiftc -swift-version 6 -default-isolation MainActor -o "$OUT/mac" \
   openlist/Model/BlockKind.swift openlist/Next/NextEditorTypography.swift openlist/Services/RichTextCodec.swift \
   Tools/RichTextParityChecks/Samples.swift Tools/RichTextParityChecks/main.swift
 xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios27.0-simulator -swift-version 6 -default-isolation MainActor \
-  -o "$OUT/ios" openlist/Model/BlockKind.swift OpenlistiOS/Platform/EditorTypography.swift openlist/Services/RichTextCodec.swift \
+  -o "$OUT/ios" openlist/Model/BlockKind.swift SharediOS/OLTokens.swift OpenlistiOS/Platform/EditorTypography.swift openlist/Services/RichTextCodec.swift \
   Tools/RichTextParityChecks/Samples.swift Tools/RichTextParityChecks/iOS/main.swift
 
 "$OUT/mac" write-mac-fixtures "$FIXTURES"

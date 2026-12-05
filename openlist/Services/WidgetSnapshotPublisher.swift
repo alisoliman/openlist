@@ -17,11 +17,9 @@ import WidgetKit
 @MainActor
 struct WidgetSnapshotSources {
     var libraryID: UUID?
-    /// The app's accent as 0xRRGGBB: Neutral's (`NextAccent.neutral.hex`,
-    /// spelled out for the checks that build the publisher without the
-    /// settings) until the settings say otherwise.
-    var accentHex: @MainActor () -> UInt32 = { 0x17161A }
-    var serifTitles: @MainActor () -> Bool = { true }
+    var appearance: @MainActor () -> String = { "dark" }
+    var accentHex: @MainActor () -> UInt32 = { WidgetSnapshot.defaultAccentHex }
+    var serifTitles: @MainActor () -> Bool = { false }
     /// The calendar the app uses for weeks, honouring its first-weekday setting.
     var calendar: @MainActor () -> Calendar = { .current }
     /// Meetings and task blocks overlapping the interval, in any order.
@@ -345,6 +343,7 @@ final class WidgetSnapshotPublisher {
         // forward from; `now` is the wall clock except in the check suites.
         snapshot.generatedAt = now
         snapshot.libraryID = sources.libraryID
+        snapshot.appearance = sources.appearance()
         snapshot.accentHex = sources.accentHex()
         snapshot.serifTitles = sources.serifTitles()
         snapshot.firstWeekday = calendar.firstWeekday

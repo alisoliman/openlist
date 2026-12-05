@@ -1117,7 +1117,7 @@ extension Workbench {
         captureAssist.focusesNote = false
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
-        withAnimation(style.spring(260)) { captureOpen = true }
+        withAnimation(style.ease(260)) { captureOpen = true }
         if listens { toggleVoice() }
     }
 
@@ -1167,7 +1167,7 @@ extension Workbench {
         let picked = action == .left && edit?.date == nil ? triagePickedDay : nil
         triagePickedDay = nil
         triageEdit = nil
-        withAnimation(style.standard(230)) { triageExit = action }
+        withAnimation(style.ease(230)) { triageExit = action }
         let id = task.id
         let delay = Int(ms(230))
         Task { [weak self] in
@@ -1219,7 +1219,7 @@ extension Workbench {
             if self.latestBatch != logged, let label = self.log.first?.label {
                 self.review(id, keeps: keeps, label: label)
             }
-            withAnimation(self.style.spring(320)) { self.triageExit = nil }
+            withAnimation(self.style.ease(320)) { self.triageExit = nil }
         }
     }
 

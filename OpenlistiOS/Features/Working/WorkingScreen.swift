@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// Working (mockup 04), a full-screen cover on the dashboard's ground: the
-/// minutes worked on the task, large, in a ring of the brand's gradient that
+/// minutes worked on the task, large, in a solid progress ring that
 /// fills toward its estimate, the minutes left and its block in a line
 /// under it, and Stop, Pause or Resume, and Done, each named under its
 /// disc, Pause the largest. A slot on now that hasn't started leads with
@@ -84,9 +84,9 @@ private struct WorkingPage: View {
                 Text(work.state == .working ? "Working" : paused ? "Paused" : "Up now")
             }
             .font(OLFont.eyebrow)
-            .foregroundStyle(OL.accentText)
+            .foregroundStyle(OL.ink)
             .accessibilityElement(children: .combine)
-            OLTitle(task.displayTitle, size: 28, lineHeight: 32, style: .title)
+            OLTitle(task.displayTitle, size: 28, style: .title)
                 .multilineTextAlignment(.center)
                 .padding(.top, 8)
             if let list {
@@ -155,7 +155,7 @@ private struct WorkingPage: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, 24)
-        .animation(style.animation(.snappy(duration: 0.25)), value: paused)
+        .animation(style.animation(OLStyle.progress), value: paused)
     }
 
     /// A control's disc with its name under it, both centred on the 72 pt
@@ -192,7 +192,7 @@ private struct WorkingPage: View {
                 .font(OLFont.unit)
                 .foregroundStyle(OL.muted)
         }
-        .animation(style.animation(.snappy(duration: 0.35)), value: minutes)
+        .animation(style.animation(OLStyle.progress), value: minutes)
     }
 
     /// The figure and ring for VoiceOver: "Worked 40 minutes, 50 left".

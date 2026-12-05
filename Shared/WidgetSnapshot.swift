@@ -179,14 +179,16 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
     /// The library the rows belong to, for building item links.
     var libraryID: UUID?
-    /// The app's accent colour as 0xRRGGBB: Neutral's ink by default, which
-    /// the widgets draw as their own ink in either appearance.
-    var accentHex: UInt32 = WidgetSnapshot.neutralAccentHex
+    /// Shared with the extensions, which read the snapshot without loading AppSettings.
+    nonisolated static let defaultAccentHex: UInt32 = 0x5E6AD2
+    var accentHex: UInt32 = WidgetSnapshot.defaultAccentHex
     /// `NextAccent.neutral.hex`, the light appearance's ink, spelled out for
     /// the widget, which builds without the app's settings.
     nonisolated static let neutralAccentHex: UInt32 = 0x17161A
+    /// The app's light, dark or system preference for full-color widgets.
+    var appearance = "dark"
     /// Mirrors the app's serif-title setting.
-    var serifTitles: Bool = true
+    var serifTitles: Bool = false
     /// `Calendar.firstWeekday` the app uses (1 = Sunday … 7 = Saturday).
     var firstWeekday: Int = Calendar.current.firstWeekday
 
@@ -242,6 +244,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         generatedAt = value(.generatedAt, empty.generatedAt)
         libraryID = value(.libraryID, empty.libraryID)
         accentHex = value(.accentHex, empty.accentHex)
+        appearance = value(.appearance, empty.appearance)
         serifTitles = value(.serifTitles, empty.serifTitles)
         firstWeekday = value(.firstWeekday, empty.firstWeekday)
         todayItems = value(.todayItems, empty.todayItems)
@@ -269,6 +272,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         try container.encode(generatedAt, forKey: .generatedAt)
         try container.encodeIfPresent(libraryID, forKey: .libraryID)
         try container.encode(accentHex, forKey: .accentHex)
+        try container.encode(appearance, forKey: .appearance)
         try container.encode(serifTitles, forKey: .serifTitles)
         try container.encode(firstWeekday, forKey: .firstWeekday)
         try container.encode(todayItems, forKey: .todayItems)
@@ -292,7 +296,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case version, generatedAt
-        case libraryID, accentHex, serifTitles, firstWeekday
+        case libraryID, accentHex, appearance, serifTitles, firstWeekday
         case todayItems, overdueCount, dueTodayCount, dueToday, tomorrowItems, dueTomorrow, completedTodayCount
         case plannedTodayCount, todayPlan
         case inboxCount, inboxItems, totalOpenCount, lists

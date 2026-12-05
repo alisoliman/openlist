@@ -685,7 +685,7 @@ final class Workbench {
     func showTray(_ text: String, icon: String, tone: TrayTone = .neutral, undoable: Bool = false,
                   destination: TrayDestination? = nil) {
         let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination)
-        withAnimation(style.spring(320)) { tray = message }
+        withAnimation(style.ease(320)) { tray = message }
         trayTask?.cancel()
         guard !trayHeld else { return }
         dismissTray(message.id, after: style.dwell + 0.3)

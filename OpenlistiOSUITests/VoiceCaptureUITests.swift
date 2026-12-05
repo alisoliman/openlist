@@ -149,7 +149,6 @@ final class VoiceCaptureUITests: XCTestCase {
     func testVoicePreferenceSurvivesRelaunch() {
         let app = launch(route: "settings")
         chooseAutomaticSave(app)
-        app.terminateInBackground()
         app.launch()
         app.waitForScreen("screen.settings")
         XCTAssertTrue(app.buttons["settings.afterVoiceCapture"].staticTexts["Save automatically"].exists)

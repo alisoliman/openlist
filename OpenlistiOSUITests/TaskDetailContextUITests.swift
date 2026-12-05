@@ -73,8 +73,6 @@ final class TaskDetailContextUITests: XCTestCase {
 
     @MainActor
     private func relaunch(_ app: XCUIApplication, route: String, screen: String) {
-        app.terminateInBackground()
-        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
         app.launchEnvironment["OpenlistOpenRoute"] = route
         app.launch()
         app.waitForScreen(screen, timeout: 30)

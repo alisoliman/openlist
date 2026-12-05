@@ -6,6 +6,7 @@
 import SwiftData
 import SwiftUI
 import UIKit
+import WidgetKit
 
 /// The shell over the live library. The dock and iPad sidebar share the
 /// scene's navigation, sheets and covers (`PhoneNavigator.Place`).
@@ -90,6 +91,11 @@ private struct PhoneShell: View {
         .environment(\.olDockDrop, dockDrop)
         .tint(OL.accent)
         .preferredColorScheme(env.settings.appearance.colorScheme)
+        .onChange(of: env.settings.appearance, initial: true) { _, appearance in
+            if ReviewSession.identifier == nil, MobileAppearance.publish(appearance.rawValue) {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
         .onAppear {
             env.actions.sceneUndoManager = undoManager
             env.windowAppeared(restoring: savedPlace)
@@ -149,7 +155,7 @@ private struct PhoneShell: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(style.fading(.snappy(duration: 0.3)), value: showsDock)
+        .animation(style.fading(OLStyle.progress), value: showsDock)
         .overlay(alignment: .bottom) {
             TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
                 .padding(.bottom, trayLift(showsDock: showsDock, screenBar: navigator.showsScreenBar && !isKeyboardUp))
@@ -248,7 +254,7 @@ struct PhoneTabStack: View {
             if env.navigator.todayMode == .timeline { TimelineScreen() } else { TodayScreen() }
         }
         .transition(.opacity)
-        .animation(style.fading(.easeInOut(duration: 0.22)), value: env.navigator.todayMode)
+        .animation(style.fading(OLStyle.press), value: env.navigator.todayMode)
     }
 }
 
@@ -446,6 +452,6 @@ struct TrayHost: View {
         // The outgoing toast crosses the dock while animating away. Once
         // dismissed it must not swallow a tap intended for the tab below.
         .allowsHitTesting(tray.message != nil)
-        .animation(style.fading(.snappy(duration: 0.3)), value: tray.message?.id)
+        .animation(style.fading(OLStyle.progress), value: tray.message?.id)
     }
 }

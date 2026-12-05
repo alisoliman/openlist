@@ -60,7 +60,7 @@ struct TodayHero: View {
         // What's left rolls as tasks are ticked, and the tick springs in;
         // the ring animates its own arc.
         .animation(style.animation(OLStyle.progress), value: done)
-        .animation(style.fading(.snappy(duration: 0.3)), value: isComplete)
+        .animation(style.fading(OLStyle.progress), value: isComplete)
         .accessibilityElement(children: .combine)
     }
 }
@@ -85,7 +85,7 @@ struct TodayRing: View {
 }
 
 /// Today with nothing left: the screen becomes the finished day. The full
-/// ring holds the count done, "Today is clear" in the serif under it, then
+/// ring holds the count done, "Today is clear" under it, then
 /// the day's other numbers (the streak, the time focused) as figures, and a
 /// look at tomorrow. A day that had nothing on it shows the empty ring with
 /// the sun in it instead.
@@ -100,7 +100,7 @@ struct TodayClear: View {
         VStack(spacing: 18) {
             TodayRing(done: done, total: done, caption: "done", symbol: "sun.max", size: 168, maxSize: 240)
             VStack(spacing: 6) {
-                OLTitle("Today is clear", size: 28, lineHeight: 32, style: .title)
+                OLTitle("Today is clear", size: 28, style: .title)
                 Text("Nothing is overdue, due, planned or starred.")
                     .font(OLFont.note)
                     .foregroundStyle(OL.muted)

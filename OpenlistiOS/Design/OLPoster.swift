@@ -5,43 +5,7 @@
 
 import SwiftUI
 
-// MARK: - Entity poster (the Contacts technique)
-
-/// A thing's own colour as the screen behind it (ios-taste: the screen
-/// becomes the content): a mesh of three tones of `accent`, full-bleed and
-/// behind the navigation area. Put it in a page's `.background` with its own
-/// `.ignoresSafeArea()`, or give it a `height` for a band under the top bar.
-///
-/// The tones are the palette generator's three collection tiers at the
-/// colour's hue, scaled by its saturation (a grey list stays grey), each
-/// moved until ink reads on it at 4.5:1 (7:1 with Increase Contrast), so
-/// words and `OLCard(.material)` cards can sit anywhere on it. `accent` is a
-/// person's colour (`ListAccent.hex`); the app's own sets use
-/// `OLMeshFill(_:)` instead.
-struct OLPosterBackground: View {
-    let accent: UInt32
-    var height: CGFloat?
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    init(accent: UInt32, height: CGFloat? = nil) {
-        self.accent = accent
-        self.height = height
-    }
-
-    var body: some View {
-        let tones = OLPosterBackground.tones(accent).map { $0.resolved(scheme, contrast: contrast) }
-        OLMeshFill(light: tones[1], base: tones[2], deep: tones[0])
-            .frame(height: height)
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
-    }
-
-    /// The poster's tones for `accent`: deepest, palest, between.
-    static func tones(_ accent: UInt32) -> [OLColorPair] {
-        (0..<3).map { OLColorPair.posterTone(accent, tier: $0) }
-    }
-}
+// MARK: - List monograms and actions
 
 /// A glass disc for a thing's glyph, emoji or initials (Contacts' avatar):
 /// `.ultraThinMaterial` round it as its border, the thing's palest poster
@@ -74,7 +38,7 @@ struct OLGlassMonogram: View {
             .foregroundStyle(OL.ink)
             .frame(width: size, height: size)
             .background { fill }
-            .overlay { Circle().strokeBorder(.ultraThinMaterial, lineWidth: max(2, size / 24)) }
+            .overlay { Circle().strokeBorder(OL.line, lineWidth: 1) }
             .accessibilityHidden(true)
     }
 
@@ -85,7 +49,7 @@ struct OLGlassMonogram: View {
             Text(text).font(.system(size: size * 0.5))
         } else {
             Text(text)
-                .font(.system(size: size * 0.4, weight: .bold, design: .rounded))
+                .font(.system(size: size * 0.4, weight: .bold))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .padding(size * 0.12)
@@ -96,7 +60,7 @@ struct OLGlassMonogram: View {
         if let accent {
             Circle().fill(OLColorPair.posterTone(accent, tier: 1).resolved(scheme, contrast: contrast))
         } else {
-            Circle().fill(.regularMaterial)
+            Circle().fill(OL.sunken)
         }
     }
 }
@@ -122,7 +86,7 @@ struct OLGlassAction: View {
                 Image(systemName: symbol)
                     .font(.system(size: 22, weight: .semibold))
                     .frame(width: OLMetrics.posterAction, height: OLMetrics.posterAction)
-                    .background(.ultraThinMaterial, in: .circle)
+                    .background(OL.sunken, in: .circle)
                     .contentShape(.hoverEffect, .circle)
                 Text(title).font(OLFont.meta.weight(.medium))
             }

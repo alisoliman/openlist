@@ -61,8 +61,6 @@ struct CaptureScreen: View {
     /// What Return just added, said in the sheet with its Undo, as the
     /// sheet stays for the next task.
     @State private var added: String?
-    /// How many tasks Return has added, which bounces the tick beside them.
-    @State private var addedCount = 0
     /// Lines last taken as rows, and when: the field sends a paste again
     /// while it catches up with the text it kept, and it's taken once.
     @State private var takenPaste: (text: String, at: Date)?
@@ -170,8 +168,8 @@ struct CaptureScreen: View {
         } message: {
             Text("Keep it for later, and it’s back the next time you add a task.")
         }
-        .animation(style.animation(.snappy(duration: 0.25)), value: voice.isActive)
-        .animation(style.fading(.snappy(duration: 0.25)), value: showsDuePicker)
+        .animation(style.animation(OLStyle.progress), value: voice.isActive)
+        .animation(style.fading(OLStyle.progress), value: showsDuePicker)
     }
 
     /// The field, its chips and the lists, or what voice heard. At the
@@ -216,6 +214,10 @@ struct CaptureScreen: View {
                         .foregroundStyle(OL.ink)
                         .lineLimit(1...4)
                         .focused($noteFocused)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 44)
+                        .background(OL.surface, in: .rect(cornerRadius: 6))
+                        .olFieldBorder(focused: noteFocused)
                         .padding(.top, 8)
                         .accessibilityIdentifier("capture.note")
                 }
@@ -241,14 +243,7 @@ struct CaptureScreen: View {
                 .accessibilityLabel(details.isEmpty ? "Task details" : "Saves as \(details.joined(separator: ", "))")
                 if let added {
                     HStack(spacing: 8) {
-                        Label {
-                            Text(added)
-                        } icon: {
-                            // Each task added ticks off, so a run of them
-                            // feels like progress rather than the same line.
-                            Image(systemName: "checkmark.circle.fill")
-                                .symbolEffect(.bounce, value: addedCount)
-                        }
+                        Label(added, systemImage: "checkmark.circle.fill")
                             .font(OLFont.meta)
                             .foregroundStyle(OL.successText)
                             .lineLimit(1)
@@ -523,6 +518,10 @@ struct CaptureScreen: View {
         // The line's whole width, empty or not: an empty field would
         // otherwise be measured by its few words and wrap the example.
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .frame(minHeight: 44)
+        .background(OL.surface, in: .rect(cornerRadius: 6))
+        .olFieldBorder(focused: isFocused)
         // Return adds; a break that still arrives, pasted, adds what's there.
         .onChange(of: text) { _, typed in
             guard typed.contains("\n") else { return }
@@ -857,7 +856,6 @@ struct CaptureScreen: View {
             let block = try env.store.saveCapture(snapshot, destinationID: target?.id)
             env.actions.reportCapture(block)
             guard keepsOpen else { return finish() }
-            addedCount += 1
             added = "Added “\(block.displayTitle)” to \(target?.displayTitle ?? "Inbox")"
             AccessibilityNotification.Announcement(added ?? "").post()
             listID = target?.id ?? listID
@@ -909,7 +907,7 @@ private struct CaptureVoicePanel: View {
                     }
                 }
                 .frame(width: 46, height: 46)
-                .animation(style.animation(.linear(duration: 0.08)), value: swell)
+                .animation(style.animation(OLStyle.press), value: swell)
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     status

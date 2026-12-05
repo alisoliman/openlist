@@ -432,7 +432,7 @@ struct OLEmptyState: View {
                     if let fill { Circle().fill(fill) } else { Circle().fill(OL.surface).olShadow(.card).olDarkRing(Circle()) }
                 }
                 .accessibilityHidden(true)
-            OLTitle(title, size: 28, lineHeight: 32, style: .title)
+            OLTitle(title, size: 28, style: .title)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
             if let message {
@@ -460,14 +460,12 @@ struct OLEmptyState: View {
                 .stroke(tint, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
                 .frame(width: 24, height: 24)
                 .onAppear {
-                    withAnimation(style.animation(.easeOut(duration: 0.35).delay(0.12))) { hasAppeared = true }
+                    withAnimation(style.animation(OLStyle.progress)) { hasAppeared = true }
                 }
         } else {
             Image(systemName: symbol)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(tint)
-                .symbolEffect(.bounce.up, options: .nonRepeating, value: hasAppeared)
-                .onAppear { hasAppeared = true }
         }
     }
 }

@@ -215,16 +215,16 @@ final class NXInspectorTextView: NSTextView {
         let doneAttributes: [NSAttributedString.Key: Any]
         /// A note's Markdown headings, levels 1 to 3, and its code.
         let headingFonts: [NSFont]
-        let codeFont: NSFont
+        let codeFont = NXEditor.nsFont(for: .code)
 
         init(size: CGFloat, weight: NSFont.Weight, lineHeight: CGFloat, color: NSColor, kern: CGFloat = 0,
-             headings: [CGFloat] = [], code: CGFloat = 12) {
+             headings: [CGFloat] = []) {
             self.init(font: .systemFont(ofSize: size, weight: weight), lineHeight: lineHeight, color: color, kern: kern,
-                      headings: headings, code: code)
+                      headings: headings)
         }
 
         init(font: NSFont, lineHeight: CGFloat, color: NSColor, kern: CGFloat = 0,
-             headings: [CGFloat] = [], code: CGFloat = 12) {
+             headings: [CGFloat] = []) {
             self.font = font
             lineBox = font.pointSize * lineHeight
             let natural = NSLayoutManager().defaultLineHeight(for: font)
@@ -233,7 +233,6 @@ final class NXInspectorTextView: NSTextView {
             attributes = Self.attributes(font: font, color: color, leading: leading, kern: kern)
             doneAttributes = Self.attributes(font: font, color: NXInspectorTextView.doneInk, leading: leading, kern: kern, struck: true)
             headingFonts = headings.map { NSFont.systemFont(ofSize: $0, weight: .semibold) }
-            codeFont = .monospacedSystemFont(ofSize: code, weight: .regular)
         }
 
         private static func attributes(font: NSFont, color: NSColor, leading: CGFloat, kern: CGFloat,
@@ -252,12 +251,12 @@ final class NXInspectorTextView: NSTextView {
     /// A reading size, with the open line box long notes need, in the list
     /// document's reading ink, `NX.textSecondary`.
     private static let noteMetrics = Metrics(size: 13.5, weight: .regular, lineHeight: 1.6, color: NXEditor.secondaryInk,
-                                             headings: [17, 15, 13.5], code: 12.5)
+                                             headings: [17, 15, 13.5])
     /// The page's title in a screen title's 700 27, and its note a step
     /// larger to read at length.
     private static let pageTitleMetrics = Metrics(size: 27, weight: .bold, lineHeight: 1.15, color: NXEditor.ink, kern: -0.27)
     private static let pageNoteMetrics = Metrics(size: 14.5, weight: .regular, lineHeight: 1.65, color: NXEditor.secondaryInk,
-                                                 headings: [18.5, 16.5, 14.5], code: 13)
+                                                 headings: [18.5, 16.5, 14.5])
     /// A screen's serif title, 34/1.05.
     private static let pageSerifTitleMetrics = Metrics(font: serifFont(34), lineHeight: 1.05, color: NXEditor.ink)
     /// The panel's title in the serif at its heading step, 26/1.1, as the

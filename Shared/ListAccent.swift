@@ -39,8 +39,8 @@ enum ListAccent: String, Codable, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// The Inbox's own blue, which it wears instead of a list accent.
-    nonisolated static let inboxHex: UInt32 = 0x3A7BD8
+    /// The Inbox's built-in lavender, which it wears instead of a list accent.
+    nonisolated static let inboxHex: UInt32 = 0x5E6AD2
 
     /// The accent as 0xRRGGBB, for places that carry colours as data, such as
     /// the widget snapshot. Nonisolated so widget timelines and intents can

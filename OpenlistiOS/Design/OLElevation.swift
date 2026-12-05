@@ -25,21 +25,6 @@ extension View {
         modifier(OLShadowModifier(shadow: shadow))
     }
 
-    /// Casts one of the design's shadows around a Liquid Glass view in
-    /// `shape`. `.shadow` never sees the glass, which the system draws in a
-    /// layer of its own, so a copy of the shape in `fill` casts it from
-    /// behind, cut away inside the shape so the glass still shows what
-    /// scrolls under it.
-    func olGlassShadow<S: Shape>(_ shadow: OLShadow, in shape: S, fill: Color) -> some View {
-        background {
-            shape.fill(fill)
-                .olShadow(shadow)
-                .mask { OLShadowCutout(shape: shape).fill(style: FillStyle(eoFill: true)) }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-    }
-
     /// The dark theme's 1 pt `line` ring round a raised shape (`--card-ring`):
     /// a disc, a tile, a raised button.
     func olDarkRing<S: InsettableShape>(_ shape: S) -> some View {
@@ -56,43 +41,15 @@ extension View {
     }
 }
 
-/// Everything around `shape` out to the widest shadow's reach, and not the
-/// shape itself (drawn even-odd).
-nonisolated private struct OLShadowCutout<S: Shape>: Shape {
-    let shape: S
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path(rect.insetBy(dx: -64, dy: -64))
-        path.addPath(shape.path(in: rect))
-        return path
-    }
-}
-
 private struct OLShadowModifier: ViewModifier {
     let shadow: OLShadow
-    @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        let warm = OL.Pair.warmShadow.resolved(.light)
-        switch (shadow, scheme) {
-        case (.card, .dark):
-            content.shadow(color: .black.opacity(0.25), radius: 4, y: 2)
-        case (.card, _):
-            content
-                .shadow(color: warm.opacity(0.05), radius: 1, y: 1)
-                .shadow(color: warm.opacity(0.06), radius: 9, y: 6)
-        case (.softCard, .dark):
-            content.shadow(color: .black.opacity(0.15), radius: 3, y: 1)
-        case (.softCard, _):
-            content.shadow(color: warm.opacity(0.045), radius: 5, y: 2)
-        case (.float, .dark):
-            content.shadow(color: .black.opacity(0.5), radius: 14, y: 8)
-        case (.float, _):
-            content
-                .shadow(color: warm.opacity(0.08), radius: 6, y: 4)
-                .shadow(color: warm.opacity(0.12), radius: 20, y: 16)
-        case (.fab, _):
-            content.shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.20), radius: 12, y: 8)
+        switch shadow {
+        case .card, .softCard, .fab:
+            content.shadow(color: .black.opacity(0.03), radius: 0, y: 1.2)
+        case .float:
+            content.shadow(color: .black.opacity(0.22), radius: 16, y: 6)
         }
     }
 }
@@ -101,22 +58,18 @@ private struct OLCardModifier: ViewModifier {
     let radius: CGFloat
     let fill: Color?
     let shadow: OLShadow?
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.olSurfaceMode) private var mode
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let dashboard = mode == .dashboard
-        let cast = shadow ?? (dashboard ? (scheme == .dark ? nil : .softCard) : .card)
-        let ringed = contrast == .increased || (scheme == .dark && !dashboard)
         content
             .clipShape(shape)
-            .background {
-                if let cast { shape.fill(fill ?? mode.card).olShadow(cast) } else { shape.fill(fill ?? mode.card) }
-            }
+            .background { shape.fill(fill ?? mode.card).olShadow(shadow ?? .card) }
             .overlay {
-                if ringed { shape.strokeBorder(OL.line, lineWidth: 1) }
+                shape.strokeBorder(OL.line, lineWidth: contrast == .increased ? 1 : 1 / displayScale)
+                    .allowsHitTesting(false)
             }
     }
 }

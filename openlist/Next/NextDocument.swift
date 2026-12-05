@@ -127,7 +127,7 @@ private struct NXDocumentLines: View {
             try? await Task.sleep(for: .milliseconds(1200))
             guard !Task.isCancelled else { return }
             // The design's row background transition: 700ms ease.
-            withAnimation(NX.cssEase(700)) { litRevealID = nil }
+            withAnimation(NX.ease(700)) { litRevealID = nil }
         }
     }
 
@@ -391,12 +391,12 @@ private struct NXDocumentRow: View {
         withTransaction(\.disablesAnimations, true) { morphing = true }
         // Released on the next update, so the two changes don't merge into none.
         Task { @MainActor in
-            withAnimation(.timingCurve(0.2, 0.9, 0.2, 1, duration: 0.32)) { morphing = false }
+            withAnimation(style.ease(400)) { morphing = false }
         }
     }
 
     private func enter() {
-        withAnimation(.timingCurve(0.2, 0.9, 0.2, 1, duration: 0.3)) { entered = true }
+        withAnimation(style.ease(400)) { entered = true }
     }
 }
 
@@ -491,7 +491,7 @@ private struct NXLineDragPreview: View {
         .padding(.horizontal, 10)
         .frame(maxWidth: 320, alignment: .leading)
         .background(NX.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .nxCardShadow(radius: 9, hairline: 0.14, drop: 0.12, y: 6, blur: 18)
+        .nxCardShadow(radius: 9, drop: 0.12, y: 6, blur: 18)
     }
 }
 
@@ -510,7 +510,7 @@ private struct NXDocumentCaret: View {
             Image(systemName: "chevron.right")
                 .font(.system(size: NXType.caption, weight: .semibold))
                 .rotationEffect(.degrees(open ? 90 : 0))
-                .animation(NX.cssEase(180), value: open)
+                .animation(NX.ease(180), value: open)
                 .frame(width: 16, height: 16)
                 .foregroundStyle(hovering ? NX.ink : NX.ink(0.34))
                 .background(hovering ? NX.ink(0.06) : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -635,7 +635,7 @@ private struct NXDocumentStrike: View {
                 .mask(alignment: .leading) {
                     Capsule()
                         .frame(width: struck ? width + 2 : 0)
-                        .animation(.timingCurve(0.3, 0.8, 0.2, 1, duration: style.ms(340) / 1000), value: struck)
+                        .animation(style.ease(400), value: struck)
                 }
                 .offset(y: (NXEditor.lineHeight(for: .task) - glyph) / 2 + glyph * 0.52)
         }
@@ -704,7 +704,7 @@ private struct NXDocumentBlock: View {
         // The design's editing fill, which a heading goes without.
         .background(editing && !heading ? NX.ink(0.035) : .clear,
                     in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .animation(NX.cssEase(180), value: editing)
+        .animation(NX.ease(180), value: editing)
         .zIndex(editing ? 4 : 0)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -781,7 +781,7 @@ private struct NXDocumentBlock: View {
     private func content(editing: Bool) -> some View {
         switch block.kind {
         case .divider:
-            NXHairline(NX.ink(0.1))
+            NXHairline(NX.border)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
         case .image:
@@ -856,7 +856,7 @@ private struct NXDocumentImage: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: width, alignment: .leading)
                     .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 11, style: .continuous), NX.ink(0.1)))
+                    .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 11, style: .continuous), NX.border))
             } else if let aspectRatio, key != nil, loaded?.key != key {
                 // Its own shape while it's decoded, so nothing below moves as it appears.
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -1146,7 +1146,7 @@ private struct NXSlashCard: View {
         .padding(5)
         .frame(width: 270, alignment: .leading)
         .background(NX.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .nxCardShadow(radius: 11, hairline: 0.14, drop: 0.18, y: 16, blur: 40)
+        .nxCardShadow(radius: 11, drop: 0.18, y: 16, blur: 40)
         .background(SlashMenuDismissal(onDismiss: { editor.dismissSlashMenu() }))
         .modifier(NXPopIn(fromBelow: above))
     }
@@ -1286,7 +1286,7 @@ private struct NXDocumentHints: View {
         .padding(.top, 10)
         .padding(.horizontal, 10)
         .opacity(shown ? 1 : 0)
-        .animation(NX.cssEase(shown ? 200 : 120), value: shown)
+        .animation(NX.ease(shown ? 200 : 120), value: shown)
         .accessibilityElement(children: .combine)
         .accessibilityHidden(!shown)
     }

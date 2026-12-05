@@ -1,9 +1,6 @@
 {
-  "features": [
-    "refractivity"
-  ],
   "fill": {
-    "automatic-gradient": "extended-srgb:0.02353,0.02745,0.03922,1.00000"
+    "solid": "extended-srgb:0.03137,0.03529,0.03922,1.00000"
   },
   "groups": [
     {
@@ -13,41 +10,31 @@
           "name": "List"
         }
       ],
-      "name": "Cut glass list",
+      "name": "List",
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.3
+        "opacity": 0
       },
       "translucency": {
-        "enabled": true,
-        "value": 0.4
-      },
-      "refractivity": {
-        "depth": 0.12,
-        "enabled": true,
-        "strength": 0.5
+        "enabled": false,
+        "value": 0
       }
     },
     {
-      "name": "Cut glass checkmark",
+      "name": "Checkmark",
       "layers": [
         {
           "image-name": "Check.svg",
           "name": "Check"
         }
       ],
-      "refractivity": {
-        "depth": 0.12,
-        "enabled": true,
-        "strength": 0.5
-      },
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.3
+        "opacity": 0
       },
       "translucency": {
-        "enabled": true,
-        "value": 0.4
+        "enabled": false,
+        "value": 0
       }
     },
     {
@@ -60,7 +47,7 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.3
+        "opacity": 0
       },
       "translucency": {
         "enabled": false,

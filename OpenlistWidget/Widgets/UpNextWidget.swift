@@ -124,7 +124,7 @@ private struct SessionColumn: View {
                 .widgetAccentable(upNext.phase != .none)
                 .frame(width: 7, height: 7)
                 .accessibilityHidden(true)
-            CapsLabel(upNext.phaseLabel, color: upNext.phase == .none ? style.faint : style.acc)
+            CapsLabel(upNext.phaseLabel, color: upNext.phase == .none ? style.faint : style.accentText)
                 .invalidatableContent()
                 .padding(.leading, 6)
             // The design keeps 12 points here, which "WORKING" and a range
@@ -144,7 +144,7 @@ private struct SessionColumn: View {
     /// day has nothing live to mark.
     private var dotColor: Color {
         switch upNext.phase {
-        case .paused: style.paused
+        case .paused: style.sub
         case .none: style.faint
         case .working, .now, .next: style.acc
         }
@@ -157,7 +157,7 @@ private struct SessionColumn: View {
             VStack(alignment: .leading, spacing: 6) {
                 if upNext.isRecording {
                     WorkClock(upNext: upNext, now: now)
-                        .foregroundStyle(style.acc)
+                        .foregroundStyle(style.accentText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .textStyle(19, .semibold, lineHeight: 1, digits: true)
@@ -183,7 +183,7 @@ private struct SessionColumn: View {
         HStack(spacing: 5) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(style.green)
+                .foregroundStyle(style.accentText)
                 .widgetAccentable()
             Text("\(doneToday) done today")
                 .foregroundStyle(style.sub)

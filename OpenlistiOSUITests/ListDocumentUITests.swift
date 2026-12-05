@@ -18,7 +18,6 @@ final class ListDocumentUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [hidden], timeout: 5), .completed)
         XCTAssertTrue(app.staticTexts["7 open"].exists, "Folding changes visibility, not the document's open count")
 
-        app.terminateInBackground()
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         reveal(disclosure, in: app)
@@ -91,7 +90,6 @@ final class ListDocumentUITests: XCTestCase {
         XCTAssertTrue(field.exists, "Return keeps the entry field available")
         snapshot(app, "list-inline-entry")
 
-        app.terminateInBackground()
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
 
@@ -168,7 +166,6 @@ final class ListDocumentUITests: XCTestCase {
         reveal(nextNote, in: app)
         snapshot(app, "\(prefix)-section-collapsed")
 
-        app.terminateInBackground()
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         reveal(heading, in: app)
@@ -197,7 +194,6 @@ final class ListDocumentUITests: XCTestCase {
         app.buttons["select.done"].tap()
         app.waitForScreenToClose("screen.select")
 
-        app.terminateInBackground()
         app.launchEnvironment["OpenlistOpenRoute"] = "list:Travel notes"
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)

@@ -111,9 +111,9 @@ struct NextOverlays: View {
         }
         // The design's fadeIn and popIn play at their own speeds whatever the
         // Motion setting, which paces only rows, screens and the inspector.
-        .animation(NX.cssEase(140), value: workbench.captureOpen)
-        .animation(NX.cssEase(140), value: navigator.isSearchOpen)
-        .animation(NX.cssEase(140), value: navigator.isCommandPaletteOpen)
+        .animation(NX.ease(140), value: workbench.captureOpen)
+        .animation(NX.ease(140), value: navigator.isSearchOpen)
+        .animation(NX.ease(140), value: navigator.isCommandPaletteOpen)
         // Switching straight from one overlay to another keeps the first
         // remembered responder: the flags only all drop on the final close.
         .onChange(of: workbench.captureOpen || navigator.isSearchOpen || navigator.isCommandPaletteOpen) { wasOpen, isOpen in
@@ -355,7 +355,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             destinations
                 .padding(.vertical, 10)
                 .background(NX.ink(0.02))
-                .overlay(alignment: .top) { NXHairline(NX.ink(0.08)) }
+                .overlay(alignment: .top) { NXHairline(NX.border) }
         }
         .frame(maxWidth: 600)
         .onChange(of: draft.captureText) {
@@ -708,7 +708,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         .accessibilityLabel("Add to \(list.displayTitle)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
         // The design's `background 140ms ease`.
-        .animation(NX.cssEase(140), value: isOn)
+        .animation(NX.ease(140), value: isOn)
     }
 }
 
@@ -1119,7 +1119,7 @@ private struct NXSearchCard: View {
             }
             .padding(.vertical, 14)
             .padding(.horizontal, 16)
-            .overlay(alignment: .bottom) { NXHairline(NX.ink(0.08)) }
+            .overlay(alignment: .bottom) { NXHairline(NX.border) }
 
             NXOverlayList {
                 ForEach(Array(hits.enumerated()), id: \.element.id) { offset, hit in
@@ -1491,7 +1491,7 @@ private struct NXPaletteCard: View {
             }
             .padding(.vertical, 14)
             .padding(.horizontal, 16)
-            .overlay(alignment: .bottom) { NXHairline(NX.ink(0.08)) }
+            .overlay(alignment: .bottom) { NXHairline(NX.border) }
 
             NXOverlayList {
                 ForEach(Array(commands.enumerated()), id: \.element.id) { offset, command in
