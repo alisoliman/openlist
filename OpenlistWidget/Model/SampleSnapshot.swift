@@ -213,7 +213,7 @@ private nonisolated enum SampleData {
     struct Block { var task: String; var weekday: Int; var start: Double; var minutes: Double }
 
     static let lists = [
-        List(key: "inbox", icon: "📥", name: "Inbox", hex: 0x3A7BD8),
+        List(key: "inbox", icon: "📥", name: "Inbox", hex: ListAccent.inboxHex),
         List(key: "kyoto", icon: "🗻", name: "Weekend in Kyoto", hex: 0x7C4DF0),
         List(key: "home", icon: "🏡", name: "Home", hex: 0x2F9E6E),
         List(key: "reading", icon: "📚", name: "Reading", hex: 0x12807F),
