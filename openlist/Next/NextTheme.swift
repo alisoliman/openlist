@@ -26,7 +26,9 @@ import SwiftUI
 enum NX {
     // MARK: Surfaces
 
-    /// The page: `OL.ground`, white and a neutral near-black, #0E0E10.
+    /// The page: white and a neutral near-black, #0E0E10, as the Mac's
+    /// windows are. (The phone's `OL.ground` is the grouped grey under white
+    /// cards from round 5; the Mac keeps a white page under grey cards.)
     static let paper = dynamic(light: 0xFFFFFF, dark: 0x0E0E10)
     /// The sidebar: the iPad sidebar's tone, halfway from `OL.canvas`
     /// (#F2F2F7) to `OL.sunken` (#E5E5EA), a step apart from the page, as a
@@ -35,8 +37,8 @@ enum NX {
     /// The inspector: `OL.canvas` in light, #F2F2F7, and `OL.card` in dark,
     /// #1C1C1E.
     static let inspector = dynamic(light: 0xF2F2F7, dark: 0x1C1C1E)
-    /// Raised cards, focused rows, popovers: `OL.card`, #F5F5F7 and #1C1C1E,
-    /// as the phone's dashboard cards on its ground.
+    /// Raised cards, focused rows, popovers: apple.com's tile grey, #F5F5F7,
+    /// on the white page, and `OL.card`, #1C1C1E, in dark.
     static let card = dynamic(light: 0xF5F5F7, dark: 0x1C1C1E)
     /// A segmented control's chosen segment and other controls raised off a
     /// card: `OL.surface`, white and #2C2C2E.
@@ -108,15 +110,16 @@ enum NX {
     /// `honeySoft` under the pointer: a step deeper.
     static let honeySoftHover = dynamic(light: 0xDADADF, dark: 0x444446)
 
-    /// A progress ring's stroke, the phone's `OL.ringColors`: the ink, from
-    /// a step off it to the ink itself.
-    static let ringColors: [Color] = [
-        dynamic(light: 0x3A3A3C, dark: 0xD1D1D6, increasedLight: 0x000000, increasedDark: 0xFFFFFF),
-        honeyMark,
-        honeyMark,
-    ]
     /// A ring's or bar's empty track: `OL.sunken`.
     static let track = dynamic(light: 0xE5E5EA, dark: 0x3A3A3C)
+    /// A list's emoji tile (`NXListTile`), on its card and its page's
+    /// header: the phone's `OL.sunken`, a neutral well, never a tint of the
+    /// list's colour. It stands off the card and the page in both
+    /// appearances: ΔE 5.7 on a card (#F5F5F7) and 9.3 on the paper in
+    /// light, 14 on a card (#1C1C1E) and 20 on the paper in dark (the page
+    /// tiles' #EBEBF0 sits 3.7 off a light card), and a dark emoji (🐾, 🎬)
+    /// keeps more of a grey to show on in dark.
+    static let tile = dynamic(light: 0xE5E5EA, dark: 0x3A3A3C)
 
     // MARK: States
 
@@ -180,12 +183,6 @@ enum NX {
     /// The Inbox's own colour, which its glyph wears as a list's does.
     static let inbox = Color(hex: ListAccent.inboxHex)
 
-    /// A task's priority: the meter's filled bars, in the secondary ink
-    /// (7:1 on the paper, cards and the sidebar), whatever the level, as the
-    /// bars' count says it. Red is lateness alone, and a checkbox's ring is
-    /// its open ring whatever the priority, as on the iPhone's rows.
-    static let priority = textSecondary
-
     /// An open checkbox's ring: the phone's `OL.lineStrong`, 3:1 on the
     /// paper, cards and the sidebar (4.5:1 with Increase Contrast).
     static let openRing = dynamic(light: 0x828288, dark: 0x8E8E93, increasedLight: 0x66666C, increasedDark: 0xA3A3A7)
@@ -212,6 +209,16 @@ enum NX {
         .system(size: size, weight: weight, design: .rounded)
     }
 
+    /// Times, timers, hour labels and counters: SF at `size` with tabular
+    /// digits, so a ticking figure keeps its width without a third,
+    /// monospaced face (the owner's call, round 5; the phone's
+    /// `.monospacedDigit()`).
+    static func digits(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
+        .system(size: size, weight: weight).monospacedDigit()
+    }
+
+    /// The monospaced face, for what is set in it on purpose: keyboard
+    /// keycaps and shortcuts, and code. Times take `digits`.
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
     }
@@ -523,19 +530,70 @@ struct NXPlaceColor {
 /// derives it (`OLColorPair.readable` and its list wash, SharediOS): `text`
 /// walks the colour's HSL lightness at its own hue until it reads at 4.5:1
 /// on the paper, cards, the sidebar and its own `wash` (7:1 with Increase
-/// Contrast); `wash` mixes it into the paper, for a list chip's fill or a
-/// list's selected row, with ink reading on it in every appearance. Made once
-/// per colour: SwiftUI compares dynamic colours by identity.
+/// Contrast); `wash` is its faint tint at the top of its card, with ink and
+/// the secondary ink reading on it in every appearance. Made once per
+/// colour: SwiftUI compares dynamic colours by identity.
 @MainActor
 enum NXListTone {
     static func text(_ hex: UInt32) -> Color { tones(hex).text }
+
+    /// The list's colour as a faint wash at the top of its card, at its
+    /// strongest: a tint, never a fill or a band, and never muddy in dark
+    /// (the owner's call, round 5). Derived as the phone's is
+    /// (`OLListTint`, SharediOS/OLColorMath.swift; derive_tokens.py's
+    /// `wash_top`): mixed into the card (`NX.card`) until it's ΔE 6 from it
+    /// in light, stopping before it grows darker than a well (`NX.track`), so
+    /// every word that reads on a well reads on it; ΔE 5 in dark, walked back
+    /// down to the card's own lightness, so it adds the list's hue without
+    /// lifting the card into a grey haze (violet's is #1C1B23 there, where a
+    /// quarter of the colour made #342853). Every colour sits the same
+    /// distance from the card, so amber is as faint as violet; a grey list
+    /// stays grey.
     static func wash(_ hex: UInt32) -> Color { tones(hex).wash }
+
+    /// `wash` eased out to nothing down the card's top, for a
+    /// `LinearGradient` over `NX.card`, as the phone's: about half by 40%, a
+    /// fifth by 75%, gone at the foot.
+    static func washStops(_ hex: UInt32) -> [Gradient.Stop] {
+        let top = wash(hex)
+        return [.init(color: top, location: 0), .init(color: top.opacity(0.55), location: 0.4),
+                .init(color: top.opacity(0.18), location: 0.75), .init(color: top.opacity(0), location: 1)]
+    }
 
     private static var cache: [UInt32: (text: Color, wash: Color)] = [:]
 
+    /// The phone's `OLColorMath.washTop`.
+    nonisolated static func washTop(_ hex: UInt32, over base: UInt32, dark: Bool, well: UInt32) -> UInt32 {
+        let target = dark ? 5.0 : 6.0
+        let baseLuminance = luminance(base), wellLuminance = luminance(well)
+        func at(_ share: Double) -> UInt32 {
+            let mixed = mix(base, hex, share)
+            guard dark else { return mixed }
+            let (h, s, start) = hsl(mixed)
+            var l = start, current = mixed
+            while luminance(current) > baseLuminance {
+                l -= 0.005
+                if l <= 0 { return fromHSL(h, s, 0) }
+                current = fromHSL(h, s, l)
+            }
+            return current
+        }
+        func faint(_ colour: UInt32) -> Bool {
+            deltaE(colour, base) <= target && (dark || luminance(colour) >= wellLuminance)
+        }
+        if faint(at(1)) { return at(1) }
+        var low = 0.0, high = 1.0
+        for _ in 0..<24 {
+            let middle = (low + high) / 2
+            if faint(at(middle)) { low = middle } else { high = middle }
+        }
+        return at(low)
+    }
+
     private static func tones(_ hex: UInt32) -> (text: Color, wash: Color) {
         if let known = cache[hex] { return known }
-        let lightWash = mix(0xFFFFFF, hex, 0.16), darkWash = mix(0x1C1C1E, hex, 0.26)
+        let lightWash = washTop(hex, over: 0xF5F5F7, dark: false, well: 0xE5E5EA)
+        let darkWash = washTop(hex, over: 0x1C1C1E, dark: true, well: 0x3A3A3C)
         let light: [UInt32] = [0xFFFFFF, 0xF5F5F7, 0xF2F2F7, 0xEBEBF0, lightWash]
         let dark: [UInt32] = [0x0E0E10, 0x1C1C1E, 0x2C2C2E, darkWash]
         let lightText = readable(hex, darker: true, on: light, ratio: 4.5)
@@ -556,15 +614,34 @@ enum NXListTone {
         }
     }
 
+    /// WCAG 2 relative luminance.
+    nonisolated static func luminance(_ hex: UInt32) -> Double {
+        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        let (r, g, b) = channels(hex)
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
     /// WCAG 2 contrast ratio, 1…21.
     nonisolated static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
-        func luminance(_ hex: UInt32) -> Double {
-            func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-            let (r, g, b) = channels(hex)
-            return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-        }
         let (la, lb) = (luminance(a), luminance(b))
         return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    /// CIE76 ΔE between two colours, through CIE L*a*b* (D65).
+    nonisolated static func deltaE(_ a: UInt32, _ b: UInt32) -> Double {
+        func lab(_ hex: UInt32) -> (Double, Double, Double) {
+            func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            let (r, g, b) = channels(hex)
+            let (lr, lg, lb) = (linear(r), linear(g), linear(b))
+            let x = 0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb
+            let y = 0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb
+            let z = 0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb
+            func f(_ t: Double) -> Double { t > 0.008856 ? pow(t, 1 / 3) : 7.787 * t + 16 / 116 }
+            let (fx, fy, fz) = (f(x / 0.95047), f(y), f(z / 1.08883))
+            return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
+        }
+        let (l1, a1, b1) = lab(a), (l2, a2, b2) = lab(b)
+        return ((l1 - l2) * (l1 - l2) + (a1 - a2) * (a1 - a2) + (b1 - b2) * (b1 - b2)).squareRoot()
     }
 
     /// `hex`, its HSL lightness moved in 0.5% steps until it reads at `ratio`

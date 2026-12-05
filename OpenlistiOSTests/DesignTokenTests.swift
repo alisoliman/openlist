@@ -60,9 +60,9 @@ struct DesignTokenTests {
 
     /// The surfaces are the base palette's own colours, not near them.
     @Test func surfacesAreThePalettes() {
-        #expect(Self.near(OL.Pair.ground.light, Palette.lightSurface))
+        #expect(Self.near(OL.Pair.ground.light, Palette.lightGrouped))
         #expect(Self.near(OL.Pair.ground.dark, Palette.surface))
-        #expect(Self.near(OL.Pair.card.light, Palette.lightCardBackground))
+        #expect(Self.near(OL.Pair.card.light, Palette.lightSurface))
         #expect(Self.near(OL.Pair.card.dark, Palette.cardBackground))
         #expect(Self.near(OL.Pair.canvas.light, Palette.lightGrouped))
         #expect(Self.near(OL.Pair.surface.light, Palette.lightSurface))
@@ -274,6 +274,23 @@ struct DesignTokenTests {
         }
     }
 
+    /// One ground in light too (the owner's call, round 5): every page, a
+    /// dashboard's as much as a utility screen's, is the grouped grey under
+    /// white cards, and a well still stands off both (ΔE 4.5 and more).
+    @Test func everyPageSitsOnTheGroupedGreyInLight() {
+        for contrast in [ColorSchemeContrast.standard, .increased] {
+            let ground = OL.Pair.ground.hex(for: .light, contrast: contrast)
+            let card = OL.Pair.card.hex(for: .light, contrast: contrast)
+            #expect(ground == OL.Pair.canvas.hex(for: .light, contrast: contrast))
+            #expect(card == OL.Pair.surface.hex(for: .light, contrast: contrast))
+            #expect(card == 0xFFFFFF)
+            #expect(Self.deltaE(ground, card) >= 4.5)
+            let well = OL.Pair.sunken.hex(for: .light, contrast: contrast)
+            #expect(Self.deltaE(well, ground) >= 4.5 && Self.deltaE(well, card) >= 4.5)
+        }
+        #expect(OL.Pair.onAccent.light == 0xFFFFFF, "white words on the ink, not the grey page")
+    }
+
     /// The picked segment or pill part stands out of its well: lighter than
     /// the well in both appearances and contrasts, a layer apart at least,
     /// so the choice reads without its label's weight or outline.
@@ -311,6 +328,44 @@ struct DesignTokenTests {
                 }
             }
         }
+    }
+
+    /// A list's wash is a tint, never a fill: every list colour sits the
+    /// same ΔE from the card or page beneath (6 in light, 5 in dark, no
+    /// more), no darker than a well in light, so every word that reads on a
+    /// well reads on it, and in dark at the near-black's own lightness or
+    /// below, so it never lifts into a grey haze. Only a grey list may fall
+    /// short of it.
+    @Test func listWashesAreFaintTints() {
+        let hexes = ListAccent.allCases.map(\.hex) + [ListAccent.inboxHex]
+        for hex in hexes {
+            for surface in [OL.Pair.surface, OL.Pair.card, OL.Pair.canvas] {
+                let wash = OLListTint.washPair(hex, over: surface)
+                for scheme in Self.schemes {
+                    for contrast in [ColorSchemeContrast.standard, .increased] {
+                        let top = wash.hex(for: scheme, contrast: contrast), base = surface.hex(for: scheme, contrast: contrast)
+                        let label = "\(String(hex, radix: 16)) over \(String(base, radix: 16)) \(scheme) \(contrast)"
+                        #expect(Self.deltaE(top, base) <= (scheme == .dark ? 5 : 6) + 0.01, "\(label): a fill")
+                        #expect(Self.contrast(OL.Pair.ink.hex(for: scheme, contrast: contrast), top) >= (contrast == .increased ? 7 : 4.5))
+                        #expect(Self.contrast(OL.Pair.muted.hex(for: scheme, contrast: contrast), top)
+                                >= (contrast == .increased ? 7 : 4.5), "\(label): muted")
+                        if scheme == .dark {
+                            #expect(OLColorMath.luminance(top) <= OLColorMath.luminance(base), "\(label): lifts the ground")
+                        } else {
+                            let well = OL.Pair.sunken.hex(for: scheme, contrast: contrast)
+                            #expect(OLColorMath.luminance(top) >= OLColorMath.luminance(well), "\(label): darker than a well")
+                        }
+                        if hex != ListAccent.graphite.hex, base != OL.Pair.ground.dark {
+                            #expect(Self.deltaE(top, base) >= 4, "\(label): too faint to read as the list's")
+                        }
+                    }
+                }
+            }
+        }
+        // The run-time maths is the script's (derive_tokens.py --washes).
+        #expect(OLListTint.washPair(ListAccent.violet.hex, over: OL.Pair.surface).light == 0xF7F5FE)
+        #expect(OLListTint.washPair(ListAccent.amber.hex, over: OL.Pair.surface).dark == 0x2E2A26)
+        #expect(OLListTint.washPair(ListAccent.teal.hex, over: OL.Pair.canvas).light == 0xDDE8EC)
     }
 
     /// A grey list's poster stays grey: the tones keep the colour's own share

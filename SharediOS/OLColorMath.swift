@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftUI
 
 /// The colour maths `OL`'s tokens were derived with
 /// (docs/design/ios-taste/derive_tokens.py), for colours that only exist at
@@ -113,6 +114,116 @@ nonisolated enum OLColorMath {
     /// words, darker under light ones.
     static func under(_ fill: UInt32, words: UInt32, ratio: Double) -> UInt32 {
         walk(fill, darker: luminance(words) > luminance(fill)) { contrast($0, words) >= ratio }
+    }
+
+    // MARK: Mixing and perceived difference
+
+    /// `a` with `share` of `b` through it, channel by channel, halves rounded
+    /// up, as derive_tokens.py's `mix`.
+    static func mix(_ a: UInt32, _ b: UInt32, _ share: Double) -> UInt32 {
+        [16, 8, 0].reduce(UInt32(0)) { result, shift in
+            let x = Double((a >> UInt32(shift)) & 0xFF), y = Double((b >> UInt32(shift)) & 0xFF)
+            return result | (UInt32((x * (1 - share) + y * share + 0.5).rounded(.down)) << UInt32(shift))
+        }
+    }
+
+    /// CIE L*a*b* (D65).
+    static func lab(_ hex: UInt32) -> (l: Double, a: Double, b: Double) {
+        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        let (r, g, b) = channels(hex)
+        let (lr, lg, lb) = (linear(r), linear(g), linear(b))
+        let x = 0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb
+        let y = 0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb
+        let z = 0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb
+        func f(_ t: Double) -> Double { t > 0.008856 ? pow(t, 1 / 3) : 7.787 * t + 16 / 116 }
+        let (fx, fy, fz) = (f(x / 0.95047), f(y), f(z / 1.08883))
+        return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
+    }
+
+    /// CIE76 ΔE: how far apart two colours look.
+    static func deltaE(_ a: UInt32, _ b: UInt32) -> Double {
+        let (l1, a1, b1) = lab(a), (l2, a2, b2) = lab(b)
+        return ((l1 - l2) * (l1 - l2) + (a1 - a2) * (a1 - a2) + (b1 - b2) * (b1 - b2)).squareRoot()
+    }
+
+    // MARK: A list's wash
+
+    /// How far a list's wash sits from what's beneath it at its strongest,
+    /// in ΔE: a tint, about the step from the grouped grey to a white card,
+    /// never a fill. The same for every colour, so amber is as faint as
+    /// violet; a little less in dark, where a hue shows more.
+    static let washDeltaE = (light: 6.0, dark: 5.0)
+
+    /// A list's colour (`hex`, as `ListAccent` stores it) as a faint wash over
+    /// `base`, at its strongest: mixed into `base` until it's `washDeltaE`
+    /// from it. In light it stops sooner if it would grow darker than a well
+    /// (`well`), so every word that reads on a well reads on it. In dark the
+    /// mix is walked back down to `base`'s own lightness at its hue and
+    /// saturation, so the wash adds the list's hue and never lifts the
+    /// near-black into a grey haze (a warm colour mixed into a dark grey is
+    /// what reads as mud). A grey list stays grey: one that never gets that
+    /// far keeps the whole colour, walked down. derive_tokens.py's
+    /// `wash_top`; `--washes` prints every list colour's.
+    static func washTop(_ hex: UInt32, over base: UInt32, dark: Bool, well: UInt32) -> UInt32 {
+        let target = dark ? washDeltaE.dark : washDeltaE.light
+        let baseLuminance = luminance(base), wellLuminance = luminance(well)
+        func at(_ share: Double) -> UInt32 {
+            let mixed = mix(base, hex, share)
+            return dark ? walk(mixed, darker: true) { luminance($0) <= baseLuminance } : mixed
+        }
+        func faint(_ colour: UInt32) -> Bool {
+            deltaE(colour, base) <= target && (dark || luminance(colour) >= wellLuminance)
+        }
+        if faint(at(1)) { return at(1) }
+        var low = 0.0, high = 1.0
+        for _ in 0..<24 {
+            let middle = (low + high) / 2
+            if faint(at(middle)) { low = middle } else { high = middle }
+        }
+        return at(low)
+    }
+}
+
+/// A list's colour as a faint wash at the top of its card, its page and a
+/// triage card (the owner's call, round 5: a tint, not a fill, and never
+/// muddy in dark). Its strength is derived, not picked
+/// (`OLColorMath.washTop`): every list colour sits the same ΔE from the
+/// card or page beneath, ink and `muted` read on it as on a well, and in
+/// dark it keeps the near-black's lightness. Pass the surface the wash lies
+/// on: `OL.Pair.surface` for a card (white in light), `OL.Pair.canvas` for a
+/// page. Worked out once per colour and surface.
+enum OLListTint {
+    private struct Key: Hashable { let hex: UInt32; let surface: OLColorPair }
+    private static var pairs: [Key: OLColorPair] = [:]
+
+    /// The wash at its strongest over `surface`, opaque, in every appearance
+    /// and contrast.
+    static func washPair(_ hex: UInt32, over surface: OLColorPair = OL.Pair.surface) -> OLColorPair {
+        let key = Key(hex: hex, surface: surface)
+        if let pair = pairs[key] { return pair }
+        let well = OL.Pair.sunken
+        let pair = OLColorPair(
+            light: OLColorMath.washTop(hex, over: surface.light, dark: false, well: well.light),
+            dark: OLColorMath.washTop(hex, over: surface.dark, dark: true, well: well.dark),
+            increasedLight: OLColorMath.washTop(hex, over: surface.increasedLight, dark: false, well: well.increasedLight),
+            increasedDark: OLColorMath.washTop(hex, over: surface.increasedDark, dark: true, well: well.increasedDark))
+        pairs[key] = pair
+        return pair
+    }
+
+    /// The wash at its strongest over `surface`: the flat part above a
+    /// page's top, or a gradient's first stop.
+    static func wash(_ hex: UInt32, over surface: OLColorPair = OL.Pair.surface) -> Color {
+        washPair(hex, over: surface).color
+    }
+
+    /// The wash eased out to nothing, top to bottom, for a `LinearGradient`
+    /// over `surface`: strongest at the top, about half by 40%, a fifth by
+    /// 75%, gone at the foot, so it has no edge where it ends.
+    static func stops(_ hex: UInt32, over surface: OLColorPair = OL.Pair.surface) -> [Gradient.Stop] {
+        let top = wash(hex, over: surface)
+        return [.init(color: top, location: 0), .init(color: top.opacity(0.55), location: 0.4),
+                .init(color: top.opacity(0.18), location: 0.75), .init(color: top.opacity(0), location: 1)]
     }
 }
 
