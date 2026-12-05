@@ -51,7 +51,7 @@ xcrun simctl list runtimes | grep -q "$RUNTIME" || {
     echo "The iOS 27 simulator runtime is missing. Install it with: xcodebuild -downloadPlatform iOS" >&2
     exit 1
 }
-rm -rf "$OUT/Tests.xcresult"
+rm -rf "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult"
 mkdir -p "$OUT"
 if [[ -n "${OPENLIST_IOS_UDID:-}" ]]; then
     # A booted simulator costs gigabytes; reuse the caller's and leave it alone.
@@ -84,19 +84,35 @@ XCTESTRUN=$(ls -t "$DERIVED"/Build/Products/*.xctestrun | sed -n 1p)
 # driving the simulator; one that fails twice fails the check. The result
 # bundle has what a failure needs, so no sysdiagnose (ten minutes a failure).
 SECONDS=0
-# Each test's result also goes to the output as it lands, so a run that
-# stops short still says how far it got.
-xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "${SELECT[@]}" \
-    -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
-    -collect-test-diagnostics never \
-    -resultBundlePath "$OUT/Tests.xcresult" test-without-building 2>&1 | tee "$OUT/test.log" \
-    | { grep --line-buffered -E "^Test Case .*(passed|failed) \(|: error: -\[" || true; } \
-    | sed -l -E "s/^Test Case '-\[[A-Za-z]+\.([A-Za-z]+) ([A-Za-z0-9_]+)\]' /\1.\2 /" \
-    || { tail -100 "$OUT/test.log"; exit 1; }
+# Foreground terminations after typing can discard the simulator's saved
+# scene. Exercise SpringBoard restoration first on the fresh CI phone, before
+# the normal fixture relaunches. Both invocations reuse the same build.
+run_tests() {
+    local bundle=$1
+    shift
+    xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
+        -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
+        -collect-test-diagnostics never \
+        -resultBundlePath "$OUT/$bundle.xcresult" test-without-building 2>&1 | tee -a "$OUT/test.log" \
+        | { grep --line-buffered -E "^Test Case .*(passed|failed) \(|: error: -\[" || true; } \
+        | sed -l -E "s/^Test Case '-\[[A-Za-z]+\.([A-Za-z]+) ([A-Za-z0-9_]+)\]' /\1.\2 /" \
+        || { tail -100 "$OUT/test.log"; return 1; }
+}
+
+: > "$OUT/test.log"
+RESTORATION=OpenlistiOSUITests/NavigationUITests/testThePlaceComesBackAfterTheSystemEndsTheApp
+case "${OPENLIST_IOS_PART:-}" in
+    ""|3/3)
+        run_tests Restoration "-only-testing:$RESTORATION"
+        xcrun xcresulttool get test-results tests --path "$OUT/Restoration.xcresult" --compact > "$OUT/restoration.json"
+        SELECT+=("-skip-testing:$RESTORATION")
+        ;;
+esac
+run_tests Tests "${SELECT[@]}"
 echo "Ran the tests${OPENLIST_IOS_PART:+ of part $OPENLIST_IOS_PART} in $((SECONDS / 60)) min $((SECONDS % 60)) s"
 xcrun xcresulttool get test-results tests --path "$OUT/Tests.xcresult" --compact > "$OUT/tests.json"
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/OpenlistiOS.app"
-python3 - "$APP" "$OUT/tests.json" "$BUNDLES" <<'PY'
+python3 - "$APP" "$OUT/tests.json" "$BUNDLES" "${OPENLIST_IOS_PART:-}" <<'PY'
 import json, plistlib, sys
 from pathlib import Path
 app, results = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text())
@@ -116,6 +132,11 @@ def repetitions(case):
 def succeeded(case):
     runs = repetitions(case)
     return case.get('result') == 'Passed' or (bool(runs) and runs[-1].get('result') == 'Passed')
+if sys.argv[4] in ('', '3/3'):
+    restoration = json.loads(Path(sys.argv[2]).with_name('restoration.json').read_text())
+    isolated = [case for plan in restoration['testNodes'] for case in cases(plan)]
+    require(len(isolated) == 1 and isolated[0]['name'].split('(')[0] == 'testThePlaceComesBackAfterTheSystemEndsTheApp'
+            and succeeded(isolated[0]), 'the isolated scene restoration test must pass')
 passed = 0
 retried = []
 for name in sys.argv[3].split():

@@ -89,10 +89,9 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.scope.outputs.parts) }}
-    # 23 to 38 minutes: the build, the simulator's boot, then a part of the
-    # tests. Room for a slow runner and a test's second run, while a hung
-    # test still ends well before the old single job's 75.
-    timeout-minutes: 55
+    # Leave room for slower iPhone simulators to finish retries and upload
+    # their test results. A recent run exhausted 55 minutes in the test step.
+    timeout-minutes: ${{ matrix.part == 4 && 55 || 70 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,4 +134,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-results-${{ matrix.part }}
-          path: build/ios/Tests.xcresult
+          path: |
+            build/ios/Tests.xcresult
+            build/ios/Restoration.xcresult

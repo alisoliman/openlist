@@ -195,8 +195,6 @@ final class PaperAppearanceUITests: XCTestCase {
 
     @MainActor
     private func open(_ route: String, screen: String, in app: XCUIApplication) {
-        app.terminateInBackground()
-        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
         app.launchEnvironment["OpenlistOpenRoute"] = route
         app.launch()
         app.waitForScreen("screen.\(screen)", timeout: 45)

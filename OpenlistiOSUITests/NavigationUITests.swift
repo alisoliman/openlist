@@ -121,16 +121,14 @@ final class NavigationUITests: XCTestCase {
     /// The system ending the app in the background puts it back where it
     /// was: the tab and the page on its stack.
     func testThePlaceComesBackAfterTheSystemEndsTheApp() {
-        let app = XCUIApplication.reviewSession(environment: ["OpenlistRestoresPlace": "1"])
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistRestoresPlace": "1"], preservingSystemScene: true)
         app.launch()
         app.waitForScreen("screen.today", timeout: 20)
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
         app.buttons["Weekend in Kyoto"].firstMatch.tap()
         app.waitForScreen("screen.list")
-        XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 10) || app.state == .runningBackground)
-        app.terminate()
+        app.terminateAfterGoingHome()
         app.launch()
         app.waitForScreen("screen.list", timeout: 20)
         XCTAssertTrue(app.dock("lists").exists || app.buttons["Back to Lists"].exists)
