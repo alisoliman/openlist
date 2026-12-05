@@ -133,8 +133,9 @@ private struct TodayPage: View {
                     .padding(.top, OLMetrics.headerGap)
             }
             VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
-                taskGroup("Overdue", symbol: "exclamationmark.circle.fill", tint: OL.danger, rows: rows.overdue,
-                          agendaIDs: counted, slots: slots, day: day)
+                // Late in its symbol alone; the rows' chips say how late.
+                taskGroup("Overdue", symbol: "exclamationmark.circle.fill", tint: identity.text, symbolTint: OL.danger,
+                          rows: rows.overdue, agendaIDs: counted, slots: slots, day: day)
                 taskGroup("Due today", symbol: "calendar", tint: identity.text, rows: rows.due, agendaIDs: counted,
                           slots: slots, day: day, showsDueToday: false)
                 taskGroup("Planned", symbol: "sun.max", tint: identity.text, rows: rows.planned, agendaIDs: counted,
@@ -194,11 +195,13 @@ private struct TodayPage: View {
         }
     }
 
-    @ViewBuilder private func taskGroup(_ title: String, symbol: String, tint: Color, rows: [BlockRow], agendaIDs: Set<UUID>,
+    @ViewBuilder private func taskGroup(_ title: String, symbol: String, tint: Color, symbolTint: Color? = nil,
+                                        rows: [BlockRow], agendaIDs: Set<UUID>,
                                         slots: [UUID: Date], day: Date, showsDueToday: Bool = true) -> some View {
         if !rows.isEmpty {
             let visibleIDs = Set(rows.lazy.map(\.id))
-            OLSectionCard(title, symbol: symbol, tint: tint, count: rows.count { agendaIDs.contains($0.id) }, items: rows,
+            OLSectionCard(title, symbol: symbol, tint: tint, symbolTint: symbolTint,
+                          count: rows.count { agendaIDs.contains($0.id) }, items: rows,
                           depth: \.depth) { row, separator in
                 let task = row.block
                 PhoneTaskRow(task: task, context: .today, depth: row.depth,

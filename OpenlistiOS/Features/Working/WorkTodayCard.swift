@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// The minutes worked today, in the tab's colour, over the day drawn as a
-/// strip with each session filled in where it fell and now as a tick
+/// strip with each session filled in where it fell and now as a hairline
 /// (ios-taste: show data, don't list it), and a line saying when the work
 /// under way started, or when the last ended. Before anything is recorded
 /// the strip is the empty skeleton of the day to come.
@@ -16,19 +16,28 @@ import SwiftUI
 /// footer), under the work it names, so one card holds the session and the
 /// day: the minutes a step down, beside its label, and the running line
 /// without the title the card already shows.
+///
+/// On a wide iPad, with `day`'s slots, the strip grows into the day's hours
+/// (`OLDayColumn`), filling the height it's given: a card of its own under
+/// the work's, the minutes on one line over it.
 struct WorkTodayCard: View {
     let now: Date
     /// The foot of the work's card rather than a card of its own.
     var isFooter = false
+    /// The day's planned slots, to draw the hours as a column rather than
+    /// the strip.
+    var day: [OLTimelineItem]?
+    /// The minutes on one line, as the foot sets them: under a card that
+    /// names the work.
+    var isCompact = false
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
         let calendar = env.settings.calendar
         let today = WorkToday(env: env, now: now, calendar: calendar)
-        let bounds = OLDayStrip.bounds(for: today.spans, now: now, calendar: calendar)
         let tint = PhoneTab.work.identity.text
-        let content = VStack(alignment: .leading, spacing: isFooter ? 12 : 10) {
-            if isFooter {
+        let summary = VStack(alignment: .leading, spacing: isFooter ? 12 : 10) {
+            if isFooter || isCompact {
                 summaryLine(today, tint: tint)
             } else {
                 OLModuleLabel("Worked today", symbol: "timer", tint: tint)
@@ -44,20 +53,42 @@ struct WorkTodayCard: View {
                     }
                 }
             }
-            OLDayStrip(spans: today.spans, from: bounds.from, to: bounds.to, now: now, tint: tint, calendar: calendar)
-                .padding(.top, 2)
-        }
-        Group {
-            if isFooter {
-                content.frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                OLCard(padding: 16, spacing: 0) { content }
+            if day == nil {
+                let bounds = OLDayStrip.bounds(for: today.spans, now: now, calendar: calendar)
+                OLDayStrip(spans: today.spans, from: bounds.from, to: bounds.to, now: now, tint: tint, calendar: calendar)
+                    .padding(.top, 2)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Worked today")
-        .accessibilityValue("\(today.minutes > 0 ? OLEstimateSlider.spoken(today.minutes) : "No time yet"). \(today.sentence(calendar: calendar))")
+        .accessibilityValue("\(today.minutes > 0 ? OLEstimateSlider.spoken(today.minutes) : "No time yet"). \(today.sentence(calendar: calendar, namesWork: !isCompact))")
         .accessibilityIdentifier("work.today")
+        if isFooter {
+            summary
+        } else if let day {
+            OLCard(padding: 16, spacing: 0) {
+                VStack(alignment: .leading, spacing: 12) {
+                    summary
+                    OLDayColumnKey(tint: tint)
+                    OLDayColumn(items: day, spans: today.spans,
+                                hours: OLDayColumn.hours(spans: today.spans, items: day, now: now, calendar: calendar),
+                                day: calendar.startOfDay(for: now), now: now, tint: tint, calendar: calendar) { open($0) }
+                        .frame(maxHeight: .infinity)
+                        // The hours line up with the words over them, 10 pt into the grid.
+                        .padding(.horizontal, -10)
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+            }
+        } else {
+            OLCard(padding: 16, spacing: 0) { summary }
+        }
+    }
+
+    /// A slot's tap: Working for the work under way, else its task.
+    private func open(_ item: OLTimelineItem) {
+        guard let taskID = item.taskID else { return }
+        env.navigator.open(item.kind == .working ? .working : .taskDetail(taskID))
     }
 
     /// The foot's first line: "WORKED TODAY 40 min", and when the work

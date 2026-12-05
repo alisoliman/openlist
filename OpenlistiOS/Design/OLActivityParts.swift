@@ -16,7 +16,7 @@ import SwiftUI
 /// with its count beside it ("0 1 2–3 4–6 7+"). No day writes its count:
 /// a number in every cell reads as a table. A day with nothing done is an
 /// outline, so the first fill is the first task; a day still to come this
-/// week isn't drawn. The picked day has an ink ring, today an accent one. A
+/// week isn't drawn. The picked day has an ink ring, today an ink dot. A
 /// tap picks a day, whose count the page says below; to VoiceOver each day
 /// is a button of its own ("Tuesday 22 September, 5 done"), and a long
 /// press at the accessibility sizes shows it large (Large Content Viewer).
@@ -120,6 +120,9 @@ struct OLActivityHeatmap: View {
         .accessibilityLabel("Completions by day")
     }
 
+    /// Today's dot: a quarter of the day, 5 to 10 pt.
+    private static func dot(_ side: CGFloat) -> CGFloat { min(10, max(5, (side * 0.25).rounded())) }
+
     private func shape(side: CGFloat) -> RoundedRectangle {
         RoundedRectangle(cornerRadius: min(7, side * 0.24), style: .continuous)
     }
@@ -133,12 +136,17 @@ struct OLActivityHeatmap: View {
         return Self.band(ActivityBand.level(day.count), shape: shape)
             .frame(width: side, height: side)
             .overlay {
-                // Apart by more than colour: the picked day's ring is the
-                // heavier, out in the gap.
+                // Apart by shape, both being ink: the picked day a ring out
+                // in the gap, today a dot in the middle of its day, in the
+                // page's colour where its fill is dark enough to hide ink.
+                // Picked today wears both.
                 if isPicked {
                     shape.inset(by: -2).strokeBorder(OL.ink, lineWidth: 2)
-                } else if isToday {
-                    shape.inset(by: -1.5).strokeBorder(OL.accentRing, lineWidth: 1.5)
+                }
+                if isToday {
+                    Circle()
+                        .fill(ActivityBand.level(day.count) >= 3 ? OL.onAccent : OL.ink)
+                        .frame(width: Self.dot(side), height: Self.dot(side))
                 }
             }
             .animation(style.animation(.easeOut(duration: 0.15)), value: isPicked)
