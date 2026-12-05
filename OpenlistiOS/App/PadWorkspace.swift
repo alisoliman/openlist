@@ -642,7 +642,7 @@ private struct PadSidebar: View {
         ForEach(library.outline(lists)) { row in
             let open = library.openCount(in: row.id)
             sidebarRow(route: .list(row.id), identifier: "sidebar.list.\(row.id.uuidString)",
-                       wash: OLColorPair.listWash(row.list.accent.hex).color, label: row.list.displayTitle,
+                       wash: OL.selectionWash, label: row.list.displayTitle,
                        value: open > 0 ? "\(open) open" : nil) { isSelected in
                 HStack(spacing: 12) {
                     PadListTile(icon: row.list.icon, accent: row.list.accent.color)
