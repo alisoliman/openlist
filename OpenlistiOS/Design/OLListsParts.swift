@@ -140,12 +140,7 @@ struct OLListShelfCard: View {
     /// out by `wash` points down: its page's top, in miniature, faint
     /// enough to read as a tint. The card clips it.
     private var wash: some View {
-        let color = OLColorPair.color(hex)
-        return LinearGradient(stops: [.init(color: color.opacity(OLListWash.strength), location: 0),
-                                      .init(color: color.opacity(OLListWash.strength * 0.55), location: 0.4),
-                                      .init(color: color.opacity(OLListWash.strength * 0.18), location: 0.75),
-                                      .init(color: color.opacity(0), location: 1)],
-                              startPoint: .top, endPoint: .bottom)
+        LinearGradient(stops: OLListTint.stops(hex, over: OL.Pair.surface), startPoint: .top, endPoint: .bottom)
             .frame(height: Self.wash)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -338,22 +333,15 @@ struct OLListWash: View {
     let hex: UInt32
     var fade: CGFloat = OLListWash.fade
 
-    /// The strongest it gets.
-    static let strength = 0.10
     static let fade: CGFloat = 160
     /// How far above the page's top it reaches, for a pull down.
     private static var overscroll: CGFloat { 800 }
 
     var body: some View {
-        let color = OLColorPair.color(hex)
         VStack(spacing: 0) {
-            color.opacity(Self.strength).frame(height: Self.overscroll)
+            OLListTint.wash(hex, over: OL.Pair.canvas).frame(height: Self.overscroll)
             // Eased out, so it has no edge where it ends.
-            LinearGradient(stops: [.init(color: color.opacity(Self.strength), location: 0),
-                                   .init(color: color.opacity(Self.strength * 0.55), location: 0.4),
-                                   .init(color: color.opacity(Self.strength * 0.18), location: 0.75),
-                                   .init(color: color.opacity(0), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: OLListTint.stops(hex, over: OL.Pair.canvas), startPoint: .top, endPoint: .bottom)
                 .frame(height: fade)
         }
         .padding(.top, -Self.overscroll)

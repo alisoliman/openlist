@@ -696,22 +696,15 @@ private struct TriageTaskCard<Header: View, Title: View>: View {
     }
 }
 
-/// A list's colour over a triage card, as its page's header wears it: a
-/// faint tint at the card's top at the list page's own strength
-/// (`OLListWash.strength`, one value for both), eased out to nothing at its
-/// foot, so the card reads as tinted, not filled. Everything on it is ink.
+/// A list's colour over a triage card, as its page's header wears it: the
+/// list's derived wash (`OLListTint`, the same as the page's) at the card's
+/// top, eased out to nothing at its foot, so the card reads as tinted, not
+/// filled. Everything on it is ink.
 struct TriageWash: View {
     let hex: UInt32
 
-    static var strength: Double { OLListWash.strength }
-
     var body: some View {
-        let color = OLColorPair.color(hex)
-        LinearGradient(stops: [.init(color: color.opacity(Self.strength), location: 0),
-                               .init(color: color.opacity(Self.strength * 0.55), location: 0.4),
-                               .init(color: color.opacity(Self.strength * 0.18), location: 0.75),
-                               .init(color: color.opacity(0), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
+        LinearGradient(stops: OLListTint.stops(hex, over: OL.Pair.card), startPoint: .top, endPoint: .bottom)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

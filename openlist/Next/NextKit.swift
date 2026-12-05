@@ -218,13 +218,13 @@ struct NXPriorityFlag: View {
 // MARK: - A list's tile
 
 /// A list's emoji on its tile, wherever one sits on a tile (its card in
-/// Lists, its page's header): a neutral well, the same as the places' page
-/// tiles (`NXPlaceColor`), never a tint of the list's colour, so the emoji is
+/// Lists, its page's header): a neutral well (`NX.tile`), never a tint of the
+/// list's colour, so the emoji is
 /// the only colour on it and the tile reads on a card and on the page, in
 /// light, dark and Increase Contrast. The list's colour stays on its
 /// progress fill and its dot.
 enum NXListTile {
-    static var fill: Color { NXPlaceColor.olive.wash }
+    static var fill: Color { NX.tile }
 }
 
 // MARK: - Keys & small controls
