@@ -15,8 +15,8 @@ final class ListsTasksUITests: XCTestCase {
     @MainActor
     func testCombinedTasksShowTheirSourcesAndOpenTheCorrectDetail() {
         let app = launch()
-        app.buttons["lists.view.tasks"].tap()
-        XCTAssertTrue(app.buttons["lists.view.tasks"].isSelected)
+        app.showListsView(tasks: true)
+        XCTAssertTrue(app.buttons["lists.filter"].waitForExistence(timeout: 5), "The tasks view is on show")
         let home = app.buttons["Fix the dripping bathroom tap"]
         let work = app.buttons["Close out Q2 retro actions"]
         XCTAssertTrue(home.waitForExistence(timeout: 5))
@@ -32,13 +32,13 @@ final class ListsTasksUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail.list"].label.contains("Home"))
         app.buttons["Back to Lists"].tap()
         app.waitForScreen("screen.lists")
-        XCTAssertTrue(app.buttons["lists.view.tasks"].isSelected)
+        XCTAssertTrue(app.buttons["lists.filter"].waitForExistence(timeout: 5), "The tasks view is on show")
     }
 
     @MainActor
     func testChooseMultipleListsThenShowAllAgain() {
         let app = launch()
-        app.buttons["lists.view.tasks"].tap()
+        app.showListsView(tasks: true)
         choose("Reading", in: app)
         XCTAssertEqual(app.buttons["lists.filter"].value as? String, "Reading")
         XCTAssertTrue(app.buttons["Start Piranesi"].waitForExistence(timeout: 5))
@@ -58,13 +58,13 @@ final class ListsTasksUITests: XCTestCase {
     @MainActor
     func testTaskViewChoicePersistsAndCardsStillOpenLists() {
         let app = launch()
-        app.buttons["lists.view.tasks"].tap()
+        app.showListsView(tasks: true)
         app.launch()
         app.waitForScreen("screen.lists", timeout: 30)
-        XCTAssertTrue(app.buttons["lists.view.tasks"].isSelected)
+        XCTAssertTrue(app.buttons["lists.filter"].waitForExistence(timeout: 5), "The tasks view is on show")
         XCTAssertTrue(app.buttons["Fix the dripping bathroom tap"].exists)
-        app.buttons["lists.view.cards"].tap()
-        XCTAssertTrue(app.buttons["lists.view.cards"].isSelected)
+        app.showListsView(tasks: false)
+        XCTAssertTrue(app.buttons["lists.inbox"].waitForExistence(timeout: 5), "The cards are on show")
         XCTAssertTrue(app.buttons["Weekend in Kyoto"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Weekend in Kyoto"].firstMatch.tap()
         app.waitForScreen("screen.list")
@@ -74,15 +74,15 @@ final class ListsTasksUITests: XCTestCase {
     @MainActor
     func testArchivingASelectedListClearsItsStaleFilter() {
         let app = launch()
-        app.buttons["lists.view.tasks"].tap()
+        app.showListsView(tasks: true)
         choose("Reading", in: app)
         XCTAssertEqual(app.buttons["lists.filter"].value as? String, "Reading")
-        app.buttons["lists.view.cards"].tap()
+        app.showListsView(tasks: false)
         let reading = app.buttons["Reading"].firstMatch
         XCTAssertTrue(reading.waitForExistence(timeout: 5))
         reading.press(forDuration: 1)
         app.buttons["Archive"].tap()
-        app.buttons["lists.view.tasks"].tap()
+        app.showListsView(tasks: true)
         XCTAssertEqual(app.buttons["lists.filter"].value as? String, "All lists")
         XCTAssertFalse(app.buttons["Start Piranesi"].exists)
         XCTAssertTrue(app.buttons["Close out Q2 retro actions"].waitForExistence(timeout: 5))
@@ -91,7 +91,7 @@ final class ListsTasksUITests: XCTestCase {
     @MainActor
     func testTaskOverviewScrollsWithoutRevealingSwipeActions() {
         let app = launch()
-        app.buttons["lists.view.tasks"].tap()
+        app.showListsView(tasks: true)
         let row = app.buttons["Fix the dripping bathroom tap"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let y = row.frame.minY
@@ -115,9 +115,9 @@ final class ListsTasksUITests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         app.launch()
         app.waitForScreen("screen.lists", timeout: 45)
-        XCTAssertTrue(app.buttons["lists.view.tasks"].isHittable)
-        XCTAssertGreaterThanOrEqual(app.buttons["lists.view.tasks"].frame.height, 44)
-        app.buttons["lists.view.tasks"].tap()
+        XCTAssertTrue(app.buttons["lists.more"].isHittable)
+        XCTAssertGreaterThanOrEqual(app.buttons["lists.more"].frame.height, 44)
+        app.showListsView(tasks: true)
         choose("Home", in: app)
         let task = app.buttons["Fix the dripping bathroom tap"]
         for _ in 0..<5 where !task.isHittable { app.swipeUp() }
@@ -129,20 +129,42 @@ final class ListsTasksUITests: XCTestCase {
     }
 
     @MainActor
-    func testWorkTabOpensAndReturnsToOtherTabs() {
+    func testCalendarTabOpensAndReturnsToOtherTabs() {
         let app = XCUIApplication.reviewSession()
         app.launch()
         app.waitForScreen("screen.today", timeout: 45)
-        XCTAssertTrue(app.dock("work").isHittable)
-        app.dock("work").tap()
-        app.waitForScreen("screen.work")
-        XCTAssertTrue(app.dock("work").isSelected)
+        XCTAssertTrue(app.dock("calendar").isHittable)
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(app.dock("calendar").isSelected)
         XCTAssertFalse(app.dock("today").isSelected)
-        snapshot(app, "work-tab")
+        snapshot(app, "calendar-tab")
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
         app.dock("today").tap()
         app.waitForScreen("screen.today")
+    }
+
+    /// Lists' Someday and Done chips open Find on those tasks alone.
+    @MainActor
+    func testTheSomedayAndDoneChipsFindTheirTasks() {
+        let app = launch()
+        let someday = app.buttons["lists.someday"]
+        for _ in 0..<4 where !(someday.exists && someday.isHittable) { app.swipeUp() }
+        someday.tap()
+        app.waitForScreen("screen.find")
+        XCTAssertTrue(app.buttons["Write the interviewers' onboarding guide"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Fix the dripping bathroom tap"].exists, "Only what's set aside for someday")
+        app.buttons["Back to Lists"].tap()
+        app.waitForScreen("screen.lists")
+
+        let done = app.buttons["lists.done"]
+        for _ in 0..<4 where !(done.exists && done.isHittable) { app.swipeUp() }
+        done.tap()
+        app.waitForScreen("screen.find")
+        XCTAssertTrue(app.buttons["Standup notes"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Fix the dripping bathroom tap"].exists, "Only the done tasks")
+        snapshot(app, "lists-done")
     }
 
     @MainActor

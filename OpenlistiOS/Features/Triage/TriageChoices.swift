@@ -62,8 +62,8 @@ struct TriageChoiceRow: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 // On the first line's baseline, beside a name that wraps.
-                if let glyph {
-                    Text(glyph).font(.system(size: 17 * scale))
+                if let glyph = OLListSymbol.drawn(glyph) {
+                    Text(Image(systemName: glyph)).font(.system(size: 17 * scale, weight: .medium))
                 } else if let symbol {
                     Text(Image(systemName: symbol)).font(.system(size: 17 * scale, weight: .medium))
                 }
@@ -89,7 +89,7 @@ struct TriageChoiceRow: View {
             .contentShape(.hoverEffect, .rect(cornerRadius: 12, style: .continuous))
             .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.98))
+        .buttonStyle(OLPressStyle())
         .olFeedback(.selection, trigger: isOn)
         .accessibilityValue(count.map { $0 == 1 ? "1 open" : "\($0) open" } ?? "")
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -178,7 +178,7 @@ private struct TriageDayTile: View {
             .contentShape(.hoverEffect, .rect(cornerRadius: 12, style: .continuous))
             .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .olFeedback(.selection, trigger: isOn)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)

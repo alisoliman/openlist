@@ -29,7 +29,7 @@ enum OLAccentTone {
     static func readable(_ accent: ListAccent) -> Color { readable(accent.hex) }
 }
 
-// MARK: - The shelf card (Lists)
+// MARK: - A list's note (Lists)
 
 /// What a list card says under its figure, Weather's sentence: the most
 /// pressing fact about the list.
@@ -55,86 +55,6 @@ struct OLListNote: Equatable {
     }
 }
 
-/// A list on Lists' shelf, headed as its page is: on the card's own
-/// surface, its emoji on the neutral tile (`OLListTile`, 44 pt) under a
-/// faint wash of its colour at the card's top, its name, its open count
-/// large in ink, a bar of how far through it is in its colour once any is
-/// done, and one line saying what's most pressing. Every word and figure is
-/// ink (owner decision O2): the colour names the list only in the faint
-/// wash and the bar's fill. One VoiceOver element: the name, then "7 open";
-/// the rest as custom content.
-struct OLListShelfCard: View {
-    let title: String
-    let icon: String
-    let hex: UInt32
-    let open: Int
-    let total: Int
-    /// "7 open", "All done" or "Empty": what VoiceOver reads after the name.
-    let detail: String
-    var note: OLListNote?
-    var shadow: OLShadow? = nil
-    let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private static let tile: CGFloat = 44
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                OLListTile(icon: icon, hex: hex, size: Self.tile)
-                Text(title)
-                    .font(OLFont.rowTitleStrong)
-                    .foregroundStyle(OL.ink)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(open, format: .number)
-                        .font(OLFont.stat)
-                        .foregroundStyle(OL.ink)
-                        .contentTransition(.numericText(value: Double(open)))
-                    Text("open")
-                        .font(OLFont.unit)
-                        .foregroundStyle(OL.muted)
-                }
-                .padding(.top, 4)
-                // Only once something's done: an empty track says nothing
-                // the figure doesn't. Its room stays, so the line under it
-                // sits level with its neighbour's.
-                OLProgressBar(value: total == 0 ? 0 : Double(total - open) / Double(total),
-                              tint: OLAccentTone.readable(hex), height: 5)
-                    .opacity(total > open ? 1 : 0)
-                    .accessibilityHidden(true)
-                    .padding(.top, 6)
-                if let note {
-                    Label {
-                        Text(note.text)
-                    } icon: {
-                        if let symbol = note.symbol { Image(systemName: symbol) }
-                    }
-                    .labelStyle(OLCompactLabelStyle())
-                    .font(OLFont.meta)
-                    .foregroundStyle(note.color)
-                    .padding(.top, 8)
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .olCard(shadow: shadow)
-            .contentShape(.rect(cornerRadius: OLMetrics.cardRadius))
-            .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
-        }
-        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityValue(detail)
-        .accessibilityCustomContent("Done", "\(total - open) of \(total)", importance: total == 0 ? .default : .high)
-        .accessibilityCustomContent("Status", note?.text ?? "")
-    }
-
-
-}
-
 /// A label with its glyph tight against its words.
 struct OLCompactLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -142,142 +62,6 @@ struct OLCompactLabelStyle: LabelStyle {
             configuration.icon.imageScale(.small)
             configuration.title
         }
-    }
-}
-
-// MARK: - The page header (a list's page)
-
-/// The top of a list's page, as the Mac's header: on the page's own ground,
-/// its glyph on the 56 pt neutral tile (Icon & colour, on a list's page),
-/// the serif name beside it, a quiet line of what's left ("7 open · 2 of 9
-/// done") and, right under that line, a thin bar of how far through it is,
-/// as wide as the name or the line, whichever is wider. The list's colour
-/// names it in two quiet places: the bar's fill and `OLListWash` at the
-/// very top of the page. The tile keeps its size at every text size; at the
-/// accessibility sizes it sits beside the name's first line, and the line's
-/// parts stack.
-///
-/// The parts of the line are each a VoiceOver element, read as they show:
-/// "7 open", "2 of 9 done", "Archived".
-struct OLListHeader<Tile: View, Accessory: View>: View {
-    let title: String
-    let open: Int
-    let total: Int
-    let hex: UInt32
-    var archived = false
-    @ViewBuilder var tile: Tile
-    /// At the title row's trailing edge, beside the name, as the Inbox's
-    /// Select sits by its title: an iPad's Select and ⋯ for the page.
-    @ViewBuilder var accessory: Accessory
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    init(title: String, open: Int, total: Int, hex: UInt32, archived: Bool = false, @ViewBuilder tile: () -> Tile,
-         @ViewBuilder accessory: () -> Accessory) {
-        self.title = title
-        self.open = open
-        self.total = total
-        self.hex = hex
-        self.archived = archived
-        self.tile = tile()
-        self.accessory = accessory()
-    }
-
-    /// The name's and the line's own widths, which the bar under them
-    /// matches: it belongs to the words, not to the page's edge.
-    @State private var titleWidth: CGFloat = 0
-    @State private var lineWidth: CGFloat = 0
-
-    var body: some View {
-        let large = dynamicTypeSize.isAccessibilitySize
-        HStack(alignment: large ? .top : .center, spacing: OLListTile.gap) {
-            tile
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: large ? .top : .center, spacing: 8) {
-                    OLTitle(title)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    accessory
-                }
-                figures
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    /// The line, its parts one under another when they don't fit on one
-    /// line, and right under it the bar, as wide as the name or the line,
-    /// whichever is wider: the Mac's bar sits by "2 of 9 done" too.
-    private var figures: some View {
-        let parts = Self.parts(open: open, total: total, archived: archived)
-        // A bar once something's done, as the Lists card has it: before
-        // that, an empty track says nothing "3 open" doesn't.
-        let showsBar = total > open
-        return VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                inline(parts)
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in text(part) }
-                }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { lineWidth = $0 }
-            if showsBar {
-                bar.frame(maxWidth: max(titleWidth, lineWidth, Self.barMinimum))
-            }
-        }
-        .font(OLFont.meta.monospacedDigit())
-        .foregroundStyle(OL.muted)
-    }
-
-    /// The bar's least length, under a short name and line ("Home", "1 open").
-    private static var barMinimum: CGFloat { 88 }
-
-    /// How far through the list is, in its colour; the line says it in words.
-    private var bar: some View {
-        OLProgressBar(value: total == 0 ? 0 : Double(total - open) / Double(total), tint: OLAccentTone.readable(hex), height: 4)
-            .accessibilityHidden(true)
-    }
-
-    /// "7 open · 2 of 9 done", "All done", "Empty", with "Archived" after.
-    private func inline(_ parts: [Part]) -> some View {
-        HStack(spacing: 5) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-                if index > 0 { Text("·").accessibilityHidden(true) }
-                text(part)
-            }
-        }
-        .fixedSize()
-    }
-
-    private func text(_ part: Part) -> some View {
-        Text(part.text)
-            .foregroundStyle(part.isDone ? OL.successText : OL.muted)
-            .contentTransition(.numericText())
-    }
-
-    struct Part: Equatable {
-        let text: String
-        var isDone = false
-    }
-
-    /// The line's parts: what's open (or "All done", or "Empty" with
-    /// nothing at all), how many of all are done once some are, and
-    /// "Archived".
-    static func parts(open: Int, total: Int, archived: Bool) -> [Part] {
-        var parts: [Part] = []
-        if open > 0 {
-            parts.append(Part(text: "\(open) open"))
-            if total > open { parts.append(Part(text: "\(total - open) of \(total) done")) }
-        } else {
-            parts.append(total == 0 ? Part(text: "Empty") : Part(text: "All done", isDone: true))
-        }
-        if archived { parts.append(Part(text: "Archived")) }
-        return parts
-    }
-}
-
-extension OLListHeader where Accessory == EmptyView {
-    init(title: String, open: Int, total: Int, hex: UInt32, archived: Bool = false, @ViewBuilder tile: () -> Tile) {
-        self.init(title: title, open: open, total: total, hex: hex, archived: archived, tile: tile) { EmptyView() }
     }
 }
 
@@ -309,26 +93,6 @@ struct OLListTile: View {
             .background { shape.fill(Self.fill) }
             .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
             .accessibilityHidden(true)
-    }
-}
-
-/// A top-bar glyph to be a `Button`'s or `Menu`'s label: ink in a 44 pt
-/// target, as `OLIconButton(kind: .bare)` draws it, growing with the text
-/// beside it as far as the target leaves room.
-struct OLBarGlyph: View {
-    let symbol: String
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
-
-    init(_ symbol: String) { self.symbol = symbol }
-
-    var body: some View {
-        let size = max(22, min(22 * scale, 44 * 0.7))
-        Image(systemName: symbol)
-            .font(.system(size: size, weight: .medium))
-            .foregroundStyle(OL.ink)
-            .frame(width: 44, height: 44)
-            .contentShape(.circle)
-            .contentShape(.hoverEffect, .circle)
     }
 }
 
@@ -561,38 +325,3 @@ extension View {
     func olShelfFiller() -> some View { layoutValue(key: OLShelfFillerKey.self, value: true) }
 }
 
-/// Lists' shelf: `OLShelfGrid` with the design's card gap, one column at
-/// the accessibility sizes, as the card grid has it.
-struct OLListShelf<Content: View>: View {
-    @ViewBuilder var content: Content
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-
-    var body: some View {
-        OLShelfGrid(spacing: OLMetrics.cardGap, single: dynamicTypeSize.isAccessibilitySize) { content }
-    }
-}
-
-/// The person's labels as a card on the shelf, each a chip that opens Find
-/// on it: in the free slots beside the last list cards, or a row of its own
-/// under them. Its top is level with the cards' beside it.
-struct OLLabelsShelfCard<Chips: View>: View {
-    @ViewBuilder var chips: Chips
-
-    init(@ViewBuilder chips: () -> Chips) { self.chips = chips() }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Labels")
-                .font(OLFont.groupHeader)
-                .foregroundStyle(OL.muted)
-                .accessibilityAddTraits(.isHeader)
-            OLFlowLayout { chips }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .olCard()
-        .accessibilityElement(children: .contain)
-    }
-}

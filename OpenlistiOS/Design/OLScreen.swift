@@ -40,6 +40,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.olSidebarTopBar) private var sidebarTopBar
     @Environment(\.olCloseColumn) private var closeColumn
     @Environment(\.isPresented) private var isPresented
+    @Environment(\.olZoomDepth) private var zoom
     @Environment(\.dismiss) private var dismiss
     /// The page's title and way back, from its own `OLTitle` (or
     /// `olScreenTitle`) and `OLBackButton`, for the compact bar.
@@ -98,12 +99,13 @@ struct OLScreen<TopBar: View, Content: View>: View {
         .overlayPreferenceValue(OLScreenTrailingKey.self, alignment: .top) { trailing in
             if barPhase != .rest {
                 OLCompactBar(title: barPhase == .title ? titleMark?.text : nil, back: back, trailing: trailing?.view)
+                    .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
                     .transition(.opacity)
             }
         }
         .transformPreference(OLScreenTrailingKey.self) { $0 = nil }
         .animation(style.fading(OLStyle.press), value: barPhase)
-        .background(mode.page.ignoresSafeArea())
+        .background { if zoom == nil { OLGround().ignoresSafeArea() } }
         .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
         .modifier(ScreenIdentifier(identifier: identifier))
@@ -160,9 +162,12 @@ struct OLScreen<TopBar: View, Content: View>: View {
             // Only this screen's own bar takes the sidebar's role: not a
             // sheet's screen presented from it, which inherits the value.
             topBar.environment(\.olSidebarTopBar, ownTopBar)
+                .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
             // A page that draws its bar in its content (Task detail's poster)
             // still closes the iPad's task column with it.
             content.environment(\.olSidebarTopBar, ownTopBar?.closesColumn == true ? ownTopBar : nil)
+                .scaleEffect(zoom?.scale ?? 1, anchor: .top)
+                .opacity(zoom?.share ?? 1)
         }
         .foregroundStyle(OL.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -361,13 +366,19 @@ struct OLCompactBar: View {
 /// The design's layout constants, in points: the design DNA's measurements
 /// (ios-taste, references/apple-design-dna.md) where it has one.
 enum OLMetrics {
-    /// Screen edge padding: the DNA's ~18 pt.
-    static let gutter: CGFloat = 16
+    /// Screen edge padding: the 2030 canvas's 20 pt, its content another
+    /// 4 pt in (`contentInset`).
+    static let gutter: CGFloat = 20
+    /// The canvas's text and rows sit 4 pt inside the gutter its cards and
+    /// pills reach (`padding: 0 4px`).
+    static let contentInset: CGFloat = 4
+    /// A page's large title: 34 pt bold.
+    static let titleSize: CGFloat = 34
     /// The maximum width of the reading column, including its gutters.
     static let paperWidth: CGFloat = 760
     /// Between the status bar and the top bar: the mockup's 54 less the
     /// status bar it drew.
-    static let screenTop: CGFloat = 8
+    static let screenTop: CGFloat = 2
     /// Below the last card, above the dock (or the screen's bottom edge).
     static let screenBottom: CGFloat = 40
     /// Header to the first card.
@@ -376,8 +387,10 @@ enum OLMetrics {
     static let cardGap: CGFloat = 12
     /// Between groups (`.group`).
     static let groupGap: CGFloat = 24
-    /// A card's corners: the DNA's ~16 pt, the same in every card.
-    static let cardRadius: CGFloat = 12
+    /// A card's corners: the canvas's iPhone cards are 22–24 pt; a note's
+    /// card and smaller rows 16 (`noteRadius`).
+    static let cardRadius: CGFloat = 22
+    static let noteRadius: CGFloat = 16
     /// Inside a card (`OLCard`): 18 pt, as ios-taste's universal measurements
     /// give it (the DNA's crawl measured 16–18).
     static let cardPadding: CGFloat = 16
@@ -388,8 +401,9 @@ enum OLMetrics {
     static let posterMonogram: CGFloat = 120
     /// A poster's round action button (call, message: the DNA's ~58 pt).
     static let posterAction: CGFloat = 58
-    /// The dock's bar: 64 high, 28 above the screen's bottom edge.
-    static let dockHeight: CGFloat = 64
+    /// The dock's bar: 60 high, 28 above the screen's bottom edge; the +
+    /// is a 60 pt circle.
+    static let dockHeight: CGFloat = 60
     static let dockBottom: CGFloat = 28
     /// A tray over a screen's own 56–64 pt bottom bar (Task detail's actions,
     /// Select's bulk bar, Triage's buttons): 12 pt above it.
@@ -397,11 +411,24 @@ enum OLMetrics {
 
     /// Extra indentation distinguishes deeper task branches while leaving room for titles.
     static func taskIndent(_ depth: Int) -> CGFloat {
-        depth > 0 ? 36 + CGFloat(min(depth - 1, 2)) * 12 : 0
+        depth > 0 ? 34 + CGFloat(min(depth - 1, 2)) * 12 : 0
     }
 }
 
+/// A screen on one of two depths a pinch moves between (Calendar's days
+/// and hours, `CalendarZoom`): how much of it shows, how its content is
+/// scaled, and whether its header is the one on show. The header neither
+/// scales nor fades with the content, and only one shows, so the title
+/// stays put and never doubles; the ground is the zoom's, drawn once.
+struct OLZoomDepth: Equatable {
+    var share: Double
+    var scale: CGFloat
+    var leads: Bool
+}
+
 extension EnvironmentValues {
+    /// Set on each of a pinch zoom's two screens (`OLZoomDepth`).
+    @Entry var olZoomDepth: OLZoomDepth?
     /// How far the dock sits below the bottom safe area's edge: 28 pt above
     /// the screen's, into the home indicator's room. Bars that take the
     /// dock's place (Select's, Task detail's) drop the same way.
@@ -648,16 +675,17 @@ struct OLHeader: View {
     }
 }
 
-/// A display title uses the system sans with optical spacing. Scale the chosen
-/// point size with Dynamic Type, including smaller titles in compact cards.
+/// A page's large title: SF Pro bold at 34 pt with −0.025 em tracking, as
+/// the 2030 canvas sets "Today" and "Lists" (`OLMetrics.titleSize`); 32 on
+/// a list's page beside its ring. Scales the chosen size with Dynamic Type,
+/// smaller titles in cards too.
 struct OLTitle: View {
     let text: String
     let style: Font.TextStyle
     @ScaledMetric private var size: CGFloat
-    @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(_ text: String, size: CGFloat = 36, style: Font.TextStyle = .largeTitle) {
+    init(_ text: String, size: CGFloat = OLMetrics.titleSize, style: Font.TextStyle = .largeTitle) {
         self.text = text
         self.style = style
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
@@ -665,8 +693,8 @@ struct OLTitle: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: size, weight: legibilityWeight == .bold ? .bold : .medium))
-            .tracking(-0.022 * size)
+            .font(.system(size: size, weight: .bold))
+            .tracking(-0.025 * size)
             .foregroundStyle(OL.ink)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
             .accessibilityAddTraits(.isHeader)

@@ -109,7 +109,8 @@ private struct TaskDetailPage: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .due:
-                DuePickerSheet(date: task.dueDate, includesTime: task.includesTime, now: env.now) { date, timed in
+                DuePickerSheet(date: task.dueDate, includesTime: task.includesTime, now: env.now,
+                               onTonight: { actions.scheduleTonight([task]) }) { date, timed in
                     actions.schedule([task], on: date, includesTime: timed)
                 }
             case .labels: LabelPickerSheet(task: task)
@@ -169,9 +170,9 @@ private struct TaskDetailPage: View {
     /// From the page's edge to the title's words: the checkbox and its gap.
     private static let titleInset: CGFloat = 36
 
-    /// The line under the title, the Mac inspector's: the list's emoji (the
-    /// Inbox's tray) and its name, a menu that moves the task to another
-    /// list. Its words in the secondary grey, its emoji in its own colours;
+    /// The line under the title, the Mac inspector's: the list's mark (its
+    /// symbol or ring in its colour; the Inbox's tray) and its name, a menu
+    /// that moves the task to another list. Its words in the secondary grey;
     /// 44 pt tall, the whole line its target.
     private func metadataLine(_ list: TaskList?) -> some View {
         let name = list?.displayTitle ?? "Inbox"
@@ -180,8 +181,8 @@ private struct TaskDetailPage: View {
             HStack(spacing: 6) {
                 if inbox {
                     Image(systemName: "tray").imageScale(.small)
-                } else if let icon = list?.icon {
-                    Text(icon)
+                } else if let list {
+                    OLListGlyph(icon: list.icon, accent: list.accent.color, size: 14)
                 }
                 Text(name)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
@@ -270,7 +271,8 @@ private struct TaskDetailPage: View {
                     if destination.isSystemInbox {
                         Label(destination.displayTitle, systemImage: "tray")
                     } else {
-                        Text("\(destination.icon) \(destination.displayTitle)")
+                        Label(destination.displayTitle,
+                              systemImage: OLListSymbol(icon: destination.icon)?.systemName ?? "circle")
                     }
                 }
                 .disabled(destination.id == task.listID)
@@ -280,7 +282,7 @@ private struct TaskDetailPage: View {
                 .contentShape(.rect(cornerRadius: 14))
                 .contentShape(.hoverEffect, .rect(cornerRadius: 14))
         }
-        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+        .buttonStyle(OLPressStyle(hover: .lift))
     }
 
     /// Up to the parent, with how far through its subtasks it is, on a well.
@@ -300,7 +302,7 @@ private struct TaskDetailPage: View {
                     .background(OL.sunken, in: .capsule)
                     .contentShape(.hoverEffect, .capsule)
             }
-            .buttonStyle(OLPressStyle(scale: 0.98))
+            .buttonStyle(OLPressStyle())
             .accessibilityLabel("Subtask of \(parent.displayTitle), \(completed) of \(siblings.count) subtasks complete")
             .accessibilityHint("Opens the parent task.")
             .accessibilityIdentifier("detail.parent")
@@ -320,7 +322,8 @@ private struct TaskDetailPage: View {
                 Button("Due date…", systemImage: "calendar") { sheet = .due }
                 ForEach([PhoneDay.today, .tomorrow, .nextWeek]) { day in
                     Button(day.title) { env.actions.schedule([task], on: day.date(now: now, calendar: calendar)) }
-                    if day == .today, Tonight.time(now: now, calendar: calendar) != nil {
+                    // The evening itself, as late as the row's menus offer it.
+                    if day == .today {
                         Button("Tonight") { env.actions.scheduleTonight([task]) }
                     }
                 }
@@ -349,7 +352,7 @@ private struct TaskDetailPage: View {
             } label: {
                 OLPropertyCard("When", symbol: "calendar", tint: whenTint(now: now)) { when(now: now) }
             }
-            .buttonStyle(OLPressStyle(scale: 0.98, hover: .lift))
+            .buttonStyle(OLPressStyle(hover: .lift))
             .accessibilityIdentifier("detail.when")
             OLCardPair {
                 Menu {
@@ -376,7 +379,7 @@ private struct TaskDetailPage: View {
                         }
                     }
                 }
-                .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+                .buttonStyle(OLPressStyle(hover: .lift))
                 .accessibilityIdentifier("detail.priority")
             } trailing: {
                 Button { sheet = .labels } label: {
@@ -393,7 +396,7 @@ private struct TaskDetailPage: View {
                         }
                     }
                 }
-                .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+                .buttonStyle(OLPressStyle(hover: .lift))
                 .accessibilityIdentifier("detail.labels")
             }
         }
@@ -468,11 +471,10 @@ private struct TaskDetailPage: View {
                     .foregroundStyle(OL.muted)
                     .accessibilityHidden(true)
             }
-            OLPillToggle("Plan for today", isOn: Binding(get: { onToday }, set: { plan in
+            OLSwitch("Plan for today", isOn: Binding(get: { onToday }, set: { plan in
                 guard !onTodayByDate else { return }
                 TaskDetailContext.setPlanned(plan, for: task, in: env)
             }))
-            .olPillActivation(isOn: onToday)
             .disabled(blocked || onTodayByDate)
             .accessibilityHint(caption)
             .accessibilityIdentifier("detail.plan")
@@ -586,7 +588,7 @@ private struct TaskDetailPage: View {
                 .frame(minHeight: 44)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle(scale: 0.98))
+            .buttonStyle(OLPressStyle())
             .padding(.top, 12)
             .accessibilityIdentifier("detail.addSubtaskStart")
         }
@@ -617,7 +619,7 @@ private struct TaskDetailPage: View {
                         .contentShape(.circle)
                         .contentShape(.hoverEffect, .circle)
                 }
-                .buttonStyle(OLPressStyle(scale: 0.9))
+                .buttonStyle(OLPressStyle())
                 .accessibilityLabel("Add subtask")
                 .accessibilityIdentifier("detail.addSubtaskButton")
                 .transition(style.reduceMotion ? .opacity : .scale.combined(with: .opacity))
@@ -693,7 +695,7 @@ private struct TaskDetailPage: View {
             .olCard()
             .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.98, hover: .lift))
+        .buttonStyle(OLPressStyle(hover: .lift))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("detail.history")
     }

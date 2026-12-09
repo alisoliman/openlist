@@ -42,7 +42,16 @@ final class PhoneActions {
     @ObservationIgnored var onFutureReminderSaved: (() -> Void)?
 
     /// Tasks ticked and dwelling: drawn done where they are until written.
-    private(set) var closing: Set<UUID> = []
+    private(set) var closing: Set<UUID> = [] {
+        didSet {
+            let started = Date.now
+            for id in closing.subtracting(oldValue) { dwells[id] = started...started.addingTimeInterval(traySeconds) }
+            for id in oldValue.subtracting(closing) { dwells[id] = nil }
+        }
+    }
+    /// When each dwelling tick began and will be written, by the wall
+    /// clock, for its row's undo countdown (`PhoneComplete`'s step 3).
+    @ObservationIgnored private(set) var dwells: [UUID: ClosedRange<Date>] = [:]
     @ObservationIgnored private var batches: [CompletionBatch] = []
     /// The action writing completions now, whose manager takes their undo.
     @ObservationIgnored private var completionUndoTarget: UndoManager?
@@ -145,7 +154,8 @@ final class PhoneActions {
             self?.undo(batch)
         }.id
         offerToScene(text) { [weak self, batch] in self?.undo(batch) }
-        haptics.play(.success)
+        // A light tap as the tick lands (PLAN.md, "Haptics").
+        haptics.play(.impact)
         guard !batch.pending.isEmpty else { return }
         closing.formUnion(batch.pending)
         batches.append(batch)
@@ -491,15 +501,17 @@ final class PhoneActions {
         }
     }
 
-    /// Icon & colour: the emoji or colour a list shows, each pick one step
-    /// with Undo, as on the Mac.
+    /// Icon & colour: the symbol (or the ring) or colour a list shows, each
+    /// pick one step with Undo, as on the Mac.
     func setAppearance(icon: String? = nil, accent: ListAccent? = nil, for list: TaskList) {
         let icon = icon == list.icon ? nil : icon
         let accent = accent == list.accent ? nil : accent
         guard icon != nil || accent != nil else { return }
         let before = (icon: list.icon, accent: list.accent)
-        let text = icon.map { "Icon changed to \($0)" } ?? "Colour changed to \(accent?.title ?? "")"
-        perform(text, icon: icon == nil ? "paintpalette" : "face.smiling", tone: .accent) { [store] changes in
+        let symbol = icon.flatMap(OLListSymbol.init(icon:))
+        let text = icon.map { _ in symbol.map { "Icon changed to \($0.title)" } ?? "Icon changed to the ring" }
+            ?? "Colour changed to \(accent?.title ?? "")"
+        perform(text, icon: icon == nil ? "paintpalette" : symbol?.systemName ?? "circle", tone: .accent) { [store] changes in
             store.setAppearance(icon: icon, accent: accent, for: list)
             changes.registerUndo(withTarget: store) { store in
                 MainActor.assumeIsolated {
@@ -789,13 +801,28 @@ final class PhoneActions {
         if store.persistenceError == nil { requestReminderPermissionIfNeeded(for: open) }
     }
 
-    /// Dates tasks tonight (`Tonight.time`): "“X” due tonight" with Undo.
-    /// Nothing once the day's last hour has begun.
+    /// Plans tasks for this evening (`Block.isEvening`, `TaskWhen.tonight`):
+    /// Today's quiet Tonight section, no time of their own. "“X” planned
+    /// for tonight" with Undo.
     func scheduleTonight(_ tasks: [Block]) {
         let open = tasks.filter { $0.isTask && !$0.isCompleted }
-        guard !open.isEmpty, let time = Tonight.time(now: clock.now, calendar: settings.calendar) else { return }
+        guard !open.isEmpty else { return }
+        let now = clock.now
+        let tonight = TaskWhen.tonight(now: now, calendar: settings.calendar)
         let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
-        schedule(open, on: time, includesTime: true, label: "\(what) due tonight")
+        edit(open, "\(what) planned for tonight", icon: "moon") { task in store.applyWhen(tonight, to: task, now: now) }
+    }
+
+    /// Flags tasks, or clears their flag (and any old priority with it).
+    func setFlagged(_ flagged: Bool, for tasks: [Block]) {
+        let open = tasks.filter(\.isTask)
+        guard !open.isEmpty else { return }
+        let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
+        edit(open, flagged ? "Flagged \(what)" : "Unflagged \(what)", icon: "flag") { task in
+            guard task.isFlagged != flagged else { return }
+            task.isFlagged = flagged
+            task.touch()
+        }
     }
 
     /// Gives a task a day, or clears it. A timed task keeps its clock when

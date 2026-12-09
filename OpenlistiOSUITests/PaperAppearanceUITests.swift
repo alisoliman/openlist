@@ -17,20 +17,19 @@ final class PaperAppearanceUITests: XCTestCase {
     func testLightAppearanceAcrossTheJourney() {
         let app = makeApp(appearance: "light")
         open("today", screen: "today", in: app)
-        XCTAssertTrue(app.screen("today.progress").exists)
-        XCTAssertTrue(app.buttons["today.settings"].isHittable)
+        XCTAssertTrue(app.buttons["today.options"].isHittable)
+        XCTAssertTrue(app.buttons["today.toFile"].isHittable)
         snapshot(app, "paper-light-today-top")
         XCTAssertTrue(app.dock("capture").isHittable)
         XCTAssertEqual(app.frame.maxY - app.dock("capture").frame.maxY, 28, accuracy: 2,
                        "The capture dock floats 28 points above the screen edge on every iPhone")
-        reveal(app.buttons["today.add"], in: app)
-        XCTAssertTrue(app.buttons["today.done"].exists)
+        reveal(app.buttons["today.done"], in: app)
         snapshot(app, "paper-light-today-lower")
 
         for (route, screen, name) in [
             ("inbox", "inbox", "inbox"),
             ("lists", "lists", "lists-cards"),
-            ("work", "work", "work"),
+            ("calendar", "calendar", "calendar"),
             ("list:Weekend in Kyoto", "list", "list-document"),
             ("task:Book the ryokan", "taskDetail", "task-detail"),
             ("settings", "settings", "settings"),
@@ -44,10 +43,11 @@ final class PaperAppearanceUITests: XCTestCase {
                                "The task action dock floats 28 points above the screen edge on every iPhone")
             }
             if route == "lists" {
-                app.buttons["lists.view.tasks"].tap()
+                app.showListsView(tasks: true)
+                XCTAssertTrue(app.buttons["lists.filter"].waitForExistence(timeout: 5))
                 XCTAssertTrue(app.buttons["lists.filter"].isHittable)
                 snapshot(app, "paper-light-lists-tasks")
-                app.buttons["lists.view.cards"].tap()
+                app.showListsView(tasks: false)
             }
             if route == "settings" {
                 reveal(app.buttons["settings.swipe.first"], in: app)
@@ -61,11 +61,12 @@ final class PaperAppearanceUITests: XCTestCase {
     func testDarkAppearanceAndReduceMotionActions() {
         let app = makeApp(appearance: "dark")
         for (route, screen) in [("today", "today"), ("inbox", "inbox"), ("lists", "lists"),
-                                ("work", "work"), ("task:Book the ryokan", "taskDetail"), ("settings", "settings")] {
+                                ("calendar", "calendar"), ("task:Book the ryokan", "taskDetail"), ("settings", "settings")] {
             open(route, screen: screen, in: app)
             snapshot(app, "paper-dark-\(screen)")
             if route == "lists" {
-                app.buttons["lists.view.tasks"].tap()
+                app.showListsView(tasks: true)
+                XCTAssertTrue(app.buttons["lists.filter"].waitForExistence(timeout: 5))
                 XCTAssertTrue(app.buttons["lists.filter"].isHittable)
                 snapshot(app, "paper-dark-lists-tasks")
             }
@@ -86,26 +87,25 @@ final class PaperAppearanceUITests: XCTestCase {
         snapshot(app, "paper-dark-reduce-motion-undo")
         app.buttons["tray.action"].tap()
         XCTAssertTrue(complete.waitForExistence(timeout: 5))
-        app.dock("work").tap()
-        app.waitForScreen("screen.work")
-        XCTAssertTrue(app.dock("work").isSelected)
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(app.dock("calendar").isSelected)
     }
 
     @MainActor
     func testAccessibilityXXXLKeepsEssentialControlsReachable() {
         let app = makeApp(appearance: "light", largeType: true)
         open("today", screen: "today", in: app)
-        // Today's count is the figure in its progress ring, which grows from
-        // 140 pt with the text size (capped at 180).
-        let ring = app.screen("today.progress")
-        XCTAssertEqual(ring.value as? String, "2 of 13 done")
-        XCTAssertGreaterThan(ring.frame.height, 150, "The accessibility XXXL launch argument must enlarge the progress ring; default-size captures do not verify large text")
-        XCTAssertTrue(app.buttons["today.settings"].isHittable)
+        // The large title grows with the text size.
+        let title = app.staticTexts["Today"].firstMatch
+        XCTAssertGreaterThan(title.frame.height, 60, "The accessibility XXXL launch argument must enlarge the title; default-size captures do not verify large text")
+        XCTAssertTrue(app.buttons["today.options"].isHittable)
         snapshot(app, "paper-xxxl-today-top")
-        let add = app.buttons["today.add"]
-        reveal(add, in: app)
-        assertHorizontallyContained(add, in: app)
+        reveal(app.buttons["today.done"], in: app)
+        assertHorizontallyContained(app.buttons["today.done"], in: app)
         snapshot(app, "paper-xxxl-today-lower")
+        let add = app.dock("capture")
+        assertHorizontallyContained(add, in: app)
         add.tap()
         app.waitForScreen("screen.capture")
         XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
@@ -116,7 +116,7 @@ final class PaperAppearanceUITests: XCTestCase {
         for (route, screen, name) in [
             ("inbox", "inbox", "inbox"),
             ("lists", "lists", "lists-cards"),
-            ("work", "work", "work"),
+            ("calendar", "calendar", "calendar"),
             ("list:Weekend in Kyoto", "list", "list-document"),
             ("task:Book the ryokan", "taskDetail", "task-detail"),
             ("settings", "settings", "settings"),
@@ -124,10 +124,9 @@ final class PaperAppearanceUITests: XCTestCase {
             open(route, screen: screen, in: app)
             snapshot(app, "paper-xxxl-\(name)")
             if route == "lists" {
-                let tasks = app.buttons["lists.view.tasks"]
-                reveal(tasks, in: app)
-                assertHorizontallyContained(tasks, in: app)
-                tasks.tap()
+                assertHorizontallyContained(app.buttons["lists.more"], in: app)
+                app.showListsView(tasks: true)
+                XCTAssertTrue(app.buttons["lists.filter"].waitForExistence(timeout: 5))
                 let filter = app.buttons["lists.filter"]
                 reveal(filter, in: app)
                 assertHorizontallyContained(filter, in: app)
@@ -199,13 +198,12 @@ final class PaperAppearanceUITests: XCTestCase {
         app.launch()
         app.waitForScreen("screen.\(screen)", timeout: 45)
         if route == "today" {
-            // The count is the progress ring's value, not a line of text.
-            let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '2 of 13 done'"),
-                                                    object: app.screen("today.progress"))
+            // The day's share done is the dock's Today ring's value.
+            let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '15% done'"),
+                                                    object: app.dock("today"))
             let seeded = XCTWaiter().wait(for: [counted], timeout: 10) == .completed
             if !seeded { snapshot(app, "paper-invalid-fixture-launch") }
             XCTAssertTrue(seeded, "The visual review must use the pinned fixture date. \(app.debugDescription)")
-            XCTAssertEqual(app.screen("today.progress").value as? String, "2 of 13 done", "Visual review requires the seeded tasks, not an empty library")
             XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].exists)
         }
     }

@@ -81,16 +81,22 @@ script derives every `OL.Pair`:
 - **Soft chips** (`dangerSoft`, `successSoft`) are the status hue at a well's
   luminance, so words read on them as on the well.
 
+Since Openlist 2030 the base is the 2030 canvas
+(`docs/design/openlist-2030/PLAN.md`, "Tokens"): its wells, hairlines and
+glass are translucent `OL.Tint`s, which views draw as they are, each with an
+opaque `OL.Pair` composited over the ground for widgets and the checks.
+
 To change anything, change the base or the script, then:
 
 ```sh
+python3 docs/design/ios-taste/derive_tokens.py --write    # rewrite OLPalette.swift and OLTokens.swift
 python3 docs/design/ios-taste/derive_tokens.py            # Swift literals for OL.Pair
 python3 docs/design/ios-taste/derive_tokens.py --report   # each token's worst contrast
 python3 docs/design/ios-taste/derive_tokens.py --markdown # the table below
 python3 docs/design/ios-taste/derive_tokens.py --palette  # the enum Palette for OLPalette.swift
 ```
 
-and paste. `DesignTokenTests` fails if a token loses contrast, a variant,
+(`--write` replaces the generated blocks; the others print). `DesignTokenTests` fails if a token loses contrast, a variant,
 its link to the base, or picks up a hue it has no reason for
 (`onlyMeaningCarriesAHue`).
 
@@ -132,54 +138,56 @@ near-white track.
 
 | Token | Light | Dark | Increased light | Increased dark | From |
 | --- | --- | --- | --- | --- | --- |
-| `ground` | `F2F2F7` | `0E0E10` | `F2F2F7` | `0E0E10` | systemGroupedBackground / a neutral near-black: a dashboard's page (the utility page's too) |
-| `card` | `FFFFFF` | `1C1C1E` | `FFFFFF` | `1C1C1E` | White / secondarySystemBackground: a dashboard's card (white in light, as a utility card) |
-| `canvas` | `F2F2F7` | `0E0E10` | `F2F2F7` | `0E0E10` | systemGroupedBackground / the near-black: a utility page (the dashboard's ground in both) |
-| `surface` | `FFFFFF` | `2C2C2E` | `FFFFFF` | `2C2C2E` | White / tertiarySystemBackground: a utility card, row or sheet |
-| `sunken` | `E5E5EA` | `3A3A3C` | `E5E5EA` | `3A3A3C` | systemGray5 / systemGray4: wells, chips, tracks, bands |
-| `accentSoft` | `E5E5EA` | `3A3A3C` | `E5E5EA` | `3A3A3C` | The well: the ink's quiet buttons and soft fills (Fit, play), ink words on it |
-| `line` | `E5E5EA` | `48484A` | `8E8E93` | `757579` | systemGray5 / systemGray3; 3:1 on a card with Increase Contrast (systemGray in light) |
-| `lineStrong` | `828288` | `8E8E93` | `66666C` | `A3A3A7` | systemGray at 3:1: an open checkbox's ring |
-| `ink` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | apple.com's near-black / near-white; black and white with Increase Contrast |
-| `muted` | `65656A` | `A4A4A8` | `4A4A4D` | `CBCBCD` | apple.com's secondary grey at 4.5:1 |
-| `raised` | `FFFFFF` | `636366` | `FFFFFF` | `58585A` | White / systemGray2, ink at 4.5:1 (7:1): the picked part on a well |
-| `accent` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: filled buttons, the +, on-states, the selection's mark, the heatmap |
-| `onAccent` | `FFFFFF` | `0E0E10` | `FFFFFF` | `0E0E10` | White / the page: words on the accent |
-| `accentText` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: links, the tab on show, hero figures |
-| `controlTint` | `1D1D1F` | `8E8E93` | `000000` | `6C6C70` | The ink in light; systemGray in dark, under a native switch's white knob (3.3:1, 5:1 with Increase Contrast) |
-| `star` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: the star |
-| `starText` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: Starred |
-| `highlight` | `3A3A3C` | `48484A` | `2C2C2E` | `3A3A3C` | systemGray4's dark / systemGray3 under white words: badges (no colour of its own) |
-| `onHighlight` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | White: words on the highlight |
-| `info` | `65656A` | `A4A4A8` | `4A4A4D` | `CBCBCD` | The secondary grey: low priority, a calendar's events (no colour of its own) |
-| `danger` | `C52727` | `E78989` | `901C1C` | `F2C0C0` | The red at 4.5:1, on its soft chip too |
-| `dangerSoft` | `F9E0E0` | `721717` | `F9E0E0` | `721717` | The red at a well's lightness |
-| `onDanger` | `FFFFFF` | `711717` | `FFFFFF` | `711717` | White in light mode; The red darkened under the light danger in dark |
-| `success` | `349551` | `3FB362` | `297540` | `41B965` | The green at 3:1: a done tick |
-| `onSuccess` | `FFFFFF` | `153C21` | `FFFFFF` | `0A1C0F` | White in light mode; The green darkened on the light success in dark: Done's tick |
-| `successText` | `297540` | `42BB66` | `1D532D` | `98DBAC` | The green at 4.5:1, on its soft chip too |
-| `successSoft` | `CDEED7` | `174324` | `CDEED7` | `174324` | The green at a well's lightness |
-| `amber` | `65656A` | `A4A4A8` | `4A4A4D` | `CBCBCD` | Retired (no amber): the secondary grey, for what drew medium priority |
-| `tray` | `1C1C1E` | `3A3A3C` | `1C1C1E` | `3A3A3C` | The dark card / its well: the tray and the bulk bar |
-| `onTray` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | White: words on the tray |
-| `floatingBar` | `2C2C2E` | `3A3A3C` | `1C1C1E` | `48484A` | Dark mode's utility card in light, its well in dark; with Increase Contrast a layer further from the page: the floating bars, the tray and Select's actions. White reads on it at 7:1 in each |
-| `ringStart` | `3A3A3C` | `D1D1D6` | `000000` | `FFFFFF` | systemGray4's dark / systemGray4's light, a step off the ink: a ring's start (the ink with Increase Contrast) |
-| `ringEnd` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: a ring's end |
-| `warmShadow` | `000000` | `000000` | `000000` | `000000` | Black: the light mode's shadows (no longer warm; the name stays) |
-| `heatEmpty` | `EBEBF0` | `2C2C2E` | `E5E5EA` | `3A3A3C` | A heatmap's empty day: a quiet well, a layer stronger with Increase Contrast |
-| `item0` | `F2F2F7` | `2C2C2E` | `F2F2F7` | `2C2C2E` | Neutral step 0, ink on it: card meshes and the app's own chips |
-| `item0Text` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: a place's glyph and words |
-| `item1` | `EFEFF4` | `303032` | `EFEFF4` | `303032` | Neutral step 1, ink on it: card meshes and the app's own chips |
-| `item1Text` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: a place's glyph and words |
-| `item2` | `ECECF1` | `343436` | `ECECF1` | `343436` | Neutral step 2, ink on it: card meshes and the app's own chips |
-| `item2Text` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: a place's glyph and words |
-| `item3` | `E8E8ED` | `38383A` | `E8E8ED` | `38383A` | Neutral step 3, ink on it: card meshes and the app's own chips |
-| `item3Text` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: a place's glyph and words |
-| `item4` | `E5E5EA` | `3C3C3E` | `E5E5EA` | `3C3C3E` | Neutral step 4, ink on it: card meshes and the app's own chips |
-| `item4Text` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: a place's glyph and words |
-| `item5` | `E2E2E7` | `404042` | `E2E2E7` | `404042` | Neutral step 5, ink on it: card meshes and the app's own chips |
-| `item5Text` | `1D1D1F` | `F5F5F7` | `000000` | `FFFFFF` | The ink: a place's glyph and words |
-| `selection` | `E8E8ED` | `3A3A3C` | `E8E8ED` | `3A3A3C` | A step lighter than the well (light) / the well (dark): the place on show's selection |
+| `ground` | `EEECE9` | `000000` | `EEECE9` | `000000` | The page |
+| `card` | `FFFFFF` | `1C1D20` | `FFFFFF` | `1C1D20` | Sheets and raised cards |
+| `canvas` | `EEECE9` | `000000` | `EEECE9` | `000000` | The page (the ground) |
+| `surface` | `F7F6F5` | `131416` | `F7F6F5` | `131416` | A card on the ground |
+| `sunken` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | A well: chips, fields, quiet buttons (opaque, over the ground) |
+| `accentSoft` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | A quiet button's well |
+| `line` | `E1DFDC` | `2C2D30` | `8E8E8E` | `65686F` | A hairline (opaque: over the ground in light, the card in dark) |
+| `lineStrong` | `9A9CA2` | `6B6E76` | `62646A` | `82858D` | The open checkbox's ring, tertiary grey |
+| `ink` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Primary text |
+| `muted` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Secondary text |
+| `mutedStrong` | `3A3C42` | `C9CBD1` | `3A3C42` | `C9CBD1` | Strong secondary text: a list's summary, a note |
+| `icon` | `4A4C52` | `C9CBD1` | `46484E` | `C9CBD1` | Icons in bars and on quiet buttons |
+| `raised` | `FFFFFF` | `3A3B3F` | `FFFFFF` | `3A3B3F` | The picked segment on a well |
+| `accent` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink as a fill: primary buttons, the +, selected chips |
+| `onAccent` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | On the ink's fill |
+| `accentText` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: links and the tab on show |
+| `star` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: selected symbols and progress |
+| `controlTint` | `111214` | `949494` | `111214` | `757575` | A switch's track under its white knob |
+| `starText` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: the flag's words |
+| `highlight` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | A badge: the ink |
+| `onHighlight` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | On a badge |
+| `info` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Informational text: the secondary grey |
+| `danger` | `C2362F` | `FF8A80` | `912823` | `FF8A80` | Deadlines and destructive actions |
+| `dangerSoft` | `F1E9E7` | `241312` | `F3ECEA` | `241312` | The red's wash, its words on it |
+| `onDanger` | `FFFFFF` | `000000` | `FFFFFF` | `000000` | On the red's fill |
+| `success` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | A done checkbox: the ink's fill |
+| `onSuccess` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | The tick on a done checkbox |
+| `successText` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | When a task was done |
+| `successSoft` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | A done label's well |
+| `synced` | `1A7859` | `3DBF94` | `135942` | `3DBF94` | Synced |
+| `amber` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Retired: the secondary grey |
+| `tray` | `111214` | `2A2B2F` | `111214` | `2A2B2F` | The toast: the ink's pill in light, a raised grey in dark |
+| `onTray` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | Words on the toast |
+| `floatingBar` | `111214` | `2A2B2F` | `111214` | `2A2B2F` | Select's bar, as the toast |
+| `dock` | `FAFAF9` | `1A1A1C` | `FAFAF9` | `1A1A1C` | The dock's glass (opaque, over the ground) |
+| `warmShadow` | `1E1E3C` | `000000` | `1E1E3C` | `000000` | Shadows: rgb(30,30,60) in light, as the canvas casts them |
+| `heatEmpty` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | An empty activity square |
+| `item0` | `F4F3F1` | `161719` | `F4F3F1` | `161719` | Neutral collection swatch 0 |
+| `item0Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item1` | `F0EFEC` | `191A1C` | `F0EFEC` | `191A1C` | Neutral collection swatch 1 |
+| `item1Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item2` | `ECEAE7` | `1C1D1F` | `ECEAE7` | `1C1D1F` | Neutral collection swatch 2 |
+| `item2Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item3` | `E8E6E3` | `1F2022` | `E8E6E3` | `1F2022` | Neutral collection swatch 3 |
+| `item3Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item4` | `E4E2DF` | `222325` | `E4E2DF` | `222325` | Neutral collection swatch 4 |
+| `item4Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item5` | `E0DEDB` | `252629` | `E0DEDB` | `252629` | Neutral collection swatch 5 |
+| `item5Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `selection` | `DCDCDB` | `434345` | `DCDCDB` | `434345` | The tab on show, a selected row (opaque, over the dock) |
 
 Contrast these guarantee (each tested in `DesignTokenTests`), against every
 surface in the Roles table:

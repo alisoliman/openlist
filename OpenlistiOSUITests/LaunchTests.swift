@@ -14,7 +14,10 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
         app.waitForScreen("screen.today", timeout: 20)
         XCTAssertTrue(app.dock("today").isSelected)
-        XCTAssertTrue(app.dock("inbox").exists)
-        XCTAssertEqual(app.dock("inbox").label, "Inbox, 6 to triage")
+        XCTAssertTrue(app.dock("lists").exists && app.dock("calendar").exists)
+        // Today's tab is the day's ring, and the Inbox's captures wait in
+        // Today's "to file".
+        XCTAssertTrue((app.dock("today").value as? String)?.hasSuffix("% done") == true)
+        XCTAssertEqual(app.buttons["today.toFile"].label, "6 tasks to file")
     }
 }

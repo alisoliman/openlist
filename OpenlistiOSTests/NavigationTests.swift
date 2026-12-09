@@ -43,34 +43,48 @@ struct NavigationTests {
     static let id = UUID()
     static let allRoutes: [PhoneRoute] = [
         .today, .timeline, .activity, .taskDetail(id), .inbox, .triage(.inbox), .lists, .list(id), .find(""),
-        .settings, .trash, .working, .capture(CaptureRequest()), .work, .taskHistory(id), .planHours,
+        .settings, .trash, .working, .capture(CaptureRequest()), .calendar, .taskHistory(id), .planHours,
     ]
 
     @Test func everyRouteHasItsPresentation() {
         let expected: [PhoneRoute.Presentation] = [
-            .tab(.today), .mode(.today), .push, .push, .tab(.inbox), .fullScreenCover, .tab(.lists), .push, .push,
-            .sheet, .settingsStack, .fullScreenCover, .sheet, .tab(.work), .push, .settingsStack,
+            .tab(.today), .mode(.calendar), .push, .push, .push, .fullScreenCover, .tab(.lists), .push, .push,
+            .sheet, .settingsStack, .fullScreenCover, .sheet, .tab(.calendar), .push, .settingsStack,
         ]
         #expect(Self.allRoutes.map(\.presentation) == expected)
         #expect(Set(Self.allRoutes.map(\.screenIdentifier)).count == Self.allRoutes.count)
     }
 
+    /// Three places: Today, Lists and Calendar. The Inbox is a page of
+    /// Lists, pushed from its card or from Today's "to file".
     @Test func tabsHaveTheirRoots() {
+        #expect(PhoneTab.allCases == [.today, .lists, .calendar])
         let navigator = PhoneNavigator()
-        navigator.open(.inbox)
-        #expect(navigator.tab == .inbox)
-        #expect(navigator.visibleRoute == .inbox)
         navigator.open(.lists)
         #expect(navigator.visibleRoute == .lists)
+        navigator.open(.inbox)
+        #expect(navigator.tab == .lists && navigator.listsPath == [.inbox])
+        #expect(navigator.screen(below: .inbox) == .lists)
         navigator.open(.today)
         #expect(navigator.visibleRoute == .today)
-        navigator.open(.work)
-        #expect(navigator.visibleRoute == .work)
+        navigator.open(.inbox)
+        #expect(navigator.todayPath == [.inbox], "Today's to file pushes the Inbox on Today")
+        navigator.open(.calendar)
+        #expect(navigator.visibleRoute == .calendar)
         navigator.open(.taskDetail(Self.id))
-        #expect(navigator.workPath == [.taskDetail(Self.id)])
-        #expect(navigator.screen(below: .taskDetail(Self.id)) == .work)
-        navigator.select(.work)
-        #expect(navigator.workPath.isEmpty)
+        #expect(navigator.calendarPath == [.taskDetail(Self.id)])
+        #expect(navigator.screen(below: .taskDetail(Self.id)) == .calendar)
+        navigator.select(.calendar)
+        #expect(navigator.calendarPath.isEmpty)
+    }
+
+    /// A place saved by the four-tab dock comes back on the new tabs: the
+    /// Inbox's tab is Lists', Work's is Today's.
+    @Test func oldTabsDecodeOntoTheNewOnes() throws {
+        let decoder = JSONDecoder()
+        #expect(try decoder.decode(PhoneTab.self, from: Data(#""inbox""#.utf8)) == .lists)
+        #expect(try decoder.decode(PhoneTab.self, from: Data(#""work""#.utf8)) == .today)
+        #expect(try decoder.decode(PhoneTab.self, from: Data(#""calendar""#.utf8)) == .calendar)
     }
 
     @Test func anotherCaptureRequestKeepsTheCurrentDraft() {
@@ -86,14 +100,15 @@ struct NavigationTests {
         #expect(navigator.sheet == .capture(voice))
     }
 
-    @Test func timelineReplacesTodayInPlace() {
+    @Test func hoursReplaceCalendarsDaysInPlace() {
         let navigator = PhoneNavigator()
         navigator.open(.timeline)
-        #expect(navigator.tab == .today)
-        #expect(navigator.todayPath.isEmpty)
+        #expect(navigator.tab == .calendar)
+        #expect(navigator.calendarPath.isEmpty)
         #expect(navigator.visibleRoute == .timeline)
-        navigator.open(.today)
-        #expect(navigator.todayMode == .list)
+        navigator.open(.calendar)
+        #expect(navigator.calendarMode == .days)
+        #expect(navigator.visibleRoute == .calendar)
     }
 
     @Test func pushesGoOnTheStackInFront() {
@@ -200,16 +215,16 @@ struct NavigationTests {
         navigator.layoutChanged(usesSidebar: true)
         navigator.open(.triage(.undated))
         #expect(navigator.cover == nil)
-        #expect(navigator.tab == .inbox && navigator.inboxPath == [.triage(.undated)])
+        #expect(navigator.tab == .lists && navigator.listsPath == [.inbox, .triage(.undated)])
         #expect(navigator.triageMode == .undated)
         navigator.show(.triage(.inbox))
-        #expect(navigator.cover == nil && navigator.inboxPath == [.triage(.inbox)])
+        #expect(navigator.cover == nil && navigator.listsPath == [.inbox, .triage(.inbox)])
 
         let launched = PhoneNavigator()
         launched.show(.triage(.inbox))
         #expect(launched.cover == .triage)
         launched.layoutChanged(usesSidebar: true)
-        #expect(launched.cover == nil && launched.inboxPath == [.triage(.inbox)])
+        #expect(launched.cover == nil && launched.listsPath == [.inbox, .triage(.inbox)])
     }
 
     @Test func settingsIsASheetWithItsOwnStack() {
@@ -295,12 +310,15 @@ struct NavigationTests {
         let inbox = UUID()
         navigator.inboxListID = inbox
         navigator.show(.taskDetail(Self.id), in: inbox)
-        #expect(navigator.tab == .inbox)
-        #expect(navigator.inboxPath == [.taskDetail(Self.id)])
+        #expect(navigator.tab == .lists)
+        #expect(navigator.listsPath == [.inbox, .taskDetail(Self.id)])
+
+        navigator.show(.inbox)
+        #expect(navigator.tab == .lists && navigator.listsPath == [.inbox])
 
         navigator.show(.triage(.inbox))
-        #expect(navigator.tab == .inbox)
         #expect(navigator.cover == .triage)
+        #expect(navigator.tab == .lists && navigator.listsPath == [.inbox], "Triage closes onto the Inbox")
     }
 
     /// Triage opens on the pass asked for, and asked for the other while
@@ -319,7 +337,6 @@ struct NavigationTests {
         navigator.dismissCover()
         navigator.select(.lists)
         navigator.show(.triage(.undated))
-        #expect(navigator.tab == .inbox)
         #expect(navigator.cover == .triage && navigator.triageMode == .undated)
         #expect(PhoneRoute.triage(.undated).presentation == .fullScreenCover)
         #expect(PhoneRoute.triage(.undated).screenIdentifier == PhoneRoute.triage(.inbox).screenIdentifier)
@@ -351,9 +368,9 @@ struct NavigationTests {
 
     // MARK: Restoring
 
-    /// Today's list is always today; the Timeline keeps the day it browses,
+    /// Today is always today; Calendar's hours keep the day they browse,
     /// and captures from each default to the day they show.
-    @Test func todayIsTodayAndTheTimelineKeepsItsDay() throws {
+    @Test func todayIsTodayAndTheHoursKeepTheirDay() throws {
         let navigator = PhoneNavigator()
         let now = TestClock.mockupNow
         let calendar = TestClock.calendar
@@ -364,13 +381,16 @@ struct NavigationTests {
         #expect(navigator.selectedDay(now: now, calendar: calendar) == tomorrow)
         #expect(navigator.captureRequest.defaultDay(now: now) == tomorrow)
 
-        navigator.showTodayList()
+        navigator.select(.today)
         #expect(navigator.visibleRoute == .today)
         #expect(navigator.captureRequest.defaultDay(now: now) == now)
 
-        navigator.select(.inbox)
+        navigator.select(.lists)
         #expect(navigator.captureRequest.defaultDay(now: now) == nil)
-        navigator.select(.today)
+        navigator.open(.inbox)
+        #expect(navigator.captureRequest.defaultDay(now: now) == nil)
+        navigator.showCalendarDays()
+        #expect(navigator.captureRequest.defaultDay(now: now) == now)
 
         navigator.openTimeline(on: nil)
         navigator.selectDay(now, now: now, calendar: calendar)
@@ -396,14 +416,57 @@ struct NavigationTests {
         #expect(restored.isAtLaunch)
         restored.restore(try JSONDecoder().decode(PhoneNavigator.Place.self, from: data),
                          today: TestClock.calendar.startOfDay(for: TestClock.mockupNow), hasWork: false)
-        #expect(restored.tab == .today)
-        #expect(restored.todayMode == .timeline)
-        // The toggle didn't move: nothing slides in from the list.
-        #expect(restored.todaySwitchedFrom == nil)
+        #expect(restored.tab == .calendar)
+        #expect(restored.calendarMode == .hours)
+        // Nothing switched: nothing slides in from the days.
+        #expect(restored.calendarSwitchedFrom == nil)
         #expect(restored.timelineDay == navigator.timelineDay)
         #expect(restored.listsPath == [.list(Self.id), .taskDetail(Self.id)])
         #expect(restored.captureDraft == navigator.captureDraft)
         #expect(!restored.isAtLaunch)
+    }
+
+    /// A place the four-tab dock saved comes back on the three places: the
+    /// Inbox's tab on Lists with the Inbox at its root and its pages above
+    /// it, Work's on Today with what was pushed there, and a route this
+    /// version no longer has (Work's) left out rather than losing the place.
+    @Test func placesSavedByTheFourTabDockComeBack() throws {
+        let id = Self.id.uuidString
+        let today = TestClock.calendar.startOfDay(for: TestClock.mockupNow)
+        func restored(_ json: String) throws -> PhoneNavigator {
+            let place = try JSONDecoder().decode(PhoneNavigator.Place.self, from: Data(json.utf8))
+            let navigator = PhoneNavigator()
+            navigator.restore(place, today: today, hasWork: false)
+            return navigator
+        }
+        let inbox = try restored("""
+        {"tab":"inbox","today":[{"activity":{}}],"inbox":[{"taskDetail":{"_0":"\(id)"}}],"lists":[],
+         "work":[],"showsTimeline":false,"settingsPath":[],"coverPath":[],"triageMode":"inbox"}
+        """)
+        #expect(inbox.tab == .lists)
+        #expect(inbox.listsPath == [.inbox, .taskDetail(Self.id)])
+        #expect(inbox.todayPath == [.activity])
+
+        let work = try restored("""
+        {"tab":"work","today":[],"inbox":[],"lists":[{"list":{"_0":"\(id)"}}],
+         "work":[{"work":{}},{"taskDetail":{"_0":"\(id)"}}],"showsTimeline":false,"settingsPath":[],
+         "coverPath":[],"triageMode":"undated"}
+        """)
+        #expect(work.tab == .today)
+        #expect(work.todayPath == [.taskDetail(Self.id)], "Work's own route is gone; its pushed page stays")
+        #expect(work.listsPath == [.list(Self.id)])
+        #expect(work.triageMode == .undated)
+
+        // Work at its root, over an older Today stack: Today's root, not that stack.
+        let workRoot = try restored("""
+        {"tab":"work","today":[{"activity":{}}],"inbox":[],"lists":[],
+         "work":[{"work":{}}],"showsTimeline":false,"settingsPath":[],"coverPath":[],"triageMode":"inbox"}
+        """)
+        #expect(workRoot.tab == .today && workRoot.todayPath.isEmpty)
+
+        // Only a tab, as the leanest place the old dock wrote.
+        let bare = try restored(#"{"tab":"lists"}"#)
+        #expect(bare.tab == .lists && bare.listsPath.isEmpty && bare.calendarMode == .days)
     }
 
     /// Only what can still be shown comes back: screens pushed where they
@@ -563,7 +626,7 @@ struct NavigationTests {
         links.windowReady(true)
 
         #expect(links.receive(WidgetLink.calendar.url))
-        #expect(navigator.visibleRoute == .timeline)
+        #expect(navigator.visibleRoute == .calendar)
         #expect(links.receive(WidgetLink.inbox.url))
         #expect(navigator.visibleRoute == .inbox)
         #expect(links.receive(WidgetLink.activity.url))

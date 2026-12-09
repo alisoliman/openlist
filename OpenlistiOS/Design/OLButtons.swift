@@ -5,10 +5,10 @@
 
 import SwiftUI
 
-/// Every tappable surface's press: 0.94 and a touch lighter, over 150 ms,
-/// or just the lightening under Reduce motion. The design defines no pressed
-/// states; this is the iPhone's answer to the Mac's hover. Disabled, it dims
-/// to 0.4, as a text link does.
+/// Every custom tappable's press, the 2030 plan's one press: 0.96 and a
+/// touch lighter over 100 ms (`OLStyle.press`), and back; just the
+/// lightening under Reduce motion. Disabled, it dims to 0.4, as a text link
+/// does.
 ///
 /// Under an iPad's pointer it takes the system's effect, as a standard
 /// button would: the highlight behind a control on a clear background, or
@@ -16,7 +16,7 @@ import SwiftUI
 /// Standard pointers and effects). A label that isn't a rectangle gives its
 /// shape as `.contentShape(.hoverEffect, …)`, so the effect takes that shape.
 struct OLPressStyle: ButtonStyle {
-    var scale: CGFloat = 0.98
+    var scale: CGFloat = OLStyle.pressScale
     var hover: HoverEffect = .highlight
     @Environment(\.olStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
@@ -240,7 +240,7 @@ struct OLButtonStyle: ButtonStyle {
             }
             .contentShape(.hoverEffect, shape)
             .contentShape(.rect)
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !style.reduceMotion ? OLStyle.pressScale : 1)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
             .hoverEffect(.lift, isEnabled: isEnabled)
     }
@@ -364,7 +364,7 @@ struct OLOutlineButtonStyle: ButtonStyle {
             }
             .contentShape(shape)
             .contentShape(.hoverEffect, shape)
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !style.reduceMotion ? OLStyle.pressScale : 1)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
             .hoverEffect(.highlight, isEnabled: isEnabled)
     }
@@ -403,7 +403,7 @@ struct OLDestructiveAction: View {
             .frame(maxWidth: .infinity, minHeight: OLMetrics.rowHeight)
             .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.98))
+        .buttonStyle(OLPressStyle())
         .olCard()
         .padding(.top, 32)
         .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
