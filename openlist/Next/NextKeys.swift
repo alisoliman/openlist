@@ -371,7 +371,7 @@ final class NextKeyHandler {
             return true
         }
         if key == Key.delete || key == Key.forwardDelete {
-            workbench.applyDatePanel(.none)
+            workbench.clearDatePanel()
             return true
         }
         // D again closes it, as it opened it.
@@ -557,7 +557,11 @@ final class NextKeyHandler {
             case (_, "l"): workbench.fileFromPalette(task); return true
             case (Key.right, _): workbench.triage(task, action: .right); return true
             case (_, "e"): workbench.triage(task, action: .done); return true
-            case (_, "d"): workbench.triage(task, action: .down); return true
+            // D changes the card's date, in the date panel; ⌫ moves it to Trash.
+            case (_, "d"):
+                workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id), byKey: true)
+                return true
+            case (Key.delete, _), (Key.forwardDelete, _): workbench.triage(task, action: .down); return true
             // Like the card's Details button: no focus, so triage keys still work once it closes.
             case (Key.enter, _), (Key.keypadEnter, _): navigator.openTask(task.id); return true
             // A picked day goes before anything else Escape would close.

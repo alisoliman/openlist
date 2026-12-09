@@ -233,48 +233,49 @@ extension Workbench {
         selection = []
     }
 
-    /// The date panel's move: to a day (keeping a timed task's time unless
-    /// one was typed), Tonight, Someday or no date, with the toast's
-    /// "Moved to Fri 11 · 15:00" and its Undo for four seconds. Someday
-    /// clears the day until the model has `isSomeday` (NextWhen.swift).
-    func setWhen(_ ids: [UUID], to when: NXWhen) {
-        let tasks = tasks(ids).filter(\.isTask)
+    /// The date panel's move, through the model's `TaskWhen`: a day (with
+    /// `keepsTime`, each timed task keeps its time, as a day tapped in the
+    /// grid does), Tonight, Someday or no date, with the toast's "Moved to
+    /// Fri 11 · 15:00" and its Undo for four seconds. A task moved off today
+    /// leaves Today: its selection for today goes too (`Store.applyWhen`).
+    func setWhen(_ ids: [UUID], to when: TaskWhen, keepsTime: Bool = false) {
+        let tasks = tasks(ids).filter { $0.isTask && !$0.isCompleted }
         guard !tasks.isEmpty else { return }
         let now = Date.now
-        let words = NXWhenText.chip(for: when, keepingTimeOf: tasks.count == 1 ? tasks[0] : nil, now: now)
-        let cleared = when == .none
+        func target(_ task: Block) -> TaskWhen {
+            guard keepsTime, let day = when.date, !when.includesTime, !when.isEvening else { return when }
+            return task.when.moved(to: day)
+        }
+        let words = (tasks.count == 1 ? target(tasks[0]) : when).label(now: now)
+        let cleared = !when.hasDay && !when.isSomeday
         let label = cleared ? "Cleared date on \(describe(tasks))" : "\(describe(tasks)) → \(words)"
         edit(tasks, label: label, icon: "calendar", tone: .accent, trayText: cleared ? "Date cleared" : "Moved to \(words)",
              dwell: NXMotion.toastDwell) { task in
-            switch when {
-            case .none, .someday:
-                store.setDueDate(nil, for: task)
-            case let .tonight(day):
-                let evening = NXFormat.dayOffset(day, now: now) == 0 ? Tonight.time(now: now) : nil
-                let time = evening ?? Calendar.current.date(bySettingHour: Tonight.hour, minute: 0, second: 0, of: day) ?? day
-                store.setDueDate(time, includesTime: true, for: task)
-            case let .day(day, time):
-                if let time {
-                    store.setDueDate(time, includesTime: true, for: task)
-                } else if task.includesTime, let due = task.dueDate, !task.nxIsEvening {
-                    store.setDueDate(NXFormat.day(day, at: due), includesTime: true, for: task)
-                } else {
-                    store.setDueDate(day, includesTime: false, for: task)
-                }
-            }
+            store.applyWhen(target(task), to: task, now: now)
         }
-        if !cleared, when != .someday { onScheduleReminders?(tasks.map(\.id)) }
+        if when.hasDay { onScheduleReminders?(tasks.map(\.id)) }
+    }
+
+    /// The date panel's Deadline: a day apart from when the task is planned,
+    /// the only red in a row, or none.
+    func setDeadline(_ ids: [UUID], to day: Date?) {
+        let tasks = tasks(ids).filter(\.isTask)
+        guard !tasks.isEmpty else { return }
+        let deadline = day.map { Calendar.current.startOfDay(for: $0) }
+        let words = deadline.map { TaskDeadline.label($0) } ?? "No deadline"
+        edit(tasks, label: "\(describe(tasks)) → \(words)", icon: "flag", tone: .red,
+             trayText: deadline == nil ? "Deadline cleared" : words, dwell: NXMotion.toastDwell) { task in
+            guard task.deadline != deadline else { return }
+            task.deadline = deadline
+            task.touch()
+        }
     }
 
     /// Due tonight (`Tonight.time`), timed tasks too; nothing once the day's
     /// last hour has begun.
     func scheduleTonight(_ ids: [UUID]) {
-        let tasks = tasks(ids)
-        guard !tasks.isEmpty, let time = Tonight.time(now: .now) else { return }
-        edit(tasks, label: "\(describe(tasks)) → Tonight \(NXFormat.clock(time))", icon: "calendar", tone: .accent) { task in
-            store.setDueDate(time, includesTime: true, for: task)
-        }
-        onScheduleReminders?(tasks.map(\.id))
+        // This evening, Today's quiet Tonight section (`TaskWhen.tonight`).
+        setWhen(ids, to: .tonight())
         selection = []
     }
 
@@ -286,12 +287,17 @@ extension Workbench {
         return (NXFormat.day(day, at: due), true)
     }
 
+    /// F, the row's Flag and Task ▸ Flag: the one flag (`Block.isFlagged`).
+    /// Unflagging clears an old priority with the star, so a task with a
+    /// priority can be unflagged too.
     func star(_ ids: [UUID]) {
-        let tasks = tasks(ids)
+        let tasks = tasks(ids).filter(\.isTask)
         guard !tasks.isEmpty else { return }
-        let on = !tasks.allSatisfy(\.isStarred)
-        edit(tasks, label: (on ? "Starred " : "Unstarred ") + describe(tasks), icon: "star", tone: .amber) { task in
-            if task.isStarred != on { store.toggleStar(task) }
+        let on = !tasks.allSatisfy(\.isFlagged)
+        edit(tasks, label: (on ? "Flagged " : "Unflagged ") + describe(tasks), icon: "flag", tone: .red) { task in
+            guard task.isFlagged != on else { return }
+            task.isFlagged = on
+            task.touch()
         }
     }
 

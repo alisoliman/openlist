@@ -24,6 +24,9 @@ struct NXDatePanelRequest: Equatable {
     /// A row anchors its top, as the design's panel overlaps the row's foot;
     /// a chip anchors below itself.
     var hangsFromRow: Bool
+    /// Its Deadline row is on: a day tapped or typed sets the deadline, not
+    /// when the task is planned.
+    var picksDeadline = false
 }
 
 /// The names anchors report their frames under.
@@ -74,16 +77,53 @@ extension Workbench {
     /// Return with nothing typed: the highlighted day.
     func applyDatePanelHighlight() {
         guard let day = datePanelHighlight else { return }
-        applyDatePanel(.day(NXFormat.day(offset: day), time: nil))
+        applyDatePanel(.day(NXFormat.day(offset: day)), keepsTime: true)
     }
 
-    /// Moves the panel's tasks and closes it, the toast saying where to.
-    func applyDatePanel(_ when: NXWhen) {
+    /// Moves the panel's tasks, or sets their deadline while its Deadline
+    /// row is on, and closes it, the toast saying where to. A day tapped or
+    /// picked keeps each timed task's time (`keepsTime`); a typed one is
+    /// exactly what was typed.
+    func applyDatePanel(_ when: TaskWhen, keepsTime: Bool = false) {
         guard let request = datePanel else { return }
         closeDatePanel()
         // On the next turn, apart from the panel's closing transaction, so
         // the toast's own animated arrival isn't folded into it and lost.
-        DispatchQueue.main.async { [weak self] in self?.setWhen(request.ids, to: when) }
+        DispatchQueue.main.async { [weak self] in
+            if request.picksDeadline {
+                guard let day = when.date else { return }
+                self?.setDeadline(request.ids, to: day)
+            } else {
+                self?.setWhen(request.ids, to: when, keepsTime: keepsTime)
+            }
+        }
+    }
+
+    /// ⌫: no date, or no deadline while the Deadline row is on.
+    func clearDatePanel() {
+        guard let request = datePanel else { return }
+        if request.picksDeadline {
+            closeDatePanel()
+            DispatchQueue.main.async { [weak self] in self?.setDeadline(request.ids, to: nil) }
+        } else {
+            applyDatePanel(.unscheduled)
+        }
+    }
+
+    /// The Deadline row's ×: no deadline, and the panel closes.
+    func applyDeadlineClear() {
+        guard datePanel != nil else { return }
+        datePanel?.picksDeadline = true
+        clearDatePanel()
+    }
+
+    /// The Deadline row: the days pick the deadline until it's tapped again.
+    func toggleDatePanelDeadline() {
+        guard datePanel != nil else { return }
+        withAnimation(NXMotion.state(style)) {
+            datePanel?.picksDeadline.toggle()
+            datePanelHighlight = nil
+        }
     }
 
     /// 1–7: the next seven days, from today, as the grid's first row. The
@@ -93,7 +133,7 @@ extension Workbench {
         withAnimation(NXMotion.state(style)) { datePanelHighlight = number - 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + (style.slides ? 0.18 : 0.05)) { [weak self] in
             guard let self, self.datePanel == request else { return }
-            self.applyDatePanel(.day(NXFormat.day(offset: number - 1), time: nil))
+            self.applyDatePanel(.day(NXFormat.day(offset: number - 1)), keepsTime: true)
         }
     }
 }
@@ -173,6 +213,7 @@ struct NXDatePanelLayer: View {
 private struct NXDatePanel: View {
     static let width: CGFloat = 348
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
     let request: NXDatePanelRequest
     @State private var typed = ""
@@ -185,7 +226,7 @@ private struct NXDatePanel: View {
     var body: some View {
         let now = Date.now
         let task = request.ids.first.flatMap { env.store.block(id: $0) }
-        let parsed = NXWhenParser.parse(typed, now: now)
+        let parsed = DateParser.parseWhen(typed, reference: now)
         VStack(alignment: .leading, spacing: 10) {
             field
             if let parsed {
@@ -195,12 +236,12 @@ private struct NXDatePanel: View {
             }
             tiles(task: task, now: now)
             grid(task: task, now: now)
-            deadline
+            deadline(task: task, now: now)
             footer(task: task)
         }
         .padding(12)
         .frame(width: Self.width)
-        .animation(NXMotion.fade, value: parsed.map { NXWhenText.preview($0, now: now) })
+        .animation(NXMotion.fade, value: parsed.map { $0.description(now: now) })
         .background { background }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Change date")
@@ -249,10 +290,11 @@ private struct NXDatePanel: View {
         .onTapGesture { fieldFocused = true }
     }
 
-    private func preview(_ when: NXWhen, now: Date) -> some View {
+    private func preview(_ when: TaskWhen, now: Date) -> some View {
         Button(action: applyTyped) {
             HStack {
-                Text(NXWhenText.preview(when, now: now))
+                Text(request.picksDeadline ? (when.date.map { TaskDeadline.label($0, now: now) } ?? "No day")
+                                           : when.description(now: now))
                     .font(.system(size: NXType.body, weight: .semibold))
                     .lineLimit(1)
                     .contentTransition(.opacity)
@@ -267,11 +309,11 @@ private struct NXDatePanel: View {
         }
         .buttonStyle(NXPressable(.dim))
         .help("Set (↩)")
-        .accessibilityLabel("Set to \(NXWhenText.preview(when, now: now))")
+        .accessibilityLabel("Set to \(when.description(now: now))")
     }
 
     private func applyTyped() {
-        guard let when = NXWhenParser.parse(typed, now: .now) else { return }
+        guard let when = DateParser.parseWhen(typed, reference: .now) else { return }
         env.workbench.applyDatePanel(when)
     }
 
@@ -279,16 +321,26 @@ private struct NXDatePanel: View {
 
     private func tiles(task: Block?, now: Date) -> some View {
         let today = NXFormat.day(offset: 0, now: now), tomorrow = NXFormat.day(offset: 1, now: now)
-        let offset = task?.dueDate.map { NXFormat.dayOffset($0, now: now) }
-        let evening = task?.nxIsEvening ?? false
-        let someday = task?.nxIsSomeday ?? false
-        let short = { (day: Date) in day.formatted(.dateTime.weekday(.abbreviated).day()) }
+        // What the tiles show as chosen: the task's when, or its deadline's day
+        // while the Deadline row is on.
+        let deadlines = request.picksDeadline
+        let when = task?.when ?? .unscheduled
+        let offset = deadlines ? task?.deadline.map { NXFormat.dayOffset($0, now: now) } : when.dayOffset(now: now)
+        let evening = !deadlines && when.isEvening
+        let short = { (day: Date) in TaskWhen.shortDay(day, offset: 2, now: now, calendar: .current) }
         return HStack(spacing: 6) {
-            tile("Today", short(today), on: offset == 0 && !evening && !someday) { env.workbench.applyDatePanel(.day(today, time: nil)) }
-            tile("Tonight", "After \(Tonight.hour):00", on: offset == 0 && evening,
-                 disabled: Tonight.time(now: now) == nil) { env.workbench.applyDatePanel(.tonight(today)) }
-            tile("Tomorrow", short(tomorrow), on: offset == 1 && !someday) { env.workbench.applyDatePanel(.day(tomorrow, time: nil)) }
-            tile("Someday", "No rush", on: someday) { env.workbench.applyDatePanel(.someday) }
+            tile("Today", short(today), on: offset == 0 && !evening) {
+                env.workbench.applyDatePanel(.today(now: now), keepsTime: true)
+            }
+            tile("Tonight", "After \(Tonight.hour):00", on: offset == 0 && evening, disabled: deadlines) {
+                env.workbench.applyDatePanel(.tonight(now: now))
+            }
+            tile("Tomorrow", short(tomorrow), on: offset == 1 && !evening) {
+                env.workbench.applyDatePanel(.tomorrow(now: now), keepsTime: true)
+            }
+            tile("Someday", "No rush", on: !deadlines && when.isSomeday, disabled: deadlines) {
+                env.workbench.applyDatePanel(.someday)
+            }
         }
     }
 
@@ -316,13 +368,15 @@ private struct NXDatePanel: View {
     private func grid(task: Block?, now: Date) -> some View {
         let days = (0..<14).map { NXFormat.day(offset: $0, now: now) }
         let end = NXFormat.day(offset: 14, now: now)
-        let busy = NXBusyDays.counts(for: days, tasks: library.tasks,
-                                     meetings: meetings.busyTimes(in: DateInterval(start: days[0], end: end),
-                                                                  from: env.calendar.externalCalendars))
+        // The store's busy days: open tasks planned for each, and its meetings.
+        let events = meetings.busyTimes(in: DateInterval(start: days[0], end: end), from: env.calendar.externalCalendars)
+            .filter { !$0.isAllDayHold }.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
+        let busy = env.store.busyCounts(events: events, from: now, days: 14).map(BusyDays.dots(for:))
         let chosen: Int? = {
-            guard let task, !task.nxIsSomeday, let due = task.dueDate else { return nil }
-            let offset = NXFormat.dayOffset(due, now: now)
-            return offset == 0 && task.nxIsEvening ? nil : offset
+            guard let task else { return nil }
+            if request.picksDeadline { return task.deadline.map { NXFormat.dayOffset($0, now: now) } }
+            guard let offset = task.when.dayOffset(now: now) else { return nil }
+            return offset == 0 && task.isEvening ? nil : offset
         }()
         let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 2), count: 7)
         return VStack(spacing: 0) {
@@ -347,7 +401,7 @@ private struct NXDatePanel: View {
 
     private func dayButton(_ day: Date, offset: Int, busy: Int, on: Bool) -> some View {
         let highlighted = env.workbench.datePanelHighlight == offset
-        return Button { env.workbench.applyDatePanel(.day(day, time: nil)) } label: {
+        return Button { env.workbench.applyDatePanel(.day(day), keepsTime: true) } label: {
             VStack(spacing: 3) {
                 Text(day.formatted(.dateTime.day()))
                     .font(.system(size: NXType.subhead, weight: on || offset == 0 ? .bold : .medium))
@@ -384,28 +438,51 @@ private struct NXDatePanel: View {
     // MARK: Deadline, repeat and reminder
 
     /// The deadline, apart from the day you plan to do it: the only red.
-    /// It waits for the model's deadline (`NXWhenModel.hasDeadlines`).
-    private var deadline: some View {
-        Button {} label: {
-            HStack(spacing: 10) {
-                Image(systemName: "flag")
-                    .font(.system(size: NXGlyph.chip, weight: .medium))
-                    .foregroundStyle(NX.deadline)
-                    .frame(width: 15)
-                Text("Deadline").foregroundStyle(NX.ink)
-                Spacer()
-                Text("None").foregroundStyle(NX.textSecondary)
+    /// Tapped, it's on, in the ink, and the days and typed dates pick the
+    /// deadline; tapped again, or with ×, it's off.
+    private func deadline(task: Block?, now: Date) -> some View {
+        let picking = request.picksDeadline
+        let day = task?.deadline
+        let urgent = day.map { TaskDeadline.isUrgent($0, now: now) } ?? false
+        let value = picking ? "Pick a day" : day.map { TaskDeadline.label($0, now: now) } ?? "None"
+        return HStack(spacing: 4) {
+            Button { env.workbench.toggleDatePanelDeadline() } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: day == nil ? "flag" : "flag.fill")
+                        .font(.system(size: NXGlyph.chip, weight: .medium))
+                        .foregroundStyle(NX.deadline)
+                        .frame(width: 15)
+                    Text("Deadline").foregroundStyle(NX.ink)
+                    Spacer()
+                    Text(value)
+                        .foregroundStyle(picking ? NX.textSecondary : urgent ? NX.deadline : NX.textSecondary)
+                        .contentTransition(.numericText())
+                }
+                .font(.system(size: NXType.body))
+                .frame(height: 36)
+                .padding(.horizontal, 12)
+                .contentShape(Rectangle())
             }
-            .font(.system(size: NXType.body))
-            .frame(height: 36)
-            .padding(.horizontal, 12)
-            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(NX.ink(0.1), lineWidth: 1) }
-            .contentShape(Rectangle())
+            .buttonStyle(NXPressable(.dim))
+            .help(picking ? "Pick the deadline's day, or tap to keep planning the task" : "Deadline")
+            .accessibilityLabel("Deadline, \(value)")
+            .accessibilityAddTraits(picking ? .isSelected : [])
+            if day != nil, !picking {
+                Button { env.workbench.applyDeadlineClear() } label: {
+                    Image(systemName: "xmark").font(.system(size: NXGlyph.chip, weight: .semibold))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 28, radius: 8))
+                .help("Clear the deadline")
+                .accessibilityLabel("Clear the deadline")
+                .padding(.trailing, 4)
+            }
         }
-        .buttonStyle(NXPressable(.dim))
-        .disabled(!NXWhenModel.hasDeadlines)
-        .help(NXWhenModel.hasDeadlines ? "Deadline" : "Deadlines arrive with the 2030 model")
-        .accessibilityLabel("Deadline, none")
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(picking ? NX.ink : NX.ink(0.1), lineWidth: picking ? 1.5 : 1)
+                .allowsHitTesting(false)
+        }
+        .animation(NXMotion.state(style), value: picking)
     }
 
     private func footer(task: Block?) -> some View {

@@ -25,7 +25,7 @@ struct AppCommands: Commands {
         let single = singleTask(among: targets)
         let tasks = targets.count == 1 ? (single.map { [$0] } ?? []) : fetchTasks(targets)
         let reopens = !tasks.isEmpty && tasks.allSatisfy(env.workbench.isDoneOrClosing)
-        let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isStarred)
+        let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
         let plans = env.workbench.canPlan(tasks)
         // What acts on the window stands down over an open capture, as the
         // design's keys do, rather than close it and drop the draft or change
@@ -208,7 +208,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("t", modifiers: [.command, .shift])
                 .disabled(targets.isEmpty)
             Button("Due Tonight") { act { env.workbench.scheduleTonight($0) } }
-                .disabled(targets.isEmpty || Tonight.time(now: .now) == nil)
+                .disabled(targets.isEmpty)
             Button("Due Tomorrow") { act { env.workbench.schedule($0, offset: 1) } }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
                 .disabled(targets.isEmpty)
@@ -245,9 +245,9 @@ struct AppCommands: Commands {
             Button("Clear Labels") { env.send(.clearLabels) }
                 .keyboardShortcut("l", modifiers: [.command, .option, .shift])
                 .disabled(targets.isEmpty)
-            // F stars a row; there is no menu key, as ⇧⌘S is the system's
-            // Save As (Keyboards › Standard keyboard shortcuts).
-            Button(unstars ? "Unstar" : "Star") { env.send(.toggleStar) }
+            // F flags a row, the one flag; there is no menu key, as ⇧⌘S is
+            // the system's Save As (Keyboards › Standard keyboard shortcuts).
+            Button(unstars ? "Unflag" : "Flag") { env.send(.toggleStar) }
                 .disabled(targets.isEmpty)
             Menu("Move To") {
                 // The lists the window last drew, only while there is something to move.

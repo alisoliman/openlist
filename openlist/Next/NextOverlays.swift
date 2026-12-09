@@ -1347,7 +1347,7 @@ enum NXPalette {
                       run: act { workbench.fit($0) }),
             NXCommand(id: "work", icon: "play.fill", label: "Start Working", needsTarget: true,
                       run: act { workbench.startWork($0[0]) }),
-            NXCommand(id: "star", icon: "star", label: "Star", key: "F", needsTarget: true,
+            NXCommand(id: "star", icon: "flag", label: "Flag", key: "F", needsTarget: true,
                       run: act { workbench.star($0) }),
         ]
         // Snooze is the Inbox's: elsewhere a task's day or plan says when it's for.

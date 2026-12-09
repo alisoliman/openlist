@@ -74,7 +74,8 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "S  ⇧S", action: "Snooze until tomorrow, next week"),
             Shortcut(keys: "→", action: "Skip"),
             Shortcut(keys: "E", action: "Done"),
-            Shortcut(keys: "D", action: "Trash"),
+            Shortcut(keys: "D", action: "Change the date"),
+            Shortcut(keys: "⌫", action: "Trash"),
             Shortcut(keys: "↩", action: "Open details"),
         ]),
         Group(title: "Capture", shortcuts: [
