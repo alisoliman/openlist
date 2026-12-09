@@ -95,6 +95,7 @@ private struct PhoneShell: View {
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
                 .environment(\.appClock, env.clock)
+                .symbolEffectsRemoved(style.reduceMotion)
         }
         // Voice (`PhoneVoice`), from holding the +.
         .fullScreenCover(item: $navigator.voice) { request in
@@ -103,6 +104,7 @@ private struct PhoneShell: View {
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
                 .environment(\.appClock, env.clock)
+                .symbolEffectsRemoved(style.reduceMotion)
         }
         // The lifted row's Move to list….
         .sheet(item: Binding(get: { navigator.liftMovesTaskID.flatMap { env.store.block(id: $0) } },
@@ -190,7 +192,10 @@ private struct PhoneShell: View {
                     PhoneTabStack(tab: tab, env: environment)
                         .toolbarVisibility(.hidden, for: .tabBar)
                         // The inset below doesn't pass through to the tab's scroll view.
-                        .environment(\.olDockRoom, showsDock ? OLMetrics.dockHeight - dockDrop : 0)
+                        // The select bar takes the dock's room, so the
+                        // selection's hint ends above it.
+                        .environment(\.olDockRoom, showsDock || (selecting && !isKeyboardUp)
+                                     ? OLMetrics.dockHeight - dockDrop : 0)
                         .environment(\.olScrollToTop, navigator.scrollToTopRequests(for: tab))
                 }
             }
@@ -208,6 +213,8 @@ private struct PhoneShell: View {
                     // but kept, so the picker it shows stays up.
                     PhoneSelectBar()
                         .opacity(isKeyboardUp ? 0 : 1)
+                        .allowsHitTesting(!isKeyboardUp)
+                        .accessibilityHidden(isKeyboardUp)
                         .transition(rises)
                 }
             }
@@ -217,7 +224,7 @@ private struct PhoneShell: View {
         .animation(style.fading(OLStyle.smooth), value: showsDock)
         .animation(style.fading(OLStyle.smooth), value: selecting)
         .overlay(alignment: .bottom) {
-            TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
+            TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil)
                 .padding(.bottom, trayLift(showsDock: showsDock || selecting,
                                            screenBar: navigator.showsScreenBar && !isKeyboardUp))
         }
@@ -576,8 +583,18 @@ private struct DockHost: View {
                plus: OLDockPlus(lifted: env.plusDrag.isLifted, dragging: env.plusDrag.isDragging,
                                 inboxTargeted: env.plusDrag.target == .inbox,
                                 handlers: dragHandlers,
+                                actions: plusActions,
                                 reportHome: { env.plusDrag.home = $0 },
                                 reportInbox: { env.plusDrag.inboxZone = $0 }))
+    }
+
+    /// What dragging the + does, as VoiceOver actions: a task for the
+    /// Inbox, and on a list's page, a heading at its end.
+    private var plusActions: [OLPlusAction] {
+        let navigator = env.navigator
+        return PhonePlusDrag.spokenActions(on: navigator.visibleRoute, inboxListID: navigator.inboxListID).map { action in
+            OLPlusAction(name: action.name) { navigator.open(.capture(action.request)) }
+        }
     }
 
     /// The + held and dragged (`PhoneMagicPlus`).
