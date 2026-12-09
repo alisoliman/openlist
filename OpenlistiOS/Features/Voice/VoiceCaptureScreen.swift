@@ -133,26 +133,28 @@ struct VoiceCaptureScreen: View {
     }
 
     /// The voice's level, newest at the right edge: bars 4 pt wide, as tall
-    /// and dark as the voice was loud.
+    /// and dark as the voice was loud. Under Reduce Motion, calm: the bars
+    /// keep one height and only darken with the voice, a few times a second.
     private var waveform: some View {
         HStack(spacing: 4) {
             ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
                 Capsule(style: .continuous)
                     .fill(OL.ink)
-                    .frame(width: 4, height: 8 + 44 * level)
+                    .frame(width: 4, height: style.reduceMotion ? 18 : 8 + 44 * level)
                     .opacity(0.42 + 0.58 * level)
             }
         }
         .frame(height: 60)
-        .animation(style.animation(.linear(duration: 0.08)), value: levels)
+        .animation(style.reduceMotion ? nil : .linear(duration: 0.08), value: levels)
         .accessibilityHidden(true)
     }
 
-    /// Samples the listener's level while it listens.
+    /// Samples the listener's level while it listens: 14 times a second, or
+    /// 4 under Reduce Motion.
     private func sampleLevels() async {
         while !Task.isCancelled, voice.phase == .listening {
             levels = Array(levels.dropFirst()) + [min(1, max(0, voice.listener.level))]
-            try? await Task.sleep(for: .milliseconds(70))
+            try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 250 : 70))
         }
         if voice.phase != .listening { levels = levels.map { $0 * 0.3 } }
     }
