@@ -416,6 +416,33 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(dated.waitForExistence(timeout: 8), "Dropped on a day, it's dated that day")
     }
 
+    /// A page's own sheet has the keys: ↓ and Space under it move and tick
+    /// nothing behind it, and once it's gone they're the page's again.
+    func testKeysStandBackForAPagesSheet() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        listShortcut("Weekend in Kyoto", in: app).tap()
+        app.waitForScreen("screen.list")
+        app.buttons["list.icon"].tap()
+        let sheet = app.descendants(matching: .any)["sheet.appearance"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(" ", modifierFlags: [])
+        let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 600)))
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["row.undo"].exists, "Nothing behind the sheet was ticked")
+        XCTAssertTrue(app.buttons["Complete Renew passports"].exists)
+
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(app.buttons["row.undo"].waitForExistence(timeout: 5), "The keys are the page's again")
+    }
+
     /// Rows drag onto the sidebar's lists to move there.
     func testDraggingARowOntoAListMovesIt() throws {
         try requireIPad()
@@ -433,42 +460,35 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(moved.waitForExistence(timeout: 8), "The row moves to the list it's dropped on")
     }
 
-    /// On an iPad the Inbox triages beside its rows: the first capture's
-    /// card is on show, a tap on a row shows its card, and a decision moves
-    /// on to the next row still to triage, coming round to the first at the
-    /// end. Triage one by one isn't needed there.
-    func testTheInboxTriagesBesideItsRows() throws {
+    /// On an iPad the Inbox files as on a phone: File N tasks opens Filing
+    /// as the Inbox's page beside the sidebar, its way back naming the
+    /// Inbox; filing a card moves on to the next, and the Inbox's count
+    /// follows in the sidebar.
+    func testTheInboxFilesThroughFiling() throws {
         try requireIPad()
-        // Landscape, where a card centred in its column stood well above the rows.
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "inbox"])
         app.launch()
         app.waitForScreen("screen.inbox", timeout: 20)
-        let title = app.buttons["triage.title"]
-        func shows(_ task: String) -> Bool {
-            let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", task), object: title)
-            return XCTWaiter().wait(for: [shown], timeout: 5) == .completed
-        }
-        XCTAssertTrue(title.waitForExistence(timeout: 10), "The card stands beside the rows")
-        XCTAssertTrue(shows("Send Jun the photos from Nara"), "The first row's card is on show")
-        // Details sits at the card's top; the row's button is the whole row
-        // (the card's title has the same words).
-        let firstRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@",
-                                                        "Send Jun the photos from Nara", "triage.title")).firstMatch
-        XCTAssertLessThan(abs(app.buttons["triage.details"].frame.minY - firstRow.frame.minY), 24,
-                          "The card's top is level with the first row's")
-        XCTAssertFalse(app.buttons["inbox.triage"].exists, "Beside the card, Triage one by one isn't needed")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Return the library books")).firstMatch.tap()
-        XCTAssertTrue(shows("Return the library books"), "A tap on a row shows its card")
-        app.buttons["triage.later"].tap()
-        XCTAssertTrue(shows("Gift ideas for Mika’s birthday"), "Skip moves on to the next row")
-        // Beside the card the sidebar's Inbox carries what's left to file.
+        XCTAssertTrue(app.waitForInboxToFile(6))
+        app.buttons["inbox.triage"].tap()
+        let filing = app.waitForScreen("screen.triage")
         let inbox = sidebar("inbox", in: app)
+        XCTAssertTrue(inbox.isHittable, "Filing is the Inbox's page, beside the sidebar")
+        XCTAssertTrue(inbox.isSelected)
+        XCTAssertGreaterThanOrEqual(filing.frame.minX, inbox.frame.maxX)
+        XCTAssertEqual(app.buttons["triage.close"].label, "Inbox", "Its way back names the page under it")
+        let title = app.buttons["triage.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let first = title.label
+        app.buttons["triage.next"].tap()
+        let next = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", first), object: title)
+        XCTAssertEqual(XCTWaiter().wait(for: [next], timeout: 5), .completed, "Filing moves on to the next card")
         let five = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "5 to file"), object: inbox)
         XCTAssertEqual(XCTWaiter().wait(for: [five], timeout: 5), .completed)
-        app.buttons["triage.done"].tap()
-        XCTAssertTrue(shows("Send Jun the photos from Nara"), "Past the last row, the first still to triage comes")
+        app.buttons["triage.close"].tap()
+        app.waitForScreen("screen.inbox")
     }
 
     private func expectTitle(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
