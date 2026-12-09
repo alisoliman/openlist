@@ -53,6 +53,12 @@ cases += ActivityWidget.renderCases
 #if RENDER_LIVE
 cases += FocusActivityRender.cases
 #endif
+// With OPENLIST_RENDER_SNAPSHOT, each kind and size once more, drawing
+// what the app published: "upnext-small-real-app-light.png".
+if let app = SnapshotEntry.app {
+    var seen = Set<String>()
+    cases += cases.filter { $0.size == nil && seen.insert("\($0.kind) \($0.family)").inserted }.map { $0.drawing(app, state: "app") }
+}
 
 /// How a widget is shown: the style it draws with, and what's round it.
 enum RenderMode: String, CaseIterable {

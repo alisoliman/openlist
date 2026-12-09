@@ -14,6 +14,11 @@
 #   ./Tools/render-widgets.sh today upnext    just these
 #   ./Tools/render-widgets.sh --real today    just the measured sizes (or --design)
 #
+#   OPENLIST_RENDER_SNAPSHOT=<widget-snapshot.json> [OPENLIST_RENDER_NOW=<ISO 8601|epoch>] \
+#     ./Tools/render-widgets.sh --real upnext
+#                                         also draws the snapshot a running app
+#                                         wrote, at that moment: <kind>-<size>-app-<mode>.png
+#
 # Kinds: today upnext quickadd list agenda summary activity live.
 # Only the requested widget files are compiled, so one kind renders even while
 # another is broken. A development tool; not part of check.sh.
