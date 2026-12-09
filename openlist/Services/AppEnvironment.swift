@@ -247,6 +247,8 @@ final class AppEnvironment {
         case let value as String where value == "none": return ExternalCalendarSource(fixtureBusyTimes: [])
         case let value as String where value == "long":
             return ExternalCalendarSource(fixtureBusyTimes: SampleData.longDayMeetings(now: .now))
+        case let value as String where value == "week":
+            return ExternalCalendarSource(fixtureBusyTimes: SampleData.weekMeetings(now: .now))
         default: return ExternalCalendarSource(fixtureBusyTimes: SampleData.meetings(now: .now))
         }
     }
@@ -308,6 +310,27 @@ final class AppEnvironment {
         case "today-schedule":
             workbench.go(.today)
             workbench.showsTodaySchedule = true
+        case "calendar-free":
+            // The Calendar with no work under way, so its card offers the free time.
+            workbench.go(.calendar)
+            Self.later(0.5) { [calendar] in
+                calendar.stopWorking()
+                calendar.dismissResume()
+            }
+        case "focus":
+            // Focus on that task, 6 min 18 s into its second round.
+            let kind = BlockKind.task.rawValue
+            let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
+                predicate: #Predicate { $0.kindRaw == kind && $0.text == name }))) ?? []
+            guard let task = tasks.first(where: { $0.trashID == nil }) else { break }
+            workbench.go(.today)
+            let id = task.id
+            // Once the sample's work under way has been taken up.
+            Self.later(4) { [workbench] in
+                workbench.openFocus(on: id)
+                workbench.focus?.round = 2
+                workbench.focus?.banked = 6 * 60 + 18
+            }
         case "date", "move":
             let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
             let kind = BlockKind.task.rawValue, title = pieces.first ?? ""

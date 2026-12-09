@@ -496,7 +496,8 @@ private struct NXTodayUpNext: View {
                     .help(env.calendar.activeSession == nil ? "Resume" : "Pause")
                     .accessibilityLabel(env.calendar.activeSession == nil ? "Resume" : "Pause")
                 } else if let id = item.taskID {
-                    Button { workbench.startWork(id) } label: {
+                    // Focus zooms open from here.
+                    Button { workbench.openFocus(on: id) } label: {
                         Image(systemName: "play.fill").font(.system(size: NXGlyph.chip))
                     }
                     .buttonStyle(NXIconButtonStyle(foreground: NX.ink))

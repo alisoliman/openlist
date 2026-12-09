@@ -130,6 +130,13 @@ final class Workbench {
     /// The row a review script's pointer rests on, which Today's rows take
     /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
     var reviewHoverID: UUID?
+    /// Where a review script holds a task over the Calendar, which it draws
+    /// as a drag in progress ("Drop · 11:00").
+    struct ReviewDrop: Equatable {
+        let taskID: UUID
+        let start: Date
+    }
+    var reviewDrop: ReviewDrop?
     #endif
 
     // MARK: Row feedback
@@ -147,6 +154,16 @@ final class Workbench {
     var pulseListID: UUID?
     var pulseRevision = 0
     var freshBlockTaskID: UUID?
+    /// The tasks Plan just placed, in time order, whose blocks come in one
+    /// after another (MacCalendar).
+    var freshBlockQueue: [UUID] = []
+    /// An hour's height on the Calendar, which pinch and ⌘+/⌘− change.
+    var calendarHourHeight: CGFloat = NXCal.hourHeight
+    /// The pomodoro under way (MacFocus), shown full window or, shrunk, in
+    /// the menu bar.
+    var focus: NXFocus?
+    /// Space pressing Focus's Pause, drawn as a click's press.
+    var focusSpacePressed = false
 
     // MARK: Tray & log
 
@@ -1115,6 +1132,12 @@ final class Workbench {
             self.flashTasks[key] = nil
             clear(self)
         }
+    }
+
+    /// Cancels what `after(_:key:_:)` set for `key`.
+    func cancelAfter(key: String) {
+        flashTasks[key]?.cancel()
+        flashTasks[key] = nil
     }
 
     func flash(_ keyPath: ReferenceWritableKeyPath<Workbench, Set<UUID>>, _ ids: [UUID], for milliseconds: Double) {

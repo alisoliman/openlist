@@ -54,7 +54,10 @@ struct NextShell: View {
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
         .background { NXGround() }
-        .onChange(of: showsSidebar, initial: true) { _, shows in chrome.placement = shows ? .sidebar : .bar }
+        // Over Focus, the traffic lights sit in its corner, as with no sidebar.
+        .onChange(of: showsSidebar && (env.workbench.focus?.shrunk ?? true), initial: true) { _, shows in
+            chrome.placement = shows ? .sidebar : .bar
+        }
         .background { NextKeyMonitorHost(library: library, overlays: overlays) }
         .background { NXWindowChromeHost(chrome: chrome) }
         // The window's name, which VoiceOver, the Window menu and Mission
@@ -195,7 +198,8 @@ private struct NextMain: View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
         let paged = inspected != nil && workbench.isTaskPageOpen
         // Today draws its own title and toolbar, from the window's top.
-        let bare = env.navigator.route == .today && !paged
+        // Today, the Calendar and Activity draw their own titles from the window's top.
+        let bare = [.today, .calendar, .activity].contains(env.navigator.route) && !paged
         VStack(spacing: 0) {
             // The page ends the crumb with the task it shows. Over Today it
             // takes no room, and keeps only Show Sidebar and the work notch.
@@ -231,7 +235,7 @@ private struct NextMain: View {
                         }
                     }
                     // Over Today's composer, on its own baseline.
-                    NXBottomBars(bottom: bare ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
+                    NXBottomBars(bottom: bare && env.navigator.route == .today ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .allowsHitTesting(workbench.tray != nil || !workbench.selection.isEmpty)
                         .zIndex(35)

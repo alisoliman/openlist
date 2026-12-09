@@ -29,6 +29,8 @@ struct RootView: View {
 
         // The shell names the window after the page on show.
         NextShell()
+        // Focus over the whole window, grown from what opened it (MacFocus).
+        .overlay { NXFocusLayer().environment(\.nextStyle, env.workbench.style) }
         .ignoresSafeArea()
         // The sidebar's gear, ⌘, and every Show in Settings open the
         // Settings window, through SwiftUI's own action for it.

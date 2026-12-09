@@ -226,7 +226,7 @@ struct AppCommands: Commands {
                 .disabled(!plans)
             Button("Find a Slot") { act { env.workbench.fit($0) } }
                 .disabled(!plans)
-            Button("Start Working") { act { env.workbench.startWork($0[0]) } }
+            Button("Start Focus") { act { env.workbench.openFocus(on: $0[0]) } }
                 .disabled(workTask(single) == nil)
             // As the row menu's, for the inspected task too, whose row may be
             // on no screen: the keyboard's way to them with no pointer.
@@ -366,6 +366,13 @@ struct AppCommands: Commands {
                 .disabled(!onCalendar)
             Button("Jump to Today") { besideCapture { env.workbench.calendarAnchor = nil } }
                 .disabled(!onCalendar || env.workbench.calendarShows(.now))
+            // The Calendar's hours, as a pinch zooms them.
+            Button("Zoom In") { env.workbench.zoomCalendar(by: 1) }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(!onCalendar || env.workbench.calendarHourHeight >= NXCal.hourHeights.upperBound)
+            Button("Zoom Out") { env.workbench.zoomCalendar(by: -1) }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(!onCalendar || env.workbench.calendarHourHeight <= NXCal.hourHeights.lowerBound)
 
             Divider()
 

@@ -278,6 +278,32 @@ enum SampleData {
         ]
     }
 
+    /// A week of meetings for a review session (`OpenlistReviewMeetings` =
+    /// "week"), as MacCalendar draws them: today's two, and through the
+    /// week from Monday a community sync, a 1:1, coffee and busy time a
+    /// shared calendar shows only as busy, which the Calendar stripes.
+    static func weekMeetings(now: Date, calendar: Calendar = .current) -> [FixedBusyTime] {
+        var week = calendar
+        week.firstWeekday = firstWeekday
+        guard let monday = week.dateInterval(of: .weekOfYear, for: now)?.start else { return meetings(now: now, calendar: calendar) }
+        let items: [(id: String, title: String, day: Int, hour: Int, minute: Int, minutes: Int, busy: Bool)] = [
+            ("community", "SE community sync", 1, 10, 0, 60, false),
+            ("busy-morning", "Busy", 2, 9, 0, 180, true),
+            ("one-on-one", "1:1", 3, 10, 30, 60, false),
+            ("coffee", "Coffee with Manar", 5, 10, 30, 60, false),
+            ("busy-noon", "Busy", 5, 12, 0, 60, true),
+        ]
+        let more = items.compactMap { item -> FixedBusyTime? in
+            guard let day = calendar.date(byAdding: .day, value: item.day, to: monday),
+                  let start = calendar.date(bySettingHour: item.hour, minute: item.minute, second: 0, of: day) else { return nil }
+            return FixedBusyTime(id: "sample-week-\(item.id)", title: item.title, start: start,
+                                 end: start.addingTimeInterval(TimeInterval(item.minutes * 60)),
+                                 calendarTitle: item.busy ? "Shared" : "Work", colorHex: item.busy ? nil : workCalendarHex,
+                                 isBusyOnly: item.busy)
+        }
+        return meetings(now: now, calendar: calendar) + more
+    }
+
     /// The review calendar's colour, the 2030 artboards' orange.
     static let workCalendarHex: UInt32 = 0xF07A3A
 

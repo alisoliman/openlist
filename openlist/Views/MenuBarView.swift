@@ -22,6 +22,10 @@ struct MenuBarView: View {
         let style = env.workbench.style
         let due = dueTasks
         VStack(alignment: .leading, spacing: 0) {
+            if let focus = env.workbench.focus {
+                focusRow(focus)
+                hairline
+            }
             captureRow
             hairline
 
@@ -49,6 +53,45 @@ struct MenuBarView: View {
         .background(NX.card)
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
+    }
+
+    /// Focus shrunk to the menu bar: its task and clock, Pause, and the
+    /// way back to the full window.
+    private func focusRow(_ focus: NXFocus) -> some View {
+        let workbench = env.workbench
+        let title = env.store.block(id: focus.taskID)?.displayTitle ?? "Focus"
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.ink).lineLimit(1)
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text("\(NXFocus.clock(focus.remaining(at: context.now))) · \(focus.phase == .focus ? "round \(focus.round) of \(NXFocus.rounds)" : "break")")
+                        .font(.system(size: NXType.callout).monospacedDigit())
+                        .foregroundStyle(NX.textSecondary)
+                        .contentTransition(NXMotion.number(workbench.style))
+                }
+            }
+            Spacer(minLength: 4)
+            Button { workbench.toggleFocusPause() } label: {
+                Image(systemName: focus.isPaused ? "play.fill" : "pause.fill").font(.system(size: NXGlyph.chip))
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(NXIconButtonStyle(size: 28, radius: 8))
+            .help(focus.isPaused ? "Resume" : "Pause")
+            .accessibilityLabel(focus.isPaused ? "Resume" : "Pause")
+            Button {
+                workbench.expandFocus()
+                openWindow(id: WindowID.main)
+                NSApp.activate(ignoringOtherApps: true)
+                dismiss()
+            } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: NXGlyph.chip))
+            }
+            .buttonStyle(NXIconButtonStyle(size: 28, radius: 8))
+            .help("Open Focus")
+            .accessibilityLabel("Open Focus")
+        }
+        .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 8))
+        .accessibilityElement(children: .contain)
     }
 
     /// The design's add row (`NXAddRow`), opening Quick Add.
