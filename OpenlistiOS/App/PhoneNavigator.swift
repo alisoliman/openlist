@@ -73,6 +73,8 @@ final class PhoneNavigator {
     /// Capture is a popover from the + and Triage the Inbox's page. The
     /// shell keeps it current with `layoutChanged(usesSidebar:)`.
     private(set) var usesSidebar = false
+    /// The window's layout has been set once (`layoutChanged`).
+    @ObservationIgnored private var isLaidOut = false
     /// Whether the iPad's workspace is wide enough to set a task's page in a
     /// column beside the page it was opened from (`PadWorkspace`) rather than
     /// over it, in either orientation. The workspace keeps it current with
@@ -302,6 +304,8 @@ final class PhoneNavigator {
     /// either; one at the bottom of a stack, where an earlier iPad sidebar
     /// kept it, goes back into its sheet with the pages pushed inside it.
     func layoutChanged(usesSidebar: Bool) {
+        let changed = isLaidOut && self.usesSidebar != usesSidebar
+        isLaidOut = true
         self.usesSidebar = usesSidebar
         if !usesSidebar { taskColumnFits = false }
         if usesSidebar, cover == .triage, coverPath.isEmpty {
@@ -318,6 +322,12 @@ final class PhoneNavigator {
                 settingsPath = Array(path[(index + 1)...])
                 present(sheet: .settings)
             }
+        }
+        // Capture is a popover beside the sidebar and a sheet without it:
+        // the one up closes, then the other opens, as two can't swap in a
+        // frame.
+        if changed, case let .capture(request) = sheet {
+            presentOnceClosed { $0.sheet = .capture(request) }
         }
     }
 

@@ -32,13 +32,17 @@ private struct PhoneShell: View {
     /// the background.
     @SceneStorage("phone.place") private var savedPlace: Data?
     /// The window's width, for the sidebar's least (`PadLayout.leastWidth`);
-    /// until measured, wide enough.
-    @State private var windowWidth: CGFloat = .infinity
+    /// nil until measured.
+    @State private var windowWidth: CGFloat?
 
     var body: some View {
         @Bindable var navigator = env.navigator
         Group {
-            if usesSidebar {
+            if !isLaidOut {
+                // A regular window's layout waits for its width, so a narrow
+                // Split View never builds the sidebar first.
+                OLGround().ignoresSafeArea()
+            } else if usesSidebar {
                 PadWorkspace(screenBars: screenBars)
             } else {
                 dockWorkspace
@@ -103,20 +107,23 @@ private struct PhoneShell: View {
         .onAppear {
             env.actions.sceneUndoManager = undoManager
             env.windowAppeared(restoring: savedPlace)
-            navigator.layoutChanged(usesSidebar: usesSidebar)
+            if isLaidOut { navigator.layoutChanged(usesSidebar: usesSidebar) }
         }
-        .onChange(of: usesSidebar) { _, sidebar in navigator.layoutChanged(usesSidebar: sidebar) }
+        // Once the layout is known, and as it changes.
+        .onChange(of: isLaidOut ? usesSidebar : nil) { _, sidebar in
+            if let sidebar { navigator.layoutChanged(usesSidebar: sidebar) }
+        }
         .onChange(of: undoManager) { _, manager in env.actions.sceneUndoManager = manager }
         .onChange(of: navigator.place) { _, place in savedPlace = env.savedPlace(place) }
     }
 
     /// The navigator's sheet, but for Capture beside the sidebar, which is a
-    /// popover from the + there.
+    /// popover from the + there. By the navigator's layout, which hands
+    /// Capture from one to the other once the first has closed.
     private var rootSheet: Binding<PhoneSheet?> {
         let navigator = env.navigator
-        let usesSidebar = usesSidebar
         return Binding(get: {
-            if usesSidebar, case .capture = navigator.sheet { return nil }
+            if navigator.usesSidebar, case .capture = navigator.sheet { return nil }
             return navigator.sheet
         }, set: { navigator.sheet = $0 })
     }
@@ -137,7 +144,12 @@ private struct PhoneShell: View {
     /// either orientation and an iPad's Split View at its larger size get
     /// it, and Slide Over and a narrow Split View the dock.
     private var usesSidebar: Bool {
-        widthClass == .regular && windowWidth >= PadLayout.leastWidth
+        widthClass == .regular && (windowWidth ?? .infinity) >= PadLayout.leastWidth
+    }
+
+    /// The layout is known: compact, or a regular window measured.
+    private var isLaidOut: Bool {
+        widthClass != .regular || windowWidth != nil
     }
 
     private var dockWorkspace: some View {

@@ -197,6 +197,46 @@ struct NavigationTests {
         #expect(restored.sheet == .settings && restored.settingsPath == [.trash])
     }
 
+    /// Capture restored or open as the window gains or loses the sidebar is
+    /// handed over: the popover or sheet up closes, then the other opens
+    /// with the same request; restoring it at launch just shows it.
+    @Test func captureMovesBetweenThePopoverAndTheSheet() async {
+        let navigator = PhoneNavigator()
+        var place = PhoneNavigator.Place()
+        let request = CaptureRequest(dueToday: true)
+        place.sheet = .capture(request)
+        navigator.restore(place, today: .now, hasWork: false)
+        navigator.layoutChanged(usesSidebar: true)
+        #expect(navigator.sheet == .capture(request), "At launch it stays as it was")
+
+        navigator.layoutChanged(usesSidebar: false)
+        #expect(navigator.sheet == nil, "The popover closes first")
+        await navigator.waitingModalPresented()
+        #expect(navigator.sheet == .capture(request))
+        navigator.layoutChanged(usesSidebar: true)
+        await navigator.waitingModalPresented()
+        #expect(navigator.sheet == .capture(request))
+        navigator.layoutChanged(usesSidebar: true)
+        #expect(navigator.sheet == .capture(request), "No change, nothing moves")
+    }
+
+    /// A Triage cover restored into a window that turns out narrow stays a
+    /// cover; widened to the sidebar it becomes the Inbox's page.
+    @Test func triageStaysACoverInANarrowWindow() {
+        var place = PhoneNavigator.Place()
+        place.cover = .triage
+        place.tab = .lists
+        place.lists = [.inbox]
+        let narrow = PhoneNavigator()
+        narrow.restore(place, today: .now, hasWork: false)
+        narrow.layoutChanged(usesSidebar: false)
+        #expect(narrow.cover == .triage)
+        #expect(narrow.listsPath == [.inbox])
+        narrow.layoutChanged(usesSidebar: true)
+        #expect(narrow.cover == nil)
+        #expect(narrow.listsPath == [.inbox, .triage(.inbox)])
+    }
+
     /// Beside the sidebar Triage is the Inbox's page, not a cover over the
     /// window, whether asked for from a screen or a link; a cover asked for
     /// before the window knew its layout moves there too.
