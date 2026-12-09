@@ -62,6 +62,8 @@ struct CaptureScreen: View {
     /// `@FocusState` can't follow.
     @State private var isFocused = false
     @FocusState private var noteFocused: Bool
+    /// The calendar's meetings, for the date panel's busy dots.
+    @State private var meetings = WidgetSnapshotSources.MeetingCache()
 
     init(request: CaptureRequest, draft: CaptureDraft? = nil, spoken: [SpokenTask] = []) {
         self.request = request
@@ -71,6 +73,8 @@ struct CaptureScreen: View {
         _draftDay = State(initialValue: draft?.defaultDay)
         _note = State(initialValue: draft?.note ?? "")
         _writesNote = State(initialValue: !(draft?.note ?? "").isEmpty)
+        _deadline = State(initialValue: draft?.deadline)
+        _literals = State(initialValue: Set(draft?.literals ?? []))
         _spoken = State(initialValue: spoken)
         #if DEBUG
         // A review session's `OpenlistCaptureText`, typed in for a screenshot.
@@ -168,6 +172,8 @@ struct CaptureScreen: View {
             .environment(env)
             .environment(\.phoneLibrary, library)
             .environment(\.olStyle, style)
+            .environment(\.appClock, env.clock)
+            .symbolEffectsRemoved(style.reduceMotion)
         }
         .animation(style.fading(OLStyle.smooth), value: showsDatePanel)
     }
@@ -292,7 +298,10 @@ struct CaptureScreen: View {
                 noteFocused = writesNote
                 if !writesNote { isFocused = true }
             }
+          }
+            // The ✓ at the bar's end, for a heading as for a task.
             Spacer(minLength: 4)
+          if !makesHeading {
             Button { listens = true } label: {
                 Image(systemName: "mic")
                     .font(.system(size: 17, weight: .medium))
@@ -322,7 +331,8 @@ struct CaptureScreen: View {
             .disabled(!canAdd)
             .keyboardShortcut(.return, modifiers: .command)
             .animation(style.fading(OLStyle.snappy), value: canAdd)
-            .accessibilityLabel(done ? "Done" : spoken.count > 1 ? "Add \(spoken.count) tasks" : "Add task")
+            .accessibilityLabel(done ? "Done" : makesHeading ? "Add heading"
+                : spoken.count > 1 ? "Add \(spoken.count) tasks" : "Add task")
             .accessibilityIdentifier("capture.add")
         }
         .padding(.horizontal, -2)
@@ -384,7 +394,7 @@ struct CaptureScreen: View {
         return DatePanel(title: parse.title.isEmpty ? "New task" : parse.title,
                          current: when.label(now: now, calendar: calendar),
                          when: when, deadline: deadline,
-                         busy: env.store.busyCounts(from: now, days: 14, calendar: calendar),
+                         busy: PhoneDateSheet.busy(env: env, meetings: meetings, now: now, calendar: calendar),
                          now: now, calendar: calendar) { change in
             switch change {
             case let .when(picked, keepsTime):
@@ -555,13 +565,14 @@ struct CaptureScreen: View {
     }
 
     private var hasDraft: Bool {
-        !text.isEmpty || !spoken.isEmpty || !note.isEmpty
+        !text.isEmpty || !spoken.isEmpty || !note.isEmpty || deadline != nil
     }
 
     /// What's typed, as the navigator keeps it while Capture is away.
     private var draft: CaptureDraft? {
-        text.isEmpty && note.isEmpty ? nil
+        text.isEmpty && note.isEmpty && deadline == nil ? nil
             : CaptureDraft(text: text, listID: listID, dueDate: dueDate, note: note.isEmpty ? nil : note,
+                           deadline: deadline, literals: literals.isEmpty ? nil : literals.sorted(),
                            defaultDay: .init(date: defaultDay))
     }
 

@@ -61,6 +61,7 @@ struct CaptureTextView: UIViewRepresentable {
         view.tintColor = OL.Pair.accent.uiColor
         view.placeholder = example ?? prompt
         view.lineSpacing = lineSpacing
+        view.reducesMotion = context.environment.olStyle.reduceMotion
         if view.text != text { Self.replace(view, with: text, keepingFromEnd: 0) }
         Self.style(view, runs: runs)
         view.wantsFocus = isFocused
@@ -216,6 +217,9 @@ struct CaptureTextView: UIViewRepresentable {
         var washes: [Wash] = [] {
             didSet { if washes != oldValue { setNeedsLayout() } }
         }
+        /// The app's Reduce motion (`OLStyle.reduceMotion`): the system's or
+        /// a launch's own; a new wash then simply appears.
+        var reducesMotion = false
         private var washLayers: [String: CAShapeLayer] = [:]
         /// A wash's padding either side of its words.
         static let washPadding: CGFloat = 6
@@ -294,7 +298,7 @@ struct CaptureTextView: UIViewRepresentable {
                     layer = CAShapeLayer()
                     self.layer.insertSublayer(layer, at: 0)
                     washLayers[key] = layer
-                    if !UIAccessibility.isReduceMotionEnabled {
+                    if !reducesMotion {
                         let fade = CABasicAnimation(keyPath: "opacity")
                         fade.fromValue = 0
                         fade.toValue = 1
