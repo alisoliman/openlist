@@ -23,15 +23,15 @@ nonisolated enum WidgetData {
     }
 }
 
-/// Today, Quick Add, Summary and Activity: the day's data, with extra entries
+/// Quick Add, Summary and Activity: the day's data, with extra entries
 /// only where an Inbox capture's age changes or a waiting tap expires.
 nonisolated struct SnapshotProvider: TimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
-        .sample(now: .now)
+        .canvas(now: .now)
     }
 
     func getSnapshot(in context: Context, completion: @escaping @Sendable (SnapshotEntry) -> Void) {
-        completion(context.isPreview ? .sample(now: .now) : WidgetData.entry(at: .now))
+        completion(context.isPreview ? .canvas(now: .now) : WidgetData.entry(at: .now))
     }
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SnapshotEntry>) -> Void) {
@@ -42,15 +42,36 @@ nonisolated struct SnapshotProvider: TimelineProvider {
     }
 }
 
+/// Today: the day's data, and each start and end of the day's blocks, for
+/// the Next its small size names.
+nonisolated struct TodayPlanProvider: TimelineProvider {
+    func placeholder(in context: Context) -> SnapshotEntry {
+        .canvas(now: .now)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping @Sendable (SnapshotEntry) -> Void) {
+        completion(context.isPreview ? .canvas(now: .now) : WidgetData.entry(at: .now))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SnapshotEntry>) -> Void) {
+        let entry = WidgetData.entry(at: .now)
+        let calendar = entry.state.calendar
+        let dates = TimelineSchedule.todayPlanDates(for: entry.state.snapshot, pending: entry.pending, now: entry.date,
+                                                    calendar: calendar)
+        completion(WidgetData.timeline(entry, dates: dates, reload: TimelineSchedule.reload(after: dates, now: entry.date,
+                                                                                           calendar: calendar)))
+    }
+}
+
 /// Up Next: minute steps while a block counts down or recording fills the
 /// bar. The running clock itself ticks on its own and needs no entries.
 nonisolated struct UpNextProvider: TimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
-        .sample(now: .now)
+        .canvas(now: .now)
     }
 
     func getSnapshot(in context: Context, completion: @escaping @Sendable (SnapshotEntry) -> Void) {
-        completion(context.isPreview ? .sample(now: .now) : WidgetData.entry(at: .now))
+        completion(context.isPreview ? .canvas(now: .now) : WidgetData.entry(at: .now))
     }
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SnapshotEntry>) -> Void) {
@@ -64,11 +85,11 @@ nonisolated struct UpNextProvider: TimelineProvider {
 /// Agenda: a quarter-hour step until midnight so the now line moves.
 nonisolated struct AgendaProvider: TimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
-        .sample(now: .now)
+        .canvas(now: .now)
     }
 
     func getSnapshot(in context: Context, completion: @escaping @Sendable (SnapshotEntry) -> Void) {
-        completion(context.isPreview ? .sample(now: .now) : WidgetData.entry(at: .now))
+        completion(context.isPreview ? .canvas(now: .now) : WidgetData.entry(at: .now))
     }
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SnapshotEntry>) -> Void) {
@@ -82,12 +103,12 @@ nonisolated struct AgendaProvider: TimelineProvider {
 /// The List widget, configured with a list and the Show completed switch.
 nonisolated struct ListProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
-        .sample(now: .now, list: ListSelection())
+        .canvas(now: .now, list: ListSelection(listID: WidgetSnapshot.canvasListID(3)))
     }
 
     func snapshot(for configuration: ListWidgetIntent, in context: Context) async -> SnapshotEntry {
         let selection = ListSelection(configuration)
-        return context.isPreview ? .sample(now: .now, list: selection) : WidgetData.entry(at: .now, list: selection)
+        return context.isPreview ? .canvas(now: .now, list: selection) : WidgetData.entry(at: .now, list: selection)
     }
 
     func timeline(for configuration: ListWidgetIntent, in context: Context) async -> Timeline<SnapshotEntry> {

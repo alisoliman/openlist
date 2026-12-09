@@ -1,0 +1,98 @@
+import Foundation
+import WidgetKit
+
+/// The 2030 widgets' model: what Next names, the day's rows and their
+/// trailing words, the Agenda's day, and the heatmap's last thirty days.
+func canvasChecks() {
+    let now = WidgetSnapshot.canvasNow(calendar: calendar)
+    let day = calendar.startOfDay(for: now)
+    func time(_ hours: Double) -> Date { day.addingTimeInterval(hours * 3600) }
+    let canvas = WidgetSnapshot.canvas(now: now, calendar: calendar)
+    let state = WidgetState(snapshot: canvas, now: now, calendar: calendar)
+
+    // Next and the day's rows.
+    let next = DayNext(state: state)
+    check(next.phase == .next && next.eyebrow == "Next · 14:00" && next.title == "Excellence proposal" && next.canPlay,
+          "Next names the day's next planned block: \"Next · 14:00\", the excellence proposal, with ▶")
+    check(state.dayRows(excluding: next.taskID).map(\.title)
+            == ["Book Lisbon flights", "Reply to Manar", "Ship OpenRay notes", "Pair Zigbee sensor", "Pack for Lisbon"],
+          "the rows beside it are the day's other open tasks in Today's order, Tonight's last")
+    let progress = state.dayProgress
+    check(progress == (5, 11) && abs(state.dayFraction - 5.0 / 11) < 0.0001, "the ring is done today out of all Today holds")
+    let flights = canvas.todayPlan[1]
+    check(state.rowTrailing(for: flights).map { $0.text == "Today" && $0.isDeadline } == true,
+          "a deadline today ends its row in red: \"Today\"")
+    var timed = canvas.todayPlan[2]
+    timed.dueDate = time(18)
+    timed.includesTime = true
+    check(state.rowTrailing(for: timed).map { $0.text == "18:00" && !$0.isDeadline } == true, "a time today ends its row in grey")
+    var late = canvas.todayPlan[3]
+    late.dueDate = calendar.date(byAdding: .day, value: -1, to: day)
+    check(state.rowTrailing(for: late).map { $0.text == "Yesterday" && !$0.isDeadline } == true,
+          "a past when-date isn't red: it says the day it was planned for")
+    check(state.rowTrailing(for: canvas.todayPlan[3]) == nil, "an untimed task for today ends with nothing")
+
+    let atThree = WidgetState(snapshot: canvas, now: time(15), calendar: calendar)
+    let during = DayNext(state: atThree)
+    check(during.phase == .now && during.eyebrow == "Now · until 15:30", "during its block Next says until when")
+    let evening = DayNext(state: WidgetState(snapshot: canvas, now: time(19), calendar: calendar))
+    check(evening.phase == .task && evening.eyebrow == "Next" && evening.title == "Excellence proposal",
+          "with its block over and nothing after, Next is the day's first open task, its time unsaid")
+    let ticked = WidgetState(snapshot: canvas, pending: [WidgetCommand(action: .complete, taskID: flights.id,
+                                                                        occurrenceID: flights.occurrenceID,
+                                                                        issuedAt: now.addingTimeInterval(-2))],
+                             now: now, calendar: calendar)
+    check(ticked.dayRows(excluding: next.taskID).first?.id == flights.id && ticked.check(for: flights) == .closing,
+          "a ticked row keeps its place, ticked, until the app settles it")
+    check(ticked.dayProgress.done == 6, "and the ring fills by it at once")
+
+    var working = WidgetSnapshot.canvas(now: now, work: .working, calendar: calendar)
+    let focus = DayNext(state: WidgetState(snapshot: working, now: now, calendar: calendar))
+    check(focus.phase == .working && focus.timerOrigin != nil && focus.eyebrow == "Now", "recording work leads, with its live clock")
+    working.work = nil
+    working.todayPlan = []
+    working.todayItems = []
+    working.agenda.removeAll { $0.kind == .task }
+    let clear = DayNext(state: WidgetState(snapshot: working, now: now, calendar: calendar))
+    check(clear.phase == .clear && clear.eyebrow == "Today" && clear.title == "All clear" && !clear.canPlay,
+          "a day with nothing open says so, with nothing to start")
+
+    // The Agenda's day.
+    let plan = AgendaDayPlan(state: state)
+    check(plan.blocks.map(\.title) == ["Coffee Habits with Manar", "Excellence proposal", "Pair Zigbee sensor"],
+          "the Agenda lists the day's meetings and planned tasks in time order")
+    check(plan.blocks.map(\.time) == ["10:30", "14:00–15:30", "18:00"], "meetings say when they start, planned tasks their span")
+    check(plan.blocks.map(\.height) == [44, 70, 40], "blocks are as tall as the artboard's: 44 for half an hour, 70 for ninety minutes")
+    check(plan.blocks.map(\.calendarHex) == [ListAccent.orange.hex, nil, ListAccent.green.hex],
+          "meetings keep their calendar's colour; planned tasks take the ink")
+    check(plan.nowIndex == 1, "the now line sits between the coffee and the proposal at 11:20")
+    check(plan.untimed.map(\.title) == ["Book Lisbon flights", "Reply to Manar", "Ship OpenRay notes", "Pair Zigbee sensor"],
+          "No time yet holds the open tasks with neither a time nor a block, Tonight's apart")
+    let tight = plan.fitting(height: 140, spacing: 8, lineHeight: 18)
+    check(tight.blocks.map(\.title) == ["Excellence proposal", "Pair Zigbee sensor"] && tight.nowIndex == 0,
+          "short of room, what's begun goes first and what's ahead stays")
+    check(tight.blocks.reduce(0) { $0 + $1.height } + 8 + 18 <= 140 && tight.blocks.allSatisfy { $0.height >= 40 },
+          "and what stays fits, no block under 40")
+    let roomy = plan.fitting(height: 400, spacing: 8, lineHeight: 18)
+    check(roomy.blocks.map(\.height) == [44, 70, 40] && roomy.nowIndex == 1, "with room, every block keeps its own height")
+    check(AgendaDayPlan(state: WidgetState(snapshot: canvas, now: time(20), calendar: calendar)).nowIndex == 3,
+          "after the last, the now line closes the day")
+
+    // The heatmap's thirty days and the streak.
+    let days = ActivityGrid.days(30, activity: canvas.activity, now: now, calendar: calendar)
+    check(days.count == 30 && days.last?.isToday == true && days.first?.date == calendar.date(byAdding: .day, value: -29, to: day),
+          "the small heatmap is the last thirty days, today last")
+    check(days.map(\.band) == [4, 2, 2, 4, 0, 3, 1, 0, 1, 0, 2, 3, 1, 3, 4, 0, 4, 1, 0, 1, 3, 2, 1, 0, 1, 1, 1, 4, 4, 3],
+          "the sample's days shade as the artboard's cells")
+    check(ActivityStats(activity: canvas.activity, now: now, calendar: calendar).streak == 6, "a six-day streak")
+
+    // Meetings' colours reach the snapshot, and a file without them still reads.
+    var colours = canvas
+    colours.agenda = canvas.agenda.map { var event = $0; if event.kind == .meeting { event.accentHex = nil }; return event }
+    check((try? WidgetSnapshotStore.decode(WidgetSnapshotStore.encode(canvas)))?.agenda.first?.accentHex == ListAccent.orange.hex
+          && (try? WidgetSnapshotStore.decode(WidgetSnapshotStore.encode(colours)))?.agenda.first?.accentHex == nil,
+          "a meeting's calendar colour is written and read, and its absence reads as none")
+    let unsaid = #"{"version":2,"generatedAt":"2026-12-05T10:20:00Z"}"#
+    check((try? WidgetSnapshotStore.decode(Data(unsaid.utf8)))?.appearance == "system",
+          "a snapshot that doesn't say its appearance follows the system")
+}

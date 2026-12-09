@@ -576,40 +576,47 @@ do {
     check(WidgetFormat.weekRange(from: at(0, day: -2), calendar: calendar) == "21 – 27 September", "a week inside one month")
     check(WidgetFormat.weekRange(from: at(0, day: 5), calendar: calendar) == "28 September – 4 October", "a week across a month end")
     check(WidgetFormat.count(1, "meeting") == "1 meeting" && WidgetFormat.count(4, "meeting") == "4 meetings", "counted nouns")
-    check(WidgetStyle.darkAccent(0x7C4DF0) == 0x9B78FF, "violet lifts to the design's dark value")
     var looks = WidgetSnapshot()
     func lightDesktopStyle() -> WidgetStyle {
         WidgetStyle(colorScheme: .light, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
     }
-    check(lightDesktopStyle().mode == .light, "a new widget follows the desktop: light on a light one, not #107's dark canvas")
+    check(looks.appearance == "system" && lightDesktopStyle().mode == .light,
+          "a new widget follows the Home Screen or desktop: light on a light one, not #107's dark canvas")
+    check(WidgetStyle(colorScheme: .dark, renderingMode: .fullColor, showsBackground: true, snapshot: looks).mode == .dark,
+          "and dark on a dark one")
     looks.appearance = "dark"
     check(lightDesktopStyle().mode == .dark, "the app set to Dark keeps its widgets dark")
     looks.appearance = "light"
-    check(WidgetStyle(colorScheme: .dark, renderingMode: .accented, showsBackground: false, snapshot: looks).isVibrant,
-          "desktop tinting takes precedence over the app appearance")
-    let neutralDark = WidgetStyle(mode: .dark, accentHex: WidgetSnapshot.neutralAccentHex)
-    let neutralLight = WidgetStyle(mode: .light, accentHex: WidgetSnapshot.neutralAccentHex)
-    check(WidgetStyle.dark.acc == WidgetStyle.dark.ink && WidgetStyle.dark.onAcc == WidgetStyle.dark.bg
-          && WidgetStyle.light.acc == WidgetStyle.light.ink && WidgetStyle.dark.accentText == WidgetStyle.dark.ink
-          && !WidgetStyle.dark.serifTitles, "new widgets use ink, each appearance's own, and the system display face")
-    check(WidgetStyle.dark.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxDarkHex)
-          && WidgetStyle.light.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxHex)
-          && WidgetStyle.dark.listTint(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxDarkHex, 0.24)
-          && WidgetStyle.dark.listColor(ListAccent.teal.hex) == WidgetStyle.rgb(ListAccent.teal.hex),
-          "the Inbox is drawn in light ink on dark widgets, other lists in their own colour")
-    check(neutralDark.acc == neutralDark.ink && neutralDark.onAcc == neutralDark.bg
-          && neutralLight.acc == neutralLight.ink && neutralLight.onAcc == neutralLight.bg,
-          "the Neutral accent is each appearance's ink, with the background's colour on it")
-    var ring = item("k2")
-    for priority in 0...3 {
-        ring.priority = priority
-        check(WidgetStyle.light.checkColor(for: ring, isLate: false) == WidgetStyle.light.listColor(ring.accentHex)
-              && WidgetStyle.dark.checkColor(for: ring, isLate: false) == WidgetStyle.dark.listColor(ring.accentHex),
-              "an open ring wears its list's colour whatever its priority (\(priority))")
-        check(WidgetStyle.light.checkColor(for: ring, isLate: true) == WidgetStyle.light.ink,
-              "late work uses the strong ring whatever its priority (\(priority))")
+    check(WidgetStyle(colorScheme: .dark, renderingMode: .accented, showsBackground: false, snapshot: looks).isVibrant
+          && WidgetStyle(colorScheme: .light, renderingMode: .vibrant, showsBackground: false, snapshot: looks).isVibrant,
+          "tinted, clear and the dimmed desktop take precedence over the app appearance")
+    check(WidgetStyle.light.bg == WidgetStyle.rgb(0xFFFFFF) && WidgetStyle.light.ink == WidgetStyle.rgb(0x111214)
+          && WidgetStyle.light.sub == WidgetStyle.rgb(0x63656B) && WidgetStyle.light.faint == WidgetStyle.rgb(0x9A9CA2),
+          "light widgets are the artboard's white with #111214 ink, #63656B and the #9A9CA2 ring")
+    check(WidgetStyle.dark.ink == WidgetStyle.rgb(0xF4F4F6) && WidgetStyle.dark.sub == WidgetStyle.rgb(0xA1A3AA)
+          && WidgetStyle.dark.faint == WidgetStyle.rgb(0x6B6E76) && WidgetStyle.dark.bg == WidgetStyle.rgb(0x1C1D20),
+          "dark widgets take the 2030 dark tokens on the iPhone's dark card")
+    check(WidgetStyle.light.deadline == WidgetStyle.rgb(0xC2362F) && WidgetStyle.dark.deadline == WidgetStyle.rgb(0xFF8A80),
+          "red is the deadline's alone")
+    for style in [WidgetStyle.light, .dark, .vibrant] {
+        for hex: UInt32 in [0x5E6AD2, 0x7C4DF0] {
+            check(style.ink != WidgetStyle.rgb(hex) && style.bg != WidgetStyle.rgb(hex) && style.wellStrong != WidgetStyle.rgb(hex),
+                  "no #107 lavender in the \(style.mode) widget style")
+        }
     }
-    check(WidgetStyle.darkAccent(0x2F6FE0) >> 16 > 0x2F && WidgetStyle.darkAccent(0x2F6FE0) & 0xFF == 0xFF, "other accents brighten for dark mode")
+    check(WidgetStyle.light.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxHex)
+          && WidgetStyle.dark.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxDarkHex)
+          && WidgetStyle.dark.listColor(ListAccent.green.hex) == WidgetStyle.rgb(ListAccent.green.hex)
+          && WidgetStyle.vibrant.listColor(ListAccent.green.hex) == WidgetStyle.vibrant.ink,
+          "a list's ring is its colour (the Inbox's each appearance's ink), white where colour is stripped")
+    check(WidgetStyle.deepened(0xF07A3A) == 0x903C0F && WidgetStyle.deepened(0x1FA38A) == 0x0F5D4F,
+          "a meeting's words take its calendar's hue deepened, as the artboard's #8A3D12 and #0E5E4F")
+    check(WidgetStyle.light.eventFill(nil) == WidgetStyle.rgb(0x111214, 0.14)
+          && WidgetStyle.light.eventFill(0xF07A3A) == WidgetStyle.rgb(0xF07A3A, 0.14)
+          && WidgetStyle.light.eventText(nil) == WidgetStyle.light.ink,
+          "planned tasks are tinted in the ink, meetings in their calendar's colour, at .14")
+    check((0...4).map { WidgetStyle.light.heat($0) } == [0.06, 0.2, 0.4, 0.7, 1].map { WidgetStyle.rgb(0x111214, $0) },
+          "the heatmap's five steps are the artboard's ink strengths")
 }
 
 // MARK: - Activity and Summary
@@ -842,5 +849,8 @@ do {
           && TimelineSchedule.reload(after: busyDates, now: at(0, 5), calendar: calendar) == at(22, 45),
           "a day cut short by the entry cap reloads at its last entry instead of freezing until midnight")
 }
+
+canvasChecks()
+focusChecks()
 
 print("✅ \(checks) widget checks passed")

@@ -6,171 +6,170 @@
 import SwiftUI
 import WidgetKit
 
-/// The resolved colours and fonts every widget draws with.
+/// The resolved colours every widget draws with: the Openlist 2030 canvas's
+/// `Widgets` artboard. A white surface, ink words, the tertiary grey's open
+/// rings, a list's colour only in its ring, red only for deadlines; in dark
+/// the iPhone's dark card under near-white ink.
 ///
-/// Built once per render from the colour scheme, the rendering mode and the
-/// app's accent, so views never branch on appearance themselves. Colours are
-/// resolved here rather than through dynamic `NSColor`s because a widget's view
-/// is archived and redrawn by the system, and plain values survive that.
+/// Built once per render from the colour scheme and the rendering mode, so
+/// views never branch on appearance themselves. Colours are plain values
+/// rather than dynamic ones because a widget's view is archived and redrawn
+/// by the system, and plain values survive that. Compiled into the Mac and
+/// iPhone widget extensions alike, so it uses no AppKit or UIKit.
 nonisolated struct WidgetStyle: Equatable, Sendable {
     enum Mode: String, CaseIterable, Sendable {
         case light
         case dark
-        /// The desktop's in-background look (and tinted widgets): the system
-        /// strips colour, so every accent collapses to white and only shape and
-        /// weight tell parts apart.
+        /// The Mac desktop's in-background look, and the iPhone's tinted and
+        /// clear Home Screens: the system strips colour, so everything is a
+        /// grey of white and only shape, weight and the accented group tell
+        /// parts apart.
         case vibrant
     }
 
     let mode: Mode
-    let serifTitles: Bool
-    /// `false` when the system has removed the widget's background (for
-    /// example on the desktop in vibrant mode), so views never paint a plate
-    /// of their own in its place.
+    /// `false` when the system has removed the widget's background (the
+    /// clear Home Screen, the desktop in vibrant mode), so views never paint
+    /// a plate of their own in its place.
     let showsBackground: Bool
+    let increasedContrast: Bool
 
-    // Surfaces and text.
+    /// The widget's surface: white, the iPhone's dark card.
     let bg: Color
+    /// Words, ticks, the + and the mic's fill: #111214, #F4F4F6.
     let ink: Color
+    /// Secondary words: "5 December", "No time yet".
     let sub: Color
+    /// The open checkbox's ring and tertiary words: #9A9CA2, #6B6E76.
     let faint: Color
+    /// A hairline: the ink at .06.
     let line: Color
-    let chip: Color
-    let track: Color
-
-    // The fill and the readable foreground variant of the chosen accent.
-    let acc: Color
-    let accentText: Color
-    let onAcc: Color
-    let meet: Color
+    /// A quiet well: Quick add's +, the ink at .05.
+    let well: Color
+    /// A stronger well: Up next's ▶, the ink at .12.
+    let wellStrong: Color
+    /// What sits on an ink fill: the mic's glyph, a done box's tick.
+    let onInk: Color
+    /// Deadlines, the only red.
+    let deadline: Color
+    /// The agenda's now line, the canvas's red #E5484D.
+    let nowLine: Color
 
     var isVibrant: Bool { mode == .vibrant }
+    var isDark: Bool { mode != .light }
 
-    init(mode: Mode, accentHex: UInt32 = WidgetSnapshot.defaultAccentHex, serifTitles: Bool = false,
-         showsBackground: Bool = true, increasedContrast: Bool = false) {
+    init(mode: Mode, showsBackground: Bool = true, increasedContrast: Bool = false) {
         self.mode = mode
-        self.serifTitles = serifTitles
         self.showsBackground = showsBackground
-        // Ink, the default, is each appearance's own ink.
-        let neutral = accentHex == WidgetSnapshot.neutralAccentHex || accentHex == WidgetSnapshot.defaultAccentHex
+        self.increasedContrast = increasedContrast
+        let high = increasedContrast
         switch mode {
-        case .light, .dark:
-            let dark = mode == .dark
-            let background: UInt32 = dark ? 0x0F1011 : 0xFFFFFF
-            let foreground: UInt32 = dark ? (increasedContrast ? 0xFFFFFF : 0xF7F8F8)
-                                         : (increasedContrast ? 0x000000 : 0x17181B)
-            bg = Self.rgb(background)
-            ink = Self.rgb(foreground)
-            sub = Self.rgb(dark ? (increasedContrast ? 0xDEDFE2 : 0xAAADB4)
-                                : (increasedContrast ? 0x404249 : 0x565960))
-            faint = Self.rgb(dark ? (increasedContrast ? 0xC4C7CD : 0x93969E)
-                                  : (increasedContrast ? 0x494D55 : 0x62666D))
-            line = Self.rgb(dark ? (increasedContrast ? 0x62666D : 0x23252A)
-                                 : (increasedContrast ? 0x757880 : 0xDADBE0))
-            chip = Self.rgb(dark ? 0x191B20 : 0xF1F2F4)
-            track = Self.rgb(dark ? 0x33363D : 0xDADCE1)
-            meet = chip
-
-            let fill = neutral ? foreground : accentHex
-            acc = Self.rgb(fill)
-            onAcc = Self.rgb(neutral ? background : Self.labelHex(on: fill))
-            if neutral {
-                accentText = ink
-            } else {
-                // Pick the chosen hue only if small type is readable on a chip.
-                let textHex = dark && !neutral ? Self.darkAccent(fill) : fill
-                let chipHex: UInt32 = dark ? 0x191B20 : 0xF1F2F4
-                let l1 = Self.luminance(textHex), l2 = Self.luminance(chipHex)
-                let ratio = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-                accentText = ratio >= (increasedContrast ? 7 : 4.5) ? Self.rgb(textHex) : ink
-            }
+        case .light:
+            bg = Self.rgb(0xFFFFFF)
+            ink = Self.rgb(high ? 0x000000 : 0x111214)
+            sub = Self.rgb(high ? 0x3A3C42 : 0x63656B)
+            faint = Self.rgb(high ? 0x5E6066 : 0x9A9CA2)
+            line = Self.rgb(0x111214, high ? 0.3 : 0.06)
+            well = Self.rgb(0x111214, high ? 0.1 : 0.05)
+            wellStrong = Self.rgb(0x111214, high ? 0.2 : 0.12)
+            onInk = Self.rgb(0xFFFFFF)
+            deadline = Self.rgb(high ? 0x9E2620 : 0xC2362F)
+            nowLine = Self.rgb(high ? 0xB3261E : 0xE5484D)
+        case .dark:
+            bg = Self.rgb(0x1C1D20)
+            ink = Self.rgb(high ? 0xFFFFFF : 0xF4F4F6)
+            sub = Self.rgb(high ? 0xD2D4DA : 0xA1A3AA)
+            faint = Self.rgb(high ? 0xA9ABB2 : 0x6B6E76)
+            line = Self.rgb(0xFFFFFF, high ? 0.32 : 0.07)
+            well = Self.rgb(0xFFFFFF, high ? 0.14 : 0.07)
+            wellStrong = Self.rgb(0xFFFFFF, high ? 0.26 : 0.18)
+            onInk = Self.rgb(0x111214)
+            deadline = Self.rgb(high ? 0xFFB3AC : 0xFF8A80)
+            nowLine = Self.rgb(high ? 0xFF9A96 : 0xFF6B6F)
         case .vibrant:
-            let white: UInt32 = 0xFFFFFF
-            let accent = Self.rgb(white, 0.95)
-            bg = Self.rgb(white, 0.18)
-            // Words in opaque greys, not white at an opacity: the system's
+            // Opaque greys, not white at an opacity, for words: the system's
             // vibrancy reads luminance, and "use opaque grayscale values,
             // rather than opacities of white, to achieve the best vibrant
-            // material effect" (Widgets › Vibrant). Same steps as before.
-            ink = Self.rgb(increasedContrast ? 0xFFFFFF : 0xF7F7F7)
-            sub = Self.rgb(increasedContrast ? 0xE0E0E0 : 0xBDBDBD)
-            faint = Self.rgb(increasedContrast ? 0xC4C4C4 : 0x858585)
-            line = Self.rgb(white, 0.2)
-            chip = Self.rgb(white, 0.14)
-            track = Self.rgb(white, 0.24)
-            acc = accent
-            accentText = accent
-            onAcc = Self.rgb(0x0F1011)
-            meet = Self.rgb(white, 0.13)
+            // material effect" (Widgets › Vibrant).
+            bg = Self.rgb(0xFFFFFF, 0.18)
+            ink = Self.rgb(high ? 0xFFFFFF : 0xF7F7F7)
+            sub = Self.rgb(high ? 0xE0E0E0 : 0xBDBDBD)
+            faint = Self.rgb(high ? 0xD0D0D0 : 0xB4B4B4)
+            line = Self.rgb(0xFFFFFF, 0.2)
+            well = Self.rgb(0xFFFFFF, 0.14)
+            wellStrong = Self.rgb(0xFFFFFF, 0.24)
+            onInk = Self.rgb(0x2A2A2A)
+            deadline = ink
+            nowLine = ink
         }
     }
 
     /// The style for the current render environment.
     ///
-    /// Accented (tinted) and vibrant rendering both discard colour, so both use
-    /// the white palette. Full color uses the choice published by the app.
+    /// Accented (tinted and clear) and vibrant rendering both discard colour,
+    /// so both use the white greys. Full colour follows the app's appearance
+    /// choice, and the system's when that is System.
     init(colorScheme: ColorScheme, renderingMode: WidgetRenderingMode, showsBackground: Bool, snapshot: WidgetSnapshot,
          contrast: ColorSchemeContrast = .standard) {
         let mode: Mode = if renderingMode == .vibrant || renderingMode == .accented {
             .vibrant
         } else {
             switch snapshot.appearance {
-            case "system": colorScheme == .dark ? .dark : .light
             case "light": .light
-            default: .dark
+            case "dark": .dark
+            default: colorScheme == .dark ? .dark : .light
             }
         }
-        self.init(mode: mode, accentHex: snapshot.accentHex, serifTitles: snapshot.serifTitles, showsBackground: showsBackground,
-                  increasedContrast: contrast == .increased)
+        self.init(mode: mode, showsBackground: showsBackground, increasedContrast: contrast == .increased)
     }
 
     static let light = WidgetStyle(mode: .light)
     static let dark = WidgetStyle(mode: .dark)
     static let vibrant = WidgetStyle(mode: .vibrant)
 
-    // MARK: - List colours
+    // MARK: - List and calendar colours
 
-    /// A list's own colour: checkbox rings, bars and progress. List colours
-    /// are saturated enough to read on both backgrounds, so only vibrant
-    /// rendering changes them.
+    /// A list's ring, the one place its colour shows. List colours read on
+    /// both surfaces; only vibrant rendering turns them white.
     func listColor(_ hex: UInt32) -> Color {
-        isVibrant ? Self.rgb(0xFFFFFF, 0.92) : Self.rgb(ListAccent.resolved(hex, dark: mode == .dark))
+        isVibrant ? ink : Self.rgb(ListAccent.resolved(hex, dark: isDark))
     }
 
-    /// The soft fill behind a list's glyph and its agenda blocks.
-    func listTint(_ hex: UInt32) -> Color {
+    /// An agenda block's fill: a meeting in its calendar's colour at .14, a
+    /// planned task in the ink at .14 (`nil`), as the artboard tints them.
+    func eventFill(_ hex: UInt32?) -> Color {
         switch mode {
-        case .light: Self.rgb(hex, 0.14)
-        case .dark: Self.rgb(ListAccent.resolved(hex, dark: true), 0.24)
+        case .light: hex.map { Self.rgb($0, 0.14) } ?? Self.rgb(0x111214, 0.14)
+        case .dark: hex.map { Self.rgb(Self.lifted($0), 0.22) } ?? Self.rgb(0xFFFFFF, 0.14)
         case .vibrant: Self.rgb(0xFFFFFF, 0.16)
         }
     }
 
-    /// Late tasks pair a stronger ring with an explicit overdue label.
-    func checkColor(for item: WidgetSnapshot.Item, isLate: Bool) -> Color {
-        isLate ? ink : listColor(item.accentHex)
+    /// The words on an agenda block: the calendar's colour taken deep enough
+    /// to read on its wash (#F07A3A's #8A3D12), lifted in dark; the ink on a
+    /// planned task's.
+    func eventText(_ hex: UInt32?) -> Color {
+        guard let hex, !isVibrant else { return ink }
+        return Self.rgb(isDark ? Self.lifted(hex) : Self.deepened(hex))
     }
 
-    /// Fill opacity for the activity heatmap's bands 1...4; band 0 draws
-    /// `track` instead.
-    static let heatOpacities: [Double] = [0, 0.28, 0.5, 0.75, 1]
-
-    // MARK: - Fonts
-
-    /// Instrument Serif, the app's display face, or the system serif when the
-    /// font could not be registered.
-    func serif(_ size: CGFloat) -> Font {
-        WidgetFonts.hasSerif ? .custom(WidgetFonts.serifName, size: size) : .system(size: size, design: .serif)
+    /// The heatmap's five steps, an empty day to the busiest: the ink at .06,
+    /// .2, .4, .7 and 1, as the artboard draws them; white at the same steps
+    /// in dark, a touch firmer at the bottom so an empty day still shows.
+    func heat(_ level: Int) -> Color {
+        let steps: [Double] = isDark ? [0.08, 0.24, 0.44, 0.72, 1] : [0.06, 0.2, 0.4, 0.7, 1]
+        let alpha = steps[min(4, max(0, level))]
+        switch mode {
+        case .light: return Self.rgb(0x111214, alpha)
+        case .dark: return Self.rgb(0xF4F4F6, alpha)
+        case .vibrant: return Self.rgb(0xFFFFFF, max(0.14, alpha))
+        }
     }
 
-    /// System display type by default, with the optional serif face for
-    /// people who selected it in the Mac app.
-    func display(_ size: CGFloat) -> Font {
-        serifTitles ? serif(size) : .system(size: size * 0.84, weight: .medium)
-    }
+    // MARK: - Type
 
-    /// Times, ranges and hour labels: SF with tabular digits, as the app
-    /// sets them, not a monospaced face.
+    /// Times, counts and timers: SF with tabular digits, so a changing figure
+    /// keeps its width without a monospaced face.
     func digits(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight).monospacedDigit()
     }
@@ -185,45 +184,55 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
               opacity: opacity)
     }
 
-    private static func luminance(_ hex: UInt32) -> Double {
-        func channel(_ shift: Int) -> Double {
-            let value = Double((hex >> shift) & 0xFF) / 255
-            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
-        }
-        return channel(16) * 0.2126 + channel(8) * 0.7152 + channel(0) * 0.0722
+    /// The hue at the lightness the artboard sets its words on a light wash:
+    /// #F07A3A → #8A3D12, #1FA38A → #0E5E4F.
+    static func deepened(_ hex: UInt32) -> UInt32 {
+        let (hue, saturation, lightness) = hsl(hex)
+        return fromHSL(hue, max(0.72, saturation * 0.95), min(0.31, lightness * 0.56))
     }
 
-    private static func labelHex(on fill: UInt32) -> UInt32 {
-        let surface = luminance(fill) + 0.05
-        return 1.05 / surface >= surface / 0.05 ? 0xFFFFFF : 0x000000
+    /// The hue lifted for a dark surface, light enough for small words.
+    static func lifted(_ hex: UInt32) -> UInt32 {
+        let (hue, saturation, lightness) = hsl(hex)
+        return fromHSL(hue, min(0.85, saturation), max(0.72, lightness))
     }
 
-    /// A hue accent lifted for dark backgrounds. Violet uses the design's
-    /// hand-picked value; other accents are brightened and slightly
-    /// desaturated the same way, which keeps them readable on #1C1C1E
-    /// without glowing. Neutral never comes here: it turns to the ink.
-    static func darkAccent(_ hex: UInt32) -> UInt32 {
-        if hex == 0x7C4DF0 { return 0x9B78FF }
-        let r = Double((hex >> 16) & 0xFF) / 255
-        let g = Double((hex >> 8) & 0xFF) / 255
-        let b = Double(hex & 0xFF) / 255
+    static func hsl(_ hex: UInt32) -> (Double, Double, Double) {
+        let r = Double((hex >> 16) & 0xFF) / 255, g = Double((hex >> 8) & 0xFF) / 255, b = Double(hex & 0xFF) / 255
         let high = max(r, g, b), low = min(r, g, b)
-        guard high > 0 else { return 0x9B9A9F }
-        let brightness = min(1, high + 0.13)
-        let saturation = (high - low) / high * 0.78
-        // Rescale each channel from the old value range into the new one,
-        // which keeps the hue.
-        func channel(_ value: Double) -> UInt32 {
-            let position = high > low ? (value - low) / (high - low) : 1
-            let newLow = brightness * (1 - saturation)
-            return UInt32(((newLow + (brightness - newLow) * position) * 255).rounded())
+        let lightness = (high + low) / 2
+        guard high > low else { return (0, 0, lightness) }
+        let delta = high - low
+        let saturation = lightness > 0.5 ? delta / (2 - high - low) : delta / (high + low)
+        var hue: Double
+        switch high {
+        case r: hue = (g - b) / delta + (g < b ? 6 : 0)
+        case g: hue = (b - r) / delta + 2
+        default: hue = (r - g) / delta + 4
         }
-        return channel(r) << 16 | channel(g) << 8 | channel(b)
+        hue /= 6
+        return (hue, saturation, lightness)
+    }
+
+    static func fromHSL(_ hue: Double, _ saturation: Double, _ lightness: Double) -> UInt32 {
+        func channel(_ t: Double, _ p: Double, _ q: Double) -> Double {
+            var t = t
+            if t < 0 { t += 1 }
+            if t > 1 { t -= 1 }
+            if t < 1 / 6 { return p + (q - p) * 6 * t }
+            if t < 1 / 2 { return q }
+            if t < 2 / 3 { return p + (q - p) * (2 / 3 - t) * 6 }
+            return p
+        }
+        let q = lightness < 0.5 ? lightness * (1 + saturation) : lightness + saturation - lightness * saturation
+        let p = 2 * lightness - q
+        let parts = [channel(hue + 1 / 3, p, q), channel(hue, p, q), channel(hue - 1 / 3, p, q)]
+        return parts.reduce(UInt32(0)) { ($0 << 8) | UInt32((min(1, max(0, $1)) * 255).rounded()) }
     }
 }
 
 extension EnvironmentValues {
-    /// Set by `WidgetCanvas`, so shared components pick up the widget's style
+    /// Set by `WidgetCanvas`, so shared parts pick up the widget's style
     /// without every call site passing it along.
-    @Entry var widgetStyle: WidgetStyle = .dark
+    @Entry var widgetStyle: WidgetStyle = .light
 }
