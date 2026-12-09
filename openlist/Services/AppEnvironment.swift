@@ -468,11 +468,14 @@ final class AppEnvironment {
             // Once the sample's work under way has been taken up.
             Self.later(4) { [workbench, calendar, store] in
                 workbench.openFocus(on: id)
-                // Its running session started as long ago as the time it should have recorded.
+                // All of that time on the running session: the sample's
+                // earlier work on it counts for nothing.
                 let now = Date.now
-                guard let session = calendar.activeSession, session.taskID == id,
-                      let work = WidgetSnapshotSources.work(at: now, coordinator: calendar) else { return }
-                session.startedAt = session.startedAt.addingTimeInterval(work.elapsed(at: now) - recorded)
+                guard let session = calendar.activeSession, session.taskID == id else { return }
+                for earlier in store.workSessions(taskID: id) where earlier.id != session.id && earlier.endedAt != nil {
+                    earlier.correctedMinutes = 0
+                }
+                session.startedAt = now.addingTimeInterval(-recorded)
                 store.save()
                 workbench.syncFocusWithWork(now: now)
             }
