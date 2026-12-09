@@ -16,8 +16,15 @@ struct NextInboxScreen: View {
     @Environment(\.nextStyle) private var style
 
     /// "3 captures to file", "1 capture to file", "Nothing to file".
-    static func countText(_ count: Int) -> String {
-        count == 0 ? "Nothing to file" : "\(count) \(count == 1 ? "capture" : "captures") to file"
+    static func countText(_ count: Int, meetings: Int = 0) -> String {
+        let captures = "\(count) \(count == 1 ? "capture" : "captures")"
+        let notes = "\(meetings) \(meetings == 1 ? "meeting" : "meetings")"
+        switch (count, meetings) {
+        case (0, 0): return "Nothing to file"
+        case (_, 0): return captures + " to file"
+        case (0, _): return notes + " to file"
+        default: return captures + " and " + notes + " to file"
+        }
     }
 
     /// The title's 40/1.05 box over SwiftUI's line, as Today's.
@@ -37,16 +44,18 @@ struct NextInboxScreen: View {
         let captures = workbench.inboxCaptures(library)
         let ids = captures.map(\.id)
         let staying = ids.filter { workbench.inboxLeaving[$0] == nil }
+        // Meetings' notes waiting to be filed count, and keep "Everything's filed" away.
+        let meetings = env.store.meetingsWaitingInInbox().count
         return NXPageScroll(rowIDs: staying) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
-                NXInboxHeader(count: staying.count)
+                NXInboxHeader(count: staying.count, meetings: meetings)
                 ZStack(alignment: .topLeading) {
-                    if captures.isEmpty {
+                    if captures.isEmpty && meetings == 0 {
                         NXInboxEmpty()
                             .padding(.top, 30)
                             .transition(.opacity.animation(NXMotion.fade.delay(0.08)))
-                    } else {
+                    } else if !captures.isEmpty {
                         NXInboxCaptures(captures: captures, now: now)
                             .padding(.top, 26)
                     }
@@ -102,6 +111,8 @@ private struct NXInboxHeader: View {
     @Environment(\.nextLibrary) private var library
     @Environment(\.nextStyle) private var style
     let count: Int
+    /// Meetings' notes waiting to be filed, which the count names too.
+    var meetings = 0
 
     var body: some View {
         let workbench = env.workbench
@@ -138,12 +149,12 @@ private struct NXInboxHeader: View {
                 }
             }
             .animation(NXMotion.state(style), value: count > 0)
-            Text(NextInboxScreen.countText(count))
+            Text(NextInboxScreen.countText(count, meetings: meetings))
                 .font(.system(size: NXType.row))
                 .foregroundStyle(NX.textSecondary)
                 .monospacedDigit()
                 .contentTransition(NXMotion.number(style))
-                .animation(NXMotion.state(style), value: count)
+                .animation(NXMotion.state(style), value: count + meetings)
                 .padding(.top, 8)
                 .padding(.bottom, -NextInboxScreen.titleOffset)
         }

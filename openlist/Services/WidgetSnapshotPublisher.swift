@@ -272,7 +272,10 @@ final class WidgetSnapshotPublisher {
         for list in lists { listsByID[list.id] = list }
 
         let blocks = outlineBlocks()
+        // Only tasks in the lists the widgets show: a meeting's action items
+        // wait in its notes in the Inbox until they're filed.
         let tasks = ActiveTaskPolicy(hierarchy: hierarchy).tasks(in: blocks)
+            .filter { task in task.listID.map { listsByID[$0] != nil } ?? true }
         let inbox = InboxPolicy(hierarchy: hierarchy)
         let tasksByID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         /// Whether an open task sits above this one, through its parent tasks.
