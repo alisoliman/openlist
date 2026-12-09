@@ -89,16 +89,19 @@ enum CalendarFreeTime {
         /// Where its time ends: an item starting there doesn't overlap it.
         let end: Double
         /// Which takes the first columns: 0 for work going on or paused, 1
-        /// for the task with the keyboard or open in the inspector, 2 for
-        /// meetings, 3 for the other tasks.
+        /// for meetings, 2 for tasks.
         let tier: Int
+        /// The task with the keyboard or open in the inspector, brought into
+        /// view if it would be hidden.
+        let focused: Bool
 
-        init(id: String, top: Double, height: Double, end: Double? = nil, tier: Int = 3) {
+        init(id: String, top: Double, height: Double, end: Double? = nil, tier: Int = 2, focused: Bool = false) {
             self.id = id
             self.top = top
             self.height = height
             self.end = end ?? top + height
             self.tier = tier
+            self.focused = focused
         }
 
         /// How far down it takes its column: to its end, or what it draws
@@ -108,15 +111,16 @@ enum CalendarFreeTime {
         func overlaps(_ other: DayItem) -> Bool { top < other.reach && other.top < reach }
     }
 
-    /// Where an item is drawn: `column` of `columns` in its cluster,
-    /// `shared` when that's more than one; `layer` and `reading`, its place
-    /// in the stack and in VoiceOver's order, top to bottom, left to right.
+    /// Where an item is drawn: `column` of the `columns` in view in its
+    /// cluster, `shared` when it shares the width with another column or a
+    /// pill; `layer` and `reading`, its place in the stack and in VoiceOver's
+    /// order, top to bottom, left to right.
     struct DayFrame: Equatable {
         var x: CGFloat
         var width: CGFloat
         var column = 0
         var columns = 1
-        var shared: Bool { columns > 1 }
+        var shared = false
         var layer = 0
         var reading = 0
     }
@@ -145,13 +149,14 @@ enum CalendarFreeTime {
     /// Where a day column `width` wide draws its items, as Calendar's week
     /// view does. Items connected by overlapping times form a cluster, and
     /// share its width in equal columns, side by side. Each takes the first
-    /// column where nothing overlaps it, the work going on first, then the
-    /// task with the keyboard, meetings, and the other tasks, each by start
-    /// and the longer first; so a column's items never overlap, nor do the
-    /// columns. Past what fits at `minimumColumn` each, the columns from the
-    /// last that fits on are hidden, and a strip on the right has a "+N"
-    /// pill at each of their items' times, for those starting within
-    /// `pillHeight` of one another.
+    /// column where nothing overlaps it, the work going on first, then
+    /// meetings, then tasks, each by start and the longer first; so a
+    /// column's items never overlap, nor do the columns. Past what fits at
+    /// `minimumColumn` each beside a strip on the right, the rest of the
+    /// columns are hidden, and the strip has a "+N" pill at each of their
+    /// items' times, for those starting within `pillHeight` of one another.
+    /// A focused item that would be hidden trades places with what it
+    /// overlaps in a column in view, and nothing else moves.
     static func day(_ items: [DayItem], width: CGFloat) -> DayLayout {
         var layout = DayLayout()
         let inner = max(0, width - 6)
@@ -180,7 +185,6 @@ enum CalendarFreeTime {
                 }
             }
             let count = columns.count
-            let shown = count <= fits ? count : max(1, fits - 1)
             let strip: CGFloat
             if count <= fits {
                 strip = 0
@@ -190,6 +194,8 @@ enum CalendarFreeTime {
                 strip = min(pillStrip, max(inner - minimumColumn - columnGap, min(narrowestPillStrip, inner / 2)))
             }
             let room = inner - strip - (strip > 0 ? columnGap : 0)
+            let shown = count <= fits ? count : max(1, Int((room + columnGap) / (minimumColumn + columnGap)))
+            promote(in: &columns, shown: shown)
             let column = max(0, (room - columnGap * CGFloat(shown - 1)) / CGFloat(shown))
             for (number, items) in columns.enumerated() {
                 for item in items {
@@ -197,7 +203,8 @@ enum CalendarFreeTime {
                     layout.visible[item.id] = shown
                     guard number < shown else { continue }
                     layout.frames[item.id] = DayFrame(x: 3 + CGFloat(number) * (column + columnGap), width: column,
-                                                      column: number, columns: shown, layer: layer[item.id] ?? 0)
+                                                      column: number, columns: shown, shared: count > 1,
+                                                      layer: layer[item.id] ?? 0)
                 }
             }
             // Pills at the hidden items' own times, down to where the next cluster starts at most.
@@ -227,6 +234,34 @@ enum CalendarFreeTime {
             if let pill = stop.pill { layout.overflows[pill].reading = index } else { layout.frames[stop.id]?.reading = index }
         }
         return layout
+    }
+
+    /// Brings a focused item in a hidden column into view, where it can
+    /// trade places with tasks alone: in the last column in view whose items
+    /// at its time are tasks that overlap nothing else in its own column, it
+    /// takes their place and they take its, then each moves on to a column
+    /// in view that's free at its time if there is one. Work and meetings
+    /// never give way, and nothing else moves.
+    private static func promote(in columns: inout [[DayItem]], shown: Int) {
+        guard let hidden = columns.indices.dropFirst(shown).first(where: { columns[$0].contains(where: \.focused) }),
+              let focus = columns[hidden].first(where: \.focused) else { return }
+        for visible in (0..<shown).reversed() {
+            let blocking = columns[visible].filter { $0.overlaps(focus) }
+            guard blocking.allSatisfy({ item in
+                item.tier == 2 && !columns[hidden].contains { $0.id != focus.id && $0.overlaps(item) }
+            }) else { continue }
+            let gone = Set(blocking.map(\.id))
+            columns[visible] = columns[visible].filter { !gone.contains($0.id) } + [focus]
+            columns[hidden] = columns[hidden].filter { $0.id != focus.id }
+            for item in blocking {
+                if let free = (0..<shown).first(where: { index in !columns[index].contains(where: item.overlaps) }) {
+                    columns[free].append(item)
+                } else {
+                    columns[hidden].append(item)
+                }
+            }
+            return
+        }
     }
 
     /// How many title lines a block `height` tall holds inside `padding`
