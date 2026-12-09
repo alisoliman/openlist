@@ -222,6 +222,7 @@
 				"Services/Store+Sync.swift",
 				"Services/Store+Tasks.swift",
 				"Services/Store+Trash.swift",
+				"Services/Store+When.swift",
 				Services/Store.swift,
 				Services/StoreLocation.swift,
 				Services/SyncedTextDraft.swift,

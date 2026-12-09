@@ -75,6 +75,7 @@ OpenlistiOS openlist Services/Store+Sidebar.swift
 OpenlistiOS openlist Services/Store+Sync.swift
 OpenlistiOS openlist Services/Store+Tasks.swift
 OpenlistiOS openlist Services/Store+Trash.swift
+OpenlistiOS openlist Services/Store+When.swift
 OpenlistiOS openlist Services/ActiveTaskPolicy.swift
 OpenlistiOS openlist Services/AdaptiveScheduler.swift
 OpenlistiOS openlist Services/AppSettings.swift

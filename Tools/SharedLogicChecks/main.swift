@@ -994,4 +994,204 @@ do {
     check(AppSettings(defaults: defaults).appearance == .system, "System remains an available appearance")
 }
 
+// MARK: - Openlist 2030: when, deadline, flag, source
+
+do {
+    // The model's accessors.
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    let task = store.appendBlock(kind: .task, text: "Water the plants", to: DocumentContext(listID: home.id))
+    task.priority = .medium
+    check(task.isFlagged, "A priority from an older version reads as the flag")
+    task.isFlagged = false
+    check(!task.isFlagged && task.priority == .none && !task.isStarred, "Clearing the flag clears the priority too")
+    task.isFlagged = true
+    check(task.isStarred && task.priority == .none, "Raising the flag stars the task")
+    task.dueDate = at(1, 9); task.includesTime = true
+    task.isSomeday = true
+    check(task.isSomeday && task.dueDate == nil && !task.includesTime && task.when == .someday, "Someday clears the day and its time")
+    task.dueDate = at(2, 0)
+    check(!task.isSomeday, "A day set by a version that doesn't know Someday wins")
+    task.when = .unscheduled
+    task.isEvening = true
+    check(task.isEvening && task.dueDate.map { calendar.isDateInToday($0) } == true, "An evening with no day is this evening")
+    task.when = .day(at(3), calendar: calendar)
+    check(!task.isEvening && !task.isSomeday && task.dueDate == calendar.startOfDay(for: at(3)), "A day set through when clears the evening")
+    task.source = .shareSheet(title: "Notary", url: URL(string: "https://example.com/n"))
+    check(TaskSource.decode(task.sourceData) == task.source && task.source?.kind == .shareSheet && task.source?.label == "Share sheet · Notary",
+          "The source round-trips")
+    let future = Data(#"{"kind":"calendarInvite","title":"Kickoff"}"#.utf8)
+    check(TaskSource.decode(future)?.kind == nil && TaskSource.decode(future)?.title == "Kickoff" && TaskSource.decode(future)?.label == "calendarInvite · Kickoff",
+          "A source kind from a newer version still reads")
+    check(TaskSource.agent("Claude").agentName == "Claude" && TaskSource.agent("Claude").label == "Claude"
+          && TaskSource.browser(title: "Flights", url: nil, appName: "Safari").label == "Safari · Flights", "Agent and browser labels")
+}
+
+do {
+    // setWhen, setDeadline and setFlagged, each one Undo step.
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    func task(_ title: String, _ configure: (Block) -> Void = { _ in }) -> Block {
+        let block = store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: home.id))
+        configure(block)
+        return block
+    }
+    let undo = UndoManager()
+    undo.groupsByEvent = false
+    func step(_ body: () -> Void) { undo.beginUndoGrouping(); body(); undo.endUndoGrouping() }
+
+    let notary = task("Call the notary") { $0.dueDate = at(1, 9, 30); $0.includesTime = true; $0.reminderAt = at(1, 9) }
+    store.save()
+    step { store.setWhen(.someday, for: [notary], now: now, undoManager: undo) }
+    check(notary.isSomeday && notary.dueDate == nil && notary.reminderAt == nil && undo.undoActionName == "Change Date",
+          "Someday takes the day and its reminder, as one named step")
+    undo.undo()
+    check(notary.dueDate == at(1, 9, 30) && notary.includesTime && notary.reminderAt == at(1, 9) && !notary.isSomeday,
+          "Undo puts back the day, time and reminder")
+    undo.redo()
+    check(notary.isSomeday && notary.reminderAt == nil, "Redo makes it Someday again")
+    undo.undo()
+
+    step { store.setWhen(.day(at(4), calendar: calendar), for: [notary], keepsTime: true, now: now, undoManager: undo) }
+    check(notary.dueDate == at(4, 9, 30) && notary.includesTime && notary.reminderAt == at(4, 9),
+          "A day tapped keeps the task's time, and the reminder moves with it")
+    step { store.setWhen(.tonight(now: now), for: [notary], now: now, undoManager: undo) }
+    check(notary.isEvening && notary.dueDate == calendar.startOfDay(for: now) && !notary.includesTime, "Tonight is this evening")
+    step { store.setWhen(.unscheduled, for: [notary], now: now, undoManager: undo) }
+    check(notary.dueDate == nil && !notary.isEvening && !notary.isSomeday && notary.when == .unscheduled, "Clearing leaves no day")
+    undo.undo(); undo.undo()
+    check(notary.dueDate == at(4, 9, 30) && notary.includesTime && !notary.isEvening, "Each change undoes on its own")
+
+    let planned = task("Planned for today") { $0.selectedForDay = calendar.startOfDay(for: now) }
+    store.save()
+    step { store.setWhen(.day(at(2), calendar: calendar), for: [planned], now: now, undoManager: undo) }
+    check(planned.selectedForDay == nil && !TodayTasks.isOnToday(planned, today: calendar.startOfDay(for: now), now: now, calendar: calendar),
+          "Moving a task to a later day takes it off today")
+    undo.undo()
+    check(planned.selectedForDay == calendar.startOfDay(for: now) && planned.dueDate == nil, "Undo puts it back on today")
+    step { store.setWhen(.today(now: now), for: [planned], now: now, undoManager: undo) }
+    check(planned.selectedForDay != nil, "Planning it for today keeps its selection")
+
+    let report = task("Send the report")
+    store.save()
+    step { store.setDeadline(at(5, 15), for: [report], undoManager: undo) }
+    check(report.deadline == calendar.startOfDay(for: at(5)) && report.dueDate == nil, "A deadline is a day, apart from when")
+    undo.undo()
+    check(report.deadline == nil, "Undo clears the deadline")
+
+    let flagged = task("Prioritised") { $0.priority = .high }
+    store.save()
+    step { store.setFlagged(false, for: [flagged], undoManager: undo) }
+    check(!flagged.isFlagged && flagged.priority == .none && undo.undoActionName == "Unflag", "Unflagging clears the old priority")
+    undo.undo()
+    check(flagged.priority == .high && flagged.isFlagged, "Undo puts the priority back")
+    check(store.setFlagged(true, for: [flagged], undoManager: undo).isEmpty, "Flagging a flagged task changes nothing")
+
+    let evening = task("Old evening") { $0.when = .tonight(now: now) }
+    store.save()
+    store.setDueDate(at(2), for: evening)
+    check(!evening.isEvening && !evening.somedayChosen, "A day set the older way is no longer an evening")
+
+    let captured = task("From the Share sheet")
+    store.save()
+    let edited = captured.updatedAt
+    store.setSource(.shareSheet(title: "Page", url: URL(string: "https://example.com")), for: captured)
+    check(captured.source?.url?.host() == "example.com" && captured.updatedAt == edited && !store.context.hasChanges,
+          "A source is saved without counting as an edit")
+}
+
+do {
+    // Today's sections, leftovers, Someday and busy days.
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    func task(_ title: String, _ configure: (Block) -> Void = { _ in }) -> Block {
+        let block = store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: home.id))
+        configure(block)
+        return block
+    }
+    let late = task("Reply to Manar") { $0.dueDate = at(-1, 0) }
+    let lateTimed = task("Pair the Zigbee sensor") { $0.dueDate = at(-2, 18); $0.includesTime = true }
+    let today = task("Ship the release notes") { $0.dueDate = at(0, 0) }
+    let tonight = task("Read a chapter") { $0.when = .tonight(now: now) }
+    let lateEvening = task("Yesterday evening") { $0.when = .evening(of: at(-1)) }
+    let selected = task("Picked for today") { $0.selectedForDay = at(0, 0) }
+    let pickedYesterday = task("Left over but picked today") { $0.dueDate = at(-1, 0); $0.selectedForDay = at(0, 0) }
+    let someday = task("Learn the cello") { $0.isSomeday = true }
+    let somedaySelected = task("Someday but selected") { $0.isSomeday = true; $0.selectedForDay = at(0, 0) }
+    let tomorrow = task("Tomorrow's") { $0.dueDate = at(1, 0) }
+    let next = task("In three days") { $0.dueDate = at(3, 0) }
+    let done = task("Done this morning") { $0.dueDate = at(0, 0); $0.isCompleted = true; $0.completedAt = at(0, 9) }
+    store.save()
+
+    let sections = store.todayTasks(now: now)
+    check(titles(sections.main) == titles([late, lateTimed, today, lateEvening, selected, pickedYesterday]),
+          "Today's main section: when-dates today or earlier and today's selection, in the lists' order")
+    check(titles(sections.tonight) == titles([tonight]) && titles(sections.doneToday) == titles([done]) && sections.openCount == 7,
+          "This evening's task is Tonight's; done today is apart")
+    check(!sections.main.contains { $0.id == someday.id || $0.id == somedaySelected.id || $0.id == tomorrow.id }, "Someday and later days stay off Today")
+    let agenda = TodayAgenda(tasks: [today, tonight, somedaySelected], now: now)
+    check(titles(agenda.tonight) == titles([tonight]) && titles(agenda.due) == titles([today]) && agenda.planned.isEmpty,
+          "The older agenda puts an evening in Tonight and leaves Someday out")
+
+    check(titles(store.leftoverTasks(now: now)) == titles([late, lateTimed, lateEvening]),
+          "Left from yesterday: open tasks on earlier days, not already picked for today")
+    check(titles(store.somedayTasks()) == titles([someday, somedaySelected]), "Someday's tasks")
+
+    let undo = UndoManager()
+    undo.groupsByEvent = false
+    undo.beginUndoGrouping()
+    let moved = store.moveLeftoversToToday(now: now, undoManager: undo)
+    undo.endUndoGrouping()
+    check(moved == 3 && store.leftoverTasks(now: now).isEmpty, "Move all to today moves every leftover")
+    check(late.dueDate == calendar.startOfDay(for: now) && lateTimed.dueDate == at(0, 18) && lateTimed.includesTime
+          && lateEvening.isEvening && lateEvening.dueDate == calendar.startOfDay(for: now),
+          "Each keeps its time, and an evening becomes tonight")
+    undo.undo()
+    check(late.dueDate == at(-1, 0) && lateTimed.dueDate == at(-2, 18) && store.leftoverTasks(now: now).count == 3,
+          "Undo puts the leftovers back as one step")
+
+    let meeting = DateInterval(start: at(1, 10), duration: 3600)
+    let allDay = DateInterval(start: calendar.startOfDay(for: at(3)), duration: 86_400)
+    let counts = store.busyCounts(events: [meeting, allDay], from: now)
+    check(counts.count == 14 && counts[0] == 2 && counts[1] == 2 && counts[2] == 0 && counts[3] == 2,
+          "Busy days count open tasks on each day and the events on it: \(counts)")
+    check(BusyDays.dots(for: 0) == 0 && BusyDays.dots(for: 2) == 2 && BusyDays.dots(for: 9) == 3, "One to three dots")
+    let overnight = DateInterval(start: at(4, 23), end: at(5, 1))
+    check(BusyDays.counts(tasks: [], events: [overnight], from: now, days: 7)[4...5] == [1, 1], "An event over midnight counts on both days")
+    _ = next
+}
+
+do {
+    // Repeats: paused, and moving one occurrence.
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    let monday = calendar.nextDate(after: now, matching: DateComponents(weekday: 2), matchingPolicy: .nextTime)!
+    let thursday = calendar.date(byAdding: .day, value: 3, to: monday)!
+    let plants = store.appendBlock(kind: .task, text: "Water the plants", to: DocumentContext(listID: home.id))
+    plants.dueDate = monday
+    plants.recurrence = Recurrence(frequency: .weekly, interval: 1, weekdays: [2])
+    store.save()
+    let undo = UndoManager()
+    undo.groupsByEvent = false
+    undo.beginUndoGrouping()
+    check(store.moveOccurrence(plants, to: thursday, fromNowOn: false, now: now, undoManager: undo), "Just this time moves it")
+    undo.endUndoGrouping()
+    check(plants.dueDate == thursday && plants.recurrence?.weekdays == [2], "Just this time keeps the rule on Mondays")
+    store.complete(plants, now: thursday.addingTimeInterval(3600))
+    check(plants.dueDate == calendar.date(byAdding: .day, value: 7, to: monday) && !plants.isCompleted, "The next one is back on Monday")
+    let following = calendar.date(byAdding: .day, value: 7, to: monday)!
+    undo.beginUndoGrouping()
+    store.moveOccurrence(plants, to: calendar.date(byAdding: .day, value: 3, to: following)!, fromNowOn: true, now: now, undoManager: undo)
+    undo.endUndoGrouping()
+    check(plants.recurrence?.weekdays == [5], "From now on it repeats on Thursdays")
+    undo.undo()
+    check(plants.recurrence?.weekdays == [2] && plants.dueDate == following, "Undo puts the rule and the day back")
+
+    undo.beginUndoGrouping()
+    check(store.setRepeatPaused(true, for: plants, undoManager: undo), "A repeat pauses")
+    undo.endUndoGrouping()
+    store.toggleCompletion(plants, now: following.addingTimeInterval(3600))
+    check(plants.isCompleted && plants.recurrence?.isPaused == true, "Completing a paused repeat makes no next occurrence and keeps the rule")
+}
+
 print("Passed \(checks) shared logic checks")
