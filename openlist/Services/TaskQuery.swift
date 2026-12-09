@@ -36,8 +36,8 @@ struct TaskQuery {
         var text: [String] = []
     }
 
-    static let dateWords = ["overdue", "today", "tomorrow", "week", "later", "undated"]
-    static let flagWords = ["starred", "planned", "high"]
+    static let dateWords = ["overdue", "today", "tomorrow", "week", "later", "undated", "someday"]
+    static let flagWords = ["starred", "flagged", "planned", "high"]
     /// The phone's Find chip for done tasks. The Mac's Tasks screen filters
     /// status on its own, so it never reserves the word.
     static let statusWords = ["done"]
@@ -197,11 +197,15 @@ struct TaskQuery {
             }
             return (includesDone || !task.isCompleted)
                 && (filter.lists.isEmpty || task.listID.map(filter.lists.contains) == true)
-                && (filter.due.isEmpty || { let offset = offset(); return filter.due.contains { dueMatches($0, offset) } }())
+                && (filter.due.isEmpty || {
+                    let offset = offset()
+                    return filter.due.contains { $0 == "someday" ? task.isSomeday : dueMatches($0, offset) }
+                }())
                 && (filter.labels.isEmpty || filter.labels.contains { task.labelIDs.contains($0) })
                 && filter.flags.allSatisfy { flag in
                     switch flag {
-                    case "starred": task.isStarred
+                    // One flag: a star, or an older priority.
+                    case "starred", "flagged": task.isFlagged
                     case "planned": isPlanned(task)
                     default: task.priority == .high
                     }

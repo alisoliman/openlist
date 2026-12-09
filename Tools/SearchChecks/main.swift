@@ -242,6 +242,21 @@ let dueHits = try SearchProjection(corpus: SearchCorpus(blocks: [dueTask, doneDu
 check(dueHits.first { $0.id == .block(dueTask.id) }?.dueDate == dueTask.dueDate, "open task hits carry their due date")
 check(dueHits.first { $0.id == .block(doneDue.id) }?.dueDate == nil, "completed task hits show no due date")
 
+// And their deadline, Someday, Tonight and flag, as the 2030 rows show them.
+let deadlineTask = Block(kind: .task, text: "Due by Friday", listID: list.id)
+deadlineTask.deadline = Date(timeIntervalSince1970: 1_800_000_000)
+deadlineTask.priority = .low
+let somedayTask = Block(kind: .task, text: "Due someday", listID: list.id)
+somedayTask.isSomeday = true
+let eveningTask = Block(kind: .task, text: "Due tonight", listID: list.id)
+eveningTask.when = .tonight()
+let plannedHits = try SearchProjection(corpus: SearchCorpus(blocks: [deadlineTask, somedayTask, eveningTask, doneDue], lists: lists),
+                                       options: SearchOptions(query: "due")).hits
+let deadlineHit = plannedHits.first { $0.id == .block(deadlineTask.id) }
+check(deadlineHit?.deadline == deadlineTask.deadline && deadlineHit?.isFlagged == true, "a hit carries its deadline and a priority as the flag")
+check(plannedHits.first { $0.id == .block(somedayTask.id) }?.isSomeday == true
+      && plannedHits.first { $0.id == .block(eveningTask.id) }?.isEvening == true, "a hit says Someday or Tonight")
+
 // Same saved 10k corpus and query mix as the pre-change benchmark. Timings are
 // evidence, not hardware-dependent pass/fail thresholds.
 let performanceContainer = try ModelContainer(for: Block.self, TaskList.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))

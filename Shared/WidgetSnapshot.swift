@@ -35,9 +35,23 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         var completedAt: Date?
         var isStarred: Bool
         var hasRepeat: Bool
-        /// Raw `TaskPriority`: 0 none, 1 low, 2 medium, 3 high.
+        /// Raw `TaskPriority`: 0 none, 1 low, 2 medium, 3 high. Read it as
+        /// `isFlagged`; Openlist 2030 has one flag and no levels.
         var priority: Int
         var createdAt: Date
+        /// The day it must be done by, the one date drawn in red.
+        var deadline: Date? = nil
+        /// Planned for the evening of `dueDate` (Today's Tonight).
+        var isEvening: Bool = false
+
+        /// The one flag: starred, or given a priority by an older version.
+        var isFlagged: Bool { isStarred || priority > 0 }
+
+        /// Whether the deadline is today or past, as the row draws it red.
+        func isDeadlineUrgent(at now: Date, calendar: Calendar = .current) -> Bool {
+            guard !isCompleted, let deadline else { return false }
+            return deadline < (calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now)
+        }
 
         /// Late by day, as the app's Today screen and the design count it: due
         /// on an earlier day. A timed task whose time has passed today is
@@ -47,6 +61,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
             return dueDate < calendar.startOfDay(for: now)
         }
     }
+
+    // An item from a snapshot written before `deadline` and `isEvening`
+    // decodes with neither, so the widget still draws it.
 
     /// One Inbox capture waiting for triage.
     struct InboxItem: Codable, Equatable, Identifiable, Sendable {
@@ -333,5 +350,33 @@ nonisolated enum WidgetSnapshotStore {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(WidgetSnapshot.self, from: data)
+    }
+}
+
+nonisolated extension WidgetSnapshot.Item {
+    private enum CodingKeys: String, CodingKey {
+        case id, occurrenceID, title, listID, listName, listIcon, accentHex, dueDate, includesTime, isCompleted, completedAt
+        case isStarred, hasRepeat, priority, createdAt, deadline, isEvening
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        occurrenceID = try container.decode(UUID.self, forKey: .occurrenceID)
+        title = try container.decode(String.self, forKey: .title)
+        listID = try container.decodeIfPresent(UUID.self, forKey: .listID)
+        listName = try container.decode(String.self, forKey: .listName)
+        listIcon = try container.decode(String.self, forKey: .listIcon)
+        accentHex = try container.decode(UInt32.self, forKey: .accentHex)
+        dueDate = try container.decodeIfPresent(Date.self, forKey: .dueDate)
+        includesTime = try container.decode(Bool.self, forKey: .includesTime)
+        isCompleted = try container.decode(Bool.self, forKey: .isCompleted)
+        completedAt = try container.decodeIfPresent(Date.self, forKey: .completedAt)
+        isStarred = try container.decode(Bool.self, forKey: .isStarred)
+        hasRepeat = try container.decode(Bool.self, forKey: .hasRepeat)
+        priority = try container.decode(Int.self, forKey: .priority)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        deadline = try container.decodeIfPresent(Date.self, forKey: .deadline)
+        isEvening = try container.decodeIfPresent(Bool.self, forKey: .isEvening) ?? false
     }
 }

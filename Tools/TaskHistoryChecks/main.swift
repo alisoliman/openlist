@@ -503,4 +503,23 @@ check(batching.trashList(placeChild) && batching.trashList(placeParent) && batch
           && batching.restoreTrash(ids: [placeChild.id]), "a nested list restores once its parent is erased")
 check(try restoredPlaces(placeChild) == ["to Place parent", "to the top level — its parent list is unavailable"],
       "a list restored with its parent gone saves that it went to the top level")
+// Openlist 2030: Someday and Tonight are when a task is planned, so moving
+// it there is a schedule change, recorded with its state.
+let planned = batching.appendBlock(kind: .task, text: "Plan the trip", to: .init(listID: batchList.id))
+planned.dueDate = Calendar.current.startOfDay(for: .now)
+try batching.persistChanges()
+planned.isSomeday = true
+try batching.persistChanges()
+let somedayEvent = try events(batching).first { $0.blockID == planned.id && $0.kind == .scheduled }
+check(somedayEvent?.change?.after?.isSomeday == true && somedayEvent?.change?.after?.dueDate == nil,
+      "moving a task to Someday is a schedule change, recorded as Someday")
+check(somedayEvent?.recordedDetail.hasSuffix("→ Someday") == true, "its detail reads Someday: \(somedayEvent?.recordedDetail ?? "none")")
+planned.when = .tonight()
+planned.deadline = Calendar.current.startOfDay(for: .now)
+try batching.persistChanges()
+let eveningEvent = try events(batching).first { $0.blockID == planned.id && $0.kind == .scheduled && $0.change?.after?.isEvening == true }
+check(eveningEvent?.change?.after?.deadline == planned.deadline && eveningEvent?.recordedDetail.hasSuffix(", evening") == true,
+      "an evening is recorded, with the deadline in the state")
+let legacyState = try JSONDecoder().decode(TaskActivityState.self, from: Data(#"{"title":"Old","includesTime":false,"isCompleted":false,"listTitle":"","listIcon":"","occurrenceID":"20300000-0000-0000-0000-000000000001"}"#.utf8))
+check(legacyState.isSomeday == nil && legacyState.isEvening == nil && legacyState.deadline == nil, "history saved before 2030 decodes without them")
 print("✅ \(checks) task history checks passed (commits, recurrence, undo, failure, paging, coalescing, batches)")

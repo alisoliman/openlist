@@ -28,6 +28,13 @@ store.setContent(task, attributed: rich)
 task.note = "Note with [literal brackets] and café\nSecond line."
 task.isStarred = true
 task.priority = .high
+task.deadline = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 11))
+task.source = .shareSheet(title: "Café guide", url: URL(string: "https://example.com/guide"))
+let someday = store.appendBlock(kind: .task, text: "Learn the cello", to: .init(listID: list.id))
+someday.isSomeday = true
+let tonight = store.appendBlock(kind: .task, text: "Read a chapter", to: .init(listID: list.id))
+tonight.when = .day(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 5))!)
+tonight.isEvening = true
 let label = store.findOrCreateLabel(named: "export-fixture")!
 task.labelIDs = [label.id]
 let imageBlock = store.insertChild(kind: .image, of: task)
@@ -59,7 +66,13 @@ let labelMarkup = String(linkMarkup[linkMarkup.index(after: linkMarkup.startInde
 let parsedLabel = try AttributedString(markdown: labelMarkup)
 check(String(parsedLabel.characters) == task.text && parsedLabel.runs.allSatisfy { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }, "Independent Markdown parser confirms exported task link label remains bold")
 check(visible.contains("Note with [literal brackets] and café") && visible.contains("Second line."), "Full exporter preserves note content with Markdown metacharacters")
-check(visible.contains("Priority: High") && visible.contains("#export-fixture") && visible.contains("⭐️"), "Full exporter includes task priority, labels and star")
+check(visible.contains("🚩") && !visible.contains("Priority:") && !visible.contains("⭐️") && visible.contains("#export-fixture"),
+      "Full exporter writes the one flag (for a star or priority) and labels")
+let deadlineText = Store.absoluteDateText(task.deadline!, includesTime: false)
+check(visible.contains("⚑ Deadline \(deadlineText)") && visible.contains("From Share sheet · Café guide"),
+      "Full exporter writes the deadline and where the task came from")
+check(markdown.contains("Learn the cello  📅 Someday") && markdown.contains("Read a chapter  📅 ") && markdown.contains(", evening"),
+      "Full exporter writes Someday and an evening")
 
 // Resolve destinations from the actual document, independently of the package
 // writer's internal asset map. Every media reference must work after sharing.

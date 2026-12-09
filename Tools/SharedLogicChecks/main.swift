@@ -547,13 +547,14 @@ do {
     check(run("overdue") == titles([tour, tap]), "Overdue is an earlier day")
     check(run("week") == titles([passports, deposit, passes]) && run("undated") == titles([ryokan, week, review])
           && run("tomorrow").isEmpty && run("later").isEmpty, "The other date words go by day offset")
-    check(run("starred") == titles([ryokan]) && run("high") == titles([tap]), "Flags match their field")
+    check(Set(run("starred")) == Set(titles([ryokan, tap])) && run("flagged") == run("starred") && run("high") == titles([tap]),
+          "Starred and flagged are the one flag, a priority included; high is still a high priority")
     check(run("planned") == titles([week]), "Planned is picked for today, by default")
     check(titles(query.apply("planned", to: pool, now: now, isPlanned: { $0.id == passports.id })) == titles([passports]),
           "The Mac's workbench decides planned")
     check(run("kyoto overdue") == titles([tour]) && run("home kyoto").count == 7 && run("#travel #focus").count == 6,
           "Lists and labels match any of theirs; kinds combine")
-    check(run("starred high").isEmpty, "Flags all have to match")
+    check(run("starred high") == titles([tap]) && run("planned high").isEmpty, "Flags all have to match")
     check(run("RYOKAN") == titles([ryokan]) && run("gion").isEmpty, "Free words match the title only, as the Mac's Tasks")
     check(run("gion", searchesNotes: true) == titles([ryokan]) && run("cafe", searchesNotes: true) == titles([ryokan])
           && run("CAFÉ near", searchesNotes: true) == titles([ryokan]),
@@ -1136,6 +1137,10 @@ do {
     check(titles(store.leftoverTasks(now: now)) == titles([late, lateTimed, lateEvening]),
           "Left from yesterday: open tasks on earlier days, not already picked for today")
     check(titles(store.somedayTasks()) == titles([someday, somedaySelected]), "Someday's tasks")
+    let words = TaskQuery(lists: [home], labels: [])
+    check(titles(words.apply("someday", to: [late, someday, tomorrow, somedaySelected], now: now)) == titles([someday, somedaySelected])
+          && titles(words.apply("undated", to: [late, someday, selected], now: now)) == titles([someday, selected]),
+          "The find word someday keeps Someday's tasks; undated still means no day")
 
     let undo = UndoManager()
     undo.groupsByEvent = false

@@ -15,8 +15,8 @@ extension ActivityEvent {
         let after = change.after
         func dueText(_ state: TaskActivityState?) -> String {
             guard let state else { return "Not recorded" }
-            guard let date = state.dueDate else { return "No due date" }
-            return dateText(date, state.includesTime)
+            guard let date = state.dueDate else { return state.isSomeday == true ? "Someday" : "No due date" }
+            return dateText(date, state.includesTime) + (state.isEvening == true ? ", evening" : "")
         }
         switch kind {
         case .renamed:
