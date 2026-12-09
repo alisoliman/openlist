@@ -188,6 +188,30 @@ struct PadWorkspaceTests {
         window.addSubview(FakeContextMenuView())
         #expect(PadWindowState.isMenuOpen(in: window))
     }
+
+    /// Only a key window at the normal level is the app's: an overlay
+    /// window that takes the keys leaves none, which counts as covered.
+    @Test func onlyTheAppsOwnWindowIsItsKeyWindow() {
+        #expect(PadWindowState.isAppKeyWindow(isKey: true, level: .normal))
+        #expect(!PadWindowState.isAppKeyWindow(isKey: false, level: .normal))
+        #expect(!PadWindowState.isAppKeyWindow(isKey: true, level: .alert))
+        #expect(!PadWindowState.isAppKeyWindow(isKey: true, level: .statusBar))
+    }
+
+    /// The catcher's word that the window is covered is taken back as it
+    /// leaves its window, so the shell's keys never stay off.
+    @Test func theCatcherUncoversAsItLeaves() {
+        let catcher = PadKeyCatcherView()
+        var said: [Bool] = []
+        catcher.covered = { said.append($0) }
+        catcher.report(covered: true)
+        catcher.report(covered: true)
+        #expect(said == [true], "Said once, as it changes")
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        window.addSubview(catcher)
+        catcher.removeFromSuperview()
+        #expect(said == [true, false])
+    }
 }
 
 /// Stands in for UIKit's menu container, by its name.

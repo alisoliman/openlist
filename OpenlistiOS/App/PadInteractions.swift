@@ -454,9 +454,16 @@ struct PadKeyGate: Equatable {
 @MainActor
 enum PadWindowState {
     /// The scene's key window, for checks from outside a view.
+    /// Only an app window at the normal level counts: an overlay window that
+    /// becomes key leaves none, which the checks take as covered.
     static var keyWindow: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-            .first(where: \.isKeyWindow)
+            .first { isAppKeyWindow(isKey: $0.isKeyWindow, level: $0.windowLevel) }
+    }
+
+    /// A key window at the normal level: the app's own, not an overlay's.
+    static func isAppKeyWindow(isKey: Bool, level: UIWindow.Level) -> Bool {
+        isKey && level == .normal
     }
 
     /// A view controller is presented from anywhere in the window, a child
@@ -586,116 +593,128 @@ private struct PadKeyCatcher: UIViewRepresentable {
     /// changes: the shell's keys and the Task menu stand down for it too.
     let covered: (Bool) -> Void
 
-    func makeUIView(context: Context) -> CatcherView { CatcherView() }
+    func makeUIView(context: Context) -> PadKeyCatcherView { PadKeyCatcherView() }
 
-    func updateUIView(_ view: CatcherView, context: Context) {
+    func updateUIView(_ view: PadKeyCatcherView, context: Context) {
         view.commands = commands
         view.covered = covered
         view.isActive = isActive
         view.reevaluate()
     }
+}
 
-    final class CatcherView: UIView {
-        var commands: PadTaskKeys?
-        var covered: ((Bool) -> Void)?
-        var isActive = false
-        /// The window was covered when last looked at.
-        private var wasCovered = false
-        /// Bumped as the window is looked at again, so only the latest look
-        /// schedules the next.
-        private var looks = 0
+/// `PadKeyCatcher`'s view.
+final class PadKeyCatcherView: UIView {
+    var commands: PadTaskKeys?
+    var covered: ((Bool) -> Void)?
+    var isActive = false
+    /// The window was covered when last looked at.
+    private var wasCovered = false
+    /// Bumped as the window is looked at again, so only the latest look
+    /// schedules the next.
+    private var looks = 0
 
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            let center = NotificationCenter.default
-            for name in [UIAccessibility.voiceOverStatusDidChangeNotification, UIWindow.didBecomeKeyNotification,
-                         UIWindow.didResignKeyNotification, UIFocusSystem.didUpdateNotification] {
-                center.addObserver(self, selector: #selector(somethingChanged), name: name, object: nil)
-            }
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let center = NotificationCenter.default
+        for name in [UIAccessibility.voiceOverStatusDidChangeNotification, UIWindow.didBecomeKeyNotification,
+                     UIWindow.didResignKeyNotification, UIFocusSystem.didUpdateNotification] {
+            center.addObserver(self, selector: #selector(somethingChanged), name: name, object: nil)
         }
+    }
 
-        required init?(coder: NSCoder) { nil }
+    required init?(coder: NSCoder) { nil }
 
-        override var canBecomeFirstResponder: Bool { gate.isInCharge }
+    override var canBecomeFirstResponder: Bool { gate.isInCharge }
 
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            // Gone from its window (the layout changed, the scene went): it
+            // looks no more, and nothing it saw covers anything now.
+            looks += 1
+            report(covered: false)
+        } else {
             reevaluate()
         }
-
-        @objc private func somethingChanged() { reevaluate() }
-
-        /// Takes first responder while the gate is in charge and gives it up
-        /// whenever it isn't, for whatever has the keys then. UIKit says
-        /// nothing as a sheet, an alert or a menu goes, so while one covers
-        /// the window it looks again every half second.
-        func reevaluate() {
-            looks += 1
-            let look = looks
-            DispatchQueue.main.async { [weak self] in
-                guard let self, look == looks, window != nil else { return }
-                let gate = gate
-                let isCovered = PadWindowState.isCovered(window)
-                if isCovered != wasCovered {
-                    wasCovered = isCovered
-                    covered?(isCovered)
-                }
-                if gate.isInCharge {
-                    if !isFirstResponder { becomeFirstResponder() }
-                } else if isFirstResponder {
-                    resignFirstResponder()
-                }
-                if isCovered || gate.isFocusing {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                        guard let self, look == looks else { return }
-                        reevaluate()
-                    }
-                }
-            }
-        }
-
-        /// The gate as the window stands now.
-        var gate: PadKeyGate {
-            PadKeyGate.live(in: window, isAvailable: isActive, catcher: self, hasRow: commands?.hasRow == true,
-                            canChangeDate: commands?.changeDate != nil)
-        }
-
-        override var keyCommands: [UIKeyCommand]? {
-            func command(_ key: PadKeyGate.Key, _ input: String, _ modifiers: UIKeyModifierFlags = [],
-                         _ title: String, _ action: Selector) -> UIKeyCommand {
-                let command = UIKeyCommand(input: input, modifierFlags: modifiers, action: action)
-                command.discoverabilityTitle = title
-                command.wantsPriorityOverSystemBehavior = PadKeyGate.wantsPriority(key)
-                return command
-            }
-            func hidden(_ command: UIKeyCommand) -> UIKeyCommand {
-                command.attributes = .hidden
-                return command
-            }
-            return gate.keys.flatMap { key -> [UIKeyCommand] in
-                switch key {
-                case .down: [command(key, UIKeyCommand.inputDownArrow, [], "Next Task", #selector(moveDown))]
-                case .up: [command(key, UIKeyCommand.inputUpArrow, [], "Previous Task", #selector(moveUp))]
-                case .complete: [command(key, " ", [], "Complete", #selector(complete))]
-                case .open: [command(key, "\r", [], "Open", #selector(openRow))]
-                case .changeDate: [command(key, "d", [], "Change Date…", #selector(changeDate))]
-                case .trash: [command(key, UIKeyCommand.inputDelete, .command, "Move to Trash", #selector(trash)),
-                              // ⌫ arrives as backspace or as delete, by keyboard.
-                              hidden(command(key, "\u{8}", .command, "Move to Trash", #selector(trash))),
-                              hidden(command(key, "\u{7F}", .command, "Move to Trash", #selector(trash)))]
-                case .clear: [command(key, UIKeyCommand.inputEscape, [], "Deselect", #selector(clear))]
-                }
-            }
-        }
-
-        @objc private func moveDown() { commands?.move(1) }
-        @objc private func moveUp() { commands?.move(-1) }
-        @objc private func complete() { commands?.complete() }
-        @objc private func openRow() { commands?.open() }
-        @objc private func changeDate() { commands?.changeDate?() }
-        @objc private func trash() { commands?.trash() }
-        @objc private func clear() { commands?.clear() }
     }
+
+    @objc private func somethingChanged() { reevaluate() }
+
+    /// Says whether the window is covered, as it changes.
+    func report(covered isCovered: Bool) {
+        guard isCovered != wasCovered else { return }
+        wasCovered = isCovered
+        covered?(isCovered)
+    }
+
+    /// Takes first responder while the gate is in charge and gives it up
+    /// whenever it isn't, for whatever has the keys then. UIKit says nothing
+    /// as a page's own sheet, an alert or a menu comes or goes, so while
+    /// its window is key it looks again every second (the presented chain
+    /// and a shallow look for a menu); a window that isn't key, or focus
+    /// moving, tells it when to look again.
+    func reevaluate() {
+        looks += 1
+        let look = looks
+        DispatchQueue.main.async { [weak self] in
+            guard let self, look == looks, let window else { return }
+            let gate = gate
+            report(covered: PadWindowState.isCovered(window))
+            if gate.isInCharge {
+                if !isFirstResponder { becomeFirstResponder() }
+            } else if isFirstResponder {
+                resignFirstResponder()
+            }
+            guard window.isKeyWindow else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, look == looks else { return }
+                reevaluate()
+            }
+        }
+    }
+
+    /// The gate as the window stands now.
+    var gate: PadKeyGate {
+        PadKeyGate.live(in: window, isAvailable: isActive, catcher: self, hasRow: commands?.hasRow == true,
+                        canChangeDate: commands?.changeDate != nil)
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        func command(_ key: PadKeyGate.Key, _ input: String, _ modifiers: UIKeyModifierFlags = [],
+                     _ title: String, _ action: Selector) -> UIKeyCommand {
+            let command = UIKeyCommand(input: input, modifierFlags: modifiers, action: action)
+            command.discoverabilityTitle = title
+            command.wantsPriorityOverSystemBehavior = PadKeyGate.wantsPriority(key)
+            return command
+        }
+        func hidden(_ command: UIKeyCommand) -> UIKeyCommand {
+            command.attributes = .hidden
+            return command
+        }
+        return gate.keys.flatMap { key -> [UIKeyCommand] in
+            switch key {
+            case .down: [command(key, UIKeyCommand.inputDownArrow, [], "Next Task", #selector(moveDown))]
+            case .up: [command(key, UIKeyCommand.inputUpArrow, [], "Previous Task", #selector(moveUp))]
+            case .complete: [command(key, " ", [], "Complete", #selector(complete))]
+            case .open: [command(key, "\r", [], "Open", #selector(openRow))]
+            case .changeDate: [command(key, "d", [], "Change Date…", #selector(changeDate))]
+            case .trash: [command(key, UIKeyCommand.inputDelete, .command, "Move to Trash", #selector(trash)),
+                          // ⌫ arrives as backspace or as delete, by keyboard.
+                          hidden(command(key, "\u{8}", .command, "Move to Trash", #selector(trash))),
+                          hidden(command(key, "\u{7F}", .command, "Move to Trash", #selector(trash)))]
+            case .clear: [command(key, UIKeyCommand.inputEscape, [], "Deselect", #selector(clear))]
+            }
+        }
+    }
+
+    @objc private func moveDown() { commands?.move(1) }
+    @objc private func moveUp() { commands?.move(-1) }
+    @objc private func complete() { commands?.complete() }
+    @objc private func openRow() { commands?.open() }
+    @objc private func changeDate() { commands?.changeDate?() }
+    @objc private func trash() { commands?.trash() }
+    @objc private func clear() { commands?.clear() }
 }
 
 private extension UIWindow {

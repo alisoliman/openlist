@@ -220,6 +220,19 @@ struct NavigationTests {
         #expect(navigator.sheet == .capture(request), "No change, nothing moves")
     }
 
+    /// The window's covering, which the iPad's key catcher keeps, is let go
+    /// as the window takes the dock, which has no catcher to say so.
+    @Test func theDockLetsTheWindowsCoveringGo() {
+        let navigator = PhoneNavigator()
+        navigator.layoutChanged(usesSidebar: true)
+        navigator.windowCovered(true)
+        #expect(navigator.windowIsCovered)
+        navigator.layoutChanged(usesSidebar: true)
+        #expect(navigator.windowIsCovered, "Still the sidebar: the catcher's word stands")
+        navigator.layoutChanged(usesSidebar: false)
+        #expect(!navigator.windowIsCovered)
+    }
+
     /// A Triage cover restored into a window that turns out narrow stays a
     /// cover; widened to the sidebar it becomes the Inbox's page.
     @Test func triageStaysACoverInANarrowWindow() {

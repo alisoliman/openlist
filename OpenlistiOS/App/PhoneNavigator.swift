@@ -314,6 +314,8 @@ final class PhoneNavigator {
         let changed = isLaidOut && self.usesSidebar != usesSidebar
         isLaidOut = true
         self.usesSidebar = usesSidebar
+        // The dock has no key catcher to say the window's free again.
+        if !usesSidebar { windowCovered(false) }
         if !usesSidebar { taskColumnFits = false }
         if usesSidebar, cover == .triage, coverPath.isEmpty {
             pendingModal?.cancel()
