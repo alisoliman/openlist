@@ -245,6 +245,8 @@ struct InboxScreen: View {
                 InboxRow(task: row.task, depth: row.depth, now: now, isPicked: row.id == picked, pick: pick)
             }
         }
+        // The iPad's keys reach rows not drawn yet.
+        .padRowOrder(rows.map { PadRowEntry(task: $0.task.id, scrollID: $0.id) })
     }
 
     private func toggle(_ id: UUID) {
@@ -316,6 +318,7 @@ private struct InboxRow: View {
             .background(isPicked ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)
+            .padTaskRow(task)
     }
 
     /// Passive capture and snooze details use the quieter subtitle style.

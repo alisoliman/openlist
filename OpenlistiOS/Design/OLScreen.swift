@@ -88,7 +88,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
                     // The iPad's arrow keys moved onto a row: in view, as
                     // little scrolled as it takes.
                     .onChange(of: isPadPage ? padKeys?.reveals : nil) {
-                        guard let id = padKeys?.taskID else { return }
+                        guard let id = padKeys?.revealID else { return }
                         withAnimation(style.animation(OLStyle.snappy)) { proxy.scrollTo(id) }
                     }
                 }

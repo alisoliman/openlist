@@ -113,6 +113,9 @@ struct ListPageScreen: View {
             }
             if !items.isEmpty {
                 documentCard(document, items: items)
+                    // The iPad's keys reach rows not drawn yet, the done ones
+                    // while their fold is open.
+                    .padRowOrder(Self.rowOrder(items, done: doneOpen ? page.completed : []))
             }
             if !page.completed.isEmpty {
                 OLQuietFold("\(page.completed.count) done", identifier: "list.done",
@@ -176,6 +179,15 @@ struct ListPageScreen: View {
         }
         .onAppear { list.map(env.store.markOpened) }
         .onDisappear { activeSection = nil }
+    }
+
+    /// The page's task rows in order, for the iPad's keys: the document's,
+    /// then the done ones.
+    static func rowOrder(_ items: [ListDocument.Item], done: [Block]) -> [PadRowEntry] {
+        items.compactMap { item -> PadRowEntry? in
+            guard case let .block(row, _) = item, row.block.isTask else { return nil }
+            return PadRowEntry(task: row.block.id, scrollID: item.id)
+        } + done.map { PadRowEntry(task: $0.id, scrollID: $0.id) }
     }
 
     private func documentCard(_ document: ListDocument, items: [ListDocument.Item]) -> some View {
