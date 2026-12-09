@@ -109,6 +109,16 @@ final class TriageSession {
         deal(id, as: .done)
     }
 
+    /// Cards whose step was taken back (File all's Undo): no longer dealt
+    /// with, while every other card this pass dealt with stays counted.
+    func undeal(_ ids: some Sequence<UUID>) {
+        for id in ids {
+            finished.remove(id)
+            dealt.remove(id)
+            decisions[id] = nil
+        }
+    }
+
     private func deal(_ id: UUID, as decision: Decision) {
         dealt.insert(id)
         decisions[id] = decision

@@ -41,6 +41,8 @@ struct FilingScreen: View {
     /// How far the card is dragged, and whether it's past where letting go acts.
     @State private var drag: CGFloat = 0
     @State private var filingAll = false
+    /// File all at work, which stops with the screen.
+    @State private var filingAllTask: Task<Void, Never>?
 
     enum Exit { case file, snooze }
 
@@ -113,6 +115,8 @@ struct FilingScreen: View {
             env.triage.begin()
             env.undatedTriage.begin()
         }
+        // File all stops with the screen; what it filed is still one step with Undo.
+        .onDisappear { filingAllTask?.cancel() }
     }
 
     /// The card coming up from the stack, and the one going: toward its list
@@ -238,49 +242,62 @@ struct FilingScreen: View {
     }
 
     /// Files every capture with a suggestion as it suggests, one after
-    /// another, as one step: "Filed 3 as suggested", with Undo.
+    /// another, as one step: "Filed 3 as suggested", with Undo (the tray's,
+    /// shake or ⌘Z), which puts back only those. Leaving the screen stops it
+    /// where it got to.
     private func fileAll(_ queue: [Block]) {
         let calendar = env.settings.calendar
         let plans = queue.compactMap { task in
-            library.inboxSuggestion(for: task, now: env.now, calendar: calendar).map { (task, $0) }
+            library.inboxSuggestion(for: task, now: env.now, calendar: calendar).map { (task.id, $0) }
         }
         guard !plans.isEmpty else { return }
         filingAll = true
         exit = .file
-        let changes = UndoManager()
-        changes.groupsByEvent = false
-        let store = env.store
-        let session = env.triage
-        Task { @MainActor in
-            var filed = 0
-            for (task, suggestion) in plans {
-                guard store.block(id: task.id)?.trashID == nil else { continue }
-                changes.beginUndoGrouping()
-                withAnimation(style.fading(OLStyle.smooth)) {
-                    let moved = (try? store.moveSelection([task.id], to: suggestion.listID, undoManager: changes)) ?? []
-                    if let when = suggestion.when, when.hasDay, let task = store.block(id: task.id) {
-                        store.setWhen(when, for: [task], now: env.now, undoManager: changes)
-                    }
-                    if !moved.isEmpty {
-                        filed += 1
-                        session.finish(task.id, as: .filed)
-                    }
-                }
-                changes.endUndoGrouping()
+        let env = env
+        let style = style
+        filingAllTask?.cancel()
+        filingAllTask = Task { @MainActor in
+            let changes = PhoneActions.partsUndoManager()
+            let filed = await Self.file(plans, env: env, changes: changes) { part in
+                withAnimation(style.fading(OLStyle.smooth), part)
                 env.haptics.play(.selection)
                 try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 120 : 380))
             }
             filingAll = false
-            guard filed > 0 else { return }
+            guard !filed.isEmpty else { return }
             env.haptics.play(.success)
-            env.tray.show(filed == 1 ? "Filed 1 as suggested" : "Filed \(filed) as suggested", icon: "sparkle",
-                          tone: .accent, seconds: 6) {
-                while changes.canUndo { changes.undo() }
-                store.save()
-                session.begin()
-                env.haptics.play(.soft)
+            let session = env.triage
+            env.actions.reportParts(filed.count == 1 ? "Filed 1 as suggested" : "Filed \(filed.count) as suggested",
+                                    icon: "sparkle", tone: .accent, changes: changes) {
+                session.undeal(filed)
             }
         }
+    }
+
+    /// Files each of `plans` into its suggested list, and on its suggested
+    /// day once it has moved, each a part of one step on `changes`, `pace`
+    /// running each part and waiting before the next; stops when cancelled.
+    /// Returns those filed.
+    static func file(_ plans: [(id: UUID, suggestion: InboxSuggestion)], env: PhoneEnvironment, changes: UndoManager,
+                     pace: (_ part: () -> Void) async -> Void) async -> [UUID] {
+        let store = env.store
+        var filed: [UUID] = []
+        for (id, suggestion) in plans {
+            if Task.isCancelled { break }
+            guard let task = store.block(id: id), task.trashID == nil, !task.isCompleted else { continue }
+            await pace {
+                changes.beginUndoGrouping()
+                defer { changes.endUndoGrouping() }
+                let moved = (try? store.moveSelection([id], to: suggestion.listID, undoManager: changes)) ?? []
+                guard !moved.isEmpty else { return }
+                if let when = suggestion.when, when.hasDay, let task = store.block(id: id) {
+                    store.setWhen(when, for: [task], now: env.now, undoManager: changes)
+                }
+                filed.append(id)
+                env.triage.finish(id, as: .filed)
+            }
+        }
+        return filed
     }
 
     // MARK: Finished

@@ -782,6 +782,30 @@ final class PhoneActions {
         return true
     }
 
+    /// An undo manager for a step made in parts over time (File all's
+    /// captures, one after another), to report with `reportParts` once done.
+    static func partsUndoManager() -> UndoManager { makeUndoManager() }
+
+    /// A step made in parts on `changes`, reported once: the tray with Undo,
+    /// which shake-to-undo and ⌘Z offer too, taking back every part as one;
+    /// `undone` hears it was taken back.
+    @discardableResult
+    func reportParts(_ text: String, icon: String? = nil, tone: TrayMessage.Tone = .success, changes: UndoManager,
+                     undone: @escaping () -> Void) -> Bool {
+        guard store.persistenceError == nil else {
+            haptics.play(.error)
+            return false
+        }
+        let undo: () -> Void = { [weak self] in
+            guard changes.canUndo else { return }
+            self?.undo(changes)
+            undone()
+        }
+        tray.show(text, icon: icon, tone: tone, seconds: max(5, traySeconds), action: changes.canUndo ? undo : nil)
+        if changes.canUndo { offerToScene(text, undo) }
+        return true
+    }
+
     /// The tray for an action done, with Undo when it recorded any, which
     /// shake-to-undo offers too. A change made but not saved isn't reported
     /// done: the notice says the save failed, with Try again. Returns
