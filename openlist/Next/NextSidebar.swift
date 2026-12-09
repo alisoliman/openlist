@@ -173,14 +173,26 @@ struct NextSidebar: View {
 
     @ViewBuilder
     private func navRow(_ item: NavItem) -> some View {
+        if item.route == .today {
+            // Today's ring keeps the same clock as Today's page, so it moves
+            // on at midnight too.
+            TimelineView(.periodic(from: .now, by: 20)) { context in
+                placeRow(item, now: context.now)
+            }
+        } else {
+            placeRow(item, now: .now)
+        }
+    }
+
+    private func placeRow(_ item: NavItem, now: Date) -> some View {
         let on = route == item.route
         let today = item.route == .today
         // Today's ring: what's done of what Today holds, as Today counts it,
         // on the app's clock.
-        let progress = today ? NXTodayProgress.of(library.tasks, workbench: workbench, now: .now) : (done: 0, total: 0)
+        let progress = today ? NXTodayProgress.of(library.tasks, workbench: workbench, now: now) : (done: 0, total: 0)
         let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
-        NXSidebarRow(on: on, pulsing: false, title: item.label, help: "\(item.label) · \(item.keys)",
-                     value: today ? "\(Int((fraction * 100).rounded()))% done" : "") {
+        return NXSidebarRow(on: on, pulsing: false, title: item.label, help: "\(item.label) · \(item.keys)",
+                            value: today ? "\(Int((fraction * 100).rounded()))% done" : "") {
             Group {
                 if today {
                     NXProgressRing(progress: fraction, color: on ? NX.ink : NX.textSecondary)
@@ -240,13 +252,6 @@ struct NextSidebar: View {
         }
     }
 
-    private func count(for route: AppRoute) -> Int {
-        switch route {
-        case .inbox: library.inboxQueue(workbench).count
-        case .today: library.todayCount(workbench)
-        default: 0
-        }
-    }
 
     /// The Inbox, first of the lists: its tray in the secondary ink and what
     /// waits to be filed. Rows dragged onto it move there, as onto any list.
@@ -255,7 +260,7 @@ struct NextSidebar: View {
         let on = route == .inbox
         let inbox = library.inbox
         let pulsing = inbox != nil && workbench.pulseListID == inbox?.id
-        let count = count(for: .inbox)
+        let count = library.inboxQueue(workbench).count
         let row = NXSidebarRow(on: on, pulsing: pulsing, ring: inbox != nil && dropTargetID == inbox?.id ? NX.dropRing : nil,
                                title: "Inbox", help: "Inbox · ⌘2 or G then I",
                                value: count > 0 ? "\(count) to file" : "") {
@@ -286,7 +291,7 @@ struct NextSidebar: View {
             .font(.system(size: NXType.callout, weight: .semibold))
             .foregroundStyle(NX.ink)
             .monospacedDigit()
-            .contentTransition(.numericText())
+            .contentTransition(NXMotion.number(style))
             .animation(NXMotion.state(style), value: count)
             .modifier(NXBump(trigger: workbench.pulseRevision, active: pulsing))
     }
@@ -700,12 +705,26 @@ private struct NXSidebarSelectionWell: ViewModifier {
             GeometryReader { geo in
                 if let anchor {
                     let rect = geo[anchor]
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(NX.chosenFill)
-                        .frame(width: rect.width, height: rect.height)
-                        .offset(x: rect.minX, y: rect.minY)
-                        .animation(NXMotion.state(style), value: rect)
-                        .transition(.opacity)
+                    if style.slides {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(NX.chosenFill)
+                            .frame(width: rect.width, height: rect.height)
+                            .offset(x: rect.minX, y: rect.minY)
+                            .animation(NXMotion.snappy, value: rect)
+                            .transition(.opacity)
+                    } else {
+                        // With Reduce Motion it doesn't travel: it fades out of
+                        // one row and into the next, each well drawn in place.
+                        ZStack(alignment: .topLeading) {
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(NX.chosenFill)
+                                .frame(width: rect.width, height: rect.height)
+                                .offset(x: rect.minX, y: rect.minY)
+                                .id(rect.minY)
+                                .transition(.opacity)
+                        }
+                        .animation(NXMotion.fade, value: rect)
+                    }
                 }
             }
         }

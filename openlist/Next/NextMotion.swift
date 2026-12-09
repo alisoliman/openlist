@@ -43,6 +43,10 @@ enum NXMotion {
         style.slides ? transition : .opacity
     }
 
+    /// Numbers and words that change in place roll (`numericText`), or
+    /// cross-fade with Reduce Motion.
+    static func number(_ style: NextStyle) -> ContentTransition { style.slides ? .numericText() : .opacity }
+
     /// Rows coming into and leaving a list: they move and fade, never jump.
     static func row(_ style: NextStyle) -> AnyTransition {
         transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -8)),

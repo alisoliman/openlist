@@ -123,6 +123,9 @@ final class Workbench {
     var todayHidesDone = false
     /// Asks Today's composer to take the keyboard (⌘N on Today).
     var composerFocusRequest = 0
+    /// A question asked in Today's composer and its answer, which Esc puts
+    /// away wherever the keyboard is.
+    let composerAsk = NXComposerAsk()
     #if DEBUG
     /// The row a review script's pointer rests on, which Today's rows take
     /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.

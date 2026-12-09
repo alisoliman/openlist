@@ -207,4 +207,99 @@ spin()
 check(later.deadline == day(4, from: now) && calendar.isDate(later.dueDate!, inSameDayAs: day(3, from: now)),
       "a day picked then is the deadline, and when it's planned stays")
 
+// MARK: - Deadline mode
+
+workbench.openDatePanel([later.id], anchor: NXDatePanelAnchor.row(later.id), byKey: true)
+workbench.toggleDatePanelDeadline()
+workbench.moveDatePanelHighlight(by: 1)
+check(workbench.datePanelHighlight == 5, "in Deadline mode the arrows start from the deadline, not the planned day")
+workbench.applyDatePanel(.someday)
+spin()
+check(workbench.datePanel != nil && later.deadline == day(4, from: now) && !later.isSomeday,
+      "Someday is no deadline: in Deadline mode it sets nothing and the panel stays")
+workbench.clearDatePanel()
+spin()
+check(workbench.datePanel == nil && later.deadline == nil && later.dueDate != nil,
+      "⌫ in Deadline mode clears the deadline and leaves the planned day")
+
+// MARK: - Undo of the flag and of a cleared date
+
+// The undo manager groups a run loop pass's changes as one step, as a
+// window's does a click's: each change here is a pass of its own.
+let undoable = task("Undoable", due: day(0, from: now))
+spin(0.05)
+workbench.star([undoable.id])
+spin(0.05)
+check(undoable.isFlagged, "flagged")
+workbench.undoLast()
+check(!undoable.isFlagged, "Undo takes the flag back")
+workbench.star([undoable.id])
+spin(0.05)
+workbench.star([undoable.id])
+spin(0.05)
+check(!undoable.isFlagged, "unflagged")
+workbench.undoLast()
+check(undoable.isFlagged, "Undo puts the flag back")
+workbench.setWhen([undoable.id], to: .unscheduled)
+spin(0.05)
+check(undoable.dueDate == nil, "date cleared")
+workbench.undoLast()
+check(undoable.dueDate.map { calendar.isDateInToday($0) } == true, "Undo puts the cleared date back")
+
+// MARK: - Nothing to change, nothing to undo
+
+spin(0.05)
+let quiet = workbench.tray?.id
+let lastStep = undoManager.undoActionName
+workbench.setDeadline([undoable.id], to: nil)
+workbench.setWhen([undoable.id], to: .today(now: now))
+workbench.star([])
+check(workbench.tray?.id == quiet && undoManager.undoActionName == lastStep,
+      "a deadline already cleared and a day already set push no toast and no Undo step")
+
+// MARK: - Completed tasks
+
+workbench.openDatePanel([doneHere.id], anchor: NXDatePanelAnchor.row(doneHere.id), byKey: true)
+check(workbench.datePanel == nil, "a done task opens no date panel")
+let doneDue = doneHere.dueDate
+workbench.setWhen([doneHere.id], to: .tomorrow(now: now))
+check(doneHere.dueDate == doneDue && workbench.tray?.id == quiet, "a done task keeps its date")
+workbench.setDeadline([doneHere.id], to: now)
+check(doneHere.deadline == nil && workbench.tray?.id == quiet, "and gets no deadline")
+
+// MARK: - Today's progress on the day's clock
+
+let tomorrowNoon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day(1, from: now))!
+check(NXTodayProgress.of(library().tasks, workbench: workbench, now: tomorrowNoon).done == 0,
+      "past midnight, what was done yesterday no longer counts as today's")
+
+// MARK: - The composer's questions
+
+check(NXComposerAsk.route("what's due this week?", available: true) == .ask, "a question is asked")
+check(NXComposerAsk.route("Do I have anything tonight", available: true) == .ask, "an opening that asks is a question too")
+check(NXComposerAsk.route("Buy milk", available: true) == .add, "a task is added")
+check(NXComposerAsk.route("what's due this week?", available: false) == .add, "without Apple Intelligence, it's a task")
+check(NXComposerAsk.route("   ", available: true) == .nothing, "nothing typed does nothing")
+let ask = NXComposerAsk()
+ask.answerer = { question, _ in
+    try? await Task.sleep(for: .milliseconds(150))
+    return "Answered: \(question)"
+}
+ask.ask("what's due?", tasks: [])
+check(ask.isShown && ask.asked?.answer == nil, "it shows the wait at once")
+spin(0.4)
+check(ask.asked?.answer == "Answered: what's due?", "then the answer")
+ask.ask("what's late?", tasks: [])
+ask.dismiss()
+spin(0.4)
+check(!ask.isShown, "Esc, or typing on, cancels the question and its answer never lands")
+ask.ask("first?", tasks: [])
+ask.ask("second?", tasks: [])
+spin(0.4)
+check(ask.asked?.question == "second?" && ask.asked?.answer == "Answered: second?", "a new question replaces the last")
+ask.answerer = { _, _ in nil }
+ask.ask("unanswerable?", tasks: [])
+spin(0.1)
+check(ask.asked?.failed == true && ask.asked?.answer?.isEmpty == false, "no answer says so, quietly")
+
 print("✅ \(checks) Today and date panel checks passed")

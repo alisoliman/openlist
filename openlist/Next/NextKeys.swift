@@ -136,6 +136,14 @@ final class NextKeyHandler {
             return true
         }
 
+        // Esc puts Today's answer card away first, wherever the keyboard is,
+        // as long as nothing above the page has it.
+        if key == Key.escape, workbench.composerAsk.isShown, workbench.datePanel == nil, !workbench.captureOpen,
+           !navigator.isSearchOpen, !navigator.isCommandPaletteOpen {
+            workbench.composerAsk.dismiss()
+            return true
+        }
+
         // The date panel takes its keys first: Esc closes it; with its type
         // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
         if workbench.datePanel != nil, let handled = handleDatePanel(event, key: key, flags: flags,
@@ -559,7 +567,8 @@ final class NextKeyHandler {
             case (_, "e"): workbench.triage(task, action: .done); return true
             // D changes the card's date, in the date panel; ⌫ moves it to Trash.
             case (_, "d"):
-                workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id), byKey: true)
+                // Under the card, as a chip's panel hangs, not over its foot.
+                workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id), byKey: true, hangsFromRow: false)
                 return true
             case (Key.delete, _), (Key.forwardDelete, _): workbench.triage(task, action: .down); return true
             // Like the card's Details button: no focus, so triage keys still work once it closes.

@@ -114,19 +114,6 @@ extension NextLibrary {
     func keptInbox(_ workbench: Workbench) -> [Block] {
         keptInbox(kept: workbench.kept)
     }
-
-    /// Open work that belongs on Today: due or overdue, planned, or starred.
-    @MainActor
-    func isToday(_ task: Block, _ workbench: Workbench) -> Bool {
-        guard !task.isCompleted || workbench.closing[task.id] != nil else { return false }
-        if task.isDueOnOrBeforeToday { return true }
-        return workbench.isPlanned(task) || task.isStarred
-    }
-
-    @MainActor
-    func todayCount(_ workbench: Workbench) -> Int {
-        open.filter { isToday($0, workbench) }.count
-    }
 }
 
 extension NextLibrary {
