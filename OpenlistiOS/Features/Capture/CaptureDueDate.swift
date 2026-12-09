@@ -9,7 +9,21 @@ import Foundation
 enum CaptureDueDate: Equatable, Codable {
     case automatic
     case chosen(Date, includesTime: Bool)
+    /// That day's evening, Tonight (`TaskWhen.evening`), no time of its own.
+    case evening(Date)
+    case someday
     case cleared
+
+    /// The date sheet's choice as Capture keeps it.
+    init(_ when: TaskWhen, calendar: Calendar) {
+        if when.isSomeday {
+            self = .someday
+        } else if let date = when.date {
+            self = when.isEvening ? .evening(calendar.startOfDay(for: date)) : .chosen(date, includesTime: when.includesTime)
+        } else {
+            self = .cleared
+        }
+    }
 
     func snapshot(_ parse: CaptureParse, defaultDay: Date?, calendar: Calendar) -> CaptureSnapshot {
         var snapshot = parse.snapshot()
@@ -19,14 +33,28 @@ enum CaptureDueDate: Equatable, Codable {
         case let .chosen(date, includesTime):
             snapshot.date = includesTime ? date : calendar.startOfDay(for: date)
             snapshot.includesTime = includesTime
+            snapshot.isEvening = false
+            snapshot.isSomeday = false
             // An unspecified weekly rule follows the picked weekday, while
             // a rule naming its own weekdays keeps them.
             if let repeatMark = parse.first(.repeatRule) {
                 snapshot.recurrence = DateParser.parse(repeatMark.raw, reference: date).recurrence
             }
+        case let .evening(day):
+            snapshot.date = calendar.startOfDay(for: day)
+            snapshot.includesTime = false
+            snapshot.isEvening = true
+            snapshot.isSomeday = false
+        case .someday:
+            snapshot.date = nil
+            snapshot.includesTime = false
+            snapshot.isEvening = false
+            snapshot.isSomeday = true
         case .cleared:
             snapshot.date = nil
             snapshot.includesTime = false
+            snapshot.isEvening = false
+            snapshot.isSomeday = false
         }
         return snapshot
     }

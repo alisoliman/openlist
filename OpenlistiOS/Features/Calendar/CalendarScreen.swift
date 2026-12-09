@@ -38,8 +38,11 @@ private struct CalendarDaysPage: View {
             .filter { $0.isToday || !$0.isEmpty }
         OLScreen(identifier: PhoneRoute.calendar.screenIdentifier, mode: .dashboard) {
             OLPageBar {
-                OLRoundButton("plus", label: "New time block", identifier: "calendar.new") {
-                    navigator.open(.capture(CaptureRequest(dueToday: true)))
+                HStack(spacing: 8) {
+                    OLRoundButton("plus", label: "New time block", identifier: "calendar.new") {
+                        navigator.open(.capture(CaptureRequest(dueToday: true)))
+                    }
+                    options
                 }
             }
             OLPageTitle("Calendar")
@@ -56,7 +59,28 @@ private struct CalendarDaysPage: View {
             }
         }
         .environment(\.olRowDensity, .calendar)
+        .olSelectionScope(PhoneRoute.calendar.screenIdentifier)
+        .olPullToSearch { navigator.openSearch() }
         .accessibilityAction(named: "Show today’s hours") { navigator.openTimeline(on: nil) }
+    }
+
+    /// The ⋯ menu: Search, which pulling the page down also opens, and
+    /// Select tasks, which a left swipe also starts unless Settings changed it.
+    private var options: some View {
+        let navigator = env.navigator
+        return Menu {
+            Button("Search", systemImage: "magnifyingglass") { navigator.openSearch() }
+                .accessibilityIdentifier("calendar.search")
+            Button("Select tasks", systemImage: "checkmark.circle") {
+                env.selection.begin(in: PhoneRoute.calendar.screenIdentifier)
+            }
+            .accessibilityIdentifier("calendar.select")
+        } label: {
+            OLRoundGlyph(symbol: "ellipsis")
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("calendar.options")
     }
 
     private func section(_ day: CalendarDay, calendar: Calendar) -> some View {

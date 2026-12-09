@@ -179,6 +179,10 @@ private struct TodayPage: View {
             }
         }
         .environment(\.olRowDensity, .today)
+        .olSelectionScope(PhoneRoute.today.screenIdentifier)
+        .olPullToSearch { navigator.openSearch() }
+        // Rows ticked, moved or trashed while selected leave the selection.
+        .onChange(of: (open + tonight).map(\.id)) { _, ids in env.selection.keep(Set(ids)) }
         .modifier(MorningWalk(queue: $walk, total: $walkTotal))
         // The card drops in once Today is on show; leaving Today settles it
         // for the day.
@@ -231,6 +235,16 @@ private struct TodayPage: View {
             Section("View options") {
                 Toggle("Group by list", systemImage: "square.stack", isOn: $groupsByList)
                 Toggle("Show done", systemImage: "checkmark.circle", isOn: $showsDone)
+            }
+            Section {
+                // Pulling the page down searches; this is the same, for
+                // VoiceOver and anyone who'd rather tap.
+                Button("Search", systemImage: "magnifyingglass") { navigator.openSearch() }
+                    .accessibilityIdentifier("today.search")
+                Button("Select tasks", systemImage: "checkmark.circle") {
+                    env.selection.begin(in: PhoneRoute.today.screenIdentifier)
+                }
+                .accessibilityIdentifier("today.select")
             }
             Section {
                 Button("Activity", systemImage: "chart.bar") { navigator.open(.activity) }

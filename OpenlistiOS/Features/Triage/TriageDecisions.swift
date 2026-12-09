@@ -55,7 +55,7 @@ struct TriageDecider {
         let moves = list.map { $0.id != task.listID } ?? false
         // The Inbox picked for an Inbox task, with no day: nothing to file.
         guard moves || draft.due != nil else { return env.triage.keep(task.id) }
-        guard env.actions.file(task, to: list, due: draft.due, includesTime: draft.timed) else { return }
+        guard env.actions.file(task, to: list, due: draft.due, includesTime: draft.timed, evening: draft.evening) else { return }
         if moves {
             env.triage.finish(task.id, as: .filed)
         } else if let due = env.store.block(id: task.id)?.dueDate ?? draft.due {
@@ -65,8 +65,8 @@ struct TriageDecider {
 
     /// Gives a No date card its day as one step: it leaves the pass, and the
     /// tray's Undo brings it back.
-    func date(_ task: Block, on day: Date, includesTime: Bool? = nil) {
-        guard env.actions.file(task, to: nil, due: day, includesTime: includesTime) else { return }
+    func date(_ task: Block, on day: Date, includesTime: Bool? = nil, evening: Bool = false) {
+        guard env.actions.file(task, to: nil, due: day, includesTime: includesTime, evening: evening) else { return }
         env.haptics.play(.selection)
         env.undatedTriage.finish(task.id, as: .dated)
     }
@@ -247,7 +247,7 @@ struct TriageSheets: ViewModifier {
     @State private var shownCard: UUID?
     /// The day picked for a No date card, given once the picker has gone:
     /// the next card mustn't come in under a sheet still closing.
-    @State private var pickedDay: (id: UUID, date: Date, includesTime: Bool)?
+    @State private var pickedDay: (id: UUID, date: Date, includesTime: Bool, evening: Bool)?
     /// The day picked in Snooze's picker, given once it has gone, as No
     /// date's is.
     @State private var snoozeDay: (id: UUID, date: Date)?
@@ -260,16 +260,26 @@ struct TriageSheets: ViewModifier {
                     let id = card.id
                     switch mode {
                     case .inbox:
+                        // Tonight is the evening itself (`TaskWhen.tonight`), as the rows' menus plan it.
                         DuePickerSheet(date: pickerDate(for: card), includesTime: draft.timed ?? card.includesTime,
-                                       now: env.now, clears: false) { date, timed in
+                                       now: env.now, clears: false, onTonight: {
+                                           guard shownCard == id else { return }
+                                           draft.due = env.settings.calendar.startOfDay(for: env.now)
+                                           draft.timed = false
+                                           draft.evening = true
+                                       }) { date, timed in
                             guard shownCard == id else { return }
                             draft.due = date
                             draft.timed = date == nil ? nil : timed
+                            draft.evening = false
                         }
                     case .undated:
-                        DuePickerSheet(date: nil, includesTime: false, now: env.now, clears: false) { date, timed in
+                        DuePickerSheet(date: nil, includesTime: false, now: env.now, clears: false, onTonight: {
+                            guard shownCard == id else { return }
+                            pickedDay = (id, env.settings.calendar.startOfDay(for: env.now), false, true)
+                        }) { date, timed in
                             guard shownCard == id, let date else { return }
-                            pickedDay = (id, date, timed)
+                            pickedDay = (id, date, timed, false)
                         }
                     }
                 }
@@ -301,7 +311,8 @@ struct TriageSheets: ViewModifier {
         pickedDay = nil
         guard let task = env.store.block(id: picked.id) else { return }
         deciding(task)
-        TriageDecider(env: env, mode: .undated).date(task, on: picked.date, includesTime: picked.includesTime)
+        TriageDecider(env: env, mode: .undated).date(task, on: picked.date, includesTime: picked.includesTime,
+                                                      evening: picked.evening)
     }
 
     /// Snoozes the card the picker was opened on, once it has gone.

@@ -6,6 +6,7 @@
 import Foundation
 import Observation
 import SwiftData
+import UIKit
 
 /// The iPhone's rules for acting on tasks, which the Mac keeps in its
 /// AppKit-bound `Workbench`: the completion dwell ("Undo window"), the tray
@@ -153,10 +154,20 @@ final class PhoneActions {
         }
     }
 
+    /// A row's checkbox (`PhoneComplete`): as `toggle`, but a completion
+    /// it starts lands with a soft click as well as the tap, and keeps its
+    /// Undo on the row's own countdown rather than in the tray too.
+    func tick(_ task: Block) {
+        guard task.isTask, !closing.contains(task.id), !task.isCompleted else { return toggle(task) }
+        complete([task], undoOnRow: true)
+    }
+
     /// Completes `tasks` as one action. Repeats roll forward now; the rest
     /// dwell, then are written together. `date` is when it happened, for a
-    /// widget tap; `settleNow` writes at once, with no dwell.
-    func complete(_ tasks: [Block], at date: Date? = nil, settleNow: Bool = false, label: String? = nil) {
+    /// widget tap; `settleNow` writes at once, with no dwell. `undoOnRow`:
+    /// the rows dwelling show their own Undo, so the tray doesn't repeat it.
+    func complete(_ tasks: [Block], at date: Date? = nil, settleNow: Bool = false, label: String? = nil,
+                  undoOnRow: Bool = false) {
         let open = tasks.filter { $0.isTask && !$0.isCompleted && !closing.contains($0.id) }
         guard !open.isEmpty else { return }
         // A parent covers its subtasks ticked with it: a repeat resets them
@@ -181,12 +192,20 @@ final class PhoneActions {
         if batch.pending.isEmpty, store.persistenceError != nil { return haptics.play(.error) }
         let text = label ?? completionLabel(rolls: rolls, closes: closes)
         let icon = !rolls.isEmpty && closes.isEmpty ? "repeat" : "checkmark.circle"
-        batch.trayID = tray.show(text, icon: icon, tone: .success, seconds: traySeconds) { [weak self, batch] in
-            self?.undo(batch)
-        }.id
+        // A tick that dwells on its row is undone there, on its countdown;
+        // a repeat rolled on has no row to dwell on, so it keeps the tray.
+        if undoOnRow, rolls.isEmpty, !settleNow, !batch.pending.isEmpty {
+            UIAccessibility.post(notification: .announcement, argument: text)
+        } else {
+            batch.trayID = tray.show(text, icon: icon, tone: .success, seconds: traySeconds) { [weak self, batch] in
+                self?.undo(batch)
+            }.id
+        }
         offerToScene(text) { [weak self, batch] in self?.undo(batch) }
-        // A light tap as the tick lands (PLAN.md, "Haptics").
+        // A light tap as the tick lands (PLAN.md, "Haptics"), and from a
+        // row, the soft click.
         haptics.play(.impact)
+        if undoOnRow { haptics.click() }
         guard !batch.pending.isEmpty else { return }
         closing.formUnion(batch.pending)
         batches.append(batch)
@@ -589,8 +608,9 @@ final class PhoneActions {
         reportCapture([block])
     }
 
-    /// Tasks captured together, by voice or Siri: one tray and one Undo for all.
-    func reportCapture(_ blocks: [Block]) {
+    /// Tasks captured together, by voice or Siri: one tray and one Undo for
+    /// all. Steps come after their task, so Undo takes them first.
+    func reportCapture(_ blocks: [Block], text: String? = nil) {
         guard !blocks.isEmpty else { return }
         let ids = blocks.map(\.id)
         let lists = Set(blocks.map(\.listID))
@@ -603,10 +623,29 @@ final class PhoneActions {
             }
         }
         changes.endUndoGrouping()
-        guard report(blocks.count == 1 ? "Added to \(place)" : "Added \(blocks.count) tasks to \(place)",
+        guard report(text ?? (blocks.count == 1 ? "Added to \(place)" : "Added \(blocks.count) tasks to \(place)"),
                      icon: "plus.circle", tone: .accent, changes: changes) else { return }
         requestReminderPermissionIfNeeded(for: blocks)
         haptics.play(.success)
+    }
+
+    /// A heading made where the + was dropped: "Added heading “X”" with
+    /// Undo, which takes it out again.
+    func reportHeading(_ heading: Block) {
+        let id = heading.id
+        let changes = Self.makeUndoManager()
+        changes.beginUndoGrouping()
+        changes.registerUndo(withTarget: store) { store in
+            MainActor.assumeIsolated {
+                guard let block = store.block(id: id) else { return }
+                store.deleteBlock(block)
+                store.save()
+            }
+        }
+        changes.endUndoGrouping()
+        if report("Added heading “\(heading.displayTitle)”", icon: "number", tone: .accent, changes: changes) {
+            haptics.play(.success)
+        }
     }
 
     // MARK: Planning
@@ -877,6 +916,89 @@ final class PhoneActions {
         edit(open, "\(what) planned for tonight", icon: "moon") { task in store.applyWhen(tonight, to: task, now: now) }
     }
 
+    /// How long the date sheet's toast stays, with its Undo (`OneClickDate`).
+    static let dateToastSeconds: Double = 4
+
+    /// The date sheet's move (`PhoneSwipeDate`), through the model's
+    /// `TaskWhen`: a day (with `keepsTime`, each timed task keeps its time,
+    /// as a day tapped in the grid does), Tonight, Someday or no date, as one
+    /// step, with the toast's "Moved to Fri 11 · 15:00" and its Undo for four
+    /// seconds. A task moved off today leaves Today. Nothing changed, no toast.
+    @discardableResult
+    func setWhen(_ tasks: [Block], to when: TaskWhen, keepsTime: Bool = false) -> Bool {
+        let open = tasks.filter { $0.isTask && !$0.isCompleted && !closing.contains($0.id) }
+        guard !open.isEmpty else { return false }
+        let now = clock.now
+        // One repeating task moved to another day, or tonight, asks first
+        // (`PhoneRepeatMove`), as `schedule` and `scheduleTonight` do.
+        if open.count == 1, let day = when.date {
+            let target = keepsTime && !when.includesTime && !when.isEvening
+                ? open[0].when.moved(to: day, calendar: settings.calendar) : when
+            if let question = RepeatMoveRequest(task: open[0], to: target, calendar: settings.calendar) {
+                askRepeatMove(question)
+                return true
+            }
+        }
+        let changes = Self.makeUndoManager()
+        changes.beginUndoGrouping()
+        let changed = store.setWhen(when, for: open, keepsTime: keepsTime, now: now, undoManager: changes)
+        changes.endUndoGrouping()
+        guard !changed.isEmpty else { return false }
+        guard store.persistenceError == nil else {
+            haptics.play(.error)
+            return false
+        }
+        let words = (changed.count == 1 ? changed[0].when : when).label(now: now, calendar: settings.calendar)
+        let text = !when.hasDay && !when.isSomeday ? "Date cleared" : "Moved to \(words)"
+        tray.show(text, icon: "calendar", tone: .accent, seconds: Self.dateToastSeconds) { [weak self] in
+            self?.undo(changes)
+        }
+        offerToScene(text) { [weak self] in self?.undo(changes) }
+        if when.hasDay { requestReminderPermissionIfNeeded(for: changed) }
+        return true
+    }
+
+    /// The date sheet's Deadline: a day apart from when the task is planned,
+    /// the only red in a row, or none, with Undo in the toast.
+    @discardableResult
+    func setDeadline(_ tasks: [Block], to day: Date?) -> Bool {
+        let open = tasks.filter { $0.isTask && !$0.isCompleted }
+        guard !open.isEmpty else { return false }
+        let changes = Self.makeUndoManager()
+        changes.beginUndoGrouping()
+        let changed = store.setDeadline(day, for: open, undoManager: changes)
+        changes.endUndoGrouping()
+        guard !changed.isEmpty else { return false }
+        guard store.persistenceError == nil else {
+            haptics.play(.error)
+            return false
+        }
+        let text = day.map { TaskDeadline.label($0, now: clock.now, calendar: settings.calendar) } ?? "Deadline cleared"
+        tray.show(text, icon: "flag", tone: .accent, seconds: Self.dateToastSeconds) { [weak self] in
+            self?.undo(changes)
+        }
+        offerToScene(text) { [weak self] in self?.undo(changes) }
+        return true
+    }
+
+    /// A task's repeat, from the date sheet: "Repeats every day" with Undo,
+    /// or "Doesn’t repeat".
+    func setRecurrence(_ rule: Recurrence?, for task: Block) {
+        let text = rule.map { RecurrenceWording.summary($0) } ?? "Doesn’t repeat"
+        edit([task], text, icon: "repeat") { store.setRecurrence(rule, for: $0) }
+    }
+
+    /// A task's reminder, from the date sheet, with Undo.
+    func setReminder(_ date: Date?, for task: Block) {
+        let text = date.map { "Reminds you \(CompactText.captureWhen($0, includesTime: true, now: clock.now, calendar: settings.calendar))" }
+            ?? "No reminder"
+        edit([task], text, icon: "bell") { task in
+            store.setReminder(date, for: task)
+            store.scheduleReminderIfNeeded(for: task)
+        }
+        if date != nil, store.persistenceError == nil { requestReminderPermissionIfNeeded(for: [task]) }
+    }
+
     /// Flags tasks, or clears their flag (and any old priority with it).
     func setFlagged(_ flagged: Bool, for tasks: [Block]) {
         let open = tasks.filter(\.isTask)
@@ -939,14 +1061,15 @@ final class PhoneActions {
     /// Files a task from triage in one step: into `list` and due `date`,
     /// either or both, "Moved “X” to Home, due tomorrow" with one Undo.
     @discardableResult
-    func file(_ task: Block, to list: TaskList?, due date: Date?, includesTime: Bool? = nil) -> Bool {
+    func file(_ task: Block, to list: TaskList?, due date: Date?, includesTime: Bool? = nil, evening: Bool = false) -> Bool {
         guard task.isTask, !task.isCompleted, task.trashID == nil else { return false }
         let moves = list.map { $0.id != task.listID } ?? false
         guard moves || date != nil else { return false }
         NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
         cancelClosing([task.id])
         let now = clock.now
-        let day = date.map { "due \(CompactText.day($0, now: now, calendar: settings.calendar).lowercasedDay)" }
+        let day = evening ? "for tonight"
+            : date.map { "due \(CompactText.day($0, now: now, calendar: settings.calendar).lowercasedDay)" }
         let text = if moves, let list {
             ["Moved “\(task.displayTitle)” to \(list.displayTitle)", day].compactMap(\.self).joined(separator: ", ")
         } else {
@@ -964,7 +1087,14 @@ final class PhoneActions {
             }
             if let date, let moved = store.block(id: task.id) {
                 let before = TaskFields(moved)
-                store.batch { setDue(date, includesTime: includesTime, for: moved) }
+                store.batch {
+                    // Tonight is the evening itself (`TaskWhen.tonight`), not a time.
+                    if evening {
+                        store.applyWhen(.evening(of: date, calendar: settings.calendar), to: moved, now: now)
+                    } else {
+                        setDue(date, includesTime: includesTime, for: moved)
+                    }
+                }
                 registerRestore([before], over: [TaskFields(moved)], on: changes)
             }
             return true

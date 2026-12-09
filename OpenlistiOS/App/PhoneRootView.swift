@@ -37,13 +37,13 @@ private struct PhoneShell: View {
 
     var body: some View {
         @Bindable var navigator = env.navigator
-        Group {
+        overlays(Group {
             if usesSidebar {
                 PadWorkspace(screenBars: screenBars)
             } else {
                 dockWorkspace
             }
-        }
+        })
         .environment(\.olActionDockHeight, screenBars.report)
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts(usesSidebar: usesSidebar) }
@@ -88,9 +88,39 @@ private struct PhoneShell: View {
                 .environment(\.appClock, env.clock)
                 .symbolEffectsRemoved(style.reduceMotion)
         }
+        // The date sheet (`PhoneSwipeDate`), over the dimmed page.
+        .sheet(item: $navigator.dateSheet) { request in
+            PhoneDateSheet(request: request)
+                .environment(env)
+                .environment(\.phoneLibrary, library)
+                .environment(\.olStyle, style)
+                .environment(\.appClock, env.clock)
+                .symbolEffectsRemoved(style.reduceMotion)
+        }
+        // Voice (`PhoneVoice`), from holding the +.
+        .fullScreenCover(item: $navigator.voice) { request in
+            VoiceCaptureScreen(request: request) { _ in navigator.voice = nil }
+                .environment(env)
+                .environment(\.phoneLibrary, library)
+                .environment(\.olStyle, style)
+                .environment(\.appClock, env.clock)
+                .symbolEffectsRemoved(style.reduceMotion)
+        }
+        // The lifted row's Move to list….
+        .sheet(item: Binding(get: { navigator.liftMovesTaskID.flatMap { env.store.block(id: $0) } },
+                             set: { if $0 == nil { navigator.liftMovesTaskID = nil } })) { task in
+            ListPickerSheet(title: "Move to", excluding: Set([task.listID].compactMap(\.self)),
+                            suggested: library.suggestedDestination(for: task)) { list in
+                env.actions.move([task], to: list)
+            }
+            .environment(env)
+            .environment(\.phoneLibrary, library)
+            .environment(\.olStyle, style)
+        }
         #if DEBUG
         .modifier(ComponentGalleryPresenter())
         #endif
+        .environment(\.phoneSelection, env.selection)
         // A repeating task moved to another day asks how (`PhoneRepeatMove`),
         // in the app's style: inside the environment that carries it.
         .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil))
@@ -116,6 +146,10 @@ private struct PhoneShell: View {
             navigator.layoutChanged(usesSidebar: usesSidebar)
         }
         .onChange(of: usesSidebar) { _, sidebar in navigator.layoutChanged(usesSidebar: sidebar) }
+        // Going anywhere else ends a page's selection.
+        .onChange(of: navigator.visibleRoute) { env.selection.end() }
+        .onChange(of: navigator.tab) { env.selection.end() }
+        .onChange(of: navigator.search != nil) { _, searching in if searching { env.selection.end() } }
         .onChange(of: undoManager) { _, manager in env.actions.sceneUndoManager = manager }
         .onChange(of: navigator.place) { _, place in savedPlace = env.savedPlace(place) }
     }
@@ -149,31 +183,112 @@ private struct PhoneShell: View {
     private var dockWorkspace: some View {
         let environment = env
         @Bindable var navigator = environment.navigator
-        let showsDock = navigator.showsDock && !isKeyboardUp
+        let selecting = environment.selection.isActive
+        let searching = navigator.search != nil
+        let showsDock = navigator.showsDock && !isKeyboardUp && !selecting && !searching
         return TabView(selection: $navigator.tab) {
             ForEach(PhoneTab.allCases) { tab in
                 Tab(tab.title, systemImage: tab.symbol, value: tab) {
                     PhoneTabStack(tab: tab, env: environment)
                         .toolbarVisibility(.hidden, for: .tabBar)
                         // The inset below doesn't pass through to the tab's scroll view.
-                        .environment(\.olDockRoom, showsDock ? OLMetrics.dockHeight - dockDrop : 0)
+                        // The select bar takes the dock's room, so the
+                        // selection's hint ends above it.
+                        .environment(\.olDockRoom, showsDock || (selecting && !isKeyboardUp)
+                                     ? OLMetrics.dockHeight - dockDrop : 0)
                         .environment(\.olScrollToTop, navigator.scrollToTopRequests(for: tab))
                 }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if showsDock {
-                DockHost()
-                    // Let the dock sit 28 pt above the screen's edge.
-                    .offset(y: dockDrop)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            ZStack {
+                // Under Reduce Motion they cross-fade in place.
+                let rises: AnyTransition = style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+                if showsDock {
+                    DockHost()
+                        .transition(rises)
+                } else if selecting {
+                    // The select bar takes the dock's place, from below. Out
+                    // of sight under the keyboard (its list picker's search),
+                    // but kept, so the picker it shows stays up.
+                    PhoneSelectBar()
+                        .opacity(isKeyboardUp ? 0 : 1)
+                        .allowsHitTesting(!isKeyboardUp)
+                        .accessibilityHidden(isKeyboardUp)
+                        .transition(rises)
+                }
+            }
+            // Let the dock sit 28 pt above the screen's edge.
+            .offset(y: dockDrop)
+        }
+        .animation(style.fading(OLStyle.smooth), value: showsDock)
+        .animation(style.fading(OLStyle.smooth), value: selecting)
+        .overlay(alignment: .bottom) {
+            TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil
+                     && navigator.search == nil)
+                .padding(.bottom, trayLift(showsDock: showsDock || selecting,
+                                           screenBar: navigator.showsScreenBar && !isKeyboardUp))
+        }
+        // The dragged + over everything, following the finger
+        // (`PhoneMagicPlus`); let go elsewhere, it springs home.
+        .overlay {
+            if let location = environment.plusDrag.location {
+                OLFloatingPlus(returning: environment.plusDrag.isReturning)
+                    .position(location)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .animation(environment.plusDrag.isReturning ? style.fading(OLStyle.bouncy) : nil, value: location)
             }
         }
-        .animation(style.fading(OLStyle.progress), value: showsDock)
-        .overlay(alignment: .bottom) {
-            TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
-                .padding(.bottom, trayLift(showsDock: showsDock, screenBar: navigator.showsScreenBar && !isKeyboardUp))
-        }
+        .animation(style.fading(OLStyle.smooth), value: searching)
+    }
+
+    /// What floats over either layout: a held row lifted over the dimmed,
+    /// blurred page with its menu (`PhoneLongPress`), search pulled down
+    /// over the page (`PhoneSearch`), and beside the sidebar, the select bar.
+    private func overlays(_ content: some View) -> some View {
+        let navigator = env.navigator
+        let lifted = navigator.lift != nil
+        return content
+            .blur(radius: lifted && !style.reduceMotion ? 3 : 0)
+            .overlay {
+                if lifted {
+                    ZStack {
+                        OL.ground.opacity(0.55)
+                        OL.Tint.scrim.color.opacity(0.5)
+                    }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if usesSidebar, env.selection.isActive {
+                    PhoneSelectBar()
+                        .frame(maxWidth: 480)
+                        .padding(.bottom, 20)
+                        .transition(style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .overlay {
+                if let lift = navigator.lift {
+                    GeometryReader { proxy in
+                        PhoneLiftOverlay(lift: lift, size: proxy.size)
+                    }
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                }
+            }
+            .overlay {
+                if let search = navigator.search {
+                    SearchScreen(request: search)
+                        .id(search.id)
+                        .transition(.opacity)
+                }
+            }
+            .animation(style.fading(OLStyle.snappy), value: lifted)
+            .animation(style.fading(OLStyle.smooth), value: navigator.search != nil)
+            .animation(style.fading(OLStyle.smooth), value: env.selection.isActive)
     }
 
     /// Settings no longer has its own Reduce motion and Haptics, which only
@@ -422,7 +537,7 @@ private struct KeyboardShortcuts: View {
         let shortcuts = PhoneShortcuts(
             isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty,
             newTask: { navigator.open(.capture(navigator.captureRequest)) },
-            find: { if usesSidebar { navigator.show(.find("")) } else { navigator.open(.find("")) } },
+            find: { if usesSidebar { navigator.show(.find("")) } else { navigator.openSearch() } },
             select: { navigator.select($0) },
             settings: { navigator.open(.settings) })
         ZStack {
@@ -463,13 +578,74 @@ private struct DockHost: View {
                todayProgress: progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0,
                captureLabel: captureLabel,
                reselect: { navigator.select($0) },
-               captureByVoice: {
-                   var request = navigator.captureRequest
-                   request.listens = true
-                   navigator.open(.capture(request))
-               },
+               captureByVoice: { navigator.openVoice(navigator.captureRequest) },
                holdToday: { navigator.show(.activity) },
-               capture: { navigator.open(.capture(navigator.captureRequest)) })
+               capture: { navigator.open(.capture(navigator.captureRequest)) },
+               plus: OLDockPlus(lifted: env.plusDrag.isLifted, dragging: env.plusDrag.isDragging,
+                                inboxTargeted: env.plusDrag.target == .inbox,
+                                handlers: dragHandlers,
+                                actions: plusActions,
+                                reportHome: { env.plusDrag.home = $0 },
+                                reportInbox: { env.plusDrag.inboxZone = $0 }))
+    }
+
+    /// What dragging the + does, as VoiceOver actions: a task for the
+    /// Inbox, and on a list's page, a heading at its end.
+    private var plusActions: [OLPlusAction] {
+        let navigator = env.navigator
+        return PhonePlusDrag.spokenActions(on: navigator.visibleRoute, inboxListID: navigator.inboxListID).map { action in
+            OLPlusAction(name: action.name) { navigator.open(.capture(action.request)) }
+        }
+    }
+
+    /// The + held and dragged (`PhoneMagicPlus`).
+    private var dragHandlers: OLPlusDragHandlers {
+        let drag = env.plusDrag
+        let haptics = env.haptics
+        return OLPlusDragHandlers(lifted: {
+            drag.lift()
+            haptics.play(.rigid)
+        }, moved: { point in
+            move(to: point)
+        }, dropped: { point in
+            move(to: point)
+            guard let target = drag.drop() else { return }
+            haptics.play(.soft)
+            env.navigator.open(.capture(request(for: target)))
+        }, settled: {
+            drag.settle()
+        })
+    }
+
+    /// The dragged + over the page on show: its rows part where it is.
+    private func move(to point: CGPoint) {
+        let navigator = env.navigator
+        let route = navigator.visibleRoute
+        let scope = navigator.sheet == nil && navigator.cover == nil ? PhoneSelection.scope(for: route) : nil
+        let headings: Bool = if case .list = route { true } else { false }
+        env.plusDrag.move(to: point, scope: scope, rows: scope.map(env.selection.rows(in:)) ?? [], headings: headings)
+    }
+
+    /// New task where the + was dropped: in the list of the row it went
+    /// beside, after that row (or before the first), dated as the page
+    /// dates its tasks; a heading on a list's left edge; or the Inbox.
+    private func request(for target: PhonePlusDrag.Target) -> CaptureRequest {
+        let navigator = env.navigator
+        guard case let .gap(_, before, after, heading) = target else {
+            return CaptureRequest(listID: navigator.inboxListID)
+        }
+        let anchor = (after ?? before).flatMap { env.store.block(id: $0) }
+        var request: CaptureRequest
+        switch navigator.visibleRoute {
+        case let .list(id): request = CaptureRequest(listID: id)
+        case .inbox: request = CaptureRequest(listID: navigator.inboxListID)
+        case .calendar: request = CaptureRequest(listID: anchor?.listID, dueDay: anchor?.dueDate)
+        default: request = CaptureRequest(listID: anchor?.listID, dueToday: true)
+        }
+        request.placeAfter = after
+        request.placeBefore = after == nil ? before : nil
+        if heading { request.makesHeading = true }
+        return request
     }
 
     private var captureLabel: String {
@@ -493,13 +669,16 @@ struct TrayHost: View {
                            announces: announces)
                     .id(message.id)
                     .padding(.horizontal, OLMetrics.gutter)
-                    .transition(style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    // Rises 12 pt as it fades in, and leaves fading down.
+                    .transition(style.reduceMotion ? .opacity
+                        : .asymmetric(insertion: .offset(y: 12).combined(with: .opacity),
+                                      removal: .offset(y: 10).combined(with: .opacity)))
             }
         }
         // The outgoing toast crosses the dock while animating away. Once
         // dismissed it must not swallow a tap intended for the tab below.
         .allowsHitTesting(tray.message != nil)
-        .animation(style.fading(OLStyle.progress), value: tray.message?.id)
+        .animation(style.fading(OLStyle.snappy), value: tray.message?.id)
     }
 }
 

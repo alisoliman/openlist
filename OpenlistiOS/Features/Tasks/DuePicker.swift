@@ -169,45 +169,30 @@ struct DuePickerForm: View {
     }
 }
 
-/// A row's due date as a menu, Task detail's When choices for the day: a
-/// quick day, the date picker or Clear, so a task moves without opening it.
-struct PhoneDueMenu: View {
-    /// How the menu draws the date: the trailing words of an `OLTaskRow`,
-    /// or the chip of an `OLTaskChipRow`.
+/// A row's date as a button: it opens the date sheet (`PhoneSwipeDate`),
+/// as swiping the row right does. Its label rolls when the date changes.
+struct PhoneDueButton: View {
+    /// How the button draws the date: the trailing words of an `OLTaskRow`,
+    /// or the value of an `OLTaskChipRow`.
     enum Style { case text, chip }
 
     let task: Block
-    /// The row's date as it reads, which the menu draws in its place.
+    /// The row's date as it reads, which the button draws in its place.
     let trailing: OLTrailing
     var style: Style = .text
     @Environment(PhoneEnvironment.self) private var env
-    @State private var picksDate = false
-    /// The picker's choice, saved once its sheet has gone: a cleared or moved
-    /// date can take this menu off the row, which mustn't happen under a
-    /// sheet still closing.
-    @State private var picked: (date: Date?, includesTime: Bool)?
-    /// Tonight was picked in the sheet: planned once it has gone.
-    @State private var picksTonight = false
+    @Environment(\.olStyle) private var olStyle
 
     var body: some View {
-        let actions = env.actions
-        let now = env.now
-        let calendar = env.settings.calendar
-        Menu {
-            Button("Due date…", systemImage: "calendar") { picksDate = true }
-            ForEach([PhoneDay.today, .tomorrow, .nextWeek]) { day in
-                Button(day.title) { actions.schedule([task], on: day.date(now: now, calendar: calendar)) }
-                if day == .today {
-                    Button("Tonight", systemImage: "moon") { actions.scheduleTonight([task]) }
-                }
-            }
-            Button("Clear due date", systemImage: "xmark", role: .destructive) { actions.schedule([task], on: nil) }
+        Button {
+            guard env.navigator.lift == nil else { return }
+            env.navigator.openDateSheet([task.id])
         } label: {
             switch style {
             case .text:
                 // The date at the top of a 44 pt target, at least as wide, as the
                 // row asks of its control: it reaches down, clear of the title.
-                OLTrailingView(trailing)
+                value
                     .padding(.horizontal, 10)
                     .frame(minWidth: 44, minHeight: 44, alignment: .top)
                     .contentShape(.rect)
@@ -215,7 +200,7 @@ struct PhoneDueMenu: View {
                 // The row's value in the middle of the target the row centres
                 // on it (`OLTaskRowMetrics.dueTarget`), filling it: the target
                 // is what VoiceOver and a finger find.
-                OLTrailingView(trailing)
+                value
                     .frame(minWidth: OLTaskRowMetrics.dueTarget, minHeight: OLTaskRowMetrics.dueTarget)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)
@@ -223,23 +208,16 @@ struct PhoneDueMenu: View {
             }
         }
         .buttonStyle(OLRowPressStyle())
-        .accessibilityLabel("Due date")
+        .accessibilityLabel(trailing.symbol == "flag" ? "Deadline" : "Date")
         .accessibilityValue(trailing.accessibilityLabel ?? trailing.text ?? "")
-        .accessibilityHint("Changes when \(task.displayTitle) is due")
+        .accessibilityHint("Changes when \(task.displayTitle) is planned")
         .accessibilityIdentifier("task.due.\(task.displayTitle)")
-        .sheet(isPresented: $picksDate) {
-            if picksTonight {
-                picksTonight = false
-                return actions.scheduleTonight([task])
-            }
-            guard let picked else { return }
-            self.picked = nil
-            actions.schedule([task], on: picked.date, includesTime: picked.includesTime)
-        } content: {
-            DuePickerSheet(date: task.dueDate, includesTime: task.includesTime, now: now,
-                           onTonight: { picksTonight = true }) { picked = ($0, $1) }
-        }
-        // Somewhere else taking the screen takes the picker with it.
-        .onChange(of: env.navigator.arrivals) { picksDate = false }
+    }
+
+    /// The value, its words rolling to a new date.
+    private var value: some View {
+        OLTrailingView(trailing)
+            .contentTransition(.numericText())
+            .animation(olStyle.fading(OLStyle.snappy), value: trailing)
     }
 }

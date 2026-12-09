@@ -8,7 +8,7 @@ import SwiftUI
 /// Lists as the 2030 canvas draws them (`PhoneLists`): the Inbox first, its
 /// captures to file, then each list as a tile of its progress ring in its
 /// colour over its name, two to a row, and under them Someday and Done.
-/// ⋯ holds the rest: every task across the lists, labels, Find, archived
+/// ⋯ holds the rest: every task across the lists, labels, archived
 /// lists and Settings; + makes a list.
 struct ListsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
@@ -70,6 +70,7 @@ struct ListsScreen: View {
                 }
             }
         }
+        .olPullToSearch { navigator.openSearch() }
         .alert("New list", isPresented: $namesList) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -85,15 +86,17 @@ struct ListsScreen: View {
     /// Someday's tasks: Find's "someday" (`Block.isSomeday`).
     static let somedayQuery = "someday"
 
-    /// Lists' ⋯: the view, labels, Find, archived lists and Settings.
+    /// Lists' ⋯: the view, labels, archived lists and Settings. Pulling the
+    /// page down searches (`PhoneSearch`).
     private func options(archived: [TaskList]) -> some View {
         let navigator = env.navigator
         return Menu {
+            Button("Search", systemImage: "magnifyingglass") { navigator.openSearch() }
+                .accessibilityIdentifier("lists.search")
             Picker("View", selection: $mode) {
                 Label("Lists", systemImage: "square.grid.2x2").tag(ListsViewMode.cards)
                 Label("All tasks", systemImage: "checklist").tag(ListsViewMode.tasks)
             }
-            Button("Find", systemImage: "magnifyingglass") { navigator.open(.find("")) }
             if !library.labels.isEmpty {
                 let query = library.findQuery
                 Menu("Labels", systemImage: "tag") {

@@ -6,229 +6,195 @@
 import XCTest
 
 /// Exercises the actual drags and saved results, so gesture recognition,
-/// row buttons, undo and the settings chosen by a person are tested together.
+/// row buttons, undo and the settings chosen by a person are tested together:
+/// swiping right opens the date sheet (`PhoneSwipeDate`), left selects
+/// (`PhoneSelect`), and the select bar acts on every task picked.
 final class TaskSwipeUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }
 
     @MainActor
-    func testLongRightAddsTodayWithoutChangingDueDateAndSurvivesRelaunch() {
+    func testSwipeRightOpensTheDateSheetAndATileMovesTheTask() {
         let app = launch("list:Reading")
         let title = "Start Piranesi"
-        drag(row(title, in: app), from: 0.22, to: 0.96)
-        XCTAssertTrue(app.staticTexts["Planned “Start Piranesi” for today"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["tray.action"].exists)
-        app.buttons[title].tap()
-        app.waitForScreen("screen.taskDetail")
-        XCTAssertTrue(app.detailIsPlannedForToday())
-        XCTAssertTrue(app.detailHasNoDueDate, "Planning a task must preserve its due date")
-        snapshot(app, "swipe-long-right-planned")
-        app.buttons["Back to Reading"].tap()
-        app.waitForScreen("screen.list")
-        drag(row(title, in: app), from: 0.22, to: 0.96)
-        app.buttons[title].tap()
-        app.waitForScreen("screen.taskDetail")
-        XCTAssertTrue(app.detailIsPlannedForToday(), "A second long swipe keeps the task in Today")
-
-        app.launchEnvironment["OpenlistOpenRoute"] = "today"
-        app.launch()
-        app.waitForScreen("screen.today", timeout: 30)
-        reveal(app.buttons[title], in: app)
-        XCTAssertTrue(app.buttons[title].isHittable, "The task added by a long swipe belongs in Today after relaunch")
-        snapshot(app, "swipe-long-right-today-planned-group")
-        app.buttons[title].tap()
-        app.waitForScreen("screen.taskDetail")
-        XCTAssertTrue(app.detailIsPlannedForToday())
+        drag(row(title, in: app), from: 0.22, to: 0.9)
+        let sheet = app.screen("dateSheet")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Swiping right opens the date sheet")
+        XCTAssertTrue(app.buttons["dateSheet.today"].exists)
+        XCTAssertTrue(app.buttons["dateSheet.tonight"].exists)
+        XCTAssertTrue(app.buttons["dateSheet.someday"].exists)
+        XCTAssertTrue(app.buttons["dateSheet.day.13"].exists, "Two weeks of days")
+        XCTAssertTrue(app.buttons["dateSheet.deadline"].exists)
+        snapshot(app, "swipe-right-date-sheet")
+        app.buttons["dateSheet.tomorrow"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "One tap sets it and closes")
+        let due = app.buttons["task.due.\(title)"]
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
+        XCTAssertEqual(due.value as? String, "Tomorrow")
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(due.waitForNonExistence(timeout: 5), "Undo takes the date back off")
     }
 
     @MainActor
-    func testShortRightRevealsTwoActionsAndFlagCanBeUndone() {
+    func testAShortSwipeSpringsBackWithoutActing() {
         let app = launch("list:Reading")
-        let title = "Start Piranesi"
-        let task = row(title, in: app)
-        revealActions(task)
-        let first = task.buttons["task.swipe.first"]
-        let second = task.buttons["task.swipe.second"]
-        XCTAssertTrue(first.waitForExistence(timeout: 5))
-        XCTAssertTrue(second.exists)
-        XCTAssertEqual(first.label, "Move to list")
-        XCTAssertEqual(second.label, "Flag")
-        XCTAssertFalse(task.buttons["task.swipe.delete"].exists)
-        snapshot(app, "swipe-short-right-actions")
-        // The dock's SF Symbol exports identifier "tray" too. Every task
-        // mutation offers this distinct Undo control; revealing choices does not.
-        XCTAssertFalse(app.buttons["tray.action"].exists, "Revealing choices must not create an undoable mutation")
-        task.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.5)).tap()
-        XCTAssertFalse(first.exists, "Tapping the shifted row closes its revealed actions")
-        XCTAssertFalse(app.screen("screen.taskDetail").exists, "Closing the actions does not also open the task")
-        XCTAssertTrue(app.buttons["Complete Start Piranesi"].exists, "Closing the actions does not complete the task")
-        revealActions(task)
-        XCTAssertTrue(second.waitForExistence(timeout: 5))
-        second.tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “Start Piranesi”"].waitForExistence(timeout: 5))
-        app.buttons["tray.action"].tap()
-        app.buttons[title].tap()
-        app.waitForScreen("screen.taskDetail")
-        XCTAssertFalse(app.buttons["detail.flag"].exists, "Undo takes the flag back")
-        XCTAssertFalse(app.detailIsPlannedForToday(), "Revealing actions must not add the task to Today")
+        let task = row("Start Piranesi", in: app)
+        drag(task, from: 0.3, to: 0.42)
+        XCTAssertFalse(app.screen("dateSheet").waitForExistence(timeout: 2), "Short of the threshold nothing opens")
+        drag(task, from: 0.6, to: 0.48)
+        XCTAssertFalse(app.staticTexts["select.count"].waitForExistence(timeout: 2), "Nor does selection begin")
+        XCTAssertTrue(app.buttons["Complete Start Piranesi"].isHittable)
     }
 
     @MainActor
-    func testShortRightMoveFilesInboxTaskAndUndoRestoresIt() {
-        let app = launch("inbox")
-        let title = "Send Jun the photos from Nara"
-        let task = row(title, in: app)
-        revealActions(task)
-        task.buttons["task.swipe.first"].tap()
-        let home = app.buttons.matching(NSPredicate(format: "label == 'Home' OR label == '🏡 Home'")).firstMatch
-        XCTAssertTrue(home.waitForExistence(timeout: 5))
-        home.tap()
-        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 5), "Moving the capture files it out of Inbox")
-        snapshot(app, "swipe-moved-from-inbox")
+    func testSwipeLeftSelectsAndTheBarActsOnEveryTaskPicked() {
+        let app = launch("list:Reading")
+        drag(row("Start Piranesi", in: app), from: 0.8, to: 0.1)
+        let count = app.staticTexts["select.count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "Swiping left selects")
+        XCTAssertEqual(count.label, "1 selected")
+        XCTAssertTrue(app.screen("select.bar").exists, "The select bar takes the dock's place")
+        XCTAssertFalse(app.buttons["dock.today"].exists)
+        app.buttons["Finish The Overstory"].tap()
+        XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5), "A tap picks another")
+        XCTAssertFalse(app.screen("screen.taskDetail").exists, "Selecting, a tap doesn't open the task")
+        snapshot(app, "swipe-left-selection")
+        app.buttons["select.Flag"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged 2 tasks"].waitForExistence(timeout: 5))
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5), "Acting ends the selection")
+        XCTAssertTrue(app.buttons["dock.today"].waitForExistence(timeout: 5), "The dock comes back")
         app.buttons["tray.action"].tap()
-        XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5), "Undo restores the original Inbox membership")
     }
 
     @MainActor
-    func testBothProgrammableActionsPersistAndExecuteTheirNewChoices() {
+    func testDraggingDownTheRightEdgeSelectsRowByRow() {
+        let app = launch("list:Weekend in Kyoto")
+        let first = row("Renew passports", in: app)
+        drag(first, from: 0.8, to: 0.1)
+        XCTAssertTrue(app.staticTexts["1 selected"].waitForExistence(timeout: 5))
+        let window = app.windows.firstMatch
+        let top = window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: window.frame.width - 18, dy: first.frame.midY + first.frame.height))
+        top.press(forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: first.frame.height * 2.2)))
+        let picked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH '3 selected' OR label BEGINSWITH '4 selected'"),
+                                               object: app.staticTexts["select.count"])
+        XCTAssertEqual(XCTWaiter().wait(for: [picked], timeout: 5), .completed, "Every row the finger passed is picked")
+        snapshot(app, "select-right-edge")
+        app.buttons["select.done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["select.count"].waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSwipeSettingsChangeWhatEachSideDoes() {
         let app = launch("settings")
         app.openSwipeSettings()
-        let first = app.buttons["settings.swipe.first"]
-        reveal(first, in: app)
-        first.tap()
-        app.buttons["Tomorrow"].tap()
-        let second = app.buttons["settings.swipe.second"]
-        reveal(second, in: app)
-        second.tap()
-        app.buttons["Complete"].tap()
+        let right = app.buttons["settings.swipe.right"], left = app.buttons["settings.swipe.left"]
+        reveal(left, in: app)
+        XCTAssertTrue(right.label.contains("Date"))
+        XCTAssertTrue(left.label.contains("Select"))
+        right.tap()
+        pick("Flag", in: app)
+        left.tap()
+        pick("Trash", in: app)
         snapshot(app, "swipe-settings-configured")
 
         app.launch()
         app.waitForScreen("screen.settings", timeout: 30)
         app.openSwipeSettings()
-        reveal(app.buttons["settings.swipe.first"], in: app)
-        XCTAssertTrue(app.buttons["settings.swipe.first"].label.contains("Tomorrow"))
-        XCTAssertTrue(app.buttons["settings.swipe.second"].label.contains("Complete"))
+        reveal(app.buttons["settings.swipe.left"], in: app)
+        XCTAssertTrue(app.buttons["settings.swipe.right"].label.contains("Flag"), "The choice survives a relaunch")
+        XCTAssertTrue(app.buttons["settings.swipe.left"].label.contains("Trash"))
+
         app.launchEnvironment["OpenlistOpenRoute"] = "list:Reading"
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         let title = "Start Piranesi"
-        let task = row(title, in: app)
-        revealActions(task)
-        XCTAssertEqual(task.buttons["task.swipe.first"].label, "Tomorrow")
-        XCTAssertEqual(task.buttons["task.swipe.second"].label, "Complete")
-        task.buttons["task.swipe.first"].tap()
-        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
-        // On the title: XCUITest's own tap point for a row whose date arrived
-        // in place falls on the edge of the date's target.
-        app.buttons[title].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
-        app.waitForScreen("screen.taskDetail")
-        XCTAssertTrue(app.buttons["detail.when"].label.contains("Tomorrow"))
-        app.buttons["Back to Reading"].tap()
-        app.waitForScreen("screen.list")
-        revealActions(task)
-        task.buttons["task.swipe.second"].tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["Completed “Start Piranesi”"].waitForExistence(timeout: 5))
+        drag(row(title, in: app), from: 0.22, to: 0.9)
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “\(title)”"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
-        XCTAssertTrue(app.buttons["Complete Start Piranesi"].waitForExistence(timeout: 5))
+        drag(row(title, in: app), from: 0.8, to: 0.1)
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “\(title)” to Trash"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 5))
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
+    }
+
+    /// The open menu's choice, not Settings' own row of that name.
+    @MainActor
+    private func pick(_ choice: String, in app: XCUIApplication) {
+        let items = app.buttons.matching(NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH 'settings.')", choice))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 5))
+        (items.allElementsBoundByIndex.last(where: \.isHittable) ?? items.firstMatch).tap()
     }
 
     @MainActor
-    func testShortLeftDeleteHasUndoAndLongLeftPersistsInTrash() {
+    func testHoldingARowLiftsItWithItsMenu() {
         let app = launch("list:Reading")
         let title = "Start Piranesi"
-        let task = row(title, in: app)
-        let start = task.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -94, dy: 0)))
-        let delete = task.buttons["task.swipe.delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 5))
-        snapshot(app, "swipe-left-delete")
-        delete.tap()
-        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
+        app.buttons[title].press(forDuration: 1)
+        let lift = app.screen("lift")
+        XCTAssertTrue(lift.waitForExistence(timeout: 5), "The row lifts with its menu")
+        for item in ["lift.today", "lift.tonight", "lift.tmrw", "lift.more", "lift.Move to list…", "lift.Flag",
+                     "lift.Start focus", "lift.Move to Trash"] {
+            XCTAssertTrue(app.buttons[item].exists, "The menu offers \(item)")
+        }
+        XCTAssertFalse(app.screen("screen.taskDetail").exists, "The finger lifting doesn't open the task")
+        XCTAssertEqual(app.buttons["lift.more"].label, "More dates")
+        snapshot(app, "long-press-menu")
+        app.buttons["lift.Flag"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “\(title)”"].waitForExistence(timeout: 5))
+        XCTAssertTrue(lift.waitForNonExistence(timeout: 5))
+        app.buttons[title].press(forDuration: 1)
+        XCTAssertTrue(app.buttons["lift.more"].waitForExistence(timeout: 5))
+        app.buttons["lift.more"].tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5), "More opens the date sheet")
+    }
+
+    /// The lifted row's menu does what it says, each with Undo where it
+    /// changes the task: a tile, Copy link, Move to list…, Move to Trash,
+    /// and Start focus.
+    @MainActor
+    func testTheLiftedRowsMenuActs() {
+        let app = launch("list:Reading")
+        let title = "Start Piranesi"
+        func hold() {
+            app.buttons[title].press(forDuration: 1)
+            XCTAssertTrue(app.screen("lift").waitForExistence(timeout: 5))
+        }
+        hold()
+        app.buttons["lift.tmrw"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(app.buttons["task.due.\(title)"].waitForNonExistence(timeout: 5), "Undo takes the day back off")
+
+        hold()
+        if app.buttons["lift.Copy link"].exists {
+            app.buttons["lift.Copy link"].tap()
+            XCTAssertTrue(app.screen("tray").staticTexts["Copied a link to “\(title)”"].waitForExistence(timeout: 5))
+            hold()
+        }
+        app.buttons["lift.Move to list…"].tap()
+        let picker = app.waitForScreen("screen.listPicker")
+        let kyoto = picker.buttons["Weekend in Kyoto"]
+        XCTAssertTrue(kyoto.waitForExistence(timeout: 5))
+        kyoto.tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “\(title)” to Weekend in Kyoto"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 5))
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5), "Undo brings it back")
+
+        hold()
+        app.buttons["lift.Move to Trash"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “\(title)” to Trash"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
 
-        drag(task, from: 0.88, to: 0.06)
-        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 5))
-        app.launchEnvironment["OpenlistOpenRoute"] = "trash"
-        app.launch()
-        app.waitForScreen("screen.trash", timeout: 30)
-        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 5), "Left swipe moves the task to recoverable Trash")
-        snapshot(app, "swipe-deleted-in-trash")
-    }
-
-    @MainActor
-    func testLongRightOnAnArchivedListDoesNotPretendToAddToday() {
-        let app = launch("lists")
-        app.buttons["Reading"].firstMatch.press(forDuration: 1)
-        app.buttons["Archive"].tap()
-        XCTAssertTrue(app.staticTexts["Archived “Reading”"].waitForExistence(timeout: 5))
-
-        // Reopening the saved archived list also clears the archive's Undo
-        // message, so any new action below has its own observable feedback.
-        app.launchEnvironment["OpenlistOpenRoute"] = "list:Reading"
-        app.launch()
-        app.waitForScreen("screen.list", timeout: 30)
-        let title = "Start Piranesi"
-        let task = row(title, in: app)
-        drag(task, from: 0.22, to: 0.96)
-        XCTAssertTrue(task.buttons["task.swipe.first"].waitForExistence(timeout: 5))
-        XCTAssertTrue(task.buttons["task.swipe.second"].exists)
-        snapshot(app, "swipe-archived-list-shortcuts")
-        XCTAssertFalse(app.buttons["tray.action"].exists, "An archived task cannot be added to the active Today view")
-        task.buttons["task.swipe.close"].tap()
-        let closeGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
-                                                  object: task.buttons["task.swipe.close"])
-        let shortcutsGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
-                                                      object: task.buttons["task.swipe.first"])
-        let closed = XCTWaiter().wait(for: [closeGone, shortcutsGone], timeout: 5)
-        snapshot(app, "swipe-archived-after-close")
-        XCTAssertEqual(closed, .completed, "Closing the archived row must dismiss its overlay and shortcuts.\n\(app.debugDescription)")
-        XCTAssertFalse(app.screen("screen.taskDetail").exists, "Closing the actions does not also open the task")
-        XCTAssertTrue(app.buttons["Complete Start Piranesi"].exists, "Closing the actions does not complete the task")
-        app.buttons[title].tap()
-        let detailOpened = app.screen("screen.taskDetail").waitForExistence(timeout: 10)
-        snapshot(app, "swipe-archived-after-detail-tap")
-        if !detailOpened {
-            let hierarchy = app.debugDescription
-            let attachment = XCTAttachment(string: hierarchy)
-            attachment.name = "swipe-archived-missing-detail-hierarchy"
-            attachment.lifetime = .keepAlways
-            add(attachment)
-            XCTFail("The archived task detail did not open after the actions closed.\n\(hierarchy)")
-        }
-        XCTAssertFalse(app.detailIsPlannedForToday())
-        XCTAssertTrue(app.detailHasNoDueDate)
-    }
-
-    @MainActor
-    func testConfiguredStartWorkingOpensTheSelectedTaskAndCanPause() {
-        let app = launch("settings")
-        app.openSwipeSettings()
-        let first = app.buttons["settings.swipe.first"]
-        reveal(first, in: app)
-        first.tap()
-        app.buttons["Start working"].tap()
-        app.launchEnvironment["OpenlistOpenRoute"] = "list:Reading"
-        app.launch()
-        app.waitForScreen("screen.list", timeout: 30)
-        let task = row("Start Piranesi", in: app)
-        revealActions(task)
-        XCTAssertEqual(task.buttons["task.swipe.first"].label, "Start working")
-        task.buttons["task.swipe.first"].tap()
-        app.waitForScreen("screen.working")
-        XCTAssertTrue(app.staticTexts["Start Piranesi"].waitForExistence(timeout: 5))
-        let pause = app.buttons["working.pause"]
-        XCTAssertEqual(pause.label, "Pause")
-        XCTAssertTrue(pause.isHittable)
-        snapshot(app, "swipe-configured-start-working")
-        pause.tap()
-        let paused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Resume'"), object: pause)
-        XCTAssertEqual(XCTWaiter().wait(for: [paused], timeout: 5), .completed)
+        hold()
+        app.buttons["lift.Start focus"].tap()
+        app.waitForScreen("screen.working", timeout: 20)
     }
 
     @MainActor
@@ -245,12 +211,6 @@ final class TaskSwipeUITests: XCTestCase {
         let element = app.screen("task.swipe.\(title)")
         XCTAssertTrue(element.waitForExistence(timeout: 10), "Missing swipe row for \(title)")
         return element
-    }
-
-    @MainActor
-    private func revealActions(_ row: XCUIElement) {
-        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 94, dy: 0)))
     }
 
     @MainActor

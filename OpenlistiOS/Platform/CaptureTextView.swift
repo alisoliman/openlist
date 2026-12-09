@@ -19,6 +19,10 @@ struct CaptureTextView: UIViewRepresentable {
         let text: String
         let color: UIColor
         var mark: Mark?
+        /// The token's wash, a rounded rectangle behind its words.
+        var wash: UIColor?
+        /// Set in semibold, as a token is.
+        var bold = false
     }
 
     @Binding var text: String
@@ -33,6 +37,8 @@ struct CaptureTextView: UIViewRepresentable {
     /// A line drawn in the empty field instead of `prompt`, in the prompt's
     /// grey: an example of what can be typed. VoiceOver still hears `prompt`.
     var example: String?
+    /// Room between wrapped lines, for the tokens' washes.
+    var lineSpacing: CGFloat = 0
     let onReturn: () -> Void
 
     func makeUIView(context: Context) -> FieldView {
@@ -54,6 +60,8 @@ struct CaptureTextView: UIViewRepresentable {
         view.font = Self.font(for: context.environment, style: textStyle)
         view.tintColor = OL.Pair.accent.uiColor
         view.placeholder = example ?? prompt
+        view.lineSpacing = lineSpacing
+        view.reducesMotion = context.environment.olStyle.reduceMotion
         if view.text != text { Self.replace(view, with: text, keepingFromEnd: 0) }
         Self.style(view, runs: runs)
         view.wantsFocus = isFocused
@@ -101,19 +109,36 @@ struct CaptureTextView: UIViewRepresentable {
     /// are; not while a word is being composed, which has its own marks.
     static func style(_ view: FieldView, runs: [Run]) {
         let font = view.font ?? .preferredFont(forTextStyle: .title3)
+        let bold = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
         let ink = OL.Pair.ink.uiColor
-        view.typingAttributes = [.font: font, .foregroundColor: ink]
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = view.lineSpacing
+        view.typingAttributes = [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
         guard view.markedTextRange == nil else { return }
         let storage = view.textStorage
         let whole = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
-        storage.setAttributes([.font: font, .foregroundColor: ink], range: whole)
+        storage.setAttributes([.font: font, .foregroundColor: ink, .paragraphStyle: paragraph], range: whole)
+        var washes: [FieldView.Wash] = []
         if runs.map(\.text).joined() == view.text {
             var location = 0
             for run in runs {
                 let range = NSRange(location: location, length: (run.text as NSString).length)
                 location += range.length
-                var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: run.color]
+                if let wash = run.wash {
+                    // A token and the next one a space away ("mon 9am") are
+                    // one wash, as the design draws them.
+                    if let last = washes.last, last.color == wash,
+                       last.range.location + last.range.length + 1 == range.location,
+                       (view.text as NSString).substring(with: NSRange(location: range.location - 1, length: 1)) == " " {
+                        let merged = NSRange(location: last.range.location, length: range.location + range.length - last.range.location)
+                        washes[washes.count - 1] = .init(range: merged, text: last.text + " " + run.text, color: wash)
+                    } else {
+                        washes.append(.init(range: range, text: run.text, color: wash))
+                    }
+                }
+                var attributes: [NSAttributedString.Key: Any] = [.font: run.bold ? bold : font, .foregroundColor: run.color,
+                                                                 .paragraphStyle: paragraph]
                 switch run.mark {
                 case .underline:
                     attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
@@ -126,7 +151,17 @@ struct CaptureTextView: UIViewRepresentable {
                 storage.setAttributes(attributes, range: range)
             }
         }
+        // Room for each wash's padding: the letter before it and its own
+        // last letter stand a little further off.
+        for wash in washes {
+            if wash.range.location > 0 {
+                storage.addAttribute(.kern, value: FieldView.washPadding, range: NSRange(location: wash.range.location - 1, length: 1))
+            }
+            storage.addAttribute(.kern, value: FieldView.washPadding,
+                                 range: NSRange(location: wash.range.location + wash.range.length - 1, length: 1))
+        }
         storage.endEditing()
+        view.washes = washes
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -168,6 +203,26 @@ struct CaptureTextView: UIViewRepresentable {
         /// Whether the screen wants the keyboard here, once in a window.
         var wantsFocus = false
         let placeholderLabel = UILabel()
+        var lineSpacing: CGFloat = 0
+
+        /// A token's wash: where it is, its words, and its colour.
+        struct Wash: Equatable {
+            let range: NSRange
+            let text: String
+            let color: UIColor
+        }
+
+        /// The tokens' washes, drawn behind the words as rounded
+        /// rectangles; a new one fades in as it's recognised.
+        var washes: [Wash] = [] {
+            didSet { if washes != oldValue { setNeedsLayout() } }
+        }
+        /// The app's Reduce motion (`OLStyle.reduceMotion`): the system's or
+        /// a launch's own; a new wash then simply appears.
+        var reducesMotion = false
+        private var washLayers: [String: CAShapeLayer] = [:]
+        /// A wash's padding either side of its words.
+        static let washPadding: CGFloat = 6
 
         var placeholder: String {
             get { placeholderLabel.text ?? "" }
@@ -201,6 +256,66 @@ struct CaptureTextView: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             placeholderLabel.frame = CGRect(origin: .zero, size: placeholderLabel.sizeThatFits(bounds.size))
+            drawWashes()
+        }
+
+        override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+            super.traitCollectionDidChange(previousTraitCollection)
+            for layer in washLayers.values { layer.removeFromSuperlayer() }
+            washLayers = [:]
+            setNeedsLayout()
+        }
+
+        /// Each wash a rounded rectangle 7 pt round, `washPadding` wider than
+        /// its words each side, a line at a time, under the text.
+        private func drawWashes() {
+            var kept: Set<String> = []
+            var seen: [String: Int] = [:]
+            for wash in washes {
+                guard let start = position(from: beginningOfDocument, offset: wash.range.location),
+                      let end = position(from: start, offset: wash.range.length),
+                      let range = textRange(from: start, to: end) else { continue }
+                let rects = selectionRects(for: range).map(\.rect).filter { $0.width > 0 && $0.height > 0 && !$0.isNull }
+                guard !rects.isEmpty else { continue }
+                let path = UIBezierPath()
+                let lineHeight = font?.lineHeight ?? 24
+                for rect in rects {
+                    let height = min(rect.height, lineHeight + 2)
+                    // Its words' last letter carries the padding after it.
+                    let box = CGRect(x: rect.minX - Self.washPadding,
+                                     y: rect.minY + (rect.height - lineSpacing - height) / 2 + 0.5,
+                                     width: rect.width + Self.washPadding, height: height)
+                    path.append(UIBezierPath(roundedRect: box, cornerRadius: 7))
+                }
+                let index = seen[wash.text, default: 0]
+                seen[wash.text] = index + 1
+                let key = "\(wash.text)#\(index)"
+                kept.insert(key)
+                let layer: CAShapeLayer
+                if let existing = washLayers[key] {
+                    layer = existing
+                } else {
+                    layer = CAShapeLayer()
+                    self.layer.insertSublayer(layer, at: 0)
+                    washLayers[key] = layer
+                    if !reducesMotion {
+                        let fade = CABasicAnimation(keyPath: "opacity")
+                        fade.fromValue = 0
+                        fade.toValue = 1
+                        fade.duration = 0.2
+                        layer.add(fade, forKey: "wash")
+                    }
+                }
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                layer.path = path.cgPath
+                layer.fillColor = wash.color.resolvedColor(with: traitCollection).cgColor
+                CATransaction.commit()
+            }
+            for (key, layer) in washLayers where !kept.contains(key) {
+                layer.removeFromSuperlayer()
+                washLayers[key] = nil
+            }
         }
 
         override func didMoveToWindow() {

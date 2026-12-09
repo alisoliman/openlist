@@ -64,7 +64,7 @@ final class ShellUITests: XCTestCase {
 
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        app.buttons["Cancel"].tap()
+        app.swipeCaptureDown()
         app.waitForScreenToClose("screen.capture")
 
         app.openSettings()

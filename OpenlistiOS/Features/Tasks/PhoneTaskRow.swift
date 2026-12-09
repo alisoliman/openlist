@@ -16,13 +16,14 @@ enum PhoneRowContext: Equatable {
     case calendar
 }
 
-/// A task as a card row (`OLTaskChipRow`): its checkbox ticks through
-/// `PhoneActions`, so it dwells with Undo, its date chip offers other days,
-/// and the rest opens Task detail. Long-pressing offers the task's quick
-/// actions. Open in an iPad's task column beside it, the row sits in the
-/// shell's selection wash and reads as selected, as a split view's row does.
-/// An open task's priority (a flag and its word) and its star end the
-/// title's first line, whatever date the row shows.
+/// A task as a row (`OLTaskChipRow`): its checkbox ticks through
+/// `PhoneActions`, so it dwells with its countdown; its date opens the date
+/// sheet, as swiping right does; swiping left selects it; holding it lifts
+/// it with its menu; and the rest opens Task detail. In its page's
+/// selection a tap picks it instead. Open in an iPad's task column beside
+/// it, the row sits in the shell's selection wash and reads as selected, as
+/// a split view's row does. A flagged task's flag ends the title's first
+/// line, whatever date the row shows.
 struct PhoneTaskRow: View {
     let task: Block
     var context: PhoneRowContext = .list
@@ -46,9 +47,11 @@ struct PhoneTaskRow: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olOpenTaskID) private var openTaskID
+    @Environment(\.olSelectionScope) private var selectionScope
 
     var body: some View {
         let actions = env.actions
+        let navigator = env.navigator
         let closing = actions.isClosing(task.id)
         let isOpen = openTaskID == task.id
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
@@ -59,6 +62,11 @@ struct PhoneTaskRow: View {
         let list = subtitle == nil ? nil : library.list(task.listID)
         let source = context == .today && subtitle != list?.displayTitle ? nil : list
         let state = Self.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar)
+        let selection = env.selection
+        let selecting = selection.isSelecting(in: selectionScope)
+        let selectable = selecting && !task.isCompleted && !closing
+        let picked = selectable && selection.contains(task.id)
+        let pick = { if selectable { selection.toggle(task.id) } }
         OLTaskChipRow(title: task.displayTitle,
                       state: state,
                       // The one flag (a priority from an older version reads
@@ -74,22 +82,34 @@ struct PhoneTaskRow: View {
                       emphasizesTitle: emphasizesTitle,
                       trailing: trailing,
                       separator: separator,
-                      onToggle: { actions.toggle(task) },
-                      onOpen: { env.navigator.open(.taskDetail(task.id)) },
-                      dueControl: Self.dueMenu(for: task, trailing: trailing, closing: closing, style: .chip),
+                      onToggle: selecting ? pick : {
+                          // The finger lifting off a row it just lifted isn't a tap.
+                          guard navigator.lift == nil else { return }
+                          actions.tick(task)
+                      },
+                      onOpen: selecting ? pick : {
+                          guard navigator.lift == nil else { return }
+                          navigator.open(.taskDetail(task.id))
+                      },
+                      openHint: selecting ? (selectable ? "Selects the task" : "") : "Opens the task",
+                      dueControl: selecting ? nil : Self.dueControl(for: task, trailing: trailing, closing: closing,
+                                                                    style: .chip),
                       isOpen: isOpen,
-                      dwell: closing ? actions.dwells[task.id] : nil)
+                      dwell: closing ? actions.dwells[task.id] : nil,
+                      selectionMark: selectable ? picked : nil)
             .background(isOpen ? OL.selectionWash : .clear)
-            .contextMenu { PhoneTaskMenu(task: task) }
+            .phoneRowSelection(task.id, picked: picked)
+            .phoneTaskLift(task)
             .phoneTaskSwipe(task)
+            .phoneDropGap(task.id)
     }
 
-    /// The menu that changes an open task's date from its row, where the row
-    /// shows that date. Not while it dwells: ticked, it's on its way out.
-    static func dueMenu(for task: Block, trailing: OLTrailing?, closing: Bool,
-                        style: PhoneDueMenu.Style = .text) -> PhoneDueMenu? {
-        guard let trailing, trailing.isDue, !closing, !task.isCompleted else { return nil }
-        return PhoneDueMenu(task: task, trailing: trailing, style: style)
+    /// The date at a row's end as a button that opens the date sheet, where
+    /// the row shows a date. Not while it dwells: ticked, it's on its way out.
+    static func dueControl(for task: Block, trailing: OLTrailing?, closing: Bool,
+                           style: PhoneDueButton.Style = .text) -> PhoneDueButton? {
+        guard let trailing, trailing.isDue || trailing.symbol == "flag", !closing, !task.isCompleted else { return nil }
+        return PhoneDueButton(task: task, trailing: trailing, style: style)
     }
 
     /// The passage of the note that holds the words the title doesn't, when
@@ -199,38 +219,37 @@ enum RecurrenceWording {
     }
 }
 
-/// A task's long-press menu: the quick changes a row offers without opening it.
-struct PhoneTaskMenu: View {
-    let task: Block
+/// A row's place in its page's selection: picked, the ink's faint well
+/// round it, reaching 10 pt past its edges; and where it is on screen, for
+/// the right edge's drag.
+private struct PhoneRowSelection: ViewModifier {
+    let id: UUID
+    let picked: Bool
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olSelectionScope) private var selectionScope
 
-    var body: some View {
-        let actions = env.actions
-        let store = env.store
-        let now = env.now
-        if !task.isCompleted {
-            Button(task.isFlagged ? "Unflag" : "Flag", systemImage: task.isFlagged ? "flag.slash" : "flag") {
-                actions.setFlagged(!task.isFlagged, for: [task])
-            }
-            let planned = task.isPlanned(on: now, calendar: env.settings.calendar)
-            Button(planned ? "Remove from today" : "Plan for today", systemImage: "sun.max") {
-                actions.edit([task], planned ? "Removed “\(task.displayTitle)” from today" : "Planned “\(task.displayTitle)” for today",
-                             icon: "sun.max") {
-                    if planned { store.deselectForToday($0) } else { store.selectForToday($0, now: now) }
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if picked {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(OL.line)
+                        .padding(.horizontal, -10)
+                        .transition(.opacity)
                 }
             }
-            let calendar = env.settings.calendar
-            let tonight = task.isEvening && task.dueDate.map { calendar.isDate($0, inSameDayAs: now) } == true
-            if !tonight {
-                Button("Tonight", systemImage: "moon") { actions.scheduleTonight([task]) }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                if let selectionScope { env.selection.report(id, in: selectionScope, frame: frame) }
             }
-            Button("Start working", systemImage: "play") {
-                if env.actions.startWork(task) { env.navigator.open(.working) }
-            }
-        }
-        Button("Move to Trash", systemImage: "trash", role: .destructive) {
-            actions.trash([task])
-        }
+            .onDisappear { if let selectionScope { env.selection.report(id, in: selectionScope, frame: nil) } }
+            .accessibilityAddTraits(picked ? .isSelected : [])
+    }
+}
+
+extension View {
+    /// A task row's selection well and place, for `PhoneSelect`.
+    func phoneRowSelection(_ id: UUID, picked: Bool) -> some View {
+        modifier(PhoneRowSelection(id: id, picked: picked))
     }
 }
 

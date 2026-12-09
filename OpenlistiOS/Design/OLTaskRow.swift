@@ -90,23 +90,26 @@ struct OLCheckmark: View {
         .frame(width: size, height: size)
         // The tick draws in; under Reduce Motion it fades in as quickly.
         .animation(style.fading(OLStyle.snappy), value: state)
-        // A tick lands: the box gives under the finger and springs back a
-        // little past full size as a ring of green goes out from it and
-        // fades, the one reward a task list owes every finished task. Under
-        // Reduce motion the tick draws as before, without the pop.
+        // A tick lands (`PhoneComplete`'s step 2): the box gives under the
+        // finger and springs past full size, to the artboard's 28 of 24,
+        // inside a 6 pt halo of the ink at .08, then settles. Under Reduce
+        // motion the tick draws as before, without the pop.
         .background {
             Circle()
-                .stroke(OL.success, lineWidth: 1.5)
+                .fill(OL.ink.opacity(0.08))
                 .keyframeAnimator(initialValue: Burst(), trigger: ticks) { ring, burst in
                     ring.scaleEffect(burst.scale).opacity(burst.opacity)
                 } keyframes: { _ in
                     KeyframeTrack(\.scale) {
                         MoveKeyframe(1)
-                        CubicKeyframe(1.9, duration: 0.45)
+                        SpringKeyframe(40.0 / 24, duration: 0.22, spring: .snappy)
+                        CubicKeyframe(40.0 / 24, duration: 0.18)
                     }
                     KeyframeTrack(\.opacity) {
-                        MoveKeyframe(0.6)
-                        CubicKeyframe(0, duration: 0.45)
+                        MoveKeyframe(0)
+                        CubicKeyframe(1, duration: 0.1)
+                        CubicKeyframe(1, duration: 0.2)
+                        CubicKeyframe(0, duration: 0.25)
                     }
                 }
         }
@@ -114,7 +117,8 @@ struct OLCheckmark: View {
             box.scaleEffect(scale)
         } keyframes: { _ in
             MoveKeyframe(0.86)
-            SpringKeyframe(1, duration: 0.4, spring: .init(duration: 0.4, bounce: 0.55))
+            SpringKeyframe(28.0 / 24, duration: 0.2, spring: .bouncy)
+            SpringKeyframe(1, duration: 0.3, spring: .init(duration: 0.3, bounce: 0.3))
         }
         .onChange(of: state) { old, new in
             if new == .done, old != .done, !style.reduceMotion { ticks += 1 }

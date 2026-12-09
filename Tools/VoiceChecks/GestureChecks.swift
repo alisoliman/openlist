@@ -1,3 +1,4 @@
+import CoreGraphics
 func runCaptureGestureChecks() {
     var press = CapturePress()
     check(press.end(inside: true) == nil, "A release without a touch cannot open a draft")
@@ -6,15 +7,17 @@ func runCaptureGestureChecks() {
     check(press.end(inside: true) == .typed && !press.isPressed, "A tap opens the normal typed draft exactly once")
     check(press.end(inside: true) == nil, "A repeated release cannot open another draft")
     press.begin()
-    check(press.recognizeHold() == .voice, "A deliberate hold opens voice on recognition, before release")
-    check(press.end(inside: true) == nil, "Releasing a long press cannot fire the typed action or stop recording")
+    check(press.recognizeHold(), "A deliberate hold lifts the +")
+    check(press.end(inside: true) == nil, "Releasing a hold cannot fire the typed action")
+    check(press.endHold() == .voice, "A hold let go in place listens, once")
+    check(press.endHold() == nil, "A repeated end listens no more")
     press.begin()
-    check(press.recognizeHold() == .voice && press.recognizeHold() == nil, "Repeated hold callbacks only open voice once")
-    press.begin()
-    check(press.end(inside: true) == nil, "A duplicate touch-down during a hold cannot rearm a tap")
+    check(press.recognizeHold() && !press.recognizeHold(), "Repeated hold callbacks only lift once")
+    check(press.move(to: CGPoint(x: 0, y: -40)) && press.isDragging, "Moved while lifted, the + is dragged")
+    check(press.endHold() == nil, "A drag dropped neither listens nor types")
     press.begin()
     press.cancel()
-    check(!press.isPressed && press.end(inside: true) == nil && press.recognizeHold() == nil,
+    check(!press.isPressed && press.end(inside: true) == nil && !press.recognizeHold(),
           "Cancellation clears pressing feedback and suppresses every late action")
     press.begin()
     check(press.end(inside: false) == nil, "Dragging off the button opens nothing")

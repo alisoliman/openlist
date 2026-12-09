@@ -42,7 +42,8 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Buy yen"].exists)
         XCTAssertFalse(app.staticTexts["Print the tickets"].exists, "A done item is left out")
         snap(app, "capture-pasted-rows")
-        app.screen("screen.capture").buttons["Add 2"].tap()
+        XCTAssertEqual(app.buttons["capture.add"].label, "Add 2 tasks")
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
         XCTAssertTrue(app.buttons["Pack the adapter"].waitForExistence(timeout: 5), "A row naming no list goes to the Inbox")
         XCTAssertFalse(app.buttons["Buy yen"].exists, "A row naming a list goes there")
@@ -73,14 +74,14 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: second, object: added)], timeout: 5), .completed,
                        "The next task goes to the same list")
         snap(app, "capture-added-another")
-        app.screen("screen.capture").buttons["Done"].tap()
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
         XCTAssertTrue(app.waitForInboxToFile(6), "Both went to Home, not the Inbox")
         XCTAssertFalse(app.buttons["Order a doormat"].exists)
     }
 
     /// A weekday's short name read as a date goes back to being words from
-    /// the date chip's menu; a note saves with the task.
+    /// the understood line; a note saves with the task.
     @MainActor
     func testKeepAsTextAndNote() {
         let app = launch(route: "inbox")
@@ -91,7 +92,7 @@ final class CaptureTriageUITests: XCTestCase {
         app.type("Buy sun cream", into: field)
         let due = app.buttons["capture.dueDate"]
         XCTAssertEqual(due.value as? String, "Sun 27", "Sun reads as Sunday")
-        due.tap()
+        app.buttons["capture.understood"].tap()
         let keep = app.buttons["Keep “sun” as text"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         keep.tap()
@@ -101,7 +102,7 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertTrue(note.waitForExistence(timeout: 5))
         app.type("SPF 50, the blue tube", into: note)
         snap(app, "capture-kept-and-note")
-        app.screen("screen.capture").buttons["Add"].tap()
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
         let task = app.buttons["Buy sun cream"]
         XCTAssertTrue(task.waitForExistence(timeout: 5), "The words stay in the title")
@@ -181,11 +182,11 @@ final class CaptureTriageUITests: XCTestCase {
         let app = launch(route: "inbox")
         app.waitForScreen("screen.inbox", timeout: 20)
         app.pickFromMenu("inbox.more", "Select tasks")
-        app.waitForScreen("screen.select")
-        let rows = app.buttons.matching(identifier: "select.row")
-        rows.element(boundBy: 0).tap()
-        rows.element(boundBy: 1).tap()
-        app.buttons["Move to another list"].tap()
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "The page itself selects")
+        app.buttons["Send Jun the photos from Nara"].tap()
+        app.buttons["Return the library books"].tap()
+        XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5))
+        app.buttons["select.Move to list"].tap()
         let picker = app.waitForScreen("screen.listPicker")
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))

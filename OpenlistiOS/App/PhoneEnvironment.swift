@@ -36,12 +36,14 @@ final class PhoneEnvironment {
     let store: Store
     let settings: AppSettings
     let taskSwipes: TaskSwipePreferences
-    /// Only one task's swipe shortcuts stay revealed at a time.
-    var openSwipeTaskID: UUID?
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
     let navigator: PhoneNavigator
     let actions: PhoneActions
+    /// A page's selection (`PhoneSelect`), one page at a time.
+    let selection = PhoneSelection()
+    /// The + held and dragged onto the page (`PhoneMagicPlus`).
+    let plusDrag = PhonePlusDrag()
     let links: PhoneLinkRouter
     let clock: AppClock
     /// The Inbox's triage pass: what it set aside and how far it's got.

@@ -50,13 +50,13 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app)
     }
 
-    /// A tick, with Undo in the tray while it dwells.
+    /// A tick, dwelling on its row with the undo countdown (`PhoneComplete`).
     func test02_today_undo_tray() {
         let app = open(nil, screen: "screen.today")
         let tick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Complete '")).firstMatch
         require(tick.waitForExistence(timeout: 10), "Today has no open task to tick")
         tick.tap()
-        require(app.buttons["tray.action"].waitForExistence(timeout: 5), "Ticking a task showed no tray with Undo")
+        require(app.buttons["row.undo"].waitForExistence(timeout: 5), "Ticking a task showed no countdown with Undo")
         snap(app, settle: 0.6)
     }
 
@@ -187,14 +187,10 @@ final class CaptureGalleryUITests: XCTestCase {
     func test17_select_mode() {
         let app = open("list:Weekend in Kyoto", screen: "screen.list")
         app.pickFromMenu("list.options", "Select tasks")
-        expect(app.screen("screen.select"), "Select mode")
-        let rows = app.descendants(matching: .any).matching(identifier: "select.row")
-        var picked = 0
-        for index in 0..<rows.count where picked < 3 {
-            let row = rows.element(boundBy: index)
-            guard row.isHittable else { continue }
-            row.tap()
-            picked += 1
+        expect(app.screen("select.bar"), "Select mode")
+        for title in ["Renew passports", "Reserve the Nishiki market tour", "Pick up JR passes at Kyoto Station"] {
+            let row = app.buttons[title]
+            if row.exists, row.isHittable { row.tap() }
         }
         snap(app)
     }

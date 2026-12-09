@@ -69,7 +69,11 @@ final class VoiceListener {
         /// simulator, UI tests and screenshots can say tasks.
         static var capture: Source {
             #if DEBUG
-            if ReviewSession.identifier != nil, let text = ProcessInfo.processInfo.environment["OpenlistVoiceFixture"] {
+            // From the launch environment (UI tests), or a review copy's
+            // Info.plist (a review build installed by hand).
+            if ReviewSession.identifier != nil,
+               let text = ProcessInfo.processInfo.environment["OpenlistVoiceFixture"]
+                ?? Bundle.main.object(forInfoDictionaryKey: "OpenlistVoiceFixture") as? String {
                 return .fixture(text)
             }
             if ReviewSession.identifier != nil, let path = ProcessInfo.processInfo.environment["OpenlistVoiceRecording"] {

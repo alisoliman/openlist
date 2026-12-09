@@ -98,7 +98,7 @@ struct SettingsScreen: View {
 
     /// "Date · Done": what each of a row's swipe shortcuts does.
     private var swipeSummary: String {
-        TaskSwipePreferences.Slot.allCases.map { env.taskSwipes.action(for: $0).title }.joined(separator: " · ")
+        env.taskSwipes.summary
     }
 
     private var trashCount: Int {

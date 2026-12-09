@@ -25,7 +25,6 @@ struct InboxScreen: View {
     @Environment(\.phoneLibrary) private var library
     /// On iPad the sidebar holds Settings; the gear would repeat it.
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
-    @State private var isSelecting = false
     /// Inbox folds are local to this view, independent of document folds.
     @State private var expanded: Set<UUID> = []
     /// The page's width, for whether the rows and the card stand side by side.
@@ -86,9 +85,15 @@ struct InboxScreen: View {
                 list(now: now, captures: captures, snoozed: snoozed, queue: queue, beside: false, picked: nil)
             }
         }
-        .modifier(SelectMode(isSelecting: $isSelecting, listTitle: "Inbox",
-                             tasks: (captures + snoozed).filter { !$0.isCompleted }))
+        .olSelectionScope(Self.selectionScope)
+        // What's filed, ticked or trashed while selected leaves the selection.
+        .onChange(of: (captures + snoozed).filter { !$0.isCompleted }.map(\.id)) { _, ids in
+            env.selection.keep(Set(ids))
+        }
     }
+
+    /// The Inbox's page, as its selection knows it.
+    static let selectionScope = PhoneRoute.inbox.screenIdentifier
 
     /// The card beside the rows: the row picked, while it's still an open
     /// task of the Inbox's, else the first still to triage in the rows'
@@ -141,7 +146,7 @@ struct InboxScreen: View {
                     }
                 } trailing: {
                     Menu {
-                        Button("Select tasks", systemImage: "checkmark.circle") { isSelecting = true }
+                        Button("Select tasks", systemImage: "checkmark.circle") { env.selection.begin(in: Self.selectionScope) }
                             .disabled(selectable.isEmpty)
                             .accessibilityIdentifier("inbox.select")
                         if undated > 0 {
@@ -300,22 +305,37 @@ private struct InboxRow: View {
     var pick: ((Block) -> Void)?
     @Environment(PhoneEnvironment.self) private var env
 
+    @Environment(\.olSelectionScope) private var selectionScope
+
     var body: some View {
         let closing = env.actions.isClosing(task.id)
         let details = metadata(closing: closing)
+        let selection = env.selection
+        let selecting = selection.isSelecting(in: selectionScope)
+        let selectable = selecting && !task.isCompleted && !closing
+        let picked = selectable && selection.contains(task.id)
+        let select = { if selectable { selection.toggle(task.id) } }
         OLTaskChipRow(title: task.displayTitle,
                       state: PhoneTaskRow.check(for: task, closing: closing, now: now, calendar: env.settings.calendar),
                       starred: task.isFlagged && !task.isCompleted,
                       depth: depth, subtitle: details.subtitle, trailing: details.trailing,
-                      onToggle: { env.actions.toggle(task) },
-                      onOpen: { if let pick, !task.isCompleted { pick(task) } else { env.navigator.open(.taskDetail(task.id)) } },
-                      openHint: pick != nil && !task.isCompleted ? "Shows its triage card" : "Opens the task",
-                      dueControl: PhoneTaskRow.dueMenu(for: task, trailing: details.trailing, closing: closing, style: .chip),
+                      onToggle: selecting ? select : { if env.navigator.lift == nil { env.actions.tick(task) } },
+                      onOpen: selecting ? select : {
+                          guard env.navigator.lift == nil else { return }
+                          if let pick, !task.isCompleted { pick(task) } else { env.navigator.open(.taskDetail(task.id)) }
+                      },
+                      openHint: selecting ? "Selects the task"
+                          : pick != nil && !task.isCompleted ? "Shows its triage card" : "Opens the task",
+                      dueControl: selecting ? nil : PhoneTaskRow.dueControl(for: task, trailing: details.trailing,
+                                                                            closing: closing, style: .chip),
                       isOpen: isPicked,
-                      dwell: closing ? env.actions.dwells[task.id] : nil)
+                      dwell: closing ? env.actions.dwells[task.id] : nil,
+                      selectionMark: selectable ? picked : nil)
             .background(isPicked ? OL.selectionWash : .clear)
-            .contextMenu { PhoneTaskMenu(task: task) }
+            .phoneRowSelection(task.id, picked: picked)
+            .phoneTaskLift(task)
             .phoneTaskSwipe(task)
+            .phoneDropGap(task.id)
     }
 
     /// Passive capture and snooze details use the quieter subtitle style.

@@ -186,7 +186,8 @@ final class IPadShellUITests: XCTestCase {
         let destination = capture.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Weekend in Kyoto")).firstMatch
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
         XCTAssertTrue(destination.isSelected)
-        capture.buttons["Cancel"].tap()
+        // No Cancel on the 2030 sheet: Esc puts it away.
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
         XCTAssertTrue(list.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertTrue(list.isSelected)
     }

@@ -51,8 +51,8 @@ final class PaperAppearanceUITests: XCTestCase {
             }
             if route == "settings" {
                 app.openSwipeSettings()
-                reveal(app.buttons["settings.swipe.first"], in: app)
-                XCTAssertTrue(app.buttons["settings.swipe.second"].exists)
+                reveal(app.buttons["settings.swipe.right"], in: app)
+                XCTAssertTrue(app.buttons["settings.swipe.left"].exists)
                 snapshot(app, "paper-light-settings-swipes")
             }
         }
@@ -80,9 +80,11 @@ final class PaperAppearanceUITests: XCTestCase {
         let complete = app.buttons["Complete Fix the dripping bathroom tap"]
         reveal(complete, in: app)
         complete.tap()
-        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
+        // The row's own countdown holds the Undo (`PhoneComplete`).
+        let undo = app.buttons["Undo completing Fix the dripping bathroom tap"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
         snapshot(app, "paper-dark-reduce-motion-undo")
-        app.buttons["tray.action"].tap()
+        undo.tap()
         XCTAssertTrue(complete.waitForExistence(timeout: 5))
         app.dock("calendar").tap()
         app.waitForScreen("screen.calendar")
@@ -107,7 +109,7 @@ final class PaperAppearanceUITests: XCTestCase {
         app.waitForScreen("screen.capture")
         XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
         snapshot(app, "paper-xxxl-capture-open")
-        app.buttons["Cancel"].tap()
+        app.swipeCaptureDown()
         app.waitForScreenToClose("screen.capture")
 
         for (route, screen, name) in [
@@ -164,14 +166,16 @@ final class PaperAppearanceUITests: XCTestCase {
             }
             if route == "settings" {
                 app.openSwipeSettings()
-                let first = app.buttons["settings.swipe.first"]
+                let first = app.buttons["settings.swipe.right"]
                 reveal(first, in: app)
                 assertHorizontallyContained(first, in: app)
                 snapshot(app, "paper-xxxl-settings-swipes")
                 first.tap()
-                XCTAssertTrue(app.buttons["Tomorrow"].waitForExistence(timeout: 5))
-                app.buttons["Tomorrow"].tap()
-                XCTAssertTrue(first.label.contains("Tomorrow"))
+                // The menu's Done, not Settings' own.
+                let done = app.buttons.matching(NSPredicate(format: "label == 'Done' AND NOT (identifier BEGINSWITH 'settings.')"))
+                XCTAssertTrue(done.firstMatch.waitForExistence(timeout: 5))
+                (done.allElementsBoundByIndex.last(where: \.isHittable) ?? done.firstMatch).tap()
+                XCTAssertTrue(first.label.contains("Done"))
             }
         }
     }

@@ -53,6 +53,12 @@ struct CaptureRequest: Hashable, Identifiable, Codable {
     var dueToday = false
     var dueDay: Date?
     var listens = false
+    /// Where the + was dropped (`PhoneMagicPlus`): the task goes after this
+    /// one, or before `placeBefore`, in its list.
+    var placeAfter: UUID?
+    var placeBefore: UUID?
+    /// Dropped on a list's left edge: a heading rather than a task.
+    var makesHeading: Bool?
     /// Two requests for the same list are still two presentations.
     var id = UUID()
 

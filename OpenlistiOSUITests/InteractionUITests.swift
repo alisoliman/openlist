@@ -122,9 +122,9 @@ final class InteractionUITests: XCTestCase {
             .waitForExistence(timeout: 5))
     }
 
-    /// A full swipe on an archived list's task says why it can't go on Today.
+    /// A swipe right on an archived list's task still opens its date.
     @MainActor
-    func testFullSwipeThatCannotPlanSaysWhy() {
+    func testSwipeRightOnAnArchivedListsTaskOpensItsDate() {
         let app = launch("lists")
         app.buttons["Reading"].firstMatch.press(forDuration: 1)
         app.buttons["Archive"].tap()
@@ -136,8 +136,49 @@ final class InteractionUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)))
-        XCTAssertTrue(app.screen("tray").staticTexts["“Reading” is archived"].waitForExistence(timeout: 5))
-        snapshot(app, "swipe-archived-says-why")
+        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5))
+        snapshot(app, "swipe-archived-date-sheet")
+    }
+
+    /// Pulling down isn't the only way into Search, nor a swipe into
+    /// selecting: the ⋯ menus offer both. A result ticks with Undo.
+    @MainActor
+    func testMenusOfferSearchAndSelect() {
+        let app = launch("today")
+        app.pickFromMenu("today.options", "Search")
+        app.waitForScreen("screen.search")
+        let field = app.textFields["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("piranesi")
+        let checkbox = app.screen("screen.search").buttons["Complete Start Piranesi"]
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 5))
+        checkbox.tap()
+        let undo = app.screen("screen.search").buttons["tray.action"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Ticking a result offers Undo, on Search")
+        XCTAssertTrue(undo.isHittable)
+        undo.tap()
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 5), "Undo opens it again")
+        app.buttons["search.cancel"].tap()
+        XCTAssertTrue(app.screen("screen.search").waitForNonExistence(timeout: 5))
+
+        app.pickFromMenu("today.options", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Today selects from its menu")
+        app.buttons["select.done"].firstMatch.tap()
+
+        app.dock("lists").tap()
+        app.waitForScreen("screen.lists")
+        app.pickFromMenu("lists.more", "Search")
+        app.waitForScreen("screen.search")
+        app.buttons["search.cancel"].tap()
+
+        app.launchEnvironment["OpenlistOpenRoute"] = "calendar"
+        app.launch()
+        app.waitForScreen("screen.calendar", timeout: 30)
+        app.pickFromMenu("calendar.options", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Calendar selects from its menu")
+        app.buttons["select.done"].firstMatch.tap()
+        app.pickFromMenu("calendar.options", "Search")
+        app.waitForScreen("screen.search")
     }
 
     @MainActor
