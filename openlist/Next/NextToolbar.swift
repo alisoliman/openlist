@@ -94,7 +94,7 @@ struct NextToolbar: View {
                         // once, and its name changes in place.
                         .transition(.asymmetric(insertion: .opacity.animation(NX.ease(200)), removal: .identity))
                 }
-                toolButton(icon: "bolt", help: "Actions (⌘K)") { env.navigator.isCommandPaletteOpen.toggle() }
+                toolButton(icon: "bolt", help: "Actions (⇧⌘K)") { env.navigator.isCommandPaletteOpen.toggle() }
                 .fixedSize()
                 .accessibilityLabel("Actions")
 

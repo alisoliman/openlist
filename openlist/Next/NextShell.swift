@@ -28,8 +28,13 @@ struct NextShell: View {
         HStack(spacing: 0) {
             // Folded or hidden, the sidebar stays mounted with no width, so a
             // rename in progress keeps its draft and commits as it loses focus.
+            // It's an inset card on the ground, 16pt in from the window's
+            // edges and 14pt before the page.
             NextSidebar()
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { overlays.sidebarFrame = $0 }
+                .padding(.vertical, NXShellMetrics.inset)
+                .padding(.leading, NXShellMetrics.inset)
+                .padding(.trailing, NXShellMetrics.gap)
                 // Dimmed with the rest of the window under an overlay, so it
                 // doesn't look ready for a click; a click there closes it.
                 .overlay { NXSidebarScrim() }
@@ -47,7 +52,8 @@ struct NextShell: View {
         .environment(\.nextLibrary, library)
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
-        .background(NX.paper)
+        .background { NXGround() }
+        .onChange(of: showsSidebar, initial: true) { _, shows in chrome.placement = shows ? .sidebar : .bar }
         .background { NextKeyMonitorHost(library: library, overlays: overlays) }
         .background { NXWindowChromeHost(chrome: chrome) }
         // The window's name, which VoiceOver, the Window menu and Mission
@@ -127,7 +133,7 @@ struct NextShell: View {
         let workbench = env.workbench
         let inspecting = !workbench.isTaskPageOpen && workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }
             .map { $0.isTask && $0.trashID == nil } ?? false
-        let page = width - 236 - workbench.detailsWidth
+        let page = width - NXShellMetrics.sidebarColumn - workbench.detailsWidth
         let roomy = !inspecting || page >= 480
         if roomy, workbench.isSidebarKeptOverRoom { workbench.isSidebarKeptOverRoom = false }
         var folded = workbench.isSidebarFoldedForRoom
@@ -220,7 +226,6 @@ private struct NextMain: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(NX.paper)
         // Opening and closing slide; moving from one task to the next is instant.
         .animation(style.ease(300), value: inspected != nil)
     }
@@ -566,7 +571,7 @@ private struct NXPageRoomReader<Content: View>: View {
     let content: Content
 
     var body: some View {
-        content.environment(\.nxPageRoom, max(0, source.windowWidth - (showsSidebar ? 236 : 0)))
+        content.environment(\.nxPageRoom, max(0, source.windowWidth - (showsSidebar ? NXShellMetrics.sidebarColumn : 0)))
     }
 }
 

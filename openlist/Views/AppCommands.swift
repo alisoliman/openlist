@@ -116,13 +116,14 @@ struct AppCommands: Commands {
         // Edit ▸ find.
         CommandGroup(after: .textEditing) {
             Divider()
+            // ⌘K, as the sidebar's Search field says; ⌘F still finds too.
             Button("Search") { besideCapture { env.navigator.isSearchOpen = true } }
-                .keyboardShortcut("f", modifiers: .command)
+                .keyboardShortcut("k", modifiers: .command)
                 .disabled(waits)
 
             // The palette, named as the toolbar names it.
             Button("Actions…") { inMainWindow { env.navigator.isCommandPaletteOpen = true } }
-                .keyboardShortcut("k", modifiers: .command)
+                .keyboardShortcut("k", modifiers: [.command, .shift])
                 .disabled(env.mainWindowHasSheet)
         }
 

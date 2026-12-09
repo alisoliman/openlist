@@ -136,8 +136,15 @@ final class NextKeyHandler {
             return true
         }
 
-        if flags == .command && chars == "k" && navigator.isCommandPaletteOpen {
+        if flags == [.command, .shift] && chars == "k" && navigator.isCommandPaletteOpen {
             navigator.isCommandPaletteOpen = false
+            return true
+        }
+        // ⌘F, Search's key before ⌘K took it, still finds, except over
+        // capture, whose draft Search would drop.
+        if flags == .command && chars == "f" && !workbench.captureOpen && !isEditingText {
+            navigator.isCommandPaletteOpen = false
+            navigator.isSearchOpen = true
             return true
         }
 

@@ -72,40 +72,20 @@ struct NextSidebar: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: 52)
-                .contentShape(Rectangle())
-                .gesture(WindowDragGesture())
+        VStack(alignment: .leading, spacing: 18) {
+            topRow
             searchField
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 18) {
                         VStack(spacing: 1) {
                             ForEach(NavItem.all, id: \.route) { item in navRow(item) }
                         }
-                        ForEach(library.sections, id: \.id) { section in
-                            sectionBlock(section, title: section.displayTitle, collapsed: section.isCollapsed,
-                                         lists: library.lists(in: section)) {
-                                env.store.setCollapsed(!section.isCollapsed, for: section)
-                            }
-                            .id(section.id)
-                        }
-                        // Unpinned lists are only in the Lists gallery.
-                        let other = library.unsectioned.filter(\.isPinned)
-                        if !other.isEmpty {
-                            sectionBlock(nil, title: "Other lists", collapsed: workbench.collapsedGroups.contains("sec-other"),
-                                         lists: other) { toggle("sec-other") }
-                        }
-                        // Like "Other lists", no header until there's a label under it.
-                        if !library.labels.isEmpty { labelsBlock }
+                        listsBlock
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.top, 2)
                     .padding(.bottom, 12)
                 }
-                .scrollIndicators(.automatic)
+                .scrollIndicators(.never)
                 // File ▸ New Section's section: its name field opens, in view.
                 .onChange(of: workbench.namingSectionID, initial: true) { _, id in
                     guard let id, let section = env.store.allSections().first(where: { $0.id == id }) else { return }
@@ -116,9 +96,37 @@ struct NextSidebar: View {
             }
             footer
         }
-        .frame(width: 236)
-        .background(NX.sidebar)
-        .overlay(alignment: .trailing) { NXHairline(NX.border, axis: .vertical) }
+        .padding(.vertical, 14)
+        .padding(.horizontal, 10)
+        .frame(width: NXShellMetrics.sidebarWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(NX.sidebar, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            // Increase Contrast edges the card, as it edges the rows.
+            NXSidebarEdge()
+        }
+    }
+
+    // MARK: Top row
+
+    /// The traffic lights' row (NXWindowChrome puts them here) and Hide
+    /// sidebar; dragging the empty part moves the window.
+    private var topRow: some View {
+        HStack(spacing: 8) {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(WindowDragGesture())
+            Button { workbench.toggleSidebar() } label: {
+                Image(systemName: "sidebar.left").font(.system(size: NXGlyph.bar))
+            }
+            .buttonStyle(NXIconButtonStyle())
+            .help("Hide Sidebar (⌃⌘S)")
+            .accessibilityLabel("Hide sidebar")
+        }
+        .frame(height: 32)
+        .padding(.leading, 8)
+        .padding(.trailing, 4)
     }
 
     // MARK: Search
@@ -126,23 +134,22 @@ struct NextSidebar: View {
     private var searchField: some View {
         Button { env.navigator.isSearchOpen = true } label: {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: NXType.callout, weight: .medium))
-                // A button that opens Search, as its ellipsis and key say,
-                // not a field that takes text itself.
-                Text("Search…").font(.system(size: NXType.body, weight: .medium))
-                Spacer()
-                NXKeycap("/")
+                Image(systemName: "magnifyingglass").font(.system(size: NXGlyph.chip, weight: .semibold))
+                // A button that opens Search, as its key says, not a field
+                // that takes text itself.
+                Text("Search").font(.system(size: NXType.body))
+                Spacer(minLength: 4)
+                Text("⌘K").font(.system(size: NXType.callout))
             }
-            .frame(height: 28)
-            .padding(.leading, 9)
-            .padding(.trailing, 6)
+            .foregroundStyle(NX.textSecondary)
+            .frame(height: 34)
+            .padding(.horizontal, 10)
+            .background(NX.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.08), rest: NX.ink(0.05), radius: 8, padding: EdgeInsets(),
-                                        foreground: NX.textTertiary))
-        .help("Search (/)")
+        .buttonStyle(NXPressStyle())
+        .help("Search (⌘K)")
         .accessibilityLabel("Search")
-        // The arrow, not an I-beam: this opens Search rather than taking
-        // text itself (Pointing devices › Pointers).
     }
 
     // MARK: Nav
@@ -150,22 +157,90 @@ struct NextSidebar: View {
     struct NavItem {
         var route: AppRoute
         var icon: String
-        var filledIcon: String
         var label: String
         /// Its View menu key and G chord, which the row names under the pointer.
         var keys: String
 
-        /// The places the iPad's sidebar shares, in its order (Today, Inbox,
-        /// Lists, Work), then the Mac's own.
+        /// Today and Calendar: the 2030 sidebar's places. Lists are below,
+        /// the Inbox first; Work, Tasks and Activity stay on the View menu,
+        /// their keys and the palette.
         static let all: [NavItem] = [
-            NavItem(route: .today, icon: "sun.max", filledIcon: "sun.max.fill", label: "Today", keys: "⌘1 or G then T"),
-            NavItem(route: .inbox, icon: "tray", filledIcon: "tray.fill", label: "Inbox", keys: "⌘2 or G then I"),
-            NavItem(route: .lists, icon: "square.2.layers.3d", filledIcon: "square.2.layers.3d.fill", label: "Lists", keys: "⌘3 or G then L"),
-            NavItem(route: .work, icon: "timer", filledIcon: "timer", label: "Work", keys: "⌘4 or G then W"),
-            NavItem(route: .calendar, icon: "calendar", filledIcon: "calendar", label: "Calendar", keys: "⌘5 or G then C"),
-            NavItem(route: .tasks, icon: "checklist", filledIcon: "checklist", label: "Tasks", keys: "⌘6 or G then A"),
-            NavItem(route: .activity, icon: "square.grid.2x2", filledIcon: "square.grid.2x2.fill", label: "Activity", keys: "⌘7 or G then H"),
+            NavItem(route: .today, icon: "", label: "Today", keys: "⌘1 or G then T"),
+            NavItem(route: .calendar, icon: "calendar", label: "Calendar", keys: "⌘5 or G then C"),
         ]
+    }
+
+    /// Today's progress: what's done today of everything Today holds.
+    private var todayProgress: Double {
+        let open = library.todayCount(workbench)
+        let calendar = Calendar.current
+        let done = library.tasks.count { task in task.completedAt.map { calendar.isDateInToday($0) } ?? false }
+        return open + done == 0 ? 0 : Double(done) / Double(open + done)
+    }
+
+    @ViewBuilder
+    private func navRow(_ item: NavItem) -> some View {
+        let on = route == item.route
+        let today = item.route == .today
+        let count = today ? library.todayCount(workbench) : 0
+        NXSidebarRow(on: on, pulsing: false, title: item.label, help: "\(item.label) · \(item.keys)",
+                     value: count > 0 ? "\(count) \(count == 1 ? "task" : "tasks")" : "") {
+            Group {
+                if today {
+                    NXProgressRing(progress: todayProgress, color: on ? NX.ink : NX.textSecondary)
+                } else {
+                    Image(systemName: item.icon).font(.system(size: NXGlyph.row))
+                        .foregroundStyle(NX.textSecondary)
+                }
+            }
+            .frame(width: 16)
+            Text(item.label)
+                .font(.system(size: NXType.body, weight: on ? .semibold : .regular))
+                .foregroundStyle(NX.ink)
+            Spacer(minLength: 4)
+        } action: {
+            workbench.go(item.route)
+        }
+    }
+
+    // MARK: Lists
+
+    /// "Lists" and its +, the Inbox first, then every list as a ring in its
+    /// colour, section by section. Sections after the first keep a quiet
+    /// header of their own, which renames, folds and takes dropped lists.
+    private var listsBlock: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack {
+                Text("Lists")
+                    .font(.system(size: NXType.callout, weight: .semibold))
+                    .foregroundStyle(NX.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { workbench.createList() } label: {
+                    Image(systemName: "plus").font(.system(size: NXGlyph.chip, weight: .semibold))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 26, radius: 8))
+                .help("New List (⇧⌘N)")
+                .accessibilityLabel("New list")
+            }
+            .padding(.leading, 10)
+            .padding(.trailing, 4)
+            .padding(.bottom, 4)
+            inboxRow
+            ForEach(Array(library.sections.enumerated()), id: \.element.id) { index, section in
+                sectionBlock(section, title: section.displayTitle, collapsed: index > 0 && section.isCollapsed,
+                             showsHeader: index > 0, lists: library.lists(in: section)) {
+                    env.store.setCollapsed(!section.isCollapsed, for: section)
+                }
+                .id(section.id)
+            }
+            // Unpinned lists are only in the Lists gallery.
+            let other = library.unsectioned.filter(\.isPinned)
+            if !other.isEmpty {
+                sectionBlock(nil, title: "Other lists", collapsed: workbench.collapsedGroups.contains("sec-other"),
+                             showsHeader: !library.sections.isEmpty, lists: other) { toggle("sec-other") }
+            }
+        }
     }
 
     private func count(for route: AppRoute) -> Int {
@@ -176,45 +251,27 @@ struct NextSidebar: View {
         }
     }
 
+    /// The Inbox, first of the lists: its tray in the secondary ink and what
+    /// waits to be filed. Rows dragged onto it move there, as onto any list.
     @ViewBuilder
-    private func navRow(_ item: NavItem) -> some View {
-        let on = route == item.route
-        // The Inbox is a list too: rows dragged onto it move there, as onto any list.
-        let inbox = item.route == .inbox ? library.inbox : nil
+    private var inboxRow: some View {
+        let on = route == .inbox
+        let inbox = library.inbox
         let pulsing = inbox != nil && workbench.pulseListID == inbox?.id
-        let count = count(for: item.route)
-        let place = NXPlaceColor.of(item.route)
+        let count = count(for: .inbox)
         let row = NXSidebarRow(on: on, pulsing: pulsing, ring: inbox != nil && dropTargetID == inbox?.id ? NX.dropRing : nil,
-                               selection: style.placeSelection,
-                               height: 29, title: item.label, help: "\(item.label) · \(item.keys)",
-                               value: count > 0 ? "\(count) \(count == 1 ? "task" : "tasks")" : "") {
-            // Sized to the design's 16px Material glyphs, which draw about 12pt
-            // wide, in the place's own colour, as the iPad's sidebar draws it.
-            Image(systemName: on ? item.filledIcon : item.icon)
-                .font(.system(size: NXType.callout, weight: on ? .semibold : .medium))
-                .foregroundStyle(place?.text ?? NX.ink(0.55))
+                               title: "Inbox", help: "Inbox · ⌘2 or G then I",
+                               value: count > 0 ? "\(count) to file" : "") {
+            Image(systemName: "tray").font(.system(size: NXGlyph.row))
+                .foregroundStyle(NX.textSecondary)
                 .frame(width: 16)
-            Text(item.label)
-                .font(.system(size: NXType.body, weight: on ? .semibold : .medium))
-                .foregroundStyle(on ? NX.ink : NX.textSecondary)
+            Text("Inbox")
+                .font(.system(size: NXType.body, weight: on ? .semibold : .regular))
+                .foregroundStyle(NX.ink)
             Spacer(minLength: 4)
-            if count > 0 {
-                // What waits to be triaged on the one accent's badge, its
-                // fill under its own words, as the iPhone's dock and the
-                // iPad's sidebar draw it: the honey with white digits.
-                if item.route == .inbox {
-                    countText(count, pulsing: pulsing, color: style.onAccent, badge: true)
-                        .padding(.horizontal, 6)
-                        .frame(minWidth: 20, minHeight: 17)
-                        .background(style.accent, in: Capsule())
-                } else {
-                    // The secondary ink on the selection wash, where the
-                    // tertiary's falls under 4.5:1 in dark.
-                    countText(count, pulsing: pulsing, color: on ? NX.textSecondary : nil)
-                }
-            }
+            if count > 0 { countText(count, pulsing: pulsing) }
         } action: {
-            workbench.go(item.route)
+            workbench.go(.inbox)
         }
         if let inbox {
             row.dropDestination(for: NXSidebarRowDrop.self) { items, _ in
@@ -227,10 +284,10 @@ struct NextSidebar: View {
         }
     }
 
-    private func countText(_ count: Int, pulsing: Bool, color: Color? = nil, badge: Bool = false) -> some View {
+    private func countText(_ count: Int, pulsing: Bool) -> some View {
         Text("\(count)")
-            .font(.system(size: NXType.caption, weight: pulsing || badge ? .bold : .medium))
-            .foregroundStyle(color ?? (pulsing ? NX.ink : NX.textTertiary))
+            .font(.system(size: NXType.callout, weight: .semibold))
+            .foregroundStyle(NX.ink)
             .monospacedDigit()
             .contentTransition(.numericText())
             .modifier(NXBump(trigger: workbench.pulseRevision, active: pulsing))
@@ -240,23 +297,34 @@ struct NextSidebar: View {
 
     /// A header and its lists, each followed by its nested lists. `section`
     /// is nil for "Other lists", which can't be renamed or filed into.
-    private func sectionBlock(_ section: SidebarSection?, title: String, collapsed: Bool, lists: [TaskList],
-                              onToggle: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let section {
-                sectionHeader(for: section, open: !collapsed, action: onToggle)
-            } else {
-                sectionHeader(title, open: !collapsed, action: onToggle)
+    private func sectionBlock(_ section: SidebarSection?, title: String, collapsed: Bool, showsHeader: Bool,
+                              lists: [TaskList], onToggle: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if showsHeader || (section.map { renaming == .section($0.id) } ?? false) {
+                Group {
+                    if let section {
+                        sectionHeader(for: section, open: !collapsed, action: onToggle)
+                    } else {
+                        sectionHeader(title, open: !collapsed, action: onToggle)
+                    }
+                }
+                .padding(.top, 10)
             }
             if !collapsed {
-                VStack(spacing: 1) {
-                    ForEach(library.outline(lists)) { row in
-                        listRow(row.list, depth: row.depth)
-                    }
+                ForEach(library.outline(lists)) { row in
+                    listRow(row.list, depth: row.depth)
                 }
             }
         }
-        .padding(.top, 14)
+        // The first section's lists follow the Inbox under "Lists"; its
+        // context menu and drops are on its lists.
+        .contextMenu {
+            if !showsHeader, let section {
+                Button("Rename Section…") { startRename(.section(section.id), draft: section.title) }
+                    .disabled(workbench.captureOpen)
+                Button("New List in Section") { workbench.createList(in: section) }
+            }
+        }
     }
 
     /// A section's header, renamed in place. Dropping a list on it files the
@@ -265,11 +333,11 @@ struct NextSidebar: View {
     private func sectionHeader(for section: SidebarSection, open: Bool, action: @escaping () -> Void) -> some View {
         if renaming == .section(section.id) {
             renameField("Section name", .section(section.id))
-                .font(.system(size: NXType.caption, weight: .semibold))
+                .font(.system(size: NXType.callout, weight: .semibold))
                 .foregroundStyle(NX.textSecondary)
                 .padding(.top, 4)
                 .padding(.bottom, 5)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 10)
         } else {
             sectionHeader(section.displayTitle, open: open, action: action)
                 .background(dropTargetID == section.id ? NX.selectedFill : .clear,
@@ -296,13 +364,11 @@ struct NextSidebar: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Text(title)
-                    .font(.system(size: NXType.caption, weight: .semibold))
-                    .kerning(0.735)
-                    .textCase(.uppercase)
-                    .foregroundStyle(NX.textTertiary)
+                    .font(.system(size: NXType.callout, weight: .semibold))
+                    .foregroundStyle(NX.textSecondary)
                 Image(systemName: "chevron.right")
                     .font(.system(size: NXGlyph.disclosure, weight: .bold))
-                    .foregroundStyle(NX.ink(0.3))
+                    .foregroundStyle(NX.textTertiary)
                     .rotationEffect(.degrees(open ? 90 : 0))
                     // Only the chevron turns, over the design's 160ms whatever the
                     // Motion setting; the lists show or go at once, as its do.
@@ -311,7 +377,7 @@ struct NextSidebar: View {
             }
             .padding(.top, 4)
             .padding(.bottom, 5)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
         }
         .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.035), radius: 6, padding: EdgeInsets()))
         .accessibilityValue(open ? "Expanded" : "Collapsed")
@@ -330,23 +396,22 @@ struct NextSidebar: View {
         let count = library.openCount(in: list.id)
         let editing = renaming == .list(list.id)
         let ring: Color? = dropTargetID == list.id ? NX.dropRing : pulsing ? NX.selectedRing : nil
-        NXSidebarRow(on: on, pulsing: pulsing, ring: ring, selection: style.placeSelection, height: 29, title: list.displayTitle,
+        NXSidebarRow(on: on, pulsing: pulsing, ring: ring, title: list.displayTitle,
                      value: "\(count) open \(count == 1 ? "task" : "tasks")", isEditing: editing) {
-            NXListGlyph(list: list, size: 12)
+            NXListIcon(list: list, progress: progress(of: list))
                 .frame(width: 16)
             if editing {
                 renameField("List name", .list(list.id))
                     .font(.system(size: NXType.body, weight: .semibold))
             } else {
                 Text(list.displayTitle)
-                    .font(.system(size: NXType.body, weight: on ? .semibold : .medium))
-                    .foregroundStyle(on ? NX.ink : NX.textSecondary)
+                    .font(.system(size: NXType.body, weight: on ? .semibold : .regular))
+                    .foregroundStyle(NX.ink)
                     .lineLimit(1)
                     // The whole name under the pointer, only when it's cut short.
                     .modifier(NXHelpWhenTruncated(text: list.displayTitle))
             }
             Spacer(minLength: 4)
-            if count > 0 { countText(count, pulsing: pulsing) }
         } action: {
             workbench.go(workbench.route(for: list))
         }
@@ -450,43 +515,11 @@ struct NextSidebar: View {
         renaming = nil
     }
 
-    // MARK: Labels
-
-    private var labelsBlock: some View {
-        let collapsed = workbench.collapsedGroups.contains("sec-labels")
-        return VStack(alignment: .leading, spacing: 0) {
-            sectionHeader("Labels", open: !collapsed) { toggle("sec-labels") }
-            if !collapsed {
-                VStack(spacing: 1) {
-                    ForEach(library.labels, id: \.id) { label in
-                        let on = route == .label(label.id)
-                        let count = library.openCount(label: label.id)
-                        NXSidebarRow(on: on, pulsing: false, fades: false, height: 27, title: label.name,
-                                     value: "\(count) open \(count == 1 ? "task" : "tasks")") {
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(label.nxColor)
-                                .frame(width: 8, height: 8)
-                                .padding(.horizontal, 4)
-                            Text(label.name)
-                                .font(.system(size: NXType.body, weight: on ? .semibold : .medium))
-                                .foregroundStyle(on ? NX.ink : NX.textSecondary)
-                                .lineLimit(1)
-                                .modifier(NXHelpWhenTruncated(text: label.name))
-                            Spacer(minLength: 4)
-                            if count > 0 {
-                                Text("\(count)").font(.system(size: NXType.caption, weight: .medium)).foregroundStyle(NX.textTertiary).monospacedDigit()
-                            }
-                        } action: {
-                            workbench.go(.label(label.id))
-                        }
-                        .contextMenu {
-                            Button("Delete Label", role: .destructive) { workbench.deleteLabel(label) }
-                        }
-                    }
-                }
-            }
-        }
-        .padding(.top, 14)
+    /// What's done of a list's tasks, which its ring fills to.
+    private func progress(of list: TaskList) -> Double {
+        let tasks = library.tasks(in: list.id)
+        guard !tasks.isEmpty else { return 0 }
+        return Double(tasks.count(where: \.isCompleted)) / Double(tasks.count)
     }
 
     private func toggle(_ key: String) {
@@ -496,49 +529,64 @@ struct NextSidebar: View {
 
     // MARK: Footer
 
+    /// Settings, Trash and iCloud's state.
     private var footer: some View {
-        HStack(spacing: 4) {
-            Button { workbench.createList() } label: {
-                Image(systemName: "plus").font(.system(size: NXType.body, weight: .medium))
+        HStack(spacing: 2) {
+            footerButton(on: route == .settings, title: "Settings", help: "Settings (⌘,)", icon: "gearshape") {
+                workbench.go(.settings)
             }
-            .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.05), radius: 7,
-                                            padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
-                                            foreground: NX.ink(0.5)))
-            .help("New List (⇧⌘N)")
-            .accessibilityLabel("New List")
-            Spacer()
-            footerButton(on: route == .trash, title: "Trash",
+            footerButton(on: route == .trash, title: "Trash", icon: "trash",
                          value: trashCount > 0 ? "\(trashCount) \(trashCount == 1 ? "item" : "items")" : "") {
-                HStack(spacing: 4) {
-                    Image(systemName: "trash").font(.system(size: NXType.body, weight: .medium))
-                    if trashCount > 0 {
-                        Text("\(trashCount)").font(.system(size: NXType.caption, weight: .medium))
-                            .foregroundStyle(route == .trash ? NX.textSecondary : NX.textTertiary).monospacedDigit()
-                    }
-                }
-            } action: { workbench.go(.trash) }
-            footerButton(on: route == .settings, title: "Settings", help: "Settings (⌘,)") {
-                Image(systemName: "gearshape").font(.system(size: NXType.body, weight: .medium))
-            } action: { workbench.go(.settings) }
+                workbench.go(.trash)
+            }
+            Spacer()
+            NXSyncGlyph()
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 8)
-        .overlay(alignment: .top) { NXHairline(NX.border) }
+        .padding(.horizontal, 4)
     }
 
-    /// An icon button; `title` is what VoiceOver reads.
-    private func footerButton<Label: View>(on: Bool, title: String, help: String? = nil, value: String = "",
-                                           @ViewBuilder label: () -> Label, action: @escaping () -> Void) -> some View {
-        Button(action: action, label: label)
-            .help(help ?? title)
-            // On show, Trash and Settings are places as the rows above are,
-            // in the same selection wash.
-            .buttonStyle(NXHoverButtonStyle(hover: on ? style.placeSelection : NX.ink(0.05), rest: on ? style.placeSelection : .clear, radius: 7,
-                                            padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
-                                            foreground: on ? NX.ink : NX.ink(0.5)))
-            .accessibilityLabel(title)
-            .accessibilityValue(value)
-            .accessibilityAddTraits(on ? .isSelected : [])
+    /// An icon button; `title` is what VoiceOver reads. On show, Trash and
+    /// Settings are places as the rows above are, in the same selection well.
+    private func footerButton(on: Bool, title: String, help: String? = nil, icon: String, value: String = "",
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: NXGlyph.bar))
+        }
+        .buttonStyle(NXIconButtonStyle(on: on))
+        .help(help ?? title)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Increase Contrast edges the sidebar card.
+private struct NXSidebarEdge: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if contrast == .increased {
+            RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(NX.border, lineWidth: 1)
+        }
+    }
+}
+
+/// A list's icon: its ring in its colour, filled as its tasks are done, or
+/// the symbol picked for it in its colour. Emoji stay in the data but no
+/// longer draw; the Inbox is its tray.
+struct NXListIcon: View {
+    let list: TaskList
+    var progress: Double = 0
+    var size: CGFloat = 16
+
+    var body: some View {
+        if list.isSystemInbox {
+            Image(systemName: "tray").font(.system(size: NXGlyph.row)).foregroundStyle(NX.textSecondary)
+        } else if NXListGlyph.isSymbolName(list.glyph) {
+            Image(systemName: list.glyph).font(.system(size: NXGlyph.row)).foregroundStyle(list.nxColor)
+        } else {
+            NXProgressRing(progress: progress, color: list.nxColor, size: size)
+        }
     }
 }
 
@@ -549,13 +597,9 @@ private struct NXSidebarRow<Content: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     let on: Bool
     let pulsing: Bool
-    /// Nav and list rows fade between rest, hover and current; label rows snap.
+    /// Rows fade between rest, hover and current.
     var fades = true
     var ring: Color?
-    /// The current row's fill: the places' one selection wash or a list's
-    /// own wash, as the iPad's sidebar draws them, or the ink's grey.
-    var selection: Color?
-    let height: CGFloat
     let title: String
     /// Said under the pointer, where the row has more to tell than its title.
     var help: String?
@@ -572,7 +616,7 @@ private struct NXSidebarRow<Content: View>: View {
                 row
             } else {
                 Button(action: action) { row }
-                    .buttonStyle(NXBareButtonStyle(radius: 8))
+                    .buttonStyle(NXBareButtonStyle(radius: 9))
             }
         }
         .nxHelp(isEditing ? nil : help)
@@ -583,31 +627,27 @@ private struct NXSidebarRow<Content: View>: View {
         .accessibilityAction { action() }
     }
 
+    /// The design's 32pt row: 10pt in, 10pt between icon and name, the
+    /// current one on the ink's 12% well and its name semibold, so the
+    /// selection reads without colour; Increase Contrast edges it.
     private var row: some View {
-        HStack(spacing: 9) { content() }
-            .frame(height: height)
-            .padding(.horizontal, 8)
+        HStack(spacing: 10) { content() }
+            .frame(height: 32)
+            .padding(.horizontal, 10)
             .background {
-                // A flat wash for the current row, its place's or list's
-                // colour, as on the iPad; grey for hover. Its name turns
-                // semibold too, so the selection reads without colour, and
-                // Increase Contrast edges it.
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(on ? selection ?? NX.selectedFill : pulsing ? NX.highlightFill : hovering ? NX.hoverFill : .clear)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(on ? NX.chosenFill : pulsing ? NX.highlightFill : hovering ? NX.hoverFill : .clear)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .strokeBorder(ring ?? (on && contrast == .increased ? NX.ink(0.3) : .clear), lineWidth: 1)
                     }
                     .animation(NX.ease(300), value: pulsing)
-                    .animation(fades ? NX.ease(300) : nil, value: on)
-                    // The wash arrives with the pointer and trails it only
-                    // briefly, where the design fades it over its 300ms too.
+                    .animation(fades ? NX.ease(200) : nil, value: on)
                     .animation(fades ? NX.ease(hovering ? 60 : 140) : nil, value: hovering)
             }
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
     }
-
 }
 
 /// Names a one-line text in full under the pointer when it doesn't fit, as

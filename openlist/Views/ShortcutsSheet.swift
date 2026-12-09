@@ -30,10 +30,10 @@ struct ShortcutsSheet: View {
     private var groups: [Group] { [
         Group(title: "Everywhere", shortcuts: [
             Shortcut(keys: "N", action: "New task"),
-            Shortcut(keys: "/  ⌘F", action: "Search"),
+            Shortcut(keys: "⌘K  /  ⌘F", action: "Search"),
             Shortcut(keys: "⇥", action: "In search, go to Include completed and back"),
             Shortcut(keys: "G then I T C A L H", action: "Go to Inbox, Today, Calendar, Tasks, Lists, Activity"),
-            Shortcut(keys: "⌘K", action: "Actions: every action and place"),
+            Shortcut(keys: "⇧⌘K", action: "Actions: every action and place"),
             Shortcut(keys: "⌘Z", action: "Undo the latest change"),
             Shortcut(keys: "⌘1–⌘6", action: "Inbox, Today, Calendar, Tasks, Lists, Activity"),
             Shortcut(keys: "⌘[  ⌘]", action: "Back, forward"),

@@ -94,7 +94,7 @@ struct NXTodayLayout<Header: View, Tasks: View>: View {
     }
 
     var body: some View {
-        let sidebar: CGFloat = env.workbench.isSidebarFoldedForRoom ? 236 : 0
+        let sidebar: CGFloat = env.workbench.isSidebarFoldedForRoom ? NXShellMetrics.sidebarColumn : 0
         // The page's padded column with no inspector, at most the reading
         // measure, less its 40pt margins; a sidebar folded away for the
         // inspector's sake counts as still there.

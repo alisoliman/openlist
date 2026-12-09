@@ -1,0 +1,197 @@
+//
+//  NextCanvas.swift
+//  openlist
+//
+//  The Openlist 2030 canvas's shared pieces: the ground and its two lights,
+//  glass for what floats, the progress ring lists and Today draw as their
+//  icon, and the quiet 32pt icon button.
+//
+
+import SwiftUI
+
+/// The window's fixed geometry: the sidebar card sits 16pt in from the
+/// window's edges, 224pt wide, 14pt before the page.
+enum NXShellMetrics {
+    static let inset: CGFloat = 16
+    static let sidebarWidth: CGFloat = 224
+    static let gap: CGFloat = 14
+    /// Everything the sidebar takes from the window's width while it shows.
+    static let sidebarColumn: CGFloat = inset + sidebarWidth + gap
+    /// The page's margins inside the main column: 26 over the title and 36
+    /// either side, which the window's 16pt inset adds to on the right.
+    static let pageTop: CGFloat = inset + 26
+    static let pageSide: CGFloat = 36
+}
+
+/// The ground: #EEECE9 with two faint white lights, top right and bottom
+/// left, as every artboard draws it. Black, with fainter lights, in dark mode.
+struct NXGround: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let strength = scheme == .dark ? 0.035 : 1.0
+        NX.ground
+            .overlay {
+                GeometryReader { geo in
+                    // radial-gradient(760px 560px at 90% 0%, rgba(255,255,255,.18), transparent 70%)
+                    light(at: CGPoint(x: geo.size.width * 0.9, y: 0), size: CGSize(width: 760, height: 560), alpha: 0.18 * strength)
+                    // radial-gradient(620px 500px at 0% 100%, rgba(255,255,255,.16), transparent 70%)
+                    light(at: CGPoint(x: 0, y: geo.size.height), size: CGSize(width: 620, height: 500), alpha: 0.16 * strength)
+                }
+            }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+    }
+
+    /// An elliptical light `size` in radius, fading out by 70% of it.
+    private func light(at centre: CGPoint, size: CGSize, alpha: Double) -> some View {
+        RadialGradient(colors: [Color.white.opacity(alpha), Color.white.opacity(0)], center: .center,
+                       startRadius: 0, endRadius: size.width * 0.7)
+            .frame(width: size.width * 2, height: size.width * 2)
+            .scaleEffect(x: 1, y: size.height / size.width)
+            .position(centre)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Glass, only on what floats (the toolbar, the composer, the date panel):
+/// white at 66% over a blur, a 1pt white rim, an inner top highlight and the
+/// raised shadow.
+struct NXGlass: ViewModifier {
+    var radius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content.background {
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(NX.glassFill)
+                // inset 0 1px 0 rgba(255,255,255,.9)
+                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(scheme == .dark ? 0.08 : 0.9), .clear],
+                                                  startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.12)), lineWidth: 1)
+                shape.strokeBorder(NX.glassRim, lineWidth: 1)
+            }
+            .compositingGroup()
+            .shadow(color: NX.edgeShadow, radius: 1, y: 1)
+            .shadow(color: NX.glassShadow, radius: 25, y: 20)
+        }
+    }
+}
+
+extension View {
+    func nxGlass(radius: CGFloat) -> some View { modifier(NXGlass(radius: radius)) }
+}
+
+extension NX {
+    /// The raised shadow under glass, `0 20px 50px rgba(30,30,60,.07)`.
+    static let glassShadow = dynamicAlpha(light: (0x1E1E3C, 0.07), dark: (0x000000, 0.5))
+}
+
+/// A list's or Today's icon: a ring in its colour with a pie inside that
+/// fills as its tasks are done, 16pt as the sidebar draws it.
+struct NXProgressRing: View {
+    var progress: Double
+    var color: Color
+    var size: CGFloat = 16
+
+    var body: some View {
+        // The design's ring: r 6 of 16 with a 2pt stroke, and a pie of r 3.
+        let scale = size / 16
+        ZStack {
+            Circle()
+                .stroke(color, lineWidth: 2 * scale)
+                .frame(width: 12 * scale, height: 12 * scale)
+            NXPie(fraction: min(1, max(0, progress)))
+                .fill(color)
+                .frame(width: 6 * scale, height: 6 * scale)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A pie from twelve o'clock, clockwise.
+nonisolated struct NXPie: Shape {
+    var fraction: Double
+
+    var animatableData: Double {
+        get { fraction }
+        set { fraction = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard fraction > 0 else { return path }
+        let centre = CGPoint(x: rect.midX, y: rect.midY)
+        if fraction >= 1 { return Path(ellipseIn: rect) }
+        path.move(to: centre)
+        path.addArc(center: centre, radius: min(rect.width, rect.height) / 2, startAngle: .degrees(-90),
+                    endAngle: .degrees(-90 + 360 * fraction), clockwise: false)
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The canvas's quiet icon button: 32pt, radius 10, the bar's icon ink, a
+/// faint well under the pointer and a press to 0.96.
+struct NXIconButtonStyle: ButtonStyle {
+    var size: CGFloat = 32
+    var radius: CGFloat = 10
+    var foreground: Color = NX.icon
+    /// A well at rest, for a button that's on.
+    var on = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        IconBody(configuration: configuration, size: size, radius: radius, foreground: foreground, on: on)
+    }
+
+    private struct IconBody: View {
+        let configuration: Configuration
+        let size: CGFloat
+        let radius: CGFloat
+        let foreground: Color
+        let on: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(foreground)
+                .frame(width: size, height: size)
+                .background(on ? NX.chosenFill : hovering || configuration.isPressed ? NX.ink(0.06) : .clear,
+                            in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .scaleEffect(configuration.isPressed ? 0.96 : 1)
+                .animation(NX.ease(100), value: configuration.isPressed)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// iCloud's state as the sidebar's footer shows it: a green cloud with a
+/// tick once synced, a cloud with a slash while local only.
+struct NXSyncGlyph: View {
+    @Environment(AppEnvironment.self) private var env
+
+    var body: some View {
+        let state = env.sync.state
+        let (symbol, color, label): (String, Color, String) = {
+            guard state.isEnabled else { return ("icloud.slash", NX.textTertiary, "Local only") }
+            if state.hasProblem { return ("exclamationmark.icloud", NX.textSecondary, state.title) }
+            switch state.account {
+            case .available:
+                return state.title == "Syncing with iCloud"
+                    ? ("arrow.triangle.2.circlepath.icloud", NX.textSecondary, "Syncing")
+                    : ("checkmark.icloud", NX.synced, "Synced")
+            default:
+                return ("icloud", NX.textTertiary, state.title)
+            }
+        }()
+        Button { env.workbench.go(.settings) } label: {
+            Image(systemName: symbol).font(.system(size: NXGlyph.bar, weight: .regular))
+        }
+        .buttonStyle(NXIconButtonStyle(foreground: color))
+        .help(state.isEnabled ? "\(label) with iCloud" : "Local only: iCloud sync is off")
+        .accessibilityLabel(label)
+    }
+}
