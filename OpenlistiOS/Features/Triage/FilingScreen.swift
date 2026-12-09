@@ -1,0 +1,548 @@
+//
+//  FilingScreen.swift
+//  OpenlistiOS
+//
+
+import SwiftData
+import SwiftUI
+
+/// Filing (`PhoneInbox`): the Inbox's captures one at a time, from the
+/// Inbox's "File N tasks" and Today's "N to file". Back and ✦ File all as
+/// suggested over the title with its progress dashes (the one on show
+/// wider, those done filled); then the capture on a big white card over
+/// the two still to come: where it came from ("From Share sheet · 2 h
+/// ago"), its title and note, and "✦ Suggested" with its list and day as
+/// chips, which a tap changes; at its foot ‹ Snooze, "Tap to change" and
+/// File ›. The card follows a swipe: right files it, left snoozes it until
+/// tomorrow. The filed card leaves toward its list and the next comes up
+/// from the stack; once the last has gone, "Everything's filed" fades in.
+///
+/// The suggestion is the Mac Inbox's (`NextLibrary.inboxSuggestion`): the
+/// list its words point to, else the one captures are most often filed
+/// into, and the day it has or its words say. Each filing is one step with
+/// Undo in the tray; File all files them one after another as one step.
+///
+/// No date (the lists' tasks without a day, from the Inbox's ⋯) deals the
+/// same card: its list stays, and File gives it the day picked.
+struct FilingScreen: View {
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+    @Environment(\.olStyle) private var style
+    @Environment(\.dismiss) private var dismiss
+    /// The documents' blocks, for the lists' order No date deals in.
+    @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
+    /// The list and day changed on the card on show, over its suggestion.
+    @State private var draft = TriageDraft()
+    @State private var picksDate = false
+    @State private var picksList = false
+    @State private var picksSnooze = false
+    /// Which way the card on show leaves: toward its list, or back for later.
+    @State private var exit = Exit.file
+    /// How far the card is dragged, and whether it's past where letting go acts.
+    @State private var drag: CGFloat = 0
+    @State private var filingAll = false
+
+    enum Exit { case file, snooze }
+
+    /// How far a swipe goes before letting go files or snoozes.
+    static let threshold: CGFloat = 110
+
+    var body: some View {
+        let navigator = env.navigator
+        let mode = navigator.triageMode
+        let session = env.triage(for: mode)
+        let queue = switch mode {
+        case .inbox: library.inboxQueue(triage: session, closing: env.actions.closing, now: env.now)
+        case .undated: library.undatedQueue(blocks: blocks, triage: session, closing: env.actions.closing, now: env.now)
+        }
+        let reviewed = session.reviewed(queue: queue)
+        let total = reviewed + queue.count
+        let card = queue.first
+        OLScreen(identifier: PhoneRoute.triage(mode).screenIdentifier, escape: close) {
+            VStack(alignment: .leading, spacing: 0) {
+                OLPageBar {
+                    // Back to where it was opened: the Inbox, or Today.
+                    OLRoundButton("chevron.left", label: env.title(of: navigator.topRoute ?? navigator.tabRoot),
+                                  identifier: "triage.close", action: close)
+                        .keyboardShortcut(.cancelAction)
+                } trailing: {
+                    if mode == .inbox, card != nil {
+                        Button { fileAll(queue) } label: {
+                            OLRoundGlyph(symbol: "sparkle")
+                                .symbolEffect(.bounce, value: filingAll)
+                        }
+                        .buttonStyle(OLPressStyle())
+                        .disabled(filingAll)
+                        .accessibilityLabel("File all as suggested")
+                        .accessibilityIdentifier("triage.fileAll")
+                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    OLTitle(mode == .inbox ? "Inbox" : "No date")
+                    Spacer(minLength: 0)
+                    if total > 0 {
+                        FilingDashes(done: reviewed, total: total, showsCurrent: card != nil)
+                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 6 }
+                    }
+                }
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 4)
+            }
+        } content: {
+            ZStack(alignment: .top) {
+                if let card {
+                    stack(card, mode: mode)
+                        .id(card.id)
+                        .transition(cardTransition)
+                } else {
+                    finished(mode, reviewed: reviewed)
+                        .transition(.opacity)
+                }
+            }
+            .padding(.top, 22)
+        }
+        .animation(style.fading(OLStyle.smooth), value: card?.id)
+        .onChange(of: card?.id, initial: true) { _, _ in
+            draft = TriageDraft()
+            drag = 0
+        }
+        .olHaptic(.selection, trigger: abs(drag) >= Self.threshold) { old, new in !old && new }
+        .modifier(TriageSheets(card: card, mode: mode, draft: $draft, picksDate: $picksDate,
+                               picksList: $picksList, picksSnooze: $picksSnooze, deciding: { _ in exit = .snooze }))
+        .onAppear {
+            env.triage.begin()
+            env.undatedTriage.begin()
+        }
+    }
+
+    /// The card coming up from the stack, and the one going: toward its list
+    /// (right and up), or back for later (left). With Reduce Motion, fades.
+    private var cardTransition: AnyTransition {
+        guard !style.reduceMotion else { return .opacity }
+        let removal: AnyTransition = exit == .file
+            ? .offset(x: 420, y: -80).combined(with: .scale(scale: 0.8)).combined(with: .opacity)
+            : .offset(x: -420).combined(with: .opacity)
+        return .asymmetric(insertion: .scale(scale: 0.95, anchor: .top).combined(with: .offset(y: 14)).combined(with: .opacity),
+                           removal: removal)
+    }
+
+    private func close() {
+        if env.navigator.cover == .triage { env.navigator.dismissCover() } else { dismiss() }
+    }
+
+    // MARK: The card
+
+    /// The card on the two still to come.
+    private func stack(_ card: Block, mode: TriageMode) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        return FilingCard(task: card, mode: mode, draft: draft, now: env.now, picksDate: $picksDate,
+                          picksList: $picksList, snooze: { snooze(card, mode: mode) }, file: { file(card, mode: mode) })
+            .offset(x: drag)
+            .rotationEffect(.degrees(style.reduceMotion ? 0 : Double(drag / 24)), anchor: .bottom)
+            .gesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { value in
+                        // Sideways only; a scroll keeps the page's.
+                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                        drag = value.translation.width
+                    }
+                    .onEnded { value in
+                        let width = value.translation.width
+                        if width > Self.threshold, canFile(card, mode: mode) {
+                            file(card, mode: mode)
+                        } else if width < -Self.threshold {
+                            snooze(card, mode: mode)
+                        } else {
+                            withAnimation(style.fading(OLStyle.snappy)) { drag = 0 }
+                        }
+                    }
+            )
+            .background(alignment: .bottom) {
+                // The two still to come, peeking under it.
+                ZStack(alignment: .bottom) {
+                    shape.fill(OL.Tint.filingGhost(0).color)
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, -16)
+                        .padding(.top, 24)
+                    shape.fill(OL.Tint.filingGhost(1).color)
+                        .padding(.horizontal, 9)
+                        .padding(.bottom, -8)
+                        .padding(.top, 12)
+                }
+                .accessibilityHidden(true)
+            }
+            .padding(.horizontal, OLMetrics.contentInset - 4)
+            .padding(.bottom, 24)
+            .accessibilityAction(named: "File") { if canFile(card, mode: mode) { file(card, mode: mode) } }
+            .accessibilityAction(named: "Snooze until tomorrow") { snooze(card, mode: mode) }
+    }
+
+    // MARK: Deciding
+
+    /// Where the card files: the list and day changed on it, else its
+    /// suggestion's.
+    private func filing(_ card: Block, mode: TriageMode) -> (list: TaskList?, when: TaskWhen?) {
+        let calendar = env.settings.calendar
+        switch mode {
+        case .inbox:
+            let suggestion = library.inboxSuggestion(for: card, now: env.now, calendar: calendar)
+            let list = (draft.listID ?? suggestion?.listID).flatMap { env.store.list(id: $0) }
+            let when = draft.due.map { day in
+                (draft.timed ?? false) ? TaskWhen(date: day, includesTime: true) : TaskWhen.day(day, calendar: calendar)
+            } ?? suggestion?.when
+            return (list, when)
+        case .undated:
+            let when = draft.due.map { TaskWhen.day($0, calendar: calendar) }
+                ?? NextLibrary.saidWhen(for: card, now: env.now, calendar: calendar)
+            return (library.list(card.listID), when)
+        }
+    }
+
+    private func canFile(_ card: Block, mode: TriageMode) -> Bool {
+        let (list, when) = filing(card, mode: mode)
+        switch mode {
+        case .inbox: return list != nil || when?.date != nil
+        case .undated: return when?.date != nil
+        }
+    }
+
+    private func file(_ card: Block, mode: TriageMode) {
+        let (list, when) = filing(card, mode: mode)
+        let decider = TriageDecider(env: env, mode: mode)
+        exit = .file
+        Task { @MainActor in
+            // The card leaves toward its list once it knows which way.
+            try? await Task.sleep(for: .milliseconds(16))
+            withAnimation(style.fading(OLStyle.smooth)) {
+                switch mode {
+                case .inbox:
+                    decider.file(card, as: TriageDraft(listID: list?.id, due: when?.date,
+                                                       timed: when.map(\.includesTime)))
+                case .undated:
+                    if let day = when?.date { decider.date(card, on: day, includesTime: when?.includesTime) }
+                }
+            }
+            env.haptics.play(.success)
+        }
+    }
+
+    private func snooze(_ card: Block, mode: TriageMode) {
+        let tomorrow = Store.snoozeDays(from: env.now, calendar: env.settings.calendar)[0].day
+        exit = .snooze
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(16))
+            withAnimation(style.fading(OLStyle.smooth)) {
+                TriageDecider(env: env, mode: mode).snooze(card, until: tomorrow)
+            }
+        }
+    }
+
+    /// Files every capture with a suggestion as it suggests, one after
+    /// another, as one step: "Filed 3 as suggested", with Undo.
+    private func fileAll(_ queue: [Block]) {
+        let calendar = env.settings.calendar
+        let plans = queue.compactMap { task in
+            library.inboxSuggestion(for: task, now: env.now, calendar: calendar).map { (task, $0) }
+        }
+        guard !plans.isEmpty else { return }
+        filingAll = true
+        exit = .file
+        let changes = UndoManager()
+        changes.groupsByEvent = false
+        let store = env.store
+        let session = env.triage
+        Task { @MainActor in
+            var filed = 0
+            for (task, suggestion) in plans {
+                guard store.block(id: task.id)?.trashID == nil else { continue }
+                changes.beginUndoGrouping()
+                withAnimation(style.fading(OLStyle.smooth)) {
+                    let moved = (try? store.moveSelection([task.id], to: suggestion.listID, undoManager: changes)) ?? []
+                    if let when = suggestion.when, when.hasDay, let task = store.block(id: task.id) {
+                        store.setWhen(when, for: [task], now: env.now, undoManager: changes)
+                    }
+                    if !moved.isEmpty {
+                        filed += 1
+                        session.finish(task.id, as: .filed)
+                    }
+                }
+                changes.endUndoGrouping()
+                env.haptics.play(.selection)
+                try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 120 : 380))
+            }
+            filingAll = false
+            guard filed > 0 else { return }
+            env.haptics.play(.success)
+            env.tray.show(filed == 1 ? "Filed 1 as suggested" : "Filed \(filed) as suggested", icon: "sparkle",
+                          tone: .accent, seconds: 6) {
+                while changes.canUndo { changes.undo() }
+                store.save()
+                session.begin()
+                env.haptics.play(.soft)
+            }
+        }
+    }
+
+    // MARK: Finished
+
+    @ViewBuilder private func finished(_ mode: TriageMode, reviewed: Int) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(OL.ink)
+                .frame(width: 64, height: 64)
+                .background(OL.sunken, in: .circle)
+            Text(mode == .inbox ? "Everything’s filed" : "Every task has a day")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(OL.ink)
+            Text(reviewed == 0 ? (mode == .inbox ? "Nothing is waiting in the Inbox." : "Every open task in your lists has a day.")
+                 : "You went through \(reviewed == 1 ? "1 task" : "\(reviewed) tasks").")
+                .font(.subheadline)
+                .foregroundStyle(OL.muted)
+                .multilineTextAlignment(.center)
+            Button(mode == .inbox ? "Back to Inbox" : "Done", action: close)
+                .buttonStyle(.olPill(.ink))
+                .padding(.top, 8)
+                .accessibilityIdentifier("triage.finished")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 80)
+        .padding(.horizontal, OLMetrics.gutter)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("triage.empty")
+    }
+}
+
+extension OL.Tint {
+    /// The cards still to come under Filing's card: white at .55 and .4.
+    static func filingGhost(_ depth: Int) -> OLTint {
+        depth == 0 ? OLTint(light: 0xFFFFFF, 0.4, dark: 0xFFFFFF, 0.04, increased: 0.6, 0.08)
+            : OLTint(light: 0xFFFFFF, 0.55, dark: 0xFFFFFF, 0.06, increased: 0.75, 0.1)
+    }
+}
+
+/// Filing's progress (`PhoneInbox`): a dash a capture, the one on show
+/// wider, those gone through filled; "4 of 12" once there are too many.
+struct FilingDashes: View {
+    let done: Int
+    let total: Int
+    var showsCurrent = true
+    @Environment(\.olStyle) private var style
+
+    var body: some View {
+        Group {
+            if total <= 10 {
+                HStack(spacing: 5) {
+                    ForEach(0..<total, id: \.self) { index in
+                        let current = showsCurrent && index == done
+                        Capsule()
+                            .fill(index <= done && (index < done || current) ? OL.ink : OL.ink.opacity(0.18))
+                            .frame(width: current ? 18 : 6, height: 6)
+                    }
+                }
+            } else {
+                Text("\(min(total, done + 1)) of \(total)")
+                    .font(OLFont.meta.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(OL.muted)
+                    .contentTransition(.numericText(value: Double(done)))
+            }
+        }
+        .animation(style.fading(OLStyle.snappy), value: done)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(showsCurrent ? "\(min(total, done + 1)) of \(total)" : "\(done) of \(total)")
+        .accessibilityIdentifier("triage.position")
+    }
+}
+
+/// The capture on Filing's card: where and when it came, its title and
+/// note, its suggestion as chips, and Snooze, "Tap to change" and File.
+private struct FilingCard: View {
+    let task: Block
+    let mode: TriageMode
+    let draft: TriageDraft
+    let now: Date
+    @Binding var picksDate: Bool
+    @Binding var picksList: Bool
+    let snooze: () -> Void
+    let file: () -> Void
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+    @Environment(\.olStyle) private var style
+
+    var body: some View {
+        let calendar = env.settings.calendar
+        let suggestion = mode == .inbox ? library.inboxSuggestion(for: task, now: now, calendar: calendar) : nil
+        let listID = mode == .inbox ? draft.listID ?? suggestion?.listID : task.listID
+        let list = listID.flatMap { env.store.list(id: $0) }
+        let when: TaskWhen? = draft.due.map { TaskWhen(date: $0, includesTime: draft.timed ?? false) }
+            ?? (mode == .inbox ? suggestion?.when : NextLibrary.saidWhen(for: task, now: now, calendar: calendar))
+        let changed = !draft.isEmpty
+        let canFile = mode == .inbox ? (list != nil || when?.date != nil) : when?.date != nil
+        VStack(alignment: .leading, spacing: 0) {
+            Text(eyebrow(calendar: calendar))
+                .font(OLFont.meta)
+                .foregroundStyle(OL.muted)
+                .accessibilityIdentifier("triage.source")
+            // The task's page opens over the card, and Back comes back to it.
+            Button { env.navigator.open(.taskDetail(task.id)) } label: {
+                Text(task.displayTitle)
+                    .font(.system(.title, weight: .semibold))
+                    .tracking(-0.5)
+                    .foregroundStyle(OL.ink)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(OLRowPressStyle())
+            .padding(.top, 12)
+            .accessibilityHint("Opens the task")
+            .accessibilityIdentifier("triage.title")
+            if !task.note.isEmpty {
+                Text(task.note)
+                    .font(.subheadline)
+                    .lineSpacing(4)
+                    .foregroundStyle(OL.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+            }
+            Spacer(minLength: 24)
+            HStack(spacing: 6) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 11, weight: .bold))
+                    .symbolEffect(.bounce, value: changed)
+                Text(changed ? "Changed" : mode == .inbox ? "Suggested" : "Its day")
+                    .contentTransition(.opacity)
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(OL.ink)
+            .accessibilityHidden(true)
+            OLFlowLayout {
+                if mode == .inbox {
+                    Button { picksList = true } label: { listChip(list) }
+                        .buttonStyle(OLPressStyle())
+                        .accessibilityLabel("List, \(list?.displayTitle ?? "none")")
+                        .accessibilityHint("Changes where it’s filed")
+                        .accessibilityIdentifier("triage.list")
+                } else if let list {
+                    listChip(list)
+                        .accessibilityElement(children: .combine)
+                }
+                Button { picksDate = true } label: { dayChip(when) }
+                    .buttonStyle(OLPressStyle())
+                    .accessibilityLabel("Day, \(when.map { $0.label(now: now, calendar: calendar) } ?? "none")")
+                    .accessibilityHint("Changes its day")
+                    .accessibilityIdentifier("triage.day")
+            }
+            .padding(.top, 8)
+            .animation(style.fading(OLStyle.snappy), value: draft)
+            footer(canFile: canFile)
+                .padding(.top, 18)
+        }
+        .padding(.top, 24)
+        .padding(.horizontal, 22)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, minHeight: 400, alignment: .topLeading)
+        .background {
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .fill(OL.card)
+                .shadow(color: OL.Pair.warmShadow.color.opacity(0.12), radius: 25, y: 24)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("triage.card")
+    }
+
+    /// "From Share sheet · 2 h ago"; with no source, "Added 2 h ago". No
+    /// date names the task's list.
+    private func eyebrow(calendar: Calendar) -> String {
+        if mode == .undated { return library.list(task.listID)?.displayTitle ?? "No date" }
+        let line = InboxCaptureText.sourceLine(for: task, now: now, calendar: calendar)
+        return task.source == nil ? "Added \(line.prefix(1).lowercased() + line.dropFirst())" : "From \(line)"
+    }
+
+    private func listChip(_ list: TaskList?) -> some View {
+        HStack(spacing: 8) {
+            if let list, !list.isSystemInbox {
+                let figures = library.figures(for: list, now: now, calendar: env.settings.calendar)
+                OLListMark(list: list, progress: figures.total > 0 ? Double(figures.total - figures.open) / Double(figures.total) : 0,
+                           size: 15)
+            } else {
+                Image(systemName: "tray").font(.system(size: 14, weight: .medium))
+            }
+            Text(list?.displayTitle ?? "Pick a list")
+                .lineLimit(1)
+        }
+        .font(OLFont.chip)
+        .foregroundStyle(list == nil ? OL.muted : OL.ink)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 34)
+        .background(OL.sunken, in: .capsule)
+        .id(list?.id)
+        .transition(.opacity)
+    }
+
+    private func dayChip(_ when: TaskWhen?) -> some View {
+        let label = when?.hasDay == true || when?.isSomeday == true
+            ? when!.label(now: now, calendar: env.settings.calendar) : "Pick a day"
+        return HStack(spacing: 8) {
+            Image(systemName: "calendar").font(.system(size: 14, weight: .medium))
+            Text(label).lineLimit(1)
+        }
+        .font(OLFont.chip)
+        .foregroundStyle(when?.hasDay == true ? OL.ink : OL.muted)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 34)
+        .background(OL.sunken, in: .capsule)
+        .id(label)
+        .transition(.opacity)
+    }
+
+    /// ‹ Snooze, "Tap to change", File ›.
+    private func footer(canFile: Bool) -> some View {
+        HStack(spacing: 8) {
+            Menu {
+                Section("Snooze until") {
+                    ForEach(Store.snoozeDays(from: now, calendar: env.settings.calendar), id: \.title) { option in
+                        Button("\(option.title) · \(CompactText.day(option.day, now: now, calendar: env.settings.calendar))") {
+                            TriageDecider(env: env, mode: mode).snooze(task, until: option.day)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
+                    Text("Snooze")
+                }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            } primaryAction: {
+                snooze()
+            }
+            .foregroundStyle(OL.muted)
+            .accessibilityLabel("Snooze until tomorrow")
+            .accessibilityHint("Hold for other days")
+            .accessibilityIdentifier("triage.snooze")
+            Spacer(minLength: 4)
+            Text("Tap to change")
+                .foregroundStyle(OL.muted)
+                .accessibilityHidden(true)
+            Spacer(minLength: 4)
+            Button(action: file) {
+                HStack(spacing: 6) {
+                    Text("File").fontWeight(.semibold)
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(canFile ? OL.ink : OL.muted)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(OLPressStyle())
+            .disabled(!canFile)
+            .accessibilityLabel("File")
+            .accessibilityIdentifier("triage.next")
+        }
+        .font(OLFont.meta)
+        .padding(.top, 2)
+        .overlay(alignment: .top) { Rectangle().fill(OL.rowLine).frame(height: 1).padding(.top, -12) }
+    }
+}

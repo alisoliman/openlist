@@ -94,6 +94,7 @@ OpenlistiOS openlist Services/ICloudConfiguration.swift
 OpenlistiOS openlist Services/ICloudError.swift
 OpenlistiOS openlist Services/ICloudSyncMonitor.swift
 OpenlistiOS openlist Services/ICloudSyncState.swift
+OpenlistiOS openlist Services/InboxFiling.swift
 OpenlistiOS openlist Services/InlineMarkdown.swift
 OpenlistiOS openlist Services/LibraryIdentity.swift
 OpenlistiOS openlist Services/LocalLinkNavigation.swift

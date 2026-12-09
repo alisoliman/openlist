@@ -184,6 +184,7 @@
 				Services/ICloudError.swift,
 				Services/ICloudSyncMonitor.swift,
 				Services/ICloudSyncState.swift,
+				Services/InboxFiling.swift,
 				Services/InlineMarkdown.swift,
 				Services/LibraryIdentity.swift,
 				Services/LocalLinkNavigation.swift,
