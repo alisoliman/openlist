@@ -21,6 +21,6 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -DDEBUG \
   openlist/Services/SpokenCapture.swift openlist/Services/VoiceTaskInterpreter.swift openlist/Services/VoiceListener.swift \
   openlist/Services/VoiceCapture.swift openlist/Next/NextFormat.swift \
   openlist/Services/QuickCaptureRequest.swift openlist/Services/QuickCaptureHotKey.swift \
-  openlist/Services/StepSuggester.swift openlist/Services/MeetingNotes.swift \
+  openlist/Services/StepSuggester.swift openlist/Services/MeetingNotes.swift openlist/Services/AskOpenlist.swift \
   Tools/EditorChecks/Support.swift Tools/OnDeviceChecks/main.swift
 "$OUT/on-device-checks"

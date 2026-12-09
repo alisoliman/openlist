@@ -92,6 +92,64 @@ do {
     check(long.eyebrow(device: "Mac") == "Meeting · 1 min · recorded on this Mac", "under a minute reads as one")
 }
 
+// MARK: Asking
+
+do {
+    check(AskOpenlist.isQuestion("What's due this week?"), "a question mark asks")
+    check(AskOpenlist.isQuestion("how many tasks did I finish today"), "'how many' asks")
+    check(AskOpenlist.isQuestion("do I have anything for Lisbon"), "'do I' asks")
+    check(AskOpenlist.isQuestion("What’s flagged"), "a curly apostrophe reads the same")
+    check(!AskOpenlist.isQuestion("Book Lisbon flights"), "a task doesn't ask")
+    check(!AskOpenlist.isQuestion("Whatsapp Manar about the documents"), "a word that starts like a question doesn't ask")
+    check(!AskOpenlist.isQuestion("?"), "a bare question mark is too short to ask")
+
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    calendar.firstWeekday = 2
+    // Saturday 5 December 2026, 10:00.
+    let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 10))!
+    func day(_ d: Int, _ h: Int = 0) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h))! }
+    let tasks = [
+        AskableTask(title: "Book Lisbon flights", list: "Travel", when: day(5), deadline: day(5), isFlagged: true),
+        AskableTask(title: "Pair the Zigbee sensor", list: "Home", when: day(5, 18), includesTime: true),
+        AskableTask(title: "Pack for Lisbon", list: "Travel", when: day(5), isEvening: true),
+        AskableTask(title: "Reply to Manar", list: "Work", when: day(4)),
+        AskableTask(title: "Renew gym card", list: "Home", deadline: day(3)),
+        AskableTask(title: "Call the notary", list: "Home", when: day(7)),
+        AskableTask(title: "Pick two pilot teams", list: "Work", when: day(14)),
+        AskableTask(title: "Learn Portuguese", list: "Learning", isSomeday: true),
+        AskableTask(title: "Groceries at Albert Heijn", list: "Home", when: day(5), completedAt: day(5, 9)),
+        AskableTask(title: "Fix clipboard history crash", list: "Side projects", completedAt: day(1, 11), note: "OpenRay"),
+    ]
+    func titles(_ found: [AskableTask]) -> [String] { found.map(\.title) }
+    func find(_ words: String? = nil, _ state: AskedState = .open, _ when: AskedWhen = .anyTime, list: String? = nil,
+              flagged: Bool = false) -> [String] {
+        titles(FindTasksTool.find(in: tasks, words: words, state: state, when: when, list: list, flaggedOnly: flagged,
+                                  now: now, calendar: calendar))
+    }
+    check(find(nil, .open, .today) == ["Renew gym card", "Reply to Manar", "Book Lisbon flights", "Pack for Lisbon", "Pair the Zigbee sensor"],
+          "today's open tasks include earlier days' and passed deadlines, by day: \(find(nil, .open, .today))")
+    check(find(nil, .open, .tonight) == ["Pack for Lisbon"], "tonight is the evening's tasks")
+    check(find(nil, .open, .overdue) == ["Renew gym card"], "overdue is a passed deadline, not an earlier plan")
+    check(find(nil, .open, .nextWeek) == ["Call the notary"], "next week starts on Monday 7: \(find(nil, .open, .nextWeek))")
+    check(find(nil, .open, .someday) == ["Learn Portuguese"], "someday")
+    check(find(nil, .done, .today) == ["Groceries at Albert Heijn"], "done today")
+    check(find(nil, .done, .thisWeek) == ["Groceries at Albert Heijn", "Fix clipboard history crash"], "done this week, newest first")
+    check(find("lisbon") == ["Book Lisbon flights", "Pack for Lisbon"], "words match titles")
+    check(find("openray", .any) == ["Fix clipboard history crash"], "and notes")
+    check(find(nil, .open, .anyTime, list: "travel") == ["Book Lisbon flights", "Pack for Lisbon"], "a list by name")
+    check(find(nil, .open, .anyTime, flagged: true) == ["Book Lisbon flights"], "flagged only")
+
+    let described = FindTasksTool.describe(FindTasksTool.find(in: tasks, words: "Lisbon", state: .open, when: .anyTime, list: nil,
+                                                              flaggedOnly: false, now: now, calendar: calendar),
+                                           now: now, calendar: calendar)
+    check(described == "Book Lisbon flights — Travel · today · deadline today · flagged\nPack for Lisbon — Travel · tonight, today",
+          "tasks are described one a line: \(described)")
+    check(FindTasksTool.describe([], now: now) == "No tasks match.", "nothing found says so")
+    let many = Array(repeating: tasks[0], count: 30)
+    check(FindTasksTool.describe(many, now: now, calendar: calendar).hasSuffix("…and 5 more."), "a long answer is cut at 25")
+}
+
 // MARK: Recording
 
 @MainActor
