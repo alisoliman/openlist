@@ -63,9 +63,12 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["task.due.\(title)"].exists, "A capture's age is not a date to change")
         app.buttons[title].tap()
         app.waitForScreen("screen.taskDetail")
+        // The date chip opens the date picker (the date sheet once it lands).
         app.buttons["detail.when"].tap()
         app.buttons["Tomorrow"].tap()
-        app.buttons["Back to Inbox"].tap()
+        app.buttons["Set"].tap()
+        XCTAssertTrue(app.buttons["detail.when"].label.contains("Tomorrow"))
+        app.buttons["Close"].firstMatch.tap()
         app.waitForScreen("screen.inbox")
 
         let due = app.buttons["task.due.\(title)"]
