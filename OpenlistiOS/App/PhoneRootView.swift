@@ -91,10 +91,11 @@ private struct PhoneShell: View {
         #if DEBUG
         .modifier(ComponentGalleryPresenter())
         #endif
+        // A repeating task moved to another day asks how (`PhoneRepeatMove`),
+        // in the app's style: inside the environment that carries it.
+        .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil))
         .environment(\.olStyle, style)
         .environment(\.olFocusZoom, OLFocusZoom(namespace: focusZoom))
-        // A repeating task moved to another day asks how (`PhoneRepeatMove`).
-        .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil))
         // Symbols' bounces and morphs go with the in-app Reduce motion as
         // they do with the system's.
         .symbolEffectsRemoved(style.reduceMotion)

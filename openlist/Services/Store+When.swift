@@ -109,8 +109,15 @@ extension Store {
     @discardableResult
     func moveOccurrence(_ task: Block, to day: Date, fromNowOn: Bool, now: Date = .now,
                         undoManager: UndoManager? = nil) -> Bool {
-        guard task.isTask, !task.isCompleted else { return false }
-        let target = task.when.moved(to: day)
+        moveOccurrence(task, to: task.when.moved(to: day), fromNowOn: fromNowOn, now: now, undoManager: undoManager)
+    }
+
+    /// `moveOccurrence(_:to:fromNowOn:)` to `target` as it is: a time of its
+    /// own, or the evening, rather than the task's clock on the new day.
+    @discardableResult
+    func moveOccurrence(_ task: Block, to target: TaskWhen, fromNowOn: Bool, now: Date = .now,
+                        undoManager: UndoManager? = nil) -> Bool {
+        guard task.isTask, !task.isCompleted, target.hasDay else { return false }
         let changed = changeFields(of: [task], undoManager: undoManager,
                                    actionName: fromNowOn ? "Change Repeat" : "Move Occurrence") { task in
             if let rule = task.recurrence, let original = task.dueDate, let targetDay = target.date {

@@ -103,12 +103,31 @@ final class PhoneActions {
     /// just this time, from now on, or not at all (`RepeatMoveSheet`).
     var pendingRepeatMove: RepeatMoveRequest?
 
-    /// Asks once whatever chose the day (a sheet, a menu) has gone.
+    @ObservationIgnored private var repeatMoveAsk: Task<Void, Never>?
+    /// A repeat question is on its way (`askRepeatMove`), not yet up: what
+    /// would present next waits for it (Morning's One by one).
+    private(set) var asksRepeatMove = false
+
+    /// Asks once whatever chose the day (a sheet, a menu) has gone; a newer
+    /// question replaces one still waiting, and one whose task has since
+    /// changed (done, deleted, moved, no longer repeating) isn't asked.
     private func askRepeatMove(_ question: RepeatMoveRequest) {
-        Task { [weak self] in
+        repeatMoveAsk?.cancel()
+        asksRepeatMove = true
+        repeatMoveAsk = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
-            self?.pendingRepeatMove = question
+            guard !Task.isCancelled, let self else { return }
+            repeatMoveAsk = nil
+            pendingRepeatMove = Self.stillAsked(question, store: store, calendar: settings.calendar)
+            asksRepeatMove = false
         }
+    }
+
+    /// `question` as it stands for its task now, or nil when there's no
+    /// longer anything to ask.
+    static func stillAsked(_ question: RepeatMoveRequest, store: Store, calendar: Calendar) -> RepeatMoveRequest? {
+        guard let task = store.block(id: question.taskID), task.dueDate == question.from else { return nil }
+        return RepeatMoveRequest(task: task, to: question.target, calendar: calendar)
     }
 
     /// Takes back the newest step, as its tray's Undo would.
@@ -807,7 +826,7 @@ final class PhoneActions {
         let now = clock.now
         // One repeating task moved to another day asks first (`PhoneRepeatMove`).
         if open.count == 1, let date,
-           let question = RepeatMoveRequest(task: open[0], to: date, calendar: settings.calendar) {
+           let question = RepeatMoveRequest(task: open[0], to: date, includesTime: includesTime, calendar: settings.calendar) {
             return askRepeatMove(question)
         }
         let calendar = settings.calendar
@@ -826,6 +845,10 @@ final class PhoneActions {
         guard !open.isEmpty else { return }
         let now = clock.now
         let tonight = TaskWhen.tonight(now: now, calendar: settings.calendar)
+        // A repeating task from another day asks first, as `schedule` does.
+        if open.count == 1, let question = RepeatMoveRequest(task: open[0], to: tonight, calendar: settings.calendar) {
+            return askRepeatMove(question)
+        }
         let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
         edit(open, "\(what) planned for tonight", icon: "moon") { task in store.applyWhen(tonight, to: task, now: now) }
     }

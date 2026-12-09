@@ -13,6 +13,9 @@ struct RepeatMoveRequest: Identifiable, Hashable {
     /// The day it was due, and the day it's going to.
     let from: Date
     let to: Date
+    /// Where it goes: `to` with the task's own clock, a time given with the
+    /// day, or the evening.
+    let target: TaskWhen
     /// "Repeats every Monday".
     let rule: String
     /// "Repeat on Thursdays from now on", or nil when only "Just this time"
@@ -21,14 +24,28 @@ struct RepeatMoveRequest: Identifiable, Hashable {
     var id: String { "\(taskID)-\(to.timeIntervalSinceReferenceDate)" }
 
     /// The question for moving `task` to `day`, or nil when there's nothing
-    /// to ask: it doesn't repeat, has no day yet, or stays on its day.
-    init?(task: Block, to day: Date, calendar: Calendar) {
-        guard task.isTask, !task.isCompleted, let rule = task.recurrence, let due = task.dueDate,
-              !calendar.isDate(due, inSameDayAs: day) else { return nil }
+    /// to ask: it doesn't repeat, has no day yet, or stays on its day. With
+    /// `includesTime`, `day` is a moment (true) or only a day (false); nil
+    /// keeps the task's own clock, as `PhoneActions.schedule` does.
+    init?(task: Block, to day: Date, includesTime: Bool? = nil, calendar: Calendar) {
+        let target: TaskWhen = switch includesTime {
+        case nil: task.when.moved(to: day, calendar: calendar)
+        case true?: .day(day, hour: calendar.component(.hour, from: day), minute: calendar.component(.minute, from: day),
+                         calendar: calendar)
+        case false?: .day(day, calendar: calendar)
+        }
+        self.init(task: task, to: target, calendar: calendar)
+    }
+
+    /// The question for moving `task` to `target` (Tonight, say).
+    init?(task: Block, to target: TaskWhen, calendar: Calendar) {
+        guard task.isTask, !task.isCompleted, task.trashID == nil, let rule = task.recurrence, let due = task.dueDate,
+              let day = target.date, !calendar.isDate(due, inSameDayAs: day) else { return nil }
         taskID = task.id
         title = task.displayTitle
         from = due
         to = day
+        self.target = target
         self.rule = "Repeats \(rule.displayText.prefix(1).lowercased() + rule.displayText.dropFirst())"
         fromNowOnTitle = rule.moveFromNowOnTitle(from: due, to: day, calendar: calendar)
     }
@@ -115,7 +132,7 @@ struct RepeatMoveSheet: View {
         let store = env.store
         let now = env.now
         env.actions.perform(text, icon: "arrow.2.squarepath", tone: .accent) { changes in
-            store.moveOccurrence(task, to: request.to, fromNowOn: fromNowOn, now: now, undoManager: changes)
+            store.moveOccurrence(task, to: request.target, fromNowOn: fromNowOn, now: now, undoManager: changes)
         }
         dismiss()
     }
