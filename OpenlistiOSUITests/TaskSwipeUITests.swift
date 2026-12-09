@@ -43,7 +43,7 @@ final class TaskSwipeUITests: XCTestCase {
     }
 
     @MainActor
-    func testShortRightRevealsTwoActionsAndStarCanBeUndone() {
+    func testShortRightRevealsTwoActionsAndFlagCanBeUndone() {
         let app = launch("list:Reading")
         let title = "Start Piranesi"
         let task = row(title, in: app)
@@ -53,7 +53,7 @@ final class TaskSwipeUITests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertTrue(second.exists)
         XCTAssertEqual(first.label, "Move to list")
-        XCTAssertEqual(second.label, "Star")
+        XCTAssertEqual(second.label, "Flag")
         XCTAssertFalse(task.buttons["task.swipe.delete"].exists)
         snapshot(app, "swipe-short-right-actions")
         // The dock's SF Symbol exports identifier "tray" too. Every task
@@ -66,7 +66,7 @@ final class TaskSwipeUITests: XCTestCase {
         revealActions(task)
         XCTAssertTrue(second.waitForExistence(timeout: 5))
         second.tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["Starred “Start Piranesi”"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “Start Piranesi”"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         app.buttons[title].tap()
         app.waitForScreen("screen.taskDetail")

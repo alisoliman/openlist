@@ -128,7 +128,7 @@ struct PhoneTaskSwipe: ViewModifier {
 
     /// A shortcut that can't apply stays dimmed but tappable, and says why.
     private func actionButton(_ action: TaskSwipeAction, slot: String) -> some View {
-        let symbol = action == .star && task.isStarred ? "star.fill" : action == .complete && completed ? "arrow.uturn.backward" : action.symbol
+        let symbol = action == .star && task.isFlagged ? "flag.fill" : action == .complete && completed ? "arrow.uturn.backward" : action.symbol
         return circleButton(actionTitle(action), symbol: symbol, ink: action == .star ? OL.starText : OL.accentText,
                             fill: OL.surface) { perform(action) }
             .opacity(isAvailable(action) ? 1 : 0.4)
@@ -191,9 +191,7 @@ struct PhoneTaskSwipe: ViewModifier {
         case .moveToList:
             picksList = true
         case .star:
-            env.actions.edit([task], task.isStarred ? "Unstarred “\(task.displayTitle)”" : "Starred “\(task.displayTitle)”", icon: "star") {
-                env.store.toggleStar($0)
-            }
+            env.actions.setFlagged(!task.isFlagged, for: [task])
         case .tomorrow:
             guard allowsToday else { return }
             env.actions.schedule([task], on: PhoneDay.tomorrow.date(now: env.now, calendar: env.settings.calendar))

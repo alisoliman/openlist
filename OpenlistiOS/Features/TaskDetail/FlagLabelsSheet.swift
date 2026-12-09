@@ -52,7 +52,7 @@ struct FlagLabelsSheet: View {
 
     /// The flag: its glyph in red, "Flagged" and the system switch, red when
     /// on, the whole row on the deadline red's wash. The flag bounces as it
-    /// turns on.
+    /// turns on. The row is the one thing to tap: the switch only shows it.
     private func flagRow(flagged: Bool) -> some View {
         let binding = Binding(get: { task.isFlagged }, set: { env.actions.setFlagged($0, for: [task]) })
         return Button { binding.wrappedValue.toggle() } label: {
@@ -70,6 +70,9 @@ struct FlagLabelsSheet: View {
                     .toggleStyle(.switch)
                     .labelsHidden()
                     .tint(OL.danger)
+                    // Drawn, not tapped: a tap anywhere on the row is the row's.
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 56)
@@ -77,7 +80,7 @@ struct FlagLabelsSheet: View {
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(OLPressStyle(scale: 0.98))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Flagged")
         .accessibilityValue(flagged ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
