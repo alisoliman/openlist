@@ -63,7 +63,8 @@ struct OpenlistiOSApp: App {
             switch phase {
             case .active: env?.sceneBecameActive()
             case .inactive: env?.sceneWillResignActive(toBackground: false)
-            case .background: env?.sceneWillResignActive(toBackground: true)
+            case .background:
+                env?.sceneWillResignActive(toBackground: true)
             @unknown default: break
             }
         }

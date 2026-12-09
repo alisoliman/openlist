@@ -114,6 +114,8 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
     case trash
     /// The hours planning fills, pushed inside Settings.
     case planHours
+    /// One of Settings' own pages (`PhoneSettings`'s rows), inside Settings.
+    case settingsPage(SettingsPage)
     case working
     case capture(CaptureRequest)
 
@@ -145,7 +147,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
         case .activity, .taskDetail, .taskHistory, .inbox, .list, .find: .push
         case .settings, .capture: .sheet
         case .working, .triage: .fullScreenCover
-        case .trash, .planHours: .settingsStack
+        case .trash, .planHours, .settingsPage: .settingsStack
         }
     }
 
@@ -154,7 +156,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
         switch self {
         case .today, .activity, .working, .taskDetail, .taskHistory: .today
         case .calendar, .timeline: .calendar
-        case .inbox, .triage, .lists, .list, .find, .settings, .trash, .planHours: .lists
+        case .inbox, .triage, .lists, .list, .find, .settings, .trash, .planHours, .settingsPage: .lists
         case .capture: .today
         }
     }
@@ -176,10 +178,16 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
         case .settings: "screen.settings"
         case .trash: "screen.trash"
         case .planHours: "screen.planHours"
+        case let .settingsPage(page): "screen.settings.\(page.rawValue)"
         case .working: "screen.working"
         case .capture: "screen.capture"
         }
     }
+}
+
+/// Settings' own pages, each pushed from its row (`PhoneSettings`).
+enum SettingsPage: String, Hashable, Codable, CaseIterable {
+    case appearance, swipes, notifications, badge, labels, sync, backups
 }
 
 /// A sheet on the root.

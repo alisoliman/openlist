@@ -109,8 +109,15 @@ extension Store {
     @discardableResult
     func moveOccurrence(_ task: Block, to day: Date, fromNowOn: Bool, now: Date = .now,
                         undoManager: UndoManager? = nil) -> Bool {
-        guard task.isTask, !task.isCompleted else { return false }
-        let target = task.when.moved(to: day)
+        moveOccurrence(task, to: task.when.moved(to: day), fromNowOn: fromNowOn, now: now, undoManager: undoManager)
+    }
+
+    /// `moveOccurrence(_:to:fromNowOn:)` to `target` as it is: a time of its
+    /// own, or the evening, rather than the task's clock on the new day.
+    @discardableResult
+    func moveOccurrence(_ task: Block, to target: TaskWhen, fromNowOn: Bool, now: Date = .now,
+                        undoManager: UndoManager? = nil) -> Bool {
+        guard task.isTask, !task.isCompleted, target.hasDay else { return false }
         let changed = changeFields(of: [task], undoManager: undoManager,
                                    actionName: fromNowOn ? "Change Repeat" : "Move Occurrence") { task in
             if let rule = task.recurrence, let original = task.dueDate, let targetDay = target.date {
@@ -145,12 +152,14 @@ extension Store {
     }
 
     /// "Move all to today": every leftover to today, each keeping its time,
-    /// an evening one to tonight (with its time too), as one Undo step.
-    /// Returns how many moved.
+    /// an evening one to tonight (with its time too), as one Undo step;
+    /// none of `excluding` (ticked off, on their way out). Returns how many
+    /// moved.
     @discardableResult
-    func moveLeftoversToToday(now: Date = .now, undoManager: UndoManager? = nil) -> Int {
+    func moveLeftoversToToday(now: Date = .now, excluding: Set<UUID> = [], undoManager: UndoManager? = nil) -> Int {
         let today = Calendar.current.startOfDay(for: now)
-        return changeFields(of: leftoverTasks(now: now), undoManager: undoManager, actionName: "Move to Today") { task in
+        let leftovers = leftoverTasks(now: now).filter { !excluding.contains($0.id) }
+        return changeFields(of: leftovers, undoManager: undoManager, actionName: "Move to Today") { task in
             let moved = task.when.moved(to: today)
             applyWhen(TaskWhen(date: moved.date, includesTime: moved.includesTime, isEvening: task.isEvening), to: task, now: now)
         }.count

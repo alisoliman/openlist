@@ -3,6 +3,7 @@
 //  OpenlistiOS
 //
 
+import CoreSpotlight
 import SwiftData
 import SwiftUI
 import UIKit
@@ -34,6 +35,8 @@ private struct PhoneShell: View {
     /// The window's width, for the sidebar's least (`PadLayout.leastWidth`);
     /// nil until measured.
     @State private var windowWidth: CGFloat?
+    /// Focus zooms from the ▶ that opened it (`olFocusSource`).
+    @Namespace private var focusZoom
 
     var body: some View {
         @Bindable var navigator = env.navigator
@@ -52,6 +55,11 @@ private struct PhoneShell: View {
         .environment(\.olActionDockHeight, screenBars.report)
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts(usesSidebar: usesSidebar) }
+        // The app icon's badge, and Spotlight's results opening their task.
+        .background { PhoneBadgeKeeper() }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = PhoneSpotlight.taskID(in: activity) { env.navigator.show(.taskDetail(id)) }
+        }
         .background {
             // The home indicator's inset, never the keyboard's.
             GeometryReader { proxy in
@@ -81,6 +89,7 @@ private struct PhoneShell: View {
         }
         .fullScreenCover(item: rootCover) { cover in
             PhoneCoverContent(cover: cover)
+                .environment(\.olFocusZoom, OLFocusZoom(namespace: focusZoom))
                 .environment(env)
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
@@ -90,7 +99,11 @@ private struct PhoneShell: View {
         #if DEBUG
         .modifier(ComponentGalleryPresenter())
         #endif
+        // A repeating task moved to another day asks how (`PhoneRepeatMove`),
+        // in the app's style: inside the environment that carries it.
+        .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil))
         .environment(\.olStyle, style)
+        .environment(\.olFocusZoom, OLFocusZoom(namespace: focusZoom))
         // Symbols' bounces and morphs go with the in-app Reduce motion as
         // they do with the system's.
         .symbolEffectsRemoved(style.reduceMotion)
@@ -105,6 +118,7 @@ private struct PhoneShell: View {
             }
         }
         .onAppear {
+            Self.followSystemMotionAndHaptics(env.settings)
             env.actions.sceneUndoManager = undoManager
             env.windowAppeared(restoring: savedPlace)
             if isLaidOut { navigator.layoutChanged(usesSidebar: usesSidebar) }
@@ -187,6 +201,17 @@ private struct PhoneShell: View {
         }
     }
 
+    /// Settings no longer has its own Reduce motion and Haptics, which only
+    /// mirrored the system's (`PhoneSettings`): the system's apply. A value
+    /// an older version saved is put back to the default, so nothing stays
+    /// off with no way to turn it on; a launch argument (review recordings,
+    /// tests) still sets them for the run.
+    static func followSystemMotionAndHaptics(_ settings: AppSettings) {
+        let launched = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        if launched["settings.reducesMotion"] == nil, settings.reducesMotion { settings.reducesMotion = false }
+        if launched["settings.haptics"] == nil, !settings.playsHaptics { settings.playsHaptics = true }
+    }
+
     private var style: OLStyle {
         OLStyle(reduceMotion: env.settings.reducesMotion || systemReducesMotion,
                 haptics: env.settings.playsHaptics,
@@ -245,15 +270,13 @@ struct PhoneTabStack: View {
             .modifier(PadTaskColumnHost(tab: tab, page: route, isWorkspace: showsWorkspaceToolbar))
     }
 
-    /// A list, Find or Settings at the bottom of a stack beside the sidebar
-    /// is the sidebar's place on show, lit there: its page drops the way
-    /// back to the tab's root, which is a sidebar row too, and Settings its
-    /// sheet's Done for a title, as the sidebar's other places have.
+    /// A list or Search at the bottom of a stack beside the sidebar is the
+    /// sidebar's place on show, lit there: its page drops the way back to
+    /// the tab's root, which is a sidebar row too.
     private func sidebarTopBar(for route: PhoneRoute?, in path: [PhoneRoute]) -> OLSidebarTopBar? {
         guard showsWorkspaceToolbar, let route, path.first == route else { return nil }
         switch route {
         case .list, .find: return OLSidebarTopBar(identifier: route.screenIdentifier)
-        case .settings: return OLSidebarTopBar(identifier: route.screenIdentifier, title: "Settings")
         default: return nil
         }
     }
@@ -294,14 +317,15 @@ struct PhoneScreen: View {
         case let .taskDetail(id): TaskDetailScreen(taskID: id)
         case let .taskHistory(id): TaskHistoryScreen(taskID: id)
         case .inbox: InboxScreen()
-        case .triage: TriageScreen()
+        case .triage: FilingScreen()
         case .lists: ListsScreen()
         case let .list(id): ListPageScreen(listID: id)
         case let .find(query): FindScreen(query: query)
         case .settings: SettingsScreen()
         case .trash: TrashScreen()
         case .planHours: PlanHoursScreen()
-        case .working: WorkingScreen()
+        case let .settingsPage(page): SettingsPageScreen(page: page)
+        case .working: FocusScreen()
         case let .capture(request): CaptureScreen(request: request)
         }
     }
@@ -321,6 +345,7 @@ private struct PhoneSheetContent: View {
             }
             .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, 0) }
             .overlay(alignment: .top) { PhoneNoticeBanner() }
+            .modifier(RepeatMovePresenter(isActive: true))
             // One height, so no grabber, which would say it resizes.
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
@@ -345,13 +370,15 @@ private struct PhoneCoverContent: View {
         NavigationStack(path: $navigator.coverPath) {
             Group {
                 switch cover {
-                case .working: WorkingScreen()
-                case .triage: TriageScreen()
+                case .working: FocusScreen()
+                case .triage: FilingScreen()
                 }
             }
             .navigationDestination(for: PhoneRoute.self) { PhoneScreen(route: $0) }
         }
         .environment(\.olActionDockHeight, screenBars.report)
+        .modifier(FocusZoomTransition(isFocus: cover == .working))
+        .modifier(RepeatMovePresenter(isActive: true))
         // Above the screen's own bar however tall its words have made it,
         // and no wider than the page's measure on an iPad.
         .overlay(alignment: .bottom) {
@@ -360,6 +387,26 @@ private struct PhoneCoverContent: View {
                 .padding(.bottom, screenBars.trayLift)
         }
         .overlay(alignment: .top) { PhoneNoticeBanner() }
+    }
+}
+
+/// Focus zooming from the ▶ that opened it, when one did
+/// (`PhoneNavigator.focusSource`); else the cover's own rise.
+private struct FocusZoomTransition: ViewModifier {
+    let isFocus: Bool
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olFocusZoom) private var zoom
+
+    func body(content: Content) -> some View {
+        Group {
+            if isFocus, let zoom, let source = env.navigator.focusSource {
+                content.navigationTransition(.zoom(sourceID: source, in: zoom.namespace))
+            } else {
+                content
+            }
+        }
+        // Opened next from a link or a notification, it rises as a cover does.
+        .onDisappear { if isFocus { env.navigator.focusSource = nil } }
     }
 }
 
@@ -451,6 +498,7 @@ private struct DockHost: View {
                    request.listens = true
                    navigator.open(.capture(request))
                },
+               holdToday: { navigator.show(.activity) },
                capture: { navigator.open(.capture(navigator.captureRequest)) })
     }
 

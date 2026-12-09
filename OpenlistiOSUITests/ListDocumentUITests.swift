@@ -31,16 +31,16 @@ final class ListDocumentUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 112, dy: 0)))
         let star = task.buttons["task.swipe.second"]
         XCTAssertTrue(star.waitForExistence(timeout: 5))
-        XCTAssertEqual(star.label, "Unstar")
+        XCTAssertEqual(star.label, "Unflag")
         star.tap()
-        XCTAssertTrue(app.staticTexts["Unstarred “Book the ryokan”"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Unflagged “Book the ryokan”"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         XCTAssertEqual(disclosure.value as? String, "Expanded, 1 of 3 done")
 
         app.buttons["Book the ryokan"].tap()
         app.waitForScreen("screen.taskDetail")
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Book the ryokan")
-        XCTAssertEqual(app.staticTexts["detail.subtaskCount"].label, "1 of 3")
+        XCTAssertEqual(app.descendants(matching: .any)["detail.steps"].label, "Steps, 1 of 3 done")
     }
 
     @MainActor

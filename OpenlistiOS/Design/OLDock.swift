@@ -21,6 +21,9 @@ struct OLDock: View {
     /// Tapping the tab on show: back to its root.
     var reselect: (PhoneTab) -> Void = { _ in }
     var captureByVoice: (() -> Void)?
+    /// A long press on Today's ring: Activity (PLAN.md, "Activity opens from
+    /// the Today ring").
+    var holdToday: (() -> Void)?
     let capture: () -> Void
     @Namespace private var namespace
     @Environment(\.olStyle) private var style
@@ -86,6 +89,7 @@ struct OLDock: View {
         .accessibilityValue(item == .today ? "\(Int((todayProgress * 100).rounded()))% done" : "")
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : [.isButton])
         .accessibilityIdentifier("dock.\(item.rawValue)")
+        .modifier(TodayRingHold(isToday: item == .today, hold: holdToday))
         // The dock keeps its size at every text size; a long press shows
         // the tab large, as the system tab bar does.
         .accessibilityShowsLargeContentViewer {
@@ -122,6 +126,27 @@ struct OLDock: View {
         .scaleEffect(capturePressed && !style.reduceMotion ? 0.96 : 1)
         .opacity(capturePressed ? 0.9 : 1)
         .animation(style.animation(OLStyle.press), value: capturePressed)
+    }
+}
+
+/// Today's tab held: Activity, with a tick, ahead of the tab's tap.
+private struct TodayRingHold: ViewModifier {
+    let isToday: Bool
+    let hold: (() -> Void)?
+    @State private var held = 0
+
+    func body(content: Content) -> some View {
+        if isToday, let hold {
+            content
+                .highPriorityGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    held += 1
+                    hold()
+                })
+                .olHaptic(.selection, trigger: held)
+                .accessibilityAction(named: "Activity", hold)
+        } else {
+            content
+        }
     }
 }
 

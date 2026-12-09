@@ -78,6 +78,13 @@ final class PhoneEnvironment {
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     /// The work Live Activity, for the app's own environment only.
     @ObservationIgnored private var liveActivity: PhoneLiveActivity?
+    /// Spotlight and Siri's open tasks, on this iPhone (Settings › Spotlight
+    /// and Siri), as the Mac indexes them: after saves pause, at launch, and
+    /// as the app goes to the background. None for a review session or a
+    /// test, which leave the system's index alone.
+    @ObservationIgnored private(set) var spotlight: SpotlightIndex?
+    /// Focus's pomodoro, running its rounds and breaks while Focus is on.
+    let focus: PhoneFocus
 
     /// - Parameters:
     ///   - seedsReviewFixture: whether an empty review-session library gets the
@@ -110,6 +117,10 @@ final class PhoneEnvironment {
                                                                     adoptsOpenSession: { [presence] session in presence.adopts(session) }))
         navigator = PhoneNavigator()
         actions = PhoneActions(store: store, settings: settings, calendar: calendar, clock: clock)
+        focus = PhoneFocus(calendar: calendar, clock: clock, defaults: calendarDefaults) { [actions] text, failed in
+            actions.tray.show(text, icon: failed ? "exclamationmark.circle" : "checkmark.circle",
+                              tone: failed ? .danger : .accent, seconds: 5)
+        }
         links = PhoneLinkRouter(store: store, navigator: navigator, libraryID: libraryID)
         // The Say tasks control shows when a capture is listening.
         VoiceCapture.listeningChanged = { SayTasksState.set(listening: $0) }
@@ -181,6 +192,8 @@ final class PhoneEnvironment {
         calendar.onWidgetStateChange = { [weak self] in
             self?.widgetPublisher.scheduleRefresh()
             self?.liveActivity?.sync()
+            // Work recorded or corrected elsewhere (sync) moves Focus's round too.
+            self?.focus.sync()
         }
         sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
         links.acceptsOtherLibraries = { [weak sync] in sync?.state.isEnabled == true }
@@ -296,6 +309,8 @@ final class PhoneEnvironment {
         // Only now is the work in hand known: a sync before would end the
         // activity of work still running.
         liveActivity?.isReady = true
+        // Focus as the last run left it, once the work it was on is known.
+        focus.restore()
         // After the calendar, so the first snapshot has the day's plan.
         widgetPublisher.refreshNow(now: clock.now)
         links.storeReady()
@@ -308,6 +323,10 @@ final class PhoneEnvironment {
         widgetCommands.drainQueue(now: clock.now)
         takeSharedCaptures()
         liveActivity?.sync()
+        if platform.installsProcessHooks, ReviewSession.identifier == nil {
+            spotlight = SpotlightIndex(store: store, settings: settings)
+            spotlight?.start()
+        }
         #if DEBUG
         openLaunchRoute()
         #endif
@@ -428,6 +447,8 @@ final class PhoneEnvironment {
         takeSharedCaptures()
         widgetPublisher.refreshNow(now: clock.now)
         liveActivity?.sync()
+        // A phase that ended while the app was away is only read again.
+        focus.sync()
         notify(.becameActive)
     }
 
@@ -516,6 +537,10 @@ final class PhoneEnvironment {
             } catch {
                 store.persistenceError = "Couldn’t save your latest changes. \(error.localizedDescription)"
             }
+            // In the same background time: Spotlight brought up to what was
+            // saved, unless that time ran out or a newer save took over.
+            guard !Task.isCancelled else { return }
+            await spotlight?.flushed()
         }
     }
 
@@ -577,14 +602,15 @@ final class PhoneEnvironment {
         case let .taskDetail(id): store.block(id: id)?.displayTitle ?? "Task"
         case .taskHistory: "History"
         case .inbox: "Inbox"
-        case .triage: "Triage"
+        case .triage: "Inbox"
         case .lists: "Lists"
         case let .list(id): store.list(id: id)?.displayTitle ?? "List"
         case .find: "Find"
         case .settings: "Settings"
         case .trash: "Trash"
-        case .planHours: "Plan hours"
-        case .working: "Working"
+        case .planHours: "Working hours"
+        case let .settingsPage(page): page.title
+        case .working: "Focus"
         case .capture: "New task"
         }
     }

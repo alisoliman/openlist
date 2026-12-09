@@ -847,16 +847,15 @@ struct ScreenLogicTests {
 
     // MARK: Activity, Settings, Trash
 
-    @Test func recentChangesNameWhatHappened() throws {
+    @Test func activityFindsFinishedTasksAndKeepsTheStreak() throws {
         let phone = try TestPhone(seeded: true)
-        let changes = ActivityChange.recent(in: phone.store, now: phone.env.now)
-        #expect(changes.first?.text == "Started Draft Q3 OKRs")
-        #expect(ActivityChange.ago(try #require(changes.first).date, now: phone.env.now) == "40 min ago")
-        #expect(changes.contains { $0.text == "Completed Standup notes" })
-        #expect(changes.contains { $0.text == "Trashed Prep board update slides (duplicate)" })
         let heatmap = try phone.store.activityHeatmap(now: phone.env.now, calendar: phone.env.settings.calendar)
         #expect(heatmap.total == 81)
         #expect(heatmap.streak == 6)
+        let found = ActivityScreen.finished(matching: "STANDUP notes", in: heatmap)
+        #expect(found.map(\.title) == ["Standup notes"])
+        #expect(ActivityScreen.finished(matching: "  ", in: heatmap).isEmpty)
+        #expect(ActivityScreen.finished(matching: "no such task", in: heatmap).isEmpty)
     }
 
     @Test func theLatestStepCanBeUndoneFromActivity() throws {

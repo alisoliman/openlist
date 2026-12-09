@@ -151,7 +151,7 @@ final class VoiceCaptureUITests: XCTestCase {
         chooseAutomaticSave(app)
         app.launch()
         app.waitForScreen("screen.settings")
-        XCTAssertTrue(app.buttons["settings.afterVoiceCapture"].staticTexts["Save automatically"].exists)
+        XCTAssertEqual(app.switches["settings.afterVoiceCapture"].value as? String, "1")
     }
 
     private func launch(route: String = "today", transcript: String = "Water the ferns") -> XCUIApplication {
@@ -162,8 +162,10 @@ final class VoiceCaptureUITests: XCTestCase {
     }
 
     private func chooseAutomaticSave(_ app: XCUIApplication) {
-        app.buttons["settings.afterVoiceCapture"].tap()
-        app.buttons["Save automatically"].tap()
+        // Settings' Auto-save voice tasks switch.
+        let save = app.switches["settings.afterVoiceCapture"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        if save.value as? String != "1" { save.tap() }
     }
 
     /// The Inbox's ink button names how many captures wait: "File 7 tasks".
