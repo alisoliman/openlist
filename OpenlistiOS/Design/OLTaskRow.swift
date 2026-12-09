@@ -238,6 +238,8 @@ struct OLTrailingView: View {
     /// How far Dynamic Type has grown the value's text, which its glyph
     /// grows with: a star or a repeat says as much as the words beside it.
     @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
+    /// On an iPad's page, 14 pt, as `Pad` sets a row's time and deadline.
+    @Environment(\.olPadMetrics) private var pad
 
     init(_ trailing: OLTrailing) { self.trailing = trailing }
 
@@ -258,7 +260,7 @@ struct OLTrailingView: View {
             }
             if let text = trailing.text { Text(text) }
         }
-        .font(OLFont.trailing)
+        .font(pad ? .system(size: 14 * scale).monospacedDigit() : OLFont.trailing)
         .foregroundStyle(color)
         .fixedSize()
         .accessibilityElement(children: .ignore)
