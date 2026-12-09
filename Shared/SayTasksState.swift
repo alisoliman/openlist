@@ -9,8 +9,8 @@ import WidgetKit
 /// Whether the app is listening for tasks, for the Say tasks control to
 /// show: the app sets it as voice capture starts, at each step of it, and as
 /// it stops, and reloads the control when it flips. The apps clear it when
-/// they quit, and the iPhone when it goes to the background without
-/// listening; a listening that never said it stopped still lapses after ten
+/// they quit, and the iPhone whenever it goes to the background, as it never
+/// listens there; a listening that never said it stopped still lapses after ten
 /// minutes, longer than any capture runs.
 nonisolated enum SayTasksState {
     private static let key = "sayTasksListeningSince"

@@ -111,14 +111,16 @@ func canvasChecks() {
     let focusSnapshot = WidgetSnapshot.canvas(now: now, work: .working, calendar: calendar)
     let focusRound = Pomodoro.at(recorded: focusSnapshot.work!.elapsed(at: now), running: true, breakSince: nil, now: now)
     let todayDates = TimelineSchedule.todayPlanDates(for: focusSnapshot, now: now, calendar: calendar)
-    check(todayDates.contains(focusRound.end) && todayDates.contains(focusRound.end.addingTimeInterval(Pomodoro.focusLength)),
+    // Each lands a hair (10 ms) after its round's end.
+    check(todayDates.contains(focusRound.end.addingTimeInterval(0.01))
+          && todayDates.contains(focusRound.end.addingTimeInterval(Pomodoro.focusLength + 0.01)),
           "while the work records, Today's timeline has an entry as each round ends")
-    check(TimelineSchedule.upNextDates(for: focusSnapshot, now: now, calendar: calendar).contains(focusRound.end),
-          "and so does Up next's, at the second")
+    check(TimelineSchedule.upNextDates(for: focusSnapshot, now: now, calendar: calendar).contains(focusRound.end.addingTimeInterval(0.01)),
+          "and so does Up next's, just past it")
     var onBreak = WidgetSnapshot.canvas(now: now, work: .paused, calendar: calendar)
     onBreak.work?.priorSeconds = 50 * 60
     onBreak.work?.breakSince = now.addingTimeInterval(-60)
-    check(TimelineSchedule.focusEnds(of: onBreak, after: now, calendar: calendar) == [now.addingTimeInterval(240)],
+    check(TimelineSchedule.focusEnds(of: onBreak, after: now, calendar: calendar) == [now.addingTimeInterval(240.01)],
           "on a break, the break's end")
     check(DayNext(state: WidgetState(snapshot: onBreak, now: now, calendar: calendar)).pomodoro?.phase == .rest,
           "and Next shows the break")

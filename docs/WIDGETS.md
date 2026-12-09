@@ -89,8 +89,8 @@ Control Center, the menu bar, the Lock Screen and the Action button.
 - **Text size.** Every word scales with Dynamic Type from the artboard's sizes
   at the default (`widgetFont`, `WidgetType`), rows grow with it, and widgets,
   the Lock Screen sizes and the Live Activity clamp at Extra Large, the
-  largest their layouts hold; Today's and the List's large sizes show a row
-  fewer there.
+  largest their layouts hold; there Today's and Up next's medium sizes show
+  a row fewer, and Today's and the List's large sizes two fewer.
 - **Focus.** `Pomodoro` (`Shared/Pomodoro.swift`) reads Focus's round from the
   time the work session recorded: 25-minute rounds, a 5-minute break after a
   pause for one (pause reason "Break", which the snapshot carries as the work's

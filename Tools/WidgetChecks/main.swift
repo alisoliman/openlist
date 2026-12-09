@@ -831,7 +831,8 @@ do {
           "with the plan over, Up Next waits for tomorrow")
     let recording = WidgetSnapshot.sample(now: now, work: .working, calendar: calendar)
     let recordingDates = TimelineSchedule.upNextDates(for: recording, now: now, calendar: calendar)
-    let firstRoundEnd = recording.work!.segmentStartedAt!.addingTimeInterval(Pomodoro.focusLength)
+    // Each entry lands a hair after its round's end.
+    let firstRoundEnd = recording.work!.segmentStartedAt!.addingTimeInterval(Pomodoro.focusLength + 0.01)
     check(recordingDates.contains(firstRoundEnd) && recordingDates.contains(firstRoundEnd.addingTimeInterval(3 * Pomodoro.focusLength))
           && !recordingDates.contains(at(10, 41)),
           "running work has an entry as each of Focus's rounds ends, not a step a minute")

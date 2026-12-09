@@ -93,8 +93,13 @@ nonisolated enum TimelineSchedule {
         let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
         let pomodoro = Pomodoro.at(recorded: work.elapsed(at: now), running: work.state == .working,
                                    breakSince: work.state == .paused ? work.breakSince : nil, now: now)
-        if pomodoro.phase == .rest { return pomodoro.end > now && pomodoro.end <= midnight ? [pomodoro.end] : [] }
-        return pomodoro.roundEnds(after: now, until: midnight)
+        // Each entry lands a hair after its boundary, so the round it draws
+        // is the next one however the recorded time rounds there.
+        let settle = 0.01
+        if pomodoro.phase == .rest {
+            return pomodoro.end > now && pomodoro.end <= midnight ? [pomodoro.end.addingTimeInterval(settle)] : []
+        }
+        return pomodoro.roundEnds(after: now, until: midnight).map { $0.addingTimeInterval(settle) }
     }
 
     /// When each tap still waiting for the app expires today. The app drops

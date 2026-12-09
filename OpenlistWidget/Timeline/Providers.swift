@@ -63,8 +63,8 @@ nonisolated struct TodayPlanProvider: TimelineProvider {
     }
 }
 
-/// Up Next: minute steps while a block counts down or recording fills the
-/// bar. The running clock itself ticks on its own and needs no entries.
+/// Up Next: an entry at each start and end today and each Focus round's end;
+/// its clocks tick on their own (`Text(timerInterval:)`) and need no steps.
 nonisolated struct UpNextProvider: TimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
         .canvas(now: .now)
