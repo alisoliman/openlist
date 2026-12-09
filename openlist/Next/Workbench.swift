@@ -567,6 +567,8 @@ final class Workbench {
         tasksQueryFocused = false
         isTaskPageOpen = false
         endGoChord()
+        // Today's answer belongs to Today, and so does the model's work on it.
+        composerAsk.dismiss()
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         if let openID = navigator.openTaskID,
@@ -840,6 +842,7 @@ final class Workbench {
     func resetLibrary() -> Bool {
         document?.commitLine()
         guard store.permanentlyResetLibrary() else { return false }
+        composerAsk.dismiss()
         for completion in completions { completion.settleTask?.cancel() }
         completions = []
         for trash in trashes { trash.task?.cancel() }

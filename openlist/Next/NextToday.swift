@@ -856,6 +856,7 @@ final class NXComposerAsk {
             guard let self, !Task.isCancelled, self.asked?.question == question else { return }
             self.asked?.answer = answer ?? "Openlist couldn’t answer that just now. Try asking another way."
             self.asked?.failed = answer == nil
+            self.asking = nil
         }
     }
 

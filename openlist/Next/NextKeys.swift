@@ -136,14 +136,6 @@ final class NextKeyHandler {
             return true
         }
 
-        // Esc puts Today's answer card away first, wherever the keyboard is,
-        // as long as nothing above the page has it.
-        if key == Key.escape, workbench.composerAsk.isShown, workbench.datePanel == nil, !workbench.captureOpen,
-           !navigator.isSearchOpen, !navigator.isCommandPaletteOpen {
-            workbench.composerAsk.dismiss()
-            return true
-        }
-
         // The date panel takes its keys first: Esc closes it; with its type
         // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
         if workbench.datePanel != nil, let handled = handleDatePanel(event, key: key, flags: flags,
@@ -332,6 +324,19 @@ final class NextKeyHandler {
         // Undo while a list document line is being written: once the line's
         // edit has changed more than its text, Undo takes the whole edit back.
         if flags == .command, chars == "z", isEditingText { workbench.document?.prepareForUndo() }
+
+        // Esc puts Today's answer card away wherever the keyboard is, once
+        // nothing above Today (the date panel, capture, search, a task's
+        // page), a G chord or an input method has a use for it, and no field
+        // is being edited. Its own selected text is read-only, so it counts
+        // as not editing; the composer's field dismisses it itself.
+        if key == Key.escape, flags.isEmpty, !isComposing, workbench.composerAsk.isShown,
+           navigator.route == .today, !workbench.isTaskPageOpen, workbench.datePanel == nil, !workbench.captureOpen,
+           !navigator.isSearchOpen, !navigator.isCommandPaletteOpen,
+           !isEditingText || (responder as? NSTextView)?.isEditable == false {
+            workbench.composerAsk.dismiss()
+            return true
+        }
 
         // Every other text field and the document editor keep their keys.
         if isEditingText { return false }

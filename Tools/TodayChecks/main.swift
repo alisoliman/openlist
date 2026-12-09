@@ -302,4 +302,19 @@ ask.ask("unanswerable?", tasks: [])
 spin(0.1)
 check(ask.asked?.failed == true && ask.asked?.answer?.isEmpty == false, "no answer says so, quietly")
 
+// Leaving Today puts its answer away, and the model's work on it.
+workbench.navigator.go(to: .today)
+workbench.routeDidChange()
+workbench.composerAsk.answerer = { question, _ in
+    try? await Task.sleep(for: .milliseconds(150))
+    return "Answered: \(question)"
+}
+workbench.composerAsk.ask("what's due?", tasks: [])
+workbench.navigator.go(to: .lists)
+workbench.routeDidChange()
+spin(0.4)
+check(!workbench.composerAsk.isShown, "leaving Today dismisses its answer, and the answer never lands")
+workbench.navigator.go(to: .today)
+workbench.routeDidChange()
+
 print("✅ \(checks) Today and date panel checks passed")
