@@ -97,18 +97,22 @@ Control Center, the menu bar, the Lock Screen and the Action button.
   `breakSince`), four rounds. After a break the next round waits, held at
   25:00, until the work resumes. Up next's eyebrow counts the round (or the
   break) down while it runs, and Today's and Up next's timelines have an entry
-  as each round ends. The Live Activity carries it, goes stale when a round or
-  a break runs out so the next clock takes over, and is updated only when the
-  task, the phase, the round or the pause changes, or its clock is a minute
-  off. On a break its ring shows ▶, which ends the break and resumes the work.
+  as each round ends (a round's recorded time is read to the millisecond, so
+  an entry at its end lands on the next round). The Live Activity carries it,
+  goes stale when a round or a break runs out so the next clock takes over,
+  and is updated only when the task, the phase, the round or the pause
+  changes, when a round it showed has run out (once a round, so its stale
+  date moves on), or when its clock is a minute off. On a break its ring shows ▶, which ends the break and resumes the work.
   The Mac's Focus (`NXFocus`) counts its own rounds from the moment it opens,
   not from the recorded time, so the two agree only when Focus opens as the
   work starts.
-- **Say tasks.** The control opens capture listening. While a capture listens,
-  the app records it in the App Group (`SayTasksState`), fresh at every step,
-  and reloads the control when it flips, which draws the waveform and
+- **Say tasks.** The control opens capture listening. While a capture takes
+  words in (preparing or listening, not while it confirms the last ones), the
+  app records it in the App Group (`SayTasksState`), fresh at every step, and
+  reloads the control when it flips, which draws the waveform and
   "Listening". Quitting clears it, and so does the iPhone going to the
-  background without listening; one never ended lapses after ten minutes.
+  background, where Openlist never listens; one never ended lapses after ten
+  minutes.
 - **List configuration.** The List widget's Edit Widget sheet offers every active
   list, with its path for nested lists, and a Show completed switch. An unset (or
   since removed) list falls back to the first list after the Inbox.
@@ -154,8 +158,9 @@ app and the extension:
    `widget-actions` folder, and removes the folder.
 
 Time-driven changes are timeline entries prepared in advance. Inbox ages
-advance, Up Next counts down every minute and the Agenda's now line moves every
-quarter hour, all without the app running. Tasks turn late at the reload a
+advance, Today and Up next move on at each start and end of the day's plan and
+each of Focus's round ends (their clocks are live, so no minute steps), and the
+Agenda's now line moves every quarter hour, all without the app running. Tasks turn late at the reload a
 minute past midnight, when the widgets also start the new day from the rows the
 app published for tomorrow.
 
