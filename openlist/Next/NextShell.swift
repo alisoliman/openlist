@@ -199,7 +199,8 @@ private struct NextMain: View {
         let paged = inspected != nil && workbench.isTaskPageOpen
         // Today draws its own title and toolbar, from the window's top.
         // Today, the Calendar and Activity draw their own titles from the window's top.
-        let bare = [.today, .calendar, .activity].contains(env.navigator.route) && !paged
+        let meetingPage = if case let .list(id) = env.navigator.route { env.store.list(id: id)?.meeting != nil } else { false }
+        let bare = ([.today, .calendar, .activity].contains(env.navigator.route) || meetingPage) && !paged
         VStack(spacing: 0) {
             // The page ends the crumb with the task it shows. Over Today it
             // takes no room, and keeps only Show Sidebar and the work notch.
@@ -360,7 +361,10 @@ private struct NextRoutedScreen: View {
             case .trash: NextTrashScreen()
             case .settings: NextSettingsScreen()
             case let .list(id):
-                if let list = library.list(id) ?? env.store.list(id: id) {
+                if let list = library.list(id) ?? env.store.list(id: id), list.meeting != nil {
+                    // A meeting's notes, as MacMeeting draws them.
+                    NXMeetingPage(list: list)
+                } else if let list = library.list(id) ?? env.store.list(id: id) {
                     // Both presentations are the list document; Tasks shows only its tasks.
                     NextListScreen(list: list, tasksOnly: navigator.listViewMode(for: id) == .tasks)
                 } else {

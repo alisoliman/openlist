@@ -4,8 +4,8 @@ import SwiftData
 /// A logical, versioned reconstruction of the library, not a SQLite archive.
 /// Historical references intentionally survive deletion of their subject.
 nonisolated struct LibraryBackup: Codable, Equatable, Sendable {
-    static let currentVersion = 6
-    static let readableVersions: Set<Int> = [1, 2, 3, 4, 5, 6]
+    static let currentVersion = 7
+    static let readableVersions: Set<Int> = [1, 2, 3, 4, 5, 6, 7]
     var version = currentVersion
     var libraryID: UUID
     var createdAt: Date
@@ -102,6 +102,9 @@ nonisolated struct LibraryBackup: Codable, Equatable, Sendable {
         }
         if version < 6, blocks.contains(where: \.hasVersion6Fields) {
             throw LibraryBackupError.invalid("An older backup contains unsupported deadline, Someday, Tonight or source data.")
+        }
+        if version < 7, lists.contains(where: \.hasVersion7Fields) {
+            throw LibraryBackupError.invalid("An older backup contains unsupported meeting notes.")
         }
         version = Self.currentVersion
     }

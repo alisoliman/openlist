@@ -32,6 +32,8 @@ struct RootView: View {
         NextShell()
         // Focus over the whole window, grown from what opened it (MacFocus).
         .overlay { NXFocusLayer().environment(\.nextStyle, env.workbench.style) }
+        // A meeting recording, over every page.
+        .overlay { NXMeetingIndicator().environment(\.nextStyle, env.workbench.style) }
         .ignoresSafeArea()
         // The sidebar's gear, ⌘, and every Show in Settings open the
         // Settings window, through SwiftUI's own action for it.

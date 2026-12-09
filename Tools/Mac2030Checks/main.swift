@@ -229,4 +229,43 @@ check(store.children(of: nil, listID: home.id).last?.text == "Water the herbs", 
 check(StepSuggester.suggestsSteps(forTask: "Plan the Lisbon trip") && !StepSuggester.suggestsSteps(forTask: "Call the notary"),
       "a title that reads like a project gets steps; a single action doesn't")
 
+// MARK: - Meeting notes
+
+let meetingStart = Date.now.addingTimeInterval(-3600)
+let friday = Calendar.current.date(byAdding: .day, value: 6, to: todayStart)!
+let heard = MeetingNotes(title: "SE community sync", summary: "Two teams pilot the scorecard in January.",
+                         actionItems: [.init(title: "Draft the excellence proposal", day: friday),
+                                       .init(title: "Move demos to alternate Thursdays", day: nil)],
+                         transcript: "One. Two. Three. Four. Five. Six.", startedAt: meetingStart, duration: 32 * 60, usedIntelligence: true)
+let meetingDoc = store.createMeeting(from: heard, deviceID: "this-mac", yourNotes: "Keep to five measures.")!
+check(meetingDoc.waitsInInbox && meetingDoc.title == "SE community sync" && meetingDoc.summary == heard.summary,
+      "the notes are a document named for the meeting, waiting in the Inbox, its summary the document's")
+check(meetingDoc.meeting?.eyebrow(thisDevice: "this-mac", waitsInInbox: true) == "Meeting · 32 min · recorded on this Mac · in Inbox",
+      "its eyebrow, as MacMeeting's")
+let items = store.meetingActionItems(of: meetingDoc)
+check(items.map(\.text) == ["Draft the excellence proposal", "Move demos to alternate Thursdays"], "each action item a task, in order")
+check(items[0].dueDate == friday && items[1].dueDate == nil, "on the day said for it")
+check(items.allSatisfy { TaskSource.decode($0.sourceData)?.kind == .meeting && TaskSource.decode($0.sourceData)?.title == "SE community sync" },
+      "and each comes from the meeting")
+check(store.meetingNotesBlocks(of: meetingDoc).map(\.text) == ["Keep to five measures."], "your notes under their heading")
+let transcriptHeading = store.children(of: nil, listID: meetingDoc.id).first { $0.text == Store.meetingTranscriptHeading }
+check(transcriptHeading?.isCollapsed == true && store.meetingTranscript(of: meetingDoc).map(\.text) == ["One. Two. Three. Four.", "Five. Six."],
+      "the transcript in paragraphs under a folded Transcript")
+check(store.meetingsWaitingInInbox().map(\.id) == [meetingDoc.id], "the Inbox has it to file")
+check(Store.transcriptParagraphs("  ") == [], "no transcript, no paragraphs")
+check(NXMeetingSession.eventUnderWay([
+    FixedBusyTime(id: "a", title: "Standup", start: Date.now.addingTimeInterval(-3600), end: Date.now.addingTimeInterval(-1800)),
+    FixedBusyTime(id: "b", title: "SE community sync", start: Date.now.addingTimeInterval(-600), end: Date.now.addingTimeInterval(1200)),
+    FixedBusyTime(id: "c", title: "Busy", start: Date.now.addingTimeInterval(-300), end: Date.now.addingTimeInterval(600), isBusyOnly: true),
+], at: .now)?.title == "SE community sync", "a recording is named after the meeting under way, not busy time")
+let markdown = try MarkdownExporter.markdown(for: meetingDoc, store: store)
+check(markdown.contains("Meeting · ") && markdown.contains("in Inbox") && markdown.contains("## Summary"), "the export says it's a meeting's notes")
+check(store.fileMeeting(meetingDoc, under: home) && !meetingDoc.waitsInInbox && meetingDoc.parentListID == home.id,
+      "filing puts it under a list and out of the Inbox")
+check(store.meetingsWaitingInInbox().isEmpty && !store.fileMeeting(meetingDoc, under: nil), "and it's filed once")
+let second = store.createMeeting(from: heard, deviceID: nil)!
+check(second.meeting?.eyebrow(thisDevice: "this-mac", waitsInInbox: true).contains("recorded on another Mac") == true,
+      "notes from another Mac say so")
+check(store.fileMeeting(second, under: nil) && second.isPinned && second.sectionID != nil, "or as a list of its own in the sidebar")
+
 print("✅ \(checks) Mac 2030 checks passed")

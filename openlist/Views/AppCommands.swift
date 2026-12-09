@@ -81,6 +81,12 @@ struct AppCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .option])
                 .disabled(env.mainWindowHasSheet)
 
+            // A meeting recorded on this Mac, made into notes in the Inbox (MacMeeting).
+            Button(env.workbench.meeting.isActive ? "Stop Recording Meeting" : "Record Meeting") {
+                let meeting = env.workbench.meeting
+                if meeting.isActive { meeting.stop() } else { meeting.start() }
+            }
+
             Button("New List") { besideCapture(newList) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(waits)

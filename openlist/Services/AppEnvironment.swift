@@ -354,6 +354,28 @@ final class AppEnvironment {
                 workbench.go(.list(list.id))
                 navigator.openTask(task.id)
             }
+        case "meeting":
+            // A meeting's notes waiting in the Inbox, as MacMeeting: the
+            // artboard's SE community sync, 32 minutes, recorded here.
+            let calendar = Calendar.current, today = calendar.startOfDay(for: .now)
+            func day(_ offset: Int) -> Date? { calendar.date(byAdding: .day, value: offset, to: today) }
+            let notes = MeetingNotes(
+                title: "SE community sync",
+                summary: "The group agreed to pilot the engineering excellence scorecard in two teams in January. Demos move to every other Thursday. Ali will draft the proposal before the holidays.",
+                actionItems: [.init(title: "Draft the excellence proposal", day: day(6)), .init(title: "Pick two pilot teams", day: day(9)),
+                              .init(title: "Move demos to alternate Thursdays", day: nil)],
+                transcript: "Let's start with the scorecard. We agreed it should stay small, five measures at most. Two teams could pilot it in January. I'll draft the proposal before the holidays. Demos have been crowded, so every other Thursday might work better. Can someone pick the two pilot teams by Monday the fourteenth?",
+                startedAt: Date.now.addingTimeInterval(-40 * 60), duration: 32 * 60, usedIntelligence: true)
+            if let list = store.createMeeting(from: notes, deviceID: store.calendarDeviceID,
+                                              yourNotes: "Scorecard: keep to five measures. Ask Manar for a read before sending.") {
+                workbench.go(.list(list.id))
+            }
+        case "meeting-recording":
+            workbench.go(.today)
+            Self.later(1) { [workbench] in workbench.meeting.review(.recording(since: Date.now.addingTimeInterval(-(12 * 60 + 7)))) }
+        case "meeting-summarising":
+            workbench.go(.today)
+            Self.later(1) { [workbench] in workbench.meeting.review(.summarising) }
         case "calendar-free":
             // The Calendar with no work under way, so its card offers the free time.
             workbench.go(.calendar)

@@ -27,6 +27,7 @@ struct MenuBarView: View {
                 hairline
             }
             captureRow
+            meetingRow
             hairline
 
             if due.isEmpty {
@@ -92,6 +93,38 @@ struct MenuBarView: View {
         }
         .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 8))
         .accessibilityElement(children: .contain)
+    }
+
+    /// Record meeting, or the one recording and Stop.
+    private var meetingRow: some View {
+        let meeting = env.workbench.meeting
+        return Button {
+            if meeting.isActive { meeting.stop() } else { meeting.start() }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: meeting.isActive ? "stop.circle" : "waveform")
+                    .font(.system(size: NXType.body))
+                    .foregroundStyle(meeting.isActive ? NX.deadline : NX.textSecondary)
+                    .frame(width: 15)
+                if case let .recording(since) = meeting.phase {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text("Stop recording · " + NXFocus.clock(max(0, context.now.timeIntervalSince(since)).rounded(.down)))
+                            .font(.system(size: NXType.body).monospacedDigit())
+                    }
+                } else {
+                    Text(meeting.phase == .summarising ? "Summarising the meeting…" : meeting.isActive ? "Stop recording" : "Record meeting")
+                        .font(.system(size: NXType.body))
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.035), radius: 9,
+                                        padding: EdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10),
+                                        foreground: NX.ink, hoverForeground: NX.ink))
+        .disabled(meeting.phase == .summarising)
+        .padding(.horizontal, 6)
+        .padding(.bottom, 6)
     }
 
     /// The design's add row (`NXAddRow`), opening Quick Add.

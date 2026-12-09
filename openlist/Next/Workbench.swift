@@ -166,6 +166,8 @@ final class Workbench {
     var focusSpacePressed = false
     /// The steps Apple Intelligence suggests for a new list or a task.
     let stepOffer = NXStepOffer()
+    /// A meeting being recorded on this Mac, and its notes being made.
+    @ObservationIgnored lazy var meeting = NXMeetingSession(workbench: self)
 
     // MARK: Tray & log
 

@@ -166,7 +166,14 @@ enum MarkdownExporter {
         if let filename = list.coverFilename {
             output += "![\(InlineMarkdown.escape(list.displayTitle + " cover"))](\(InlineMarkdown.destination(mediaPath(filename))))\n\n"
         }
-        if !list.summary.isEmpty { output += InlineMarkdown.escape(list.summary) + "\n\n" }
+        // A meeting's notes say what they're from, and whether they still wait in the Inbox.
+        if let meeting = list.meeting {
+            let when = meeting.startedAt.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute())
+            output += "_" + InlineMarkdown.escape("Meeting · \(when) · \(meeting.length)" + (list.waitsInInbox ? " · in Inbox" : "")) + "_\n\n"
+        }
+        if !list.summary.isEmpty {
+            output += (list.meeting != nil ? "## Summary\n\n" : "") + InlineMarkdown.escape(list.summary) + "\n\n"
+        }
 
         let rows = BlockTree.flatten(store.blocks(inList: list.id), root: nil, respectCollapse: false)
         let labelsByID = Dictionary(store.allLabels().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

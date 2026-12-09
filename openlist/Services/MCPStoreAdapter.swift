@@ -775,6 +775,7 @@ private struct Snapshot {
             "display_title": .string(list.displayTitle), "summary": .string(list.summary),
             "icon": .string(list.icon), "accent": .string(list.accentRaw),
             "is_inbox": .bool(list.isSystemInbox), "is_archived": .bool(list.isArchived),
+            "is_meeting": .bool(list.meeting != nil), "waits_in_inbox": .bool(list.waitsInInbox),
             "is_effectively_archived": .bool(list.isEffectivelyArchived), "hours": .string(list.availabilityCategoryRaw),
             "parent_list_id": list.parentListID.map { .string($0.uuidString) } ?? .null,
             "created_at": .string(MCPDates.timestamp(list.createdAt)), "updated_at": .string(MCPDates.timestamp(list.updatedAt)),

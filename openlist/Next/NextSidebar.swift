@@ -267,7 +267,9 @@ struct NextSidebar: View {
     /// waits to be filed. Rows dragged onto it move there, as onto any list.
     @ViewBuilder
     private var inboxRow: some View {
-        let on = route == .inbox
+        // A meeting's notes waiting in the Inbox show under it.
+        let waitingMeeting = if case let .list(id) = route { env.store.list(id: id)?.waitsInInbox == true } else { false }
+        let on = route == .inbox || waitingMeeting
         let inbox = library.inbox
         let pulsing = inbox != nil && workbench.pulseListID == inbox?.id
         let count = library.inboxQueue(workbench).count
