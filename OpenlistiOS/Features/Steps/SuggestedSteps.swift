@@ -20,7 +20,11 @@ enum StepSuggestions {
     /// Whether steps can be suggested here: Apple Intelligence on this
     /// device, or a review session's canned steps.
     static var isAvailable: Bool {
-        canned != nil || StepSuggester.isAvailable()
+        // A review session offers only canned steps, so tests and recordings
+        // don't hang on whether this Mac's simulator has a model to ask.
+        if canned != nil { return true }
+        if ReviewSession.identifier != nil { return false }
+        return StepSuggester.isAvailable()
     }
 
     /// Up to six steps for `title`, or none.

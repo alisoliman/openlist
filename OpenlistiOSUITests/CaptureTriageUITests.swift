@@ -168,7 +168,7 @@ final class CaptureTriageUITests: XCTestCase {
         title.tap()
         app.waitForScreen("screen.taskDetail")
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Gift ideas for Mika’s birthday")
-        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Back to Inbox"].firstMatch.tap()
         XCTAssertTrue(app.buttons["triage.title"].waitForExistence(timeout: 5))
     }
 

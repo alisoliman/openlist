@@ -68,7 +68,7 @@ final class TaskDueMenuUITests: XCTestCase {
         app.buttons["Tomorrow"].tap()
         app.buttons["Set"].tap()
         XCTAssertTrue(app.buttons["detail.when"].label.contains("Tomorrow"))
-        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Back to Inbox"].tap()
         app.waitForScreen("screen.inbox")
 
         let due = app.buttons["task.due.\(title)"]

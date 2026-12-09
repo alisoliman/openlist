@@ -149,10 +149,14 @@ struct TaskDetailPage: View {
 
     private var topBar: some View {
         OLPageBar {
-            OLRoundButton(inColumn ? "xmark" : "chevron.down", label: "Close", identifier: "page.back") {
-                env.navigator.pop()
+            // ⌄, named for where it goes; in the iPad's column, × closes it.
+            if inColumn {
+                OLRoundButton("xmark", label: "Close", identifier: "page.back") { env.navigator.pop() }
+                    .keyboardShortcut(.cancelAction)
+            } else {
+                OLRoundBackButton(env.backTitle(for: .taskDetail(task.id)), symbol: "chevron.down") { env.navigator.pop() }
+                    .keyboardShortcut(.cancelAction)
             }
-            .keyboardShortcut(.cancelAction)
         } trailing: {
             // The title ends with Return, the note doesn't: Done is the way
             // out of either that the keyboard doesn't hide.
@@ -372,14 +376,21 @@ struct TaskDetailPage: View {
     /// week, else "Created 3 December".
     static func created(_ date: Date, now: Date, calendar: Calendar) -> String {
         let offset = TaskWhen.dayOffset(from: now, to: date, calendar: calendar)
+        func format(_ pattern: String) -> String {
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.locale = calendar.locale ?? .current
+            formatter.timeZone = calendar.timeZone
+            formatter.setLocalizedDateFormatFromTemplate(pattern)
+            return formatter.string(from: date)
+        }
         switch offset {
         case 0: return "Created today"
         case -1: return "Created yesterday"
-        case -6 ... -2: return "Created \(calendar.weekdaySymbols[calendar.component(.weekday, from: date) - 1])"
+        case -6 ... -2: return "Created \(format("EEEE"))"
         default:
-            let words = TaskWhen.longDay(date, offset: offset, now: now, calendar: calendar)
-            // "Wednesday 2 September" reads as a day; "Created 2 September".
-            return "Created \(words.split(separator: " ").dropFirst().joined(separator: " "))"
+            let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+            return "Created \(format(sameYear ? "dMMMM" : "dMMMMyyyy"))"
         }
     }
 

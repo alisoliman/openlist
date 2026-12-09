@@ -654,9 +654,13 @@ final class ScreensUITests: XCTestCase {
         app.buttons["labels.label.travel"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Added #travel · “Write interview feedback for Priya”"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["labels.label.travel"].isSelected)
-        app.buttons["labels.flagged"].tap()
+        app.descendants(matching: .any)["labels.flagged"].firstMatch.tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Unflagged “Write interview feedback for Priya”"].waitForExistence(timeout: 5))
-        app.swipeDown(velocity: .fast)
+        // Put away from its grabber, as a person does.
+        let sheet = app.descendants(matching: .any)["sheet.labels"]
+        let grabber = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+        grabber.press(forDuration: 0.05, thenDragTo: grabber.withOffset(CGVector(dx: 0, dy: 500)))
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The sheet goes")
         XCTAssertTrue(app.buttons["detail.labels"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["detail.labels"].label.contains("#travel"))
         XCTAssertFalse(app.buttons["detail.flag"].exists)
@@ -773,7 +777,9 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[tuesday].waitForExistence(timeout: 5))
         XCTAssertTrue(app.element(beginningWith: "Compare Gion vs Arashiyama").exists)
         // Search finished tasks: across the twelve weeks.
-        app.type("standup", into: app.textFields["activity.search"])
+        let search = app.textFields["activity.search"]
+        search.tap()
+        app.type("standup", into: search)
         XCTAssertTrue(app.staticTexts["1 found"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.element(beginningWith: "Standup notes").exists)
     }

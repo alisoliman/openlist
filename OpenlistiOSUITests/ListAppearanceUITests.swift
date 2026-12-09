@@ -37,7 +37,7 @@ final class ListAppearanceUITests: XCTestCase {
         XCTAssertTrue(teal.isSelected)
         XCTAssertFalse(app.buttons["appearance.colour.violet"].isSelected)
         snapshot(app, "list-appearance-symbol")
-        app.buttons["Done"].tap()
+        closeSheet(app)
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
         XCTAssertEqual(tile.value as? String, "Teal, Bolt")
 
@@ -54,9 +54,19 @@ final class ListAppearanceUITests: XCTestCase {
         XCTAssertFalse(bolt.isSelected, "The symbol on show again goes back to the ring")
         reveal(teal, in: app)
         XCTAssertTrue(teal.isSelected, "The list keeps its colour")
-        app.buttons["Done"].tap()
+        closeSheet(app)
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
         XCTAssertEqual(tile.value as? String, "Teal")
+    }
+
+    /// Puts the sheet away as a person does: a swipe down from its grabber
+    /// (PhoneListStyle has no Done).
+    @MainActor
+    private func closeSheet(_ app: XCUIApplication) {
+        let sheet = app.descendants(matching: .any)["sheet.appearance"]
+        let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 600)))
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The sheet goes")
     }
 
     /// Scrolls the sheet until `element` is on screen.

@@ -107,7 +107,8 @@ struct TaskPagesTests {
     }
 
     @Test func theFootSaysWhenItWasMade() {
-        let calendar = Calendar(identifier: .gregorian)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_GB")
         let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 10))!
         func made(_ days: Int) -> String {
             TaskDetailPage.created(calendar.date(byAdding: .day, value: -days, to: now)!, now: now, calendar: calendar)

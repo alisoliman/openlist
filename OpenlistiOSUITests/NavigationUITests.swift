@@ -94,7 +94,7 @@ final class NavigationUITests: XCTestCase {
         app.waitForScreen("screen.working", timeout: 20)
         app.buttons["focus.task"].firstMatch.tap()
         app.waitForScreen("screen.taskDetail")
-        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Back to Focus"].tap()
         app.waitForScreen("screen.working")
         app.buttons["working.close"].firstMatch.tap()
         app.waitForScreenToClose("screen.working")

@@ -89,15 +89,18 @@ extension OLPageBar where Leading == EmptyView {
 /// compact bar its chevron once the page scrolls.
 struct OLRoundBackButton: View {
     let title: String
+    /// ‹, or ⌄ for a page that closes downward (a task's).
+    var symbol = "chevron.left"
     let action: () -> Void
 
-    init(_ title: String, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String = "chevron.left", action: @escaping () -> Void) {
         self.title = title
+        self.symbol = symbol
         self.action = action
     }
 
     var body: some View {
-        OLRoundButton("chevron.left", label: "Back to \(title)", identifier: "page.back", action: action)
+        OLRoundButton(symbol, label: "Back to \(title)", identifier: "page.back", action: action)
             .modifier(OLScreenBackMark(title: title, action: action))
     }
 }
