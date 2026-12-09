@@ -52,11 +52,19 @@ final class AppSettings {
         }
     }
 
-    /// The app uses its dark canvas by default. A launch override takes
-    /// precedence for screenshot and UI-test runs.
+    /// The iPhone and iPad follow the system by default (the 2030 canvas is
+    /// light first, its dark appearance the system's); the Mac keeps its dark
+    /// canvas until its own 2030 pass. A launch override takes precedence
+    /// for screenshot and UI-test runs.
     var appearance: Appearance {
         didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
     }
+
+    #if os(iOS)
+    static let defaultAppearance = Appearance.system
+    #else
+    static let defaultAppearance = Appearance.dark
+    #endif
     /// Default for list documents and Today; lists may explicitly override it.
     var showsCompletedTasks: Bool {
         didSet { defaults.set(showsCompletedTasks, forKey: Key.showsCompleted) }
@@ -170,7 +178,7 @@ final class AppSettings {
         ])
 
         let launchAppearance = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.appearance] as? String
-        appearance = Appearance(rawValue: launchAppearance ?? defaults.string(forKey: Key.appearance) ?? "") ?? .dark
+        appearance = Appearance(rawValue: launchAppearance ?? defaults.string(forKey: Key.appearance) ?? "") ?? Self.defaultAppearance
         showsCompletedTasks = defaults.bool(forKey: Key.showsCompleted)
         parsesNaturalLanguageDates = defaults.bool(forKey: Key.naturalLanguage)
         defaultDestination = DefaultDestination(rawValue: defaults.string(forKey: Key.defaultDestination) ?? "") ?? .inbox
