@@ -107,7 +107,7 @@ enum MarkdownExporter {
     @MainActor
     static func everyList(store: Store) -> [(list: TaskList, documents: Int)] {
         let hierarchy = store.listHierarchy()
-        return store.allLists(includeArchived: true).filter { hierarchy.parent(of: $0.id) == nil }
+        return store.allLists(includeArchived: true, includeWaitingMeetings: true).filter { hierarchy.parent(of: $0.id) == nil }
             .map { ($0, hierarchy.subtree(of: $0.id).count) }
     }
 

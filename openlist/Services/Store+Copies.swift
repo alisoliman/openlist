@@ -149,7 +149,7 @@ extension Store {
         guard let source = self.list(id: list.id), !source.isDeleted else { throw CopyError.unavailable }
         let originals = listHierarchy().subtree(of: source.id)
         let idMap = Dictionary(uniqueKeysWithValues: originals.map { ($0.id, UUID()) })
-        let lists = allLists(includeArchived: true)
+        let lists = allLists(includeArchived: true, includeWaitingMeetings: true)
         let staged = StagedContentCopy(container: context.container)
         defer { staged.discard() }
         var copies: [TaskList] = []

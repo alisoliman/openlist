@@ -296,7 +296,7 @@ final class CalendarCoordinator {
     func replan(now: Date = .now) {
         refreshActiveEstimate(now: now)
         missedPlacementIDs.subtract(store.placements().filter { $0.start > now }.map(\.id))
-        let lists = store.allLists()
+        let lists = store.allLists(includeWaitingMeetings: true)
         let categories = Dictionary(uniqueKeysWithValues: lists.map { ($0.id, AvailabilityCategory(rawValue: $0.availabilityCategoryRaw) ?? .work) })
         // Resolved once per list rather than once per task: each lookup walks
         // the list's merges and ancestors with fetches of its own.
@@ -1129,7 +1129,7 @@ final class CalendarCoordinator {
                 $0.combine(task.priorityRaw); $0.combine(task.keepsSessionsTogether); $0.combine(task.tracksAwayFromMac)
             }
         }
-        for list in store.allLists(includeArchived: true) {
+        for list in store.allLists(includeArchived: true, includeWaitingMeetings: true) {
             add {
                 $0.combine("list"); $0.combine(list.id); $0.combine(list.availabilityCategoryRaw)
                 $0.combine(list.isEffectivelyArchived); $0.combine(list.parentListID); $0.combine(list.mergedIntoID)
