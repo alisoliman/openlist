@@ -108,6 +108,9 @@ final class Workbench {
     var datePanel: NXDatePanelRequest?
     /// Where the panel's anchor is in the window, which it reports.
     var datePanelAnchor: CGRect?
+    /// The day of its two weeks the keyboard is on (0 is today), which
+    /// arrows and 1–7 slide; Return picks it.
+    var datePanelHighlight: Int?
     /// A key typed while the panel's type box didn't have the keyboard.
     var datePanelSeed: NXDatePanelSeed?
     /// Today's schedule, slid in from the right (⌥⌘S).
@@ -120,6 +123,11 @@ final class Workbench {
     var todayHidesDone = false
     /// Asks Today's composer to take the keyboard (⌘N on Today).
     var composerFocusRequest = 0
+    #if DEBUG
+    /// The row a review script's pointer rests on, which Today's rows take
+    /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
+    var reviewHoverID: UUID?
+    #endif
 
     // MARK: Row feedback
 
@@ -709,7 +717,7 @@ final class Workbench {
     func showTray(_ text: String, icon: String, tone: TrayTone = .neutral, undoable: Bool = false,
                   destination: TrayDestination? = nil, dwell: Double? = nil) {
         let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell)
-        withAnimation(style.ease(320)) { tray = message }
+        withAnimation(NXMotion.state(style)) { tray = message }
         trayTask?.cancel()
         guard !trayHeld else { return }
         dismissTray(message.id, after: (dwell ?? style.dwell) + 0.3)
@@ -729,13 +737,13 @@ final class Workbench {
         trayTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self, self.tray?.id == id else { return }
-            withAnimation(self.style.ease(220)) { self.tray = nil }
+            withAnimation(NXMotion.state(self.style)) { self.tray = nil }
         }
     }
 
     func dismissTray() {
         trayTask?.cancel()
-        withAnimation(style.ease(200)) { tray = nil }
+        withAnimation(NXMotion.state(style)) { tray = nil }
     }
 
     /// A failure, in the window's notices under the toolbar, where it stays
@@ -1036,7 +1044,11 @@ final class Workbench {
         // A line still being written is one step of its own, so finish it.
         document?.commitLine()
         guard let undoManager, undoManager.canUndo else { return }
+        // The date panel's toast goes with the move it offered to undo, as
+        // the 2030 prototype's does.
+        let toast = tray?.dwell != nil && tray?.undoable == true
         undoManager.undo()
+        if toast { dismissTray() }
     }
 
     /// An `owner` becomes the entry's target in place of the workbench, as in `snap`.

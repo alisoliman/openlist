@@ -134,7 +134,7 @@ nonisolated struct NXPie: Shape {
 }
 
 /// The canvas's quiet icon button: 32pt, radius 10, the bar's icon ink, a
-/// faint well under the pointer and a press to 0.96.
+/// hover well (120 ms) and the shared press to 0.96 (`NXPressable`).
 struct NXIconButtonStyle: ButtonStyle {
     var size: CGFloat = 32
     var radius: CGFloat = 10
@@ -154,15 +154,25 @@ struct NXIconButtonStyle: ButtonStyle {
         let on: Bool
         @State private var hovering = false
 
+        @Environment(\.nextStyle) private var style
+        @Environment(\.isEnabled) private var isEnabled
+
         var body: some View {
+            let pressed = configuration.isPressed
+            let lit = (hovering && isEnabled) || pressed
             configuration.label
                 .foregroundStyle(foreground)
                 .frame(width: size, height: size)
-                .background(on ? NX.chosenFill : hovering || configuration.isPressed ? NX.ink(0.06) : .clear,
-                            in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .background {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(on ? NX.chosenFill : lit ? NX.hoverWell : .clear)
+                        .animation(NXMotion.hover, value: lit)
+                }
                 .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .scaleEffect(configuration.isPressed ? 0.96 : 1)
-                .animation(NX.ease(100), value: configuration.isPressed)
+                // The shared press (`NXPressable`): 0.96 over 100 ms.
+                .scaleEffect(pressed && style.slides ? NXMotion.pressScale : 1)
+                .opacity(isEnabled ? 1 : 0.4)
+                .animation(NXMotion.press, value: pressed)
                 .onHover { hovering = $0 }
         }
     }

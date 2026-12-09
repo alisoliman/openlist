@@ -133,7 +133,7 @@ struct NXTray: View {
                         .background(.white.opacity(0.14), in: Circle())
                         .contentShape(Circle())
                 }
-                .buttonStyle(NXPanelPressStyle(radius: 18))
+                .buttonStyle(NXPressable(.dim))
                 .help("Undo (⌘Z)")
                 .accessibilityLabel("Undo")
             }
@@ -262,10 +262,10 @@ struct NXBottomBars: View {
                 }
             }
         }
-        // The design's barIn, at its own speed whatever the Motion setting.
-        // Each bar goes at once, as the design's leave with their state.
-        .animation(NX.ease(220), value: hasSelection)
-        .animation(NX.ease(200), value: workbench.tray == nil)
+        // The toast and the selection bar rise 12pt and fade in on a
+        // spring, and fade down as they go (`NXMotion`).
+        .animation(NXMotion.state(style), value: hasSelection)
+        .animation(NXMotion.state(style), value: workbench.tray == nil)
         .animation(NX.ease(160), value: workbench.showsGoHint)
         .padding(.bottom, bottom)
         // The tray rises and drains away without a sound, so VoiceOver hears
@@ -278,9 +278,9 @@ struct NXBottomBars: View {
         }
     }
 
-    /// The design's barIn as a bar shows, or a fade with Reduce Motion; none as it goes.
+    /// Rising 12pt as it fades in, fading down as it goes; a cross-fade with Reduce Motion.
     private var barTransition: AnyTransition {
-        .asymmetric(insertion: style.slide(.offset(y: 10).combined(with: .scale(scale: 0.97)).combined(with: .opacity)),
-                    removal: .identity)
+        NXMotion.transition(.asymmetric(insertion: .offset(y: NXMotion.toastRise).combined(with: .opacity),
+                                        removal: .offset(y: NXMotion.toastRise / 2).combined(with: .opacity)), style)
     }
 }

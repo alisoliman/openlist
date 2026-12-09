@@ -197,10 +197,11 @@ struct NXTodayView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .padding(.vertical, NXShellMetrics.inset)
                     .padding(.trailing, NXShellMetrics.inset)
-                    .transition(style.slide(.move(edge: .trailing).combined(with: .opacity)))
+                    .transition(NXMotion.transition(.move(edge: .trailing).combined(with: .opacity), style))
             }
         }
-        .animation(style.ease(280), value: showsSchedule)
+        // The schedule rail slides in from the trailing edge.
+        .animation(NXMotion.panel(style), value: showsSchedule)
         .modifier(NXPageEntrance())
     }
 
@@ -354,6 +355,8 @@ private struct NXTodayFilePill: View {
                         .font(.system(size: NXType.subhead, weight: .medium))
                         .foregroundStyle(NX.ink)
                         .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(NXMotion.snappy, value: count)
                     Image(systemName: "chevron.right").font(.system(size: NXGlyph.chip, weight: .semibold))
                         .foregroundStyle(NX.textSecondary)
                 }
@@ -363,7 +366,7 @@ private struct NXTodayFilePill: View {
                 .background(NX.filePill, in: Capsule())
                 .contentShape(Capsule())
             }
-            .buttonStyle(NXPanelPressStyle(radius: 20))
+            .buttonStyle(NXPressable(.dim))
             .help("File what's in the Inbox (G then I)")
             .accessibilityLabel("\(count) to file")
             .accessibilityHint("Opens the Inbox")
@@ -458,6 +461,7 @@ private struct NXTodayUpNext: View {
                     Button { workbench.toggleWorkPause() } label: {
                         Image(systemName: env.calendar.activeSession == nil ? "play.fill" : "pause.fill")
                             .font(.system(size: NXGlyph.chip))
+                            .contentTransition(.symbolEffect(.replace))
                     }
                     .buttonStyle(NXIconButtonStyle(foreground: NX.ink))
                     .help(env.calendar.activeSession == nil ? "Resume" : "Pause")
@@ -494,6 +498,7 @@ private struct NXTodayUpNext: View {
 private struct NXTodayRuns: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nextStyle) private var style
     let model: NXTodayModel
     let now: Date
 
@@ -539,13 +544,17 @@ private struct NXTodayRuns: View {
                     .padding(.top, 2)
             }
         }
+        // Lists never jump: rows coming, going, re-dated, filtered or
+        // grouped move and fade into place.
+        .animation(NXMotion.state(style), value: model.rowIDs)
+        .animation(NXMotion.state(style), value: workbench.groupsTodayByList)
     }
 
     private func rows(_ lines: [NXTodayLine]) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(lines) { line in
                 NXTodayRow(task: line.task, depth: line.depth, now: now)
-                    .transition(.identity)
+                    .transition(NXMotion.row(style))
             }
         }
     }
@@ -567,6 +576,14 @@ struct NXTodayRow: View {
     /// The title's 15/1.45 line.
     static let line = NXType.row * 1.45
 
+    /// Under the pointer, or a review script's.
+    private var isHovered: Bool {
+        #if DEBUG
+        if env.workbench.reviewHoverID == task.id { return true }
+        #endif
+        return hovering
+    }
+
     var body: some View {
         // A row's own update can come after its task is deleted.
         if task.modelContext != nil, !task.isDeleted { row }
@@ -584,7 +601,8 @@ struct NXTodayRow: View {
         let entering = fresh && !entered
         let restored = workbench.restoredAll || workbench.restored.contains(id)
         let done = task.isCompleted
-        let tools = (hovering || (focused && workbench.selection.isEmpty)) && !open
+        let hovered = isHovered
+        let tools = (hovered || (focused && workbench.selection.isEmpty)) && !open
         HStack(alignment: .top, spacing: 14) {
             NXCheckbox(filled: done || closing != nil, closing: closing, priority: task.priority, title: task.displayTitle,
                        ringing: workbench.pulseTaskID == id && closing != nil, size: 20) {
@@ -598,20 +616,23 @@ struct NXTodayRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailing(open: open, tools: tools, selected: selected)
                 .frame(height: Self.line)
+                // Under the pointer the date, flag and More fade in, over 120 ms.
+                .animation(NXMotion.hover, value: tools)
+                .animation(NXMotion.state(style), value: open)
         }
         .padding(.vertical, (46 - Self.line) / 2)
         .padding(.leading, 14 + CGFloat(min(depth, 4)) * 26)
         .padding(.trailing, 8)
         .background {
             let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-            let lifted = open || ((hovering || focused) && !selected)
+            let lifted = open || ((hovered || focused) && !selected)
             ZStack {
                 shape.fill(!lifted && (fresh || restored) ? NX.highlightFill : .clear)
                     .animation(NX.ease(700), value: fresh || restored)
                 shape.fill(selected ? NX.selectedFill : .clear)
                 shape.fill(open ? NX.rowRaised : lifted ? NX.rowHover : .clear)
                     .shadow(color: open ? NX.edgeShadow : .clear, radius: 1, y: 1)
-                    .animation(NX.ease(lifted ? 80 : 160), value: lifted)
+                    .animation(NXMotion.hover, value: lifted)
             }
         }
         .contentShape(Rectangle())
@@ -638,10 +659,12 @@ struct NXTodayRow: View {
         HStack(spacing: 4) {
             if open {
                 NXDateChip(label: NXWhenText.chip(for: task, now: now), open: true) { workbench.closeDatePanel() }
+                    .transition(.opacity)
             } else {
                 meta
                 if selected { NXSelectionMark() }
                 if tools {
+                    Group {
                     Button { openDatePanel() } label: {
                         Image(systemName: "calendar").font(.system(size: NXGlyph.row))
                     }
@@ -650,6 +673,8 @@ struct NXTodayRow: View {
                     .accessibilityLabel("Change date")
                     Button { workbench.star([task.id]) } label: {
                         Image(systemName: task.nxIsFlagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
+                            .contentTransition(.symbolEffect(.replace))
+                            .symbolEffect(.bounce, value: task.nxIsFlagged)
                     }
                     .buttonStyle(NXIconButtonStyle(foreground: task.nxIsFlagged ? NX.deadline : NX.icon))
                     .help(task.nxIsFlagged ? "Unflag  F" : "Flag  F")
@@ -665,6 +690,8 @@ struct NXTodayRow: View {
                     .fixedSize()
                     .help("More")
                     .accessibilityLabel("More")
+                    }
+                    .transition(.opacity)
                 }
             }
         }
@@ -693,11 +720,13 @@ struct NXTodayRow: View {
                     .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textSecondary)
                     .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(NXMotion.state(style), value: words)
                     .padding(.trailing, 4)
                     .accessibilityLabel(offset == 0 ? "At \(words)" : words)
             }
         }
-        if !done, task.nxIsFlagged, !hovering {
+        if !done, task.nxIsFlagged, !isHovered {
             Image(systemName: "flag.fill")
                 .font(.system(size: NXGlyph.chip))
                 .foregroundStyle(NX.deadline)
@@ -726,6 +755,8 @@ struct NXDateChip: View {
             HStack(spacing: 6) {
                 Image(systemName: "calendar").font(.system(size: NXGlyph.chip, weight: .semibold))
                 Text(label).font(.system(size: NXType.body, weight: .semibold)).monospacedDigit().lineLimit(1)
+                    .contentTransition(.numericText())
+                    .animation(NXMotion.snappy, value: label)
             }
             .foregroundStyle(open ? NX.onPrimary : NX.ink)
             .frame(height: 30)
@@ -733,7 +764,7 @@ struct NXDateChip: View {
             .background(open ? NX.ink : NX.well, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(NXPanelPressStyle(radius: 15))
+        .buttonStyle(NXPressable(.dim))
         .fixedSize()
         .help("Change date  D")
         .accessibilityLabel("Date: \(label)")
@@ -749,26 +780,44 @@ struct NXDateChip: View {
 private struct NXTodayComposer: View {
     @Environment(AppEnvironment.self) private var env
     @State private var text = ""
+    /// The field exists only once asked for, so it never takes the window's
+    /// first keys from the rows (J, K, D…) as the window opens.
+    @State private var editing = false
     @FocusState private var focused: Bool
 
     var body: some View {
         let workbench = env.workbench
         HStack(spacing: 6) {
-            TextField("New task, or ask Openlist…", text: $text)
-                .textFieldStyle(.plain)
-                .font(.system(size: NXType.row))
-                .foregroundStyle(NX.ink)
-                .focused($focused)
-                .onSubmit(add)
-                .onExitCommand { focused = false }
-                .accessibilityLabel("New task")
+            Group {
+                if editing || !text.isEmpty {
+                    TextField("New task, or ask Openlist…", text: $text)
+                        .textFieldStyle(.plain)
+                        .focused($focused)
+                        .onSubmit(add)
+                        .onExitCommand { focused = false }
+                        .onAppear { DispatchQueue.main.async { focused = true } }
+                        .onChange(of: focused) { _, isFocused in if !isFocused, text.isEmpty { editing = false } }
+                } else {
+                    Text("New task, or ask Openlist…")
+                        .foregroundStyle(NX.textQuaternary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { editing = true }
+                        .pointerStyle(.horizontalText)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { editing = true }
+                }
+            }
+            .font(.system(size: NXType.row))
+            .foregroundStyle(NX.ink)
+            .accessibilityLabel("New task")
             Button { workbench.openCapture(forToday: true, listens: true) } label: {
                 Image(systemName: "mic").font(.system(size: NXGlyph.bar))
             }
             .buttonStyle(NXIconButtonStyle(size: 40, radius: 20))
             .help("Dictate  ⌃⇧⌥Space")
             .accessibilityLabel("Dictate")
-            Button { text.isEmpty ? (focused = true) : add() } label: {
+            Button { text.isEmpty ? begin() : add() } label: {
                 Image(systemName: "plus")
                     .font(.system(size: NXGlyph.row, weight: .bold))
                     .foregroundStyle(NX.onPrimary)
@@ -776,7 +825,7 @@ private struct NXTodayComposer: View {
                     .background(NX.ink, in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(NXPanelPressStyle(radius: 20))
+            .buttonStyle(NXPressable(.dim))
             .help("Add task  ⌘N")
             .accessibilityLabel("Add task")
         }
@@ -784,7 +833,11 @@ private struct NXTodayComposer: View {
         .padding(.trailing, 6)
         .frame(height: 52)
         .nxGlass(radius: 26)
-        .onChange(of: workbench.composerFocusRequest) { focused = true }
+        .onChange(of: workbench.composerFocusRequest) { begin() }
+    }
+
+    private func begin() {
+        if editing { focused = true } else { editing = true }
     }
 
     private func add() {

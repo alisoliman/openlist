@@ -83,6 +83,7 @@ struct NextSidebar: View {
                         }
                         listsBlock
                     }
+                    .modifier(NXSidebarSelectionWell())
                     .padding(.bottom, 12)
                 }
                 .scrollIndicators(.never)
@@ -188,6 +189,7 @@ struct NextSidebar: View {
             Group {
                 if today {
                     NXProgressRing(progress: todayProgress, color: on ? NX.ink : NX.textSecondary)
+                        .animation(NXMotion.state(style), value: todayProgress)
                 } else {
                     Image(systemName: item.icon).font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
@@ -290,6 +292,7 @@ struct NextSidebar: View {
             .foregroundStyle(NX.ink)
             .monospacedDigit()
             .contentTransition(.numericText())
+            .animation(NXMotion.state(style), value: count)
             .modifier(NXBump(trigger: workbench.pulseRevision, active: pulsing))
     }
 
@@ -597,8 +600,6 @@ private struct NXSidebarRow<Content: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     let on: Bool
     let pulsing: Bool
-    /// Rows fade between rest, hover and current.
-    var fades = true
     var ring: Color?
     let title: String
     /// Said under the pointer, where the row has more to tell than its title.
@@ -635,15 +636,16 @@ private struct NXSidebarRow<Content: View>: View {
             .frame(height: 32)
             .padding(.horizontal, 10)
             .background {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(on ? NX.chosenFill : pulsing ? NX.highlightFill : hovering ? NX.hoverFill : .clear)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(ring ?? (on && contrast == .increased ? NX.ink(0.3) : .clear), lineWidth: 1)
-                    }
+                let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+                // The chosen row's well is the sidebar's one sliding well
+                // (`NXSidebarSelectionWell`), drawn under every row.
+                shape.fill(pulsing ? NX.highlightFill : hovering && !on ? NX.hoverWell : .clear)
                     .animation(NX.ease(300), value: pulsing)
-                    .animation(fades ? NX.ease(200) : nil, value: on)
-                    .animation(fades ? NX.ease(hovering ? 60 : 140) : nil, value: hovering)
+                    .animation(NXMotion.hover, value: hovering)
+                    .anchorPreference(key: NXSidebarSelectionKey.self, value: .bounds) { on ? $0 : nil }
+                .overlay {
+                    shape.strokeBorder(ring ?? (on && contrast == .increased ? NX.ink(0.3) : .clear), lineWidth: 1)
+                }
             }
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
@@ -686,5 +688,35 @@ struct NXBump: ViewModifier {
             }
             .onChange(of: trigger) { if active { plays += 1 } }
             .onAppear { if active { plays += 1 } }
+    }
+}
+
+/// Where the chosen row is, for the one well that slides between rows.
+private struct NXSidebarSelectionKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// The selection well: one rounded well under the chosen row, which slides
+/// to the next one chosen (`NXMotion.snappy`), or fades with Reduce Motion.
+private struct NXSidebarSelectionWell: ViewModifier {
+    @Environment(\.nextStyle) private var style
+
+    func body(content: Content) -> some View {
+        content.backgroundPreferenceValue(NXSidebarSelectionKey.self) { anchor in
+            GeometryReader { geo in
+                if let anchor {
+                    let rect = geo[anchor]
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(NX.chosenFill)
+                        .frame(width: rect.width, height: rect.height)
+                        .offset(x: rect.minX, y: rect.minY)
+                        .animation(NXMotion.state(style), value: rect)
+                        .transition(.opacity)
+                }
+            }
+        }
     }
 }

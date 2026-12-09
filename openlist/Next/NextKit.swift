@@ -437,7 +437,7 @@ struct NXHoverButtonStyle: ButtonStyle {
                 // as it lets go, so a click always feels heard. Only the
                 // scale animates: a label the action changes changes at once.
                 // Reduce Motion keeps the fill alone.
-                .animation(NX.ease(100)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+                .animation(NXMotion.press) { $0.scaleEffect(pressed && nextStyle.slides ? NXMotion.pressScale : 1) }
                 .onHover { hovering = $0 }
         }
     }
@@ -457,7 +457,7 @@ struct NXPressStyle: ButtonStyle {
         var body: some View {
             let pressed = configuration.isPressed
             configuration.label
-                .animation(NX.ease(100)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+                .animation(NXMotion.press) { $0.scaleEffect(pressed && nextStyle.slides ? NXMotion.pressScale : 1) }
         }
     }
 }

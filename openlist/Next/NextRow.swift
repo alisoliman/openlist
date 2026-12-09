@@ -470,7 +470,7 @@ struct NXCheckbox: View {
                 // 200ms ease`, also whatever the setting.
                 // A tick is the ink's, settling or done (Openlist 2030).
                 Circle()
-                    .animation(pops ? style.ease(200) : NX.ease(200)) {
+                    .animation(pops ? NXMotion.state(style) : NX.ease(200)) {
                         $0.foregroundStyle(filled ? NX.ink : .clear)
                     }
                 Circle()
@@ -486,7 +486,8 @@ struct NXCheckbox: View {
                     .font(.system(size: size * 0.6, weight: .heavy))
                     .foregroundStyle(NX.onPrimary)
                     .animation(pops ? NX.ease(140) : nil) { $0.opacity(filled ? 1 : 0) }
-                    .animation(pops ? NX.ease(200) : nil) { $0.scaleEffect(filled || !pops ? 1 : 0.3) }
+                    // The tick springs in (`NXMotion.bouncy`), or fades with Reduce Motion.
+                    .animation(pops ? NXMotion.tick(style) : nil) { $0.scaleEffect(filled || !pops || !style.slides ? 1 : 0.3) }
                     .accessibilityHidden(true)
             }
             .frame(width: size, height: size)

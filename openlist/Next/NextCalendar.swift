@@ -533,7 +533,7 @@ private struct NXDayHead: View {
                 : "Show \(date.formatted(.dateTime.weekday(.wide).day().month(.wide))) on its own"
                     + (load > 0 ? " · \(Self.hours(load)) booked" : ""))
         .accessibilityElement(children: .combine)
-        .modifier(NXPressable(action: open))
+        .modifier(NXOpensDay(action: open))
     }
 
     /// Whole hours plain, anything else to a tenth, and never 0h for a day
@@ -1194,7 +1194,7 @@ private struct NXCalendarBlock: View {
 
 /// A header that opens its day, to VoiceOver a button; in Day view, where
 /// there's nothing to open, plain text.
-private struct NXPressable: ViewModifier {
+private struct NXOpensDay: ViewModifier {
     let action: (() -> Void)?
 
     func body(content: Content) -> some View {

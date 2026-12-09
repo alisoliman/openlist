@@ -374,6 +374,14 @@ final class NextKeyHandler {
             workbench.applyDatePanel(.none)
             return true
         }
+        switch key {
+        case Key.left: workbench.moveDatePanelHighlight(by: -1); return true
+        case Key.right: workbench.moveDatePanelHighlight(by: 1); return true
+        case Key.up: workbench.moveDatePanelHighlight(by: -7); return true
+        case Key.down: workbench.moveDatePanelHighlight(by: 7); return true
+        case Key.enter, Key.keypadEnter: workbench.applyDatePanelHighlight(); return true
+        default: break
+        }
         // A letter, a digit past 7 or a colon starts the type box off.
         if let typed = event.characters, !typed.isEmpty,
            typed.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == ":" || $0 == " " }) {

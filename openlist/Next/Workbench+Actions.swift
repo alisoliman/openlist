@@ -245,7 +245,7 @@ extension Workbench {
         let cleared = when == .none
         let label = cleared ? "Cleared date on \(describe(tasks))" : "\(describe(tasks)) → \(words)"
         edit(tasks, label: label, icon: "calendar", tone: .accent, trayText: cleared ? "Date cleared" : "Moved to \(words)",
-             dwell: 4) { task in
+             dwell: NXMotion.toastDwell) { task in
             switch when {
             case .none, .someday:
                 store.setDueDate(nil, for: task)

@@ -47,71 +47,124 @@ extension Workbench {
         NXDocumentEditing.end()
         datePanelAnchor = nil
         datePanelSeed = nil
-        withAnimation(NX.ease(160)) {
-            datePanel = NXDatePanelRequest(ids: ids, anchor: anchor, byKey: byKey, hangsFromRow: hangsFromRow)
-        }
+        datePanelHighlight = nil
+        // It grows from its anchor once that has reported where it is.
+        datePanel = NXDatePanelRequest(ids: ids, anchor: anchor, byKey: byKey, hangsFromRow: hangsFromRow)
     }
 
+    /// Closes it, shrinking back into what opened it.
     func closeDatePanel() {
         guard datePanel != nil else { return }
-        withAnimation(NX.ease(120)) { datePanel = nil }
-        datePanelAnchor = nil
+        withAnimation(NXMotion.panel(style)) { datePanel = nil }
         datePanelSeed = nil
+        datePanelHighlight = nil
+    }
+
+    /// The arrows: the highlight slides a day (←→) or a week (↑↓), from the
+    /// task's day or today.
+    func moveDatePanelHighlight(by step: Int) {
+        guard let request = datePanel else { return }
+        let start = datePanelHighlight ?? request.ids.first.flatMap { store.block(id: $0) }?.dueDate
+            .map { NXFormat.dayOffset($0) }.flatMap { (0...13).contains($0) ? $0 : nil } ?? 0
+        let next = datePanelHighlight == nil ? start : min(13, max(0, start + step))
+        withAnimation(NXMotion.state(style)) { datePanelHighlight = next }
+    }
+
+    /// Return with nothing typed: the highlighted day.
+    func applyDatePanelHighlight() {
+        guard let day = datePanelHighlight else { return }
+        applyDatePanel(.day(NXFormat.day(offset: day), time: nil))
     }
 
     /// Moves the panel's tasks and closes it, the toast saying where to.
     func applyDatePanel(_ when: NXWhen) {
         guard let request = datePanel else { return }
         closeDatePanel()
-        setWhen(request.ids, to: when)
+        // On the next turn, apart from the panel's closing transaction, so
+        // the toast's own animated arrival isn't folded into it and lost.
+        DispatchQueue.main.async { [weak self] in self?.setWhen(request.ids, to: when) }
     }
 
-    /// 1–7: the next seven days, from today, as the grid's first row.
+    /// 1–7: the next seven days, from today, as the grid's first row. The
+    /// highlight slides there, then the day is set.
     func pickDatePanelDay(_ number: Int) {
-        guard (1...7).contains(number) else { return }
-        applyDatePanel(.day(NXFormat.day(offset: number - 1), time: nil))
+        guard (1...7).contains(number), let request = datePanel else { return }
+        withAnimation(NXMotion.state(style)) { datePanelHighlight = number - 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (style.slides ? 0.18 : 0.05)) { [weak self] in
+            guard let self, self.datePanel == request else { return }
+            self.applyDatePanel(.day(NXFormat.day(offset: number - 1), time: nil))
+        }
     }
 }
 
-/// The panel, laid over the main pane where its anchor is. A click
-/// anywhere else in the pane closes it, as a popover's does.
+/// The panel, laid over the main pane where its anchor is. It grows from
+/// its anchor on a spring once the anchor has said where it is, and shrinks
+/// back into it as it closes. A click anywhere else in the pane closes it,
+/// as a popover's does.
 struct NXDatePanelLayer: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     @State private var panelHeight: CGFloat = 372
+    /// No anchor reported in time: the panel opens centred instead.
+    @State private var anchorless = false
 
     var body: some View {
         let workbench = env.workbench
         GeometryReader { geo in
-            if let request = workbench.datePanel {
-                let pane = geo.frame(in: .global)
-                ZStack(alignment: .topLeading) {
+            let pane = geo.frame(in: .global)
+            let request = workbench.datePanel
+            let shown = request != nil && (workbench.datePanelAnchor != nil || anchorless)
+            ZStack(alignment: .topLeading) {
+                if request != nil {
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture { workbench.closeDatePanel() }
                         .accessibilityHidden(true)
+                }
+                if shown, let request {
+                    let place = placement(of: workbench.datePanelAnchor, in: pane, request: request)
+                    // The transition scales the panel's frame before its
+                    // offset, so its anchor is the chip's point in that frame.
+                    let origin = CGPoint(x: place.offset.width + place.growth.x * NXDatePanel.width,
+                                         y: place.offset.height + place.growth.y * panelHeight)
+                    let anchor = UnitPoint(x: origin.x / NXDatePanel.width, y: origin.y / max(1, panelHeight))
                     NXDatePanel(request: request)
                         .onGeometryChange(for: CGFloat.self, of: \.size.height) { panelHeight = $0 }
-                        .offset(placement(of: workbench.datePanelAnchor, in: pane, request: request))
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.97, anchor: .topTrailing))
-                                                    .combined(with: .offset(y: -4)),
-                                                removal: .opacity))
+                        .offset(place.offset)
+                        .transition(NXMotion.transition(.scale(scale: NXMotion.panelGrowth, anchor: anchor)
+                                                            .combined(with: .opacity), style))
                 }
             }
+            .animation(NXMotion.panel(style), value: shown)
+        }
+        .task(id: workbench.datePanel?.anchor) {
+            anchorless = false
+            guard workbench.datePanel != nil else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            if !Task.isCancelled, workbench.datePanelAnchor == nil { anchorless = true }
         }
     }
 
     /// Right-aligned to the anchor, below it (over a row's foot, as the
-    /// design's), or above it where the pane has no room below.
-    private func placement(of anchor: CGRect?, in pane: CGRect, request: NXDatePanelRequest) -> CGSize {
+    /// design's), or above it where the pane has no room below; and the
+    /// point of the panel nearest the chip, which it grows from.
+    private func placement(of anchor: CGRect?, in pane: CGRect, request: NXDatePanelRequest)
+        -> (offset: CGSize, growth: UnitPoint) {
         let width = NXDatePanel.width, margin: CGFloat = 12
-        guard let anchor else { return CGSize(width: max(margin, (pane.width - width) / 2), height: 90) }
+        guard let anchor else {
+            return (CGSize(width: max(margin, (pane.width - width) / 2), height: 90), .top)
+        }
         let local = anchor.offsetBy(dx: -pane.minX, dy: -pane.minY)
         let x = min(max(margin, local.maxX - width), pane.width - width - margin)
         // Over a row's last 6pt, as the design's, or 6pt clear of a chip.
         let below = request.hangsFromRow ? local.maxY - 6 : local.maxY + 6
         let above = request.hangsFromRow ? local.minY - panelHeight + 6 : local.minY - panelHeight - 6
-        let y = below + panelHeight <= pane.height - margin || above < margin ? below : above
-        return CGSize(width: x, height: max(margin, y))
+        let fitsBelow = below + panelHeight <= pane.height - margin || above < margin
+        let y = max(margin, fitsBelow ? below : above)
+        // The chip sits at the row's trailing end, its middle about 60pt in.
+        let chipX = request.hangsFromRow ? local.maxX - 60 : local.midX
+        let growth = UnitPoint(x: min(1, max(0, (chipX - x) / width)), y: fitsBelow ? 0 : 1)
+        return (CGSize(width: x, height: y), growth)
     }
 }
 
@@ -126,6 +179,7 @@ private struct NXDatePanel: View {
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var repeatOpen = false
     @State private var reminderOpen = false
+    @Namespace private var highlight
 
     var body: some View {
         let now = Date.now
@@ -134,7 +188,9 @@ private struct NXDatePanel: View {
         VStack(alignment: .leading, spacing: 10) {
             field
             if let parsed {
+                // The understood line cross-fades as you type.
                 preview(parsed, now: now).padding(.top, -4)
+                    .transition(.opacity)
             }
             tiles(task: task, now: now)
             grid(task: task, now: now)
@@ -143,6 +199,7 @@ private struct NXDatePanel: View {
         }
         .padding(12)
         .frame(width: Self.width)
+        .animation(NXMotion.fade, value: parsed.map { NXWhenText.preview($0, now: now) })
         .background { background }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Change date")
@@ -197,6 +254,7 @@ private struct NXDatePanel: View {
                 Text(NXWhenText.preview(when, now: now))
                     .font(.system(size: NXType.body, weight: .semibold))
                     .lineLimit(1)
+                    .contentTransition(.opacity)
                 Spacer(minLength: 8)
                 Text("↵").font(.system(size: NXType.callout)).opacity(0.8)
             }
@@ -206,7 +264,7 @@ private struct NXDatePanel: View {
             .background(NX.ink(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(NXPanelPressStyle())
+        .buttonStyle(NXPressable(.dim))
         .help("Set (↩)")
         .accessibilityLabel("Set to \(NXWhenText.preview(when, now: now))")
     }
@@ -245,7 +303,7 @@ private struct NXDatePanel: View {
             .background(on ? NX.ink : NX.well, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(NXPanelPressStyle(radius: 13))
+        .buttonStyle(NXPressable(.dim))
         .disabled(disabled)
         .opacity(disabled ? 0.4 : 1)
         .accessibilityLabel("\(name), \(sub)")
@@ -285,7 +343,8 @@ private struct NXDatePanel: View {
     }
 
     private func dayButton(_ day: Date, offset: Int, busy: Int, on: Bool) -> some View {
-        Button { env.workbench.applyDatePanel(.day(day, time: nil)) } label: {
+        let highlighted = env.workbench.datePanelHighlight == offset
+        return Button { env.workbench.applyDatePanel(.day(day, time: nil)) } label: {
             VStack(spacing: 3) {
                 Text(day.formatted(.dateTime.day()))
                     .font(.system(size: NXType.subhead, weight: on || offset == 0 ? .bold : .medium))
@@ -301,9 +360,18 @@ private struct NXDatePanel: View {
             .frame(maxWidth: .infinity)
             .frame(height: 42)
             .background(on ? NX.ink : .clear, in: Capsule())
+            // The keyboard's day: a well that slides from day to day.
+            .background {
+                if highlighted {
+                    Capsule().fill(NX.ink(0.1)).matchedGeometryEffect(id: "nx.date.highlight", in: highlight)
+                }
+            }
+            .overlay {
+                if highlighted && on { Capsule().strokeBorder(NX.onPrimary.opacity(0.5), lineWidth: 2).padding(2) }
+            }
             .contentShape(Capsule())
         }
-        .buttonStyle(NXPanelPressStyle(radius: 21))
+        .buttonStyle(NXPressable(.well(21)))
         .help(offset < 7 ? "\(day.formatted(.dateTime.weekday(.wide).day().month(.wide))) (\(offset + 1))" : "")
         .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide))
                             + (busy > 0 ? ", \(busy == 3 ? "3 or more" : "\(busy)") \(busy == 1 ? "thing" : "things") on" : ""))
@@ -331,7 +399,7 @@ private struct NXDatePanel: View {
             .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(NX.ink(0.1), lineWidth: 1) }
             .contentShape(Rectangle())
         }
-        .buttonStyle(NXPanelPressStyle(radius: 12))
+        .buttonStyle(NXPressable(.dim))
         .disabled(!NXWhenModel.hasDeadlines)
         .help(NXWhenModel.hasDeadlines ? "Deadline" : "Deadlines arrive with the 2030 model")
         .accessibilityLabel("Deadline, none")
@@ -374,34 +442,4 @@ private struct NXDatePanel: View {
 extension NX {
     /// The date panel's shadow, `0 24px 60px rgba(30,30,60,.2)`.
     static let panelShadow = dynamicAlpha(light: (0x1E1E3C, 0.2), dark: (0x000000, 0.6))
-}
-
-/// A panel button: darker under the pointer, as the design's brightness(.94),
-/// and pressed to 0.96.
-struct NXPanelPressStyle: ButtonStyle {
-    var radius: CGFloat = 10
-
-    func makeBody(configuration: Configuration) -> some View {
-        PressBody(configuration: configuration, radius: radius)
-    }
-
-    private struct PressBody: View {
-        let configuration: Configuration
-        let radius: CGFloat
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .overlay {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(NX.ink(hovering && isEnabled ? 0.05 : 0))
-                        .allowsHitTesting(false)
-                }
-                .scaleEffect(configuration.isPressed ? 0.96 : 1)
-                .animation(NX.ease(100), value: configuration.isPressed)
-                .animation(NX.ease(120), value: hovering)
-                .onHover { hovering = $0 }
-        }
-    }
 }
