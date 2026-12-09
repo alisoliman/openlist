@@ -310,6 +310,32 @@ final class AppEnvironment {
         case "today-schedule":
             workbench.go(.today)
             workbench.showsTodaySchedule = true
+        case "agent-review":
+            // Today with an agent's changes to review, as MacAgentReview: three
+            // tasks added and one moved, two minutes ago.
+            workbench.go(.today)
+            Self.later(1) { [store, mcp] in
+                guard let list = store.allLists(includeArchived: false).first(where: { !$0.isSystemInbox }) else { return }
+                let calendar = Calendar.current, today = calendar.startOfDay(for: .now)
+                let at = Date.now.addingTimeInterval(-120)
+                for (title, offset) in [("Draft the excellence proposal outline", 0), ("Pick two pilot teams", 9),
+                                        ("Book a room for the January kickoff", 6)] {
+                    let task = store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: list.id))
+                    store.setDueDate(calendar.date(byAdding: .day, value: offset, to: today), includesTime: false, for: task)
+                    mcp.agentChanges.record(.added, taskID: task.id, title: title, agent: "Claude", before: nil,
+                                            after: AgentTaskState(task), at: at)
+                }
+                let kind = BlockKind.task.rawValue, moved = "Renew passports"
+                if let task = (try? store.context.fetch(FetchDescriptor<Block>(
+                    predicate: #Predicate { $0.kindRaw == kind && $0.text == moved })))?.first(where: { $0.trashID == nil }) {
+                    store.setDueDate(today, includesTime: false, for: task)
+                    let before = AgentTaskState(task)
+                    store.setDueDate(calendar.date(byAdding: .day, value: 3, to: today), includesTime: false, for: task)
+                    mcp.agentChanges.record(.moved, taskID: task.id, title: moved, agent: "Claude", before: before,
+                                            after: AgentTaskState(task), at: at)
+                }
+                store.save()
+            }
         case "calendar-free":
             // The Calendar with no work under way, so its card offers the free time.
             workbench.go(.calendar)

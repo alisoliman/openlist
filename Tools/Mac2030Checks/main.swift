@@ -155,4 +155,29 @@ store.save()
 workbench.openFocus(on: done.id)
 check(workbench.focus == nil, "a done task opens no Focus")
 
+// MARK: - Agent changes on Today
+
+let log = AgentChangeLog(store: store, fileURL: nil)
+let todayStart = Calendar.current.startOfDay(for: .now)
+let added = task("Pick two pilot teams")
+store.setDueDate(Calendar.current.date(byAdding: .day, value: 9, to: todayStart), for: added)
+log.record(.added, taskID: added.id, title: added.text, agent: "Claude", before: nil, after: AgentTaskState(added))
+let flights = task("Book Lisbon flights")
+store.setDueDate(todayStart, for: flights)
+let flightsBefore = AgentTaskState(flights)
+let tuesday = Calendar.current.date(byAdding: .day, value: 3, to: todayStart)!
+store.setDueDate(tuesday, for: flights)
+log.record(.moved, taskID: flights.id, title: flights.text, agent: "Claude", before: flightsBefore, after: AgentTaskState(flights))
+check(log.review?.summary == "Claude added 1 task and moved 1", "the banner's words")
+let movedWords = NXAgentWords.when(log.change(for: flights.id)!, task: flights, now: .now)
+check(movedWords.before == "Today" && movedWords.after == TaskWhen.day(tuesday).label(now: .now),
+      "a moved row says Today → its new day")
+check(NXAgentWords.when(log.change(for: added.id)!, task: added, now: .now).before == nil, "an added row says only its day")
+check(NXAgentBanner.ago(Date.now.addingTimeInterval(-125), now: .now) == "2 min ago"
+      && NXAgentBanner.ago(Date.now, now: .now) == "just now", "and when it happened")
+check(log.undo(log.change(for: flights.id)!.id) && flights.dueDate == todayStart, "Undo this puts the day back")
+check(log.review?.summary == "Claude added 1 task", "and the banner's count goes down")
+log.keep()
+check(log.review == nil && store.block(id: added.id) != nil, "Keep ends the review and keeps what was added")
+
 print("✅ \(checks) Mac 2030 checks passed")

@@ -168,8 +168,15 @@ struct NXTodayView: View {
         }
     }
 
-    private func page(model: NXTodayModel, schedule: TodaySchedule, now: Date) -> some View {
+    private func page(model all: NXTodayModel, schedule: TodaySchedule, now: Date) -> some View {
         let workbench = env.workbench
+        // An agent's changes to review (MacAgentReview): its tasks go first,
+        // with their badges, and leave the run below until it's done.
+        let review = env.mcp.agentChanges.review
+        let reviewed = Set(review?.changes.map(\.taskID) ?? [])
+        var model = all
+        model.lines = all.lines.filter { !reviewed.contains($0.id) }
+        model.tonight = all.tonight.filter { !reviewed.contains($0.id) }
         let showsSchedule = workbench.showsTodaySchedule
         let margin: CGFloat = showsSchedule ? NXShellMetrics.pageSide : NXShellMetrics.inset + NXShellMetrics.pageSide
         // Past the measure, the room left over goes on the right, for the rows,
@@ -181,11 +188,29 @@ struct NXTodayView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         NXTodayTitle()
+                        if let review {
+                            NXAgentBanner(review: review, now: now)
+                                .padding(.top, 22 - 4)
+                                .transition(NXMotion.transition(.opacity.combined(with: .offset(y: -8)), style))
+                            VStack(spacing: 2) {
+                                ForEach(review.changes) { change in
+                                    NXAgentRow(change: change, now: now).transition(NXMotion.row(style))
+                                }
+                            }
+                            .padding(.top, 20)
+                        }
                         NXTodayEvents(schedule: schedule, now: now)
                         NXTodayFilePill(count: library.inboxQueue(workbench).count)
                         NXTodayUpNext(schedule: schedule, now: now)
                         NXTodayRuns(model: model, now: now)
+                        if review != nil {
+                            NXAgentFootnote()
+                                .padding(.top, 28)
+                                .padding(.horizontal, 14)
+                                .transition(.opacity)
+                        }
                     }
+                    .animation(NXMotion.state(style), value: review?.changes.map(\.id))
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .padding(.top, NXShellMetrics.pageTop + NXTodayTitle.offset)
                     .padding(.leading, NXShellMetrics.pageSide)
