@@ -45,6 +45,7 @@ struct UpNextWidgetView: View {
     let entry: SnapshotEntry
     let family: WidgetFamily
     let style: WidgetStyle
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if entry.isPlaceholder {
@@ -69,7 +70,8 @@ struct UpNextWidgetView: View {
                     NextColumn(state: state, next: next)
                         .frame(width: 120, alignment: .leading)
                         .frame(maxHeight: .infinity, alignment: .topLeading)
-                    DayRows(state: state, excluding: next.taskID, limit: 4, compactTrailing: true)
+                    // Larger text takes a row's room (132 points high on a Mac).
+                    DayRows(state: state, excluding: next.taskID, limit: typeSize > .large ? 3 : 4, compactTrailing: true)
                 }
             }
         }

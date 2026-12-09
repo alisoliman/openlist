@@ -62,7 +62,7 @@ struct ListWidgetView: View {
                         }
                     default:
                         // Larger text takes a row's room.
-                        let fits = typeSize > .large ? 8 : 9
+                        let fits = typeSize > .large ? 7 : 9
                         let shown = Array((open + done).prefix(fits))
                         rows(shown, state: state, links: true)
                         let hidden = list.openCount - open.prefix(fits).count

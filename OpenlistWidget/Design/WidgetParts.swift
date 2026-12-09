@@ -277,6 +277,7 @@ struct PlayButton: View {
     let next: DayNext
     var size: CGFloat = 32
     @Environment(\.widgetStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let taskID = next.taskID, let occurrenceID = next.occurrenceID, next.canPlay {
@@ -301,7 +302,7 @@ struct PlayButton: View {
         Image(systemName: symbol)
             .widgetFont(size * 0.3, .semibold)
             .foregroundStyle(style.ink)
-            .contentTransition(.symbolEffect(.replace))
+            .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
             .frame(width: size, height: size)
             .background(Circle().fill(style.wellStrong))
             .contentShape(Circle())

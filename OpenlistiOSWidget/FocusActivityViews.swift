@@ -73,11 +73,15 @@ struct FocusHeadline: View {
 /// The round's time left, counting down on the activity's own clock, or
 /// held while paused: "18:42" in light tabular figures, −.03 em.
 struct FocusTimer: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let clock: Pomodoro
     var size: CGFloat = 30
     var weight: Font.Weight = .light
+    /// Letter-spacing in ems: the Lock Screen's −.03, none in the island.
+    var tracking: CGFloat = -0.03
+    /// The width the timer holds, in multiples of its type size: "25:00".
+    var width: CGFloat = 2.8
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let scaled = size * WidgetType.scale(typeSize)
@@ -89,13 +93,13 @@ struct FocusTimer: View {
             }
         }
         .widgetFont(size, weight, digits: true)
-        .tracking(-0.03 * scaled)
+        .tracking(tracking * scaled)
         .foregroundStyle(FocusInk.text)
         .multilineTextAlignment(.trailing)
         .lineLimit(1)
         .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
-        // A timer's text takes all the width it can; this holds it to "25:00".
-        .frame(width: scaled * 2.8, alignment: .trailing)
+        // A timer's text takes all the width it can; this holds it.
+        .frame(width: scaled * width, alignment: .trailing)
         // The time itself is what VoiceOver reads, after the headline.
         .accessibilityHint(clock.phase == .rest ? "Left of the break" : "Left of the round")
     }
@@ -109,6 +113,7 @@ struct FocusRingButton: View {
     let taskID: UUID?
     let occurrenceID: UUID?
     var size: CGFloat = 52
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // Paused, or on a break, ▶ resumes the work (a break ends early);
@@ -119,7 +124,7 @@ struct FocusRingButton: View {
                 Image(systemName: resumes ? "play.fill" : "pause")
                     .font(.system(size: size * 0.26, weight: .heavy))
                     .foregroundStyle(FocusInk.text)
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
             }
         if let taskID, let occurrenceID {
             Group {
@@ -199,16 +204,13 @@ struct FocusCompactRing: View {
     }
 }
 
-/// Compact, trailing: "18:42", 14 semibold tabular.
+/// Compact, trailing: "18:42", 14 semibold tabular, held to 44 points.
 struct FocusCompactTimer: View {
     let state: FocusActivityState
     var now = Date.now
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        FocusTimer(clock: state.clock(at: now), size: 14, weight: .semibold)
-            .tracking(0)
-            .frame(width: 44 * WidgetType.scale(typeSize), alignment: .trailing)
+        FocusTimer(clock: state.clock(at: now), size: 14, weight: .semibold, tracking: 0, width: 44.0 / 14)
     }
 }
 

@@ -79,6 +79,7 @@ private struct TodaySmall: View {
 private struct TodayMedium: View {
     let state: WidgetState
     let next: DayNext
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -89,7 +90,8 @@ private struct TodayMedium: View {
             }
             .frame(width: 120, alignment: .leading)
             .frame(maxHeight: .infinity, alignment: .topLeading)
-            DayRows(state: state, excluding: next.taskID, limit: 4, compactTrailing: true)
+            // Larger text takes a row's room (132 points high on a Mac).
+            DayRows(state: state, excluding: next.taskID, limit: typeSize > .large ? 3 : 4, compactTrailing: true)
         }
     }
 }
@@ -128,7 +130,7 @@ private struct TodayLarge: View {
                 .padding(.top, 12)
                 .padding(.bottom, 6)
             // Larger text takes a row's room.
-            DayRows(state: state, excluding: next.taskID, limit: typeSize > .large ? 5 : 6, showsTonight: true)
+            DayRows(state: state, excluding: next.taskID, limit: typeSize > .large ? 4 : 6, showsTonight: true)
             Text(progress.done == 0 ? "Nothing done yet" : "\(progress.done) done today")
                 .widgetFont(12, .medium, digits: true)
                 .foregroundStyle(style.sub)

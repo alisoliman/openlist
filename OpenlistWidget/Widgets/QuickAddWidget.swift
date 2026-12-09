@@ -96,6 +96,7 @@ private struct InboxColumn: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entry: SnapshotEntry
     @Environment(\.widgetStyle) private var style
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let snapshot = entry.state.snapshot
@@ -130,7 +131,7 @@ private struct InboxColumn: View {
                                 .widgetFont(12, .regular, digits: true)
                                 .foregroundStyle(style.sub)
                         }
-                        .frame(height: 30)
+                        .frame(height: TaskLine.height(typeSize))
                         .transition(.widgetRow(reduceMotion: reduceMotion))
                     }
                 }
