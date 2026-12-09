@@ -73,17 +73,50 @@ enum CalendarFreeTime {
     /// How far each later lane of a cascade sits in from the one before.
     static let cascadeIndent: CGFloat = 12
 
+    /// The least of a cascading item that stays in view, beside its indent.
+    static let cascadeMinimumWidth: CGFloat = 56
+    /// How far a later lane of a cascade starts below one that begins with
+    /// it, so the earlier one's title stays readable.
+    static let cascadeTitleRoom: CGFloat = 18
+
     /// Where an item in `lane` of `count` overlapping lanes sits in a day
     /// column `width` wide, inside the column's 3pt sides: side by side while
     /// each lane keeps `narrowestLane`, else cascading as Calendar's week
-    /// view does, the first at full width and each later one indented over it.
+    /// view does, the first at full width and each later one indented over
+    /// it, the step shrinking with many lanes so the last keeps
+    /// `cascadeMinimumWidth`.
     static func lane(_ lane: Int, of count: Int, in width: CGFloat) -> (x: CGFloat, width: CGFloat, cascades: Bool) {
         guard count > 1 else { return (3, max(0, width - 6), false) }
         if width / CGFloat(count) >= narrowestLane {
             return (width * CGFloat(lane) / CGFloat(count) + 2, max(0, width / CGFloat(count) - 4), false)
         }
-        let indent = cascadeIndent * CGFloat(lane)
-        return (3 + indent, max(0, width - 6 - indent), true)
+        let room = max(0, width - 6 - cascadeMinimumWidth)
+        let step = min(cascadeIndent, room / CGFloat(count - 1))
+        let indent = step * CGFloat(lane)
+        return (3 + indent, max(min(cascadeMinimumWidth, width - 6), width - 6 - indent), true)
+    }
+
+    /// Whether a later lane of a cascade begins within `cascadeTitleRoom` of
+    /// an earlier lane's start (`earlierTops`), over its title.
+    static func startsWithEarlier(top: Double, earlierTops: [Double]) -> Bool {
+        earlierTops.contains { abs($0 - top) < Double(cascadeTitleRoom) }
+    }
+
+    /// How far down a later lane of a cascade starts, so a title under it
+    /// stays readable: `cascadeTitleRoom` when it begins with an earlier
+    /// lane, while it's tall enough to give it.
+    static func cascadeOffset(top: Double, earlierTops: [Double], height: Double) -> Double {
+        guard height > Double(cascadeTitleRoom) * 2, startsWithEarlier(top: top, earlierTops: earlierTops) else { return 0 }
+        return Double(cascadeTitleRoom)
+    }
+
+    /// Where a later lane that begins with an earlier one but is too short to
+    /// start lower sits instead: over the column's right half, beside the
+    /// earlier one's title, each lane after it a step further in.
+    static func beside(_ lane: Int, in width: CGFloat) -> (x: CGFloat, width: CGFloat) {
+        let inner = max(0, width - 6)
+        let x = min(3 + inner / 2 + cascadeIndent * CGFloat(max(0, lane - 1)), width - 3 - min(inner / 2, 24))
+        return (x, max(0, width - 3 - x))
     }
 
     /// How many title lines a block `height` tall holds inside `padding`

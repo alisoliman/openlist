@@ -363,12 +363,12 @@ private struct NXDayColumn: View {
                 }
                 ForEach(events) { event in
                     if let slot = layout[event.id] {
-                        let lane = CalendarFreeTime.lane(slot.lane, of: slot.laneCount, in: geo.size.width)
-                        NXCalendarEvent(event: event, height: slot.height, overlaps: slot.laneCount > 1)
+                        let lane = place(slot, in: layout, width: geo.size.width)
+                        NXCalendarEvent(event: event, height: slot.height - lane.drop, overlaps: slot.laneCount > 1)
                             .modifier(NXCascadeEdge(cascades: lane.cascades && slot.lane > 0))
                             .padding(.vertical, 1)
-                            .frame(width: lane.width, height: slot.height)
-                            .offset(x: lane.x, y: slot.top)
+                            .frame(width: lane.width, height: slot.height - lane.drop)
+                            .offset(x: lane.x, y: slot.top + lane.drop)
                             .opacity(isPast ? 0.5 : 1)
                             // A later lane of a cascade over the one before, whatever each is.
                             .zIndex(1 + Double(lane.cascades ? slot.lane : 0))
@@ -376,13 +376,13 @@ private struct NXDayColumn: View {
                 }
                 ForEach(blocks) { block in
                     if let slot = layout[block.id] {
-                        let lane = CalendarFreeTime.lane(slot.lane, of: slot.laneCount, in: geo.size.width)
-                        NXCalendarBlock(block: block, now: now, height: slot.height, hourHeight: hourHeight,
+                        let lane = place(slot, in: layout, width: geo.size.width)
+                        NXCalendarBlock(block: block, now: now, height: slot.height - lane.drop, hourHeight: hourHeight,
                                         isToday: isToday, isPastDay: isPast, overlaps: slot.laneCount > 1)
                             .modifier(NXCascadeEdge(cascades: lane.cascades && slot.lane > 0))
                             .padding(.vertical, 1)
-                            .frame(width: lane.width, height: slot.height)
-                            .offset(x: lane.x, y: slot.top)
+                            .frame(width: lane.width, height: slot.height - lane.drop)
+                            .offset(x: lane.x, y: slot.top + lane.drop)
                             .opacity(isPast ? 0.5 : 1)
                             // A later lane of a cascade over the one before, whatever each is.
                             .zIndex(1.5 + Double(lane.cascades ? slot.lane : 0))
@@ -420,6 +420,23 @@ private struct NXDayColumn: View {
                                                                calendar: calendar))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+    }
+
+    /// Where an item sits in a day column `width` wide: in its lane, and a
+    /// later lane of a cascade clear of the title of an earlier one that
+    /// begins with it, lower down or, too short for that, beside it.
+    private func place(_ slot: CalendarOverlapLayout.Placement, in layout: [String: CalendarOverlapLayout.Placement],
+                       width: CGFloat) -> (x: CGFloat, width: CGFloat, cascades: Bool, drop: CGFloat) {
+        let lane = CalendarFreeTime.lane(slot.lane, of: slot.laneCount, in: width)
+        guard lane.cascades, slot.lane > 0 else { return (lane.x, lane.width, lane.cascades, 0) }
+        let earlier = layout.values.filter { $0.lane < slot.lane && $0.top < slot.top + slot.height && slot.top < $0.top + $0.height }
+        let tops = earlier.map(\.top)
+        let drop = CalendarFreeTime.cascadeOffset(top: slot.top, earlierTops: tops, height: slot.height)
+        if drop == 0, CalendarFreeTime.startsWithEarlier(top: slot.top, earlierTops: tops) {
+            let beside = CalendarFreeTime.beside(slot.lane, in: width)
+            return (beside.x, beside.width, true, 0)
+        }
+        return (lane.x, lane.width, true, CGFloat(drop))
     }
 
     /// Lanes over the items' times: one starting when another ends keeps
@@ -1292,7 +1309,6 @@ private struct NXCascadeEdge: ViewModifier {
         content.overlay {
             if cascades {
                 RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(NX.ground, lineWidth: 1.5)
-                    .padding(.vertical, 1)
                     .allowsHitTesting(false)
             }
         }
