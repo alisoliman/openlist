@@ -1,7 +1,31 @@
 import Foundation
 
+/// What a capture tells the Say tasks control: listening while it takes
+/// words in, refreshed at each step, and over once it stops, never listening
+/// again while it's only confirming the last words.
+@MainActor
+func runSayTasksListeningChecks() async {
+    var reports: [Bool] = []
+    VoiceCapture.listeningChanged = { reports.append($0) }
+    defer { VoiceCapture.listeningChanged = nil }
+    let voice = VoiceCapture()
+    voice.onHeard = { _ in }
+    voice.start(.fixture("Call the plumber"), vocabulary: SpokenCapture.Vocabulary(), afterCapture: .reviewBeforeSaving)
+    check(reports.first == true && !reports.contains(false), "a capture listening tells the Say tasks control so")
+    let beforeStop = reports.count
+    voice.sceneDepartedActive(isBackground: true)
+    for _ in 0..<20 { await Task.yield() }
+    check(reports.count > beforeStop && !reports[beforeStop...].contains(true),
+          "stopping, as in the background, says listening is over, never listening while the last words are confirmed")
+    voice.cancel()
+    check(VoiceListener.takesWordsIn(.listening) && VoiceListener.takesWordsIn(.preparing(progress: 0.5))
+          && !VoiceListener.takesWordsIn(.stopping) && !VoiceListener.takesWordsIn(.stopped),
+          "the control shows listening while words come in, not while the last ones are confirmed")
+}
+
 @MainActor
 func runVoiceSessionChecks() async throws {
+    await runSayTasksListeningChecks()
     await runVoiceSceneDepartureChecks()
     let suite = "VoiceSessionChecks-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!

@@ -474,9 +474,10 @@ final class PhoneEnvironment {
         commitDrafts()
         actions.settleAll()
         guard hasBootstrapped else { return }
-        // A listening left behind (the app ended mid capture) stops showing
-        // on the Say tasks control.
-        if toBackground, !VoiceCapture.isListening { SayTasksState.set(listening: false) }
+        // Openlist never listens in the background (Capture stops as the
+        // scene leaves the foreground), so the Say tasks control stops
+        // showing Listening, whatever was left behind.
+        if toBackground { SayTasksState.set(listening: false) }
         if toBackground {
             backgroundSaveCount += 1
             saveWithBackgroundTime()
