@@ -47,22 +47,26 @@ struct DuePickerSheet: View {
     let includesTime: Bool
     let now: Date
     let clears: Bool
+    /// Tonight, as the model plans it (`Block.isEvening`); without it the
+    /// chip picks today at the evening's hour.
+    var onTonight: (() -> Void)?
     let onSet: (_ date: Date?, _ includesTime: Bool) -> Void
     @Environment(\.dismiss) private var dismiss
 
     init(title: String = "Due date", date: Date?, includesTime: Bool, now: Date, clears: Bool = true,
-         onSet: @escaping (_ date: Date?, _ includesTime: Bool) -> Void) {
+         onTonight: (() -> Void)? = nil, onSet: @escaping (_ date: Date?, _ includesTime: Bool) -> Void) {
         self.title = title
         self.date = date
         self.includesTime = includesTime
         self.now = now
         self.clears = clears
+        self.onTonight = onTonight
         self.onSet = onSet
     }
 
     var body: some View {
         DuePickerForm(title: title, date: date, includesTime: includesTime, now: now, clears: clears,
-                      close: { dismiss() }, onSet: onSet)
+                      close: { dismiss() }, onTonight: onTonight, onSet: onSet)
             .padding(.bottom, 16)
             .presentationDetents([.large])
             .olSheet(grabber: false)
@@ -75,6 +79,8 @@ struct DuePickerSheet: View {
 struct DuePickerForm: View {
     let title: String
     let close: () -> Void
+    /// Tonight, as the model plans it; nil picks today at the evening's hour.
+    var onTonight: (() -> Void)?
     let onSet: (_ date: Date?, _ includesTime: Bool) -> Void
     @Environment(\.appClock) private var clock
     @Environment(\.calendar) private var calendar
@@ -84,9 +90,11 @@ struct DuePickerForm: View {
     private let clears: Bool
 
     init(title: String = "Due date", date: Date?, includesTime: Bool, now: Date, clears: Bool = true,
-         close: @escaping () -> Void, onSet: @escaping (_ date: Date?, _ includesTime: Bool) -> Void) {
+         close: @escaping () -> Void, onTonight: (() -> Void)? = nil,
+         onSet: @escaping (_ date: Date?, _ includesTime: Bool) -> Void) {
         self.title = title
         self.close = close
+        self.onTonight = onTonight
         self.onSet = onSet
         self.clears = clears && date != nil
         _date = State(initialValue: date ?? now)
@@ -105,8 +113,13 @@ struct DuePickerForm: View {
                     OLChipButton(OLChip(day.title, small: true)) { pick(day.date(now: clock.now, calendar: calendar)) }
                     if day == .today, let tonight = Tonight.time(now: clock.now, calendar: calendar) {
                         OLChipButton(OLChip("Tonight", small: true)) {
-                            date = tonight
-                            includesTime = true
+                            if let onTonight {
+                                onTonight()
+                                close()
+                            } else {
+                                date = tonight
+                                includesTime = true
+                            }
                         }
                     }
                 }
@@ -171,6 +184,8 @@ struct PhoneDueMenu: View {
     /// date can take this menu off the row, which mustn't happen under a
     /// sheet still closing.
     @State private var picked: (date: Date?, includesTime: Bool)?
+    /// Tonight was picked in the sheet: planned once it has gone.
+    @State private var picksTonight = false
 
     var body: some View {
         let actions = env.actions
@@ -180,8 +195,8 @@ struct PhoneDueMenu: View {
             Button("Due date…", systemImage: "calendar") { picksDate = true }
             ForEach([PhoneDay.today, .tomorrow, .nextWeek]) { day in
                 Button(day.title) { actions.schedule([task], on: day.date(now: now, calendar: calendar)) }
-                if day == .today, Tonight.time(now: now, calendar: calendar) != nil {
-                    Button("Tonight") { actions.scheduleTonight([task]) }
+                if day == .today {
+                    Button("Tonight", systemImage: "moon") { actions.scheduleTonight([task]) }
                 }
             }
             Button("Clear due date", systemImage: "xmark", role: .destructive) { actions.schedule([task], on: nil) }
@@ -211,11 +226,16 @@ struct PhoneDueMenu: View {
         .accessibilityHint("Changes when \(task.displayTitle) is due")
         .accessibilityIdentifier("task.due.\(task.displayTitle)")
         .sheet(isPresented: $picksDate) {
+            if picksTonight {
+                picksTonight = false
+                return actions.scheduleTonight([task])
+            }
             guard let picked else { return }
             self.picked = nil
             actions.schedule([task], on: picked.date, includesTime: picked.includesTime)
         } content: {
-            DuePickerSheet(date: task.dueDate, includesTime: task.includesTime, now: now) { picked = ($0, $1) }
+            DuePickerSheet(date: task.dueDate, includesTime: task.includesTime, now: now,
+                           onTonight: { picksTonight = true }) { picked = ($0, $1) }
         }
         // Somewhere else taking the screen takes the picker with it.
         .onChange(of: env.navigator.arrivals) { picksDate = false }

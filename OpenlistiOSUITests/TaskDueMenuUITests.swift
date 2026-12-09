@@ -97,7 +97,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(tonight.waitForExistence(timeout: 5), "The row's menu offers Tonight")
         snapshot(app, "today-row-menu")
         tonight.tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["“\(title)” due tonight"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("tray").staticTexts["“\(title)” planned for tonight"].waitForExistence(timeout: 5))
         // The group's header card: UI automation also lists the words inside
         // it, under the same label, so the header is the first of them.
         let group = app.staticTexts["Tonight"].firstMatch

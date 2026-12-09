@@ -209,9 +209,8 @@ struct PhoneTaskMenu: View {
         let store = env.store
         let now = env.now
         if !task.isCompleted {
-            Button(task.isStarred ? "Unstar" : "Star", systemImage: task.isStarred ? "star.slash" : "star") {
-                actions.edit([task], task.isStarred ? "Unstarred “\(task.displayTitle)”" : "Starred “\(task.displayTitle)”",
-                             icon: "star") { store.toggleStar($0) }
+            Button(task.isFlagged ? "Unflag" : "Flag", systemImage: task.isFlagged ? "flag.slash" : "flag") {
+                actions.setFlagged(!task.isFlagged, for: [task])
             }
             let planned = task.isPlanned(on: now, calendar: env.settings.calendar)
             Button(planned ? "Remove from today" : "Plan for today", systemImage: "sun.max") {
@@ -221,10 +220,8 @@ struct PhoneTaskMenu: View {
                 }
             }
             let calendar = env.settings.calendar
-            let tonight = task.dueDate.map {
-                calendar.isDate($0, inSameDayAs: now) && Tonight.contains($0, includesTime: task.includesTime, calendar: calendar)
-            } ?? false
-            if !tonight, Tonight.time(now: now, calendar: calendar) != nil {
+            let tonight = task.isEvening && task.dueDate.map { calendar.isDate($0, inSameDayAs: now) } == true
+            if !tonight {
                 Button("Tonight", systemImage: "moon") { actions.scheduleTonight([task]) }
             }
             Button("Start working", systemImage: "play") {

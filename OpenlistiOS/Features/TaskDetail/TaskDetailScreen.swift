@@ -109,7 +109,8 @@ private struct TaskDetailPage: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .due:
-                DuePickerSheet(date: task.dueDate, includesTime: task.includesTime, now: env.now) { date, timed in
+                DuePickerSheet(date: task.dueDate, includesTime: task.includesTime, now: env.now,
+                               onTonight: { actions.scheduleTonight([task]) }) { date, timed in
                     actions.schedule([task], on: date, includesTime: timed)
                 }
             case .labels: LabelPickerSheet(task: task)

@@ -155,7 +155,8 @@ enum PhoneFixture {
             let ryokan = task("Book the ryokan", in: kyoto, labels: [travel], starred: true)
             subtask("Compare Gion vs Arashiyama", of: ryokan)
             subtask("Email Kasuga about the tatami room", of: ryokan)
-            subtask("Pay the ryokan deposit", of: ryokan, due: at(18), timed: true)
+            // This evening's: Today's Tonight (`Block.isEvening`).
+            subtask("Pay the ryokan deposit", of: ryokan, due: at(18), timed: true).eveningChosen = true
             // Planned for Monday and due today: the row's one red.
             let tour = task("Reserve the Nishiki market tour", in: kyoto, due: day(-2), labels: [travel, food])
             tour.deadline = today
@@ -194,6 +195,8 @@ enum PhoneFixture {
                  created: at(17, 42, dayOffset: -2))
             task("Update the design role scorecard", in: hiring, due: at(13), timed: true, estimate: 30)
             task("Schedule the panel for Tomás", in: hiring, due: day(5))
+            // Someday: no day yet, on purpose, as Lists' Someday chip finds.
+            task("Write the interviewers' onboarding guide", in: hiring).somedayChosen = true
 
             seeded = Seeded(kyoto: kyoto, home: home, reading: reading, q3: q3, hiring: hiring, draftOKRs: okrs)
         }

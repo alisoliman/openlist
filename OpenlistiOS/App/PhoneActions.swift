@@ -799,13 +799,28 @@ final class PhoneActions {
         if store.persistenceError == nil { requestReminderPermissionIfNeeded(for: open) }
     }
 
-    /// Dates tasks tonight (`Tonight.time`): "“X” due tonight" with Undo.
-    /// Nothing once the day's last hour has begun.
+    /// Plans tasks for this evening (`Block.isEvening`, `TaskWhen.tonight`):
+    /// Today's quiet Tonight section, no time of their own. "“X” planned
+    /// for tonight" with Undo.
     func scheduleTonight(_ tasks: [Block]) {
         let open = tasks.filter { $0.isTask && !$0.isCompleted }
-        guard !open.isEmpty, let time = Tonight.time(now: clock.now, calendar: settings.calendar) else { return }
+        guard !open.isEmpty else { return }
+        let now = clock.now
+        let tonight = TaskWhen.tonight(now: now, calendar: settings.calendar)
         let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
-        schedule(open, on: time, includesTime: true, label: "\(what) due tonight")
+        edit(open, "\(what) planned for tonight", icon: "moon") { task in store.applyWhen(tonight, to: task, now: now) }
+    }
+
+    /// Flags tasks, or clears their flag (and any old priority with it).
+    func setFlagged(_ flagged: Bool, for tasks: [Block]) {
+        let open = tasks.filter(\.isTask)
+        guard !open.isEmpty else { return }
+        let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
+        edit(open, flagged ? "Flagged \(what)" : "Unflagged \(what)", icon: "flag") { task in
+            guard task.isFlagged != flagged else { return }
+            task.isFlagged = flagged
+            task.touch()
+        }
     }
 
     /// Gives a task a day, or clears it. A timed task keeps its clock when
