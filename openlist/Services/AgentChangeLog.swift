@@ -25,6 +25,8 @@ struct AgentTaskState: Codable, Equatable {
     var listID: UUID?
     var parentID: UUID?
     var isCompleted: Bool
+    /// When it was done; absent from changes recorded before it was kept.
+    var completedAt: Date?
     var selectedForDay: Date?
     var deferredUntil: Date?
     var estimateMinutes: Int
@@ -46,6 +48,7 @@ struct AgentTaskState: Codable, Equatable {
         listID = block.listID
         parentID = block.parentID
         isCompleted = block.isCompleted
+        completedAt = block.completedAt
         selectedForDay = block.selectedForDay
         deferredUntil = block.deferredUntil
         estimateMinutes = block.schedulingEstimateMinutes
@@ -107,6 +110,12 @@ struct AgentChange: Codable, Equatable, Identifiable {
     var after: AgentTaskState?
     /// The Trash group a trashed task went into, which Undo restores.
     var trashID: UUID?
+    /// The completion records and history the agent's change made, which
+    /// Undo takes away, so a completion undone leaves nothing behind.
+    var completionRecordIDs: [UUID]?
+    var eventIDs: [UUID]?
+    /// Subtasks a completion ticked or reset, as they were, for Undo.
+    var subtasksBefore: [UUID: AgentTaskState]?
 
     /// When the task was planned before and after, for a row's "Today → Tue 8".
     var whenBefore: TaskWhen? { before?.when }
@@ -183,11 +192,14 @@ final class AgentChangeLog {
     /// an added task stays added, and otherwise the strongest kind wins,
     /// from its first state to its last.
     func record(_ kind: AgentChange.Kind, taskID: UUID, title: String, agent: String, before: AgentTaskState?,
-                after: AgentTaskState?, trashID: UUID? = nil, at now: Date = .now) {
+                after: AgentTaskState?, trashID: UUID? = nil, completionRecordIDs: [UUID] = [], eventIDs: [UUID] = [],
+                subtasksBefore: [UUID: AgentTaskState] = [:], at now: Date = .now) {
         defer { save() }
         guard let index = changes.lastIndex(where: { $0.taskID == taskID }) else {
             changes.append(AgentChange(kind: kind, taskID: taskID, title: title, agent: agent, at: now,
-                                       before: before, after: after, trashID: trashID))
+                                       before: before, after: after, trashID: trashID,
+                                       completionRecordIDs: completionRecordIDs, eventIDs: eventIDs,
+                                       subtasksBefore: subtasksBefore))
             return
         }
         var change = changes.remove(at: index)
@@ -198,6 +210,15 @@ final class AgentChangeLog {
         change.title = title
         change.at = now
         change.trashID = trashID ?? change.trashID
+        change.completionRecordIDs = (change.completionRecordIDs ?? []) + completionRecordIDs
+        change.eventIDs = (change.eventIDs ?? []) + eventIDs
+        // The first state each subtask was in is the one to go back to.
+        change.subtasksBefore = subtasksBefore.merging(change.subtasksBefore ?? [:]) { _, first in first }
+        // Changed and changed back (Today → Tue → Today): nothing to review.
+        if change.kind != .added, change.kind != .trashed, let before = change.before, before == after,
+           change.completionRecordIDs?.isEmpty != false {
+            return
+        }
         changes.append(change)
     }
 
@@ -264,11 +285,27 @@ final class AgentChangeLog {
         case .moved, .edited, .completed:
             guard let task = store.block(id: change.taskID), let before = change.before else { return false }
             let after = change.after ?? AgentTaskState(task)
-            if task.isCompleted, !before.isCompleted { store.reopen(task) }
-            // A task the agent reopened is done again.
-            if !task.isCompleted, before.isCompleted, after.isCompleted == false { store.complete(task, now: .now) }
-            restore(before, over: after, on: task)
-            store.save()
+            // The agent's change goes as though it never happened: its
+            // fields back, its completion records and history taken away,
+            // and no history for the Undo itself. One save.
+            store.withoutLogging {
+                store.batch {
+                    restore(before, over: after, on: task)
+                    for (id, state) in change.subtasksBefore ?? [:] {
+                        guard let subtask = store.block(id: id) else { continue }
+                        restore(state, over: AgentTaskState(subtask), on: subtask)
+                    }
+                    let records = Set(change.completionRecordIDs ?? [])
+                    if !records.isEmpty {
+                        for record in store.completionRecords() where records.contains(record.id) { store.context.delete(record) }
+                    }
+                    let events = change.eventIDs ?? []
+                    if !events.isEmpty, let saved = try? store.context.fetch(FetchDescriptor<ActivityEvent>(
+                        predicate: #Predicate { events.contains($0.id) })) {
+                        for event in saved { store.context.delete(event) }
+                    }
+                }
+            }
             return store.persistenceError == nil
         }
     }
@@ -295,6 +332,9 @@ final class AgentChangeLog {
         put(\.deferredUntil) { task.deferredUntil = $0 }
         put(\.estimateMinutes) { task.schedulingEstimateMinutes = $0 }
         put(\.occurrenceID) { task.occurrenceID = $0 }
+        // Done or not, and when, exactly as it was: no new completion.
+        put(\.isCompleted) { task.isCompleted = $0 }
+        put(\.completedAt) { task.completedAt = $0 }
         if before.listID != after.listID || before.parentID != after.parentID, let listID = before.listID,
            let list = store.list(id: listID) {
             if let parentID = before.parentID, store.block(id: parentID)?.listID == listID {

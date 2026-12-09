@@ -21,9 +21,11 @@ let container = try ModelContainer(for: schema, configurations: [ModelConfigurat
 let store = Store(context: container.mainContext)
 store.context.autosaveEnabled = false
 let adapter = MCPStoreAdapter(store: store)
+/// The MCP client the `call` helper calls as.
+var callingClient: String?
 
 func call(_ tool: OpenlistMCPTool, _ args: [String: MCPValue] = [:], writes: Bool = true) throws -> [String: MCPValue] {
-    let result = try adapter.call(tool.rawValue, arguments: args, allowsWrites: writes)
+    let result = try adapter.call(tool.rawValue, arguments: args, allowsWrites: writes, client: callingClient)
     check(result.isError == false, "\(tool.rawValue) succeeds: \(result.content)")
     let value = result.structuredContent!.objectValue!
     if case .text(let text, _, _) = result.content.first {
@@ -37,7 +39,7 @@ func call(_ tool: OpenlistMCPTool, _ args: [String: MCPValue] = [:], writes: Boo
 }
 
 func rejects(_ tool: OpenlistMCPTool, _ args: [String: MCPValue], code: String = "invalid_arguments", writes: Bool = true) throws {
-    let result = try adapter.call(tool.rawValue, arguments: args, allowsWrites: writes)
+    let result = try adapter.call(tool.rawValue, arguments: args, allowsWrites: writes, client: callingClient)
     check(result.isError == true, "\(tool.rawValue) rejects invalid input")
     check(result.structuredContent?.objectValue?["error"]?.objectValue?["code"] == .string(code), "failure has code \(code)")
 }
@@ -401,11 +403,14 @@ if phase == "prepare" {
     check(token.count == 64 && token != anotherToken, "tokens contain 256 bits of fresh secure randomness")
     check(MCPDates.timestamp(Date(timeIntervalSinceReferenceDate: 800_000_000.0001)) != MCPDates.timestamp(Date(timeIntervalSinceReferenceDate: 800_000_000.0002)), "optimistic versions distinguish sub-millisecond edits")
     let server = LocalMCPServer(port: 0, token: token, tools: OpenlistMCPTool.catalog(allowsWrites: true), version: "checks") { name, arguments in
-        try await adapter.call(name, arguments: arguments, allowsWrites: true)
+        let client = MCPClient.name
+        return try await adapter.call(name, arguments: arguments, allowsWrites: true, client: client)
     }
     let port = try await server.start()
-    func request(_ payload: MCPValue, bearer: String? = nil) async throws -> MCPValue {
+    var sessions: [String: String] = [:]
+    func request(_ payload: MCPValue, bearer: String? = nil, as client: String? = nil) async throws -> MCPValue {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/mcp")!)
+        if let client, let session = sessions[client] { request.setValue(session, forHTTPHeaderField: "Mcp-Session-Id") }
         request.httpMethod = "POST"
         request.setValue("Bearer \(bearer ?? token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -414,16 +419,38 @@ if phase == "prepare" {
         request.httpBody = try JSONEncoder().encode(payload)
         let (data, response) = try await URLSession.shared.data(for: request)
         check((response as! HTTPURLResponse).statusCode == 200, "real MCP HTTP request succeeds")
+        if let client, let session = (response as! HTTPURLResponse).value(forHTTPHeaderField: "Mcp-Session-Id") { sessions[client] = session }
         return try JSONDecoder().decode(MCPValue.self, from: data)
     }
-    let initialized = try await request(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [
-        "protocolVersion": "2025-11-25", "capabilities": [:], "clientInfo": ["name": "store-checks", "version": "1"],
-    ]])
+    func initialize(_ client: String) async throws -> MCPValue {
+        try await request(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [
+            "protocolVersion": "2025-11-25", "capabilities": [:], "clientInfo": ["name": .string(client), "version": "1"],
+        ]], as: client)
+    }
+    let initialized = try await initialize("store-checks")
+    _ = try await initialize("second-agent")
+    check(sessions["store-checks"] != nil && sessions["second-agent"] != nil && sessions["store-checks"] != sessions["second-agent"],
+          "each client is given a session of its own when it initializes")
     check(initialized.objectValue?["result"]?.objectValue?["serverInfo"]?.objectValue?["name"] == "Openlist", "real MCP handshake identifies the packaged app server")
     let wire = try await request(["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": [
         "name": .string(OpenlistMCPTool.createTask.rawValue), "arguments": ["title": "Created over MCP HTTP", "list_id": uuid(workID)],
-    ]])
+    ]], as: "store-checks")
     check(wire.objectValue?["result"]?.objectValue?["isError"] == false, "wire-level tool call succeeds")
+    // Two agents connected at once each keep their own name.
+    _ = try await request(["jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": [
+        "name": .string(OpenlistMCPTool.createTask.rawValue), "arguments": ["title": "Created by the second agent", "list_id": uuid(workID)],
+    ]], as: "second-agent")
+    _ = try await request(["jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": [
+        "name": .string(OpenlistMCPTool.createTask.rawValue), "arguments": ["title": "Created by the first agent again", "list_id": uuid(workID)],
+    ]], as: "store-checks")
+    _ = try await request(["jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": [
+        "name": .string(OpenlistMCPTool.createTask.rawValue), "arguments": ["title": "Created without a session", "list_id": uuid(workID)],
+    ]])
+    func agent(of title: String) -> String? { store.blocks(inList: workID).first { $0.text == title }?.source?.agentName }
+    check(agent(of: "Created over MCP HTTP") == "store-checks" && agent(of: "Created by the second agent") == "second-agent"
+          && agent(of: "Created by the first agent again") == "store-checks",
+          "each task names the agent that called, however their calls interleave")
+    check(agent(of: "Created without a session") == "Agent", "a call without a session is served, by an unnamed agent")
     check(store.blocks(inList: workID).contains { $0.text == "Created over MCP HTTP" }, "HTTP mutations immediately reach the UI's main context")
     let helperReplies = try await helperRoundTrip(
         executable: URL(fileURLWithPath: CommandLine.arguments[4]),
@@ -433,6 +460,7 @@ if phase == "prepare" {
     check(helperReplies.count == 3 && helperReplies.compactMap { $0.objectValue?["id"]?.intValue } == [10, 11, 12], "native stdio replies are only JSON-RPC responses; notifications stay silent")
     check(helperReplies.last?.objectValue?["result"]?.objectValue?["isError"] == false, "native stdio tool call succeeds end to end")
     check(store.blocks(inList: workID).contains { $0.text == "Created through packaged stdio" }, "bundled launcher writes immediately reach the UI's context")
+    check(agent(of: "Created through packaged stdio") == "packaged-stdio-check", "the stdio helper carries its client's session, so its tasks name it")
     await server.stop()
 
     let defaultsName = "solimanali.openlist.mcp-check.\(CommandLine.arguments[2])"
@@ -597,6 +625,23 @@ if phase == "prepare" {
     _ = try call(.updateTask, ["task_id": uuid(proposalID), "someday": false, "tonight": true])
     check(!proposal.isSomeday && proposal.isEvening && proposal.dueDate.map { Calendar.current.isDateInToday($0) } == true,
           "tonight with no day is this evening")
+    // Tonight keeps a timed task's time, on create and update.
+    let timedTonightID = id(try call(.createTask, [
+        "title": "Call the landlord", "list_id": uuid(workID), "due_date": "2030-04-01T19:00:00Z", "tonight": true,
+    ]), "task")
+    let timedTonight = store.block(id: timedTonightID)!
+    check(timedTonight.isEvening && timedTonight.includesTime && MCPDates.timestamp(timedTonight.dueDate!) == "2030-04-01T19:00:00.000000000Z",
+          "create_task keeps a 19:00 due time with tonight")
+    let catID = id(try call(.createTask, ["title": "Feed the cat", "list_id": uuid(workID), "due_date": "2030-04-02T20:30:00Z"]), "task")
+    _ = try call(.updateTask, ["task_id": uuid(catID), "tonight": true])
+    let cat = store.block(id: catID)!
+    check(cat.isEvening && cat.includesTime && MCPDates.timestamp(cat.dueDate!) == "2030-04-02T20:30:00.000000000Z",
+          "update_task's tonight keeps the task's time")
+    _ = try call(.updateTask, ["task_id": uuid(catID), "tonight": false])
+    check(!cat.isEvening && cat.includesTime && MCPDates.timestamp(cat.dueDate!) == "2030-04-02T20:30:00.000000000Z",
+          "tonight false keeps the day and time")
+    try rejects(.updateTask, ["task_id": uuid(catID), "due_date": .null, "tonight": true])
+    check(cat.dueDate != nil, "clearing the day while asking for tonight is refused, not scheduled today")
     _ = try call(.updateTask, ["task_id": uuid(proposalID), "repeat": ["frequency": "weekly", "paused": true]])
     check(proposal.recurrence?.isPaused == true, "a repeat can be paused")
     let repeatValue = try call(.getTask, ["task_id": uuid(proposalID)])["task"]!.objectValue!["recurrence"]!.objectValue!
@@ -608,7 +653,7 @@ if phase == "prepare" {
     let logURL = storeURL.deletingLastPathComponent().appendingPathComponent("AgentChanges-\(UUID().uuidString).json")
     let log = AgentChangeLog(store: store, fileURL: logURL)
     adapter.changeLog = log
-    adapter.clientName = "Claude"
+    callingClient = "Claude"
     let added = try ["Pick two pilot teams", "Book a room for the January kickoff", "Outline the proposal"].map { title in
         id(try call(.createTask, ["title": .string(title), "list_id": uuid(workID), "due_date": "2030-05-06"]), "task")
     }
@@ -645,8 +690,57 @@ if phase == "prepare" {
     check(store.block(id: doneID)?.isCompleted == false && store.block(id: trashedID) != nil && shortLived == 0,
           "the completion is reopened, the trashed task restored and the added one gone")
     check(!FileManager.default.fileExists(atPath: logURL.path), "a finished review leaves nothing on disk")
+
+    // Changed and changed back is nothing to review.
+    let roundTrip = store.appendBlock(kind: .task, text: "Water the ferns", to: DocumentContext(listID: workID))
+    roundTrip.dueDate = Calendar.current.startOfDay(for: .now)
+    store.save()
+    _ = try call(.updateTask, ["task_id": uuid(roundTrip.id), "due_date": "2030-05-08"])
+    _ = try call(.updateTask, ["task_id": uuid(roundTrip.id), "due_date": .string(MCPDates.day(Calendar.current.startOfDay(for: .now)))])
+    check(log.change(for: roundTrip.id) == nil, "Today → Tue → Today leaves nothing to review")
+
+    // Undoing an agent's reopen puts the completion back exactly: when it
+    // was done, with no new record, history or rolled repeat.
+    let finished = store.appendBlock(kind: .task, text: "File the receipts", to: DocumentContext(listID: workID))
+    store.save()
+    let finishedAt = Date(timeIntervalSinceReferenceDate: 790_000_000)
+    store.toggleCompletion(finished, now: finishedAt)
+    let recordsBeforeReopen = store.completionRecords(taskID: finished.id).map(\.id)
+    _ = try call(.setTaskCompleted, ["task_id": uuid(finished.id), "completed": false])
+    check(!finished.isCompleted && log.change(for: finished.id)?.kind == .edited && log.change(for: finished.id)?.before?.completedAt == finishedAt,
+          "an agent's reopen is reviewed, with when the task was done")
+    let eventsAfterReopen = try store.taskActivity(for: finished.id).count
+    check(log.undo(log.change(for: finished.id)!.id), "the reopen can be undone")
+    check(finished.isCompleted && finished.completedAt == finishedAt && store.completionRecords(taskID: finished.id).map(\.id) == recordsBeforeReopen,
+          "Undo restores the completion and when it was done, making no new record")
+    check(try store.taskActivity(for: finished.id).count == eventsAfterReopen - 1, "and takes away the reopen's history")
+
+    // Undoing an agent's completion of a repeat goes back to that occurrence,
+    // removing the record and history the completion made.
+    let watering = store.appendBlock(kind: .task, text: "Water the plants", to: DocumentContext(listID: workID))
+    let wateringStep = store.appendBlock(kind: .task, text: "Fill the can", to: DocumentContext(listID: workID, rootBlockID: watering.id))
+    watering.dueDate = Calendar.current.startOfDay(for: .now)
+    watering.recurrence = .weekly
+    store.save()
+    wateringStep.isCompleted = true
+    wateringStep.completedAt = finishedAt
+    store.save()
+    let due = watering.dueDate, occurrence = watering.occurrenceID, wateringRule = watering.recurrenceData
+    let wateringEvents = try store.taskActivity(for: watering.id).map(\.id)
+    _ = try call(.setTaskCompleted, ["task_id": uuid(watering.id), "completed": true])
+    let made = log.change(for: watering.id)
+    check(made?.kind == .completed && watering.dueDate != due && !(made?.completionRecordIDs ?? []).isEmpty && !(made?.eventIDs ?? []).isEmpty,
+          "the repeat rolled on, its record and history kept on the change")
+    check(wateringStep.isCompleted == false && made?.subtasksBefore?[wateringStep.id]?.isCompleted == true, "its done step was reset, as it was kept")
+    check(log.undo(made!.id), "the repeat's completion can be undone")
+    check(watering.dueDate == due && watering.occurrenceID == occurrence && watering.recurrenceData == wateringRule && !watering.isCompleted,
+          "Undo puts the task back on the occurrence the agent completed")
+    let wateringEventsAfter = try store.taskActivity(for: watering.id).map(\.id)
+    check(store.completionRecords(taskID: watering.id).isEmpty && wateringEventsAfter == wateringEvents,
+          "and removes the completion record and history it made, recording none of its own")
+    check(wateringStep.isCompleted && wateringStep.completedAt == finishedAt, "and puts the step back as it was")
     adapter.changeLog = nil
-    adapter.clientName = nil
+    callingClient = nil
 } else if phase == "reopen" {
     let all = try store.context.fetch(FetchDescriptor<Block>())
     check(all.contains { $0.text == "Created over MCP HTTP" }, "a separate process reopens HTTP-created data")

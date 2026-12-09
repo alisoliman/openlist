@@ -8,14 +8,26 @@ import SwiftData
 final class MCPStoreAdapter {
     let store: Store
     var calendar: (any MCPCalendarAccess)?
-    /// The name the latest MCP client gave when it connected ("Claude"),
-    /// which tasks it adds keep as their source and its changes go by.
-    var clientName: String?
+    /// The name the calling MCP client gave when it connected ("Claude"),
+    /// which tasks it adds keep as their source and its changes go by; set
+    /// for each call from `call`'s `client`.
+    private(set) var clientName: String?
     /// Where each change an agent makes is recorded for review; none in
     /// checks that don't ask for it.
     var changeLog: AgentChangeLog?
     /// The task a write is about, and how it stood before, for `changeLog`.
-    private var pendingChange: (tool: OpenlistMCPTool, taskID: UUID, before: AgentTaskState?)?
+    private var pendingChange: PendingChange?
+
+    private struct PendingChange {
+        var tool: OpenlistMCPTool
+        var taskID: UUID
+        var before: AgentTaskState?
+        /// What existed before the write, to find what it made.
+        var recordIDs: Set<UUID> = []
+        var eventIDs: Set<UUID> = []
+        /// Subtasks a completion may tick or reset, as they were.
+        var subtasks: [UUID: AgentTaskState] = [:]
+    }
 
     init(store: Store, changeLog: AgentChangeLog? = nil) {
         self.store = store
@@ -28,8 +40,10 @@ final class MCPStoreAdapter {
         return name.isEmpty ? "Agent" : name
     }
 
-    func call(_ name: String, arguments: [String: MCPValue], allowsWrites: Bool) throws -> MCPToolResult {
+    /// `client` is the calling client's own name (`MCPClient.name`), nil when unknown.
+    func call(_ name: String, arguments: [String: MCPValue], allowsWrites: Bool, client: String? = nil) throws -> MCPToolResult {
         try Task.checkCancellation()
+        clientName = client
         do {
             guard let tool = OpenlistMCPTool(rawValue: name) else {
                 throw MCPToolFailure.invalid("Unknown Openlist tool.")
@@ -49,8 +63,17 @@ final class MCPStoreAdapter {
             // Commit pending UI edits first, so rollback never discards the user's typing.
             try store.persistChanges()
             pendingChange = nil
-            if let id = args.uuid("task_id") ?? args.uuid("block_id"), let task = store.block(id: id), task.isTask {
-                pendingChange = (tool, id, AgentTaskState(task))
+            if changeLog != nil, let id = args.uuid("task_id") ?? args.uuid("block_id"), let task = store.block(id: id), task.isTask {
+                var pending = PendingChange(tool: tool, taskID: id, before: AgentTaskState(task))
+                if tool == .setTaskCompleted, let listID = task.listID {
+                    for subtask in BlockTree.descendants(of: id, in: store.blocks(inList: listID)) where subtask.isTask {
+                        pending.subtasks[subtask.id] = AgentTaskState(subtask)
+                    }
+                }
+                let ids = [id] + pending.subtasks.keys
+                pending.recordIDs = Set(ids.flatMap { store.completionRecords(taskID: $0).map(\.id) })
+                pending.eventIDs = Set(ids.flatMap(events(of:)))
+                pendingChange = pending
             }
             store.isSavingSuspended = true
             do {
@@ -82,12 +105,21 @@ final class MCPStoreAdapter {
         }
     }
 
+    /// The task's saved history, by id.
+    private func events(of taskID: UUID) -> [UUID] {
+        ((try? store.context.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.blockID == taskID }))) ?? []).map(\.id)
+    }
+
     /// Records the write just saved in `changeLog`: a task added, moved or
-    /// re-dated, edited, completed (or reopened, an edit) or trashed.
+    /// re-dated, edited, completed (or reopened, an edit) or trashed, with
+    /// the completion records, history and subtask states Undo needs.
     private func recordChange(args: MCPArguments) {
         defer { pendingChange = nil }
         guard let changeLog, let pending = pendingChange else { return }
         let id = pending.taskID
+        let ids = [id] + pending.subtasks.keys
+        let madeRecords = ids.flatMap { store.completionRecords(taskID: $0).map(\.id) }.filter { !pending.recordIDs.contains($0) }
+        let madeEvents = ids.flatMap(events(of:)).filter { !pending.eventIDs.contains($0) }
         switch pending.tool {
         case .createTask:
             guard let task = store.block(id: id) else { return }
@@ -102,7 +134,10 @@ final class MCPStoreAdapter {
             guard after != before else { return }
             let kind: AgentChange.Kind = pending.tool == .setTaskCompleted && args.bool("completed") == true ? .completed
                 : after.differsOnlyInPlace(from: before) ? .moved : .edited
-            changeLog.record(kind, taskID: id, title: task.displayTitle, agent: agentName, before: before, after: after)
+            // Subtasks the write ticked or reset.
+            let subtasks = pending.subtasks.filter { id, state in store.block(id: id).map { AgentTaskState($0) != state } ?? false }
+            changeLog.record(kind, taskID: id, title: task.displayTitle, agent: agentName, before: before, after: after,
+                             completionRecordIDs: madeRecords, eventIDs: madeEvents, subtasksBefore: subtasks)
         default:
             break
         }
@@ -207,7 +242,7 @@ final class MCPStoreAdapter {
             store.log(.created, title: task.displayTitle, block: task, list: list)
             task.source = .agent(agentName)
             patch.apply(to: task, store: store)
-            pendingChange = (tool, task.id, nil)
+            pendingChange = PendingChange(tool: tool, taskID: task.id, before: nil)
             return .object(["task": snapshot.blockValue(task)])
 
         case .updateTask:
@@ -477,6 +512,9 @@ private struct TaskPatch {
         if someday == true, due != nil || tonight == true {
             throw MCPToolFailure.invalid("A Someday task has no due_date and isn't tonight.")
         }
+        if tonight == true, changesDue, due == nil {
+            throw MCPToolFailure.invalid("tonight needs a day: give a due_date, or omit it for this evening.")
+        }
         labels = try args["label_ids"]?.arrayValue.map { values in
             let labels = try values.map { value in
                 guard let text = value.stringValue, let id = UUID(uuidString: text) else {
@@ -552,8 +590,10 @@ private struct TaskPatch {
             store.applyWhen(.unscheduled, to: task)
         }
         if let tonight, tonight != task.isEvening {
+            // The evening of its day, keeping a time it has; today's when it has none.
             let when = task.when
-            store.applyWhen(tonight ? .evening(of: when.date ?? .now) : TaskWhen(date: when.date, includesTime: when.includesTime), to: task)
+            store.applyWhen(TaskWhen(date: when.date ?? Calendar.current.startOfDay(for: .now), includesTime: when.includesTime,
+                                     isEvening: tonight), to: task)
         }
         if changesDeadline, deadline != task.deadline {
             task.deadline = deadline

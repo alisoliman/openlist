@@ -12,6 +12,10 @@ actor MCPRequest {
     private var cancelled = false
     private var toolTask: Task<MCPToolResult, any Error>?
     private var responseFinished = false
+    /// The calling client's name, from the session its request carries.
+    private var clientName: String?
+    /// The session an `initialize` in this request was given.
+    private var issuedSession: String?
     private var responseWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(configuration: ServerConfiguration, registry: ConnectionRegistry) {
@@ -30,6 +34,7 @@ actor MCPRequest {
             return error
         }
         let tools = configuration.tools
+        clientName = configuration.sessions.name(for: request.headers["mcp-session-id"])
         await server.withMethodHandler(ListTools.self) { parameters in
             guard parameters.cursor == nil else {
                 throw MCPError.invalidParams("The tool catalog does not use pagination")
@@ -42,23 +47,25 @@ actor MCPRequest {
         }
         do {
             guard !cancelled, !registry.isStopping else { return unavailable() }
-            var initializeHook: (@Sendable (Client.Info, Client.Capabilities) async throws -> Void)?
-            if let hear = configuration.onInitialize {
-                initializeHook = { @Sendable info, _ in await hear(info.name) }
-            }
-            try await server.start(transport: transport, initializeHook: initializeHook)
+            let sessions = configuration.sessions
+            try await server.start(transport: transport, initializeHook: { @Sendable [weak self] info, _ in
+                await self?.issue(sessions.register(info.name))
+            })
             guard !cancelled, !registry.isStopping else {
                 await cancel()
                 return unavailable()
             }
             let response = await transport.handleRequest(request)
             await cancel()
-            return response
+            guard let issuedSession else { return response }
+            return response.adding(header: "Mcp-Session-Id", value: issuedSession)
         } catch {
             await cancel()
             return .error(statusCode: 500, .internalError("Unable to process MCP request"))
         }
     }
+
+    private func issue(_ session: String) { issuedSession = session }
 
     func cancel() async {
         cancelled = true
@@ -92,10 +99,13 @@ actor MCPRequest {
             throw MCPError.invalidParams("Unknown tool")
         }
         let callTool = configuration.callTool
+        let client = clientName
         let task = Task {
             try Task.checkCancellation()
             do {
-                return try await callTool(parameters.name, parameters.arguments ?? [:])
+                return try await MCPClient.$name.withValue(client) {
+                    try await callTool(parameters.name, parameters.arguments ?? [:])
+                }
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -113,5 +123,18 @@ actor MCPRequest {
 
     private func unavailable() -> HTTPResponse {
         .error(statusCode: 503, .internalError("MCP endpoint is stopping"))
+    }
+}
+
+extension HTTPResponse {
+    /// The same response with one more header.
+    func adding(header name: String, value: String) -> HTTPResponse {
+        switch self {
+        case .accepted(var headers): headers[name] = value; return .accepted(headers: headers)
+        case .ok(var headers): headers[name] = value; return .ok(headers: headers)
+        case .data(let data, var headers): headers[name] = value; return .data(data, headers: headers)
+        case .stream(let stream, var headers): headers[name] = value; return .stream(stream, headers: headers)
+        case .error: return self
+        }
     }
 }

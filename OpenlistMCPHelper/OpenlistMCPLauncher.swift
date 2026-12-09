@@ -193,12 +193,16 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
     private var body = Data()
     private var failure: LauncherError?
     private var receivedResponse = false
+    /// The `Mcp-Session-Id` Openlist gave, which names this client to it.
+    private var sessionID: String?
 
     init(isNotification: Bool) {
         self.isNotification = isNotification
     }
 
-    static func post(_ request: RPCRequest, configuration: Configuration, protocolVersion: String?) throws -> Data {
+    /// The response body, and the session the response named, if any.
+    static func post(_ request: RPCRequest, configuration: Configuration, protocolVersion: String?,
+                     sessionID: String?) throws -> (body: Data, sessionID: String?) {
         var httpRequest = URLRequest(url: configuration.url)
         httpRequest.httpMethod = "POST"
         httpRequest.httpBody = request.data
@@ -209,6 +213,9 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
         httpRequest.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
         if let protocolVersion {
             httpRequest.setValue(protocolVersion, forHTTPHeaderField: "MCP-Protocol-Version")
+        }
+        if let sessionID {
+            httpRequest.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
         }
 
         let settings = URLSessionConfiguration.ephemeral
@@ -237,7 +244,7 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
             guard exchange.receivedResponse else {
                 throw LauncherError("Openlist did not return an HTTP response.")
             }
-            return exchange.body
+            return (exchange.body, exchange.sessionID)
         }
     }
 
@@ -279,6 +286,10 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
                 return false
             }
             receivedResponse = true
+            if let session = response.value(forHTTPHeaderField: "Mcp-Session-Id"), session.utf8.count <= 128,
+               session.unicodeScalars.allSatisfy({ (0x21...0x7E).contains($0.value) }) {
+                sessionID = session
+            }
             switch response.statusCode {
             case 401, 403:
                 failure = LauncherError("Openlist rejected MCP authentication (HTTP \(response.statusCode)). Copy fresh client configuration from Settings > AI Agents.")
@@ -377,9 +388,13 @@ private enum OpenlistMCPLauncher {
             let configuration = try Configuration(environment: ProcessInfo.processInfo.environment)
             var reader = InputReader()
             var protocolVersion: String?
+            var sessionID: String?
             while let data = try reader.next() {
                 let request = try RPCRequest(data: data)
-                let body = try HTTPExchange.post(request, configuration: configuration, protocolVersion: protocolVersion)
+                let (body, session) = try HTTPExchange.post(request, configuration: configuration,
+                                                            protocolVersion: protocolVersion, sessionID: sessionID)
+                // The session an initialize response gives names this client in Openlist.
+                if request.method == "initialize", let session { sessionID = session }
                 if request.id != nil {
                     let response = try request.response(body)
                     if let negotiated = response.protocolVersion { protocolVersion = negotiated }

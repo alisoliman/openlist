@@ -7,14 +7,14 @@ import Foundation
 /// The immutable catalog is the allowlist for tool dispatch. Restart with a new instance to
 /// change credentials or the catalog.
 ///
-/// Each connection serves one request and closes. Limits are 1 MiB of body, 16 KiB of headers,
+/// Each connection serves one request and closes. An `initialize` response carries an
+/// `Mcp-Session-Id` that only names the client (`ClientSessions`); nothing requires it.
+/// Limits are 1 MiB of body, 16 KiB of headers,
 /// 32 connections, and 16 concurrent requests; read/processing/write deadlines are 10/30/5 seconds.
 /// Responses are limited to 4 MiB. No browser origins, streaming, or HTTP sessions are supported.
 public actor LocalMCPServer {
     public typealias ToolHandler =
         @Sendable (String, [String: MCPValue]) async throws -> MCPToolResult
-    /// Told the name a client gives in its `initialize` request ("Claude").
-    public typealias InitializeHandler = @Sendable (String) async -> Void
 
     private enum State {
         case stopped
@@ -35,19 +35,18 @@ public actor LocalMCPServer {
     /// should be returned with `isError: true`; thrown errors are replaced with a generic MCP error.
     /// Cancellation is cooperative: check `Task.checkCancellation()` before actor-isolated
     /// mutations, and do not detach work that should end when the endpoint is disabled.
-    /// `onInitialize` hears each client's name as it connects, so the app can
-    /// say which agent made a change; requests stay stateless.
+    /// `callTool` can read `MCPClient.name`, the name the calling client gave
+    /// when it initialized (see `ClientSessions`).
     public init(
         port: UInt16,
         token: String,
         tools: [MCPTool],
         version: String,
-        onInitialize: InitializeHandler? = nil,
         callTool: @escaping ToolHandler
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: TransportLimits(), callTool: callTool, onInitialize: onInitialize
+            limits: TransportLimits(), callTool: callTool
         )
     }
 
@@ -177,7 +176,7 @@ struct ServerConfiguration: Sendable {
     let version: String
     let limits: TransportLimits
     let callTool: LocalMCPServer.ToolHandler
-    var onInitialize: LocalMCPServer.InitializeHandler? = nil
+    let sessions = ClientSessions()
 
     func validate() throws {
         let tokenBytes = Array(token.utf8)
@@ -200,5 +199,40 @@ struct ServerConfiguration: Sendable {
         else {
             throw LocalMCPServerError.invalidToolCatalog
         }
+    }
+}
+
+/// The client making the current tool call, for the app to say which agent
+/// made a change. Set around each `callTool`; nil when the client didn't
+/// send the session it was given (or the server restarted since).
+public enum MCPClient {
+    @TaskLocal public static var name: String?
+}
+
+/// Each client's name, by the `Mcp-Session-Id` the server gives it in the
+/// response to its `initialize` (Streamable HTTP's optional session). Clients
+/// send it back with every request, so two agents connected at once are told
+/// apart. It only names the caller: a request without one, or with one this
+/// server no longer knows, is served as before, so requests stay stateless.
+final class ClientSessions: @unchecked Sendable {
+    private let lock = NSLock()
+    private var names: [String: String] = [:]
+    private var order: [String] = []
+    private let limit = 256
+
+    /// A new session for `name`, the oldest forgotten past `limit`.
+    func register(_ name: String) -> String {
+        let id = UUID().uuidString
+        lock.withLock {
+            names[id] = String(name.prefix(200))
+            order.append(id)
+            if order.count > limit { names.removeValue(forKey: order.removeFirst()) }
+        }
+        return id
+    }
+
+    func name(for session: String?) -> String? {
+        guard let session else { return nil }
+        return lock.withLock { names[session] }
     }
 }

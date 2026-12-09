@@ -80,16 +80,27 @@ struct LocalMCPServerTests {
                 #expect(response.status == 200)
                 #expect(try response.json()["id"] == .int(1))
                 #expect(try response.result()["protocolVersion"] == .string("2025-11-25"))
-                #expect(response.headers["mcp-session-id"] == nil)
             }
+            // Each initialize is given a session that only names its client.
+            let firstSession = try #require(initializations[0].headers["mcp-session-id"])
+            let secondSession = try #require(initializations[1].headers["mcp-session-id"])
+            #expect(firstSession != secondSession)
 
-            // Both clients reuse id 1, concurrently, including while the slower call is suspended.
-            async let first = fixture.send(callBody(text: "first-client", delay: 100))
-            async let second = fixture.send(callBody(text: "second-client", delay: 10))
+            // Both clients reuse id 1, concurrently, including while the slower call is suspended,
+            // and each call hears its own client's name.
+            async let first = fixture.send(callBody(text: "first-client", delay: 100), extra: [("mcp-session-id", firstSession)])
+            async let second = fixture.send(callBody(text: "second-client", delay: 10), extra: [("mcp-session-id", secondSession)])
             let replies = try await [first, second]
             #expect(try replies[0].result()["structuredContent"] == .object(["echo": .string("first-client")]))
             #expect(try replies[1].result()["structuredContent"] == .object(["echo": .string("second-client")]))
             #expect(try replies.allSatisfy { try $0.json()["id"] == .int(1) })
+            #expect(await fixture.probe.clients["first-client"] == .some("first"))
+            #expect(await fixture.probe.clients["second-client"] == .some("second"))
+            // No session, or one the server doesn't know, is still served, unnamed.
+            #expect(try await fixture.send(callBody(text: "no-session")).status == 200)
+            #expect(try await fixture.send(callBody(text: "unknown-session"), extra: [("mcp-session-id", "not-a-session")]).status == 200)
+            #expect(await fixture.probe.clients["no-session"] == .some(nil))
+            #expect(await fixture.probe.clients["unknown-session"] == .some(nil))
             #expect(try await fixture.send(initializeBody(client: "first")).status == 200)
         }
     }
