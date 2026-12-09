@@ -5,9 +5,8 @@
 
 import SwiftUI
 
-/// What each decision on a triage card does, wherever the card is dealt:
-/// Triage's page, or the Inbox's own pane beside its rows on a wide window
-/// (`InboxTriagePane`). Each is one step with Undo in the tray, and each is
+/// What each decision on a triage card does, wherever the card is dealt.
+/// Each is one step with Undo in the tray, and each is
 /// kept on its pass (`TriageSession`), so the counts and the finished
 /// tally agree whichever dealt it.
 @MainActor

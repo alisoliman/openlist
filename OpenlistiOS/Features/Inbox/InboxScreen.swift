@@ -12,14 +12,8 @@ import SwiftUI
 /// with Undo, a date offers other days, and the rest of a row opens it.
 /// ⋯ selects several to file, date or clear at once, and opens the lists'
 /// tasks without a date. What's snoozed waits at the end, each with the day
-/// it's back.
-///
-/// On a window wide enough for two columns (an iPad's, either way up), the
-/// Inbox triages in place: the rows on the left, and on the right the
-/// picked one's triage card, its choices and decisions, as Triage deals it
-/// (`InboxTriagePane`). The first still to triage is picked as it opens, a
-/// tap on a row picks it, and each decision moves on to the next still to
-/// triage, so the page is the pass and Triage one by one isn't needed.
+/// it's back. On an iPad as on a phone, "File N tasks" opens Filing
+/// (`FilingScreen`), beside the sidebar as the Inbox's page.
 struct InboxScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -28,35 +22,11 @@ struct InboxScreen: View {
     @State private var isSelecting = false
     /// Inbox folds are local to this view, independent of document folds.
     @State private var expanded: Set<UUID> = []
-    /// The page's width, for whether the rows and the card stand side by side.
-    @State private var width: CGFloat = 0
-    /// The row picked beside the card, by a tap or a decision moving on;
-    /// nil for the first still to triage.
-    @State private var picked: UUID?
-    /// The rows' column's top bar's height, and how far under it the first
-    /// row stands: where the card beside them starts, level with that row.
-    @State private var barHeight: CGFloat = 0
-    @State private var rowsTop: CGFloat = 0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { _ in
             page(now: env.now)
         }
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-    }
-
-    /// The least width that sets the rows and the card side by side: the
-    /// rows at `listWidth`'s least, a hairline, and the card's least. An
-    /// iPad's window holds it either way up, beside the sidebar too; a task
-    /// opened in a column beside the page takes it away.
-    static let splitWidth: CGFloat = minListWidth + 1 + InboxTriagePane.minWidth
-    private static let minListWidth: CGFloat = 340
-    private static let maxListWidth: CGFloat = 420
-
-    /// The rows' column in a page `width` wide: a phone's measure, a little
-    /// under half the page, the card taking the rest.
-    static func listWidth(in width: CGFloat) -> CGFloat {
-        min(maxListWidth, max(minListWidth, (width * 0.45).rounded()))
     }
 
     private func page(now: Date) -> some View {
@@ -65,57 +35,14 @@ struct InboxScreen: View {
         let snoozed = library.snoozedInbox(now: now)
         // Oldest first, as triage deals it.
         let queue = library.inboxQueue(triage: env.triage, closing: closing, now: now)
-        let splits = showsWorkspaceToolbar && width >= Self.splitWidth && !(captures.isEmpty && snoozed.isEmpty)
-        return Group {
-            if splits {
-                let card = card(captures: captures, snoozed: snoozed, queue: queue, closing: closing)
-                HStack(spacing: 0) {
-                    list(now: now, captures: captures, snoozed: snoozed, queue: queue, beside: true, picked: card?.id)
-                        .frame(width: Self.listWidth(in: width))
-                    Rectangle()
-                        .fill(OL.line)
-                        .frame(width: 1)
-                        .ignoresSafeArea()
-                        .accessibilityHidden(true)
-                    InboxTriagePane(card: card, queue: queue,
-                                    top: rowsTop > 0 ? OLMetrics.screenTop + barHeight + rowsTop : 0) { decided in
-                        picked = Self.next(after: decided.id, in: captures, queue: queue)
-                    }
-                }
-            } else {
-                list(now: now, captures: captures, snoozed: snoozed, queue: queue, beside: false, picked: nil)
-            }
-        }
+        return list(now: now, captures: captures, snoozed: snoozed, queue: queue)
         .modifier(SelectMode(isSelecting: $isSelecting, listTitle: "Inbox",
                              tasks: (captures + snoozed).filter { !$0.isCompleted }))
     }
 
-    /// The card beside the rows: the row picked, while it's still an open
-    /// task of the Inbox's, else the first still to triage in the rows'
-    /// order, else none: the pass is done.
-    private func card(captures: [Block], snoozed: [Block], queue: [Block], closing: Set<UUID>) -> Block? {
-        if let picked, let task = (captures + snoozed).first(where: { $0.id == picked }),
-           !task.isCompleted, !closing.contains(task.id) {
-            return task
-        }
-        let waiting = Set(queue.map(\.id))
-        return captures.first { waiting.contains($0.id) }
-    }
-
-    /// The row to pick once a decision is made on `decided`: the next one
-    /// down still to triage, else the first, else none.
-    static func next(after decided: UUID, in captures: [Block], queue: [Block]) -> UUID? {
-        let waiting = Set(queue.map(\.id)).subtracting([decided])
-        let order = captures.filter { waiting.contains($0.id) || $0.id == decided }
-        let after = order.drop { $0.id != decided }.dropFirst()
-        return (after.first ?? order.first { $0.id != decided })?.id
-    }
-
-    /// The page, or `beside` the card, the rows' column: with the card
-    /// there it drops Triage one by one, whose job the card does, a tap on a
-    /// row picks it, and the row `picked` is lit.
-    private func list(now: Date, captures: [Block], snoozed: [Block], queue: [Block],
-                      beside: Bool, picked: UUID?) -> some View {
+    /// The page: Filing's button, the captures, what's snoozed and the
+    /// Inbox's notes.
+    private func list(now: Date, captures: [Block], snoozed: [Block], queue: [Block]) -> some View {
         let navigator = env.navigator
         let closing = env.actions.closing
         let outline = InboxTaskOutline(library: library)
@@ -136,7 +63,6 @@ struct InboxScreen: View {
                                                                closing: closing, now: now)
         let snoozedRows = snoozed.isEmpty ? [] : outline.rows(for: snoozed, rootIDs: rootIDs, expanded: expanded,
                                                               closing: closing, now: now, includesSnoozed: true)
-        let pick: ((Block) -> Void)? = beside ? { self.picked = $0.id } : nil
         return OLScreen(identifier: PhoneRoute.inbox.screenIdentifier) {
             VStack(alignment: .leading, spacing: 0) {
                 OLPageBar {
@@ -177,10 +103,7 @@ struct InboxScreen: View {
                 .padding(.horizontal, OLMetrics.contentInset)
                 .padding(.top, 18)
             }
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
         } content: {
-            // One column, so the first row's place in it holds still as it
-            // scrolls.
             VStack(alignment: .leading, spacing: 0) {
                 if captures.isEmpty && snoozed.isEmpty {
                     if env.awaitsFirstImport(library) {
@@ -194,24 +117,21 @@ struct InboxScreen: View {
                             .padding(.top, OLMetrics.headerGap)
                     }
                 } else {
-                    if !beside, toTriage > 0 {
-                        // The screen's one ink button; beside the rows the
-                        // card is the pass.
+                    if toTriage > 0 {
+                        // The screen's one ink button.
                         InboxFileButton(count: toTriage) { navigator.open(.triage(.inbox)) }
                             .padding(.horizontal, OLMetrics.contentInset)
                             .padding(.top, 16)
                     }
                     if !captures.isEmpty {
-                        rows(captureRows, now: now, picked: picked, pick: pick)
-                            .modifier(FirstRowTop(measures: beside) { rowsTop = $0 })
+                        rows(captureRows, now: now)
                             .padding(.top, 18)
                     }
                     if !snoozed.isEmpty {
                         // Back by themselves on their day.
                         OLQuietHeader("Snoozed", symbol: "moon")
                             .padding(.top, 20)
-                        rows(snoozedRows, now: now, picked: picked, pick: pick)
-                            .modifier(FirstRowTop(measures: beside && captures.isEmpty) { rowsTop = $0 })
+                        rows(snoozedRows, now: now)
                             .padding(.top, 4)
                             .accessibilityIdentifier("inbox.snoozed")
                     }
@@ -233,21 +153,18 @@ struct InboxScreen: View {
             }
             .environment(\.olRowDensity, .list)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .coordinateSpace(.named(FirstRowTop.space))
             // The iPad's keys reach rows not drawn yet, the captures' and the
             // snoozed in one order.
             .padRowOrder((captureRows + snoozedRows).map { PadRowEntry(task: $0.task.id, scrollID: $0.id) })
         }
     }
 
-    /// `pick`: beside the card, what a tap on a row does instead of opening
-    /// it; the row `picked` is lit.
-    private func rows(_ rows: [InboxTaskOutline.Row], now: Date, picked: UUID?, pick: ((Block) -> Void)?) -> some View {
+    private func rows(_ rows: [InboxTaskOutline.Row], now: Date) -> some View {
         OLPageRows(rows, lined: false, lazy: true, depth: \.depth) { row, _ in
             PhoneTaskDisclosureRow(taskTitle: row.task.displayTitle, separator: .none, progress: row.progress,
                                    isExpanded: row.isExpanded, identifier: "inbox.disclosure.\(row.id)",
                                    toggle: row.progress == nil ? nil : { toggle(row.id) }, labelFont: .caption) {
-                InboxRow(task: row.task, depth: row.depth, now: now, isPicked: row.id == picked, pick: pick)
+                InboxRow(task: row.task, depth: row.depth, now: now)
             }
         }
     }
@@ -278,31 +195,10 @@ struct InboxScreen: View {
     }
 }
 
-/// Where the first row's card stands in the rows' column, for the triage
-/// card beside it to line up with: measured in the column, so it holds
-/// still as the rows scroll.
-private struct FirstRowTop: ViewModifier {
-    nonisolated static let space = "inbox.rows"
-    let measures: Bool
-    let update: (CGFloat) -> Void
-
-    func body(content: Content) -> some View {
-        if measures {
-            content.onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { update($0) }
-        } else {
-            content
-        }
-    }
-}
-
 private struct InboxRow: View {
     let task: Block
     let depth: Int
     let now: Date
-    /// Lit as the one whose card is beside the rows.
-    var isPicked = false
-    /// Beside the card, a tap picks the row rather than opening it.
-    var pick: ((Block) -> Void)?
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
@@ -313,12 +209,9 @@ private struct InboxRow: View {
                       starred: task.isFlagged && !task.isCompleted,
                       depth: depth, subtitle: details.subtitle, trailing: details.trailing,
                       onToggle: { env.actions.toggle(task) },
-                      onOpen: { if let pick, !task.isCompleted { pick(task) } else { env.navigator.open(.taskDetail(task.id)) } },
-                      openHint: pick != nil && !task.isCompleted ? "Shows its triage card" : "Opens the task",
+                      onOpen: { env.navigator.open(.taskDetail(task.id)) },
                       dueControl: PhoneTaskRow.dueMenu(for: task, trailing: details.trailing, closing: closing, style: .chip),
-                      isOpen: isPicked,
                       dwell: closing ? env.actions.dwells[task.id] : nil)
-            .background(isPicked ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)
             .padTaskRow(task)
