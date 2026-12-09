@@ -40,6 +40,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.olSidebarTopBar) private var sidebarTopBar
     @Environment(\.olCloseColumn) private var closeColumn
     @Environment(\.isPresented) private var isPresented
+    @Environment(\.olZoomDepth) private var zoom
     @Environment(\.dismiss) private var dismiss
     /// The page's title and way back, from its own `OLTitle` (or
     /// `olScreenTitle`) and `OLBackButton`, for the compact bar.
@@ -98,12 +99,13 @@ struct OLScreen<TopBar: View, Content: View>: View {
         .overlayPreferenceValue(OLScreenTrailingKey.self, alignment: .top) { trailing in
             if barPhase != .rest {
                 OLCompactBar(title: barPhase == .title ? titleMark?.text : nil, back: back, trailing: trailing?.view)
+                    .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
                     .transition(.opacity)
             }
         }
         .transformPreference(OLScreenTrailingKey.self) { $0 = nil }
         .animation(style.fading(OLStyle.press), value: barPhase)
-        .background(OLGround().ignoresSafeArea())
+        .background { if zoom == nil { OLGround().ignoresSafeArea() } }
         .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
         .modifier(ScreenIdentifier(identifier: identifier))
@@ -160,9 +162,12 @@ struct OLScreen<TopBar: View, Content: View>: View {
             // Only this screen's own bar takes the sidebar's role: not a
             // sheet's screen presented from it, which inherits the value.
             topBar.environment(\.olSidebarTopBar, ownTopBar)
+                .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
             // A page that draws its bar in its content (Task detail's poster)
             // still closes the iPad's task column with it.
             content.environment(\.olSidebarTopBar, ownTopBar?.closesColumn == true ? ownTopBar : nil)
+                .scaleEffect(zoom?.scale ?? 1, anchor: .top)
+                .opacity(zoom?.share ?? 1)
         }
         .foregroundStyle(OL.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -410,7 +415,20 @@ enum OLMetrics {
     }
 }
 
+/// A screen on one of two depths a pinch moves between (Calendar's days
+/// and hours, `CalendarZoom`): how much of it shows, how its content is
+/// scaled, and whether its header is the one on show. The header neither
+/// scales nor fades with the content, and only one shows, so the title
+/// stays put and never doubles; the ground is the zoom's, drawn once.
+struct OLZoomDepth: Equatable {
+    var share: Double
+    var scale: CGFloat
+    var leads: Bool
+}
+
 extension EnvironmentValues {
+    /// Set on each of a pinch zoom's two screens (`OLZoomDepth`).
+    @Entry var olZoomDepth: OLZoomDepth?
     /// How far the dock sits below the bottom safe area's edge: 28 pt above
     /// the screen's, into the home indicator's room. Bars that take the
     /// dock's place (Select's, Task detail's) drop the same way.

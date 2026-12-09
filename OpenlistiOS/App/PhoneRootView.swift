@@ -464,34 +464,44 @@ private struct CalendarZoom: View {
     let navigator: PhoneNavigator
     @Environment(\.olStyle) private var style
     /// How far a pinch under way has gone toward the other depth, 0…1. A
-    /// pinch that's cancelled springs back on its own.
-    @GestureState(resetTransaction: Transaction(animation: OLStyle.snappy)) private var pinch: Double?
+    /// pinch that's cancelled springs back (`body`'s animation).
+    @GestureState private var pinch: Double?
     /// Where the zoom is, 0 for the days and 1 for the hours.
     @State private var depth: Double = 0
-    /// Just zoomed: the fingers lifting from the pinch don't tap the page
-    /// that came up under them.
-    @State private var settling = false
+    /// Pinches just ended, however they ended: for a moment after, the
+    /// fingers lifting don't tap the page under them.
+    @State private var settling = 0
 
     var body: some View {
         let hours = navigator.calendarMode == .hours
         let target: Double = hours ? 1 : 0
         let shown = pinch.map { hours ? 1 - $0 : $0 } ?? target
+        // From the moment a pinch is seen until just after it ends, neither
+        // depth takes a touch: the pinch's fingers are no tap.
+        let touchable = pinch == nil && settling == 0
+        // Each depth's content scales and fades; the header doesn't, and the
+        // nearer depth's is the one on show (`OLZoomDepth`).
+        let scale = style.reduceMotion ? 0 : 1.0
         ZStack {
             if shown < 1 || depth < 1 {
                 CalendarScreen()
-                    .scaleEffect(style.reduceMotion ? 1 : 1 + 0.25 * shown, anchor: .top)
-                    .opacity(1 - shown)
-                    .allowsHitTesting(!hours && pinch == nil && !settling)
+                    .environment(\.olZoomDepth, OLZoomDepth(share: 1 - shown, scale: 1 + 0.25 * shown * scale,
+                                                            leads: shown < 0.5))
+                    .allowsHitTesting(!hours && touchable)
                     .accessibilityHidden(hours)
             }
             if shown > 0 || depth > 0 {
                 TimelineScreen()
-                    .scaleEffect(style.reduceMotion ? 1 : 0.85 + 0.15 * shown, anchor: .top)
-                    .opacity(shown)
-                    .allowsHitTesting(hours && pinch == nil && !settling)
+                    .environment(\.olZoomDepth, OLZoomDepth(share: shown, scale: 1 - 0.15 * (1 - shown) * scale,
+                                                            leads: shown >= 0.5))
+                    .allowsHitTesting(hours && touchable)
                     .accessibilityHidden(!hours)
             }
         }
+        .background(OLGround().ignoresSafeArea())
+        // A pinch let go short of the other depth springs back, or with
+        // Reduce Motion fades back.
+        .animation(pinch == nil ? style.fading(OLStyle.snappy) : nil, value: pinch == nil)
         .simultaneousGesture(
             MagnifyGesture()
                 .updating($pinch) { value, pinch, _ in
@@ -499,16 +509,20 @@ private struct CalendarZoom: View {
                 }
                 .onEnded { value in
                     guard Self.share(value.magnification, fromHours: hours) > 0.35 else { return }
-                    settling = true
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(400))
-                        settling = false
-                    }
                     withAnimation(style.fading(OLStyle.snappy)) {
                         if hours { navigator.showCalendarDays() } else { navigator.openTimeline(on: nil) }
                     }
                 }
         )
+        // Ended or cancelled alike.
+        .onChange(of: pinch == nil) { _, ended in
+            guard ended else { return }
+            settling += 1
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                settling -= 1
+            }
+        }
         .onChange(of: target, initial: true) { _, new in
             withAnimation(style.fading(OLStyle.snappy)) { depth = new }
         }

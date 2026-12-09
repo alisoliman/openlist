@@ -77,9 +77,10 @@ private struct TimelinePage: View {
                 // day: the bar's room only, so the week sits by the day.
                 OLTopBar { EmptyView() }
             } else {
-                // Calendar's header, with the way back out to the seven days
-                // that pinching in left.
-                OLDayHeader("Calendar", date: date) {
+                // Calendar's header as the seven days draw it, so pinching
+                // between them leaves the title where it is, with the way
+                // back out to the days that pinching in left.
+                OLPageBar {
                     Button { navigator.showCalendarDays() } label: {
                         Label("7 days", systemImage: "rectangle.grid.1x2")
                             .font(OLFont.chipSmall)
@@ -91,10 +92,17 @@ private struct TimelinePage: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(OLPressStyle())
-                    // Back inside the gutter the bar's items reach out of.
-                    .padding(.trailing, 10)
                     .accessibilityLabel("Show the next 7 days")
                     .accessibilityIdentifier("timeline.days")
+                }
+                OLPageTitle("Calendar")
+                if let date {
+                    Text(date)
+                        .font(OLFont.meta)
+                        .foregroundStyle(OL.muted)
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, OLMetrics.contentInset)
+                        .padding(.top, 4)
                 }
             }
         } content: {
