@@ -69,19 +69,17 @@ final class PhoneLiveActivity {
             pausedMinutesLeft: pomodoro.pausedRemaining.map { Int(($0 / 60).rounded(.up)) },
             pomodoro: Pomodoro(round: pomodoro.round, phase: pomodoro.phase, start: pomodoro.start.addingTimeInterval(shift),
                                end: pomodoro.end.addingTimeInterval(shift), pausedRemaining: pomodoro.pausedRemaining))
-        // The countdown runs on the activity's own clock; only a change of
-        // phase, task or more than a minute's drift is worth an update, while
-        // the activity is still up.
-        if key == lastKey, let lastState, lastState.phase == state.phase, lastState.title == state.title,
-           lastState.pomodoro?.round == state.pomodoro?.round, lastState.pomodoro?.phase == state.pomodoro?.phase,
-           abs(lastState.endsAt.timeIntervalSince(state.endsAt)) < 60, Self.isLive(key) {
+        // The clocks run on the activity's own; only a change of task, phase,
+        // round or pause, or a clock a minute off, is worth an update, while
+        // the activity is still up (`FocusActivityState.needsUpdate`).
+        if key == lastKey, !state.needsUpdate(from: lastState, at: Date.now), Self.isLive(key) {
             return
         }
         lastKey = key
         lastState = state
-        // Stale when the round runs out, so the system draws it again then
-        // and the next round's clock takes over (`Pomodoro.advanced`).
-        let content = ActivityContent(state: state, staleDate: state.isPaused ? nil : state.endsAt)
+        // Stale when the round or the break runs out, so the system draws it
+        // again then and the next round's clock takes over (`Pomodoro.advanced`).
+        let content = ActivityContent(state: state, staleDate: state.staleDate(at: Date.now))
         let attributes = WorkActivityAttributes(taskID: task.id.uuidString, occurrenceID: task.occurrenceID.uuidString)
         want(.show(content, attributes, key: key))
     }

@@ -5,12 +5,14 @@
 
 import Foundation
 
-/// Focus's pomodoro, read from the work session the way both apps record it:
-/// 25 minutes of focus, then a 5-minute break, four rounds. The session
-/// records only focus (a break pauses the work, with "Break" as the pause's
-/// reason), so the rounds are the recorded time in 25-minute steps, and a
-/// break is the five minutes after a pause for one. The Mac's Focus and the
-/// iPhone's Live Activity count the same rounds from the same record.
+/// Focus's pomodoro, read from the work session: 25 minutes of focus, then a
+/// 5-minute break, four rounds. The session records only focus (a break
+/// pauses the work, with "Break" as the pause's reason), so the rounds are
+/// the recorded time in 25-minute steps, and a break is the five minutes
+/// after a pause for one. The iPhone's Live Activity and the widgets count
+/// rounds this way. The Mac's Focus (`NXFocus`) keeps its own count from the
+/// moment Focus opens, so the two agree only when Focus opens as the work
+/// starts; work recorded before that puts the Mac's count behind this one.
 nonisolated struct Pomodoro: Codable, Hashable, Sendable {
     static let focusLength: TimeInterval = 25 * 60
     static let breakLength: TimeInterval = 5 * 60
@@ -83,14 +85,42 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
 
 nonisolated extension Pomodoro {
     /// The pomodoro as it stands at `now`, when its phase has run out since
-    /// it was read: a running round gives way to the next (the work records
-    /// on), a break to the round after it. Paused, it holds.
+    /// it was read. A running round gives way to the next, running: the work
+    /// records on. A break gives way to the round after it held at 25:00, as
+    /// `at` reads it: the work is still paused until someone resumes it.
+    /// Paused, it holds.
     func advanced(to now: Date) -> Pomodoro {
         var current = self
         while !current.isPaused, now >= current.end, current.round < Self.rounds || current.phase == .rest {
-            current = Pomodoro(round: min(Self.rounds, current.round + 1), phase: .focus, start: current.end,
-                               end: current.end.addingTimeInterval(Self.focusLength))
+            let next = min(Self.rounds, current.round + 1)
+            if current.phase == .rest {
+                return Pomodoro(round: next, phase: .focus, start: current.end, end: current.end.addingTimeInterval(Self.focusLength),
+                                pausedRemaining: Self.focusLength)
+            }
+            current = Pomodoro(round: next, phase: .focus, start: current.end, end: current.end.addingTimeInterval(Self.focusLength))
         }
         return current
+    }
+
+    /// All four rounds have run: nothing more counts down.
+    func isFinished(at now: Date) -> Bool {
+        phase == .focus && round >= Self.rounds && remaining(at: now) <= 0
+    }
+
+    /// When each running focus round still to come ends, from `now` to
+    /// `until`: where a widget's countdown must start the next round. None
+    /// while paused or on a break, whose clocks a reload starts.
+    func roundEnds(after now: Date, until limit: Date) -> [Date] {
+        guard phase == .focus, !isPaused else { return [] }
+        var ends: [Date] = []
+        var end = self.end
+        var round = self.round
+        while end <= limit {
+            if end > now { ends.append(end) }
+            guard round < Self.rounds else { break }
+            round += 1
+            end = end.addingTimeInterval(Self.focusLength)
+        }
+        return ends
     }
 }

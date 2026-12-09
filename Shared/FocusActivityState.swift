@@ -45,6 +45,29 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
                         pausedRemaining: phase == .paused ? Double(pausedMinutesLeft ?? 0) * 60 : nil)
     }
 
+    /// Whether showing `self` where `shown` is up needs an update. The
+    /// timers run on the activity's own clock, so only a change of task,
+    /// phase, round or pause, or a clock more than a minute off, is worth
+    /// one. Paused, the clock is what's left, which doesn't drift; with all
+    /// four rounds run, nothing counts down, so its moving end is no change.
+    func needsUpdate(from shown: FocusActivityState?, at now: Date) -> Bool {
+        guard let shown, shown.title == title, shown.phase == phase else { return true }
+        let old = shown.clock(at: now), new = clock(at: now)
+        guard old.round == new.round, old.phase == new.phase, old.isPaused == new.isPaused else { return true }
+        if new.isPaused { return abs((old.pausedRemaining ?? 0) - (new.pausedRemaining ?? 0)) >= 60 }
+        if new.isFinished(at: now), old.isFinished(at: now) { return false }
+        return abs(old.end.timeIntervalSince(new.end)) >= 60
+    }
+
+    /// When the activity goes stale, so the system draws it again and the
+    /// next round's clock takes over: the end of a running round or a break.
+    /// None while paused or once all four rounds have run.
+    func staleDate(at now: Date) -> Date? {
+        let clock = clock(at: now)
+        guard !clock.isPaused, !clock.isFinished(at: now) else { return nil }
+        return clock.end
+    }
+
     /// How far through the block it is at `now`, 0–1 (earlier versions' bar).
     func progress(at now: Date) -> Double {
         let length = endsAt.timeIntervalSince(startedAt)

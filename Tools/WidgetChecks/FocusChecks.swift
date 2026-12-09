@@ -27,5 +27,22 @@ func focusChecks() {
     check(rolled.round == 3 && rolled.phase == .focus && rolled.start == round2.end && rolled.remaining(at: round2.end.addingTimeInterval(60)) == 1440,
           "a round that runs out while the work records gives way to the next on the activity's clock")
     check(held.advanced(to: now.addingTimeInterval(3600)) == held, "a held round stays put")
-    check(rest.advanced(to: rest.end).round == 3 && rest.advanced(to: rest.end).phase == .focus, "a break gives way to the next round")
+    let afterBreak = rest.advanced(to: rest.end.addingTimeInterval(90))
+    check(afterBreak.round == 3 && afterBreak.phase == .focus && afterBreak.isPaused
+          && afterBreak.remaining(at: rest.end.addingTimeInterval(90)) == Pomodoro.focusLength,
+          "a break gives way to the next round held at 25:00, as the paused work is")
+    let read = Pomodoro.at(recorded: 50 * 60, running: false, breakSince: now.addingTimeInterval(-120),
+                           now: rest.end.addingTimeInterval(90))
+    check(read.round == afterBreak.round && read.phase == afterBreak.phase && read.pausedRemaining == afterBreak.pausedRemaining,
+          "the same round `at` reads once the break is over")
+    check(afterBreak.advanced(to: rest.end.addingTimeInterval(3600)) == afterBreak, "and it holds until the work resumes")
+
+    // When a widget's countdown must start the next round.
+    let ends = round2.roundEnds(after: now, until: now.addingTimeInterval(4 * 3600))
+    check(ends == [round2.end, round2.end.addingTimeInterval(1500), round2.end.addingTimeInterval(3000)],
+          "a running round's end and the rounds after it, to the fourth")
+    check(held.roundEnds(after: now, until: now.addingTimeInterval(3600)).isEmpty && rest.roundEnds(after: now, until: now.addingTimeInterval(3600)).isEmpty,
+          "nothing while paused or on a break")
+    let done = Pomodoro.at(recorded: 120 * 60, running: true, breakSince: nil, now: now)
+    check(done.isFinished(at: now) && !round2.isFinished(at: now), "four rounds run are finished")
 }

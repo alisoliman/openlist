@@ -14,4 +14,41 @@ func liveActivityChecks() {
     let old = try? JSONDecoder().decode(FocusActivityState.self, from: Data(older.utf8))
     check(old?.pomodoro == nil && old?.clock(at: now).isPaused == true && old?.clock(at: now).remaining(at: now) == 720,
           "an activity an earlier version started still decodes, as one held round")
+
+    // The throttle: what `PhoneLiveActivity.sync` builds at each check, and
+    // whether it's worth an update over what's showing.
+    func state(recorded: TimeInterval, running: Bool, breakSince: Date? = nil, at moment: Date) -> FocusActivityState {
+        let pomodoro = Pomodoro.at(recorded: recorded, running: running, breakSince: breakSince, now: moment)
+        return FocusActivityState(phase: running ? .working : .paused, title: "Draft", listLine: "Work", endsAt: pomodoro.end,
+                                  startedAt: pomodoro.start,
+                                  pausedMinutesLeft: pomodoro.pausedRemaining.map { Int(($0 / 60).rounded(.up)) },
+                                  pomodoro: pomodoro)
+    }
+    let later = now.addingTimeInterval(5 * 60)
+    let running = state(recorded: 1878, running: true, at: now)
+    check(!state(recorded: 1878 + 300, running: true, at: later).needsUpdate(from: running, at: later),
+          "running on, the activity's own clock keeps up: no update")
+    check(running.staleDate(at: now) == running.pomodoro?.end, "a running round goes stale when it ends")
+    let paused = state(recorded: 1878, running: false, at: now)
+    check(!state(recorded: 1878, running: false, at: later).needsUpdate(from: paused, at: later),
+          "paused, the clock holds: minutes passing are no change, though its end moves with the time")
+    check(paused.staleDate(at: now) == nil, "and a paused activity never goes stale")
+    check(state(recorded: 1878, running: false, at: now).needsUpdate(from: running, at: now),
+          "pausing is an update")
+    let breakStart = state(recorded: 50 * 60, running: false, breakSince: now, at: now)
+    check(breakStart.needsUpdate(from: state(recorded: 50 * 60 - 1, running: true, at: now), at: now)
+          && breakStart.pomodoro?.phase == .rest && breakStart.staleDate(at: now) == now.addingTimeInterval(Pomodoro.breakLength),
+          "a break starting is an update, stale when the break ends")
+    check(!state(recorded: 50 * 60, running: false, breakSince: now, at: later.addingTimeInterval(-120))
+            .needsUpdate(from: breakStart, at: later.addingTimeInterval(-120)),
+          "during the break nothing changes")
+    let finished = state(recorded: 100 * 60, running: true, at: now)
+    check(finished.pomodoro?.isFinished(at: now) == true && finished.staleDate(at: now) == nil,
+          "with four rounds run nothing counts down, so it never goes stale")
+    check(!state(recorded: 100 * 60 + 300, running: true, at: later).needsUpdate(from: finished, at: later),
+          "and its end moving with the time is no update")
+    check(state(recorded: 1878, running: true, at: now).needsUpdate(from: nil, at: now)
+          && running.needsUpdate(from: FocusActivityState(phase: .working, title: "Other", listLine: "", endsAt: running.endsAt,
+                                                          startedAt: running.startedAt, pomodoro: running.pomodoro), at: now),
+          "a first showing, or another task, is an update")
 }
