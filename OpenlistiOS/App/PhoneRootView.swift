@@ -109,6 +109,7 @@ private struct PhoneShell: View {
             }
         }
         .onAppear {
+            Self.followSystemMotionAndHaptics(env.settings)
             env.actions.sceneUndoManager = undoManager
             env.windowAppeared(restoring: savedPlace)
             navigator.layoutChanged(usesSidebar: usesSidebar)
@@ -172,6 +173,17 @@ private struct PhoneShell: View {
             TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
                 .padding(.bottom, trayLift(showsDock: showsDock, screenBar: navigator.showsScreenBar && !isKeyboardUp))
         }
+    }
+
+    /// Settings no longer has its own Reduce motion and Haptics, which only
+    /// mirrored the system's (`PhoneSettings`): the system's apply. A value
+    /// an older version saved is put back to the default, so nothing stays
+    /// off with no way to turn it on; a launch argument (review recordings,
+    /// tests) still sets them for the run.
+    static func followSystemMotionAndHaptics(_ settings: AppSettings) {
+        let launched = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        if launched["settings.reducesMotion"] == nil, settings.reducesMotion { settings.reducesMotion = false }
+        if launched["settings.haptics"] == nil, !settings.playsHaptics { settings.playsHaptics = true }
     }
 
     private var style: OLStyle {
