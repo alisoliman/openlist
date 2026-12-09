@@ -83,18 +83,32 @@ Control Center, the menu bar, the Lock Screen and the Action button.
   ticks and the darker heatmap cells are the accentable parts.
 - **Motion.** Between timeline entries a ticked row slides right and fades,
   the ring's pie sweeps to its new fill, counts roll (`numericText`) and ▶
-  swaps its symbol. A tapped ring ticks with a spring at once. Timers are live
+  swaps its symbol. A tapped ring ticks with a spring at once. With Reduce
+  Motion all of these are short cross-fades. Timers are live
   (`Text(timerInterval:)`, `ProgressView(timerInterval:)`).
+- **Text size.** Every word scales with Dynamic Type from the artboard's sizes
+  at the default (`widgetFont`, `WidgetType`), rows grow with it, and widgets,
+  the Lock Screen sizes and the Live Activity clamp at Extra Large, the
+  largest their layouts hold; Today's and the List's large sizes show a row
+  fewer there.
 - **Focus.** `Pomodoro` (`Shared/Pomodoro.swift`) reads Focus's round from the
   time the work session recorded: 25-minute rounds, a 5-minute break after a
-  pause for one (pause reason "Break"), four rounds. Up next's eyebrow counts
-  the round down while the work records; the Live Activity carries it, goes
-  stale when a round runs out so the next round's clock takes over, and is
-  updated only when the round, the phase or the task changes.
+  pause for one (pause reason "Break", which the snapshot carries as the work's
+  `breakSince`), four rounds. After a break the next round waits, held at
+  25:00, until the work resumes. Up next's eyebrow counts the round (or the
+  break) down while it runs, and Today's and Up next's timelines have an entry
+  as each round ends. The Live Activity carries it, goes stale when a round or
+  a break runs out so the next clock takes over, and is updated only when the
+  task, the phase, the round or the pause changes, or its clock is a minute
+  off. On a break its ring shows ▶, which ends the break and resumes the work.
+  The Mac's Focus (`NXFocus`) counts its own rounds from the moment it opens,
+  not from the recorded time, so the two agree only when Focus opens as the
+  work starts.
 - **Say tasks.** The control opens capture listening. While a capture listens,
-  the app records it in the App Group (`SayTasksState`) and reloads the control,
-  which draws the waveform and "Listening"; a listening never ended lapses
-  after two minutes.
+  the app records it in the App Group (`SayTasksState`), fresh at every step,
+  and reloads the control when it flips, which draws the waveform and
+  "Listening". Quitting clears it, and so does the iPhone going to the
+  background without listening; one never ended lapses after ten minutes.
 - **List configuration.** The List widget's Edit Widget sheet offers every active
   list, with its path for nested lists, and a Show completed switch. An unset (or
   since removed) list falls back to the first list after the Inbox.
@@ -166,9 +180,10 @@ reaches them.
   dark, dimmed, tinted, clear) to `build/widget-renders`, on the artboard's
   ground. It renders at the artboard's sizes (an iPhone Pro Max's: 170, 364 ×
   170, 364 × 382), for comparison with it, and at the sizes this Mac's widget
-  host reports (small 164 pt, medium 344 × 164), to catch truncation. `live`
-  draws the Live Activity, the Dynamic Island's states, the Lock Screen sizes
-  and the Say tasks control's states.
+  host reports (small 164 pt, medium 344 × 164), to catch truncation, and each
+  in light at an accessibility text size (`-ax-light`), which the widgets clamp
+  to Extra Large. `live` draws the Live Activity, the Dynamic Island's states,
+  the Lock Screen sizes and the Say tasks control's states.
 
 ## Departures from the design
 
@@ -214,3 +229,14 @@ Ad-hoc Dev builds cannot share the App Group, so their widgets show the Open
 Openlist prompt; use `Tools/build-dev.sh --signed` to exercise real data.
 Verify interactive controls, live timers, and font rendering in the desktop
 widget host; rendered previews alone do not exercise these paths.
+
+Before a release, check on real hosts what only the renders cover:
+
+- the Say tasks control in Control Center, the Lock Screen and the menu bar,
+  and its listening state;
+- the Mac's widgets on the desktop, in full colour and dimmed;
+- the iPhone's tinted and clear Home Screens, which the harness only
+  approximates.
+
+The Live Activity (Lock Screen card, compact and expanded island) has been
+seen on the simulator.
