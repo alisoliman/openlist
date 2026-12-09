@@ -103,25 +103,33 @@ struct PadWorkspaceTests {
         #expect(!keys.isEditingText)
     }
 
-    /// The window takes the Task keys only while nothing else has it, the
-    /// arrows unless VoiceOver has them, and a row's keys only on a row.
-    @Test func theKeyCatcherTakesOnlyWhatsItsOwn() {
+    /// The window takes the Task keys only while nothing else could want
+    /// them: no sheet, cover or Select's bar, nothing presented, no menu, no
+    /// focused item, no VoiceOver, no field typing; and a row's keys only on
+    /// a row. Only the arrows go ahead of the system's own uses.
+    @Test func theKeyCatcherStandsBackForAnythingElse() {
         typealias Key = PadKeyGate.Key
-        #expect(PadKeyGate.isAvailable(sheetUp: false, coverUp: false, selecting: false, editingText: false))
-        for (sheet, cover, selecting, editing) in [(true, false, false, false), (false, true, false, false),
-                                                   (false, false, true, false), (false, false, false, true)] {
-            let available = PadKeyGate.isAvailable(sheetUp: sheet, coverUp: cover, selecting: selecting,
-                                                   editingText: editing)
-            #expect(!available)
-            #expect(PadKeyGate(isAvailable: available, hasRow: true).keys.isEmpty)
+        #expect(PadKeyGate.isAvailable(sheetUp: false, coverUp: false, selecting: false))
+        for (sheet, cover, selecting) in [(true, false, false), (false, true, false), (false, false, true)] {
+            #expect(!PadKeyGate.isAvailable(sheetUp: sheet, coverUp: cover, selecting: selecting))
         }
-        #expect(PadKeyGate(isAvailable: true, isPresenting: true, hasRow: true).keys.isEmpty,
-                "An alert or a page's sheet over the window has the keys")
+        let free = PadKeyGate(isAvailable: true, hasRow: true)
+        #expect(free.isInCharge)
+        #expect(free.keys == [Key.down, .up, .complete, .open, .trash, .clear], "No D until it opens something")
+        var others: [PadKeyGate] = []
+        for path in [\PadKeyGate.isPresenting, \.isMenuOpen, \.isFocusing, \.isVoiceOverRunning, \.isTyping] {
+            var gate = free
+            gate[keyPath: path] = true
+            others.append(gate)
+        }
+        others.append(PadKeyGate(isAvailable: false, hasRow: true))
+        for gate in others {
+            #expect(!gate.isInCharge)
+            #expect(gate.keys.isEmpty, "\(gate) takes no key")
+        }
         #expect(PadKeyGate(isAvailable: true).keys == [Key.down, .up], "No row: only the arrows")
-        #expect(PadKeyGate(isAvailable: true, isVoiceOverRunning: true).keys.isEmpty)
-        #expect(PadKeyGate(isAvailable: true, hasRow: true).keys == [Key.down, .up, .complete, .open, .trash, .clear],
-                "No D until it opens something")
         #expect(PadKeyGate(isAvailable: true, hasRow: true, canChangeDate: true).keys.contains(.changeDate))
+        #expect(Key.allCases.filter(PadKeyGate.wantsPriority) == [.down, .up])
     }
 
     /// Rows dropped on a list move there, on Today or a day are dated it,

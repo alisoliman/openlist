@@ -122,7 +122,9 @@ private struct PhoneShell: View {
     /// Capture from one to the other once the first has closed.
     private var rootSheet: Binding<PhoneSheet?> {
         let navigator = env.navigator
+        let isLaidOut = isLaidOut
         return Binding(get: {
+            guard isLaidOut else { return nil }
             if navigator.usesSidebar, case .capture = navigator.sheet { return nil }
             return navigator.sheet
         }, set: { navigator.sheet = $0 })
@@ -133,8 +135,11 @@ private struct PhoneShell: View {
     private var rootCover: Binding<PhoneCover?> {
         let navigator = env.navigator
         let usesSidebar = usesSidebar
-        return Binding(get: { usesSidebar && navigator.cover == .triage && navigator.coverPath.isEmpty ? nil : navigator.cover },
-                       set: { navigator.cover = $0 })
+        let isLaidOut = isLaidOut
+        return Binding(get: {
+            guard isLaidOut else { return nil }
+            return usesSidebar && navigator.cover == .triage && navigator.coverPath.isEmpty ? nil : navigator.cover
+        }, set: { navigator.cover = $0 })
     }
 
     /// The sidebar whenever the window is regular width and holds a phone's
@@ -393,12 +398,15 @@ private struct KeyboardShortcuts: View {
     var body: some View {
         let navigator = env.navigator
         let usesSidebar = usesSidebar
+        // As chosen, not only as last drawn: a page's own sheet, an alert or
+        // a menu over the window keeps them from acting under it.
+        let free = { !PadWindowState.isPresenting(in: PadWindowState.keyWindow) && !PadWindowState.isMenuOpen(in: PadWindowState.keyWindow) }
         let shortcuts = PhoneShortcuts(
             isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty,
-            newTask: { navigator.open(.capture(navigator.captureRequest)) },
-            find: { if usesSidebar { navigator.show(.find("")) } else { navigator.open(.find("")) } },
-            select: { navigator.select($0) },
-            settings: { navigator.open(.settings) },
+            newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
+            find: { if free() { if usesSidebar { navigator.show(.find("")) } else { navigator.open(.find("")) } } },
+            select: { if free() { navigator.select($0) } },
+            settings: { if free() { navigator.open(.settings) } },
             places: usesSidebar ? [.today, .calendar, .lists] : PhoneTab.allCases)
         ZStack {
             if !Self.menuBarHasThem {

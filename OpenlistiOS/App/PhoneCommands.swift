@@ -38,29 +38,25 @@ struct PhoneCommands: Commands {
             }
             Divider()
         }
+        // The rows' actions, to choose from the menu bar. Their keys (the
+        // arrows, Space, Return, ⌘⌫) are the page's own (`PadKeyCatcher`),
+        // listed in the ⌘ overlay from there: here they'd take the key from
+        // a sheet, popover or alert over the page as well.
         CommandMenu("Task") {
             let keys = taskKeys
             let available = keys?.isAvailable == true
             let onRow = available && keys?.hasRow == true
             Button("Next Task") { keys?.move(1) }
-                .keyboardShortcut(.downArrow, modifiers: [])
                 .disabled(!available)
             Button("Previous Task") { keys?.move(-1) }
-                .keyboardShortcut(.upArrow, modifiers: [])
                 .disabled(!available)
             Divider()
             Button("Complete") { keys?.complete() }
-                .keyboardShortcut(.space, modifiers: [])
                 .disabled(!onRow)
             Button("Open") { keys?.open() }
-                .keyboardShortcut(.return, modifiers: [])
                 .disabled(!onRow)
-            Button("Change Date…") { keys?.changeDate?() }
-                .keyboardShortcut("d", modifiers: [])
-                .disabled(!onRow || keys?.changeDate == nil)
             Divider()
             Button("Move to Trash") { keys?.trash() }
-                .keyboardShortcut(.delete, modifiers: .command)
                 .disabled(!onRow)
         }
         CommandGroup(after: .appSettings) {

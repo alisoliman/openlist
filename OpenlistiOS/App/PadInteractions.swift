@@ -197,19 +197,28 @@ private struct PadTaskRow: ViewModifier {
     }
 }
 
-/// A lazy page's rows in order, said to the keys while the page is on show.
+/// A lazy page's rows in order, said to the keys while the page is on show:
+/// a page under another (pushed over it, or a tab away) says nothing until
+/// it's back.
 private struct PadRowOrder: ViewModifier {
     let rows: [PadRowEntry]
     @Environment(\.olPadPages) private var padPages
     @Environment(\.padKeys) private var keys
     @State private var page = UUID()
+    @State private var isOnShow = false
 
     func body(content: Content) -> some View {
         if let keys, !padPages.isEmpty {
             content
-                .onAppear { keys.setOrder(rows, for: page) }
-                .onChange(of: rows) { keys.setOrder(rows, for: page) }
-                .onDisappear { keys.setOrder(nil, for: page) }
+                .onAppear {
+                    isOnShow = true
+                    keys.setOrder(rows, for: page)
+                }
+                .onChange(of: rows) { if isOnShow { keys.updateOrder(rows, for: page) } }
+                .onDisappear {
+                    isOnShow = false
+                    keys.setOrder(nil, for: page)
+                }
         } else {
             content
         }
@@ -289,12 +298,28 @@ final class PadKeys {
         taskID = rows.first { (frames[$0]?.minY ?? 0) >= old.minY - 1 } ?? rows.last
     }
 
-    /// A lazy page's rows, or nil as it goes. The keys' row, gone from it,
-    /// gives way to the one in its place.
+    /// A lazy page's rows as it comes on show (on top of the others), or nil
+    /// as it goes. The keys' row, gone from it, gives way to the one in its
+    /// place.
     func setOrder(_ rows: [PadRowEntry]?, for page: UUID) {
         let before = order
         orders.removeAll { $0.page == page }
         if let rows { orders.append((page, rows)) }
+        keepRow(from: before)
+    }
+
+    /// A lazy page's rows changed while it's on show: in place, so a page
+    /// under it can't come out on top.
+    func updateOrder(_ rows: [PadRowEntry], for page: UUID) {
+        guard let index = orders.firstIndex(where: { $0.page == page }) else { return }
+        let before = order
+        orders[index].rows = rows
+        keepRow(from: before)
+    }
+
+    /// The keys' row, gone from the order, gives way to the one in its place.
+    private func keepRow(from before: [PadRowEntry]?) {
+        let rows = order
         guard let taskID, let before, let rows, !rows.contains(where: { $0.task == taskID }),
               let index = before.firstIndex(where: { $0.task == taskID }) else { return }
         let remaining = before.filter { entry in rows.contains { $0.task == entry.task } || entry.task == taskID }
@@ -369,41 +394,101 @@ struct PadTaskKeys {
     let clear: () -> Void
 }
 
-/// Which of the Task keys the window takes: none while something else has
-/// the window (a sheet, a cover, an alert or menu presented over it,
-/// Select's bar, a field typing), the arrows unless VoiceOver has them, and
-/// the row's keys only while the arrows are on a row.
+/// Which of the Task keys the window takes. Its one rule: an unmodified key
+/// never pre-empts anything else that could want it. So none while a sheet,
+/// cover or Select's bar is up, a view controller is presented anywhere (an
+/// alert, a page's own sheet, a popover, the Share sheet), a menu is open,
+/// the focus system or Full Keyboard Access has an item, VoiceOver is
+/// running or a field is typing; and a row's keys only on a row.
 struct PadKeyGate: Equatable {
     enum Key: Hashable, CaseIterable {
         case down, up, complete, open, changeDate, trash, clear
     }
 
-    /// No sheet, cover, selection or field has the keys (`isAvailable(...)`).
+    /// No navigator sheet, cover or Select's bar (`isAvailable(...)`).
     var isAvailable: Bool
-    /// A view controller is presented over the window: an alert, a
-    /// confirmation dialog, a page's own sheet.
     var isPresenting = false
+    var isMenuOpen = false
+    var isFocusing = false
+    var isVoiceOverRunning = false
+    var isTyping = false
     var hasRow = false
     var canChangeDate = false
-    var isVoiceOverRunning = false
+
+    /// Nothing else could want the window's keys.
+    var isInCharge: Bool {
+        isAvailable && !isPresenting && !isMenuOpen && !isFocusing && !isVoiceOverRunning && !isTyping
+    }
 
     var keys: [Key] {
-        guard isAvailable, !isPresenting else { return [] }
-        var keys: [Key] = isVoiceOverRunning ? [] : [.down, .up]
+        guard isInCharge else { return [] }
+        var keys: [Key] = [.down, .up]
         guard hasRow else { return keys }
         keys += [.complete, .open, .trash, .clear]
         if canChangeDate { keys.append(.changeDate) }
         return keys
     }
 
-    static func isAvailable(sheetUp: Bool, coverUp: Bool, selecting: Bool, editingText: Bool) -> Bool {
-        !sheetUp && !coverUp && !selecting && !editingText
+    /// Only the arrows go ahead of the system's own uses of them (a scroll
+    /// view's), and only while in charge; Space, Return and Esc come through
+    /// the responder chain as any key does.
+    static func wantsPriority(_ key: Key) -> Bool { key == .down || key == .up }
+
+    static func isAvailable(sheetUp: Bool, coverUp: Bool, selecting: Bool) -> Bool {
+        !sheetUp && !coverUp && !selecting
     }
 
-    /// Whether a view controller is presented over the key window.
-    static var isPresentingOverWindow: Bool {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        return windows.first(where: \.isKeyWindow)?.rootViewController?.presentedViewController != nil
+    /// The gate as `window` stands now.
+    @MainActor
+    static func live(in window: UIWindow?, isAvailable: Bool, catcher: UIResponder? = nil, hasRow: Bool = false,
+                     canChangeDate: Bool = false) -> PadKeyGate {
+        PadKeyGate(isAvailable: isAvailable, isPresenting: PadWindowState.isPresenting(in: window),
+                   isMenuOpen: PadWindowState.isMenuOpen(in: window), isFocusing: PadWindowState.isFocusing(in: window),
+                   isVoiceOverRunning: UIAccessibility.isVoiceOverRunning,
+                   isTyping: PadWindowState.isTyping(in: window, except: catcher),
+                   hasRow: hasRow, canChangeDate: canChangeDate)
+    }
+}
+
+/// What has the window, as UIKit tells it.
+@MainActor
+enum PadWindowState {
+    /// The scene's key window, for checks from outside a view.
+    static var keyWindow: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .first(where: \.isKeyWindow)
+    }
+
+    /// A view controller is presented from anywhere in the window, a child
+    /// that defines its own presentation context included.
+    static func isPresenting(in window: UIWindow?) -> Bool {
+        func presents(_ controller: UIViewController) -> Bool {
+            controller.presentedViewController != nil || controller.children.contains(where: presents)
+        }
+        return window?.rootViewController.map(presents) ?? false
+    }
+
+    /// A context menu or a pull-down menu is open: UIKit draws it in a
+    /// container of its own near the top of a window of the scene.
+    static func isMenuOpen(in window: UIWindow?) -> Bool {
+        func holdsMenu(_ view: UIView, depth: Int) -> Bool {
+            if !view.isHidden, view.alpha > 0, String(describing: type(of: view)).contains("ContextMenu") { return true }
+            return depth < 4 && view.subviews.contains { holdsMenu($0, depth: depth + 1) }
+        }
+        let windows = window?.windowScene?.windows ?? []
+        return windows.contains { !$0.isHidden && holdsMenu($0, depth: 0) }
+    }
+
+    /// The focus system (Full Keyboard Access, Tab) has an item focused.
+    static func isFocusing(in window: UIWindow?) -> Bool {
+        guard let window else { return false }
+        return UIFocusSystem.focusSystem(for: window)?.focusedItem != nil
+    }
+
+    /// A text input other than `except` is first responder.
+    static func isTyping(in window: UIWindow?, except: UIResponder?) -> Bool {
+        guard let responder = window?.firstResponderView, responder !== except else { return false }
+        return responder is UIKeyInput
     }
 }
 
@@ -418,8 +503,7 @@ struct PadKeysHost: ViewModifier {
     func body(content: Content) -> some View {
         let navigator = env.navigator
         let available = PadKeyGate.isAvailable(sheetUp: navigator.sheet != nil, coverUp: navigator.cover != nil,
-                                               selecting: !navigator.dockHiders.isEmpty,
-                                               editingText: keys.isEditingText)
+                                               selecting: !navigator.dockHiders.isEmpty) && !keys.isEditingText
         let commands = PadTaskKeys(
             isAvailable: available,
             hasRow: keys.focusedRow != nil,
@@ -453,9 +537,9 @@ struct PadKeysHost: ViewModifier {
             }
     }
 
-    /// Nothing is presented over the window, as the menu's keys can still
-    /// reach here under a page's own sheet or an alert.
-    private var free: Bool { !PadKeyGate.isPresentingOverWindow }
+    /// Nothing else has the window now, as the menu's items can still be
+    /// chosen with a page's own sheet, an alert or a menu over it.
+    private var free: Bool { PadKeyGate.live(in: PadWindowState.keyWindow, isAvailable: true).isInCharge }
 
     private var task: Block? {
         keys.focusedRow.flatMap { env.store.block(id: $0) }
@@ -476,11 +560,12 @@ struct PadKeysHost: ViewModifier {
 
 // MARK: - Catching the keys
 
-/// A responder that takes the Task keys ahead of the system's own uses of
-/// them (a scroll view's arrows and Space), while nothing else has the
-/// keyboard: first responder whenever no field is being typed in and no
-/// sheet is up, its key commands hidden from the menus, where the Task
-/// menu lists the same keys.
+/// A responder that takes the Task keys while nothing else could want them
+/// (`PadKeyGate`), ahead of a scroll view's own arrows: first responder only
+/// then, and its keys looked up afresh for every key pressed. Its commands
+/// carry their titles for the ⌘ overlay; the menu bar's Task menu lists the
+/// same actions without the plain keys, which a menu would take even from a
+/// sheet over the page.
 private struct PadKeyCatcher: UIViewRepresentable {
     let commands: PadTaskKeys
     let isActive: Bool
@@ -505,50 +590,46 @@ private struct PadKeyCatcher: UIViewRepresentable {
             }
         }
 
-        override var canBecomeFirstResponder: Bool { isActive }
+        override var canBecomeFirstResponder: Bool { gate.isInCharge }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             claim()
         }
 
-        /// Becomes first responder when the keys are the page's, and nothing
-        /// else (a field, a sheet's control) holds the keyboard.
+        /// Becomes first responder when the keys are the page's and nothing
+        /// else could want them, never behind a sheet, a menu or a field.
         private func claim() {
             guard isActive, window != nil, !isFirstResponder else { return }
             DispatchQueue.main.async { [weak self] in
-                guard let self, isActive, let window, !isFirstResponder else { return }
-                if let current = window.firstResponderView, current !== self, current is UIKeyInput { return }
+                guard let self, isActive, window != nil, !isFirstResponder, gate.isInCharge else { return }
                 becomeFirstResponder()
             }
         }
 
-        /// The gate's keys, at the moment they're looked up.
+        /// The gate as the window stands now.
         var gate: PadKeyGate {
-            PadKeyGate(isAvailable: isActive, isPresenting: window?.rootViewController?.presentedViewController != nil,
-                       hasRow: commands?.hasRow == true, canChangeDate: commands?.changeDate != nil,
-                       isVoiceOverRunning: UIAccessibility.isVoiceOverRunning)
+            PadKeyGate.live(in: window, isAvailable: isActive, catcher: self, hasRow: commands?.hasRow == true,
+                            canChangeDate: commands?.changeDate != nil)
         }
 
         override var keyCommands: [UIKeyCommand]? {
-            func command(_ input: String, _ modifiers: UIKeyModifierFlags = [], _ action: Selector) -> UIKeyCommand {
+            func command(_ key: PadKeyGate.Key, _ input: String, _ modifiers: UIKeyModifierFlags = [],
+                         _ title: String, _ action: Selector) -> UIKeyCommand {
                 let command = UIKeyCommand(input: input, modifierFlags: modifiers, action: action)
-                command.wantsPriorityOverSystemBehavior = true
-                command.attributes = .hidden
+                command.discoverabilityTitle = title
+                command.wantsPriorityOverSystemBehavior = PadKeyGate.wantsPriority(key)
                 return command
             }
             return gate.keys.flatMap { key -> [UIKeyCommand] in
                 switch key {
-                case .down: [command(UIKeyCommand.inputDownArrow, [], #selector(moveDown))]
-                case .up: [command(UIKeyCommand.inputUpArrow, [], #selector(moveUp))]
-                case .complete: [command(" ", [], #selector(complete))]
-                case .open: [command("\r", [], #selector(openRow))]
-                case .changeDate: [command("d", [], #selector(changeDate))]
-                // ⌫ arrives as backspace or as delete, by keyboard.
-                case .trash: [command(UIKeyCommand.inputDelete, .command, #selector(trash)),
-                              command("\u{8}", .command, #selector(trash)),
-                              command("\u{7F}", .command, #selector(trash))]
-                case .clear: [command(UIKeyCommand.inputEscape, [], #selector(clear))]
+                case .down: [command(key, UIKeyCommand.inputDownArrow, [], "Next Task", #selector(moveDown))]
+                case .up: [command(key, UIKeyCommand.inputUpArrow, [], "Previous Task", #selector(moveUp))]
+                case .complete: [command(key, " ", [], "Complete", #selector(complete))]
+                case .open: [command(key, "\r", [], "Open", #selector(openRow))]
+                case .changeDate: [command(key, "d", [], "Change Date…", #selector(changeDate))]
+                case .trash: [command(key, UIKeyCommand.inputDelete, .command, "Move to Trash", #selector(trash))]
+                case .clear: [command(key, UIKeyCommand.inputEscape, [], "Deselect", #selector(clear))]
                 }
             }
         }
