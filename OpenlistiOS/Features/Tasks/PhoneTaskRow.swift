@@ -81,8 +81,10 @@ struct PhoneTaskRow: View {
                       dwell: closing ? actions.dwells[task.id] : nil)
             .background(isOpen ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
-            .phoneTaskSwipe(task)
+            // The iPad's drag beside the menu, inside the swipe, so a held
+            // row lifts into a drag rather than the swipe's pan.
             .padTaskRow(task)
+            .phoneTaskSwipe(task)
     }
 
     /// The menu that changes an open task's date from its row, where the row

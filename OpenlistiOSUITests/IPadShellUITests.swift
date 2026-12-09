@@ -459,10 +459,17 @@ final class IPadShellUITests: XCTestCase {
         let row = app.buttons["Close out Q2 retro actions"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let home = listShortcut("Home", in: app)
-        row.press(forDuration: 1.2, thenDragTo: home)
-        let moved = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "Moved “Close out Q2 retro actions” to Home")).firstMatch
-        XCTAssertTrue(moved.waitForExistence(timeout: 8), "The row moves to the list it's dropped on")
+        XCTAssertTrue(home.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        // Held short of the row's menu, carried slowly and held over Home a
+        // moment, so the drag lifts, rather than the swipe's pan, and lands.
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.65, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                   withVelocity: .slow, thenHoldForDuration: 0.4)
+        // It's Home's now, not only said to be.
+        home.tap()
+        app.waitForScreen("screen.list")
+        XCTAssertTrue(app.buttons["Close out Q2 retro actions"].waitForExistence(timeout: 8),
+                      "The row moved to the list it was dropped on")
     }
 
     /// On an iPad the Inbox files as on a phone: File N tasks opens Filing
