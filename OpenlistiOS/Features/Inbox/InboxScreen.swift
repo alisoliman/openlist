@@ -311,7 +311,8 @@ private struct InboxRow: View {
                       onOpen: { if let pick, !task.isCompleted { pick(task) } else { env.navigator.open(.taskDetail(task.id)) } },
                       openHint: pick != nil && !task.isCompleted ? "Shows its triage card" : "Opens the task",
                       dueControl: PhoneTaskRow.dueMenu(for: task, trailing: details.trailing, closing: closing, style: .chip),
-                      isOpen: isPicked)
+                      isOpen: isPicked,
+                      dwell: closing ? env.actions.dwells[task.id] : nil)
             .background(isPicked ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)

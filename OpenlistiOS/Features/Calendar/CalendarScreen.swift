@@ -168,7 +168,9 @@ struct CalendarDay: Identifiable {
         let slotted = Set(schedule.items.compactMap(\.taskID))
         let isToday = isToday
         tasks = library.open.filter { task in
-            guard !slotted.contains(task.id), !env.actions.isClosing(task.id) else { return false }
+            // A tick dwelling keeps its row, drawn done under its countdown,
+            // until it's written.
+            guard !slotted.contains(task.id) else { return false }
             if let due = task.dueDate, calendar.isDate(due, inSameDayAs: day) { return true }
             return isToday && task.dueDate == nil && task.isPlanned(on: now, calendar: calendar)
         }
