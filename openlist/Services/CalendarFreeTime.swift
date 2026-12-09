@@ -63,8 +63,33 @@ enum CalendarFreeTime {
     static func workingHours(_ profile: AvailabilityProfile) -> String? {
         let windows = profile.weekly.values.flatMap { $0 }
         guard let start = windows.map(\.startMinute).min(), let end = windows.map(\.endMinute).max() else { return nil }
-        func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60 % 24, minute % 60) }
-        return "\(clock(start))–\(clock(end))"
+        // NXHours' clock: the end of the day is 24:00, not 00:00.
+        return "\(NXHours.clock(start))–\(NXHours.clock(end))"
+    }
+
+    /// The narrowest a lane of overlapping items keeps side by side; past
+    /// it, they cascade.
+    static let narrowestLane: CGFloat = 84
+    /// How far each later lane of a cascade sits in from the one before.
+    static let cascadeIndent: CGFloat = 12
+
+    /// Where an item in `lane` of `count` overlapping lanes sits in a day
+    /// column `width` wide, inside the column's 3pt sides: side by side while
+    /// each lane keeps `narrowestLane`, else cascading as Calendar's week
+    /// view does, the first at full width and each later one indented over it.
+    static func lane(_ lane: Int, of count: Int, in width: CGFloat) -> (x: CGFloat, width: CGFloat, cascades: Bool) {
+        guard count > 1 else { return (3, max(0, width - 6), false) }
+        if width / CGFloat(count) >= narrowestLane {
+            return (width * CGFloat(lane) / CGFloat(count) + 2, max(0, width / CGFloat(count) - 4), false)
+        }
+        let indent = cascadeIndent * CGFloat(lane)
+        return (3 + indent, max(0, width - 6 - indent), true)
+    }
+
+    /// How many title lines a block `height` tall holds inside `padding`
+    /// above and below, a line `line` tall: never fewer than one.
+    static func titleLines(height: CGFloat, padding: CGFloat, line: CGFloat) -> Int {
+        max(1, Int(((height - padding * 2) / line).rounded(.down)))
     }
 
     /// An estimate as Not planned yet says it: "15 min", "1 h", "1 h 30 min".

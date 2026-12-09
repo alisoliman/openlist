@@ -97,6 +97,7 @@ enum NXCal {
     nonisolated static let minColumn: CGFloat = 72
     /// The blocks' 12/1.25 titles over SwiftUI's line.
     static let titleLeading = NXType.callout * 1.25 - NX.lineHeight(NXType.callout)
+    static let titleLine = NXType.callout * 1.25
     /// The list red of the now line, #E5484D.
     static let nowLine = NX.dynamic(light: 0xE5484D, dark: 0xFF6369, increasedLight: 0xC8282E, increasedDark: 0xFF8B8F)
     /// A planned task's grey block, the ink at 14%.
@@ -362,23 +363,29 @@ private struct NXDayColumn: View {
                 }
                 ForEach(events) { event in
                     if let slot = layout[event.id] {
-                        NXCalendarEvent(event: event, narrow: width(slot, geo.size.width) < 72)
+                        let lane = CalendarFreeTime.lane(slot.lane, of: slot.laneCount, in: geo.size.width)
+                        NXCalendarEvent(event: event, height: slot.height, overlaps: slot.laneCount > 1)
+                            .modifier(NXCascadeEdge(cascades: lane.cascades && slot.lane > 0))
                             .padding(.vertical, 1)
-                            .frame(width: width(slot, geo.size.width), height: slot.height)
-                            .offset(x: x(slot, geo.size.width), y: slot.top)
+                            .frame(width: lane.width, height: slot.height)
+                            .offset(x: lane.x, y: slot.top)
                             .opacity(isPast ? 0.5 : 1)
-                            .zIndex(1)
+                            // A later lane of a cascade over the one before, whatever each is.
+                            .zIndex(1 + Double(lane.cascades ? slot.lane : 0))
                     }
                 }
                 ForEach(blocks) { block in
                     if let slot = layout[block.id] {
+                        let lane = CalendarFreeTime.lane(slot.lane, of: slot.laneCount, in: geo.size.width)
                         NXCalendarBlock(block: block, now: now, height: slot.height, hourHeight: hourHeight,
-                                        isToday: isToday, isPastDay: isPast, narrow: width(slot, geo.size.width) < 72)
+                                        isToday: isToday, isPastDay: isPast, overlaps: slot.laneCount > 1)
+                            .modifier(NXCascadeEdge(cascades: lane.cascades && slot.lane > 0))
                             .padding(.vertical, 1)
-                            .frame(width: width(slot, geo.size.width), height: slot.height)
-                            .offset(x: x(slot, geo.size.width), y: slot.top)
+                            .frame(width: lane.width, height: slot.height)
+                            .offset(x: lane.x, y: slot.top)
                             .opacity(isPast ? 0.5 : 1)
-                            .zIndex(2)
+                            // A later lane of a cascade over the one before, whatever each is.
+                            .zIndex(1.5 + Double(lane.cascades ? slot.lane : 0))
                             .id(anchors.contains(block.id) ? AnyHashable(block.taskID) : AnyHashable(block.id))
                     }
                 }
@@ -388,7 +395,7 @@ private struct NXDayColumn: View {
                         .offset(x: 3, y: top(target.start) + 2)
                         // It snaps from quarter to quarter as the pointer moves.
                         .animation(NXMotion.state(style), value: target)
-                        .zIndex(4)
+                        .zIndex(100)
                 }
                 if isToday, now >= calendar.date(bySettingHour: range.lowerBound, minute: 0, second: 0, of: date) ?? now,
                    CalendarOverlapLayout.hours(now, on: date, calendar: calendar) <= Double(range.upperBound) {
@@ -397,7 +404,7 @@ private struct NXDayColumn: View {
                     Rectangle().fill(NXCal.nowLine)
                         .frame(height: 2)
                         .offset(y: top(now) - 1)
-                        .animation(.linear(duration: 0.6), value: top(now))
+                        .animation(style.slides ? .linear(duration: 0.6) : nil, value: top(now))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                         .zIndex(0.5)
@@ -413,14 +420,6 @@ private struct NXDayColumn: View {
                                                                calendar: calendar))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-    }
-
-    private func x(_ slot: CalendarOverlapLayout.Placement, _ width: CGFloat) -> CGFloat {
-        slot.laneCount > 1 ? width * CGFloat(slot.lane) / CGFloat(slot.laneCount) + 2 : 3
-    }
-
-    private func width(_ slot: CalendarOverlapLayout.Placement, _ width: CGFloat) -> CGFloat {
-        max(0, slot.laneCount > 1 ? width / CGFloat(slot.laneCount) - 4 : width - 6)
     }
 
     /// Lanes over the items' times: one starting when another ends keeps
@@ -439,7 +438,9 @@ private struct NXDayColumn: View {
 private struct NXCalendarEvent: View {
     @Environment(\.colorScheme) private var scheme
     let event: FixedBusyTime
-    var narrow = false
+    let height: CGFloat
+    /// Beside or over another item: a little less padding.
+    var overlaps = false
     @State private var hovering = false
 
     var body: some View {
@@ -447,13 +448,15 @@ private struct NXCalendarEvent: View {
         let title = busy ? "Busy" : event.title
         let span = "\(NXFormat.clock(event.start))–\(NXFormat.clock(event.end))"
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let padding: CGFloat = overlaps ? 5 : 6
         Text(title)
             .font(.system(size: NXType.callout, weight: .semibold))
             .lineSpacing(NXCal.titleLeading)
-            .lineLimit(narrow ? 1 : nil)
+            // As many lines as its height holds, cut short at the last.
+            .lineLimit(CalendarFreeTime.titleLines(height: height - 2, padding: padding, line: NXCal.titleLine))
             .foregroundStyle(busy ? NX.icon : event.colorHex.map { NXListTone.text($0) } ?? NX.textStrong)
-            .padding(.vertical, 6 + NXCal.titleLeading / 2)
-            .padding(.horizontal, 8)
+            .padding(.vertical, padding + NXCal.titleLeading / 2)
+            .padding(.horizontal, overlaps ? 6 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 if busy {
@@ -467,6 +470,8 @@ private struct NXCalendarEvent: View {
                     shape.fill(NX.ink(0.08))
                 }
             }
+            // Solid under its tint where it sits beside or over another.
+            .background { if overlaps { shape.fill(NX.ground) } }
             .clipShape(shape)
             .brightness(hovering ? (scheme == .dark ? 0.04 : -0.02) : 0)
             .animation(NXMotion.hover, value: hovering)
@@ -576,8 +581,8 @@ private struct NXCalendarBlock: View {
     let hourHeight: CGFloat
     let isToday: Bool
     let isPastDay: Bool
-    /// The lane is too narrow for the title's words to wrap.
-    var narrow = false
+    /// Beside or over another item: a little less padding.
+    var overlaps = false
     @State private var entered = true
     @State private var hovering = false
     @State private var pointer = NXPointer()
@@ -605,8 +610,9 @@ private struct NXCalendarBlock: View {
                 .strikethrough(done)
                 .lineSpacing(NXCal.titleLeading)
                 .padding(.vertical, NXCal.titleLeading / 2)
-                // A lane too narrow for words to wrap keeps to one line.
-                .lineLimit(narrow ? 1 : nil)
+                // As many lines as its height holds, cut short at the last.
+                .lineLimit(CalendarFreeTime.titleLines(height: height - 2 - (height >= 52 ? 16 : 0),
+                                                       padding: height < 28 ? 3 : overlaps ? 5 : 6, line: NXCal.titleLine))
             // The time where the block has room for it under the title.
             if height >= 52 {
                 Text(time + (working ? (paused ? " · paused" : " · working") : missed ? " · missed" : ""))
@@ -616,10 +622,12 @@ private struct NXCalendarBlock: View {
             }
         }
         .foregroundStyle(foreground)
-        .padding(.vertical, height < 28 ? 3 : 6)
-        .padding(.horizontal, 8)
+        .padding(.vertical, height < 28 ? 3 : overlaps ? 5 : 6)
+        .padding(.horizontal, overlaps ? 6 : 8)
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .background(working ? NX.ink : NXCal.taskFill, in: shape)
+        // Solid under the grey, so a block cascading over another reads as its own.
+        .background(NX.ground, in: shape)
         .overlay {
             if missed {
                 shape.strokeBorder(NXSessionLook.missedDash, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
@@ -670,10 +678,12 @@ private struct NXCalendarBlock: View {
                 .environment(env)
                 .environment(\.nextStyle, style)
         }
+        // A stop for the keyboard, which opens it on Return as a click does.
+        .focusable()
+        .onKeyPress(.return) { workbench.inspect(block.taskID); return .handled }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue([time, done ? "done" : missed ? "missed" : paused ? "paused" : working ? "working" : nil]
-            .compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(NXCalendarBlock.spoken(title: title, start: block.start, end: block.end,
+                                                   state: done ? "done" : missed ? "missed" : paused ? "paused" : working ? "working" : nil))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default) { workbench.inspect(block.taskID) }
         .accessibilityAction(named: done ? "Reopen" : "Complete") {
@@ -684,10 +694,16 @@ private struct NXCalendarBlock: View {
                 Button("Move Planned Time…") { moving = true }
                 Button("Remove from Calendar") { workbench.unplace(block) }
             }
+            if !done, task != nil { Button("Start Focus") { workbench.openFocus(on: block.taskID) } }
         }
     }
 
     private var time: String { "\(NXFormat.clock(block.start))–\(NXFormat.clock(block.end))" }
+
+    /// What VoiceOver says: "Draft Q3 OKRs, 13:00 to 14:30, working".
+    static func spoken(title: String, start: Date, end: Date, state: String?) -> String {
+        ([title, "\(NXFormat.clock(start)) to \(NXFormat.clock(end))"] + (state.map { [$0] } ?? [])).joined(separator: ", ")
+    }
 
     private func enter(after delay: Double) {
         entered = false
@@ -831,6 +847,8 @@ private struct NXFreeTimeCard: View {
     let candidates: [Block]
     /// How many times Suggest another was pressed.
     @State private var turn = 0
+    /// Today's meetings, read again only when the calendars change.
+    @State private var meetings = NXCalendarMeetings()
 
     var body: some View {
         let workbench = env.workbench
@@ -931,7 +949,7 @@ private struct NXFreeTimeCard: View {
         let endMinute = windows.map(\.endMinute).max() ?? 18 * 60
         var end = CalendarOverlapLayout.time(minute: endMinute, on: day, calendar: calendar)
         if end <= now { end = tomorrow }
-        let busy = env.calendar.externalCalendars.busyTimes(in: DateInterval(start: day, end: tomorrow))
+        let busy = meetings.busyTimes(in: DateInterval(start: day, end: tomorrow), from: env.calendar.externalCalendars)
             .filter { !$0.isAllDayHold }.map { DateInterval(start: $0.start, end: $0.end) }
             + env.calendar.visibleBlocks.filter { $0.end > now && $0.start < tomorrow && $0.end > $0.start }
             .map { DateInterval(start: $0.start, end: $0.end) }
@@ -1263,4 +1281,20 @@ private struct NXDragPreview: View {
 /// following it redraws nothing.
 private final class NXPointer {
     var y: CGFloat = 0
+}
+
+/// A later lane of a cascade: a thin edge in the ground's colour, so it
+/// reads over the item it sits on.
+private struct NXCascadeEdge: ViewModifier {
+    let cascades: Bool
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if cascades {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(NX.ground, lineWidth: 1.5)
+                    .padding(.vertical, 1)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
 }
