@@ -435,6 +435,10 @@ final class AppEnvironment {
         if let taskID = place.taskID { navigator.openTask(taskID) }
         #if DEBUG
         openLaunchRoute()
+        // Keys and pointer moves for recording motion (Services/ReviewScript.swift).
+        if ReviewSession.identifier != nil, let script = ProcessInfo.processInfo.environment["OpenlistReviewScript"] {
+            ReviewScript.run(script, env: self)
+        }
         #endif
         reminderNavigation.storeReady { [weak store] id in
             guard let store, let task = store.block(id: id), task.isTask,
