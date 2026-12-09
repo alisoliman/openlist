@@ -14,22 +14,32 @@ import UIKit
 struct DesignTokenTests {
     typealias Token = (name: String, pair: OLColorPair)
 
-    /// Every surface words and rings may sit on.
+    /// Every surface words and rings may sit on: the page, its cards and
+    /// its wells (chips, fields, quiet buttons).
     static let surfaces: [Token] = [
-        ("ground", OL.Pair.ground), ("card", OL.Pair.card), ("canvas", OL.Pair.canvas),
-        ("surface", OL.Pair.surface), ("sunken", OL.Pair.sunken), ("accent-soft", OL.Pair.accentSoft),
+        ("ground", OL.Pair.ground), ("card", OL.Pair.card), ("canvas", OL.Pair.canvas), ("surface", OL.Pair.surface),
+        ("sunken", OL.Pair.sunken), ("accent-soft", OL.Pair.accentSoft),
     ]
+
+    /// The page and its cards, without the wells: where the red and the
+    /// synced green sit. The red never sits on a neutral well; on its own
+    /// wash it's a fill's words (`fills`, "danger-soft").
+    static let pageAndCards: [Token] = Array(surfaces.prefix(4))
 
     /// Words: 4.5:1 on every surface, 7:1 with Increase Contrast.
     static let words: [Token] = [
-        ("ink", OL.Pair.ink), ("muted", OL.Pair.muted), ("accent-text", OL.Pair.accentText),
-        ("star-text", OL.Pair.starText), ("info", OL.Pair.info), ("danger", OL.Pair.danger),
+        ("ink", OL.Pair.ink), ("muted", OL.Pair.muted), ("muted-strong", OL.Pair.mutedStrong), ("icon", OL.Pair.icon),
+        ("accent-text", OL.Pair.accentText), ("star-text", OL.Pair.starText), ("info", OL.Pair.info),
         ("success-text", OL.Pair.successText),
     ] + OL.Pair.items.enumerated().map { ("item\($0.offset)-text", $0.element.text) }
 
+    /// Words that keep off the wells: 4.5:1 on the page and its cards, 7:1
+    /// with Increase Contrast.
+    static let pageWords: [Token] = [("danger", OL.Pair.danger), ("synced", OL.Pair.synced)]
+
     /// Rings, symbols and graphics: 3:1 on every surface, 4.5:1 with Increase Contrast.
     static let graphics: [Token] = [
-        ("line-strong", OL.Pair.lineStrong), ("star", OL.Pair.star), ("success", OL.Pair.success), ("amber", OL.Pair.amber),
+        ("star", OL.Pair.star), ("success", OL.Pair.success), ("amber", OL.Pair.amber),
     ]
 
     /// Fills and the words or glyphs drawn on them, at the ratio they need.
@@ -47,8 +57,17 @@ struct DesignTokenTests {
         ("raised", OL.Pair.raised, OL.Pair.ink, 4.5, 7),
     ] + OL.Pair.items.enumerated().map { ("item\($0.offset)", $0.element.fill, OL.Pair.ink, 4.5, 7) }
 
-    static let allTokens: [Token] = surfaces + words + graphics
-        + fills.map { ($0.name, $0.fill) } + [("line", OL.Pair.line), ("heat-empty", OL.Pair.heatEmpty)]
+    static let allTokens: [Token] = surfaces + words + pageWords + graphics
+        + fills.map { ($0.name, $0.fill) } + [("line", OL.Pair.line), ("line-strong", OL.Pair.lineStrong),
+                                              ("sunken", OL.Pair.sunken), ("heat-empty", OL.Pair.heatEmpty)]
+
+    /// The canvas's translucent roles.
+    static let tints: [(name: String, tint: OLTint)] = [
+        ("well", OL.Tint.well), ("well-strong", OL.Tint.wellStrong), ("tab-selected", OL.Tint.tabSelected),
+        ("hairline", OL.Tint.hairline), ("row-line", OL.Tint.rowLine), ("panel", OL.Tint.panel),
+        ("glass", OL.Tint.glass), ("glass-rim", OL.Tint.glassRim), ("dock", OL.Tint.dock), ("dock-rim", OL.Tint.dockRim),
+        ("danger-wash", OL.Tint.dangerWash), ("scrim", OL.Tint.scrim),
+    ]
 
     static let schemes: [ColorScheme] = [.light, .dark]
 
@@ -56,31 +75,44 @@ struct DesignTokenTests {
 
     /// The surfaces are the base palette's own colours, not near them.
     @Test func surfacesAreThePalettes() {
-        #expect(Self.near(OL.Pair.ground.light, Palette.lightGrouped))
-        #expect(Self.near(OL.Pair.ground.dark, Palette.surface))
-        #expect(Self.near(OL.Pair.card.light, Palette.lightSurface))
-        #expect(Self.near(OL.Pair.card.dark, Palette.cardBackground))
-        #expect(Self.near(OL.Pair.canvas.light, Palette.lightGrouped))
-        #expect(Self.near(OL.Pair.surface.light, Palette.lightSurface))
-        #expect(Self.near(OL.Pair.surface.dark, Palette.elevated))
-        #expect(Self.near(OL.Pair.sunken.light, Palette.lightSecondary))
-        #expect(Self.near(OL.Pair.sunken.dark, Palette.secondary))
+        #expect(Self.near(OL.Pair.ground.light, Palette.lightGround))
+        #expect(Self.near(OL.Pair.ground.dark, Palette.darkGround))
+        #expect(Self.near(OL.Pair.card.light, Palette.lightCard))
+        #expect(Self.near(OL.Pair.card.dark, Palette.darkCard))
+        #expect(Self.near(OL.Pair.canvas.light, Palette.lightGround))
+        #expect(Self.near(OL.Pair.surface.light, Palette.lightPanel))
+        #expect(Self.near(OL.Pair.surface.dark, Palette.darkPanel))
+        #expect(Self.near(OL.Pair.sunken.light, Palette.lightWell))
+        #expect(Self.near(OL.Pair.sunken.dark, Palette.darkWell))
         #expect(Self.near(OL.Pair.ink.light, Palette.lightTextPrimary))
-        #expect(Self.near(OL.Pair.ink.dark, Palette.textPrimary))
-        #expect(Self.near(OL.Pair.onAccent.light, Palette.lightSurface))
+        #expect(Self.near(OL.Pair.ink.dark, Palette.darkTextPrimary))
+        #expect(Self.near(OL.Pair.onAccent.light, Palette.lightCard))
     }
 
-    @Test func linearPalettePreservesTheDesignSwatches() {
-        #expect(OL.Pair.ground.dark == 0x08090A)
-        #expect(OL.Pair.card.dark == 0x0F1011)
-        #expect(OL.Pair.surface.dark == OL.Pair.card.dark)
-        #expect(OL.Pair.ink.dark == 0xF7F8F8)
-        #expect(OL.Pair.line.dark == 0x23252A)
-        #expect(OL.Pair.accent.dark == 0x5E6AD2)
-        #expect(OL.Pair.onAccent.dark == 0xFFFFFF)
-        for token in [OL.Pair.accentText, OL.Pair.star, OL.Pair.success] {
-            let hueDistance = abs(OLColorMath.hsl(token.dark).hue - OLColorMath.hsl(OL.Pair.accent.dark).hue)
-            #expect(hueDistance < 0.01)
+    /// The Openlist 2030 canvas's own values (docs/design/openlist-2030/PLAN.md,
+    /// "Tokens"), and the ink as the only accent: no lavender left.
+    @Test func the2030PaletteKeepsTheCanvasSwatches() {
+        #expect(OL.Pair.ground.light == 0xEEECE9 && OL.Pair.ground.dark == 0x000000)
+        #expect(OL.Pair.ink.light == 0x111214 && OL.Pair.ink.dark == 0xF4F4F6)
+        // #63656B a step darker, so it reads on a well too.
+        #expect(Self.within(OL.Pair.muted.light, 0x63656B, 1) && OL.Pair.muted.dark == 0xA1A3AA)
+        #expect(OL.Pair.lineStrong.light == 0x9A9CA2 && OL.Pair.lineStrong.dark == 0x6B6E76)
+        #expect(OL.Pair.danger.light == 0xC2362F && OL.Pair.danger.dark == 0xFF8A80)
+        #expect(OL.Pair.card.light == 0xFFFFFF)
+        // The canvas's rgba() roles, composited over the ground.
+        #expect(OL.Pair.sunken.light == OL.Tint.well.over(OL.Pair.ground).light)
+        #expect(OL.Pair.line.light == OL.Tint.hairline.over(OL.Pair.ground).light)
+        // In dark over the raised card, so it's lighter than every card
+        // rather than a groove darker than them.
+        #expect(OL.Pair.line.dark == OL.Tint.hairline.over(OL.Pair.card).dark)
+        for token in [OL.Pair.accent, OL.Pair.accentText, OL.Pair.star, OL.Pair.success, OL.Pair.highlight] {
+            #expect(token == OL.Pair.ink)
+        }
+        for (name, token) in Self.allTokens where name != "danger" && name != "danger-soft" && name != "synced" {
+            for hex in [token.light, token.dark, token.increasedLight, token.increasedDark] {
+                #expect(OLColorMath.hsl(hex).saturation < 0.2 || OLColorMath.hsl(hex).lightness < 0.12
+                        || OLColorMath.hsl(hex).lightness > 0.9, "\(name) has a hue: \(String(hex, radix: 16))")
+            }
         }
     }
 
@@ -95,12 +127,17 @@ struct DesignTokenTests {
         }
     }
 
-    /// The run-time maths is the derivation script's: walking the base's
-    /// light secondary grey to words' 4.5:1 on the surfaces lands on `muted`.
+    /// The run-time maths is the derivation script's: walking the light
+    /// secondary grey to words' 4.5:1 on where words sit, as the script
+    /// walks it (the page, cards and the well), lands on `muted`, and on to
+    /// 7:1 on its Increase Contrast value.
     @Test func theRunTimeMathsMatchesTheScript() {
         let start = Self.hex(UIColor(Palette.lightTextSecondary), .light)
-        let backgrounds = Self.surfaces.map(\.pair.light)
+        let backgrounds = [OL.Pair.ground, OL.Pair.card, OL.Pair.surface, OL.Pair.sunken].map(\.light)
         #expect(OLColorMath.readable(start, darker: true, on: backgrounds, ratio: 4.5) == OL.Pair.muted.light)
+        // Increase Contrast walks on from the standard value, as the script does.
+        #expect(OLColorMath.readable(OL.Pair.muted.light, darker: true, on: backgrounds, ratio: 7)
+            == OL.Pair.muted.increasedLight)
         let (h, s, l) = OLColorMath.hsl(0x8C6B31)
         #expect(OLColorMath.hex(hue: h, saturation: s, lightness: l) == 0x8C6B31)
         let (hb, sb, bb) = OLColorMath.hsb(0x3E7F89)
@@ -109,17 +146,18 @@ struct DesignTokenTests {
 
     // MARK: Contrast
 
-    /// Words keep AA on every surface, and 7:1 with Increase Contrast.
+    /// Words keep AA on every surface, and 7:1 with Increase Contrast; the
+    /// red and the synced green on the page and its cards.
     @Test func wordsReadOnEverySurface() {
+        let checks = Self.surfaces.flatMap { surface in Self.words.map { (surface, $0) } }
+            + Self.pageAndCards.flatMap { surface in Self.pageWords.map { (surface, $0) } }
         for scheme in Self.schemes {
-            for (surfaceName, surface) in Self.surfaces {
-                for (name, pair) in Self.words {
-                    #expect(Self.contrast(pair.hex(for: scheme), surface.hex(for: scheme)) >= 4.5,
-                            "\(name) on \(surfaceName) \(scheme)")
-                    #expect(Self.contrast(pair.hex(for: scheme, contrast: .increased),
-                                          surface.hex(for: scheme, contrast: .increased)) >= 7,
-                            "\(name) on \(surfaceName) \(scheme), increased")
-                }
+            for ((surfaceName, surface), (name, pair)) in checks {
+                #expect(Self.contrast(pair.hex(for: scheme), surface.hex(for: scheme)) >= 4.5,
+                        "\(name) on \(surfaceName) \(scheme)")
+                #expect(Self.contrast(pair.hex(for: scheme, contrast: .increased),
+                                      surface.hex(for: scheme, contrast: .increased)) >= 7,
+                        "\(name) on \(surfaceName) \(scheme), increased")
             }
         }
     }
@@ -150,6 +188,58 @@ struct DesignTokenTests {
                 #expect(Self.contrast(words.hex(for: scheme, contrast: .increased),
                                       fill.hex(for: scheme, contrast: .increased)) >= increased,
                         "\(name) \(scheme), increased")
+            }
+        }
+    }
+
+    /// The open checkbox's ring is the canvas's quiet tertiary grey (#9A9CA2,
+    /// 2.3:1 on the ground), as the owner drew it, so it's tested at 2:1
+    /// rather than the 3:1 of other graphics: the row's title beside it
+    /// names the control, and Increase Contrast takes it to 4.5:1.
+    @Test func theOpenRingIsQuietButSeen() {
+        for scheme in Self.schemes {
+            for (surfaceName, surface) in Self.surfaces {
+                let ring = OL.Pair.lineStrong
+                #expect(Self.contrast(ring.hex(for: scheme), surface.hex(for: scheme)) >= 2, "\(surfaceName) \(scheme)")
+                #expect(Self.contrast(ring.hex(for: scheme, contrast: .increased),
+                                      surface.hex(for: scheme, contrast: .increased)) >= 4.5, "\(surfaceName) \(scheme)")
+            }
+        }
+    }
+
+    /// Wells carry the ink: chips, fields and quiet buttons on the ground
+    /// and on a card.
+    @Test func wellsCarryTheInk() {
+        for scheme in Self.schemes {
+            for below in [OL.Pair.ground, OL.Pair.surface, OL.Pair.card] {
+                let well = OL.Tint.well.over(below)
+                #expect(Self.contrast(OL.Pair.ink.hex(for: scheme), well.hex(for: scheme)) >= 7, "\(scheme)")
+            }
+        }
+    }
+
+    /// Increase Contrast never washes a soft fill out to the white of a card:
+    /// it's measured against its words' own Increase Contrast values.
+    @Test func softFillsKeepTheirTintWithIncreaseContrast() {
+        for pair in [OL.Pair.dangerSoft, OL.Pair.successSoft] {
+            #expect(pair.increasedLight != 0xFFFFFF && pair.increasedLight != OL.Pair.card.increasedLight)
+            #expect(pair.increasedDark != OL.Pair.card.increasedDark)
+        }
+    }
+
+    /// The opaque hairline (widgets') stands off every card in light and
+    /// dark, lighter than the dark cards rather than a groove.
+    @Test func theOpaqueLineShowsOnCards() {
+        for scheme in Self.schemes {
+            for contrast in [ColorSchemeContrast.standard, .increased] {
+                let line = OL.Pair.line.hex(for: scheme, contrast: contrast)
+                for card in [OL.Pair.card, OL.Pair.surface] {
+                    let fill = card.hex(for: scheme, contrast: contrast)
+                    #expect(Self.deltaE(line, fill) >= 4, "\(scheme) \(contrast)")
+                    if scheme == .dark {
+                        #expect(OLColorMath.luminance(line) > OLColorMath.luminance(fill), "a dark line isn't a groove")
+                    }
+                }
             }
         }
     }
@@ -188,8 +278,16 @@ struct DesignTokenTests {
             #expect(Self.hex(pair.uiColor, .light, contrast: .high) == pair.increasedLight, "\(name) increased light")
             #expect(Self.hex(pair.uiColor, .dark, contrast: .high) == pair.increasedDark, "\(name) increased dark")
         }
-        #expect(Self.hex(UIColor(OL.band), .light) == OL.Pair.sunken.light)
-        #expect(Self.hex(UIColor(OL.band), .dark) == OL.Pair.sunken.dark)
+        for (name, tint) in Self.tints {
+            for (scheme, style) in [(ColorScheme.light, UIUserInterfaceStyle.light), (.dark, .dark)] {
+                for (contrast, trait) in [(ColorSchemeContrast.standard, UIAccessibilityContrast.normal), (.increased, .high)] {
+                    let (hex, alpha) = tint.value(for: scheme, contrast: contrast)
+                    #expect(Self.hex(tint.uiColor, style, contrast: trait) == hex, "\(name) \(scheme) \(contrast)")
+                    #expect(abs(Self.alpha(tint.uiColor, style, contrast: trait) - alpha) < 0.01, "\(name) \(scheme)")
+                }
+            }
+        }
+        #expect(Self.alpha(UIColor(OL.band), .light) < 0.1, "a list's band is the translucent well")
         #expect(Self.hex(UIColor(OLPalette(.light, contrast: .increased).muted), .dark) == OL.Pair.muted.increasedLight)
         #expect(Self.hex(UIColor(OLPalette(.dark).muted), .light) == OL.Pair.muted.dark)
     }
@@ -213,21 +311,23 @@ struct DesignTokenTests {
         }
     }
 
-    /// One ground in light too (the owner's call, round 5): every page, a
-    /// dashboard's as much as a utility screen's, is the grouped grey under
-    /// white cards, and a well still stands off both (ΔE 4.5 and more).
-    @Test func everyPageSitsOnTheGroupedGreyInLight() {
+    /// One warm grey ground in light under cards that are a step lighter
+    /// (white at .55) and sheets that are white, each standing off the one
+    /// beneath; a well stands off the ground.
+    @Test func everyPageSitsOnTheWarmGroundInLight() {
         for contrast in [ColorSchemeContrast.standard, .increased] {
             let ground = OL.Pair.ground.hex(for: .light, contrast: contrast)
+            let surface = OL.Pair.surface.hex(for: .light, contrast: contrast)
             let card = OL.Pair.card.hex(for: .light, contrast: contrast)
             #expect(ground == OL.Pair.canvas.hex(for: .light, contrast: contrast))
-            #expect(card == OL.Pair.surface.hex(for: .light, contrast: contrast))
             #expect(card == 0xFFFFFF)
+            #expect(OLColorMath.luminance(ground) < OLColorMath.luminance(surface))
+            #expect(OLColorMath.luminance(surface) < OLColorMath.luminance(card))
             #expect(Self.deltaE(ground, card) >= 4.5)
             let well = OL.Pair.sunken.hex(for: .light, contrast: contrast)
-            #expect(Self.deltaE(well, ground) >= 4.5 && Self.deltaE(well, card) >= 4.5)
+            #expect(Self.deltaE(well, ground) >= 3)
         }
-        #expect(OL.Pair.onAccent.light == 0xFFFFFF, "white words on the ink, not the grey page")
+        #expect(OL.Pair.onAccent.light == 0xFFFFFF, "white words on the ink")
     }
 
     /// The picked segment or pill part stands out of its well: lighter than
@@ -287,6 +387,17 @@ struct DesignTokenTests {
 
     // MARK: Helpers
 
+    static func alpha(_ color: UIColor, _ style: UIUserInterfaceStyle,
+                      contrast: UIAccessibilityContrast = .normal) -> Double {
+        let traits = UITraitCollection { traits in
+            traits.userInterfaceStyle = style
+            traits.accessibilityContrast = contrast
+        }
+        var alpha: CGFloat = 0
+        color.resolvedColor(with: traits).getRed(nil, green: nil, blue: nil, alpha: &alpha)
+        return Double(alpha)
+    }
+
     static func hex(_ color: UIColor, _ style: UIUserInterfaceStyle,
                     contrast: UIAccessibilityContrast = .normal) -> UInt32 {
         let traits = UITraitCollection { traits in
@@ -298,6 +409,13 @@ struct DesignTokenTests {
         resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         func byte(_ value: CGFloat) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
         return byte(red) << 16 | byte(green) << 8 | byte(blue)
+    }
+
+    /// Within `bytes` per channel of each other.
+    static func within(_ a: UInt32, _ b: UInt32, _ bytes: Int) -> Bool {
+        [16, 8, 0].allSatisfy { shift in
+            abs(Int((a >> UInt32(shift)) & 0xFF) - Int((b >> UInt32(shift)) & 0xFF)) <= bytes
+        }
     }
 
     /// Within a byte per channel of the palette's colour.

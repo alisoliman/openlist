@@ -11,8 +11,8 @@ import SwiftUI
 // MARK: - App mark
 
 /// Openlist's icon, drawn from its own layers (`openlist/Openlist.icon`):
-/// the near-black squircle and the three slanted bars and tick, in the
-/// icon's own colours rather than the palette's, as a brand mark is. The
+/// the ink's squircle and the three slanted bars and tick in the near-white
+/// ink, the same in both appearances, as a brand mark is. The
 /// identity at the top of Settings. Decorative: the name beside it says
 /// what it is.
 struct OLAppMark: View {
@@ -35,11 +35,11 @@ struct OLAppMark: View {
                 polygon([(314, 672), (628, 672), (574, 726), (260, 726)]),
             ]
             let tick = polygon([(260, 340), (298, 302), (348, 352), (438, 262), (514, 262), (348, 428)])
-            for path in bars { context.fill(path, with: .color(Palette.textPrimary)) }
-            context.fill(tick, with: .color(Palette.primary))
+            for path in bars { context.fill(path, with: .color(Palette.darkTextPrimary)) }
+            context.fill(tick, with: .color(Palette.darkTextPrimary))
         }
         .frame(width: size, height: size)
-        .background(Palette.cardBackground, in: shape)
+        .background(Palette.lightTextPrimary, in: shape)
         .olDarkRing(shape)
         .olShadow(.card)
         .accessibilityHidden(true)
@@ -132,18 +132,6 @@ struct OLTintedSettingsRow<Trailing: View>: View {
             .font(OLFont.rowTitle)
             .foregroundStyle(OL.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-// MARK: - Pill toggle activation
-
-extension View {
-    /// Points an `OLPillToggle`'s activation at the part that changes it:
-    /// On while it's off, Off while it's on. VoiceOver's double tap and an
-    /// automated tap both land there and flip it, as they flip a switch,
-    /// rather than landing between the two parts.
-    func olPillActivation(isOn: Bool) -> some View {
-        accessibilityActivationPoint(UnitPoint(x: isOn ? 0.25 : 0.75, y: 0.5))
     }
 }
 

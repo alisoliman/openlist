@@ -31,11 +31,9 @@ extension View {
         modifier(OLDarkRing(shape: shape))
     }
 
-    /// A card, with the content clipped to its 16 pt corners. On a utility
-    /// screen: `surface`, the card shadow, and in dark a 1 pt ring in `line`.
-    /// On a dashboard (`OLScreen(mode: .dashboard)`): `card`, floating on the
-    /// ground with no ring, and in light a soft shadow. Increase Contrast
-    /// rings every card. A `fill` or `shadow` given wins over the mode's.
+    /// A card, with the content clipped to its corners (`OLMetrics.cardRadius`):
+    /// the mode's card fill, flat on the ground. Increase Contrast rings every
+    /// card. A `fill` or `shadow` given wins over the mode's.
     func olCard(radius: CGFloat = OLMetrics.cardRadius, fill: Color? = nil, shadow: OLShadow? = nil) -> some View {
         modifier(OLCardModifier(radius: radius, fill: fill, shadow: shadow))
     }
@@ -43,13 +41,21 @@ extension View {
 
 private struct OLShadowModifier: ViewModifier {
     let shadow: OLShadow
+    @Environment(\.colorScheme) private var scheme
 
+    /// The 2030 canvas's shadows, in light only: a dark page has no light to
+    /// cast them. Cards on the ground lie flat; the dock and toasts float
+    /// (`0 14px 36px rgba(30,30,60,.12)`), the + more (`0 14px 30px
+    /// rgba(17,18,20,.25)`). A CSS blur is about twice a SwiftUI radius.
     func body(content: Content) -> some View {
+        let light = scheme != .dark
         switch shadow {
-        case .card, .softCard, .fab:
-            content.shadow(color: .black.opacity(0.03), radius: 0, y: 1.2)
+        case .card, .softCard:
+            content
         case .float:
-            content.shadow(color: .black.opacity(0.22), radius: 16, y: 6)
+            content.shadow(color: OL.Pair.warmShadow.resolved(.light).opacity(light ? 0.12 : 0), radius: 18, y: 14)
+        case .fab:
+            content.shadow(color: OL.Pair.ink.resolved(.light).opacity(light ? 0.25 : 0), radius: 15, y: 14)
         }
     }
 }
@@ -59,7 +65,6 @@ private struct OLCardModifier: ViewModifier {
     let fill: Color?
     let shadow: OLShadow?
     @Environment(\.olSurfaceMode) private var mode
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
@@ -67,9 +72,12 @@ private struct OLCardModifier: ViewModifier {
         content
             .clipShape(shape)
             .background { shape.fill(fill ?? mode.card).olShadow(shadow ?? .card) }
+            // Flat on the ground, as the canvas draws its cards; Increase
+            // Contrast edges each with a hairline.
             .overlay {
-                shape.strokeBorder(OL.line, lineWidth: contrast == .increased ? 1 : 1 / displayScale)
-                    .allowsHitTesting(false)
+                if contrast == .increased {
+                    shape.strokeBorder(OL.line, lineWidth: 1).allowsHitTesting(false)
+                }
             }
     }
 }

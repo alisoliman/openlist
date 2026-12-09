@@ -12,6 +12,8 @@ enum PhoneRowContext: Equatable {
     case today
     /// A list's page, its Select and Find: dates with a repeat's glyph.
     case list
+    /// Calendar's days, which say the day: a time, if any.
+    case calendar
 }
 
 /// A task as a card row (`OLTaskChipRow`): its checkbox ticks through
@@ -59,9 +61,9 @@ struct PhoneTaskRow: View {
         let state = Self.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar)
         OLTaskChipRow(title: task.displayTitle,
                       state: state,
-                      priority: task.isCompleted ? .none : task.priority,
-                      // Its own mark, beside whatever date the row shows.
-                      starred: task.isStarred && !task.isCompleted,
+                      // The one flag (a priority from an older version reads
+                      // as it), beside whatever the row's value is.
+                      starred: task.isFlagged && !task.isCompleted,
                       depth: depth,
                       highlight: highlight,
                       subtitle: subtitle,
@@ -69,13 +71,14 @@ struct PhoneTaskRow: View {
                       subtitleIcon: source.map { $0.isSystemInbox ? "tray" : $0.icon },
                       subtitleAccent: source.map { OLAccentTone.readable($0.displayAccentHex) } ?? OL.muted,
                       note: Self.noteMatch(for: task, words: highlight),
-                      emphasizesTitle: emphasizesTitle || context == .today,
+                      emphasizesTitle: emphasizesTitle,
                       trailing: trailing,
                       separator: separator,
                       onToggle: { actions.toggle(task) },
                       onOpen: { env.navigator.open(.taskDetail(task.id)) },
                       dueControl: Self.dueMenu(for: task, trailing: trailing, closing: closing, style: .chip),
-                      isOpen: isOpen)
+                      isOpen: isOpen,
+                      dwell: closing ? actions.dwells[task.id] : nil)
             .background(isOpen ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)
@@ -115,6 +118,18 @@ struct PhoneTaskRow: View {
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
                          showsStar: Bool = true, now: Date, calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
+        // A deadline is the row's one red, and wins its value: "⚑ Today",
+        // red once it's today or past (PLAN.md, "Deadline").
+        if let deadline = task.deadline, !task.isCompleted, !closing {
+            let label = TaskDeadline.label(deadline, now: now, calendar: calendar)
+            let text = label.hasPrefix("Due ") ? String(label.dropFirst(4)).capitalizedFirst : label
+            return .deadline(text, isDue: TaskDeadline.isUrgent(deadline, now: now, calendar: calendar))
+        }
+        if context == .calendar {
+            guard !task.isCompleted || closing else { return nil }
+            if task.includesTime, let due = task.dueDate { return .text(CompactText.clock(due, calendar: calendar)) }
+            return task.recurrence.map(RecurrenceWording.summary).map { .repeats($0) }
+        }
         if task.isCompleted && !closing {
             guard let done = task.completedAt else { return nil }
             return calendar.isDate(done, inSameDayAs: day)
@@ -142,8 +157,13 @@ struct PhoneTaskRow: View {
                 }
                 if !task.includesTime && !showsDueToday { return repeats.map { .repeats($0) } }
             }
-            return .due(withTime(due, of: task, now: now, calendar: calendar), repeats: repeats,
-                        hasTime: task.includesTime && due.tone != .late)
+            // A planned day gone by says the day, in the secondary grey
+            // ("Yesterday", "Mon"): only a deadline is late in red.
+            var shown = withTime(due, of: task, now: now, calendar: calendar)
+            if due.tone == .late, let date = task.dueDate {
+                shown.text = CompactText.day(date, now: now, calendar: calendar)
+            }
+            return .due(shown, repeats: repeats, hasTime: task.includesTime && due.tone != .late)
         }
         switch context {
         case .today:
@@ -152,7 +172,7 @@ struct PhoneTaskRow: View {
             }
             if let subtasks, subtasks.total > 0 { return .text("\(subtasks.done) of \(subtasks.total)") }
             return repeats.map { .repeats($0) }
-        case .list:
+        case .list, .calendar:
             if showsStar, task.isStarred { return .star }
             return repeats.map { .repeats($0) }
         }
@@ -189,9 +209,8 @@ struct PhoneTaskMenu: View {
         let store = env.store
         let now = env.now
         if !task.isCompleted {
-            Button(task.isStarred ? "Unstar" : "Star", systemImage: task.isStarred ? "star.slash" : "star") {
-                actions.edit([task], task.isStarred ? "Unstarred “\(task.displayTitle)”" : "Starred “\(task.displayTitle)”",
-                             icon: "star") { store.toggleStar($0) }
+            Button(task.isFlagged ? "Unflag" : "Flag", systemImage: task.isFlagged ? "flag.slash" : "flag") {
+                actions.setFlagged(!task.isFlagged, for: [task])
             }
             let planned = task.isPlanned(on: now, calendar: env.settings.calendar)
             Button(planned ? "Remove from today" : "Plan for today", systemImage: "sun.max") {
@@ -201,10 +220,8 @@ struct PhoneTaskMenu: View {
                 }
             }
             let calendar = env.settings.calendar
-            let tonight = task.dueDate.map {
-                calendar.isDate($0, inSameDayAs: now) && Tonight.contains($0, includesTime: task.includesTime, calendar: calendar)
-            } ?? false
-            if !tonight, Tonight.time(now: now, calendar: calendar) != nil {
+            let tonight = task.isEvening && task.dueDate.map { calendar.isDate($0, inSameDayAs: now) } == true
+            if !tonight {
                 Button("Tonight", systemImage: "moon") { actions.scheduleTonight([task]) }
             }
             Button("Start working", systemImage: "play") {
@@ -215,4 +232,9 @@ struct PhoneTaskMenu: View {
             actions.trash([task])
         }
     }
+}
+
+private extension String {
+    /// "today" as "Today".
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

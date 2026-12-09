@@ -6,16 +6,15 @@
 import SwiftData
 import SwiftUI
 
-/// A list's page (mockup 10; docs/design/ios-taste/C.md), headed as the
-/// Mac's is: on the page's own ground, its glyph on a neutral tile, its
-/// name, and "7 open · 2 of 9 done" with a thin bar in its colour. Then its tasks as its
-/// document orders them with subtasks under their task, the done ones
-/// folded under "N done", and lists nested in it. The check-circle
-/// selects many (mockup 11); the menu renames, sorts, archives or trashes it,
-/// trashing at once with Undo, as its long-press menu on Lists does.
-/// The tile, like the menu's Icon & colour, changes the list's icon and colour.
+/// A list's page as the 2030 canvas draws it (`PhoneList`): back, share and
+/// ⋯ in glass circles; its progress ring in its colour beside its name; its
+/// summary; then its document straight on the page, headings and tasks with
+/// subtasks under their task, the done ones folded under "N done", and the
+/// lists inside it as white cards. ⋯ selects many, renames, sorts,
+/// archives or trashes it, trashing at once with Undo, as its long-press
+/// menu on Lists does. The ring, like the menu's Icon & colour, changes the
+/// list's colour.
 struct ListPageScreen: View {
-    @Environment(\.colorScheme) private var colorScheme
     let listID: UUID
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -31,6 +30,7 @@ struct ListPageScreen: View {
     @State private var activeSection: UUID?
     @State private var sectionDrafts: [UUID: String] = [:]
     @State private var addedTask: UUID?
+    @State private var sharing: ShareItem?
 
     init(listID: UUID) {
         self.listID = listID
@@ -52,34 +52,50 @@ struct ListPageScreen: View {
         let addedTaskIsVisible = addedTask.map { id in page.rows.contains { $0.id == id } } ?? false
         let children = list.map(library.children(of:)) ?? []
         let doneOpen = showsDone ?? list?.showsCompleted(default: env.settings.showsCompletedTasks) ?? false
-        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex(dark: colorScheme == .dark) : $0.accent.hex } ?? ListAccent.graphite.hex
         let figures = list.map { library.figures(for: $0, now: env.now, calendar: env.settings.calendar) } ?? ListFigures()
         let isEmpty = page.rows.isEmpty && page.completed.isEmpty && children.isEmpty
+        let progress = figures.total > 0 ? Double(figures.total - figures.open) / Double(figures.total) : 0
         return OLScreen(identifier: PhoneRoute.list(listID).screenIdentifier) {
             VStack(alignment: .leading, spacing: 0) {
-                // Opened from an iPad's sidebar, which shows where it is
-                // and is the way back, the page has no bar of its own.
-                if !env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) {
-                    OLTopBar {
-                        OLBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
-                    } trailing: {
-                        // Beside a sidebar they're on the title's row (below).
-                        if !showsSidebar { pageButtons(document, list: list) }
+                OLPageBar {
+                    // Opened from an iPad's sidebar, which shows where it is
+                    // and is the way back, the page has no way back of its own.
+                    if !env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) {
+                        OLRoundBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
+                    }
+                } trailing: {
+                    if let list {
+                        OLRoundButton("square.and.arrow.up", label: "Share", identifier: "list.share") {
+                            sharing = ShareItem(text: (try? MarkdownExporter.markdown(for: list, store: env.store))
+                                ?? list.displayTitle)
+                        }
+                        menu(list, document: document) { OLRoundGlyph(symbol: "ellipsis") }
                     }
                 }
-                // "Empty" with no tasks at all, as the Lists card says, not "All done".
-                OLListHeader(title: list?.displayTitle ?? "List", open: page.openCount, total: figures.total, hex: hex,
-                             archived: list?.isEffectivelyArchived == true) {
-                    tile(list)
-                } accessory: {
-                    // An iPad's: by the title, as the Inbox's Select sits
-                    // by its own, which leaves the window's toolbar the
-                    // sidebar, Say tasks and +. They stay with a task open
-                    // in the column beside: here they read as the page's.
-                    if showsSidebar { pageButtons(document, list: list) }
+                HStack(alignment: .center, spacing: 12) {
+                    tile(list, progress: progress)
+                    OLTitle(list?.displayTitle ?? "List", size: 32)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.top, 8)
-                .padding(.bottom, 6)
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 18)
+                if let summary = list?.summary.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
+                    Text(summary)
+                        .font(.callout)
+                        .foregroundStyle(OL.mutedStrong)
+                        .lineSpacing(4)
+                        .padding(.horizontal, OLMetrics.contentInset)
+                        .padding(.top, 14)
+                        .accessibilityIdentifier("list.summary")
+                } else {
+                    Text(Self.figuresLine(open: page.openCount, total: figures.total,
+                                          archived: list?.isEffectivelyArchived == true))
+                        .font(OLFont.meta)
+                        .foregroundStyle(OL.muted)
+                        .padding(.horizontal, OLMetrics.contentInset)
+                        .padding(.top, 8)
+                        .contentTransition(.numericText())
+                }
             }
         } content: {
             if isEmpty {
@@ -99,24 +115,26 @@ struct ListPageScreen: View {
                 documentCard(document, items: items)
             }
             if !page.completed.isEmpty {
-                OLFold("done", count: page.completed.count,
-                       isExpanded: Binding(get: { doneOpen }, set: { showsDone = $0 })) {
-                    OLCardRows(page.completed, lazy: true, shadow: .softCard) { task, separator in
-                        PhoneTaskRow(task: task, context: .list, separator: separator)
+                OLQuietFold("\(page.completed.count) done", identifier: "list.done",
+                            isExpanded: Binding(get: { doneOpen }, set: { showsDone = $0 })) {
+                    OLPageRows(page.completed, lined: false, lazy: true) { task, _ in
+                        PhoneTaskRow(task: task, context: .list)
                     }
                 }
-                .accessibilityIdentifier("list.done")
+                .padding(.top, 10)
             }
             if !children.isEmpty {
-                OLGroup("Lists") {
-                    OLListShelf {
-                        ForEach(children) { child in
-                            ListShelfCard(list: child, shadow: .softCard) { navigator.open(.list(child.id)) }
-                        }
+                VStack(spacing: 8) {
+                    ForEach(children) { child in
+                        ListChildCard(list: child) { navigator.open(.list(child.id)) }
                     }
                 }
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 8)
             }
         }
+        .environment(\.olRowDensity, .list)
+        .sheet(item: $sharing) { ShareSheet(item: $0) }
         .modifier(SelectMode(isSelecting: $isSelecting, listTitle: list?.displayTitle ?? "",
                              tasks: document.selectableTasks))
         .alert("Rename list", isPresented: $renaming) {
@@ -164,9 +182,9 @@ struct ListPageScreen: View {
         LazyVStack(spacing: 0) {
             ForEach(items) { item in
                 switch item {
-                case let .block(row, previousTaskDepth):
+                case let .block(row, _):
                     if row.block.isTask {
-                        ListDocumentTaskRow(row: row, separator: .task(depth: row.depth, previousDepth: previousTaskDepth),
+                        ListDocumentTaskRow(row: row, separator: .none,
                                             canDisclose: document.canDisclose(row), progress: document.progress(for: row.block))
                     } else {
                         ListDocumentTextRow(row: row, canDisclose: document.canDisclose(row))
@@ -181,64 +199,43 @@ struct ListPageScreen: View {
                 }
             }
         }
-        .olCard(shadow: .softCard)
+        .padding(.horizontal, OLMetrics.contentInset)
         .padding(.top, 14)
     }
 
-    /// The list's glyph on its tile, which opens its Icon & colour.
-    @ViewBuilder private func tile(_ list: TaskList?) -> some View {
-        // The Inbox in the tray glyph its tab and sidebar row wear.
-        let icon = list?.isSystemInbox == true ? "tray" : list?.icon ?? "📋"
-        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex(dark: colorScheme == .dark) : $0.accent.hex } ?? ListAccent.graphite.hex
-        let tile = OLListTile(icon: icon, hex: hex)
+    /// "7 open · 2 of 9 done", for a list with no summary of its own.
+    static func figuresLine(open: Int, total: Int, archived: Bool) -> String {
+        if archived { return "Archived" }
+        if total == 0 { return "Empty" }
+        if open == 0 { return "All done" }
+        let done = total - open
+        return done == 0 ? "\(open) open" : "\(open) open · \(done) of \(total) done"
+    }
+
+    /// The list's ring, or its symbol, in its colour, which opens its Icon
+    /// & colour; the Inbox's tray.
+    @ViewBuilder private func tile(_ list: TaskList?, progress: Double) -> some View {
         if let list, !list.isSystemInbox {
             Button { editsAppearance = true } label: {
-                tile.contentShape(.rect(cornerRadius: 14)).contentShape(.hoverEffect, .rect(cornerRadius: 14))
+                OLListMark(list: list, progress: progress, size: 30)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.circle)
+                    .contentShape(.hoverEffect, .circle)
             }
             .buttonStyle(OLPressStyle(hover: .lift))
+            .padding(-7)
             .accessibilityLabel("Icon & colour")
-            .accessibilityValue(ListIcon.isSymbolName(icon) ? "" : icon)
+            // Its colour, and its symbol if it has one: the ring is the
+            // list's icon otherwise, its emoji no longer drawn (PLAN.md,
+            // "List icons").
+            .accessibilityValue([list.accent.title, OLListSymbol(icon: list.icon)?.title]
+                .compactMap(\.self).joined(separator: ", "))
             .accessibilityIdentifier("list.icon")
         } else {
-            tile
+            OLInboxMark(size: 34)
         }
     }
 
-    /// The page's Select and ⋯ as bare ink glyphs in 44 pt targets: in the
-    /// top bar on a phone, on the title's row beside an iPad's sidebar.
-    /// Glyphs that stop growing show large on a long press.
-    private func pageButtons(_ document: ListDocument, list: TaskList?) -> some View {
-        HStack(spacing: 4) {
-            selectButton(document) { OLBarGlyph("checkmark.circle") }
-                .accessibilityShowsLargeContentViewer()
-            if let list { menu(list) { OLBarGlyph("ellipsis") }.accessibilityShowsLargeContentViewer() }
-        }
-    }
-
-    /// Select many, dimmed with nothing open to select; dimmed, it still
-    /// answers a tap with why.
-    private func selectButton(_ document: ListDocument, @ViewBuilder label: () -> some View) -> some View {
-        selectState(Button { isSelecting = true } label: { label() }.buttonStyle(OLPressStyle()), document: document)
-    }
-
-    private func selectState(_ button: some View, document: ListDocument) -> some View {
-        let nothingToSelect = document.selectableTasks.isEmpty
-        return button
-            .disabled(nothingToSelect)
-            .accessibilityLabel("Select tasks")
-            .accessibilityHint(nothingToSelect ? "No open tasks to select" : "")
-            .accessibilityIdentifier("list.select")
-            .overlay {
-                if nothingToSelect {
-                    Color.clear
-                        .contentShape(.rect)
-                        .onTapGesture {
-                            env.tray.show("No open tasks to select", icon: "checkmark.circle", tone: .neutral, seconds: 3)
-                        }
-                        .accessibilityHidden(true)
-                }
-            }
-    }
 
     private func draft(for headingID: UUID) -> Binding<String> {
         Binding(get: { sectionDrafts[headingID, default: ""] },
@@ -258,8 +255,11 @@ struct ListPageScreen: View {
         }
     }
 
-    private func menu(_ list: TaskList, @ViewBuilder label: () -> some View) -> some View {
+    private func menu(_ list: TaskList, document: ListDocument, @ViewBuilder label: () -> some View) -> some View {
         Menu {
+            Button("Select tasks", systemImage: "checkmark.circle") { isSelecting = true }
+                .disabled(document.selectableTasks.isEmpty)
+                .accessibilityIdentifier("list.select")
             if !list.isSystemInbox {
                 Button("Rename", systemImage: "pencil") {
                     name = list.title
@@ -292,7 +292,8 @@ struct ListPageScreen: View {
         } label: {
             label()
         }
-        .accessibilityLabel("List options")
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel("More")
         .accessibilityIdentifier("list.options")
     }
 }
@@ -327,5 +328,40 @@ extension PhoneEnvironment {
     /// two navigations for one place.
     func isSidebarPlace(_ route: PhoneRoute, showsSidebar: Bool) -> Bool {
         showsSidebar && navigator.path(for: navigator.tab).first == route
+    }
+}
+
+/// A list inside this one, as the canvas draws a page's notes: a white card
+/// of its ring, its name and a chevron.
+struct ListChildCard: View {
+    let list: TaskList
+    let action: () -> Void
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+
+    var body: some View {
+        let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                OLListMark(list: list,
+                           progress: figures.total > 0 ? Double(figures.total - figures.open) / Double(figures.total) : 0,
+                           size: 18)
+                Text(list.displayTitle)
+                    .font(OLFont.note)
+                    .foregroundStyle(OL.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(OL.muted)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 52)
+            .background(OL.Tint.pill.color, in: .rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
+            .contentShape(.rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
+        }
+        .buttonStyle(OLPressStyle())
+        .contextMenu { ListMenuItems(list: list) }
+        .accessibilityLabel(list.displayTitle)
+        .accessibilityValue(library.cardDetail(for: list))
     }
 }

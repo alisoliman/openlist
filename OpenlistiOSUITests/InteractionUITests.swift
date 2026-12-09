@@ -32,12 +32,12 @@ final class InteractionUITests: XCTestCase {
         create.tap()
         app.waitForScreen("screen.list")
         XCTAssertTrue(app.staticTexts["Empty"].waitForExistence(timeout: 5), "Not all done: there's nothing yet")
-        let select = app.buttons["list.select"]
+        app.buttons["list.options"].tap()
+        let select = app.buttons["Select tasks"]
         XCTAssertTrue(select.waitForExistence(timeout: 5))
         XCTAssertFalse(select.isEnabled, "Nothing open to select")
-        select.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["No open tasks to select"].waitForExistence(timeout: 5))
-        snapshot(app, "list-new-select-hint")
+        snapshot(app, "list-new-select-disabled")
+        app.dismissMenu()
         app.buttons["Back to Lists"].tap()
         app.waitForScreen("screen.lists")
         let card = app.buttons["Garden"].firstMatch

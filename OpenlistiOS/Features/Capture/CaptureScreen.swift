@@ -233,7 +233,7 @@ struct CaptureScreen: View {
                         } label: {
                             chip.chip.contentShape(.hoverEffect, .capsule).frame(minHeight: 44).contentShape(.rect)
                         }
-                        .buttonStyle(OLPressStyle(scale: 0.96))
+                        .buttonStyle(OLPressStyle())
                         .accessibilityLabel(chip.spoken)
                         .accessibilityHint("Keeps “\(chip.raw)” as text in the title")
                     }
@@ -701,7 +701,7 @@ struct CaptureScreen: View {
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .accessibilityLabel("Due date")
         .accessibilityValue(dateLabel(snapshot) ?? "None")
         .accessibilityHint("Choose a quick day, a date and time, or clear the date.")

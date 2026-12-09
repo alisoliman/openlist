@@ -132,7 +132,7 @@ struct ComponentGallery: View {
         OLGroup("Chips · segmented · toggle · stepper · field") {
             OLFlowLayout {
                 OLChip("Inbox", symbol: "tray", style: .on)
-                OLChip("Weekend in Kyoto", glyph: "🗻")
+                OLChip("Weekend in Kyoto", glyph: "bolt")
                 OLChip("Fri 25, 18:00", small: true, tint: OL.accentText)
                 OLChip("travel", small: true, dot: ListAccent.blue.color)
                 OLChip("Later", style: .ink)
@@ -142,11 +142,11 @@ struct ComponentGallery: View {
             OLSegmented([(0, "System"), (1, "Monday"), (2, "Sunday")], selection: $segment)
             VStack(spacing: 0) {
                 OLSettingsRow("Show done in lists", tile: .symbol("checkmark")) {
-                    OLPillToggle("Show done in lists", isOn: $pill)
+                    OLSwitch("Show done in lists", isOn: $pill)
                 }
                 // Set and locked: still readable, an outline where it's raised.
                 OLSettingsRow("Plan for today", tile: .symbol("sun.max"), separator: .settings) {
-                    OLPillToggle("Plan for today", isOn: .constant(true)).disabled(true)
+                    OLSwitch("Plan for today", isOn: .constant(true)).disabled(true)
                 }
                 OLSettingsRow("At a time", tile: .symbol("clock"), separator: .settings) {
                     Toggle("At a time", isOn: $toggle).labelsHidden().olToggle()
@@ -260,7 +260,7 @@ struct ComponentGallery: View {
     private var figures: some View {
         OLGroup("Hero metric · ring · sparkline · composition") {
             OLCard {
-                OLModuleLabel("Focus this week", symbol: "timer", tint: PhoneTab.work.identity.text)
+                OLModuleLabel("Focus this week", symbol: "timer", tint: OL.ink)
                 OLHeroMetric(focused, unit: "min", label: "Across 14 sessions", tint: OL.accentText)
                 OLSparkline([35, 80, 52, 0, 120, 95, 140], label: "Minutes focused per day")
                 Button("Add 25 minutes") { focused += 25 }.buttonStyle(.olLink(small: true))
@@ -336,7 +336,7 @@ struct ComponentGallery: View {
     private var poster: some View {
         OLGroup("Entity poster") {
             VStack(spacing: 14) {
-                OLGlassMonogram("🗻", accent: ListAccent.violet.hex)
+                OLGlassMonogram(symbol: "bolt", accent: ListAccent.violet.hex)
                 OLTitle("Weekend in Kyoto")
                 HStack(spacing: 24) {
                     OLGlassAction("Add", symbol: "plus") {}
@@ -391,7 +391,7 @@ struct ComponentGallery: View {
 
     private var bars: some View {
         OLGroup("Dock · bulk bar · tray · sheet header") {
-            OLDock(tab: $tab, inboxCount: 6, capture: {})
+            OLDock(tab: $tab, todayProgress: 0.44, capture: {})
                 .padding(.horizontal, -OLMetrics.gutter)
             OLBulkBar(actions: [
                 .init(symbol: "checkmark", label: "Mark done") {},

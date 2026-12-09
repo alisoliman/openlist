@@ -44,10 +44,10 @@ enum PhoneFixture {
             FixedBusyTime(id: "fixture-team-standup", title: "Team standup", start: standup,
                           end: standup.addingTimeInterval(15 * 60),
                           location: links ? "https://us02web.zoom.us/j/81234567890?pwd=Q2F0Y2hVcA" : "Video call",
-                          calendarTitle: "Work"),
+                          calendarTitle: "Work", colorHex: 0xF07A3A),
             FixedBusyTime(id: "fixture-design-sync", title: "Design sync", start: sync, end: sync.addingTimeInterval(3600),
                           location: links ? "https://teams.microsoft.com/meet/38291045672?p=Xk2Lm9QwRt" : "Studio, 3rd floor",
-                          calendarTitle: "Work"),
+                          calendarTitle: "Work", colorHex: 0xF07A3A),
         ]
     }
 
@@ -153,12 +153,15 @@ enum PhoneFixture {
             let ryokan = task("Book the ryokan", in: kyoto, labels: [travel], starred: true)
             subtask("Compare Gion vs Arashiyama", of: ryokan)
             subtask("Email Kasuga about the tatami room", of: ryokan)
-            subtask("Pay the ryokan deposit", of: ryokan, due: at(18), timed: true)
+            // This evening's: Today's Tonight (`Block.isEvening`).
+            subtask("Pay the ryokan deposit", of: ryokan, due: at(18), timed: true).eveningChosen = true
             // What the ryokan's card shows: its day, a deadline and a note.
             ryokan.dueDate = day(1)
             ryokan.deadline = day(5)
             ryokan.note = "Ask for a room with a garden view. They hold it for a week."
-            task("Reserve the Nishiki market tour", in: kyoto, due: day(-2), labels: [travel, food])
+            // Planned for Monday and due today: the row's one red.
+            let tour = task("Reserve the Nishiki market tour", in: kyoto, due: day(-2), labels: [travel, food])
+            tour.deadline = today
             let planters = task("Ask Mika to water the planters", in: kyoto, due: day(0))
             var everyWednesday = Recurrence.weekly
             everyWednesday.weekdays = [calendar.component(.weekday, from: today)]
@@ -202,6 +205,8 @@ enum PhoneFixture {
                  created: at(17, 42, dayOffset: -2))
             task("Update the design role scorecard", in: hiring, due: at(13), timed: true, estimate: 30)
             task("Schedule the panel for Tomás", in: hiring, due: day(5))
+            // Someday: no day yet, on purpose, as Lists' Someday chip finds.
+            task("Write the interviewers' onboarding guide", in: hiring).somedayChosen = true
 
             seeded = Seeded(kyoto: kyoto, home: home, reading: reading, q3: q3, hiring: hiring, draftOKRs: okrs)
         }

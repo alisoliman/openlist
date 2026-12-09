@@ -1,19 +1,20 @@
 import SwiftUI
 
+/// Today's last line, "Done today", folded: the tasks done today under it
+/// when open, and the way to Activity.
 struct TodayCompletedSection: View {
     let rows: [BlockRow]
     let additional: [ActivityCompletion]
     let day: Date
+    @Binding var isExpanded: Bool
     let subtitle: (Block, Set<UUID>) -> String?
-    @State private var isExpanded = false
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
         let visibleIDs = Set(rows.lazy.map(\.id))
         let items = rows.map(Item.task) + additional.map(Item.savedCompletion)
-        // The hero ring already counts them: the fold names them alone.
-        OLFold("Done today", identifier: "today.done", isExpanded: $isExpanded) {
-            OLCardRows(items, depth: \.depth) { item, separator in
+        OLQuietFold("Done today", identifier: "today.done", isExpanded: $isExpanded) {
+            OLPageRows(items, depth: \.depth) { item, separator in
                 switch item {
                 case let .task(row):
                     PhoneTaskRow(task: row.block, context: .today, depth: row.depth,
@@ -22,7 +23,7 @@ struct TodayCompletedSection: View {
                     TodaySavedCompletionRow(completion: completion, separator: separator)
                 }
             }
-            OLLinkRow("View Activity", topSpacing: 8) { env.navigator.open(.activity) }
+            OLLinkRow("View Activity", topSpacing: 4) { env.navigator.open(.activity) }
                 .accessibilityIdentifier("today.activity")
         }
     }

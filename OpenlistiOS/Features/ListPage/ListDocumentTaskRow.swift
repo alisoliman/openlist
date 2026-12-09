@@ -13,7 +13,7 @@ struct ListDocumentTaskRow: View {
         PhoneTaskDisclosureRow(taskTitle: row.block.displayTitle, separator: separator, progress: progress,
                                isExpanded: !row.isCollapsed, identifier: "list.disclosure.\(row.id)",
                                toggle: canDisclose ? { env.store.toggleCollapse(row.block) } : nil, labelFont: .caption) {
-            PhoneTaskRow(task: row.block, context: .list, depth: row.depth, emphasizesTitle: true, showsCompletion: false)
+            PhoneTaskRow(task: row.block, context: .list, depth: row.depth, showsCompletion: false)
         }
     }
 }

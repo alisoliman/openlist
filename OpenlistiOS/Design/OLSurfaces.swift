@@ -24,8 +24,40 @@ enum OLSurfaceMode: Hashable, Sendable {
     /// ground (`canvas` is `ground` there), so moving between screens never
     /// changes it; the cards tell the modes apart.
     var page: Color { self == .dashboard ? OL.ground : OL.canvas }
-    /// A card on that page.
-    var card: Color { self == .dashboard ? OL.card : OL.surface }
+    /// A card on that page: white at .55 over the ground in light, in either
+    /// mode, as the 2030 canvas draws every card on its ground.
+    var card: Color { OL.surface }
+}
+
+/// The page: the ground, and in light the canvas's two faint white lights,
+/// top right and bottom left (`radial-gradient(380px 320px at 100% 0%,
+/// rgba(255,255,255,.2), transparent 70%)` and its 320×280 twin at .18).
+struct OLGround: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        OL.ground.overlay {
+            if scheme == .light {
+                GeometryReader { proxy in
+                    ZStack {
+                        light(.topTrailing, width: 380, height: 320, opacity: 0.2)
+                        light(.bottomLeading, width: 320, height: 280, opacity: 0.18)
+                    }
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func light(_ corner: UnitPoint, width: CGFloat, height: CGFloat, opacity: Double) -> some View {
+        // An ellipse width × height about the corner, white fading out by
+        // 70% of its radius.
+        RadialGradient(colors: [.white.opacity(opacity), .white.opacity(0)], center: corner,
+                       startRadius: 0, endRadius: width * 0.7)
+            .scaleEffect(x: 1, y: height / width, anchor: corner)
+    }
 }
 
 extension EnvironmentValues {

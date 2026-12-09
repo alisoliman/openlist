@@ -638,7 +638,8 @@ private struct TriageCardHeader: View {
     private var glyph: Text {
         guard let icon else { return Text(Image(systemName: "tray")) }
         if ListIcon.isSymbolName(icon) { return Text(Image(systemName: icon)) }
-        return Text(icon.isEmpty ? "📋" : icon)
+        // An emoji is no longer drawn: the list's ring.
+        return Text(Image(systemName: "circle"))
     }
 }
 

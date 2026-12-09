@@ -61,7 +61,8 @@ final class PhoneLiveActivity {
         let state = WorkActivityAttributes.ContentState(
             phase: work.state == .working ? .working : .paused,
             title: task.displayTitle,
-            listLine: list.map { "\($0.isSystemInbox ? "📥" : $0.icon) \($0.displayTitle)" } ?? "",
+            // The list's name alone: its emoji is no longer drawn.
+            listLine: list?.displayTitle ?? "",
             endsAt: end.addingTimeInterval(shift),
             startedAt: start.addingTimeInterval(shift),
             pausedMinutesLeft: work.state == .paused ? work.minutesLeft : nil)

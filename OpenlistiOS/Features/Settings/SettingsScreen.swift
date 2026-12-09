@@ -46,8 +46,7 @@ struct SettingsScreen: View {
             OLGroup("Tasks") {
                 VStack(spacing: 0) {
                     SettingsRow("Show done in lists", tile: .symbol("checkmark")) {
-                        OLPillToggle("Show done in lists", isOn: $settings.showsCompletedTasks)
-                            .olPillActivation(isOn: settings.showsCompletedTasks)
+                        OLSwitch("Show done in lists", isOn: $settings.showsCompletedTasks)
                             .accessibilityIdentifier("settings.showDone")
                     }
                     Menu {
@@ -95,14 +94,12 @@ struct SettingsScreen: View {
             OLGroup("Motion") {
                 VStack(spacing: 0) {
                     SettingsRow("Reduce motion", tile: .icon(.wave)) {
-                        OLPillToggle("Reduce motion", isOn: $settings.reducesMotion)
-                            .olPillActivation(isOn: settings.reducesMotion)
+                        OLSwitch("Reduce motion", isOn: $settings.reducesMotion)
                             .accessibilityIdentifier("settings.reduceMotion")
                     }
                     SettingsRow("Haptics", tile: .symbol("iphone.radiowaves.left.and.right"),
                                         separator: .settings) {
-                        OLPillToggle("Haptics", isOn: $settings.playsHaptics)
-                            .olPillActivation(isOn: settings.playsHaptics)
+                        OLSwitch("Haptics", isOn: $settings.playsHaptics)
                             .accessibilityIdentifier("settings.haptics")
                     }
                 }

@@ -36,7 +36,8 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Complete Fix the dripping bathroom tap"].waitForExistence(timeout: 5))
     }
 
-    /// Everything done leaves Today clear, with a look at tomorrow.
+    /// Everything done leaves Today clear, and Calendar still shows what's
+    /// to come.
     @MainActor
     func testTodayClears() {
         let app = launch(environment: ["OpenlistOpenRoute": "working"])
@@ -47,65 +48,74 @@ final class ScreensUITests: XCTestCase {
         let open = NSPredicate(format: "label BEGINSWITH 'Complete '")
         var ticked = 0
         // Ticks whichever open task can be tapped: the last tick's message
-        // stays up in UI tests and can cover the next row, low on Today
-        // under its ring and Now card, and a row leaving has no frame.
-        var tries = 0
-        while app.buttons.matching(open).count > 0, ticked < 25, tries < 50 {
-            tries += 1
-            let rows = app.buttons.matching(open).allElementsBoundByIndex.filter {
-                $0.exists && $0.frame.width > 1 && $0.frame.height > 1
+        // stays up in UI tests and can cover the next row, and a row leaving
+        // has no frame. Up next's task isn't among the rows: its ▶ and
+        // Working's Done finish it, and the next session takes its place.
+        for _ in 0..<8 {
+            var tries = 0
+            while app.buttons.matching(open).count > 0, ticked < 25, tries < 50 {
+                tries += 1
+                let rows = app.buttons.matching(open).allElementsBoundByIndex.filter {
+                    $0.exists && $0.frame.width > 1 && $0.frame.height > 1
+                }
+                guard let first = rows.first else {
+                    usleep(300_000)
+                    continue
+                }
+                // On the page and not under the tray, else the page scrolls to it.
+                if let next = rows.first(where: { app.frame.contains($0.frame) && $0.isHittable }) {
+                    next.tap()
+                    ticked += 1
+                } else if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
+                    app.dismissTray()
+                } else if first.frame.minY < app.frame.midY {
+                    app.swipeDown()
+                } else {
+                    app.swipeUp()
+                }
             }
-            guard let first = rows.first else {
-                usleep(300_000)
-                continue
-            }
-            // On the page and not under the tray, else the page scrolls to it.
-            if let next = rows.first(where: { app.frame.contains($0.frame) && $0.isHittable }) {
-                next.tap()
-                ticked += 1
-            } else if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
-                app.dismissTray()
-            } else if first.frame.minY < app.frame.midY {
-                app.swipeDown()
-            } else {
-                app.swipeUp()
-            }
+            let play = app.buttons["today.upNext.play"]
+            guard play.exists else { break }
+            for _ in 0..<3 where !play.isHittable { app.swipeDown() }
+            play.tap()
+            app.waitForScreen("screen.working", timeout: 20)
+            app.buttons["working.done"].tap()
+            app.waitForScreenToClose("screen.working")
+            app.waitForScreen("screen.today")
         }
-        XCTAssertTrue(app.staticTexts["Today is clear"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["All done for today."].waitForExistence(timeout: 15))
         snap(app, "today-clear")
-        let tomorrow = app.buttons["Look at tomorrow"]
-        revealTodayControl(tomorrow, in: app)
-        tomorrow.tap()
-        let timeline = app.waitForScreen("screen.timeline")
-        XCTAssertTrue(timeline.buttons[XCUIApplication.fixtureDay(24)].isSelected, "Tomorrow opens on the Timeline")
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(app.buttons["Prep board update slides"].waitForExistence(timeout: 5), "Friday's task is still to come")
     }
 
-    /// Today has no days to browse; the Timeline does, and Today stays today.
+    /// Today has no days to browse; Calendar's hours do, and Today stays
+    /// today.
     @MainActor
     func testTimelineBrowsesDaysAndTodayStaysToday() {
         let app = launch()
         let today = app.screen("screen.today")
         let wednesday = XCUIApplication.fixtureDay(23) + ", Today"
         let friday = XCUIApplication.fixtureDay(25)
-        XCTAssertFalse(today.buttons["today.previousDay"].exists)
         XCTAssertFalse(today.buttons[wednesday].exists)
 
-        today.buttons["today.timeline"].tap()
-        let timeline = app.waitForScreen("screen.timeline")
+        let timeline = app.openHours()
         // Today's own day says so after its date, as VoiceOver hears it.
         XCTAssertTrue(timeline.buttons[wednesday].isSelected)
         timeline.buttons[friday].tap()
         XCTAssertTrue(timeline.buttons[friday].isSelected)
         snap(app, "timeline-nearby-day")
-        timeline.buttons["timeline.list"].tap()
+        timeline.buttons["timeline.days"].tap()
+        app.waitForScreen("screen.calendar")
 
+        app.dock("today").tap()
         app.waitForScreen("screen.today")
         XCTAssertTrue(today.buttons["Order new water filters"].waitForExistence(timeout: 5))
         XCTAssertFalse(today.buttons["Prep board update slides"].exists)
 
-        today.buttons["today.timeline"].tap()
-        app.waitForScreen("screen.timeline")
-        XCTAssertTrue(timeline.buttons[wednesday].isSelected, "From Today, the Timeline opens on today")
+        app.openHours()
+        XCTAssertTrue(timeline.buttons[wednesday].isSelected, "From Calendar's today, the hours open on today")
     }
 
     @MainActor
@@ -139,8 +149,7 @@ final class ScreensUITests: XCTestCase {
     @MainActor
     func testTimelineDaysAndPlanning() {
         let app = launch()
-        app.buttons["today.timeline"].tap()
-        app.waitForScreen("screen.timeline")
+        app.openHours()
         XCTAssertTrue(app.element(beginningWith: "Draft Q3 OKRs, Now ·").exists)
         XCTAssertTrue(app.element(beginningWith: "Design sync, meeting, 14:00 to 15:00").exists)
         snap(app, "timeline")
@@ -149,8 +158,8 @@ final class ScreensUITests: XCTestCase {
         snap(app, "timeline-planned")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Friday'")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Fri"].waitForExistence(timeout: 5))
-        app.buttons["timeline.list"].tap()
-        app.waitForScreen("screen.today")
+        app.buttons["timeline.days"].tap()
+        app.waitForScreen("screen.calendar")
     }
 
     /// A task to plan, held and dropped on the timeline, lands at the time
@@ -158,8 +167,7 @@ final class ScreensUITests: XCTestCase {
     @MainActor
     func testTimelineDragToPlan() {
         let app = launch()
-        app.buttons["today.timeline"].tap()
-        app.waitForScreen("screen.timeline")
+        app.openHours()
         let card = app.descendants(matching: .any)["timeline.card"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         snap(app, "timeline-day")
@@ -198,7 +206,7 @@ final class ScreensUITests: XCTestCase {
     @MainActor
     func testWorkingPauseAndResume() {
         let app = launch()
-        app.buttons["Open Working"].tap()
+        app.buttons["today.upNext.play"].tap()
         app.waitForScreen("screen.working")
         let pause = app.buttons["working.pause"]
         XCTAssertEqual(pause.label, "Pause")
@@ -217,8 +225,7 @@ final class ScreensUITests: XCTestCase {
     @MainActor
     func testQuickAddUsesTheTimelinesDayUnlessTheTitleNamesAnotherDay() {
         let app = launch()
-        app.buttons["today.timeline"].tap()
-        let timeline = app.waitForScreen("screen.timeline")
+        let timeline = app.openHours()
         let friday = timeline.buttons[XCUIApplication.fixtureDay(25)]
         friday.tap()
         app.dock("capture").tap()
@@ -278,9 +285,8 @@ final class ScreensUITests: XCTestCase {
         XCTAssertEqual(field.label, "New task")
         app.screen("screen.capture").buttons["Done"].tap()
         app.waitForScreenToClose("screen.capture")
-        app.dock("inbox").tap()
-        app.waitForScreen("screen.inbox")
-        XCTAssertTrue(app.staticTexts["7 to triage"].waitForExistence(timeout: 5))
+        app.openInbox()
+        XCTAssertEqual(app.buttons["inbox.triage"].label, "File 7 tasks")
         XCTAssertTrue(app.buttons["Buy yen for the trip"].exists)
     }
 
@@ -415,8 +421,7 @@ final class ScreensUITests: XCTestCase {
     @MainActor
     func testTriageOneByOne() {
         let app = launch()
-        app.dock("inbox").tap()
-        app.waitForScreen("screen.inbox")
+        app.openInbox()
         snap(app, "inbox")
         app.buttons["inbox.triage"].tap()
         app.waitForScreen("screen.triage")
@@ -459,14 +464,9 @@ final class ScreensUITests: XCTestCase {
     @MainActor
     func testTriageTasksWithoutADate() {
         let app = launch()
-        app.dock("inbox").tap()
-        app.waitForScreen("screen.inbox")
-        let undated = app.buttons["inbox.undated"]
-        XCTAssertTrue(undated.waitForExistence(timeout: 5))
-        XCTAssertEqual(undated.label, "4 without a date in your lists")
-        // Under the captures, clear of the dock.
-        app.screen("screen.inbox").swipeUp()
-        undated.tap()
+        app.openInbox()
+        // In the Inbox's ⋯, beside Select.
+        app.pickFromMenu("inbox.more", "4 without a date in your lists")
         app.waitForScreen("screen.triage")
         XCTAssertTrue(app.buttons["triage.mode.undated"].isSelected)
         XCTAssertFalse(app.buttons["triage.mode.inbox"].isSelected)
@@ -511,7 +511,9 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Move to"].exists)
         app.buttons["triage.close"].tap()
         app.waitForScreen("screen.inbox")
-        XCTAssertEqual(app.buttons["inbox.undated"].label, "1 without a date in your lists")
+        app.buttons["inbox.more"].tap()
+        XCTAssertTrue(app.buttons["1 without a date in your lists"].waitForExistence(timeout: 5))
+        app.dismissMenu()
     }
 
     /// With the Inbox emptied, No date is still a tap away from it.
@@ -529,13 +531,10 @@ final class ScreensUITests: XCTestCase {
         app.buttons["Back to Inbox"].tap()
         app.waitForScreen("screen.inbox")
         XCTAssertTrue(app.staticTexts["Inbox is empty"].waitForExistence(timeout: 5))
-        let undated = app.buttons["inbox.undated"]
-        XCTAssertTrue(undated.waitForExistence(timeout: 5))
-        XCTAssertTrue(undated.isHittable)
         snap(app, "inbox-empty-undated")
-        // The last delete's message covers the link on an empty Inbox.
+        // The last delete's message can cover the page; the ⋯ is above it.
         app.dismissTray()
-        undated.tap()
+        app.pickFromMenu("inbox.more", "4 without a date in your lists")
         app.waitForScreen("screen.triage")
         XCTAssertTrue(app.buttons["triage.mode.undated"].isSelected)
         XCTAssertTrue(app.staticTexts["Book the ryokan"].waitForExistence(timeout: 5))
@@ -550,7 +549,7 @@ final class ScreensUITests: XCTestCase {
     func testListPageFoldAndSelect() {
         let app = launch(environment: ["OpenlistOpenRoute": "list:Weekend in Kyoto"])
         app.waitForScreen("screen.list", timeout: 20)
-        XCTAssertTrue(app.staticTexts["7 open"].exists)
+        XCTAssertTrue(app.staticTexts["7 open · 2 of 9 done"].exists)
 
         func hasVisibleFrameAboveDock(_ element: XCUIElement) -> Bool {
             let screen = app.screen("screen.list")
@@ -621,13 +620,8 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.frame.intersection(app.screen("screen.taskDetail").frame).contains(back.frame))
         back.tap()
         app.waitForScreen("screen.list")
-        let select = app.buttons["list.select"]
-        for _ in 0..<4 {
-            if isVisibleAboveDock(select) { break }
-            app.swipeDown()
-        }
-        XCTAssertTrue(isVisibleAboveDock(select), "The Select header control must be wholly visible before tapping")
-        select.tap()
+        // Select is in the list's ⋯, which floats at the page's top.
+        app.pickFromMenu("list.options", "Select tasks")
         app.waitForScreen("screen.select")
         XCTAssertFalse(app.dock("capture").exists, "The bulk bar takes the dock's place")
         for title in ["Renew passports", "Reserve the Nishiki market tour", "Pick up JR passes at Kyoto Station"] {
@@ -752,7 +746,11 @@ final class ScreensUITests: XCTestCase {
     func testFindLabelAndDone() {
         let app = launch(environment: ["OpenlistOpenRoute": "lists"])
         app.waitForScreen("screen.lists", timeout: 20)
-        app.buttons["#travel"].tap()
+        // The labels are in Lists' ⋯.
+        app.pickFromMenu("lists.more", "Labels")
+        let travel = app.buttons["#travel"]
+        XCTAssertTrue(travel.waitForExistence(timeout: 5))
+        travel.tap()
         app.waitForScreen("screen.find")
         // Every #travel task is in one list: the header names it once.
         XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))
@@ -862,12 +860,13 @@ final class ScreensUITests: XCTestCase {
     @MainActor
     func testLongPagesScrollClearOfTheDock() {
         let app = launch()
-        let lastRow = app.buttons["today.add"]
+        // Done today folds at Today's end.
+        let lastRow = app.buttons["today.done"]
         XCTAssertTrue(lastRow.waitForExistence(timeout: 10))
         for _ in 0..<3 { app.swipeUp() }
         sleep(1)
         snap(app, "today-scrolled")
-        let dock = app.otherElements["Tabs"]
+        let dock = app.otherElements["Main"]
         XCTAssertTrue(dock.exists)
         // The tab bar's 6 pt padding sits between its buttons and the capsule's edge.
         let gap = dock.frame.minY - lastRow.frame.maxY
