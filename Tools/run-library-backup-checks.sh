@@ -22,7 +22,7 @@ for model in openlist/Model/*.swift; do
     esac
 done
 xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -parse-as-library -o "$OUT/pre-2030-fixture" \
-  "${PRE2030_MODELS[@]}" Tools/LibraryBackupChecks/Pre2030Block.swift Tools/LibraryBackupChecks/Pre2030Fixture.swift \
+  "${PRE2030_MODELS[@]}" Tools/LibraryBackupChecks/Pre2030Block.swift Tools/LibraryBackupChecks/Pre2030Compatibility.swift Tools/LibraryBackupChecks/Pre2030Fixture.swift \
   Shared/ListAccent.swift Shared/ReviewSession.swift openlist/Services/MediaStore.swift openlist/Services/BlockTree.swift
 mkdir -p "$OUT/Pre2030"
 "$OUT/pre-2030-fixture" "$OUT/Pre2030/Source.store"
