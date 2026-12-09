@@ -181,9 +181,11 @@ private struct TodayPage: View {
         .modifier(MorningWalk(queue: $walk, total: $walkTotal))
         // The card drops in once Today is on show; leaving Today settles it
         // for the day.
-        .onAppear {
+        .task {
+            // Once the page has drawn as it is, so only the card moves.
             guard !leftovers.isEmpty, !morningDropped else { return }
-            withAnimation(style.fading(OLStyle.smooth).delay(0.25)) { morningDropped = true }
+            try? await Task.sleep(for: .milliseconds(350))
+            withAnimation(style.fading(OLStyle.smooth)) { morningDropped = true }
         }
         .onDisappear { if !leftovers.isEmpty, morningDropped { morningSettled = dayKey } }
         // The day cleared: a moment worth feeling, once.
