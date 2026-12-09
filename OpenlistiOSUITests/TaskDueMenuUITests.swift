@@ -74,11 +74,12 @@ final class TaskDueMenuUITests: XCTestCase {
         let daily = app.buttons["Every day"]
         XCTAssertTrue(daily.waitForExistence(timeout: 5))
         daily.tap()
-        let undo = app.buttons["tray.action"]
         XCTAssertTrue(app.staticTexts["Repeats every day"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.screen("dateSheet").exists, "The sheet stays up")
-        XCTAssertTrue(undo.isHittable, "Its Undo is on the sheet, not behind it")
-        undo.tap()
+        // The page's own tray is under the sheet; the sheet's is in reach.
+        let undo = app.buttons.matching(identifier: "tray.action").allElementsBoundByIndex.first(where: \.isHittable)
+        XCTAssertNotNil(undo, "Its Undo is on the sheet, not behind it")
+        undo?.tap()
 
         // Set takes the day already shown.
         app.buttons["dateSheet.deadline"].tap()
