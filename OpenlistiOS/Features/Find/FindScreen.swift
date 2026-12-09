@@ -257,7 +257,7 @@ private struct FindPage: View {
                     OLFlowLayout {
                         ForEach(lists) { list in
                             let key = language.key(for: list)
-                            OLChipButton(OLChip(list.displayTitle, glyph: ListIcon.isSymbolName(list.icon) ? nil : list.icon)) {
+                            OLChipButton(OLChip(list.displayTitle)) {
                                 add(key)
                             }
                             .accessibilityValue("\(library.openCount(in: list.id)) open")

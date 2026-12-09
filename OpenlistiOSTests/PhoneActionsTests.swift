@@ -6,6 +6,7 @@
 import Foundation
 import SwiftData
 import Testing
+import UIKit
 @testable import OpenlistiOS
 
 /// The completion dwell, the tray and its Undo, as the Mac's Workbench has them.
@@ -157,26 +158,42 @@ struct PhoneActionsTests {
     }
 
     /// Icon & colour: each pick is one step, whose Undo puts back only its own
-    /// change, and a pick the list already has is none.
+    /// change, and a pick the list already has is none. A symbol is one of
+    /// the ten, said by its name; the ring is said as the ring.
     @Test func appearanceHasUndo() throws {
         let phone = try TestPhone(seeded: true)
         let kyoto = try #require(phone.list("Weekend in Kyoto"))
-        phone.env.actions.setAppearance(icon: "🦊", for: kyoto)
-        #expect(kyoto.icon == "🦊")
-        #expect(phone.env.tray.message?.text == "Icon changed to 🦊")
+        #expect(OLListSymbol(icon: kyoto.icon) == nil, "An emoji wears the ring")
+        phone.env.actions.setAppearance(icon: OLListSymbol.bolt.systemName, for: kyoto)
+        #expect(kyoto.icon == "bolt")
+        #expect(OLListSymbol(icon: kyoto.icon) == .bolt)
+        #expect(phone.env.tray.message?.text == "Icon changed to Bolt")
         phone.env.tray.performAction()
         #expect(kyoto.icon == "🗻")
 
-        phone.env.actions.setAppearance(icon: "🦊", for: kyoto)
+        phone.env.actions.setAppearance(icon: OLListSymbol.code.systemName, for: kyoto)
         phone.env.actions.setAppearance(accent: .teal, for: kyoto)
         #expect(kyoto.accent == .teal)
         #expect(phone.env.tray.message?.text == "Colour changed to Teal")
         phone.env.tray.performAction()
         #expect(kyoto.accent == .violet)
-        #expect(kyoto.icon == "🦊")
+        #expect(OLListSymbol(icon: kyoto.icon) == .code)
 
-        phone.env.actions.setAppearance(icon: "🦊", accent: .violet, for: kyoto)
-        #expect(phone.env.tray.message == nil)
+        phone.env.actions.setAppearance(icon: OLListSymbol.code.systemName, accent: .violet, for: kyoto)
+        #expect(phone.env.tray.message == nil, "A pick it already has is none")
+
+        phone.env.actions.setAppearance(icon: OLListSymbol.ring, for: kyoto)
+        #expect(OLListSymbol(icon: kyoto.icon) == nil)
+        #expect(phone.env.tray.message?.text == "Icon changed to the ring")
+    }
+
+    /// The ten symbols are real SF Symbols and are told apart from emoji.
+    @Test func theTenListSymbolsAreSymbols() {
+        #expect(OLListSymbol.allCases.count == 10)
+        for symbol in OLListSymbol.allCases {
+            #expect(UIImage(systemName: symbol.systemName) != nil, "\(symbol.systemName)")
+            #expect(ListIcon.isSymbolName(symbol.systemName), "\(symbol.systemName)")
+        }
     }
 
     @Test func aWidgetTickSettlesAtOnce() throws {

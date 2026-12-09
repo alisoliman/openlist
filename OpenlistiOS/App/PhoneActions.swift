@@ -501,15 +501,17 @@ final class PhoneActions {
         }
     }
 
-    /// Icon & colour: the emoji or colour a list shows, each pick one step
-    /// with Undo, as on the Mac.
+    /// Icon & colour: the symbol (or the ring) or colour a list shows, each
+    /// pick one step with Undo, as on the Mac.
     func setAppearance(icon: String? = nil, accent: ListAccent? = nil, for list: TaskList) {
         let icon = icon == list.icon ? nil : icon
         let accent = accent == list.accent ? nil : accent
         guard icon != nil || accent != nil else { return }
         let before = (icon: list.icon, accent: list.accent)
-        let text = icon.map { "Icon changed to \($0)" } ?? "Colour changed to \(accent?.title ?? "")"
-        perform(text, icon: icon == nil ? "paintpalette" : "face.smiling", tone: .accent) { [store] changes in
+        let symbol = icon.flatMap(OLListSymbol.init(icon:))
+        let text = icon.map { _ in symbol.map { "Icon changed to \($0.title)" } ?? "Icon changed to the ring" }
+            ?? "Colour changed to \(accent?.title ?? "")"
+        perform(text, icon: icon == nil ? "paintpalette" : symbol?.systemName ?? "circle", tone: .accent) { [store] changes in
             store.setAppearance(icon: icon, accent: accent, for: list)
             changes.registerUndo(withTarget: store) { store in
                 MainActor.assumeIsolated {

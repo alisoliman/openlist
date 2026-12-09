@@ -699,7 +699,7 @@ private struct PadSidebar: View {
     }
 }
 
-/// A list's emoji on a neutral tile, as its card and page show it: the
+/// A list's symbol or ring on a neutral tile, never its emoji: the
 /// surface, a step up from the sidebar's grey and from the selection's,
 /// with a hairline at its edge with Increase Contrast. 28 pt, so the row
 /// keeps the system sidebar's 44 pt; the places' glyphs line up with it.

@@ -4,198 +4,125 @@
 //
 
 import SwiftUI
-import UIKit
 
-/// A list's Icon & colour, from its page's disc or menu, as the Mac's Icon &
-/// Colour: the list colours, the suggested emoji and any other from the
-/// emoji keyboard. A designed picker, not a form (docs/design/ios-taste/C.md):
-/// a live miniature of the list's header on top, then the colours as discs
-/// in rows as even as the width allows, and the emoji: a field for any
-/// emoji first, where it shows without scrolling at every text size, then
-/// the suggestions as a grid on neutral tiles. Each pick shows at once, one
-/// step with Undo. It opens full height and scrolls.
+/// A list's appearance (`PhoneListStyle`): its cover with its mark and name,
+/// the eleven list colours, and the ten symbols. A list is drawn as its
+/// progress ring in its colour until a symbol is picked, which then takes
+/// the ring's place in the same colour; picking the symbol on show again
+/// goes back to the ring (PLAN.md, "List icons"). Emoji stay in the data
+/// for older versions and other devices, but are neither drawn nor offered.
+/// Each pick shows at once, one step with Undo.
 struct ListAppearanceSheet: View {
     let list: TaskList
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
     @Environment(\.dismiss) private var dismiss
 
-    private static let emojiColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
+    private static let symbolColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 5)
 
     var body: some View {
-        let glyph = list.glyph
         let hex = list.accent.hex
+        let symbol = OLListSymbol(icon: list.icon)
+        let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
+        let progress = figures.total > 0 ? Double(figures.total - figures.open) / Double(figures.total) : 0
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Icon & colour").font(OLFont.linkStrong).accessibilityAddTraits(.isHeader)
+                Text(list.displayTitle)
+                    .font(.title2.weight(.bold))
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(.olLink(strong: true))
             }
-            .padding(.top, 14)
-            .padding(.bottom, 10)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    OLListPosterPreview(title: list.displayTitle, icon: glyph, hex: hex)
-                    OLGroup("Colour", topSpacing: 20) {
-                        // In ink, as every word is (O2): the disc says the colour.
-                        Text(list.accent.title)
-                            .font(OLFont.groupHeader)
-                            .foregroundStyle(OL.ink)
-                            .accessibilityHidden(true)
-                    } content: {
-                        OLEvenGrid(cell: 48, spacing: 4) {
-                            ForEach(ListAccent.allCases) { accent in
-                                let isOn = list.accent == accent
-                                Button { env.actions.setAppearance(accent: accent, for: list) } label: {
-                                    OLColourSwatch(hex: accent.hex, isOn: isOn)
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(OLPressStyle())
-                                .accessibilityLabel(accent.title)
-                                .accessibilityAddTraits(isOn ? .isSelected : [])
-                                .accessibilityIdentifier("appearance.colour.\(accent.rawValue)")
+                VStack(alignment: .leading, spacing: 18) {
+                    cover(hex: hex, symbol: symbol, progress: progress)
+                    OLEvenGrid(cell: 48, spacing: 8) {
+                        ForEach(ListAccent.allCases) { accent in
+                            let isOn = list.accent == accent
+                            Button { env.actions.setAppearance(accent: accent, for: list) } label: {
+                                OLColourSwatch(hex: accent.hex, isOn: isOn)
+                                    .frame(maxWidth: .infinity)
                             }
+                            .buttonStyle(OLPressStyle())
+                            .accessibilityLabel(accent.title)
+                            .accessibilityAddTraits(isOn ? .isSelected : [])
+                            .accessibilityIdentifier("appearance.colour.\(accent.rawValue)")
                         }
-                        .padding(8)
-                        .olCard()
-                        .olFeedback(.selection, trigger: list.accent)
                     }
-                    OLGroup("Icon", topSpacing: 20) {
-                        VStack(spacing: 0) {
-                            otherEmoji(glyph)
-                            LazyVGrid(columns: Self.emojiColumns, spacing: 4) {
-                                ForEach(ListIcon.suggestions, id: \.self) { emoji in
-                                    Button { env.actions.setAppearance(icon: emoji, for: list) } label: {
-                                        EmojiCell(emoji: emoji, isOn: glyph == emoji)
-                                    }
-                                    .buttonStyle(OLPressStyle())
-                                    .accessibilityAddTraits(glyph == emoji ? .isSelected : [])
-                                    .accessibilityIdentifier("appearance.icon.\(emoji)")
-                                }
+                    .olHaptic(.selection, trigger: list.accent)
+                    LazyVGrid(columns: Self.symbolColumns, spacing: 10) {
+                        ForEach(OLListSymbol.allCases) { option in
+                            let isOn = symbol == option
+                            Button {
+                                // The symbol on show again: back to the ring.
+                                env.actions.setAppearance(icon: isOn ? OLListSymbol.ring : option.systemName, for: list)
+                            } label: {
+                                SymbolCell(symbol: option, hex: hex, isOn: isOn)
                             }
-                            .padding(10)
-                            .overlay(alignment: .top) { OLSeparatorLine(separator: .inset(16)) }
-                            .olFeedback(.selection, trigger: glyph)
+                            .buttonStyle(OLPressStyle())
+                            .accessibilityLabel("\(option.title) icon")
+                            .accessibilityHint(isOn ? "Goes back to the ring" : "")
+                            .accessibilityAddTraits(isOn ? .isSelected : [])
+                            .accessibilityIdentifier("appearance.symbol.\(option.rawValue)")
                         }
-                        .olCard()
                     }
+                    .olHaptic(.selection, trigger: list.icon)
                 }
                 .padding(.bottom, 12)
             }
             .scrollBounceBehavior(.basedOnSize)
-            // There's more below at the larger text sizes and in an iPad's
-            // shorter sheet: the indicator says so as it opens.
             .scrollIndicatorsFlash(onAppear: true)
-            // The emoji keyboard has no key that puts it away.
-            .scrollDismissesKeyboard(.immediately)
             .accessibilityIdentifier("appearance.scroll")
         }
-        .padding(.horizontal, OLMetrics.gutter)
+        .padding(.horizontal, 24)
         .presentationDetents([.large])
         .olSheet()
     }
 
-    /// Any emoji the suggestions don't have, from the emoji keyboard, with
-    /// the list's own beside it while it's one of those. First in the card,
-    /// so it's on screen as the sheet opens, whatever the text size.
-    private func otherEmoji(_ glyph: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "face.smiling").foregroundStyle(OL.muted).accessibilityHidden(true)
-            EmojiField(prompt: "Any emoji") { env.actions.setAppearance(icon: $0, for: list) }
-                .frame(maxWidth: .infinity)
-            if !ListIcon.suggestions.contains(glyph), !ListIcon.isSymbolName(glyph) {
-                EmojiCell(emoji: glyph, isOn: true)
-                    .frame(width: 48)
-                    .padding(.vertical, 4)
-                    .accessibilityAddTraits(.isSelected)
-            }
+    /// The list's cover: its colour, its mark in white and its name.
+    private func cover(hex: UInt32, symbol: OLListSymbol?, progress: Double) -> some View {
+        let colour = OLColorPair.color(hex)
+        return HStack(spacing: 10) {
+            OLListMark(symbol: symbol, hex: 0xFFFFFF, progress: progress, size: 24)
+            Text(list.displayTitle)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+            Spacer(minLength: 0)
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 10)
-        .frame(minHeight: 52)
+        .padding(.horizontal, 18)
+        .padding(.top, 48)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .bottomLeading)
+        .background(LinearGradient(colors: [colour, colour.opacity(0.72)], startPoint: .topLeading,
+                                   endPoint: .bottomTrailing),
+                    in: .rect(cornerRadius: 20, style: .continuous))
+        .background(OL.card, in: .rect(cornerRadius: 20, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(list.displayTitle), \(list.accent.title)\(symbol.map { ", \($0.title)" } ?? "")")
+        .accessibilityIdentifier("appearance.cover")
     }
 }
 
-/// An emoji to pick, on the neutral tile every list's emoji sits on
-/// (`OLListTile.fill`, owner decision O1), so the grid reads as the icons
-/// will, not as the list's colour. The list's own is ringed in ink, so the
-/// pick shows by the ring's shape, not by a colour.
-private struct EmojiCell: View {
-    let emoji: String
+/// A symbol to pick, on a well; the list's own on a wash of its colour, in
+/// its colour.
+private struct SymbolCell: View {
+    let symbol: OLListSymbol
+    let hex: UInt32
     let isOn: Bool
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        Text(emoji)
-            .font(.system(size: 26))
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let colour = OLColorPair.color(hex)
+        Image(systemName: symbol.systemName)
+            .font(.system(size: 19, weight: .medium))
+            .foregroundStyle(isOn ? colour : OL.ink)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background { shape.fill(OLListTile.fill) }
-            .overlay {
-                // With Increase Contrast every tile has its edge, as the list's own tile does.
-                if isOn { shape.strokeBorder(OL.ink, lineWidth: 2.5) }
-                else if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) }
-            }
+            .background(isOn ? colour.opacity(0.14) : OL.sunken, in: shape)
             .contentShape(shape)
             .contentShape(.hoverEffect, shape)
-    }
-}
-
-/// A field that opens on the emoji keyboard, where the phone has one. An
-/// emoji typed or pasted goes to `pick`, and the field empties and puts the
-/// keyboard away, so the pick shows; whatever isn't one doesn't stay.
-private struct EmojiField: UIViewRepresentable {
-    let prompt: String
-    let pick: (String) -> Void
-
-    func makeUIView(context: Context) -> EmojiTextField {
-        let field = EmojiTextField()
-        field.placeholder = prompt
-        field.font = .preferredFont(forTextStyle: .callout)
-        field.adjustsFontForContentSizeCategory = true
-        field.autocorrectionType = .no
-        field.spellCheckingType = .no
-        field.returnKeyType = .done
-        field.accessibilityIdentifier = "appearance.emoji"
-        field.delegate = context.coordinator
-        field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
-        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return field
-    }
-
-    func updateUIView(_ field: EmojiTextField, context: Context) {
-        context.coordinator.pick = pick
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(pick: pick) }
-
-    final class Coordinator: NSObject, UITextFieldDelegate {
-        var pick: (String) -> Void
-
-        init(pick: @escaping (String) -> Void) { self.pick = pick }
-
-        @objc func changed(_ field: UITextField) {
-            // Not while a keyboard is still composing what it will insert.
-            guard let text = field.text, !text.isEmpty, field.markedTextRange == nil else { return }
-            field.text = ""
-            guard let emoji = ListIcon.emoji(in: text) else { return }
-            pick(emoji)
-            field.resignFirstResponder()
-        }
-
-        func textFieldShouldReturn(_ field: UITextField) -> Bool {
-            field.resignFirstResponder()
-            return false
-        }
-    }
-}
-
-/// Asks for the emoji keyboard rather than the one last used.
-private final class EmojiTextField: UITextField {
-    // A context of its own is what lets the field choose its keyboard.
-    override var textInputContextIdentifier: String? { "" }
-
-    override var textInputMode: UITextInputMode? {
-        UITextInputMode.activeInputModes.first { $0.primaryLanguage == "emoji" } ?? super.textInputMode
     }
 }

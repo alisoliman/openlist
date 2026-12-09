@@ -1,8 +1,10 @@
 import XCTest
 
 /// A list's Icon & colour, from its page: the ring (the list's icon, in
-/// its colour) and the menu open it, any emoji from the field, a colour and
-/// a suggestion show at once, and the list keeps them.
+/// its colour) and the menu open it; a colour and one of the ten symbols
+/// show at once, the symbol in the ring's place, and the list keeps them.
+/// Picking the symbol on show again goes back to the ring. No emoji are
+/// offered (PLAN.md, "List icons").
 final class ListAppearanceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -16,79 +18,56 @@ final class ListAppearanceUITests: XCTestCase {
         XCTAssertEqual(tile.value as? String, "Violet", "The ring wears the list's colour")
         tile.tap()
 
-        let field = app.textFields["appearance.emoji"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["appearance.icon.🗻"].isSelected)
+        let bolt = app.buttons["appearance.symbol.bolt"]
+        XCTAssertTrue(bolt.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'appearance.symbol.'")).count, 10,
+                       "The ten symbols")
+        XCTAssertFalse(app.textFields.firstMatch.exists, "No emoji field")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'appearance.symbol.' AND selected == true")).count, 0,
+                       "An emoji list wears the ring: no symbol is picked")
         snapshot(app, "list-appearance-sheet")
-        focus(field, in: app)
-        field.typeText("🦊")
-        let fox = app.staticTexts["🦊"]
-        XCTAssertTrue(fox.waitForExistence(timeout: 5), "An emoji of the list's own shows beside the field")
-        XCTAssertFalse(app.buttons["appearance.icon.🗻"].isSelected)
-        XCTAssertEqual(field.value as? String, "Any emoji", "The field empties for the next")
-        // Gone from the screen: a minimized keyboard can stay in the
-        // accessibility tree for a while after typing (KeyboardTyping.swift).
-        XCTAssertTrue(app.waitForKeyboardToGo(timeout: 5), "The pick puts the keyboard away")
-        snapshot(app, "list-appearance-own-emoji")
-        focus(field, in: app)
-        app.type("abc", into: field)
-        XCTAssertEqual(field.value as? String, "Any emoji", "Letters are no icon")
-        XCTAssertTrue(fox.exists)
+        bolt.tap()
+        XCTAssertTrue(bolt.isSelected)
+        let cover = app.descendants(matching: .any)["appearance.cover"]
+        XCTAssertEqual(cover.label, "Weekend in Kyoto, Violet, Bolt", "The cover shows the symbol at once")
 
         let teal = app.buttons["appearance.colour.teal"]
         reveal(teal, in: app)
         teal.tap()
         XCTAssertTrue(teal.isSelected)
         XCTAssertFalse(app.buttons["appearance.colour.violet"].isSelected)
+        snapshot(app, "list-appearance-symbol")
         app.buttons["Done"].tap()
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
-        XCTAssertEqual(tile.value as? String, "Teal")
+        XCTAssertEqual(tile.value as? String, "Teal, Bolt")
 
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
-        XCTAssertEqual(tile.value as? String, "Teal", "The list keeps its colour")
+        XCTAssertEqual(tile.value as? String, "Teal, Bolt", "The list keeps its colour and symbol")
         app.buttons["list.options"].tap()
         // The menu's item, which shares its name with the tile.
         app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Icon & colour", "list.icon")).firstMatch.tap()
-        XCTAssertTrue(fox.waitForExistence(timeout: 5))
-        let seedling = app.buttons["appearance.icon.🌱"]
-        seedling.tap()
-        XCTAssertTrue(seedling.isSelected)
-        XCTAssertTrue(waitForAbsence(of: fox), "A suggestion takes the place of the list's own")
+        XCTAssertTrue(bolt.waitForExistence(timeout: 5))
+        XCTAssertTrue(bolt.isSelected)
+        bolt.tap()
+        XCTAssertFalse(bolt.isSelected, "The symbol on show again goes back to the ring")
         reveal(teal, in: app)
         XCTAssertTrue(teal.isSelected, "The list keeps its colour")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        XCTAssertEqual(tile.value as? String, "Teal")
     }
 
-    /// Taps `field` until the keyboard is up: a loaded simulator can drop the
-    /// first tap while it brings up its first keyboard.
-    @MainActor
-    private func focus(_ field: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<2 where !app.keyboardIsOnScreen {
-            field.tap()
-            _ = app.waitForKeyboardToShow()
-        }
-        XCTAssertTrue(app.keyboardIsOnScreen)
-    }
-
-    /// Scrolls the sheet, which puts any keyboard away, until `element` is
-    /// on screen. The drag starts high in the sheet, clear of the keyboard,
-    /// whose keys a swipe would type.
+    /// Scrolls the sheet until `element` is on screen.
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         let scroll = app.scrollViews["appearance.scroll"]
-        for _ in 0..<4 where !(element.exists && element.isHittable && !app.keyboardIsOnScreen) {
-            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        for _ in 0..<4 where !(element.exists && element.isHittable) {
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)))
         }
-        XCTAssertFalse(app.keyboardIsOnScreen)
         XCTAssertTrue(element.isHittable)
-    }
-
-    @MainActor
-    private func waitForAbsence(of element: XCUIElement) -> Bool {
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
-        return XCTWaiter().wait(for: [gone], timeout: 5) == .completed
     }
 
     @MainActor

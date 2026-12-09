@@ -120,7 +120,7 @@ struct ListsScreen: View {
 
     private func card(_ list: TaskList) -> some View {
         let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
-        return OLListTileCard(title: list.displayTitle, hex: list.accent.hex,
+        return OLListTileCard(title: list.displayTitle, hex: list.accent.hex, symbol: OLListSymbol(icon: list.icon),
                               progress: figures.total > 0 ? Double(figures.total - figures.open) / Double(figures.total) : 0,
                               value: library.cardDetail(for: list)) { env.navigator.open(.list(list.id)) }
             .contextMenu { ListMenuItems(list: list) }

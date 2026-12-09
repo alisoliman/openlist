@@ -212,12 +212,12 @@ struct ListPageScreen: View {
         return done == 0 ? "\(open) open" : "\(open) open · \(done) of \(total) done"
     }
 
-    /// The list's ring in its colour, which opens its Icon & colour; the
-    /// Inbox's tray.
+    /// The list's ring, or its symbol, in its colour, which opens its Icon
+    /// & colour; the Inbox's tray.
     @ViewBuilder private func tile(_ list: TaskList?, progress: Double) -> some View {
         if let list, !list.isSystemInbox {
             Button { editsAppearance = true } label: {
-                OLListRing(hex: list.accent.hex, progress: progress, size: 30)
+                OLListMark(list: list, progress: progress, size: 30)
                     .frame(width: 44, height: 44)
                     .contentShape(.circle)
                     .contentShape(.hoverEffect, .circle)
@@ -225,9 +225,11 @@ struct ListPageScreen: View {
             .buttonStyle(OLPressStyle(hover: .lift))
             .padding(-7)
             .accessibilityLabel("Icon & colour")
-            // Its colour: the ring is the list's icon now, its emoji no
-            // longer drawn (PLAN.md, "List icons").
-            .accessibilityValue(list.accent.title)
+            // Its colour, and its symbol if it has one: the ring is the
+            // list's icon otherwise, its emoji no longer drawn (PLAN.md,
+            // "List icons").
+            .accessibilityValue([list.accent.title, OLListSymbol(icon: list.icon)?.title]
+                .compactMap(\.self).joined(separator: ", "))
             .accessibilityIdentifier("list.icon")
         } else {
             OLInboxMark(size: 34)
@@ -341,7 +343,7 @@ struct ListChildCard: View {
         let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
         Button(action: action) {
             HStack(spacing: 12) {
-                OLListRing(hex: list.accent.hex,
+                OLListMark(list: list,
                            progress: figures.total > 0 ? Double(figures.total - figures.open) / Double(figures.total) : 0,
                            size: 18)
                 Text(list.displayTitle)

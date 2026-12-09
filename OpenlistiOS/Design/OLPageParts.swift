@@ -419,6 +419,76 @@ struct OLListRing: View {
     }
 }
 
+/// The ten symbols a list can wear instead of its ring (`PhoneListStyle`),
+/// stored in `TaskList.icon` as their SF Symbol names.
+enum OLListSymbol: String, CaseIterable, Identifiable {
+    case folder, note, bolt, cloud, palette, key, code, hand, bell, flag
+
+    var id: String { rawValue }
+
+    var systemName: String {
+        switch self {
+        case .folder: "folder"
+        case .note: "note.text"
+        case .bolt: "bolt"
+        case .cloud: "cloud"
+        case .palette: "paintpalette"
+        case .key: "key"
+        case .code: "chevron.left.forwardslash.chevron.right"
+        case .hand: "hand.raised"
+        case .bell: "bell"
+        case .flag: "flag"
+        }
+    }
+
+    var title: String { rawValue.capitalized }
+
+    /// What the icon stores to go back to the ring: the default the model
+    /// gives a new list, an emoji, which isn't drawn.
+    static let ring = "📋"
+
+    /// The symbol `icon` names, or nil for the ring (an emoji, or a symbol
+    /// from elsewhere).
+    init?(icon: String) {
+        guard let match = Self.allCases.first(where: { $0.systemName == icon }) else { return nil }
+        self = match
+    }
+}
+
+/// A list's mark: its symbol in its colour, else its progress ring.
+struct OLListMark: View {
+    let symbol: OLListSymbol?
+    let hex: UInt32
+    var progress: Double = 0
+    var size: CGFloat = 28
+    var drawsIn = false
+
+    init(symbol: OLListSymbol?, hex: UInt32, progress: Double = 0, size: CGFloat = 28, drawsIn: Bool = false) {
+        self.symbol = symbol
+        self.hex = hex
+        self.progress = progress
+        self.size = size
+        self.drawsIn = drawsIn
+    }
+
+    init(list: TaskList, progress: Double, size: CGFloat = 28, drawsIn: Bool = false) {
+        self.init(symbol: OLListSymbol(icon: list.icon), hex: list.accent.hex, progress: progress, size: size,
+                  drawsIn: drawsIn)
+    }
+
+    var body: some View {
+        if let symbol {
+            Image(systemName: symbol.systemName)
+                .font(.system(size: size * 0.78, weight: .medium))
+                .foregroundStyle(OLColorPair.color(hex))
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        } else {
+            OLListRing(hex: hex, progress: progress, size: size, drawsIn: drawsIn)
+        }
+    }
+}
+
 /// The Inbox's mark: the tray in ink on a faint, rounded well.
 struct OLInboxMark: View {
     var size: CGFloat = 36
@@ -471,11 +541,12 @@ struct OLInboxCard: View {
     }
 }
 
-/// A list's tile on Lists: its ring in its colour over its name, 16 pt
+/// A list's tile on Lists: its ring, or its symbol, in its colour over its name, 16 pt
 /// semibold, on white over the ground, 104 pt tall at least.
 struct OLListTileCard: View {
     let title: String
     let hex: UInt32
+    var symbol: OLListSymbol?
     let progress: Double
     var value: String?
     let action: () -> Void
@@ -483,7 +554,7 @@ struct OLListTileCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 22) {
-                OLListRing(hex: hex, progress: progress, drawsIn: true)
+                OLListMark(symbol: symbol, hex: hex, progress: progress, drawsIn: true)
                 Text(title)
                     .font(OLFont.rowTitle.weight(.semibold))
                     .foregroundStyle(OL.ink)
