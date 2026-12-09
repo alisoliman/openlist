@@ -929,6 +929,16 @@ final class PhoneActions {
         let open = tasks.filter { $0.isTask && !$0.isCompleted && !closing.contains($0.id) }
         guard !open.isEmpty else { return false }
         let now = clock.now
+        // One repeating task moved to another day, or tonight, asks first
+        // (`PhoneRepeatMove`), as `schedule` and `scheduleTonight` do.
+        if open.count == 1, let day = when.date {
+            let target = keepsTime && !when.includesTime && !when.isEvening
+                ? open[0].when.moved(to: day, calendar: settings.calendar) : when
+            if let question = RepeatMoveRequest(task: open[0], to: target, calendar: settings.calendar) {
+                askRepeatMove(question)
+                return true
+            }
+        }
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         let changed = store.setWhen(when, for: open, keepsTime: keepsTime, now: now, undoManager: changes)
