@@ -281,7 +281,9 @@ struct DatePanel: View {
         } label: {
             VStack(spacing: 4) {
                 Text(day.formatted(Date.FormatStyle(calendar: calendar).day()))
-                    .font(.system(size: 17, weight: lit ? .semibold : .regular).monospacedDigit())
+                    .font(.body.weight(lit ? .semibold : .regular).monospacedDigit())
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
                 HStack(spacing: 2) {
                     ForEach(0..<dots, id: \.self) { _ in
                         Circle().fill(lit ? OL.onAccent : Self.busyDot.color).frame(width: 4, height: 4)
