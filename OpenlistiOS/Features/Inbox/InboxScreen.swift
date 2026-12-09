@@ -5,14 +5,14 @@
 
 import SwiftUI
 
-/// The Inbox (mockup 07), a utility screen: how many are still to triage at
-/// hero scale over a bar of how long they've waited, Triage one by one as
-/// its one filled button, then the captures, newest first, each with how
-/// long ago it came in (docs/design/ios-taste/B.md). Ticking one dwells
-/// with Undo, a date offers other days, and the rest of a row opens it. Select picks
-/// several to file, date or clear at once. What's snoozed waits at the end,
-/// each with the day it's back. Under them, the lists' tasks without a date
-/// open triage's No date pass.
+/// The Inbox as the 2030 canvas draws it (`PhoneInboxList`): the first of
+/// the lists, opened as a document with the tray beside its name, "File 3
+/// tasks" as its one ink button (Triage one by one), then the captures,
+/// newest first, each with where and when it came in. Ticking one dwells
+/// with Undo, a date offers other days, and the rest of a row opens it.
+/// ⋯ selects several to file, date or clear at once, and opens the lists'
+/// tasks without a date. What's snoozed waits at the end, each with the day
+/// it's back.
 ///
 /// On a window wide enough for two columns (an iPad's, either way up), the
 /// Inbox triages in place: the rows on the left, and on the right the
@@ -129,21 +129,45 @@ struct InboxScreen: View {
         let selectable = (captures + snoozed).filter { !$0.isCompleted }
         let pick: ((Block) -> Void)? = beside ? { self.picked = $0.id } : nil
         return OLScreen(identifier: PhoneRoute.inbox.screenIdentifier) {
-            OLTopBar {
-                OLTitle("Inbox").padding(.leading, 10)
-            } trailing: {
-                HStack(spacing: 4) {
-                    OLIconButton("checkmark.circle", label: "Select tasks", kind: .bare, iconSize: 22) { isSelecting = true }
-                        .disabled(selectable.isEmpty)
-                        .accessibilityHint(selectable.isEmpty ? "No open tasks to select" : "")
-                        .accessibilityIdentifier("inbox.select")
-                    if !showsWorkspaceToolbar {
-                        OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
-                            .accessibilityIdentifier("inbox.settings")
+            VStack(alignment: .leading, spacing: 0) {
+                OLPageBar {
+                    if !env.isSidebarPlace(.inbox, showsSidebar: showsWorkspaceToolbar) {
+                        OLRoundBackButton(env.backTitle(for: .inbox)) { navigator.pop() }
                     }
+                } trailing: {
+                    Menu {
+                        Button("Select tasks", systemImage: "checkmark.circle") { isSelecting = true }
+                            .disabled(selectable.isEmpty)
+                            .accessibilityIdentifier("inbox.select")
+                        if undated > 0 {
+                            Button("\(undated) without a date in your lists", systemImage: "calendar") {
+                                // Everything left was set aside this session: go over it again.
+                                if undatedLeft == 0 { env.undatedTriage.reviewKept() }
+                                navigator.open(.triage(.undated))
+                            }
+                            .accessibilityIdentifier("inbox.undated")
+                        }
+                        if toTriage == 0 && kept > 0 {
+                            Button("Review what you skipped", systemImage: "arrow.uturn.backward") {
+                                env.triage.reviewKept()
+                                navigator.open(.triage(.inbox))
+                            }
+                            .accessibilityIdentifier("inbox.reviewKept")
+                        }
+                    } label: {
+                        OLRoundGlyph(symbol: "ellipsis")
+                    }
+                    .buttonStyle(OLPressStyle(scale: 0.96))
+                    .accessibilityLabel("More")
+                    .accessibilityIdentifier("inbox.more")
                 }
+                HStack(spacing: 12) {
+                    OLInboxMark(size: 34)
+                    OLTitle("Inbox", size: 32)
+                }
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 18)
             }
-            .padding(.top, 4)
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
         } content: {
             // One column, so the first row's place in it holds still as it
@@ -161,56 +185,32 @@ struct InboxScreen: View {
                             .padding(.top, OLMetrics.headerGap)
                     }
                 } else {
-                    InboxSummary(queue: queue, kept: kept, now: now, calendar: env.settings.calendar)
-                        .padding(.top, 12)
-                    if beside {
-                        // The card beside the rows is the pass.
-                    } else if toTriage > 0 || kept == 0 {
-                        // The screen's one filled button.
-                        Button { navigator.open(.triage(.inbox)) } label: {
-                            OLPrimaryLabel("Triage one by one", block: true)
-                        }
-                        .olPrimaryButton(block: true)
-                        .padding(.top, OLMetrics.headerGap)
-                        .disabled(toTriage == 0 && captures.isEmpty)
-                        .accessibilityIdentifier("inbox.triage")
-                    } else {
-                        // Everything left was skipped this session: go over it again.
-                        Button("Review what you skipped") {
-                            env.triage.reviewKept()
-                            navigator.open(.triage(.inbox))
-                        }
-                        .buttonStyle(.olOutline(block: true))
-                        .padding(.top, OLMetrics.headerGap)
-                        .accessibilityIdentifier("inbox.reviewKept")
+                    if !beside, toTriage > 0 {
+                        // The screen's one ink button; beside the rows the
+                        // card is the pass.
+                        InboxFileButton(count: toTriage) { navigator.open(.triage(.inbox)) }
+                            .padding(.horizontal, OLMetrics.contentInset)
+                            .padding(.top, 16)
                     }
                     if !captures.isEmpty {
                         rows(outline.rows(for: captures, rootIDs: rootIDs, expanded: expanded, closing: closing, now: now),
                              now: now, picked: picked, pick: pick)
                             .modifier(FirstRowTop(measures: beside) { rowsTop = $0 })
-                            .padding(.top, beside ? OLMetrics.headerGap : OLMetrics.groupGap)
+                            .padding(.top, 18)
                     }
                     if !snoozed.isEmpty {
                         // Back by themselves on their day.
-                        OLGroup("Snoozed") {
-                            rows(outline.rows(for: snoozed, rootIDs: rootIDs, expanded: expanded, closing: closing,
-                                              now: now, includesSnoozed: true), now: now, picked: picked, pick: pick)
-                                .modifier(FirstRowTop(measures: beside && captures.isEmpty) { rowsTop = $0 })
-                        }
-                        .accessibilityIdentifier("inbox.snoozed")
+                        OLQuietHeader("Snoozed", symbol: "moon")
+                            .padding(.top, 20)
+                        rows(outline.rows(for: snoozed, rootIDs: rootIDs, expanded: expanded, closing: closing,
+                                          now: now, includesSnoozed: true), now: now, picked: picked, pick: pick)
+                            .modifier(FirstRowTop(measures: beside && captures.isEmpty) { rowsTop = $0 })
+                            .padding(.top, 4)
+                            .accessibilityIdentifier("inbox.snoozed")
                     }
-                }
-                if undated > 0 {
-                    // Not the captures above, which have no date either.
-                    OLLinkRow("without a date in your lists", count: undated) {
-                        // Everything left was set aside this session: go over it again.
-                        if undatedLeft == 0 { env.undatedTriage.reviewKept() }
-                        navigator.open(.triage(.undated))
-                    }
-                    .accessibilityHint("Triages them one by one")
-                    .accessibilityIdentifier("inbox.undated")
                 }
             }
+            .environment(\.olRowDensity, .list)
             .frame(maxWidth: .infinity, alignment: .leading)
             .coordinateSpace(.named(FirstRowTop.space))
         }
@@ -219,8 +219,8 @@ struct InboxScreen: View {
     /// `pick`: beside the card, what a tap on a row does instead of opening
     /// it; the row `picked` is lit.
     private func rows(_ rows: [InboxTaskOutline.Row], now: Date, picked: UUID?, pick: ((Block) -> Void)?) -> some View {
-        OLCardRows(rows, lazy: true, depth: \.depth, shadow: .softCard) { row, separator in
-            PhoneTaskDisclosureRow(taskTitle: row.task.displayTitle, separator: separator, progress: row.progress,
+        OLPageRows(rows, lined: false, lazy: true, depth: \.depth) { row, _ in
+            PhoneTaskDisclosureRow(taskTitle: row.task.displayTitle, separator: .none, progress: row.progress,
                                    isExpanded: row.isExpanded, identifier: "inbox.disclosure.\(row.id)",
                                    toggle: row.progress == nil ? nil : { toggle(row.id) }, labelFont: .caption) {
                 InboxRow(task: row.task, depth: row.depth, now: now, isPicked: row.id == picked, pick: pick)
@@ -468,7 +468,7 @@ private struct InboxRow: View {
                       state: PhoneTaskRow.check(for: task, closing: closing, now: now, calendar: env.settings.calendar),
                       priority: task.isCompleted ? .none : task.priority,
                       starred: task.isStarred && !task.isCompleted,
-                      depth: depth, subtitle: details.subtitle, emphasizesTitle: true, trailing: details.trailing,
+                      depth: depth, subtitle: details.subtitle, trailing: details.trailing,
                       onToggle: { env.actions.toggle(task) },
                       onOpen: { if let pick, !task.isCompleted { pick(task) } else { env.navigator.open(.taskDetail(task.id)) } },
                       openHint: pick != nil && !task.isCompleted ? "Shows its triage card" : "Opens the task",
@@ -494,6 +494,53 @@ private struct InboxRow: View {
             return (nil, .due(PhoneTaskRow.withTime(due, of: task, now: now, calendar: calendar),
                               hasTime: task.includesTime && due.tone != .late))
         }
-        return (CompactText.age(of: task.createdAt, now: now), nil)
+        return (depth == 0 ? Self.source(of: task, now: now, calendar: calendar) : nil, nil)
+    }
+
+    /// Where and when a capture came in, "Share sheet · 2 h ago". Until
+    /// tasks keep their source (PLAN.md, "Source"), when alone.
+    static func source(of task: Block, now: Date, calendar: Calendar) -> String {
+        let minutes = Int(now.timeIntervalSince(task.createdAt) / 60)
+        let days = CompactText.dayOffset(from: now, to: task.createdAt, calendar: calendar)
+        let when = switch (minutes, days) {
+        case (..<1, _): "Just now"
+        case (..<60, 0): "\(minutes) min ago"
+        case (_, 0): "\(minutes / 60) h ago"
+        case (_, -1): "Yesterday"
+        case (_, -6 ... -2): CompactText.weekday(task.createdAt, calendar: calendar)
+        default: CompactText.day(task.createdAt, now: now, calendar: calendar)
+        }
+        return when
+    }
+}
+
+/// The Inbox's ink button: the tray, "File 3 tasks" and a chevron, on a
+/// 48 pt capsule of the ink.
+private struct InboxFileButton: View {
+    let count: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                OLTrayGlyph()
+                    .foregroundStyle(OL.onAccent)
+                    .frame(width: 18, height: 18)
+                Text(count == 1 ? "File 1 task" : "File \(count) tasks")
+                    .font(OLFont.button)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentTransition(.numericText(value: Double(count)))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .foregroundStyle(OL.onAccent)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 48)
+            .background { Capsule().fill(OL.accent).olShadow(.float) }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(OLPressStyle(scale: 0.98))
+        .accessibilityHint("Files them one by one")
+        .accessibilityIdentifier("inbox.triage")
     }
 }
