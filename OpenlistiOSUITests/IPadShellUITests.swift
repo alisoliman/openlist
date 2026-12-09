@@ -378,8 +378,7 @@ final class IPadShellUITests: XCTestCase {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:Renew passports"])
         app.launch()
         app.waitForScreen("screen.taskDetail", timeout: 20)
-        let plus = app.buttons["pad.capture"]
-        XCTAssertFalse(plus.exists && plus.isHittable, "The task's page has the + away")
+        XCTAssertFalse(app.buttons["pad.capture"].exists, "The task's page has the + away, out of reach")
         app.typeKey("n", modifierFlags: .command)
         let capture = app.waitForScreen("screen.capture")
         capture.buttons["Cancel"].tap()

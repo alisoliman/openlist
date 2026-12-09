@@ -178,6 +178,7 @@ private struct PadPlus: View {
             .scaleEffect(isShown || style.reduceMotion ? 1 : 0.8)
             .opacity(isShown ? 1 : 0)
             .allowsHitTesting(isShown)
+            .disabled(!isShown)
             .animation(style.fading(OLStyle.smooth), value: isShown)
             .modifier(PadCapturePopover())
     }
@@ -194,10 +195,8 @@ private struct PadPlus: View {
                 navigator.open(.capture(request))
             }, typeTask: {
                 navigator.open(.capture(navigator.captureRequest))
-            })
+            }, isEnabled: isShown)
             .accessibilityIdentifier("pad.capture")
-            // Here, not round the +, where it would undo its glyph's hiding.
-            .accessibilityHidden(!isShown)
         }
         .frame(width: PadLayout.plusSize, height: PadLayout.plusSize)
         .background { Circle().fill(OL.accent).olShadow(.fab) }
@@ -244,8 +243,10 @@ private struct PadCapturePopover: ViewModifier {
         }
     }
 
+    /// Capture while the navigator has the sidebar's layout; its sheet's
+    /// otherwise, which the shell presents.
     private func request(_ navigator: PhoneNavigator) -> CaptureRequest? {
-        guard case let .capture(request) = navigator.sheet else { return nil }
+        guard navigator.usesSidebar, case let .capture(request) = navigator.sheet else { return nil }
         return request
     }
 }
