@@ -353,6 +353,74 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].exists)
     }
 
+    /// Today's ring in the sidebar opens Activity, Today staying lit.
+    func testTodaysRingOpensActivity() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        let today = sidebar("today", in: app)
+        // The ring sits 12 pt in, 20 pt wide, in the row's middle.
+        today.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 22, dy: today.frame.height / 2)).tap()
+        app.waitForScreen("screen.activity")
+        XCTAssertTrue(today.isSelected, "Activity is Today's")
+    }
+
+    /// ⌘N from a task's page, which has the whole column in portrait and
+    /// puts the + away, still opens New task, and its Cancel gives the
+    /// keys back.
+    func testNewTaskFromATaskPageInPortrait() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:Renew passports"])
+        app.launch()
+        app.waitForScreen("screen.taskDetail", timeout: 20)
+        let plus = app.buttons["pad.capture"]
+        XCTAssertFalse(plus.exists && plus.isHittable, "The task's page has the + away")
+        app.typeKey("n", modifierFlags: .command)
+        let capture = app.waitForScreen("screen.capture")
+        capture.buttons["Cancel"].tap()
+        app.waitForScreenToClose("screen.capture")
+        app.typeKey("1", modifierFlags: .command)
+        app.waitForScreen("screen.today")
+    }
+
+    /// Rows drag onto Today to be planned for today, and onto a day of
+    /// Calendar to be dated it.
+    func testDraggingARowOntoTodayAndACalendarDay() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        listShortcut("Weekend in Kyoto", in: app).tap()
+        app.waitForScreen("screen.list")
+        let passports = app.buttons["Renew passports"]
+        XCTAssertTrue(passports.waitForExistence(timeout: 5))
+        passports.press(forDuration: 1.2, thenDragTo: sidebar("today", in: app))
+        let today = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "“Renew passports” due today")).firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 8), "Dropped on Today, it's planned for today")
+
+        sidebar("calendar", in: app).tap()
+        app.waitForScreen("screen.calendar")
+        let ryokan = app.buttons["Book the ryokan"]
+        XCTAssertTrue(ryokan.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "calendar.day.6").firstMatch
+            .waitForExistence(timeout: 5), "Every day shows beside the sidebar, empty ones too")
+        // Today's, far enough up that the held row lifts out of its menu,
+        // and clear of the page's foot, where a drag scrolls the page.
+        let day = app.descendants(matching: .any).matching(identifier: "calendar.day.0").firstMatch
+        ryokan.press(forDuration: 1.2, thenDragTo: day)
+        let dated = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "“Book the ryokan” due today")).firstMatch
+        XCTAssertTrue(dated.waitForExistence(timeout: 8), "Dropped on a day, it's dated that day")
+    }
+
     /// Rows drag onto the sidebar's lists to move there.
     func testDraggingARowOntoAListMovesIt() throws {
         try requireIPad()
