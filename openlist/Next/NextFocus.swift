@@ -113,7 +113,7 @@ extension Workbench {
     func toggleFocusPause(now: Date = .now) {
         guard var current = focus else { return }
         if current.isPaused {
-            if current.phase == .focus, calendar.activeSession == nil, let task = workTask ?? store.block(id: current.taskID) {
+            if current.phase == .focus, calendar.activeSession == nil, let task = store.block(id: current.taskID) {
                 guard calendar.start(task: task) else { return reportFailure(calendar.notice ?? "Work could not be started.") }
             }
             current.runningSince = now
@@ -197,9 +197,15 @@ extension Workbench {
 
     /// Focus as it was when Openlist last quit: its round, phase and time
     /// run, held paused in the menu bar until it's opened again.
+    /// After the calendar has started, which knows the work the last run
+    /// left. Kept Focus that no longer applies (its task done, gone, in an
+    /// archived list, or no longer the work) is forgotten.
     func restoreFocus(from saved: NXFocus.Saved?) {
-        guard focus == nil, let saved, let task = store.block(id: saved.focus.taskID), task.isTask,
-              !task.isCompleted, task.trashID == nil else { return }
+        guard focus == nil, let saved else { return }
+        guard let task = store.block(id: saved.focus.taskID),
+              calendar.validWorkTask(WorkTaskReference(task)) != nil, workTask?.id == task.id else {
+            return forgetSavedFocus()
+        }
         var restored = saved.focus
         restored.banked = restored.elapsed(at: saved.savedAt)
         restored.runningSince = nil
@@ -256,16 +262,26 @@ struct NXFocusLayer: View {
                 NextFocusPage(focus: focus)
                     .transition(NXMotion.transition(.asymmetric(
                         insertion: .scale(scale: 0.86, anchor: focus.origin).combined(with: .opacity),
-                        removal: .scale(scale: 0.12, anchor: .topTrailing).combined(with: .opacity)), style))
+                        // Only shrinking flies to the menu bar; Stop fades from the centre.
+                        removal: .modifier(active: NXFocusExit(active: true), identity: NXFocusExit(active: false))
+                            .combined(with: .opacity)), style))
             }
         }
         .animation(NXMotion.panel(style), value: focus?.shrunk)
         .animation(NXMotion.panel(style), value: focus == nil)
         // Shrunk, its clock runs on in the menu bar.
-        .onAppear {
-            NXFocusStatusItem.shared.openMainWindow = env.openMainWindow
-            NXFocusStatusItem.shared.watch(env.workbench)
-        }
+    }
+}
+
+/// Focus leaving the window: toward the menu bar while it's shrunk, still
+/// running there; in place, from the centre, once it has ended.
+private struct NXFocusExit: ViewModifier {
+    @Environment(AppEnvironment.self) private var env
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        let toMenuBar = env.workbench.focus?.shrunk == true
+        content.scaleEffect(active ? (toMenuBar ? 0.12 : 0.94) : 1, anchor: toMenuBar ? .topTrailing : .center)
     }
 }
 

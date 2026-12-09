@@ -153,10 +153,22 @@ final class Workbench {
     }
     /// Space pressing Focus's Pause, drawn as a click's press.
     var focusSpacePressed = false
+    @ObservationIgnored nonisolated(unsafe) private var focusQuitObserver: NSObjectProtocol?
     /// One of Focus's controls has the keyboard, so Space presses it.
     @ObservationIgnored var focusControlHasKeyboard = false
     /// Focus as Openlist last kept it, for `restoreFocus`.
     var savedFocus: NXFocus.Saved? { NXFocus.Saved.read(defaults) }
+
+    /// Keeps Focus as it is at `now`, so a relaunch knows how far the round
+    /// got: as Openlist quits, when only the phase's start was kept before.
+    func keepFocus(at now: Date = .now) {
+        NXFocus.Saved.write(focus, to: defaults, at: now)
+    }
+
+    /// Forgets a kept Focus that no longer applies.
+    func forgetSavedFocus() {
+        NXFocus.Saved.write(nil, to: defaults)
+    }
     /// The steps Apple Intelligence suggests for a new list or a task.
     let stepOffer = NXStepOffer()
     /// A meeting being recorded on this Mac, and its notes being made.
@@ -491,6 +503,11 @@ final class Workbench {
             collapsedGroups = Set((defaults?.stringArray(forKey: Self.sidebarFoldsKey) ?? []).filter(Self.isSidebarGroup))
         }
         watchWork()
+        // As Openlist quits, Focus is kept with how far the round got.
+        focusQuitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                                                   queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keepFocus() }
+        }
         accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in

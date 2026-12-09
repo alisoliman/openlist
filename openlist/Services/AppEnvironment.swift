@@ -579,8 +579,6 @@ final class AppEnvironment {
         store.refreshAllReminders()
         // Review fixtures never reach the Mac's own Spotlight.
         if ReviewSession.identifier == nil { spotlight.start() }
-        // Focus as it was when Openlist last quit, paused in the menu bar.
-        workbench.restoreFocus(from: workbench.savedFocus)
         navigator.inboxListID = store.inboxList()?.id
         // Where this Mac left the window, as far as the library still has
         // it, before the links that launched the app go on from there, so
@@ -606,6 +604,12 @@ final class AppEnvironment {
         sync.checkAccount()
         if sync.state.isEnabled { NSApplication.shared.registerForRemoteNotifications() }
         calendar.bootstrap()
+        // Focus as it was when Openlist last quit, paused in the menu bar,
+        // once the calendar knows the work it was on; its clock shows there
+        // whether or not the window opens.
+        NXFocusStatusItem.shared.openMainWindow = { [weak self] in self?.openMainWindow() }
+        NXFocusStatusItem.shared.watch(workbench)
+        workbench.restoreFocus(from: workbench.savedFocus)
         // After the calendar, so the first snapshot has the day's plan and the
         // work the last run left paused.
         widgetPublisher.refreshNow()
