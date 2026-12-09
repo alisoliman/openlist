@@ -147,23 +147,6 @@ struct ListsScreen: View {
     }
 }
 
-/// A list's card on the shelf (Lists, and a list's page for the lists inside
-/// it), with its figures from the library.
-struct ListShelfCard: View {
-    let list: TaskList
-    var shadow: OLShadow?
-    let action: () -> Void
-    @Environment(PhoneEnvironment.self) private var env
-    @Environment(\.phoneLibrary) private var library
-
-    var body: some View {
-        let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
-        OLListShelfCard(title: list.displayTitle, icon: list.icon, hex: list.isSystemInbox ? ListAccent.inboxHex : list.accent.hex,
-                        open: figures.open, total: figures.total, detail: library.cardDetail(for: list),
-                        note: figures.note(now: env.now, calendar: env.settings.calendar), shadow: shadow, action: action)
-    }
-}
-
 /// What a list holds, for its card and its page: open and all tasks, how
 /// many are late, and the next day one is due.
 struct ListFigures: Equatable {
