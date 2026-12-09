@@ -185,8 +185,9 @@ struct NextSidebar: View {
     }
 
     private func placeRow(_ item: NavItem, now: Date) -> some View {
-        let on = route == item.route
         let today = item.route == .today
+        // Activity opens from Today's ring, so Today stays chosen over it.
+        let on = route == item.route || (today && route == .activity)
         // Today's ring: what's done of what Today holds, as Today counts it,
         // on the app's clock.
         let progress = today ? NXTodayProgress.of(library.tasks, workbench: workbench, now: now) : (done: 0, total: 0)
@@ -197,6 +198,12 @@ struct NextSidebar: View {
                 if today {
                     NXProgressRing(progress: fraction, color: on ? NX.ink : NX.textSecondary)
                         .animation(NXMotion.state(style), value: fraction)
+                        // The ring opens Activity, the row Today.
+                        .padding(6)
+                        .contentShape(Circle())
+                        .highPriorityGesture(TapGesture().onEnded { workbench.go(.activity) })
+                        .padding(-6)
+                        .help("Activity")
                 } else {
                     Image(systemName: item.icon).font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
@@ -209,6 +216,9 @@ struct NextSidebar: View {
             Spacer(minLength: 4)
         } action: {
             workbench.go(item.route)
+        }
+        .accessibilityActions {
+            if today { Button("Show Activity") { workbench.go(.activity) } }
         }
     }
 
