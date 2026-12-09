@@ -8,7 +8,7 @@ import SwiftData
 import SwiftUI
 
 /// Quick Add: the design's capture card floating over whatever app is in
-/// front, from ⇧⌥Space, the menu bar or File ▸ Quick Add.
+/// front, from ⌃Space, the menu bar or File ▸ Quick Add.
 ///
 /// A non-activating panel takes typing without making Openlist the active
 /// app, so the main window stays where it is and focus goes back to the app
@@ -94,7 +94,7 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         })
     }
 
-    /// Wires ⇧⌥Space to the panel at launch, whether or not a window opens,
+    /// Wires ⌃Space to the panel at launch, whether or not a window opens,
     /// and registers it while Settings has it on.
     func installHotKeys(settings: AppSettings) {
         QuickCaptureHotKey.shared.onTrigger = { [weak self] in self?.show(QuickCaptureHotKey.Route.typed.request) }
@@ -130,6 +130,10 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         self.draft = draft
         draft.beginPresentation()
         keptUntil = nil
+        // The app in front, whose page ⌥ attaches: by default when it's a browser.
+        let front = NSWorkspace.shared.frontmostApplication
+        draft.frontApp = front?.processIdentifier == NSRunningApplication.current.processIdentifier ? nil : front
+        if FrontBrowser.isBrowser(draft.frontApp) || FrontBrowser.reviewPage != nil { draft.attachFrontPage(automatically: true) }
         // Motion is the card's own, from the Next style, which follows Reduce Motion.
         let host = NSHostingView(rootView: QuickCaptureView(draft: draft, animatesPresentation: request?.listens != true,
                                                           close: { [weak self] in self?.close($0) })
@@ -305,13 +309,14 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         return app.activationPolicy == .regular && !isOpenlist(app)
     }
 
-    /// Centred on the screen with the pointer, a fifth of the way down, as
-    /// Spotlight sits.
+    /// Centred on the screen with the pointer, its card 140pt under the
+    /// menu bar, as MacCapture places it (the panel's margin above the card
+    /// holds its shadow).
     private func place(_ panel: NSPanel) {
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main else { return }
         let visible = screen.visibleFrame
-        let point = NSPoint(x: (visible.midX - panel.frame.width / 2).rounded(), y: (visible.maxY - visible.height * 0.18).rounded())
+        let point = NSPoint(x: (visible.midX - panel.frame.width / 2).rounded(), y: (visible.maxY - 140 + 28).rounded())
         topLeft = point
         panel.setFrameTopLeftPoint(point)
     }
@@ -332,6 +337,24 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         panel.delegate = self
         return panel
     }
+
+    #if DEBUG
+    /// A review session's typing, for photographs of the card with its tokens.
+    /// "…|⌥" ends with ⌥ pressed, which takes the attached page off.
+    func reviewType(_ typed: String) {
+        let presses = typed.hasSuffix("|⌥")
+        let text = presses ? String(typed.dropLast(2)) : typed
+        Task { @MainActor [weak self] in
+            for end in text.indices.dropFirst() + [text.endIndex] {
+                self?.draft?.captureText = String(text[..<end])
+                try? await Task.sleep(for: .milliseconds(70))
+            }
+            guard presses else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            self?.draft?.toggleFrontPage()
+        }
+    }
+    #endif
 
     // MARK: NSWindowDelegate
 

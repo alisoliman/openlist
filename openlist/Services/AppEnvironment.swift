@@ -266,7 +266,7 @@ final class AppEnvironment {
     /// (Tools/capture-screens.sh). A screen ("inbox", "today", "work",
     /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
     /// "task:<title>" (its list with the task's details), "search:<query>",
-    /// "actions" (the palette), "new-task:<text>", "quick-add", "today-schedule"
+    /// "actions" (the palette), "new-task:<text>", "quick-add" ("quick-add:<text>" typed), "today-schedule"
     /// (Today with its schedule shown),
     /// "date:<title>" (Today, with the date panel open on that task's row,
     /// "date:<title>|<typed>" with that typed into it) or
@@ -303,8 +303,10 @@ final class AppEnvironment {
             workbench.openCapture()
             Self.later(1) { [workbench] in workbench.captureText = name }
         case "quick-add":
-            // Once the window is up, so the card opens in front of it.
+            // Once the window is up, so the card opens in front of it;
+            // "quick-add:<text>" types that into it.
             Self.later(1.5) { QuickCapturePanel.shared.show() }
+            if !name.isEmpty { Self.later(2) { QuickCapturePanel.shared.reviewType(name) } }
         case "today-schedule":
             workbench.go(.today)
             workbench.showsTodaySchedule = true

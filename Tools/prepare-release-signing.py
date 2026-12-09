@@ -23,6 +23,7 @@ CLOUD_ENVIRONMENT = "com.apple.developer.icloud-container-environment"
 PUSH_ENVIRONMENT = "com.apple.developer.aps-environment"
 CALENDAR_ACCESS = "com.apple.security.personal-information.calendars"
 AUDIO_INPUT = "com.apple.security.device.audio-input"
+BROWSERS = ["com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.google.Chrome", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser.Browser", "com.vivaldi.Vivaldi"]
 SOURCE_ENTITLEMENTS = {
     "com.apple.security.app-sandbox": True,
     # The main app reads EventKit events as fixed busy time for its local plan.
@@ -33,6 +34,10 @@ SOURCE_ENTITLEMENTS = {
     AUDIO_INPUT: True,
     "com.apple.security.files.user-selected.read-write": True,
     "com.apple.security.network.client": True,
+    # Quick capture asks the browser in front for its page's title and link
+    # ("From Safari"), over Apple Events, which macOS has the person allow.
+    "com.apple.security.automation.apple-events": True,
+    "com.apple.security.temporary-exception.apple-events": BROWSERS,
     "com.apple.security.network.server": True,
     "com.apple.security.application-groups": [APP_GROUP],
     CONTAINERS: [CONTAINER_ID],

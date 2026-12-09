@@ -86,7 +86,7 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⌘V", action: "Paste lines as a task each"),
             Shortcut(keys: "⇧⌘V", action: "Paste lines as one"),
             Shortcut(keys: "Esc", action: "Close capture; the draft waits for the next"),
-            Shortcut(keys: "⇧⌥Space", action: "Quick add from anywhere"),
+            Shortcut(keys: "⌃Space", action: "Quick add from anywhere"),
             Shortcut(keys: "⌥⌘R", action: "Say tasks, or stop listening"),
             Shortcut(keys: "↩  Esc", action: "While reading what was said, skip Apple Intelligence"),
             Shortcut(keys: env.settings.voiceCaptureShortcut.display,

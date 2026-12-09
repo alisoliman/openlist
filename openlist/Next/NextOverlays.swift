@@ -309,6 +309,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
+    @Environment(\.colorScheme) private var scheme
     @Bindable var draft: Draft
     var notice: NXCaptureNotice?
     var voice: VoiceCapture?
@@ -316,6 +317,14 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     var onVoiceSave: ((NXCaptureOutcome) -> Void)?
     var undoCapture: (() -> Void)?
     var add: ((_ keepOpen: Bool) -> Void)?
+    /// Mac quick capture's card (MacCapture): a larger field with tokens in
+    /// their wash, the page attached from the browser, and a footer with the
+    /// list, the day and ↵ add / ⇧↵ add and open.
+    var quick = false
+    /// The browser page the task will keep as its source ("From Safari").
+    var attachment: TaskSource?
+    /// The attachment's ×.
+    var detach: (() -> Void)?
     @State private var refocus = 0
     /// How far the field has scrolled its text to keep the caret in view.
     @State private var scroll: CGFloat = 0
@@ -350,12 +359,25 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 .transition(.opacity)
             }
 
-            destinations
-                .padding(.vertical, 10)
-                .background(NX.ink(0.02))
-                .overlay(alignment: .top) { NXHairline(NX.border) }
+            if quick {
+                if let attachment, attachment.kind == .browser, draft.spokenTasks.isEmpty, voice?.isActive != true {
+                    NXCaptureAttachment(source: attachment, detach: detach)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 10)
+                        .transition(NXMotion.transition(.asymmetric(
+                            insertion: .offset(y: -8).combined(with: .opacity),
+                            removal: .scale(scale: 0.96, anchor: .top).combined(with: .opacity)), style))
+                }
+                quickFooter
+            } else {
+                destinations
+                    .padding(.vertical, 10)
+                    .background(NX.ink(0.02))
+                    .overlay(alignment: .top) { NXHairline(NX.border) }
+            }
         }
-        .frame(maxWidth: 600)
+        .frame(maxWidth: quick ? 680 : 600)
+        .animation(NXMotion.state(style), value: attachment)
         .onChange(of: draft.captureText) {
             voice?.dismissFailure()
             // A suggestion highlighted further down starts again from the top.
@@ -377,6 +399,11 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
 
     /// The field and the chips for what it saves.
     @ViewBuilder private func typing(_ parse: CaptureParse) -> some View {
+        if quick { quickTyping(parse) } else { windowTyping(parse) }
+    }
+
+    /// The window's capture: the dashed ring, the field and its chips.
+    @ViewBuilder private func windowTyping(_ parse: CaptureParse) -> some View {
         HStack(alignment: .top, spacing: 11) {
             Circle()
                 .strokeBorder(NX.ink(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [2.6, 2.2]))
@@ -472,6 +499,181 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         }
         .frame(minHeight: 22, alignment: .leading)
         .padding(EdgeInsets(top: 6, leading: 46, bottom: 12, trailing: 18))
+    }
+
+    /// MacCapture's field: the Today ring, the 20pt line with its tokens in
+    /// their wash, and the mic, 60pt tall; the note line and the suggestions
+    /// for an @ word under it, as in the window's.
+    @ViewBuilder private func quickTyping(_ parse: CaptureParse) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            NXProgressRing(progress: 0.3, color: NX.ink, size: 20)
+            ZStack(alignment: .leading) {
+                TextField("", text: $draft.captureText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 20))
+                    .kerning(-0.2)
+                    .foregroundStyle(.clear)
+                    .modifier(NXAutofocus(refocus: refocus, caretAtEnd: voice?.filledField == true || returnsFromRows))
+                    .accessibilityLabel("New task")
+                    .accessibilityHint("Type the task. \(readsDates ? "A date, " : "")@list, #label or ! for the flag in the text is read as you type.")
+                    .accessibilityIdentifier("capture.title")
+                    .accessibilityActions {
+                        if let add {
+                            Button("Add Task") { add(false) }
+                            Button("Add Task and Open It") { add(true) }
+                        }
+                    }
+                styled(parse)
+                    .font(.system(size: 20))
+                    .kerning(-0.2)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .offset(x: -scroll)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    // Tokens take their wash as they're read.
+                    .animation(NX.ease(160), value: parse.segments.map { $0.kind?.rawValue ?? "" })
+            }
+            .frame(height: 30)
+            .background { NXFieldScroll { scroll = $0 } }
+            .clipped()
+            if voice != nil {
+                Button(action: toggleVoice) {
+                    Image(systemName: "mic").font(.system(size: NXGlyph.bar))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 40, radius: 20))
+                .help("Dictate  ⌃⇧⌥Space")
+                .accessibilityLabel("Dictate")
+                .accessibilityHint("Listens for one or more tasks, with their dates, lists and labels.")
+            }
+        }
+        .frame(height: 60)
+        .padding(.leading, 18)
+        .padding(.trailing, 10)
+
+        if let completion = draft.captureCompletion() {
+            NXCaptureSuggestions(completion: completion, highlighted: draft.highlightedOption(in: completion)) { option in
+                draft.complete(with: option, in: completion)
+                refocus += 1
+            }
+            .padding(EdgeInsets(top: 0, leading: 50, bottom: 8, trailing: 18))
+            .transition(.opacity)
+        }
+
+        if writesNote {
+            TextField("Add a note…", text: $draft.captureNote, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: NXType.subhead))
+                .foregroundStyle(NX.textSecondary)
+                .lineLimit(1...6)
+                .focused($noteFocused)
+                .accessibilityLabel("Note")
+                .accessibilityHint("Saved under the task. Option-Return goes back to the title.")
+                .accessibilityIdentifier("capture.note")
+                .padding(EdgeInsets(top: 0, leading: 50, bottom: 10, trailing: 18))
+        }
+    }
+
+    /// A token's wash and words in quick capture: a list in its own colour,
+    /// a day or time in the ink's well, the rest a fainter well.
+    private func quickWash(_ kind: CaptureParse.Kind, segment: String) -> (fill: Color, text: Color) {
+        switch kind {
+        case .list:
+            let name = segment.drop { $0 == "@" }.lowercased()
+            if let list = library.lists.first(where: { $0.displayTitle.lowercased() == name })
+                ?? library.lists.first(where: { $0.displayTitle.lowercased().hasPrefix(name) }) {
+                return (list.nxColor.opacity(0.12), NXListTone.text(list.displayAccentHex))
+            }
+            return (well(0.08), NX.ink)
+        case .date, .time, .repeatRule: return (well(0.12), NX.ink)
+        case .priority: return (Color(red: 194 / 255, green: 54 / 255, blue: 47 / 255).opacity(scheme == .dark ? 0.2 : 0.08), NX.deadline)
+        default: return (well(0.08), NX.ink)
+        }
+    }
+
+    /// The ink's well as a plain colour: the token renderer would read a
+    /// dynamic one in the system's appearance rather than the card's.
+    private func well(_ opacity: Double) -> Color {
+        scheme == .dark ? Color.white.opacity(opacity)
+            : Color(red: 17 / 255, green: 18 / 255, blue: 20 / 255).opacity(opacity)
+    }
+
+    /// MacCapture's footer: the list and day the task goes to, then ↵ add
+    /// and ⇧↵ add and open, or what was just added, with Undo.
+    private var quickFooter: some View {
+        let parse = draft.captureParse()
+        let snapshot = draft.capturePreview(parse)
+        let listID = draft.litCaptureDestinationID ?? draft.captureListID ?? library.inbox?.id
+        let list = library.list(listID)
+        let when = TaskWhen(date: snapshot.date, includesTime: snapshot.includesTime, isEvening: snapshot.isEvening,
+                            isSomeday: snapshot.isSomeday)
+        let typed = !draft.captureText.trimmingCharacters(in: .whitespaces).isEmpty || !draft.spokenTasks.isEmpty
+        return HStack(spacing: 16) {
+            if let list {
+                Menu {
+                    ForEach(library.lists) { option in
+                        Button(option.displayTitle) {
+                            draft.chooseCaptureDestination(option.id)
+                            refocus += 1
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        NXListIcon(list: list, size: 13)
+                        Text(list.displayTitle)
+                    }
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Where it goes (⇥ for the next list)")
+                .accessibilityLabel("List: \(list.displayTitle)")
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "calendar").font(.system(size: NXType.callout))
+                Text(when.hasDay || when.isSomeday ? when.label() : "No date")
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(NXMotion.snappy, value: when.label())
+            }
+            .accessibilityElement(children: .combine)
+            if snapshot.isFlagged || snapshot.priority != .none {
+                Image(systemName: "flag.fill").font(.system(size: NXType.callout)).foregroundStyle(NX.deadline)
+                    .accessibilityLabel("Flagged")
+            }
+            ForEach(snapshot.labels, id: \.self) { Text("#\($0)") }
+            Spacer(minLength: 8)
+            if let notice, !notice.failed {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: NXType.callout))
+                    Text(notice.text)
+                    captureUndoButton
+                }
+                .lineLimit(1)
+                .fixedSize()
+                .transition(.opacity)
+            } else {
+                HStack(spacing: 6) {
+                    // The ↵ fills once there's something to add.
+                    NXCap("↵", height: 20, onInk: typed)
+                        .background(typed ? NX.ink : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .animation(NXMotion.state(style), value: typed)
+                    Text("add")
+                }
+                HStack(spacing: 6) {
+                    NXCap("⇧↵", height: 20)
+                    Text("add and open")
+                }
+            }
+        }
+        .font(.system(size: NXType.body))
+        .foregroundStyle(NX.textSecondary)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 8)
+        .overlay(alignment: .top) { Rectangle().fill(NX.border).frame(height: 1) }
+        .padding(.horizontal, 10)
     }
 
     /// Whether the note line shows: opened, or holding a note.
@@ -636,7 +838,10 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     private var readsDates: Bool { draft.settings.parsesNaturalLanguageDates }
 
     /// The design's ghost, without its date while dates aren't read.
-    private var example: String { readsDates ? "Pay deposit friday 6pm #travel ~15m" : "Pay deposit #travel ~15m" }
+    private var example: String {
+        if quick { return readsDates ? "Book this flight @Travel today" : "Book this flight @Travel" }
+        return readsDates ? "Pay deposit friday 6pm #travel ~15m" : "Pay deposit #travel ~15m"
+    }
 
     /// The typed text with its tokens tinted, plus the placeholder ghost.
     private func styled(_ parse: CaptureParse) -> some View {
@@ -645,6 +850,12 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         }
         let text = parse.segments.reduce(Text(verbatim: "")) { text, segment in
             guard let kind = segment.kind else { return Text("\(text)\(Text(verbatim: segment.text).foregroundStyle(NX.ink))") }
+            if quick {
+                let wash = quickWash(kind, segment: segment.text)
+                let token = Text(verbatim: segment.text).foregroundStyle(wash.text)
+                    .customAttribute(NXCaptureToken(segment: segment.id, tone: wash.text, wash: wash.fill))
+                return Text("\(text)\(token)")
+            }
             let tone = Self.tone(kind)
             let token = Text(verbatim: segment.text).foregroundStyle(tone)
                 .customAttribute(NXCaptureToken(segment: segment.id, tone: tone))
@@ -707,6 +918,42 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
         // The design's `background 140ms ease`.
         .animation(NX.ease(140), value: isOn)
+    }
+}
+
+/// "From Safari  TAP Air Portugal · Amsterdam → Lisbon  ×": the page quick
+/// capture attaches, which the task keeps as where it came from.
+private struct NXCaptureAttachment: View {
+    let source: TaskSource
+    let detach: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "link").font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.textSecondary)
+            Text("From \(source.appName ?? "the browser")").foregroundStyle(NX.textSecondary).fixedSize()
+            Text(source.title ?? source.url?.host() ?? "")
+                .fontWeight(.medium)
+                .foregroundStyle(NX.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(source.url?.absoluteString ?? "")
+            if let detach {
+                Button(action: detach) {
+                    Image(systemName: "xmark").font(.system(size: NXType.caption, weight: .semibold))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 28, radius: 14, foreground: NX.textSecondary))
+                .help("Don’t attach  ⌥")
+                .accessibilityLabel("Don’t attach")
+            }
+        }
+        .font(.system(size: NXType.body))
+        .frame(height: 40)
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .background(NX.ink(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Attached from \(source.appName ?? "the browser"): \(source.title ?? "")")
     }
 }
 
@@ -940,6 +1187,8 @@ private struct NXVoiceFailureLine: View {
 private struct NXCaptureToken: TextAttribute {
     let segment: Int
     let tone: Color
+    /// Quick capture's token: a rounded wash behind it, with no rule.
+    var wash: Color? = nil
 }
 
 /// Draws each token on a softly rounded tint with a 1.5pt rule along the
@@ -960,6 +1209,13 @@ private struct NXTokenRenderer: TextRenderer {
                 }
             }
             for (token, bounds) in chips {
+                if let wash = token.wash {
+                    // MacCapture's `padding:2px 8px;border-radius:8px`, reaching into
+                    // the spaces either side so the glyphs stay over the field's.
+                    let rect = bounds.insetBy(dx: -2.5, dy: -2)
+                    context.fill(Path(roundedRect: rect, cornerRadius: 8, style: .continuous), with: .color(wash))
+                    continue
+                }
                 let chip = Path(roundedRect: bounds, cornerRadius: 5, style: .continuous)
                 context.fill(chip, with: .color(token.tone.opacity(0.1)))
                 var rule = context
