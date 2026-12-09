@@ -141,7 +141,11 @@ final class AppEnvironment {
         }
         // The plan and the running session change without a save. Debounced,
         // because one Start or Pause reports several times on its way through.
-        calendar.onWidgetStateChange = { [weak widgetPublisher] in widgetPublisher?.scheduleRefresh() }
+        // Focus reads the work again too, once the change has settled.
+        calendar.onWidgetStateChange = { [weak widgetPublisher, weak workbench] in
+            widgetPublisher?.scheduleRefresh()
+            workbench?.scheduleFocusSync()
+        }
 
         store.onLabelsMerged = { [weak navigator] sourceID, destinationID in
             navigator?.retargetLabel(from: sourceID, to: destinationID)
@@ -677,6 +681,8 @@ final class AppEnvironment {
         navigator.inboxListID = store.inboxList()?.id
         store.refreshAllReminders()
         calendar.storeDidChange()
+        // Another device's work on Focus's task, recorded or paused.
+        workbench.syncFocusWithWork()
         widgetPublisher.refreshNow()
         if let taskID = navigator.openTaskID, store.block(id: taskID) == nil {
             navigator.closeTask()

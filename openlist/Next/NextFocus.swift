@@ -139,8 +139,12 @@ extension Workbench {
 
     /// A running round's end, `ended` as it was read: the work pauses for its
     /// break, or after the fourth, for good, and Focus shows all four run.
+    /// An end that went by a while before anyone was here (the Mac asleep)
+    /// is the calendar's to settle, which knows how long the Mac was away:
+    /// Focus only reads the work again.
     func focusRoundEnded(_ ended: Pomodoro, now: Date = .now) {
-        guard let current = focus, calendar.activeSession?.taskID == current.taskID else { return syncFocusWithWork(now: now) }
+        guard let current = focus, calendar.activeSession?.taskID == current.taskID,
+              now.timeIntervalSince(ended.end) < 60 else { return syncFocusWithWork(now: now) }
         // At least the whole round recorded, should the clock fire a hair
         // early, so the pause reads as the round's end.
         let end = max(now, ended.end)
@@ -149,20 +153,34 @@ extension Workbench {
         } else {
             calendar.pause(reason: "Paused", now: end)
             reportFocusPauseFailure()
-            showTray("Focus done · \(Pomodoro.rounds) rounds", icon: "checkmark.circle", tone: .accent)
+            // Only once the work has paused: a failure says so in the tray instead.
+            if calendar.activeSession == nil {
+                showTray("Focus done · \(Pomodoro.rounds) rounds", icon: "checkmark.circle", tone: .accent)
+            }
         }
         syncFocusWithWork(now: end)
     }
 
-    /// A break's end: the work goes on, into the next round. A break that ran
-    /// out a while before anyone was here (the Mac asleep) leaves that round
-    /// held, as the widgets show it, until Play.
+    /// A break's end: the work goes on, into the next round. Not when the
+    /// break ran out a while before anyone was here (the Mac asleep), nor
+    /// when work was recorded since, here or on another device: that round
+    /// is then held, as the widgets show it, until Play.
     func focusBreakEnded(_ ended: Pomodoro, now: Date = .now) {
         guard let current = focus else { return }
-        if now.timeIntervalSince(ended.end) < 60, calendar.activeSession == nil {
+        if now.timeIntervalSince(ended.end) < 60, calendar.activeSession == nil, isStillOnBreak(ended, taskID: current.taskID) {
             _ = resumeFocusWork(current, now: now)
         }
         syncFocusWithWork(now: now)
+    }
+
+    /// Whether `rest` is still the work's last pause: no session open on any
+    /// device, and none closed since the break began.
+    private func isStillOnBreak(_ rest: Pomodoro, taskID: UUID) -> Bool {
+        guard let task = store.block(id: taskID) else { return false }
+        let sessions = store.workSessions(taskID: taskID).filter { $0.occurrenceID == task.occurrenceID }
+        guard !sessions.contains(where: { $0.endedAt == nil }), let last = sessions.lastPause, let ended = last.endedAt
+        else { return false }
+        return last.pauseReason == Pomodoro.breakReason && abs(ended.timeIntervalSince(rest.start)) < 1
     }
 
     /// Stop: the work ends, with what was recorded in the tray, and Focus closes.
@@ -184,9 +202,18 @@ extension Workbench {
         withAnimation(NXMotion.panel(style)) { focus?.shrunk = false }
     }
 
+    /// Reads Focus again once the change under way has settled: the calendar
+    /// reports the work or the plan changed, which also covers sessions it
+    /// doesn't run itself (another device's, a correction). One read for a
+    /// burst of reports.
+    func scheduleFocusSync() {
+        guard focus != nil else { return }
+        after(0, key: "focusSync") { $0.syncFocusWithWork() }
+    }
+
     /// Reads Focus's pomodoro from the work again, wherever the work changed:
     /// Focus's own controls, the notch, the menu bar, the Mac sleeping or
-    /// locking. Work that's no longer Focus's task closes it.
+    /// locking, another device. Work that's no longer Focus's task closes it.
     func syncFocusWithWork(now: Date = .now) {
         guard var current = focus else { return }
         guard let pomodoro = workPomodoro(for: current.taskID, at: now) else { return checkFocus() }

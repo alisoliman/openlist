@@ -149,7 +149,15 @@ final class Workbench {
     /// the menu bar.
     var focus: NXFocus? {
         // Kept across launches, and gone once it ends.
-        didSet { if focus?.taskID != oldValue?.taskID { NXFocus.Saved.write(focus, to: defaults) } }
+        didSet {
+            guard focus?.taskID != oldValue?.taskID else { return }
+            NXFocus.Saved.write(focus, to: defaults)
+            // Closed: no phase left to end, nothing to read again.
+            if focus == nil {
+                cancelAfter(key: "focusPhase")
+                cancelAfter(key: "focusSync")
+            }
+        }
     }
     /// Space pressing Focus's Pause, drawn as a click's press.
     var focusSpacePressed = false

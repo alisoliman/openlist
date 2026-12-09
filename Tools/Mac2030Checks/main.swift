@@ -234,6 +234,49 @@ check(focusShows(at: minute(110)) == "round 4 0:00" && workbench.focus?.clock(at
       "Focus opened on work past four rounds shows them run")
 workbench.endFocus()
 
+// Another device's work during a break: its end leaves the work be.
+let launch = task("Sketch the launch plan")
+check(coordinator.start(task: launch, now: minute(0)), "(work on the launch plan since minute 0)")
+workbench.openFocus(on: launch.id, now: minute(10))
+workbench.skipFocusPhase(now: minute(12))
+let launchBreak = workbench.focus!.pomodoro
+check(launchBreak.phase == .rest && launchBreak.end == minute(17), "(a break from minute 12)")
+let phone = WorkSession(task: launch, deviceID: "iPhone", startedAt: minute(13))
+phone.endedAt = minute(15)
+phone.lastHeartbeatAt = minute(15)
+phone.pauseReason = "Paused"
+store.context.insert(phone)
+store.save()
+workbench.scheduleFocusSync()
+spin(0.1)
+check(focusShows(at: minute(16)) == "round 1 paused 11:00" && widgetsShow(at: minute(16)) == "round 1 paused 11:00",
+      "two minutes the iPhone recorded and paused reach Focus: the break is over, round one held")
+workbench.focusBreakEnded(launchBreak, now: minute(17))
+check(coordinator.activeSession == nil && focusShows(at: minute(17)) == "round 1 paused 11:00",
+      "and the break's end, as it was set, doesn't start the work again")
+let laterPause = WorkSession(task: launch, deviceID: "iPhone", startedAt: minute(14))
+laterPause.endedAt = minute(15)
+check([phone, laterPause].lastPause === laterPause && [laterPause, phone].lastPause === laterPause,
+      "of two pauses that ended together, the later start's stands")
+laterPause.endedAt = minute(14.5)
+check([phone, laterPause].lastPause === phone, "otherwise the one that ended last, whenever it started")
+workbench.endFocus()
+
+// A round's end the Mac slept through is the calendar's to settle.
+let review = task("Outline the design review")
+check(coordinator.start(task: review, now: minute(0)), "(work on the design review since minute 0)")
+workbench.openFocus(on: review.id, now: minute(5))
+let sleptRound = workbench.focus!.pomodoro
+check(sleptRound.end == minute(25), "(round one ends at minute 25)")
+workbench.focusRoundEnded(sleptRound, now: minute(27))
+check(coordinator.activeSession?.taskID == review.id && lastPauseReason(review) == nil,
+      "a round's end that went by two minutes ago doesn't pause the work as a break")
+check(focusShows(at: minute(27)) == "round 2 23:00" && widgetsShow(at: minute(27)) == "round 2 23:00",
+      "Focus reads the work again instead, as the widgets do")
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(50.5))
+check(lastPauseReason(review) == Pomodoro.breakReason, "one that's only just gone by is still its break")
+workbench.endFocus()
+
 // Shrunk to the menu bar and back; opened again on its task, as it was.
 let offsite = task("Plan the team offsite")
 check(coordinator.start(task: offsite, now: minute(150)), "(work on the offsite)")
