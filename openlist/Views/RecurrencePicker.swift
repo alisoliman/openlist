@@ -129,7 +129,7 @@ struct RecurrencePicker: View {
                 .font(.system(size: NXType.callout, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(NX.ink)
-                .contentTransition(.numericText())
+                .contentTransition(NXMotion.number(style))
                 .fixedSize()
         }
         .controlSize(.small)

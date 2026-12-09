@@ -525,7 +525,7 @@ struct NXScreenHeader<Trailing: View>: View {
                         .font(.system(size: NXType.callout, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                         .padding(.vertical, (NXType.callout * 1.2 - NX.lineHeight(NXType.callout)) / 2)
                 }
             }
@@ -745,7 +745,7 @@ struct NXProgress: View {
                     .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                     .fixedSize()
                 bar
             }
@@ -794,7 +794,7 @@ struct NXDayProgress: View {
                         .font(NX.figure(NXType.largeTitle))
                         .foregroundStyle(style.accentText)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                     Text("of \(total)")
                         .font(.system(size: NXType.micro, weight: .semibold))
                         .kerning(0.4)
@@ -810,7 +810,7 @@ struct NXDayProgress: View {
                     .font(.system(size: NXType.headline, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                 if overdue > 0 {
                     Label("\(overdue) overdue", systemImage: "exclamationmark.circle.fill")
                         .labelStyle(NXTightLabel())

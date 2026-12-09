@@ -283,6 +283,7 @@ private struct NXHeatmapCard: View {
 /// numbers over a quiet label each, read by VoiceOver as one line. No
 /// "0-day streak": the streak shows once there is one, as on the iPhone.
 private struct NXActivityFigures: View {
+    @Environment(\.nextStyle) private var style
     let heatmap: ActivityHeatmap
 
     var body: some View {
@@ -306,7 +307,7 @@ private struct NXActivityFigures: View {
                 .font(NX.figure(lead ? NXType.hero : NXType.display))
                 .monospacedDigit()
                 .foregroundStyle(NX.ink)
-                .contentTransition(.numericText())
+                .contentTransition(NXMotion.number(style))
             Text(label)
                 .font(.system(size: NXType.caption, weight: .medium))
                 .foregroundStyle(NX.textTertiary)
@@ -374,6 +375,7 @@ private struct NXHeatCell: View {
 
 private struct NXActivityDayPanel: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
     let heatmap: ActivityHeatmap
     /// Beside the heatmap, as tall as it: the week's count goes at its foot.
@@ -452,7 +454,7 @@ private struct NXActivityDayPanel: View {
                         .font(NX.figure(NXType.title, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(NX.ink)
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                     Text(week.isCurrent ? "done this week" : "done that week")
                         .font(.system(size: NXType.callout, weight: .medium))
                         .foregroundStyle(NX.textTertiary)

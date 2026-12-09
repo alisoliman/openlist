@@ -669,7 +669,10 @@ struct NXHelpWhenTruncated: ViewModifier {
 /// The count bump when something lands in a list. It plays when `trigger`
 /// moves on while `active`, and when the count first appears mid-pulse, so a
 /// list's first task bumps too and the pulse ending doesn't bump again.
+/// With Reduce Motion there's no bounce: the count only rolls, as a
+/// cross-fade (`NXMotion.number`).
 struct NXBump: ViewModifier {
+    @Environment(\.nextStyle) private var style
     let trigger: Int
     var active = true
     @State private var plays = 0
@@ -682,8 +685,8 @@ struct NXBump: ViewModifier {
                 CubicKeyframe(1.35, duration: 0.17)
                 CubicKeyframe(1, duration: 0.25)
             }
-            .onChange(of: trigger) { if active { plays += 1 } }
-            .onAppear { if active { plays += 1 } }
+            .onChange(of: trigger) { if active && style.slides { plays += 1 } }
+            .onAppear { if active && style.slides { plays += 1 } }
     }
 }
 
