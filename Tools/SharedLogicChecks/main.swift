@@ -1309,4 +1309,66 @@ do {
     check(WidgetSnapshot.defaultAccentHex == 0x111214, "the widgets' default accent is ink, not lavender")
 }
 
+// MARK: - The 2030 Inbox's suggestions and source lines
+
+do {
+    let store = try makeStore()
+    let inbox = store.inboxList()!
+    let home = store.createList(title: "Home")
+    let work = store.createList(title: "Work")
+    func add(_ title: String, to list: TaskList, created: Date = now) -> Block {
+        let block = store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: list.id))
+        block.createdAt = created
+        return block
+    }
+    // Home's tasks share a capture's words; Work holds the most captures.
+    _ = add("Fix the boiler pressure", to: home)
+    _ = add("Book the boiler service", to: home)
+    for title in ["Draft the newsletter", "Send the newsletter", "Plan the offsite"] {
+        add(title, to: work).source = .quickCapture
+    }
+    let boiler = add("Call about the boiler", to: inbox)
+    let monday = add("Call the notary Monday", to: inbox)
+    let noted = add("Pick a present", to: inbox)
+    noted.note = "Before Friday"
+    let dated = add("Return the books on friday", to: inbox)
+    dated.when = .tomorrow(now: now, calendar: calendar)
+    store.save()
+    let library = try makeLibrary(store)
+
+    let suggestion = library.inboxSuggestion(for: boiler, now: now, calendar: calendar)
+    check(suggestion?.listID == home.id && suggestion?.when == nil && suggestion?.label(now: now, calendar: calendar) == "Home",
+          "a capture's words suggest their list, with no day when it says none")
+    check(library.inboxSuggestion(for: monday, now: now, calendar: calendar)?.listID == work.id,
+          "with no list its words point to, the list captures are filed into most")
+    let mondayWhen = library.inboxSuggestion(for: monday, now: now, calendar: calendar)?.when
+    check(mondayWhen?.date.map { calendar.component(.weekday, from: $0) } == 2 && mondayWhen?.dayOffset(now: now, calendar: calendar) == 5,
+          "a day said in the title is the suggestion's day (Wednesday 23 → Monday 28)")
+    check(library.inboxSuggestion(for: monday, now: now, calendar: calendar)?.label(now: now, calendar: calendar) == "Work · Mon 28",
+          "the suggestion reads as the toast says it: list · day")
+    check(library.inboxSuggestion(for: noted, now: now, calendar: calendar)?.when?.dayOffset(now: now, calendar: calendar) == 2,
+          "a day said in the note counts when the title says none")
+    check(library.inboxSuggestion(for: dated, now: now, calendar: calendar)?.when?.dayOffset(now: now, calendar: calendar) == 1,
+          "the capture's own day wins over one its words say")
+    check(library.mostUsedInboxDestination(excluding: work.id)?.id == home.id,
+          "the most used list skips the list it's in")
+
+    // Where a capture came from, and when.
+    check(InboxCaptureText.age(now.addingTimeInterval(-20), now: now, calendar: calendar) == "Just now"
+          && InboxCaptureText.age(now.addingTimeInterval(-12 * 60), now: now, calendar: calendar) == "12 min ago"
+          && InboxCaptureText.age(now.addingTimeInterval(-2 * 3600), now: now, calendar: calendar) == "2 h ago",
+          "a capture from today reads its age in minutes or hours")
+    check(InboxCaptureText.age(at(-1), now: now, calendar: calendar) == "Yesterday", "yesterday's capture reads Yesterday")
+    check(InboxCaptureText.age(at(-2), now: now, calendar: calendar).count <= 4, "a capture from this week reads its weekday")
+    boiler.createdAt = now.addingTimeInterval(-2 * 3600)
+    boiler.source = .shareSheet()
+    check(InboxCaptureText.sourceLine(for: boiler, now: now, calendar: calendar) == "Share sheet · 2 h ago",
+          "a shared capture: Share sheet · 2 h ago")
+    boiler.source = .browser(title: "TAP", url: nil, appName: "Safari")
+    check(InboxCaptureText.sourceLine(for: boiler, now: now, calendar: calendar) == "Safari · 2 h ago",
+          "a page attached from the browser names the browser")
+    boiler.sourceData = nil
+    check(InboxCaptureText.sourceLine(for: boiler, now: now, calendar: calendar) == "2 h ago", "with no source, just its age")
+}
+
 print("Passed \(checks) shared logic checks")

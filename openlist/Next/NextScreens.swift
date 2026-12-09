@@ -99,44 +99,44 @@ struct NextListScreen: View {
                                           inDocument: Set(documentRowIDs), tasksOnly: tasksOnly)
         let section = library.sectionTitle(for: list)
         let archived = library.archived.contains { $0.id == list.id }
-        NXPage(rowIDs: documentRowIDs + NXGroupsStack.rowIDs(groups, workbench: workbench)) {
-            NXListCover(list: list)
-            // A nested list's way up, as the details' "Subtask of" leads to the task above.
-            if let parent = library.hierarchy.parent(of: list.id) {
-                NXParentListLink(parent: parent)
-            }
-            NXScreenHeader(tile: .list(list), title: list.displayTitle,
-                           subtitle: "\(open.count) open" + (section.isEmpty ? "" : " · \(section)")
-                               + (archived ? " · Archived" : ""),
-                           progress: (tasks.filter(\.isCompleted).count, tasks.count),
-                           rename: list.isSystemInbox ? nil : NXTitleRename(isEditing: $renaming,
-                                                                           value: naming ? "" : list.title,
-                                                                           placeholder: "Untitled list") { name in
-                               workbench.renameList(list.id, to: name)
-                           },
-                           appearance: list.isSystemInbox ? nil : $appearanceOpen) {
-                // A list archived through its parent unarchives with the parent.
-                if list.isArchived {
-                    Button("Unarchive") { workbench.setArchived(false, for: list) }
-                        .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
-                                                        padding: EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8),
-                                                        foreground: NX.textTertiary, hoverForeground: NX.ink))
-                        .font(.system(size: NXType.callout, weight: .medium))
-                        .fixedSize()
+        let archivedChildren = library.hierarchy.children(of: list.id).filter { $0.isArchived && $0.trashID == nil }
+        ZStack(alignment: .topTrailing) {
+            NXPageScroll(rowIDs: documentRowIDs + NXGroupsStack.rowIDs(groups, workbench: workbench)) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
+                    NXListCover(list: list)
+                    // A nested list's way up, as the details' "Subtask of" leads to the task above.
+                    if let parent = library.hierarchy.parent(of: list.id) {
+                        NXParentListLink(parent: parent)
+                    }
+                    NXListPageHeader(list: list, renaming: $renaming, naming: naming, appearanceOpen: $appearanceOpen)
+                    NXListDescription(list: list, editing: $describing)
+                    NXDocumentOutline(list: list, tasksOnly: tasksOnly)
+                        // The Turn into card draws over the Completed group.
+                        .zIndex(1)
+                        .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
+                    // The design's 20s clock, so Completed's done-ago chips move on.
+                    TimelineView(.periodic(from: .now, by: 20)) { context in
+                        NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id,
+                                                                            now: context.now))
+                    }
+                    ForEach(archivedChildren, id: \.id) { NXListArchivedFold(archived: $0) }
+                    NXListChildCards(list: list)
                 }
+                .frame(maxWidth: 1120, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(.top, NextInboxScreen.top + NextInboxScreen.titleOffset)
+                .padding(.leading, NXShellMetrics.pageSide)
+                .padding(.trailing, NXShellMetrics.inset + NXShellMetrics.pageSide)
+                .padding(.bottom, 120)
+            }
+            .modifier(NXPageEntrance())
+            NXListPageToolbar(list: list) {
                 NXListOptions(list: list, rename: { renaming = true }, editAppearance: { appearanceOpen = true }) { describing = true }
             }
-            NXListDescription(list: list, editing: $describing)
-            NXChildLists(list: list)
-            NXDocumentOutline(list: list, tasksOnly: tasksOnly)
-                // The Turn into card draws over the Completed group.
-                .zIndex(1)
-                .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
-            // The design's 20s clock, so Completed's done-ago chips move on.
-            TimelineView(.periodic(from: .now, by: 20)) { context in
-                NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id,
-                                                                    now: context.now))
-            }
+            // MacList's `top:20px;right:28px` in the main column.
+            .padding(.top, NXShellMetrics.inset + 20)
+            .padding(.trailing, NXShellMetrics.inset + 28)
         }
         .onAppear {
             env.store.markOpened(list)
@@ -277,16 +277,14 @@ private struct NXListOptions: View {
                 Menu("Cover") { coverItems }
             }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: NXType.headline, weight: .medium))
+            Image(systemName: "ellipsis").font(.system(size: NXGlyph.bar))
         }
         .menuStyle(.button)
-        .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
-                                        padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
-                                        foreground: NX.ink(0.45), hoverForeground: NX.ink))
+        .buttonStyle(NXIconButtonStyle())
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("List Options")
-        .accessibilityLabel("List Options")
+        .help("More")
+        .accessibilityLabel("List options")
     }
 
     /// The cover's own choices: a local image, how it shows, and removing it.
@@ -352,8 +350,8 @@ private struct NXListDescription: View {
     }
 
     var body: some View {
-        // The design's 1.45 line box, as the rows' titles have it.
-        let leading = max(0, NXEditor.bodyPointSize * 1.45 - NX.lineHeight(NXEditor.bodyPointSize))
+        // MacList's summary: 16/1.6, at most 640pt wide.
+        let leading = max(0, NXType.lead * 1.6 - NX.lineHeight(NXType.lead))
         VStack(alignment: .leading, spacing: 0) {
             if editing || !list.summary.isEmpty || revealsSummary {
                 Group {
@@ -382,9 +380,9 @@ private struct NXListDescription: View {
                             .accessibilityAction { editing = true }
                     }
                 }
-                .font(.system(size: NXEditor.bodyPointSize))
+                .font(.system(size: NXType.lead))
                 .lineSpacing(leading)
-                .foregroundStyle(list.summary.isEmpty && !editing ? NX.textQuaternary : NX.textSecondary)
+                .foregroundStyle(list.summary.isEmpty && !editing ? NX.textQuaternary : NX.textStrong)
                 .padding(.vertical, leading / 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
@@ -396,10 +394,9 @@ private struct NXListDescription: View {
                             .transition(.opacity)
                     }
                 }
+                .frame(maxWidth: 640, alignment: .leading)
                 .id(ContentReveal.Anchor.listSummary(list.id))
-                // Under the title, past the header's tile.
-                .padding(.leading, 56)
-                .padding(.top, 12)
+                .padding(.top, 14)
             }
         }
         .task(id: readyRevealID) {
@@ -464,85 +461,6 @@ private struct NXParentListLink: View {
         .onHover { hovering = $0 }
         .accessibilityLabel("In \(parent.displayTitle)")
         .padding(.bottom, 12)
-    }
-}
-
-/// The lists nested in this one, as a compact group above its document.
-private struct NXChildLists: View {
-    @Environment(\.nextLibrary) private var library
-    let list: TaskList
-
-    var body: some View {
-        let children = library.children(of: list)
-        VStack(alignment: .leading, spacing: 0) {
-            if !children.isEmpty {
-                HStack(spacing: 7) {
-                    Text("Lists")
-                        .font(.system(size: NXType.body, weight: .semibold))
-                        .foregroundStyle(NX.ink)
-                    Text("\(children.count)")
-                        .font(.system(size: NXType.caption, weight: .medium))
-                        .foregroundStyle(NX.textTertiary)
-                        .monospacedDigit()
-                }
-                // One heading to VoiceOver, as a group's head.
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 10)
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(children, id: \.id) { NXChildListRow(list: $0) }
-                }
-                .padding(.top, 2)
-            }
-        }
-        .padding(.top, children.isEmpty ? 0 : 16)
-    }
-}
-
-/// A nested list: its glyph where a row's checkbox sits, its title and its
-/// open count. A click opens it; Tab reaches it with Keyboard navigation on.
-private struct NXChildListRow: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
-    @Environment(\.nextLibrary) private var library
-    let list: TaskList
-    @State private var hovering = false
-
-    var body: some View {
-        let workbench = env.workbench
-        let count = library.openCount(in: list.id)
-        Button { workbench.go(workbench.route(for: list)) } label: {
-            HStack(spacing: 0) {
-                NXListGlyph(list: list, size: 13)
-                    .frame(width: 26, alignment: .leading)
-                // 13.8 on the rows' 1.45 line box.
-                Text(list.displayTitle)
-                    .font(.system(size: NXEditor.bodyPointSize))
-                    .foregroundStyle(NX.ink)
-                    .lineLimit(1)
-                    .padding(.vertical, max(0, NXEditor.bodyPointSize * 1.45 - NX.lineHeight(NXEditor.bodyPointSize)) / 2)
-                Spacer(minLength: 8)
-                if count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: NXType.caption, weight: .medium))
-                        .foregroundStyle(NX.textTertiary)
-                        .monospacedDigit()
-                }
-            }
-            .padding(.vertical, style.rowVerticalPadding)
-            .padding(.horizontal, 10)
-            .background(hovering ? NX.ink(0.03) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(NXBareButtonStyle(radius: 9))
-        .onHover { hovering = $0 }
-        .contextMenu { NXListMenu(list: list, surface: .childRow) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(list.displayTitle)
-        .accessibilityValue("\(count) open")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { workbench.go(workbench.route(for: list)) }
     }
 }
 

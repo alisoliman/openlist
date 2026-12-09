@@ -11,6 +11,8 @@ struct QuickCaptureView: View {
     @Query(filter: TaskList.availablePredicate) private var allLists: [TaskList]
     @Query(filter: #Predicate<SidebarSection> { $0.mergedIntoID == nil }) private var sections: [SidebarSection]
     @Query private var labels: [TaskLabel]
+    /// For the card's ring, Today's progress, as the sidebar draws it.
+    @Query(filter: #Predicate<Block> { $0.trashID == nil && $0.kindRaw == "task" }) private var tasks: [Block]
     @State private var draft: QuickCaptureDraft
     @State private var shown = false
     let animatesPresentation: Bool
@@ -30,16 +32,23 @@ struct QuickCaptureView: View {
         // The design's popIn, as the window's capture card plays it, at its
         // own speed whatever the Motion setting; with Reduce Motion it only fades.
         let settled = shown || !style.slides || !animatesPresentation
-        NXCaptureCard<QuickCaptureDraft>(draft: draft, notice: draft.notice, voice: draft.voice, managesVoiceLifecycle: false,
-                      onVoiceSave: { [weak draft, weak workbench = env.workbench, close] outcome in
-                          guard let draft, let workbench else { return }
-                          draft.complete(outcome, workbench: workbench, keepOpen: false, automatically: true, close: close)
-                      }, undoCapture: undo, add: { add(keepOpen: $0) })
-            .frame(width: 600)
-            .nxOverlayCard()
-            .scaleEffect(settled ? 1 : 0.97, anchor: .top)
-            .offset(y: settled ? 0 : -4)
-            .opacity(shown || !animatesPresentation ? 1 : 0)
+        VStack(spacing: 18) {
+            NXCaptureCard<QuickCaptureDraft>(draft: draft, notice: draft.notice, voice: draft.voice, managesVoiceLifecycle: false,
+                          onVoiceSave: { [weak draft, weak workbench = env.workbench, close] outcome in
+                              guard let draft, let workbench else { return }
+                              draft.complete(outcome, workbench: workbench, keepOpen: false, automatically: true, close: close)
+                          }, undoCapture: undo, add: { add(opening: $0) },
+                          quick: true, ringProgress: todayProgress, attachment: draft.attachedSource,
+                          detach: { draft.detachPage() })
+                .padding(8)
+                .frame(width: 680)
+                .nxQuickCaptureCard()
+            QuickCaptureHints()
+        }
+        .frame(width: 680)
+        // MacCapture springs in from 0.98, under 200 ms; with Reduce Motion it only fades.
+        .scaleEffect(settled ? 1 : 0.98, anchor: .top)
+        .opacity(shown || !animatesPresentation ? 1 : 0)
             // Room for the card's shadow in the transparent panel.
             .padding(EdgeInsets(top: 28, leading: 56, bottom: 88, trailing: 56))
             // A click on the shadow closes the card, as one on the backdrop
@@ -56,8 +65,9 @@ struct QuickCaptureView: View {
             .tint(style.controlTint)
             .animation(style.ease(140), value: draft.notice)
             .onAppear {
-                if animatesPresentation { withAnimation(NX.ease(180)) { shown = true } }
-                else { shown = true }
+                if animatesPresentation {
+                    withAnimation(style.slides ? .spring(duration: 0.19, bounce: 0.18) : NXMotion.fade) { shown = true }
+                } else { shown = true }
             }
             .onChange(of: draft.captureText) {
                 if draft.notice?.failed == true { draft.notice = nil }
@@ -65,6 +75,12 @@ struct QuickCaptureView: View {
             .onChange(of: draft.voice.isActive) {
                 if draft.voice.isActive { draft.beginPresentation() }
             }
+    }
+
+    /// What's done today of everything Today holds, the ring's fill.
+    private var todayProgress: Double {
+        let progress = NXTodayProgress.of(tasks.filter { $0.modelContext != nil && !$0.isDeleted }, workbench: env.workbench, now: .now)
+        return progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
     }
 
     /// Whether the card took the key; one it didn't goes on to the field.
@@ -109,12 +125,16 @@ struct QuickCaptureView: View {
         switch key {
         // While listening, Return is done speaking; while what was said is
         // read, it skips Apple Intelligence.
-        case let .add(keepOpen):
+        case let .add(opening):
             if voice.isActive {
                 if voice.phase == .listening { voice.stop() } else { voice.skipReadingForReview() }
             } else {
-                add(keepOpen: keepOpen)
+                add(opening: opening)
             }
+        // ⌥ on its own attaches the page in the browser, or takes it off.
+        case .togglePage:
+            guard !voice.isActive else { return false }
+            draft.toggleFrontPage()
         // The lit destination fades over the chip's 140ms, as in the main window.
         case let .step(delta): draft.cycleCaptureDestination(by: delta, among: lists.map(\.id))
         case .voice:
@@ -141,8 +161,20 @@ struct QuickCaptureView: View {
 
     /// The window's capture's Return, from the same `addCapture`: tokens
     /// alone add nothing, as there, and a failed save says why on the card.
-    private func add(keepOpen: Bool) {
-        draft.complete(draft.addCapture(), workbench: env.workbench, keepOpen: keepOpen, close: close)
+    /// ⇧↵ adds it and opens it in Openlist, as a search hit opens a task.
+    private func add(opening: Bool) {
+        let outcome = draft.addCapture()
+        draft.complete(outcome, workbench: env.workbench, keepOpen: false, close: close)
+        guard opening, case let .saved(block, _) = outcome else { return }
+        let env = env, id = block.id, listID = block.listID
+        DispatchQueue.main.async {
+            env.openMainWindow()
+            NSApp.activate()
+            env.prepareForArrival()
+            let workbench = env.workbench
+            if let list = env.store.list(id: listID) { workbench.go(workbench.route(for: list)) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { workbench.inspect(id) }
+        }
     }
 }
 
@@ -266,8 +298,58 @@ final class QuickCaptureDraft: NXCaptureDraft {
         attachedSource = .browser(title: title, url: url, appName: appName)
     }
 
-    /// Takes the attached page off (its ×).
-    func detachPage() { attachedSource = nil }
+    /// Takes the attached page off (its ×), until ⌥ asks for it again.
+    func detachPage() {
+        attachedSource = nil
+        pageDeclined = true
+        pageGeneration += 1
+    }
+
+    /// The app in front when the card opened, whose page ⌥ attaches.
+    @ObservationIgnored private(set) weak var frontApp: NSRunningApplication?
+    /// The page was taken off, so it doesn't come back by itself.
+    @ObservationIgnored private var pageDeclined = false
+    /// Moves on whenever the page asked for is no longer wanted (taken off,
+    /// the card closed, another asked for), so a browser's late answer
+    /// attaches nothing.
+    @ObservationIgnored private var pageGeneration = 0
+
+    /// The card opens over `app`. A page attached from another browser
+    /// gives way to this one's, unless the person took it off; one the
+    /// Share sheet gave stays. Over a browser the page attaches by default.
+    func opens(over app: NSRunningApplication?) {
+        if app?.processIdentifier != frontApp?.processIdentifier {
+            // The last app's page, attached or still being asked for, isn't this one's.
+            pageGeneration += 1
+            if attachedSource?.kind == .browser { attachedSource = nil }
+        }
+        frontApp = app
+        if FrontBrowser.isBrowser(app) { attachFrontPage(automatically: true) }
+    }
+
+    /// Attaches the front browser's page, by default when the card opens
+    /// over a browser, unless it was taken off this time.
+    func attachFrontPage(automatically: Bool) {
+        if automatically, pageDeclined || attachedSource != nil { return }
+        pageGeneration += 1
+        let generation = pageGeneration
+        let app = frontApp
+        Task { @MainActor [weak self] in
+            guard let page = await FrontBrowser.page(of: app), let self, self.pageGeneration == generation else { return }
+            self.pageDeclined = false
+            self.attachedSource = page.source
+        }
+    }
+
+    /// ⌥: the page on or off.
+    func toggleFrontPage() {
+        if attachedSource?.kind == .browser {
+            detachPage()
+        } else {
+            pageDeclined = false
+            attachFrontPage(automatically: false)
+        }
+    }
 
     var canUndoCapture: Bool {
         guard notice != nil, !voice.isActive, let undoBatch, let undoWorkbench,
@@ -290,6 +372,8 @@ final class QuickCaptureDraft: NXCaptureDraft {
 
     func endPresentation() {
         invalidateFeedback()
+        // A page the browser hasn't answered with yet isn't wanted now.
+        pageGeneration += 1
         // A page attached to a draft that was added, or emptied, goes with it.
         if !hasCaptureDraft { attachedSource = nil }
         voice.preserveForReview()
@@ -344,6 +428,8 @@ enum QuickCaptureKey {
     case note
     /// ⌘V, or ⇧⌘V `asOneLine`, with the text copied.
     case paste(String, asOneLine: Bool)
+    /// ⌥ pressed and let go on its own: the browser's page, attached or not.
+    case togglePage
 }
 
 /// Return, Shift-Return, Tab, Escape, ⌥⌘R and ⌘W for the panel's card, and
@@ -383,11 +469,32 @@ private struct QuickCaptureKeys: NSViewRepresentable {
             self.undo = undo
         }
 
+        /// ⌥ is down with nothing pressed since, so letting it go toggles the page.
+        private var optionAlone = false
+
         func install() {
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
                 guard let self else { return event }
-                let handled = MainActor.assumeIsolated { self.handle(event) }
+                if event.type == .flagsChanged {
+                    MainActor.assumeIsolated { self.flagsChanged(event) }
+                    return event
+                }
+                let handled = MainActor.assumeIsolated {
+                    self.optionAlone = false
+                    return self.handle(event)
+                }
                 return handled ? nil : event
+            }
+        }
+
+        private func flagsChanged(_ event: NSEvent) {
+            guard let window = view?.window, event.window === window else { return }
+            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if flags == .option {
+                optionAlone = true
+            } else {
+                if flags.isEmpty, optionAlone { _ = perform(.togglePage) }
+                optionAlone = false
             }
         }
 
@@ -442,5 +549,62 @@ private struct QuickCaptureKeys: NSViewRepresentable {
     /// Takes no clicks; it only lends the monitor its window.
     private final class KeyHostView: NSView {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+/// MacCapture's hint bar under the card: what ⌥, @, #, ! and pasting do.
+private struct QuickCaptureHints: View {
+    var body: some View {
+        HStack(spacing: 22) {
+            Text("⌥ attaches the page you’re on")
+            hint("@", "list")
+            hint("#", "label")
+            hint("!", "flag")
+            Text("paste lines for many tasks")
+        }
+        .font(.system(size: NXType.body))
+        .foregroundStyle(NX.textSecondary)
+        .lineLimit(1)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(NX.captureHintFill)
+                shape.strokeBorder(NX.panelRim, lineWidth: 1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func hint(_ key: String, _ words: String) -> some View {
+        HStack(spacing: 4) {
+            Text(key).fontWeight(.semibold).foregroundStyle(NX.ink)
+            Text(words)
+        }
+    }
+}
+
+extension NX {
+    /// The hint bar's glass, white at 75%.
+    static let captureHintFill = dynamicAlpha(light: (0xFFFFFF, 0.75), dark: (0x1C1C1E, 0.85))
+    /// Quick capture's drop, `0 30px 80px rgba(30,30,60,.25)`.
+    static let captureShadow = dynamicAlpha(light: (0x1E1E3C, 0.25), dark: (0x000000, 0.6))
+}
+
+extension View {
+    /// MacCapture's card: white at 90% over a blur, a white rim, 24pt corners.
+    func nxQuickCaptureCard() -> some View {
+        background {
+            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(NX.panel)
+                shape.strokeBorder(NX.panelRim, lineWidth: 1)
+            }
+            .shadow(color: NX.captureShadow, radius: 40, y: 30)
+        }
     }
 }
