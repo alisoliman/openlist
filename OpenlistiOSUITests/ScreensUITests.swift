@@ -210,6 +210,10 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.working")
         let pause = app.buttons["working.pause"]
         XCTAssertEqual(pause.label, "Pause")
+        // The ring's time, as one element VoiceOver and the tests reach.
+        let timer = app.descendants(matching: .any)["focus.timer"]
+        XCTAssertTrue(timer.waitForExistence(timeout: 5))
+        XCTAssertEqual(timer.label, "Focus")
         // Focus's pomodoro: 40 minutes recorded at launch is round 2 of 4.
         XCTAssertEqual(app.descendants(matching: .any)["focus.rounds"].label, "Pomodoro 2 of 4")
         pause.tap()
@@ -465,7 +469,14 @@ final class ScreensUITests: XCTestCase {
         let filed = app.screen("tray").staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "as suggested"))
         XCTAssertTrue(filed.firstMatch.waitForExistence(timeout: 5))
         snap(app, "triage-done")
-        app.buttons["triage.finished"].tap()
+        // Undo takes back File all's filings alone: the two cards dealt
+        // before it stay dealt. The cover's tray, over the root's.
+        let undo = app.buttons.matching(identifier: "tray.action").allElementsBoundByIndex.first(where: \.isHittable)
+        XCTAssertNotNil(undo)
+        undo?.tap()
+        expect(title, label: "Look into a standing desk for the study")
+        XCTAssertEqual(position.label, "3 of 6")
+        app.buttons["triage.close"].tap()
         app.waitForScreen("screen.inbox")
     }
 
@@ -654,8 +665,12 @@ final class ScreensUITests: XCTestCase {
         app.buttons["labels.label.travel"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Added #travel · “Write interview feedback for Priya”"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["labels.label.travel"].isSelected)
-        app.descendants(matching: .any)["labels.flagged"].firstMatch.tap()
+        // The row is one target: its switch end turns the flag off once.
+        let flagged = app.descendants(matching: .any)["labels.flagged"].firstMatch
+        XCTAssertEqual(flagged.value as? String, "On")
+        flagged.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Unflagged “Write interview feedback for Priya”"].waitForExistence(timeout: 5))
+        XCTAssertEqual(flagged.value as? String, "Off")
         // Put away from its grabber, as a person does.
         let sheet = app.descendants(matching: .any)["sheet.labels"]
         let grabber = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
