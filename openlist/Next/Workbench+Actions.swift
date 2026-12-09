@@ -58,7 +58,7 @@ extension Workbench {
 
     /// Mutates tasks through the Store, then registers an Undo that restores the fields.
     private func edit(_ tasks: [Block], label: String, icon: String, tone: TrayTone,
-                      chip: Bool = true, _ change: (Block) -> Void) {
+                      chip: Bool = true, trayText: String? = nil, dwell: Double? = nil, _ change: (Block) -> Void) {
         // After the list document's line being written, as its own step.
         document?.commitLine()
         let before = tasks.map(TaskFields.init)
@@ -66,7 +66,7 @@ extension Workbench {
         store.batch { for task in tasks { change(task) } }
         let after = tasks.compactMap { store.block(id: $0.id) }.map(TaskFields.init)
         registerUndo(label, undo: { $0.restore(before, over: after) }, redo: { $0.restore(after, over: before) })
-        snap(label, icon: icon, tone: tone, ids: tasks.map(\.id))
+        snap(label, icon: icon, tone: tone, ids: tasks.map(\.id), trayText: trayText, dwell: dwell)
         if chip { flash(\.freshChip, tasks.map(\.id), for: 700) }
     }
 
@@ -231,6 +231,39 @@ extension Workbench {
         }
         if offset != nil { onScheduleReminders?(tasks.map(\.id)) }
         selection = []
+    }
+
+    /// The date panel's move: to a day (keeping a timed task's time unless
+    /// one was typed), Tonight, Someday or no date, with the toast's
+    /// "Moved to Fri 11 · 15:00" and its Undo for four seconds. Someday
+    /// clears the day until the model has `isSomeday` (NextWhen.swift).
+    func setWhen(_ ids: [UUID], to when: NXWhen) {
+        let tasks = tasks(ids).filter(\.isTask)
+        guard !tasks.isEmpty else { return }
+        let now = Date.now
+        let words = NXWhenText.chip(for: when, keepingTimeOf: tasks.count == 1 ? tasks[0] : nil, now: now)
+        let cleared = when == .none
+        let label = cleared ? "Cleared date on \(describe(tasks))" : "\(describe(tasks)) → \(words)"
+        edit(tasks, label: label, icon: "calendar", tone: .accent, trayText: cleared ? "Date cleared" : "Moved to \(words)",
+             dwell: NXMotion.toastDwell) { task in
+            switch when {
+            case .none, .someday:
+                store.setDueDate(nil, for: task)
+            case let .tonight(day):
+                let evening = NXFormat.dayOffset(day, now: now) == 0 ? Tonight.time(now: now) : nil
+                let time = evening ?? Calendar.current.date(bySettingHour: Tonight.hour, minute: 0, second: 0, of: day) ?? day
+                store.setDueDate(time, includesTime: true, for: task)
+            case let .day(day, time):
+                if let time {
+                    store.setDueDate(time, includesTime: true, for: task)
+                } else if task.includesTime, let due = task.dueDate, !task.nxIsEvening {
+                    store.setDueDate(NXFormat.day(day, at: due), includesTime: true, for: task)
+                } else {
+                    store.setDueDate(day, includesTime: false, for: task)
+                }
+            }
+        }
+        if !cleared, when != .someday { onScheduleReminders?(tasks.map(\.id)) }
     }
 
     /// Due tonight (`Tonight.time`), timed tasks too; nothing once the day's
@@ -945,6 +978,32 @@ extension Workbench {
     // Reading and saving the draft (`captureParse`, `capturePreview`,
     // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, shared with the
     // Quick Add panel.
+
+    /// Today's composer: what's typed, read as capture reads it, added for
+    /// today to the Inbox, with capture's Undo, tray and fresh row.
+    @discardableResult
+    func addFromComposer(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !captureOpen else { return false }
+        captureText = trimmed
+        captureListID = store.inboxList()?.id
+        captureForToday = true
+        captureLabelID = nil
+        spokenTasks = []
+        captureNote = ""
+        captureAssist = CaptureAssist()
+        return createFromCapture(keepOpen: true) != nil
+    }
+
+    /// File ▸ New Task… and N: on Today the composer takes the keyboard;
+    /// elsewhere capture opens.
+    func newTask() {
+        if navigator.route == .today, !isTaskPageOpen, !captureOpen {
+            composerFocusRequest += 1
+        } else {
+            openCapture()
+        }
+    }
 
     @discardableResult
     func createFromCapture(keepOpen: Bool) -> Block? {

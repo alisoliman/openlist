@@ -19,9 +19,14 @@ extension AppEnvironment {
             workbench.toggleCompletion(ids)
         case .openDetails:
             if let first = ids.first { inspectForCommand(first) }
-        case .pickDueDate, .pickLabel:
+        case .pickDueDate:
+            // The date panel, by the focused row, as D opens it.
             guard let first = ids.first else { return true }
-            requestedPicker = command == .pickDueDate ? .due : .labels
+            let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? first
+            workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
+        case .pickLabel:
+            guard let first = ids.first else { return true }
+            requestedPicker = .labels
             inspectForCommand(first)
         case .setDueToday:
             workbench.schedule(ids, offset: 0)

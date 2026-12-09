@@ -7,19 +7,32 @@ import AppKit
 import CoreText
 import SwiftUI
 
-/// Native Mac surfaces and controls. The dark canvas is the default.
+/// Native Mac surfaces and controls: the Openlist 2030 canvas. A warm grey
+/// ground with two faint white lights, white cards on it, ink as the one
+/// accent, wells and hairlines as strengths of the ink, glass only on what
+/// floats, and red only for deadlines and what destroys (PLAN.md, Tokens).
+/// Every colour has an Increase Contrast value.
 enum NX {
-    static let paper = dynamic(light: 0xFFFFFF, dark: 0x08090A)
-    static let card = dynamic(light: 0xF5F5F7, dark: 0x0F1011)
-    static let sidebar = card
+    /// The window's ground, under everything: #EEECE9, black in dark mode.
+    static let ground = dynamic(light: 0xEEECE9, dark: 0x000000, increasedLight: 0xE8E6E3, increasedDark: 0x000000)
+    /// The pages sit straight on the ground.
+    static let paper = ground
+    /// A card on the ground, and a sheet's or popover's background.
+    static let card = dynamic(light: 0xFFFFFF, dark: 0x0E0F12, increasedLight: 0xFFFFFF, increasedDark: 0x16171B)
+    /// The inset sidebar card, white at 55% over the ground's lights.
+    static let sidebar = dynamicAlpha(light: (0xFFFFFF, 0.55), dark: (0xFFFFFF, 0.06),
+                                      increasedLight: (0xFFFFFF, 0.8), increasedDark: (0xFFFFFF, 0.1))
     static let inspector = card
-    static let surface = dynamic(light: 0xFFFFFF, dark: 0x191A1C)
-    static let border = dynamic(light: 0xDADBE0, dark: 0x23252A, increasedLight: 0x72767F, increasedDark: 0x777B83)
+    static let surface = dynamic(light: 0xFFFFFF, dark: 0x1A1B1F, increasedLight: 0xFFFFFF, increasedDark: 0x222328)
+    /// Hairlines: the ink at 7%, as the rows' rules.
+    static let border = ink(0.07)
     static let ink = Color(nsColor: NXEditor.ink)
-    static let inverse = dynamic(light: 0x17181B, dark: 0x202126)
+    /// The toast and the selection bar: the ink's pill, a raised grey in dark mode.
+    static let inverse = dynamic(light: 0x111214, dark: 0x2A2B30, increasedLight: 0x000000, increasedDark: 0x3A3B41)
     static let primaryButton = ink
-    static let primaryButtonHover = dynamic(light: 0x303136, dark: 0xD5D6D9)
-    static let onPrimary = paper
+    static let primaryButtonHover = dynamic(light: 0x2A2B30, dark: 0xD9DADF, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+    /// Words and glyphs on the ink: white, or the ink's black on dark mode's light ink.
+    static let onPrimary = dynamic(light: 0xFFFFFF, dark: 0x111214, increasedLight: 0xFFFFFF, increasedDark: 0x000000)
 
     /// Cache each opacity so repeated renders reuse the same dynamic color.
     static func ink(_ opacity: Double) -> Color {
@@ -31,30 +44,68 @@ enum NX {
 
     private static var inkShades: [Double: Color] = [:]
 
-    static let matchWash = dynamic(light: 0xDDE0F5, dark: 0x333756, increasedLight: 0xC6CAE8, increasedDark: 0x424966)
-    static let track = dynamic(light: 0xE5E5EA, dark: 0x2B2D32)
-    static let tile = dynamic(light: 0xE5E5EA, dark: 0x23252A)
+    static let matchWash = dynamic(light: 0xDEDCD8, dark: 0x2E2F34, increasedLight: 0xC9C7C3, increasedDark: 0x45464C)
+    static let track = ink(0.1)
+    /// A well: chips, fields and quiet buttons.
+    static let tile = ink(0.05)
+    static let well = ink(0.05)
     static let hoverFill = ink(0.05)
     static let selectedFill = ink(0.075)
+    /// A chosen place in the sidebar, and a pressed well.
     static let chosenFill = ink(0.12)
     static let highlightFill = ink(0.065)
     static let selectedRing = ink(0.35)
     static let dropRing = ink(0.5)
-    static let controlTint = dynamic(light: 0x17181B, dark: 0x82858D, increasedLight: 0x000000, increasedDark: 0x727680)
+    static let controlTint = dynamic(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
 
-    static let textSecondary = Color(nsColor: NXEditor.secondaryInk)
-    static let textTertiary = dynamic(light: 0x53565E, dark: 0x989BA2, increasedLight: 0x34363A, increasedDark: 0xCDCFD4)
+    /// Secondary words: #63656B, #A1A3AA in dark mode.
+    static let textSecondary = dynamic(light: 0x63656B, dark: 0xA1A3AA, increasedLight: 0x3A3C42, increasedDark: 0xD2D4DA)
+    /// Tertiary words and the open checkbox's ring: #9A9CA2, #6B6E76 in dark mode.
+    static let textTertiary = dynamic(light: 0x9A9CA2, dark: 0x6B6E76, increasedLight: 0x5E6066, increasedDark: 0xA9ABB2)
     static let textQuaternary = Color(nsColor: NXEditor.placeholderInk)
-    static let openRing = dynamic(light: 0x747881, dark: 0x747881, increasedLight: 0x53565D, increasedDark: 0xA6A9B0)
+    /// Strong secondary words, #3A3C42.
+    static let textStrong = dynamic(light: 0x3A3C42, dark: 0xD6D7DB, increasedLight: 0x1E1F23, increasedDark: 0xEDEEF1)
+    /// Icons in bars and on quiet buttons, #4A4C52.
+    static let icon = dynamic(light: 0x4A4C52, dark: 0xC4C6CC, increasedLight: 0x2A2C31, increasedDark: 0xE4E5E9)
+    static let openRing = dynamic(light: 0x9A9CA2, dark: 0x6B6E76, increasedLight: 0x5E6066, increasedDark: 0xA9ABB2)
+    /// A day's busy dots in the date panel.
+    static let busyDot = dynamic(light: 0xB4B6BB, dark: 0x55585F, increasedLight: 0x7D7F85, increasedDark: 0x8C8F96)
+
+    /// Deadlines and what destroys: the only red. #C2362F, #FF8A80 in dark mode.
+    static let deadline = dynamic(light: 0xC2362F, dark: 0xFF8A80, increasedLight: 0x9E2620, increasedDark: 0xFFB3AC)
+    static let deadlineWash = dynamicAlpha(light: (0xC2362F, 0.08), dark: (0xFF8A80, 0.12),
+                                           increasedLight: (0xC2362F, 0.16), increasedDark: (0xFF8A80, 0.2))
+    /// iCloud's cloud once synced.
+    static let synced = dynamic(light: 0x1F8F6A, dark: 0x4CC79D, increasedLight: 0x146B4E, increasedDark: 0x7EDDBB)
+
+    // Glass, only on what floats: toolbars, the composer, panels.
+    static let glassFill = dynamicAlpha(light: (0xFFFFFF, 0.66), dark: (0x1C1C1E, 0.92),
+                                        increasedLight: (0xFFFFFF, 0.92), increasedDark: (0x1C1C1E, 0.98))
+    static let glassRim = dynamicAlpha(light: (0xFFFFFF, 0.8), dark: (0xFFFFFF, 0.06),
+                                       increasedLight: (0x111214, 0.25), increasedDark: (0xFFFFFF, 0.3))
+    /// The date panel's near-opaque white.
+    static let panel = dynamicAlpha(light: (0xFFFFFF, 0.94), dark: (0x16171A, 0.97),
+                                    increasedLight: (0xFFFFFF, 1), increasedDark: (0x1C1D21, 1))
+    static let panelRim = dynamicAlpha(light: (0xFFFFFF, 0.95), dark: (0xFFFFFF, 0.08),
+                                       increasedLight: (0x111214, 0.3), increasedDark: (0xFFFFFF, 0.3))
+    /// A row under the pointer: white at 75% over the ground.
+    static let rowHover = dynamicAlpha(light: (0xFFFFFF, 0.75), dark: (0xFFFFFF, 0.06),
+                                       increasedLight: (0xFFFFFF, 1), increasedDark: (0xFFFFFF, 0.12))
+    /// A row whose date panel is open, raised white.
+    static let rowRaised = dynamic(light: 0xFFFFFF, dark: 0x16171A, increasedLight: 0xFFFFFF, increasedDark: 0x1E1F23)
+    /// The raised shadow's soft part, `rgba(30,30,60,.07–.2)`.
+    static let raisedShadow = dynamicAlpha(light: (0x1E1E3C, 0.12), dark: (0x000000, 0.6))
+    static let edgeShadow = dynamicAlpha(light: (0x111214, 0.05), dark: (0x000000, 0.4))
 
     // The check, overdue glyph, and status text carry the meaning in monochrome.
-    static let green = dynamic(light: 0x60636C, dark: 0xA2A5AD, increasedLight: 0x41444A, increasedDark: 0xCDD0D6)
+    static let green = dynamic(light: 0x63656B, dark: 0xA1A3AA, increasedLight: 0x3A3C42, increasedDark: 0xD2D4DA)
     static let greenText = textSecondary
     static let red = ink
     static let redText = ink
-    static let amber = dynamic(light: 0x62666D, dark: 0x83878F, increasedLight: 0x43464C, increasedDark: 0xBABDC5)
+    static let amber = dynamic(light: 0x63656B, dark: 0x8A8D94, increasedLight: 0x3A3C42, increasedDark: 0xBABDC5)
     static let amberText = textSecondary
-    static let inbox = ListAccent.inboxColor
+    /// The Inbox draws in the ink, on a faint well: it has no colour of its own.
+    static let inbox = ink
 
     // MARK: Type
 
@@ -112,13 +163,26 @@ enum NX {
     static let scrim = Color(nsColor: NSColor(name: nil) { appearance in
         let match = NXContrast.match(appearance)
         return match.isDark ? NSColor.black.withAlphaComponent(match.isIncreased ? 0.6 : 0.5)
-            : NSColor(hex: 0x17161A).withAlphaComponent(match.isIncreased ? 0.28 : 0.18)
+            : NSColor(hex: 0x111214).withAlphaComponent(match.isIncreased ? 0.3 : 0.2)
     })
     /// An overlay card's drop shadow, deeper in dark mode to lift it off the dimmed window.
     static let overlayShadow = Color(nsColor: NSColor(name: nil) { appearance in
-        NXContrast.match(appearance).isDark ? NSColor.black.withAlphaComponent(0.6) : NSColor(hex: 0x17161A).withAlphaComponent(0.3)
+        NXContrast.match(appearance).isDark ? NSColor.black.withAlphaComponent(0.6) : NSColor(hex: 0x1E1E3C).withAlphaComponent(0.2)
     })
     static let overlayEdge = border
+
+    /// A colour at an alpha of its own in each appearance, for the washes,
+    /// glass and the sidebar card that let the ground's lights through.
+    static func dynamicAlpha(light: (UInt32, CGFloat), dark: (UInt32, CGFloat), increasedLight: (UInt32, CGFloat)? = nil,
+                             increasedDark: (UInt32, CGFloat)? = nil) -> Color {
+        let increasedLight = increasedLight ?? light, increasedDark = increasedDark ?? dark
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            let match = NXContrast.match(appearance)
+            let (hex, alpha) = match.isDark ? (match.isIncreased ? increasedDark : dark)
+                                            : (match.isIncreased ? increasedLight : light)
+            return NSColor(hex: hex).withAlphaComponent(alpha)
+        })
+    }
 
     static func dynamic(light: UInt32, dark: UInt32, increasedLight: UInt32? = nil, increasedDark: UInt32? = nil) -> Color {
         let increasedLight = increasedLight ?? light, increasedDark = increasedDark ?? dark
@@ -146,11 +210,16 @@ enum NXType {
     static let micro: CGFloat = 10
     /// Metadata: times, counts, a row's chips, crumbs, field and section labels.
     static let caption: CGFloat = 11
-    /// Secondary text, hints, pills, small buttons and menu rows' details.
+    /// Secondary text, hints, pills, small buttons and menu rows' details,
+    /// and the 2030 section labels (600).
     static let callout: CGFloat = 12
     /// Rows, menu items, controls, fields, group titles and reading text, as
     /// macOS's body. A popover's heading is this, semibold.
     static let body: CGFloat = 13
+    /// The 2030 pill, chip and event-line text, and the date panel's field.
+    static let subhead: CGFloat = 14
+    /// A 2030 Today row's title, and the composer's field.
+    static let row: CGFloat = 15
     /// Card titles, and the capture, search and command fields.
     static let headline: CGFloat = 18
     /// A calendar day's number and other larger single words.
@@ -161,6 +230,8 @@ enum NXType {
     /// would be.
     static let display: CGFloat = 28
     static let screenTitle: CGFloat = 48
+    /// The 2030 page title, 700 with −0.025em.
+    static let pageTitle: CGFloat = 40
     /// A running session's clock, in SF Mono.
     static let timer: CGFloat = 28
     /// A dashboard's hero figure, in SF Rounded as the phone's are: Today's
@@ -182,6 +253,12 @@ enum NXGlyph {
     static let tile: CGFloat = 19
     /// An empty or failed state's large symbol.
     static let hero: CGFloat = 34
+    /// A 2030 bar or sidebar button's symbol, the design's 17px icons.
+    static let bar: CGFloat = 15
+    /// A 2030 row's or sidebar row's symbol, the design's 16px icons.
+    static let row: CGFloat = 14
+    /// The design's 13–14px icons in a chip, a field or a pill.
+    static let chip: CGFloat = 12
 }
 
 // MARK: - Hairlines
@@ -223,8 +300,10 @@ struct NXHairlineBorder<S: InsettableShape>: View {
 }
 
 /// Per-window style resolved from settings and the system reduce-motion flag.
+/// The ink is the one accent (Openlist 2030): every accent role draws in it,
+/// whatever an older build saved as the accent.
 struct NextStyle: Equatable {
-    var accentChoice: NextAccent = .lavender
+    var accentChoice: NextAccent = .neutral
     var motion: Double = 0.6
     var lively = false
     var slides = true
@@ -233,27 +312,19 @@ struct NextStyle: Equatable {
     var serifTitles = false
 
     var rowVerticalPadding: CGFloat { compact ? 3 : 5 }
-    var accent: Color { accentChoice.color }
-    /// Labels use a lighter lavender on dark surfaces for small-text contrast.
-    var accentText: Color { accentChoice == .lavender ? Color(nsColor: NXEditor.accentLavenderText) : accent }
-    var accentMark: Color { accent }
-    var onAccent: Color { accentChoice == .neutral ? NX.onPrimary : .white }
-    /// A filled accent button under the pointer. The ink lifts a step toward
-    /// the paper; a hue takes 0x12 off each sRGB channel, as the design's
-    /// Planned now Start goes from #7C4DF0 to #6A3BDE.
-    var accentHover: Color {
-        guard accentChoice != .neutral, let rgb = NSColor(accent).usingColorSpace(.sRGB) else { return NX.primaryButtonHover }
-        let shade = { (value: CGFloat) in max(0, value - 0x12 / 255) }
-        return Color(.sRGB, red: shade(rgb.redComponent), green: shade(rgb.greenComponent),
-                     blue: shade(rgb.blueComponent), opacity: rgb.alphaComponent)
-    }
-    var selectedFill: Color { accentChoice == .lavender ? accent.opacity(0.14) : NX.selectedFill }
-    var placeSelection: Color { selectedFill }
-    var chosenFill: Color { accentChoice == .lavender ? accent.opacity(0.18) : NX.chosenFill }
+    var accent: Color { NX.ink }
+    var accentText: Color { NX.ink }
+    var accentMark: Color { NX.ink }
+    var onAccent: Color { NX.onPrimary }
+    /// A filled ink button under the pointer, a step toward the ground.
+    var accentHover: Color { NX.primaryButtonHover }
+    var selectedFill: Color { NX.selectedFill }
+    var placeSelection: Color { NX.chosenFill }
+    var chosenFill: Color { NX.chosenFill }
     var chosenText: Color { NX.ink }
-    var controlTint: Color { accentChoice == .neutral ? NX.controlTint : accent }
+    var controlTint: Color { NX.controlTint }
     var switchTint: Color { controlTint }
-    var focusRing: Color { accent }
+    var focusRing: Color { NX.ink }
     func ms(_ base: Double) -> Double { (base * motion).rounded() }
     func ease(_ base: Double) -> Animation { NX.ease(ms(base)) }
     /// `transition`, or a fade where the style doesn't slide.
@@ -278,8 +349,7 @@ extension NextAccent {
     /// would be a new colour on every update.
     var editorColor: NSColor {
         switch self {
-        case .lavender: NXEditor.accentLavenderText
-        case .honey, .neutral: NXEditor.ink
+        case .lavender, .honey, .neutral: NXEditor.ink
         case .violet: NXEditor.accentViolet
         case .blue: NXEditor.accentBlue
         case .green: NXEditor.accentGreen
@@ -355,8 +425,8 @@ enum NXListTone {
             cache[hex] = ink
             return ink
         }
-        let light: [UInt32] = [0xFFFFFF, 0xF5F5F7]
-        let dark: [UInt32] = [0x08090A, 0x0F1011, 0x191A1C]
+        let light: [UInt32] = [0xFFFFFF, 0xEEECE9]
+        let dark: [UInt32] = [0x000000, 0x0E0F12, 0x1A1B1F]
         let tone = NX.dynamic(light: readable(hex, darker: true, on: light, ratio: 4.5),
                               dark: readable(hex, darker: false, on: dark, ratio: 4.5),
                               increasedLight: readable(hex, darker: true, on: light, ratio: 7),
@@ -423,6 +493,7 @@ enum NXListTone {
 }
 
 extension TaskList {
-    /// The list's colour as 0xRRGGBB: the Inbox's blue, or its accent's.
-    @MainActor var nxHex: UInt32 { isSystemInbox ? ListAccent.inboxHex : accent.hex }
+    /// The list's colour as 0xRRGGBB: the ink for the Inbox, which has no
+    /// colour of its own, or its accent's.
+    @MainActor var nxHex: UInt32 { isSystemInbox ? 0x111214 : accent.hex }
 }

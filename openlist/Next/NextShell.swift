@@ -28,8 +28,13 @@ struct NextShell: View {
         HStack(spacing: 0) {
             // Folded or hidden, the sidebar stays mounted with no width, so a
             // rename in progress keeps its draft and commits as it loses focus.
+            // It's an inset card on the ground, 16pt in from the window's
+            // edges and 14pt before the page.
             NextSidebar()
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { overlays.sidebarFrame = $0 }
+                .padding(.vertical, NXShellMetrics.inset)
+                .padding(.leading, NXShellMetrics.inset)
+                .padding(.trailing, NXShellMetrics.gap)
                 // Dimmed with the rest of the window under an overlay, so it
                 // doesn't look ready for a click; a click there closes it.
                 .overlay { NXSidebarScrim() }
@@ -40,6 +45,7 @@ struct NextShell: View {
                 .accessibilityHidden(!showsSidebar)
             // The overlays centre on the main pane, and dim it.
             NXPageRoomReader(source: room, showsSidebar: showsSidebar, content: NextMain())
+                .overlay { NXDatePanelLayer() }
                 .overlay { NextOverlays(overlays: overlays) }
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
                 .environment(\.nxTrafficLightsInset, showsSidebar || chrome.isFullScreen ? 0 : chrome.trailingEdge)
@@ -47,7 +53,8 @@ struct NextShell: View {
         .environment(\.nextLibrary, library)
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
-        .background(NX.paper)
+        .background { NXGround() }
+        .onChange(of: showsSidebar, initial: true) { _, shows in chrome.placement = shows ? .sidebar : .bar }
         .background { NextKeyMonitorHost(library: library, overlays: overlays) }
         .background { NXWindowChromeHost(chrome: chrome) }
         // The window's name, which VoiceOver, the Window menu and Mission
@@ -79,7 +86,10 @@ struct NextShell: View {
         .onChange(of: env.workbench.isSidebarKeptOverRoom) { adaptSidebar() }
         .onChange(of: env.navigator.searchActivation) { landReveal() }
         // Back/Forward, reveals and deletions change the route without `go`.
-        .onChange(of: env.navigator.route) { env.workbench.routeDidChange() }
+        .onChange(of: env.navigator.route) {
+            env.workbench.closeDatePanel()
+            env.workbench.routeDidChange()
+        }
         // Every Completed group opens as the new setting says, and an old
         // fold can't come back when the setting does.
         .onChange(of: env.settings.showsCompletedTasks) { env.workbench.completedFold = nil }
@@ -127,7 +137,7 @@ struct NextShell: View {
         let workbench = env.workbench
         let inspecting = !workbench.isTaskPageOpen && workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }
             .map { $0.isTask && $0.trashID == nil } ?? false
-        let page = width - 236 - workbench.detailsWidth
+        let page = width - NXShellMetrics.sidebarColumn - workbench.detailsWidth
         let roomy = !inspecting || page >= 480
         if roomy, workbench.isSidebarKeptOverRoom { workbench.isSidebarKeptOverRoom = false }
         var folded = workbench.isSidebarFoldedForRoom
@@ -182,9 +192,14 @@ private struct NextMain: View {
     var body: some View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
         let paged = inspected != nil && workbench.isTaskPageOpen
+        // Today draws its own title and toolbar, from the window's top.
+        let bare = env.navigator.route == .today && !paged
         VStack(spacing: 0) {
-            // The page ends the crumb with the task it shows.
-            NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library, task: paged ? inspected : nil))
+            // The page ends the crumb with the task it shows. Over Today it
+            // takes no room, and keeps only Show Sidebar and the work notch.
+            NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library, task: paged ? inspected : nil),
+                        bare: bare)
+                .frame(height: bare ? 0 : nil, alignment: .top)
             // The inspector takes the right of the window under the toolbar,
             // and the page gives it the room instead of going under it.
             HStack(spacing: 0) {
@@ -207,7 +222,8 @@ private struct NextMain: View {
                             }
                         }
                     }
-                    NXBottomBars()
+                    // Over Today's composer, on its own baseline.
+                    NXBottomBars(bottom: bare ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .allowsHitTesting(workbench.tray != nil || !workbench.selection.isEmpty)
                         .zIndex(35)
@@ -220,7 +236,6 @@ private struct NextMain: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(NX.paper)
         // Opening and closing slide; moving from one task to the next is instant.
         .animation(style.ease(300), value: inspected != nil)
     }
@@ -566,7 +581,7 @@ private struct NXPageRoomReader<Content: View>: View {
     let content: Content
 
     var body: some View {
-        content.environment(\.nxPageRoom, max(0, source.windowWidth - (showsSidebar ? 236 : 0)))
+        content.environment(\.nxPageRoom, max(0, source.windowWidth - (showsSidebar ? NXShellMetrics.sidebarColumn : 0)))
     }
 }
 

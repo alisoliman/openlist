@@ -266,7 +266,11 @@ final class AppEnvironment {
     /// (Tools/capture-screens.sh). A screen ("inbox", "today", "work",
     /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
     /// "task:<title>" (its list with the task's details), "search:<query>",
-    /// "actions" (the palette), "new-task:<text>" or "quick-add".
+    /// "actions" (the palette), "new-task:<text>", "quick-add", "today-schedule"
+    /// (Today with its schedule shown),
+    /// "date:<title>" (Today, with the date panel open on that task's row,
+    /// "date:<title>|<typed>" with that typed into it) or
+    /// "move:<title>|<typed>" (moved there, the toast up).
     private func openLaunchRoute(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
         let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
@@ -301,6 +305,28 @@ final class AppEnvironment {
         case "quick-add":
             // Once the window is up, so the card opens in front of it.
             Self.later(1.5) { QuickCapturePanel.shared.show() }
+        case "today-schedule":
+            workbench.go(.today)
+            workbench.showsTodaySchedule = true
+        case "date", "move":
+            let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
+            let kind = BlockKind.task.rawValue, title = pieces.first ?? ""
+            let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
+                predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
+            guard let task = tasks.first(where: { $0.trashID == nil }) else { break }
+            workbench.go(.today)
+            let id = task.id, typed = pieces.count > 1 ? pieces[1] : nil
+            if parts[0] == "move" {
+                Self.later(1) { [workbench] in
+                    if let when = typed.flatMap({ NXWhenParser.parse($0) }) { workbench.setWhen([id], to: when) }
+                }
+            } else {
+                Self.later(1) { [workbench] in
+                    workbench.focusID = id
+                    workbench.openDatePanel([id], anchor: NXDatePanelAnchor.row(id))
+                }
+                if let typed { Self.later(1.6) { [workbench] in workbench.datePanelSeed = NXDatePanelSeed(text: typed) } }
+            }
         default:
             break
         }
@@ -353,7 +379,7 @@ final class AppEnvironment {
     /// window opened for it shows the capture as soon as it appears. On Today
     /// the task it makes is due today, as `openCapture` decides.
     func presentTaskCapture() {
-        workbench.openCapture()
+        workbench.newTask()
     }
 
     /// File ▸ New Tasks by Voice… (⌥⌘R): capture, listening for tasks to be
@@ -409,6 +435,10 @@ final class AppEnvironment {
         if let taskID = place.taskID { navigator.openTask(taskID) }
         #if DEBUG
         openLaunchRoute()
+        // Keys and pointer moves for recording motion (Services/ReviewScript.swift).
+        if ReviewSession.identifier != nil, let script = ProcessInfo.processInfo.environment["OpenlistReviewScript"] {
+            ReviewScript.run(script, env: self)
+        }
         #endif
         reminderNavigation.storeReady { [weak store] id in
             guard let store, let task = store.block(id: id), task.isTask,

@@ -116,13 +116,14 @@ struct AppCommands: Commands {
         // Edit ▸ find.
         CommandGroup(after: .textEditing) {
             Divider()
+            // ⌘K, as the sidebar's Search field says; ⌘F still finds too.
             Button("Search") { besideCapture { env.navigator.isSearchOpen = true } }
-                .keyboardShortcut("f", modifiers: .command)
+                .keyboardShortcut("k", modifiers: .command)
                 .disabled(waits)
 
             // The palette, named as the toolbar names it.
             Button("Actions…") { inMainWindow { env.navigator.isCommandPaletteOpen = true } }
-                .keyboardShortcut("k", modifiers: .command)
+                .keyboardShortcut("k", modifiers: [.command, .shift])
                 .disabled(env.mainWindowHasSheet)
         }
 
@@ -331,7 +332,16 @@ struct AppCommands: Commands {
             Divider()
 
             Button(env.workbench.showsSidebar ? "Hide Sidebar" : "Show Sidebar") { besideCapture { env.workbench.toggleSidebar() } }
-                .keyboardShortcut("s", modifiers: [.control, .command])
+                .keyboardShortcut("\\", modifiers: .command)
+                .disabled(waits)
+            // Today's schedule slides in from the right, and out again.
+            Button(env.workbench.showsTodaySchedule ? "Hide Schedule" : "Show Schedule") {
+                besideCapture {
+                    if env.navigator.route != .today { env.workbench.go(.today) }
+                    withAnimation(env.workbench.style.ease(280)) { env.workbench.showsTodaySchedule.toggle() }
+                }
+            }
+                .keyboardShortcut("s", modifiers: [.option, .command])
                 .disabled(waits)
             // The details beside the screen, on the key the system gives an
             // inspector (Keyboards › Standard keyboard shortcuts). Closed,

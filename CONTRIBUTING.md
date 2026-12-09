@@ -120,8 +120,13 @@ runs `OpenlistiOSUITests/CaptureGalleryUITests` (skipped unless
 disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
 variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calendar`,
 `tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
-`task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`),
-so it needs Screen Recording but no keystrokes or Accessibility. Both apps
+`task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`,
+`today-schedule`, `date:<task title>[|<typed>]` for the date panel open on a
+row, `move:<task title>|<typed>` for a move and its toast),
+so it needs Screen Recording but no keystrokes or Accessibility. To record
+motion, `OpenlistReviewScript` plays steps into the same review copy, such as
+`wait 5; key j; key d; key right; key 3; key cmd+z`, `click 89,181`,
+`hover <task title>` or `toggle <task title>` (`openlist/Services/ReviewScript.swift`). Both apps
 open on the same library and moment: the Mac's review sample
 (`openlist/Services/SampleData.swift`) is the iPhone fixture's
 (`OpenlistiOS/Fixtures/PhoneFixture.swift`), so change them together, and

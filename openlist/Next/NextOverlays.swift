@@ -1373,7 +1373,12 @@ enum NXPalette {
                           if !workbench.isTaskPageOpen, env.navigator.openTaskID != ids[0] { workbench.inspect(ids[0]) }
                           workbench.toggleTaskPage()
                       }),
-            NXCommand(id: "trash", icon: "trash", label: "Move to Trash", key: "D", tone: NX.redText, needsTarget: true,
+            NXCommand(id: "date", icon: "calendar", label: "Change Date…", key: "D", needsTarget: true,
+                      run: act { ids in
+                          let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
+                          workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
+                      }),
+            NXCommand(id: "trash", icon: "trash", label: "Move to Trash", key: "⌫", tone: NX.redText, needsTarget: true,
                       navigates: true, run: act { workbench.trash($0) }),
             NXCommand(id: "new", icon: "plus.circle", label: "New Task…", key: "N") { workbench.openCapture() },
             NXCommand(id: "search", icon: "magnifyingglass", label: "Search", key: "/") { env.navigator.isSearchOpen = true },
