@@ -51,7 +51,7 @@ struct RepeatRemindSheet: View {
     private var calendar: Calendar { env.settings.calendar }
 
     /// The rule's kind, as the choices name it.
-    enum Kind: Hashable { case never, daily, weekdays, weekly, monthly }
+    enum Kind: Hashable { case never, daily, weekdays, weekly, monthly, yearly }
 
     static func kind(of rule: Recurrence?) -> Kind {
         guard let rule else { return .never }
@@ -59,21 +59,70 @@ struct RepeatRemindSheet: View {
         case .daily: return .daily
         case .weekly: return rule.weekdays == [2, 3, 4, 5, 6] && rule.interval == 1 ? .weekdays : .weekly
         case .monthly: return .monthly
-        case .yearly: return .monthly
+        case .yearly: return .yearly
         }
+    }
+
+    /// The choices: Never, Every day, Weekdays, Every week, Every month, and
+    /// Every year only for a task that already repeats yearly (from the Mac,
+    /// or typed), which the canvas has no row for.
+    static func choices(for rule: Recurrence?, due: Date?, now: Date, calendar: Calendar) -> [OLChoiceList<Kind>.Choice] {
+        let day = due ?? now
+        var choices: [OLChoiceList<Kind>.Choice] = [
+            .init(value: .never, title: "Never"),
+            .init(value: .daily, title: "Every day"),
+            .init(value: .weekdays, title: "Weekdays"),
+            .init(value: .weekly, title: "Every week", detail: "on chosen days"),
+            .init(value: .monthly, title: "Every month",
+                  detail: "on the \((rule?.dayOfMonth ?? calendar.component(.day, from: day)).ordinalString)"),
+        ]
+        if kind(of: rule) == .yearly {
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.locale = calendar.locale ?? .current
+            formatter.setLocalizedDateFormatFromTemplate("dMMMM")
+            choices.append(.init(value: .yearly, title: "Every year", detail: "on \(formatter.string(from: day))"))
+        }
+        return choices
+    }
+
+    /// The rule a choice sets in place of `current`: nil for Never. Every
+    /// week starts on the task's own weekday; a rule changed keeps where
+    /// its next one counts from, and its pause.
+    static func rule(for kind: Kind, replacing current: Recurrence?, due: Date?, now: Date, calendar: Calendar) -> Recurrence? {
+        var rule: Recurrence? = switch kind {
+        case .never: nil
+        case .daily: .daily
+        case .weekdays: .weekdaysOnly
+        case .weekly: .weekly
+        case .monthly: .monthly
+        case .yearly: .yearly
+        }
+        if kind == .weekly {
+            rule?.weekdays = [calendar.component(.weekday, from: due ?? now)]
+        }
+        if let current, rule != nil {
+            rule?.anchor = current.anchor
+            rule?.isPaused = current.isPaused
+        }
+        return rule
+    }
+
+    /// `current` (or Every week) on `days`, keeping where its next one
+    /// counts from and its pause.
+    static func weekly(on days: Set<Int>, replacing current: Recurrence?) -> Recurrence {
+        var rule = current.flatMap { $0.frequency == .weekly ? $0 : nil } ?? .weekly
+        rule.weekdays = days
+        rule.anchor = current?.anchor ?? .dueDate
+        rule.isPaused = current?.isPaused ?? false
+        return rule
     }
 
     @ViewBuilder private var repeats: some View {
         let rule = task.recurrence
         let kind = Self.kind(of: rule)
-        let day = calendar.component(.day, from: task.dueDate ?? env.now)
-        OLChoiceList(choices: [
-            .init(value: Kind.never, title: "Never"),
-            .init(value: .daily, title: "Every day"),
-            .init(value: .weekdays, title: "Weekdays"),
-            .init(value: .weekly, title: "Every week", detail: "on chosen days"),
-            .init(value: .monthly, title: "Every month", detail: "on the \((rule?.dayOfMonth ?? day).ordinalString)"),
-        ], selection: kind, pick: { set(kind: $0) }, identifier: "repeat.choice")
+        OLChoiceList(choices: Self.choices(for: rule, due: task.dueDate, now: env.now, calendar: calendar),
+                     selection: kind, pick: { set(kind: $0) }, identifier: "repeat.choice")
         .padding(.top, 12)
         weekdayDots(rule: rule, kind: kind)
             .padding(.top, 10)
@@ -177,23 +226,10 @@ struct RepeatRemindSheet: View {
 
     private func set(kind: Kind) {
         let current = task.recurrence
-        guard kind != Self.kind(of: current) else { return }
-        var rule: Recurrence? = switch kind {
-        case .never: nil
-        case .daily: .daily
-        case .weekdays: .weekdaysOnly
-        case .weekly: .weekly
-        case .monthly: .monthly
-        }
-        // Every week starts on the task's own weekday, dotted below.
-        if kind == .weekly {
-            rule?.weekdays = [calendar.component(.weekday, from: task.dueDate ?? env.now)]
-        }
-        // A rule changed keeps where its next one counts from, and a pause.
-        if let current, rule != nil {
-            rule?.anchor = current.anchor
-            rule?.isPaused = current.isPaused
-        }
+        // The choice on show again changes nothing, unless it's every few
+        // days, weeks or months, which it brings back to every one.
+        guard kind != Self.kind(of: current) || (current?.interval ?? 1) > 1 else { return }
+        let rule = Self.rule(for: kind, replacing: current, due: task.dueDate, now: env.now, calendar: calendar)
         let text = rule.map { "Repeats \($0.displayText.prefix(1).lowercased() + $0.displayText.dropFirst()) · “\(task.displayTitle)”" }
             ?? "Stopped repeating “\(task.displayTitle)”"
         withAnimation(style.fading(OLStyle.snappy)) {
@@ -206,9 +242,7 @@ struct RepeatRemindSheet: View {
         if days.contains(weekday) { days.remove(weekday) } else { days.insert(weekday) }
         // The last day off ends weekly repeats at the due day's, not none.
         guard !days.isEmpty else { return }
-        var rule = task.recurrence.flatMap { $0.frequency == .weekly ? $0 : nil } ?? .weekly
-        rule.weekdays = days
-        rule.anchor = task.recurrence?.anchor ?? .dueDate
+        let rule = Self.weekly(on: days, replacing: task.recurrence)
         let shown = rule.displayText.prefix(1).lowercased() + rule.displayText.dropFirst()
         withAnimation(style.fading(OLStyle.snappy)) {
             env.actions.edit([task], "Repeats \(shown) · “\(task.displayTitle)”", icon: "arrow.2.squarepath") {
