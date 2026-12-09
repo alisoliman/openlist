@@ -215,6 +215,20 @@ let movedWords = NXAgentWords.when(log.change(for: flights.id)!, task: flights, 
 check(movedWords.before == "Today" && movedWords.after == TaskWhen.day(tuesday).label(now: .now),
       "a moved row says Today → its new day")
 check(NXAgentWords.when(log.change(for: added.id)!, task: added, now: .now).before == nil, "an added row says only its day")
+let wordsLog = AgentChangeLog(store: store, fileURL: nil)
+let unscheduled = task("Sort the receipts")
+store.setDueDate(todayStart, for: unscheduled)
+let undatedBefore = AgentTaskState(unscheduled)
+store.setDueDate(nil, for: unscheduled)
+wordsLog.record(.moved, taskID: unscheduled.id, title: unscheduled.text, agent: "Claude", before: undatedBefore,
+                after: AgentTaskState(unscheduled))
+let undated = NXAgentWords.when(wordsLog.change(for: unscheduled.id)!, task: unscheduled, now: .now)
+check(undated.before != nil && undated.after == nil, "a move to no day strikes the old day and names no new one")
+check(NXAgentWords.label(nil, now: .now) == nil && NXAgentWords.label(.someday, now: .now) == "Someday",
+      "no day says nothing; Someday says Someday")
+check(NextInboxScreen.countText(3) == "3 captures to file" && NextInboxScreen.countText(0, meetings: 1) == "1 meeting to file"
+      && NextInboxScreen.countText(1, meetings: 2) == "1 capture and 2 meetings to file" && NextInboxScreen.countText(0) == "Nothing to file",
+      "the Inbox counts its meetings beside its captures")
 check(NXAgentBanner.ago(Date.now.addingTimeInterval(-125), now: .now) == "2 min ago"
       && NXAgentBanner.ago(Date.now, now: .now) == "just now", "and when it happened")
 check(log.undo(log.change(for: flights.id)!.id) && flights.dueDate == todayStart, "Undo this puts the day back")
@@ -331,14 +345,39 @@ let crowded = (0..<8).map { CalendarFreeTime.lane($0, of: 8, in: 108) }
 check(crowded.allSatisfy { $0.width >= CalendarFreeTime.cascadeMinimumWidth && $0.x + $0.width <= 105.01 }
       && crowded[7].x > crowded[6].x,
       "eight at once: the step shrinks so the last still shows 56pt, inside the day")
-check(CalendarFreeTime.cascadeOffset(top: 100, earlierTops: [100], height: 60) == CalendarFreeTime.cascadeTitleRoom,
-      "a later lane starting with an earlier one sits below its title")
-check(CalendarFreeTime.cascadeOffset(top: 100, earlierTops: [40], height: 60) == 0
-      && CalendarFreeTime.cascadeOffset(top: 100, earlierTops: [100], height: 30) == 0,
-      "but not when they start apart, nor when it's too short to give the room")
-let besideFirst = CalendarFreeTime.beside(1, in: 108), besideSecond = CalendarFreeTime.beside(2, in: 108)
-check(besideFirst.x == 54 && besideFirst.width == 51 && besideSecond.x > besideFirst.x && besideSecond.x + besideSecond.width == 105,
-      "too short to start lower, it moves over to the day's right half, beside the earlier title")
+check(CalendarFreeTime.lane(1, of: 3, in: 0).width == 0 && CalendarFreeTime.lane(2, of: 3, in: 4).width == 0,
+      "a day with no width draws nothing, never less")
+typealias DayItem = CalendarFreeTime.DayItem
+// Three at 10:00 in a narrow day share it evenly, lane 0 too: no title under another.
+let together = CalendarFreeTime.day([DayItem(id: "a", top: 64, height: 64, lane: 0, laneCount: 2),
+                                     DayItem(id: "b", top: 64, height: 32, lane: 1, laneCount: 2)], width: 108)
+check(together.frames["a"] == .init(x: 3, width: 50, over: false, shared: true)
+      && together.frames["b"] == .init(x: 55, width: 50, over: false, shared: true) && together.overflows.isEmpty,
+      "two starting together in a narrow day share its width evenly, side by side")
+let three = CalendarFreeTime.day((0..<3).map { DayItem(id: "\($0)", top: 64, height: 32, lane: $0, laneCount: 3) }, width: 108)
+check(three.frames.count == 1 && three.frames["0"]?.width ?? 0 >= CalendarFreeTime.sharedMinimumWidth
+      && three.overflows == [.init(ids: ["0", "1", "2"], hidden: ["1", "2"], x: 77, width: 28, top: 64, height: 32)],
+      "three where two can't fit with the tile: one and a +2 for the rest")
+let wide = CalendarFreeTime.day((0..<3).map { DayItem(id: "\($0)", top: 64, height: 32, lane: $0, laneCount: 3) }, width: 260)
+check(wide.frames.count == 3 && wide.overflows.isEmpty && wide.frames.values.allSatisfy { !$0.shared },
+      "with room for lanes, three sit side by side as they always did")
+// One starting later cascades, indented, never on an earlier title.
+let staggered = CalendarFreeTime.day([DayItem(id: "long", top: 0, height: 128, lane: 0, laneCount: 3),
+                                      DayItem(id: "mid", top: 20, height: 64, lane: 1, laneCount: 3),
+                                      DayItem(id: "late", top: 40, height: 64, lane: 2, laneCount: 3)], width: 108)
+check(staggered.frames["mid"].map { $0.x == 15 && $0.over && !$0.shared } == true
+      && staggered.frames["late"].map { $0.x == 27 && $0.over } == true,
+      "starting 20 minutes on, each cascades in over the one before, below its title")
+let closeBehind = CalendarFreeTime.day([DayItem(id: "first", top: 0, height: 64, lane: 0, laneCount: 3),
+                                        DayItem(id: "second", top: 10, height: 64, lane: 1, laneCount: 3),
+                                        DayItem(id: "third", top: 20, height: 64, lane: 2, laneCount: 3)], width: 108)
+check(closeBehind.frames.values.allSatisfy(\.shared) || !closeBehind.overflows.isEmpty,
+      "each starting within a title of the one before: they start together, side by side, not one on another's title")
+let afterTogether = CalendarFreeTime.day([DayItem(id: "p", top: 0, height: 128, lane: 0, laneCount: 3),
+                                          DayItem(id: "q", top: 0, height: 128, lane: 1, laneCount: 3),
+                                          DayItem(id: "r", top: 40, height: 40, lane: 2, laneCount: 3)], width: 108)
+check(afterTogether.frames["r"].map { $0.x == 27 && $0.over && !$0.shared } == true,
+      "and one after them cascades in over the pair")
 check(CalendarFreeTime.titleLines(height: 60, padding: 6, line: 15) == 3 && CalendarFreeTime.titleLines(height: 20, padding: 6, line: 15) == 1,
       "a block's title takes the lines its height holds")
 check(CalendarFreeTime.workingHours(AvailabilityProfile(weekly: [2: [AvailabilityWindow(startMinute: 9 * 60, endMinute: 1440)]])) == "09:00–24:00",
@@ -461,6 +500,15 @@ session.saveNotes = nil
 session.retrySave()
 check(session.unsaved == nil && session.phase == .idle && store.meetingsWaitingInInbox().filter { $0.title == heard.title }.count >= 2,
       "Retry saves them")
+session.saveNotes = { _ in nil }
+session.save(heard)
+var recordingNamed: String?? = .none
+session.startRecorder = { recordingNamed = .some($0) }
+session.start()
+check(session.unsaved == nil && session.phase == .starting && recordingNamed != nil,
+      "a new recording lets go of the last one's unsaved notes")
+session.saveNotes = nil
+session.stopForQuit()
 
 // MARK: - Agent undo, each kind
 
@@ -514,10 +562,12 @@ check(!beat.shows(.task(lisbon.id)), "then it settles and the offer ends")
 
 workbench.openFocus(on: essay.id)
 let started = workbench.focus!.runningSince!
-// As kept when the round started, twenty minutes ago.
-NXFocus.Saved.write(NXFocus(taskID: essay.id, round: 1, runningSince: started.addingTimeInterval(-1200)), to: defaults,
-                    at: started.addingTimeInterval(-1200))
+// Twenty minutes into the round, and kept last when it started: a change
+// to `focus` keeps it too, so the stale copy is written after.
 workbench.focus?.runningSince = started.addingTimeInterval(-1200)
+NXFocus.Saved.write(workbench.focus, to: defaults, at: started.addingTimeInterval(-1200))
+check(workbench.savedFocus.map { abs($0.savedAt.timeIntervalSince(started) + 1200) < 1 } == true,
+      "(the copy kept is twenty minutes old before quitting)")
 let meetingBeforeQuit = workbench.meeting
 meetingBeforeQuit.review(.recording(since: .now))
 NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
