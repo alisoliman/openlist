@@ -269,14 +269,13 @@ struct OLSheetHeader: View {
 }
 
 extension View {
-    /// The design's sheet: the mode's card (`surface`, or `card` over a
-    /// dashboard), 22 pt corners, and the grabber when it can be dragged to
-    /// another height. A sheet of one height goes
-    /// without: a grabber says it resizes (Sheets › iOS, iPadOS: "Include a
-    /// grabber in a resizable sheet").
+    /// The design's sheet: white (`OL.card`), 30 pt corners, and the
+    /// grabber when it can be dragged to another height. A sheet of one
+    /// height goes without: a grabber says it resizes (Sheets › iOS,
+    /// iPadOS: "Include a grabber in a resizable sheet").
     func olSheet(grabber: Bool = true, mode: OLSurfaceMode = .utility) -> some View {
-        presentationBackground(mode.card)
-            .presentationCornerRadius(22)
+        presentationBackground(OL.card)
+            .presentationCornerRadius(30)
             .presentationDragIndicator(grabber ? .visible : .hidden)
     }
 }

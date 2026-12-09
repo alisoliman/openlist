@@ -103,7 +103,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
         }
         .transformPreference(OLScreenTrailingKey.self) { $0 = nil }
         .animation(style.fading(OLStyle.press), value: barPhase)
-        .background(mode.page.ignoresSafeArea())
+        .background(OLGround().ignoresSafeArea())
         .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
         .modifier(ScreenIdentifier(identifier: identifier))
@@ -361,8 +361,14 @@ struct OLCompactBar: View {
 /// The design's layout constants, in points: the design DNA's measurements
 /// (ios-taste, references/apple-design-dna.md) where it has one.
 enum OLMetrics {
-    /// Screen edge padding: the DNA's ~18 pt.
-    static let gutter: CGFloat = 16
+    /// Screen edge padding: the 2030 canvas's 20 pt, its content another
+    /// 4 pt in (`contentInset`).
+    static let gutter: CGFloat = 20
+    /// The canvas's text and rows sit 4 pt inside the gutter its cards and
+    /// pills reach (`padding: 0 4px`).
+    static let contentInset: CGFloat = 4
+    /// A page's large title: 34 pt bold.
+    static let titleSize: CGFloat = 34
     /// The maximum width of the reading column, including its gutters.
     static let paperWidth: CGFloat = 760
     /// Between the status bar and the top bar: the mockup's 54 less the
@@ -376,8 +382,10 @@ enum OLMetrics {
     static let cardGap: CGFloat = 12
     /// Between groups (`.group`).
     static let groupGap: CGFloat = 24
-    /// A card's corners: the DNA's ~16 pt, the same in every card.
-    static let cardRadius: CGFloat = 12
+    /// A card's corners: the canvas's iPhone cards are 22–24 pt; a note's
+    /// card and smaller rows 16 (`noteRadius`).
+    static let cardRadius: CGFloat = 22
+    static let noteRadius: CGFloat = 16
     /// Inside a card (`OLCard`): 18 pt, as ios-taste's universal measurements
     /// give it (the DNA's crawl measured 16–18).
     static let cardPadding: CGFloat = 16
@@ -388,8 +396,9 @@ enum OLMetrics {
     static let posterMonogram: CGFloat = 120
     /// A poster's round action button (call, message: the DNA's ~58 pt).
     static let posterAction: CGFloat = 58
-    /// The dock's bar: 64 high, 28 above the screen's bottom edge.
-    static let dockHeight: CGFloat = 64
+    /// The dock's bar: 60 high, 28 above the screen's bottom edge; the +
+    /// is a 60 pt circle.
+    static let dockHeight: CGFloat = 60
     static let dockBottom: CGFloat = 28
     /// A tray over a screen's own 56–64 pt bottom bar (Task detail's actions,
     /// Select's bulk bar, Triage's buttons): 12 pt above it.
@@ -648,16 +657,17 @@ struct OLHeader: View {
     }
 }
 
-/// A display title uses the system sans with optical spacing. Scale the chosen
-/// point size with Dynamic Type, including smaller titles in compact cards.
+/// A page's large title: SF Pro bold at 34 pt with −0.025 em tracking, as
+/// the 2030 canvas sets "Today" and "Lists" (`OLMetrics.titleSize`); 32 on
+/// a list's page beside its ring. Scales the chosen size with Dynamic Type,
+/// smaller titles in cards too.
 struct OLTitle: View {
     let text: String
     let style: Font.TextStyle
     @ScaledMetric private var size: CGFloat
-    @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(_ text: String, size: CGFloat = 36, style: Font.TextStyle = .largeTitle) {
+    init(_ text: String, size: CGFloat = OLMetrics.titleSize, style: Font.TextStyle = .largeTitle) {
         self.text = text
         self.style = style
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
@@ -665,8 +675,8 @@ struct OLTitle: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: size, weight: legibilityWeight == .bold ? .bold : .medium))
-            .tracking(-0.022 * size)
+            .font(.system(size: size, weight: .bold))
+            .tracking(-0.025 * size)
             .foregroundStyle(OL.ink)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
             .accessibilityAddTraits(.isHeader)
