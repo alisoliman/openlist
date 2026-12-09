@@ -1,27 +1,38 @@
 # Widgets
 
-Openlist provides seven desktop widgets on macOS 27 or later. Launch the app
-before adding a widget. Today, Summary, and List retain their original kind
-identifiers so existing desktop widgets upgrade in place.
+Openlist's widgets follow the Openlist 2030 `Widgets` artboard
+(`docs/design/openlist-2030/source/Widgets.dc.html`): "Home Screen, desktop and
+Lock Screen. Same ring, same quiet type." One set of views in
+`OpenlistWidget/` is compiled into the Mac's extension (macOS 27 or later) and
+the iPhone's (`OpenlistiOSWidget`, iOS 27 or later); the iPhone adds the Lock
+Screen sizes, the Focus Live Activity and the Say tasks control. Launch the app
+before adding a widget. The kinds keep their identifiers, so placed widgets
+upgrade in place.
 
-| Widget | Kind | Sizes | Shows |
-|---|---|---|---|
-| Today | `OpenlistToday` | S · M · L | Overdue and due-today tasks, progress ring, "+ New task", done today |
-| Up Next | `OpenlistUpNext` | S · M | NOW / NEXT / WORKING / PAUSED, Start, Pause and Done, later today |
-| Quick Add | `OpenlistQuickAdd` | S · M | Capture; medium adds the newest Inbox captures and Triage |
-| List | `OpenlistLists` | M · L | A chosen list (configurable), with an optional completed section |
-| Agenda | `OpenlistAgenda` | L · XL | Today's meetings and planned blocks, or the week, with a now line |
-| Summary | `OpenlistSummary` | S · M | Due today, overdue, Inbox, done, and this week's completions |
-| Activity | `OpenlistActivity` | S · M | 10 or 21 weeks of completions, streak, today, week and month |
+| Widget | Kind | Mac | iPhone | Shows |
+|---|---|---|---|---|
+| Today | `OpenlistToday` | S · M · L | S · M · L · circular | The day's ring, "Next · 14:00" and the next thing; M adds the day's open tasks, L is Today with Tonight and done today |
+| Up next | `OpenlistUpNext` | S · M | S · M · rectangular · inline | The ring and Next with ▶ (Start, then Pause or Resume), beside the day's open tasks |
+| Quick add | `OpenlistQuickAdd` | S · M | S · M | A + well (New task) and an ink mic (New task listening); M adds "3 to file" and the newest captures |
+| Activity | `OpenlistActivity` | S · M | S · M | The last 30 days (M: 70) in the ink's five strengths, and the streak |
+| List | `OpenlistLists` | S · M · L | S · M · L | A chosen list's ring and name over its tasks (configurable, optionally with done ones) |
+| Agenda | `OpenlistAgenda` | L · XL | L | Today's meetings (in their calendar's colour) and planned tasks with the now line, and "No time yet"; XL is the week |
+| Summary | `OpenlistSummary` | S · M | — | The ring with left, late, to file and done, and this week |
+
+The Live Activity (`WorkLiveActivity`) is the artboard's dark card: the round's
+ring draining round Pause, "Pomodoro 2 of 4", the task and the round's time
+left; the Dynamic Island shows the ring and timer compact, the ring minimal and
+the card with Done expanded. Say tasks (`OpenlistSayTasks`) is a control for
+Control Center, the menu bar, the Lock Screen and the Action button.
 
 ## Behavior
 
 - **Ticking off.** A checkbox is a toggle that runs `ToggleTaskIntent`. The
-  system draws it ticked the moment it is tapped, as the design's closing disc,
-  and dims the row beside it while the intent runs in the app; the row settles
-  out with the reload that follows. A tick queued for the app (see the fallback
-  queue below) draws the design's faded, struck-through row until the app
-  applies it. The tick goes through the window's own completion, so the tray
+  system draws it ticked the moment it is tapped, the ink disc springing in,
+  and dims the row beside it while the intent runs in the app; the row slides
+  away with the reload that follows. A tick queued for the app (see the
+  fallback queue below) draws the row ticked and dimmed until the app applies
+  it. The tick goes through the window's own completion, so the tray
   reports it, the change log lists it and Undo takes it back, as for a tick in
   the window, and the task's open subtasks close with it. Actions carry the
   task's occurrence, so a stale tap never completes the next occurrence of a
@@ -61,9 +72,29 @@ identifiers so existing desktop widgets upgrade in place.
   Inbox count is the Inbox badge's: a subtask goes with the open task above it,
   and one under done tasks only counts on its own. A List widget's rows follow
   the list's page, sorted by its Sort within each run of tasks between headings.
-- **Rendering modes.** Every widget is designed for light, dark and the desktop's
-  in-background (vibrant) mode, where accents collapse to white. Checkboxes,
-  rings, bars and heatmap cells are the accentable parts.
+- **Look.** A white surface (the iPhone's dark card, #1C1D20, in dark), ink
+  words (#111214, #F4F4F6), the tertiary grey's open rings, tabular figures,
+  and a list's colour only in its ring; red only for a deadline (and the
+  Agenda's now line). Widgets follow the system's appearance unless the app is
+  set to Light or Dark.
+- **Rendering modes.** Every widget is drawn for light, dark, the desktop's
+  in-background (vibrant) mode and the iPhone's tinted and clear Home Screens,
+  which all collapse colour to greys of white. The day's and lists' rings, the
+  ticks and the darker heatmap cells are the accentable parts.
+- **Motion.** Between timeline entries a ticked row slides right and fades,
+  the ring's pie sweeps to its new fill, counts roll (`numericText`) and ▶
+  swaps its symbol. A tapped ring ticks with a spring at once. Timers are live
+  (`Text(timerInterval:)`, `ProgressView(timerInterval:)`).
+- **Focus.** `Pomodoro` (`Shared/Pomodoro.swift`) reads Focus's round from the
+  time the work session recorded: 25-minute rounds, a 5-minute break after a
+  pause for one (pause reason "Break"), four rounds. Up next's eyebrow counts
+  the round down while the work records; the Live Activity carries it, goes
+  stale when a round runs out so the next round's clock takes over, and is
+  updated only when the round, the phase or the task changes.
+- **Say tasks.** The control opens capture listening. While a capture listens,
+  the app records it in the App Group (`SayTasksState`) and reloads the control,
+  which draws the waveform and "Listening"; a listening never ended lapses
+  after two minutes.
 - **List configuration.** The List widget's Edit Widget sheet offers every active
   list, with its path for nested lists, and a Show completed switch. An unset (or
   since removed) list falls back to the first list after the Inbox.
@@ -114,8 +145,8 @@ quarter hour, all without the app running. Tasks turn late at the reload a
 minute past midnight, when the widgets also start the new day from the rows the
 app published for tomorrow.
 
-Instrument Serif lives in `Shared/Fonts`, so both bundles carry it. The widget
-registers it at launch and also declares it with `ATSApplicationFontsPath`.
+Widgets set every word in SF; the app's Serif titles setting no longer
+reaches them.
 
 ## Verification
 
@@ -131,10 +162,13 @@ registers it at launch and also declares it with `ATSApplicationFontsPath`.
   `Workbench`: a tick's subtasks, date, change log, tray and Undo, the window's
   completion dwell, and the work controls. It builds the whole app target, so it
   is the slowest suite to compile.
-- `Tools/render-widgets.sh [kind…]` draws every widget, state and mode to
-  `build/widget-renders`. It renders at the design's sizes, for comparison with the
-  mockup, and at the sizes this Mac's widget host reports (small 164 pt, medium
-  344 × 164), to catch truncation.
+- `Tools/render-widgets.sh [kind…]` draws every widget, state and mode (light,
+  dark, dimmed, tinted, clear) to `build/widget-renders`, on the artboard's
+  ground. It renders at the artboard's sizes (an iPhone Pro Max's: 170, 364 ×
+  170, 364 × 382), for comparison with it, and at the sizes this Mac's widget
+  host reports (small 164 pt, medium 344 × 164), to catch truncation. `live`
+  draws the Live Activity, the Dynamic Island's states, the Lock Screen sizes
+  and the Say tasks control's states.
 
 ## Departures from the design
 
@@ -142,10 +176,17 @@ Where WidgetKit, or the app, sets other terms than the design:
 
 - Only a row's circle ticks the task, so a tap elsewhere can't tick one the
   widget can't undo. While a tick's intent runs, the system dims the row beside
-  its circle (`invalidatableContent`) in place of the design's faded,
-  struck-through row, which only a tick queued for the app draws.
-- A small widget can only open its own link, so small Today's rows open Today,
-  not the task.
+  its circle (`invalidatableContent`); a tick queued for the app dims its row
+  itself.
+- A small widget can only open its own link, so a small List's rows open the
+  list, not the task; their rings still tick.
+- The artboard's title for the planned block is "Engineering excellence
+  proposal" in the Agenda and "Excellence proposal" elsewhere; the sample day
+  uses one title.
+- The Dynamic Island's compact ring keeps the Today ring's outer stroke and
+  drains the round inside it with the system's circular timer view, where the
+  artboard draws a still pie.
+- Summary isn't on the artboard; it keeps its counts in the same ring and type.
 - A tick queued while Openlist is quit stays drawn closing until the app applies
   it, where the design's row settles out after its dwell; the counts already
   show it. A task published done and reopened in the widget goes after the
@@ -154,22 +195,16 @@ Where WidgetKit, or the app, sets other terms than the design:
 - Start, Pause and Resume that reach the app over two minutes after the tap are
   dropped, where the design's always act; a queued tick and its untick cancel
   out.
-- Large Today's New task opens Quick Add as the app's Today add row does: a
-  task typed without a date is due today, so it shows in the widget. The
-  design's footer opens plain Quick Add.
-- Large List's add chip names the whole list ("Add to Weekend in Kyoto"), since
-  lists have no short names, where the design's names a short one ("Add to
-  Kyoto"); a long name truncates.
 - A List widget whose chosen list is gone shows the first list after the Inbox,
   as an unconfigured one does, or the Inbox when that is the only list. With no
   lists at all it reads "No lists yet"; the design always has a list.
 - Quick Add counts an Inbox capture's first hour in five-minute steps ("now",
   "15m"), where the design's ages start at "2h".
 - Activity and Summary's week count every completion that still stands, a
-  repeat's too, as the Activity screen does, while Today's "N of M done" and
-  Summary's Done tile count the tasks sitting done today, as the app's Today
-  does. A repeat finished today counts in the first and not the second, where
-  the design has one count.
+  repeat's too, as the Activity screen does, while the day's ring and
+  Summary's done count the tasks sitting done today, as the app's Today does.
+  A repeat finished today counts in the first and not the second, where the
+  design has one count.
 
 ## Remaining validation limits
 
