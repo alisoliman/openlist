@@ -105,7 +105,9 @@ struct NextShell: View {
     /// The library the window draws, left on the workbench for Task ▸ Move
     /// To and the List menu. Untracked there, so the write doesn't draw again.
     private func drawnLibrary() -> NextLibrary {
-        let library = NextLibrary(lists: allLists, sections: sections, labels: labels, tasks: tasks)
+        // Meetings' notes waiting in the Inbox aren't lists to pick or file
+        // into until they're filed themselves.
+        let library = NextLibrary(lists: allLists.filter { !$0.waitsInInbox }, sections: sections, labels: labels, tasks: tasks)
         env.workbench.drawnLibrary = library
         return library
     }

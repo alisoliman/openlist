@@ -20,12 +20,35 @@ enum NXCommandItem: Identifiable, Equatable {
     case action(NXCommandAction)
     /// Move to list…'s choices.
     case moveTo(UUID, String)
+    /// A command of the app's own, such as Record meeting.
+    case command(NXAppCommand)
 
     var id: String {
         switch self {
         case let .task(hit), let .note(hit), let .list(hit): "hit:\(hit.id)"
         case let .action(action): "action:\(action.rawValue)"
         case let .moveTo(id, _): "move:\(id)"
+        case let .command(command): "command:\(command.rawValue)"
+        }
+    }
+}
+
+/// The app's own commands ⌘K finds by name: Record meeting, or Stop
+/// recording while one records (MacMeeting).
+enum NXAppCommand: String, CaseIterable {
+    case recordMeeting, stopRecording
+
+    var title: String {
+        switch self {
+        case .recordMeeting: "Record meeting"
+        case .stopRecording: "Stop recording meeting"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .recordMeeting: "waveform"
+        case .stopRecording: "stop.circle"
         }
     }
 }
@@ -76,14 +99,16 @@ enum NXCommandPanel {
         let selected = selectedTasks(env)
         return sections(hits: NXSearch.hits(overlays.search, workbench: workbench), query: workbench.searchQuery,
                         picksList: workbench.commandPicksList, selectedCount: selected.count,
-                        lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)))
+                        lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
+                        commands: [workbench.meeting.isActive ? .stopRecording : .recordMeeting])
     }
 
     /// The sections for `hits` found for `query`, with `selectedCount` tasks
     /// selected on the page beneath, or in Move to list… the `lists` that
     /// aren't the one the selected task is already in.
     static func sections(hits: [SearchHit], query: String, picksList: Bool, selectedCount: Int,
-                         lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>) -> [NXCommandSection] {
+                         lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>,
+                         commands: [NXAppCommand] = []) -> [NXCommandSection] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if picksList {
             let choices = lists.filter { !currentListIDs.contains($0.id) || currentListIDs.count > 1 }
@@ -101,6 +126,9 @@ enum NXCommandPanel {
         // typed, and with words typed only what they name, so a search that
         // finds nothing says so rather than offer an unrelated command.
         let actions = NXCommandAction.allCases.filter { needle.isEmpty || $0.title.localizedStandardContains(needle) }
+        // The app's commands, found by what's typed.
+        let named = commands.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
+        if !named.isEmpty { sections.append(NXCommandSection(title: "Commands", items: named.map { .command($0) })) }
         if selectedCount > 0, !actions.isEmpty {
             sections.append(NXCommandSection(title: selectedCount == 1 ? "With the selected task" : "With the \(selectedCount) selected tasks",
                                              items: actions.map { .action($0) }))
@@ -146,6 +174,12 @@ enum NXCommandPanel {
             let ids = selectedTasks(env).map(\.id)
             env.navigator.isSearchOpen = false
             workbench.move(ids, to: listID)
+        case let .command(command):
+            env.navigator.isSearchOpen = false
+            switch command {
+            case .recordMeeting: workbench.meeting.start()
+            case .stopRecording: workbench.meeting.stop()
+            }
         }
     }
 
@@ -155,6 +189,7 @@ enum NXCommandPanel {
         case let .task(hit), let .note(hit), let .list(hit): NXSearchRow.spoken(hit)
         case let .action(action): "\(action.title), \(action.key)"
         case let .moveTo(_, title): "Move to \(title)"
+        case let .command(command): command.title
         }
     }
 }
@@ -442,6 +477,8 @@ private struct NXCommandRow: View {
             if let list = library.list(id) { NXListIcon(list: list) }
         case let .action(action):
             Image(systemName: action.symbol).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
+        case let .command(command):
+            Image(systemName: command.symbol).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         }
     }
 
@@ -450,6 +487,7 @@ private struct NXCommandRow: View {
         case let .task(hit), let .note(hit), let .list(hit): Text(Self.bolded(hit.title, needle: needle))
         case let .action(action): Text(action.title)
         case let .moveTo(_, name): Text(Self.bolded(name, needle: env.workbench.searchQuery))
+        case let .command(command): Text(Self.bolded(command.title, needle: needle))
         }
     }
 

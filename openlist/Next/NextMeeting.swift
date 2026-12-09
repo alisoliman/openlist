@@ -8,6 +8,7 @@
 //  drawn as the artboard's page.
 //
 
+import SwiftData
 import SwiftUI
 
 /// A meeting being recorded and made into notes, from the menu bar, the
@@ -490,5 +491,91 @@ struct NXMeetingFileMenu: View {
         guard env.store.fileMeeting(list, under: parent) else { return }
         env.workbench.showTray(parent.map { "Filed “\(title)” in \($0.displayTitle)" } ?? "“\(title)” is a list of its own",
                                icon: "folder", tone: .neutral)
+    }
+}
+
+// MARK: - In the Inbox
+
+/// Meetings' notes waiting in the Inbox, each a card until it's filed:
+/// "Meeting · 32 min · recorded on this Mac", its title, the summary, how
+/// many action items, File and Open.
+struct NXMeetingInboxCards: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
+    @Query(filter: TaskList.availablePredicate) private var lists: [TaskList]
+
+    var body: some View {
+        let waiting = lists.filter(\.waitsInInbox)
+            .sorted { ($0.inboxWaitingSince ?? .distantPast) > ($1.inboxWaitingSince ?? .distantPast) }
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(waiting) { list in
+                NXMeetingInboxCard(list: list)
+                    // Filed, it leaves toward its list.
+                    .transition(NXMotion.transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -8)),
+                                                                 removal: .opacity.combined(with: .offset(x: -60))), style))
+            }
+        }
+        .padding(.top, waiting.isEmpty ? 0 : 26)
+        .animation(NXMotion.state(style), value: waiting.map(\.id))
+    }
+}
+
+private struct NXMeetingInboxCard: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
+    let list: TaskList
+    @State private var hovering = false
+
+    var body: some View {
+        let store = env.store
+        let items = store.meetingActionItems(of: list).count
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform").font(.system(size: NXGlyph.chip, weight: .medium))
+                Text(list.meeting?.eyebrow(thisDevice: store.calendarDeviceID, waitsInInbox: false) ?? "Meeting")
+            }
+            .font(.system(size: NXType.callout))
+            .foregroundStyle(NX.textSecondary)
+            Text(list.displayTitle)
+                .font(.system(size: NXType.title, weight: .semibold))
+                .foregroundStyle(NX.ink)
+                .padding(.top, 6)
+            if !list.summary.isEmpty {
+                Text(list.summary)
+                    .font(.system(size: NXType.subhead))
+                    .foregroundStyle(NX.textSecondary)
+                    .lineLimit(2)
+                    .padding(.top, 4)
+            }
+            HStack(spacing: 8) {
+                Text(items == 1 ? "1 action item" : "\(items) action items")
+                    .font(.system(size: NXType.callout))
+                    .foregroundStyle(NX.textSecondary)
+                    .contentTransition(NXMotion.number(style))
+                Spacer(minLength: 8)
+                NXMeetingFileMenu(list: list)
+                Button { env.workbench.go(.list(list.id)) } label: {
+                    Text("Open").font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.onPrimary)
+                        .frame(height: 32).padding(.horizontal, 16)
+                        .background(NX.primaryButton, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(NXPressable(.dim))
+                .help("Open the meeting's notes")
+            }
+            .padding(.top, 14)
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(NX.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .shadow(color: NX.edgeShadow, radius: 1, y: 1)
+        .shadow(color: NX.raisedShadow.opacity(hovering ? 0.7 : 0.35), radius: hovering ? 18 : 12, y: hovering ? 12 : 8)
+        .animation(NXMotion.hover, value: hovering)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(count: 2) { env.workbench.go(.list(list.id)) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Meeting notes, \(list.displayTitle)")
     }
 }

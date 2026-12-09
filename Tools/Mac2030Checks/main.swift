@@ -268,4 +268,13 @@ check(second.meeting?.eyebrow(thisDevice: "this-mac", waitsInInbox: true).contai
       "notes from another Mac say so")
 check(store.fileMeeting(second, under: nil) && second.isPinned && second.sectionID != nil, "or as a list of its own in the sidebar")
 
+// MARK: - ⌘K's Record meeting
+
+let named = NXCommandPanel.sections(hits: [], query: "record", picksList: false, selectedCount: 0, lists: [], currentListIDs: [],
+                                    commands: [.recordMeeting])
+check(named.map(\.title) == ["Commands"] && named.first?.items == [.command(.recordMeeting)], "⌘K finds Record meeting by name")
+check(NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: [], currentListIDs: [],
+                              commands: [.recordMeeting]).isEmpty, "and lists it only when it's asked for")
+check(NXAppCommand.stopRecording.title == "Stop recording meeting", "while one records, it stops it")
+
 print("✅ \(checks) Mac 2030 checks passed")

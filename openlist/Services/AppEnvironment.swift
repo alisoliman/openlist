@@ -422,7 +422,8 @@ final class AppEnvironment {
                 startedAt: Date.now.addingTimeInterval(-40 * 60), duration: 32 * 60, usedIntelligence: true)
             if let list = store.createMeeting(from: notes, deviceID: store.calendarDeviceID,
                                               yourNotes: "Scorecard: keep to five measures. Ask Manar for a read before sending.") {
-                workbench.go(.list(list.id))
+                // "meeting:inbox" shows the Inbox it waits in instead.
+                workbench.go(name == "inbox" ? .inbox : .list(list.id))
             }
         case "meeting-recording":
             workbench.go(.today)
@@ -430,6 +431,16 @@ final class AppEnvironment {
         case "meeting-summarising":
             workbench.go(.today)
             Self.later(1) { [workbench] in workbench.meeting.review(.summarising) }
+        case "new-list":
+            // A list just made and named, with steps suggested for it from a
+            // stand-in for the model, as PhoneDraft on the Mac.
+            workbench.stepOffer.assumesAvailable = true
+            workbench.stepOffer.suggest = { _, _ in
+                try? await Task.sleep(for: .milliseconds(600))
+                return ["Book flights", "Book a place to stay in Alfama", "Check passport validity", "Plan day trip to Sintra", "Pack"]
+            }
+            let list = store.createList(title: name.isEmpty ? "Lisbon trip" : name, icon: "✈️", accent: .pink)
+            workbench.go(.list(list.id))
         case "calendar-free":
             // The Calendar with no work under way, so its card offers the free time.
             workbench.go(.calendar)

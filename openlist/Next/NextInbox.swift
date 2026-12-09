@@ -52,6 +52,8 @@ struct NextInboxScreen: View {
                     }
                 }
                 .animation(NXMotion.state(style), value: captures.isEmpty)
+                // Meetings' notes waiting to be filed (MacMeeting).
+                NXMeetingInboxCards()
                 if let inbox = library.inbox { NXInboxNotes(inboxID: inbox.id) }
                 NXInboxLegend()
                     .padding(.top, 28)
