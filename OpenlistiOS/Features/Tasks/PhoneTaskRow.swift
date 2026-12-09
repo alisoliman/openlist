@@ -142,8 +142,13 @@ struct PhoneTaskRow: View {
                 }
                 if !task.includesTime && !showsDueToday { return repeats.map { .repeats($0) } }
             }
-            return .due(withTime(due, of: task, now: now, calendar: calendar), repeats: repeats,
-                        hasTime: task.includesTime && due.tone != .late)
+            // A planned day gone by says the day, in the secondary grey
+            // ("Yesterday", "Mon"): only a deadline is late in red.
+            var shown = withTime(due, of: task, now: now, calendar: calendar)
+            if due.tone == .late, let date = task.dueDate {
+                shown.text = CompactText.day(date, now: now, calendar: calendar)
+            }
+            return .due(shown, repeats: repeats, hasTime: task.includesTime && due.tone != .late)
         }
         switch context {
         case .today:

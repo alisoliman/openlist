@@ -260,7 +260,7 @@ struct ComponentGallery: View {
     private var figures: some View {
         OLGroup("Hero metric · ring · sparkline · composition") {
             OLCard {
-                OLModuleLabel("Focus this week", symbol: "timer", tint: PhoneTab.work.identity.text)
+                OLModuleLabel("Focus this week", symbol: "timer", tint: OL.ink)
                 OLHeroMetric(focused, unit: "min", label: "Across 14 sessions", tint: OL.accentText)
                 OLSparkline([35, 80, 52, 0, 120, 95, 140], label: "Minutes focused per day")
                 Button("Add 25 minutes") { focused += 25 }.buttonStyle(.olLink(small: true))
@@ -391,7 +391,7 @@ struct ComponentGallery: View {
 
     private var bars: some View {
         OLGroup("Dock · bulk bar · tray · sheet header") {
-            OLDock(tab: $tab, inboxCount: 6, capture: {})
+            OLDock(tab: $tab, todayProgress: 0.44, capture: {})
                 .padding(.horizontal, -OLMetrics.gutter)
             OLBulkBar(actions: [
                 .init(symbol: "checkmark", label: "Mark done") {},

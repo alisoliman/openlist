@@ -7,20 +7,16 @@ import SwiftUI
 
 // MARK: - C20 Dock
 
-/// The floating dock: Today, Inbox, Lists and Work in a 64 pt capsule, and the
-/// accent + beside it (`.dock`, `.tabbar`, `.fab`), in Liquid Glass. Each tab
-/// shows its symbol over a one-word label, filled while it's on show. One
-/// accent, whichever tab: the tab on show in the accent's words
-/// (`OL.accentText`) on the shell's one selection wash (`OL.selectionWash`),
-/// the rest in the secondary ink, as a system tab bar keeps one tint, and
-/// the Inbox's count in the accent with white digits, as the iPad's and the
-/// Mac's sidebars draw it (HIG Tab bars › Best practices: "Include tab
-/// labels to help with navigation", "Prefer filled symbols"). VoiceOver
-/// reads each as a tab ("Inbox, 6 to triage") and the + as "New task", or
-/// "New task in Weekend in Kyoto" on that list's page.
+/// The floating dock (`PhoneToday`'s `nav`): one 60 pt glass capsule with
+/// the three places as icons alone (Today as the day's progress ring,
+/// Lists, Calendar), the place on show on a well, and beside it the 60 pt
+/// ink + that adds a task where you are, or listens while held. VoiceOver
+/// reads each tab by name ("Today, 44% done") and the + as "Add here. Hold
+/// to speak", or "New task in Weekend in Kyoto" on that list's page.
 struct OLDock: View {
     @Binding var tab: PhoneTab
-    var inboxCount: Int
+    /// Today's progress, 0…1, which its tab's ring draws.
+    var todayProgress: Double
     var captureLabel = "New task"
     /// Tapping the tab on show: back to its root.
     var reselect: (PhoneTab) -> Void = { _ in }
@@ -43,12 +39,12 @@ struct OLDock: View {
         HStack(spacing: 0) {
             ForEach(PhoneTab.allCases) { item in
                 tabButton(item)
+                    .frame(maxWidth: .infinity)
             }
         }
-        .padding(6)
+        .padding(.horizontal, 6)
         .frame(height: OLMetrics.dockHeight)
-        .background { Capsule().fill(OL.surface).olShadow(.float) }
-        .overlay { Capsule().strokeBorder(OL.line, lineWidth: 1).allowsHitTesting(false) }
+        .background { OLGlassCapsule(fill: OL.Tint.dock, rim: OL.Tint.dockRim) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
         .accessibilityLabel("Tabs")
@@ -56,94 +52,55 @@ struct OLDock: View {
 
     private func tabButton(_ item: PhoneTab) -> some View {
         let isOn = tab == item
-        let showsBadge = item == .inbox && inboxCount > 0
         return Button {
             if isOn { reselect(item) } else {
                 withAnimation(style.animation(OLStyle.progress)) { tab = item }
             }
         } label: {
-            // The symbol over its one-word label, as a system tab bar draws a
-            // compact tab: 17 pt symbols, filled on the tab on show, and the
-            // words at caption 2, 11 pt at the default size. The words grow
-            // with the text size up to AX1 (20 pt), the largest at which the
-            // four still fit the 64 pt bar on the narrowest iPhone; past it
-            // the Large Content Viewer below shows each tab large.
-            VStack(spacing: 2) {
-                Image(systemName: item.symbol)
-                    .font(.system(size: 17, weight: .medium))
-                    .symbolVariant(isOn ? .fill : .none)
-                    .frame(height: 22)
-                    .overlay(alignment: .topTrailing) {
-                        if showsBadge { badge }
+            icon(for: item)
+                .foregroundStyle(isOn ? OL.ink : OL.icon)
+                .frame(width: 62, height: 48)
+                .background {
+                    if isOn {
+                        Capsule(style: .continuous)
+                            .fill(OL.Tint.tabSelected.color)
+                            .matchedGeometryEffect(id: "tab", in: namespace)
                     }
-                Text(item.title)
-                    .font(Self.label)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .dynamicTypeSize(...Self.largestLabel)
-            }
-            .foregroundStyle(isOn ? OL.accentText : OL.muted)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background {
-                if isOn {
-                    Capsule(style: .continuous)
-                        .fill(OL.selectionWash)
-                        .matchedGeometryEffect(id: "tab", in: namespace)
                 }
-            }
-            .contentShape(.capsule)
-            .contentShape(.hoverEffect, .capsule)
+                .contentShape(.capsule)
+                .contentShape(.hoverEffect, .capsule)
         }
         .buttonStyle(OLPressStyle(scale: 0.96))
         .accessibilityElement(children: .ignore)
-        // The design's labels: the count on the other tabs' dock, where the
-        // Inbox's own screen doesn't say it.
-        .accessibilityLabel(showsBadge && !isOn ? "Inbox, \(inboxCount) to triage" : item.title)
+        .accessibilityLabel(item.title)
+        .accessibilityValue(item == .today ? "\(Int((todayProgress * 100).rounded()))% done" : "")
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : [.isButton])
         .accessibilityIdentifier("dock.\(item.rawValue)")
-        // The dock keeps its size at every text size, its words to AX1; a
-        // long press shows the tab large, as the system tab bar does.
+        // The dock keeps its size at every text size; a long press shows
+        // the tab large, as the system tab bar does.
         .accessibilityShowsLargeContentViewer {
-            Label(showsBadge ? "Inbox, \(inboxCount)" : item.title, systemImage: item.symbol)
+            Label(item.title, systemImage: item.symbol)
         }
     }
 
-    /// A tab's word: semibold caption 2, which scales with the text size.
-    private static let label = Font.caption2.weight(.semibold)
-    /// The largest text size the tabs' words take (`label` at 20 pt): the
-    /// symbol, the 2 pt gap and the word's line fill the 52 pt tab, and
-    /// "Today" fits a quarter of the bar beside the + on a 375 pt iPhone.
-    static let largestLabel = DynamicTypeSize.accessibility1
-
-    /// `.badge`: beside the symbol's top right, its left edge 2 pt past the
-    /// symbol's right and its middle by the symbol's top, so it never
-    /// covers the symbol at any text size (the symbol keeps its 17 pt, the
-    /// count stops at extra large) and grows rightward into the tab's room.
-    /// In the accent with white digits (4.9:1 in light, 7:1 in dark and with
-    /// Increase Contrast), the app's one accent, as the + beside it.
-    private var badge: some View {
-        Text(inboxCount > 99 ? "99+" : "\(inboxCount)")
-            .font(OLFont.badge)
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .foregroundStyle(OL.onAccent)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 18, minHeight: 18)
-            .background(OL.accent, in: .capsule)
-            .fixedSize()
-            .contentTransition(.numericText())
-            // Hung from a point at the symbol's top right: a frame with no
-            // size there, the count running out of it to the right.
-            .frame(width: 0, height: 0, alignment: .leading)
-            .offset(x: 2, y: 2)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    @ViewBuilder private func icon(for item: PhoneTab) -> some View {
+        switch item {
+        case .today:
+            OLProgressGlyph(progress: todayProgress)
+                .frame(width: 22, height: 22)
+        case .lists:
+            Image(systemName: "list.bullet")
+                .font(.system(size: 19, weight: .semibold))
+        case .calendar:
+            OLCalendarGlyph()
+                .frame(width: 22, height: 22)
+        }
     }
 
     private var captureButton: some View {
         ZStack {
-            // The design's 26 pt plus at a 2.2 stroke draws 16 pt across.
             Image(systemName: "plus")
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(OL.onAccent)
                 .frame(width: OLMetrics.dockHeight, height: OLMetrics.dockHeight)
                 .contentShape(.circle)
@@ -155,6 +112,78 @@ struct OLDock: View {
         .scaleEffect(capturePressed && !style.reduceMotion ? 0.96 : 1)
         .opacity(capturePressed ? 0.9 : 1)
         .animation(style.animation(OLStyle.press), value: capturePressed)
+    }
+}
+
+/// A ring with a pie inside it, how far the day (or a list) has gone, as
+/// the canvas draws Today's tab and each list: a ring 2 pt thick (2.4 on a
+/// list's 30 pt title) round a pie that fills clockwise from the top, 3 pt
+/// inside it. Takes its colour from the foreground style.
+struct OLProgressGlyph: View {
+    let progress: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let side = min(size.width, size.height)
+            let line = side <= 28 ? 2 : side * 0.08
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let radius = side / 2 - line
+            let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
+                                              width: radius * 2, height: radius * 2))
+            context.stroke(ring, with: .foreground, lineWidth: line)
+            let share = min(1, max(0, progress))
+            guard share > 0 else { return }
+            var pie = Path()
+            pie.move(to: center)
+            pie.addArc(center: center, radius: radius - 3, startAngle: .degrees(-90),
+                       endAngle: .degrees(-90 + 360 * share), clockwise: false)
+            pie.closeSubpath()
+            context.fill(pie, with: .foreground)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The canvas's calendar: a rounded page, its top rule and two rings, 2 pt
+/// strokes on a 24-unit square.
+struct OLCalendarGlyph: View {
+    var body: some View {
+        Canvas { context, size in
+            let scale = min(size.width, size.height) / 24
+            var path = Path(roundedRect: CGRect(x: 3 * scale, y: 4 * scale, width: 18 * scale, height: 17 * scale),
+                            cornerRadius: 3 * scale)
+            for (from, to) in [((3.0, 9.0), (21.0, 9.0)), ((8.0, 2.0), (8.0, 6.0)), ((16.0, 2.0), (16.0, 6.0))] {
+                path.move(to: CGPoint(x: from.0 * scale, y: from.1 * scale))
+                path.addLine(to: CGPoint(x: to.0 * scale, y: to.1 * scale))
+            }
+            context.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The canvas's glass for what floats: a translucent fill over the system's
+/// blur, a 1 pt rim, and the float shadow, in a capsule (the dock) or a
+/// circle (a page's round buttons).
+struct OLGlassCapsule: View {
+    var fill: OLTint = OL.Tint.glass
+    var rim: OLTint = OL.Tint.glassRim
+    var shadow: OLShadow? = .float
+
+    var body: some View {
+        Capsule(style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay { Capsule(style: .continuous).fill(fill.color) }
+            .overlay { Capsule(style: .continuous).strokeBorder(rim.color, lineWidth: 1) }
+            .modifier(OptionalShadow(shadow: shadow))
+    }
+
+    private struct OptionalShadow: ViewModifier {
+        let shadow: OLShadow?
+
+        func body(content: Content) -> some View {
+            if let shadow { content.olShadow(shadow) } else { content }
+        }
     }
 }
 

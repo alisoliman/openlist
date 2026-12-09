@@ -7,7 +7,8 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Today as a timeline (mockup 03), in Today's place, as a dashboard
+/// A day's hours, pinched in from Calendar's seven days and in their place
+/// (the 2030 canvas's "pinch for hours"), as a dashboard
 /// (docs/design/ios-taste/A.md): the week as a scale, today larger and each
 /// day's load in dots, and the picked day's schedule on the whole day's hour
 /// grid, as the calendar draws it: done blocks, the work on now, planned
@@ -18,14 +19,13 @@ import UniformTypeIdentifiers
 /// card, to hold and drop at a time of its own, and a planned block drops at
 /// another time the same way.
 struct TimelineScreen: View {
-    var forWork = false
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
         let clock = env.clock
         GeometryReader { viewport in
             TimelineView(.periodic(from: .now, by: 20)) { _ in
-                TimelinePage(now: clock.now, forWork: forWork, viewport: viewport.size)
+                TimelinePage(now: clock.now, viewport: viewport.size)
             }
         }
     }
@@ -33,7 +33,6 @@ struct TimelineScreen: View {
 
 private struct TimelinePage: View {
     let now: Date
-    let forWork: Bool
     let viewport: CGSize
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -57,168 +56,66 @@ private struct TimelinePage: View {
     var body: some View {
         let calendar = env.settings.calendar
         let today = calendar.startOfDay(for: now)
-        if forWork, showsWorkspaceToolbar, padColumn == .full, viewport.width >= PadToday<EmptyView>.columnsWidth {
-            padWork(calendar: calendar)
-        } else {
-            let day = forWork ? today : env.navigator.selectedDay(now: now, calendar: calendar)
-            // Work lists the day's work rather than drawing its hours.
-            let schedule = forWork ? nil : TimelineSchedule(env: env, library: library, day: day, now: now, meetings: meetings)
-            page(schedule, day: day, today: today, calendar: calendar)
-        }
+        let day = env.navigator.selectedDay(now: now, calendar: calendar)
+        let schedule = TimelineSchedule(env: env, library: library, day: day, now: now, meetings: meetings)
+        page(schedule, day: day, today: today, calendar: calendar)
     }
 
     /// One column: the phone's, and a narrow iPad window's.
-    private func page(_ schedule: TimelineSchedule?, day: Date, today: Date, calendar: Calendar) -> some View {
+    private func page(_ schedule: TimelineSchedule, day: Date, today: Date, calendar: Calendar) -> some View {
         // Short windows and large text need a scrolling page so the header
-        // leaves enough room to read and interact with the timeline. Work's
-        // lists scroll.
+        // leaves enough room to read and interact with the timeline.
         let height = viewport.height - dockRoom
-        let fills = !forWork && !listsTheDay && height >= 500
+        let fills = !listsTheDay && height >= 500
         let showsWeek = !listsTheDay && viewport.width - 2 * OLMetrics.gutter >= OLWeekScale.minimumWidth
         let navigator = env.navigator
         // The stepper at the accessibility sizes says the day itself.
-        let date = showsWeek || forWork ? OLFormat.eyebrowDate(day, calendar: calendar) : nil
-        return OLScreen(identifier: forWork ? PhoneRoute.work.screenIdentifier : PhoneRoute.timeline.screenIdentifier,
-                        mode: .dashboard, scrolls: !fills) {
-            if forWork {
-                OLDayHeader("Work", date: date) { settingsButton }
-            } else if padColumn == .companion {
+        let date = showsWeek ? OLFormat.eyebrowDate(day, calendar: calendar) : nil
+        return OLScreen(identifier: PhoneRoute.timeline.screenIdentifier, mode: .dashboard, scrolls: !fills) {
+            if padColumn == .companion {
                 // Beside Today's list, whose header has the title and the
                 // day: the bar's room only, so the week sits by the day.
                 OLTopBar { EmptyView() }
             } else {
-                // Today's header, the toggle where the list has it.
-                OLDayHeader("Today", date: date) {
-                    OLViewToggle(selection: .calendar, from: navigator.todaySwitchedFrom == .list ? .list : nil,
-                                 listIdentifier: "timeline.list", arrived: { _ = navigator.takeTodaySwitch() }) { _ in
-                        navigator.showTodayList()
+                // Calendar's header, with the way back out to the seven days
+                // that pinching in left.
+                OLDayHeader("Calendar", date: date) {
+                    Button { navigator.showCalendarDays() } label: {
+                        Label("7 days", systemImage: "rectangle.grid.1x2")
+                            .font(OLFont.chipSmall)
+                            .foregroundStyle(OL.ink)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 36)
+                            .background(OL.sunken, in: .capsule)
+                            .padding(.vertical, 4)
+                            .contentShape(.rect)
                     }
-                    // Its capsule is drawn to its edge, where an icon's
-                    // glyph sits inside its target: back out of the bar's
-                    // reach into the gutter where it ends the bar.
-                    .padding(.trailing, showsWorkspaceToolbar ? 10 : 0)
-                    settingsButton
+                    .buttonStyle(OLPressStyle())
+                    .accessibilityLabel("Show the next 7 days")
+                    .accessibilityIdentifier("timeline.days")
                 }
             }
         } content: {
-            if forWork {
-                workCards
-                WorkDayLists(now: now, inHand: PhoneWork(env: env, now: now).task?.id)
-            } else {
-                let selection = Binding(get: { day }, set: { navigator.selectDay($0, now: now, calendar: calendar) })
-                Group {
-                    if showsWeek {
-                        let week = OLWeekStrip.week(containing: day, calendar: calendar)
-                        OLWeekScale(days: week, selection: selection, today: now, load: load(of: week, calendar: calendar),
-                                    calendar: calendar)
-                    } else {
-                        OLDayStepper(selection: selection, today: now, calendar: calendar, identifierPrefix: "timeline")
-                    }
-                }
-                .padding(.top, 14)
-            }
-            if let schedule {
-                scheduleGroup(schedule, day: day, today: today, plan: listsTheDay ? .list : .chips,
-                              height: fills ? .fills : .fixed(min(560, max(240, height - 70))))
-                    .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
-            }
-        }
-    }
-
-    /// Work on a wide iPad: the work in hand down the left and, under it,
-    /// the day's hours filling the column's height, the minutes worked over
-    /// them and each session down a rail beside the slots (`OLDayColumn`);
-    /// the rest of the day's planned work and what's recorded down the
-    /// right, the two columns' headings on one baseline: "Planned today" on
-    /// the line "Work" sits on. Too short a window, or the accessibility
-    /// text sizes, keep the phone's strip under the work, and scroll.
-    private func padWork(calendar: Calendar) -> some View {
-        let today = calendar.startOfDay(for: now)
-        let fills = !listsTheDay && viewport.height >= 640
-        return HStack(spacing: 0) {
-            OLScreen(mode: .dashboard, scrolls: !fills) {
-                OLDayHeader("Work", date: OLFormat.eyebrowDate(today, calendar: calendar)) { settingsButton }
-            } content: {
-                if fills {
-                    padWorkCards(today: today)
-                        .frame(maxHeight: .infinity, alignment: .top)
+            let selection = Binding(get: { day }, set: { navigator.selectDay($0, now: now, calendar: calendar) })
+            Group {
+                if showsWeek {
+                    let week = OLWeekStrip.week(containing: day, calendar: calendar)
+                    OLWeekScale(days: week, selection: selection, today: now, load: load(of: week, calendar: calendar),
+                                calendar: calendar)
                 } else {
-                    workCards
+                    OLDayStepper(selection: selection, today: now, calendar: calendar, identifierPrefix: "timeline")
                 }
             }
-            .environment(\.olPadColumn, .primary)
-            Rectangle()
-                .fill(OL.line)
-                .frame(width: 1)
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
-            OLScreen(mode: .dashboard) {
-                EmptyView()
-            } content: {
-                // The left column's title, unseen and taking no width, sets
-                // the line its first group's heading sits on: placed in a
-                // bar's 44 pt as the title is in its top bar.
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    OLTitle("Work")
-                        .fixedSize()
-                        .frame(width: 0, alignment: .leading)
-                        .frame(minHeight: 44)
-                        .hidden()
-                    WorkDayLists(now: now, inHand: PhoneWork(env: env, now: now).task?.id, leadSpacing: 0)
-                }
-            }
-            // As Today's hours beside its list: an even split where the
-            // window is narrower than both columns' full measures.
-            .frame(width: PadToday<EmptyView>.companionWidth(in: viewport.width))
-            .environment(\.olPadColumn, .companion)
+            .padding(.top, 14)
+            scheduleGroup(schedule, day: day, today: today, plan: listsTheDay ? .list : .chips,
+                          height: fills ? .fills : .fixed(min(560, max(240, height - 70))))
+                .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(PhoneRoute.work.screenIdentifier)
-    }
-
-    /// The wide iPad's left column: the work in hand, if any, then the
-    /// minutes worked over the day's hours, which take the height left.
-    private func padWorkCards(today: Date) -> some View {
-        let work = PhoneWork(env: env, now: now)
-        // The day's slots as the timeline reads them, without its meetings
-        // and due times: Work is the work.
-        let slots = TimelineSchedule(env: env, library: library, day: today, now: now, meetings: meetings).items
-            .filter { $0.kind != .event && $0.kind != .due }
-        return VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
-            if work.task != nil {
-                TodayScheduleCard(schedule: PhoneSchedule.make(env: env, now: now, meetings: meetings),
-                                  work: work, now: now, showsNotes: false, showsOnlyWork: true)
-            }
-            WorkTodayCard(now: now, day: slots, isCompact: work.task != nil)
-                .frame(maxHeight: .infinity)
-        }
-        .padding(.top, OLMetrics.headerGap)
-    }
-
-    /// On iPad the sidebar holds Settings; the gear would repeat it.
-    @ViewBuilder private var settingsButton: some View {
-        if !showsWorkspaceToolbar {
-            OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { env.navigator.open(.settings) }
-        }
-    }
-
-    /// One hero card: the work in hand on top, Today's Now card down to its
-    /// first line and its button, and the minutes worked today over the
-    /// day's strip at its foot; with nothing in hand, the minutes alone.
-    /// What's next is the queue's (`WorkDayLists`).
-    @ViewBuilder private var workCards: some View {
-        let work = PhoneWork(env: env, now: now)
-        Group {
-            if work.task == nil {
-                WorkTodayCard(now: now)
-            } else {
-                TodayScheduleCard(schedule: PhoneSchedule.make(env: env, now: now, meetings: meetings),
-                                  work: work, now: now, showsNotes: false, showsOnlyWork: true) {
-                    WorkTodayCard(now: now, isFooter: true)
-                }
-            }
-        }
-        .padding(.top, OLMetrics.headerGap)
+        // Pinching out of the hours goes back to the seven days.
+        .simultaneousGesture(MagnifyGesture().onEnded { value in
+            if value.magnification < 0.85, padColumn != .companion { navigator.showCalendarDays() }
+        })
+        .accessibilityAction(named: "Show the next 7 days") { navigator.showCalendarDays() }
     }
 
     private enum PlanStyle { case chips, list }

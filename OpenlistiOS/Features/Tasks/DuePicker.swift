@@ -195,10 +195,10 @@ struct PhoneDueMenu: View {
                     .frame(minWidth: 44, minHeight: 44, alignment: .top)
                     .contentShape(.rect)
             case .chip:
-                // The chip in the middle of the target the row centres on it
-                // (`OLTaskRowMetrics.dueTarget`), filling it: the target is
-                // what VoiceOver and a finger find.
-                OLTaskChip(trailing)
+                // The row's value in the middle of the target the row centres
+                // on it (`OLTaskRowMetrics.dueTarget`), filling it: the target
+                // is what VoiceOver and a finger find.
+                OLTrailingView(trailing)
                     .frame(minWidth: OLTaskRowMetrics.dueTarget, minHeight: OLTaskRowMetrics.dueTarget)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)

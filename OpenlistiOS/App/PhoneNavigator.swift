@@ -7,27 +7,27 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Where the phone is: the dock's tab, each tab's navigation stack, Today's
-/// list or timeline, and the sheet and cover on top. Screens move with
+/// Where the phone is: the dock's tab, each tab's navigation stack,
+/// Calendar's days or hours, and the sheet and cover on top. Screens move with
 /// `open(_:)`, which presents each route the way the design does; links and
 /// notifications use `show(_:)`, which lands from wherever the app was.
 @Observable
 @MainActor
 final class PhoneNavigator {
-    enum TodayMode: Hashable { case list, timeline }
+    /// Calendar's next seven days, or a day's hours pinched in from them.
+    enum CalendarMode: Hashable { case days, hours }
 
     var tab: PhoneTab = .today
     var todayPath: [PhoneRoute] = []
-    var inboxPath: [PhoneRoute] = []
     var listsPath: [PhoneRoute] = []
-    var workPath: [PhoneRoute] = []
-    /// Today's list, or a timeline in its place.
-    var todayMode: TodayMode = .list {
-        didSet { if todayMode != oldValue { switchedFrom = oldValue } }
+    var calendarPath: [PhoneRoute] = []
+    /// Calendar's seven days, or a day's hours in their place.
+    var calendarMode: CalendarMode = .days {
+        didSet { if calendarMode != oldValue { switchedFrom = oldValue } }
     }
-    /// The view Today just switched from, until the new one's toggle reads it.
-    @ObservationIgnored private var switchedFrom: TodayMode?
-    /// The Timeline's day; Today's list always shows today. Nil follows the current day.
+    /// The view Calendar just switched from, until the new one reads it.
+    @ObservationIgnored private var switchedFrom: CalendarMode?
+    /// The hours' day; Today always shows today. Nil follows the current day.
     var timelineDay: Date?
     var sheet: PhoneSheet? {
         didSet {
@@ -63,7 +63,7 @@ final class PhoneNavigator {
     /// The cards Triage deals while it's up, which its switch changes: the
     /// Inbox's, or the lists' tasks with no date.
     var triageMode: TriageMode = .inbox
-    /// The system Inbox, which the Inbox tab shows. Set once the store is ready
+    /// The system Inbox, first in Lists. Set once the store is ready
     /// and again after every sync: another device's Inbox can win the merge.
     var inboxListID: UUID?
     /// Screens that take the dock's place while they're up, such as Select's
@@ -113,30 +113,30 @@ final class PhoneNavigator {
     func path(for tab: PhoneTab) -> [PhoneRoute] {
         switch tab {
         case .today: todayPath
-        case .inbox: inboxPath
         case .lists: listsPath
-        case .work: workPath
+        case .calendar: calendarPath
         }
     }
 
     func setPath(_ path: [PhoneRoute], for tab: PhoneTab) {
         switch tab {
         case .today: todayPath = path
-        case .inbox: inboxPath = path
         case .lists: listsPath = path
-        case .work: workPath = path
+        case .calendar: calendarPath = path
+        }
+    }
+
+    /// `tab`'s root screen.
+    func root(of tab: PhoneTab) -> PhoneRoute {
+        switch tab {
+        case .today: .today
+        case .lists: .lists
+        case .calendar: calendarMode == .hours ? .timeline : .calendar
         }
     }
 
     /// The current tab's root screen.
-    var tabRoot: PhoneRoute {
-        switch tab {
-        case .today: todayMode == .timeline ? .timeline : .today
-        case .inbox: .inbox
-        case .lists: .lists
-        case .work: .work
-        }
-    }
+    var tabRoot: PhoneRoute { root(of: tab) }
 
     /// The screen under `route` in the stack it's on: what its back link names.
     func screen(below route: PhoneRoute) -> PhoneRoute {
@@ -151,7 +151,7 @@ final class PhoneNavigator {
         for other in PhoneTab.allCases where other != tab {
             let path = self.path(for: other)
             if let index = path.lastIndex(of: route) {
-                return index > 0 ? path[index - 1] : other == .today ? .today : other == .inbox ? .inbox : other == .work ? .work : .lists
+                return index > 0 ? path[index - 1] : root(of: other)
             }
         }
         return tabRoot
@@ -168,13 +168,7 @@ final class PhoneNavigator {
         case let .capture(request): return .capture(request)
         case nil: break
         }
-        if let top = topRoute { return top }
-        switch tab {
-        case .today: return todayMode == .timeline ? .timeline : .today
-        case .inbox: return .inbox
-        case .lists: return .lists
-        case .work: return .work
-        }
+        return topRoute ?? tabRoot
     }
 
     /// Task detail carries its own action dock, and Select its bulk bar. A
@@ -194,12 +188,13 @@ final class PhoneNavigator {
         return !dockHiders.isEmpty
     }
 
-    /// Uses the open list's destination, today in Today, or the Timeline's day:
-    /// beside a task column, the page the task was opened from.
+    /// What the dock's + adds for the place on show: a task in the open
+    /// list, today's in Today and Calendar (the hours' day there), else the
+    /// Inbox's. Beside a task column, the page the task was opened from.
     var captureRequest: CaptureRequest {
         switch mainPath(for: tab).last ?? tabRoot {
         case let .list(id): CaptureRequest(listID: id)
-        case .today: CaptureRequest(dueToday: true)
+        case .today, .calendar: CaptureRequest(dueToday: true)
         case .timeline: CaptureRequest(dueToday: true, dueDay: timelineDay)
         default: CaptureRequest()
         }
@@ -228,9 +223,9 @@ final class PhoneNavigator {
     /// front (the Settings sheet's, when it's up), a tab route switches tab.
     func open(_ route: PhoneRoute) {
         switch route.presentation {
-        case .tab(.today):
+        case .tab(.calendar):
             timelineDay = nil
-            showTodayList()
+            showCalendarDays()
         case let .tab(tab):
             dismissModals()
             self.tab = tab
@@ -239,7 +234,7 @@ final class PhoneNavigator {
             dismissModals()
             self.tab = tab
             setPath([], for: tab)
-            todayMode = .timeline
+            calendarMode = .hours
         case .push:
             if cover != nil {
                 coverPath = Self.pushing(route, onto: coverPath)
@@ -320,8 +315,8 @@ final class PhoneNavigator {
     /// window; its Close goes back to the Inbox.
     private func showTriageInDetail(_ mode: TriageMode) {
         dismissModals()
-        tab = .inbox
-        inboxPath = [.triage(mode)]
+        tab = .lists
+        listsPath = [.inbox, .triage(mode)]
     }
 
     /// The window changed between the sidebar and the dock: Settings moves
@@ -358,28 +353,28 @@ final class PhoneNavigator {
         }
     }
 
-    /// The view Today just switched from, until the page switched to has
-    /// appeared: its toggle slides from there.
-    var todaySwitchedFrom: TodayMode? { switchedFrom }
+    /// The view Calendar just switched from, until the page switched to has
+    /// appeared.
+    var calendarSwitchedFrom: CalendarMode? { switchedFrom }
 
     /// Reads the switch once, as the page switched to appears.
-    func takeTodaySwitch() -> TodayMode? {
+    func takeCalendarSwitch() -> CalendarMode? {
         defer { switchedFrom = nil }
         return switchedFrom
     }
 
-    /// The timeline in Today's place, on `day` (nil for today).
+    /// A day's hours in Calendar's place, on `day` (nil for today).
     func openTimeline(on day: Date?) {
         timelineDay = day
         open(.timeline)
     }
 
-    /// Today's list, which always shows today; the Timeline keeps its own day.
-    func showTodayList() {
+    /// Calendar's seven days; the hours keep their own day.
+    func showCalendarDays() {
         dismissModals()
-        tab = .today
-        todayPath = []
-        todayMode = .list
+        tab = .calendar
+        calendarPath = []
+        calendarMode = .days
     }
 
     func selectedDay(now: Date, calendar: Calendar) -> Date {
@@ -397,14 +392,14 @@ final class PhoneNavigator {
         switch route {
         case .taskDetail:
             dismissModals()
-            if let listID, listID != inboxListID {
+            if let listID {
                 tab = .lists
-                listsPath = [.list(listID), route]
+                listsPath = [listID == inboxListID ? .inbox : .list(listID), route]
             } else {
-                tab = listID == nil ? .today : .inbox
-                setPath([route], for: tab)
+                tab = .today
+                todayPath = [route]
             }
-        case .list:
+        case .list, .inbox:
             dismissModals()
             tab = .lists
             listsPath = [route]
@@ -416,8 +411,6 @@ final class PhoneNavigator {
             triageMode = mode
             if usesSidebar { return showTriageInDetail(mode) }
             // Whatever is up closes first, inside present(cover:).
-            tab = .inbox
-            inboxPath = []
             present(cover: .triage)
         case .working:
             present(cover: .working)
@@ -602,9 +595,9 @@ final class PhoneNavigator {
     struct Place: Codable, Equatable {
         var tab: PhoneTab = .today
         var today: [PhoneRoute] = []
-        var inbox: [PhoneRoute] = []
         var lists: [PhoneRoute] = []
-        var work: [PhoneRoute] = []
+        var calendar: [PhoneRoute] = []
+        /// Calendar shows a day's hours.
         var showsTimeline = false
         var timelineDay: Date?
         var sheet: PhoneSheet?
@@ -616,17 +609,17 @@ final class PhoneNavigator {
     }
 
     var place: Place {
-        Place(tab: tab, today: todayPath, inbox: inboxPath, lists: listsPath, work: workPath,
-              showsTimeline: todayMode == .timeline, timelineDay: timelineDay, sheet: sheet,
+        Place(tab: tab, today: todayPath, lists: listsPath, calendar: calendarPath,
+              showsTimeline: calendarMode == .hours, timelineDay: timelineDay, sheet: sheet,
               settingsPath: sheet == .settings ? settingsPath : [], cover: cover, coverPath: cover == nil ? [] : coverPath,
               triageMode: triageMode, captureDraft: captureDraft)
     }
 
-    /// Whether nothing has moved the phone since launch: Today's list, every
-    /// stack at its root and nothing on top. A place is only put back here,
+    /// Whether nothing has moved the phone since launch: Today, Calendar's
+    /// days, every stack at its root and nothing on top. A place is only put back here,
     /// never over where a launch route or a link already went.
     var isAtLaunch: Bool {
-        tab == .today && todayMode == .list && sheet == nil && cover == nil
+        tab == .today && calendarMode == .days && sheet == nil && cover == nil
             && PhoneTab.allCases.allSatisfy { path(for: $0).isEmpty }
     }
 
@@ -646,10 +639,9 @@ final class PhoneNavigator {
         }
         tab = place.tab
         todayPath = pushed(place.today)
-        inboxPath = pushed(place.inbox)
         listsPath = pushed(place.lists)
-        workPath = pushed(place.work)
-        todayMode = place.showsTimeline ? .timeline : .list
+        calendarPath = pushed(place.calendar)
+        calendarMode = place.showsTimeline ? .hours : .days
         // The toggle didn't move; there's nothing to slide from.
         switchedFrom = nil
         timelineDay = place.timelineDay.flatMap { $0 >= today ? $0 : nil }

@@ -6,12 +6,11 @@
 import SwiftData
 import SwiftUI
 
-/// The day as a dashboard (docs/design/ios-taste/A.md): the hero ring of
-/// what's done, the Now card with what to do now or next set heaviest
-/// (meetings and planned work alike, with Fit for the tasks that have no time
-/// yet), then a card for each of overdue, due, tonight's, planned and starred
-/// tasks. A clear day becomes its own screen; an empty library shows the
-/// day's shape.
+/// Today as the 2030 canvas draws it (`PhoneToday`, `PhoneTodayDark`): the
+/// View options menu, the title, the day's calendar events as lines with
+/// their calendar's bar, "3 to file" when the Inbox has captures, Up next
+/// with ▶ to start focus, the day's tasks straight on the page with a
+/// hairline between them, a quiet Tonight, and Done today folded at the end.
 struct TodayScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -48,127 +47,104 @@ private struct TodayPage: View {
     let now: Date
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    /// On iPad the sidebar holds Settings; the gear would repeat it.
+    /// On iPad the sidebar holds Settings.
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
-    /// Beside the day's hours on a wide iPad (`PadToday`), which already
-    /// are the Timeline: a button to open it would show them twice.
-    @Environment(\.olPadColumn) private var padColumn
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var completionHistory = ActivityHeatmapCache()
     @State private var completionHistoryUnreadable = false
+    @State private var showsDone = false
+    @AppStorage("today.groupsByList") private var groupsByList = false
 
     var body: some View {
         let navigator = env.navigator
         let calendar = env.settings.calendar
-        // Today is always today: other days are the Timeline's.
+        // Today is always today: other days are Calendar's.
         let day = calendar.startOfDay(for: now)
         let work = PhoneWork(env: env, now: now)
         let schedule = PhoneSchedule.make(env: env, now: now, meetings: meetings)
         let slots = PhoneWork.slots(env.calendar, on: day, calendar: calendar)
         let agenda = TodayAgenda(tasks: outline.map(\.block), on: day, now: now, calendar: calendar,
                                  closing: env.actions.closing, order: .schedule, time: { slots[$0.id] })
-        let rows = agenda.nestedRows(in: outline, excluding: work.task?.id, separateCompleted: true)
-        // A tick still dwelling keeps its row, drawn done, so Undo finds it
-        // where it was; the ring, the overdue line and each card's count
-        // read it as done at once, not when it's written.
-        let settling = env.actions.closing
-        let agendaIDs = Set((agenda.scheduled + agenda.starred).map(\.id))
-        let counted = agendaIDs.subtracting(settling)
-        let ticked = agendaIDs.count - counted.count
-        let clear = agenda.isClear && work.task == nil
+        let next = TodayUpNext(schedule: schedule, work: work, now: now, calendar: calendar, store: env.store)
+        let rows = agenda.nestedRows(in: outline, excluding: next?.taskID, separateCompleted: true)
+        let open = Self.unique(rows.overdue + rows.due + rows.planned + rows.starred)
+        let events = schedule.items.filter { $0.kind == .meeting && $0.meeting?.isAllDayHold != true }
+        let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: now).count
         let historyDay = completionHistory.heatmap?.days.first { $0.id == day }
         let additional = agenda.additionalCompletions(in: historyDay)
         let completedCount = rows.doneToday.count + additional.count
         let historyWindow = HistoryWindow(today: day, calendar: calendar, weeks: 12)
+        let clear = agenda.isClear && work.task == nil
         let first = library.tasks.isEmpty
         let loading = clear && env.awaitsFirstImport(library)
-        // Only the loading state, centred on the page, stands still.
-        let scrolls = !loading
-        let identity = PhoneTab.today.identity
-        OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: scrolls) {
-            // The header the Timeline draws too, with the toggle that
-            // switches between them in the same place.
-            OLDayHeader("Today", date: OLFormat.eyebrowDate(day, calendar: calendar)) {
-                if padColumn != .primary {
-                    OLViewToggle(selection: .list, from: navigator.todaySwitchedFrom == .timeline ? .calendar : nil,
-                                 listIdentifier: "today.list", calendarIdentifier: "today.timeline",
-                                 arrived: { _ = navigator.takeTodaySwitch() }) { _ in
-                        navigator.openTimeline(on: nil)
-                    }
-                    // Its capsule is drawn to its edge, where an icon's
-                    // glyph sits inside its target: back out of the bar's
-                    // reach into the gutter where it ends the bar.
-                    .padding(.trailing, showsWorkspaceToolbar ? 10 : 0)
-                }
-                if !showsWorkspaceToolbar {
-                    OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
-                        .accessibilityIdentifier("today.settings")
-                }
-            }
+        OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: !loading) {
+            OLPageBar { viewOptions }
+            OLPageTitle("Today")
         } content: {
             if loading {
                 OLLoadingState("Getting your lists from iCloud…")
                     .frame(maxHeight: .infinity)
-            } else if clear && first {
+            } else if clear && first && events.isEmpty {
                 TodaySkeleton { navigator.open(.capture(CaptureRequest(dueToday: true))) }
-                    .padding(.top, 8)
-            } else if clear {
-                TodayClear(done: completedCount, streak: completionHistory.heatmap?.streak ?? 0,
-                           focused: focusedMinutes(on: day)) {
-                    if let tomorrow = calendar.date(byAdding: .day, value: 1, to: day) { navigator.openTimeline(on: tomorrow) }
+                    .padding(.top, 20)
+            }
+            if !events.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(events) { item in
+                        OLEventLine(time: CompactText.clock(item.start, calendar: calendar), title: item.title,
+                                    color: OLColorPair.color(item.meeting?.colorHex ?? Self.defaultEventHex))
+                    }
                 }
-            } else {
-                TodayHero(done: agenda.progress.done + additional.count + ticked,
-                          total: agenda.progress.total + additional.count,
-                          overdue: rows.overdue.count { counted.contains($0.id) })
-                    .padding(.top, 8)
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 10)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Today’s events")
+                .accessibilityIdentifier("today.events")
             }
-            // Today's meetings can still be shown on a clear day.
-            if !clear || schedule.hasRest {
-                TodayScheduleCard(schedule: schedule, work: work, now: now,
-                                  toPlan: PhoneSchedule.unplaced(agenda.scheduled, slotted: { slots[$0] != nil },
-                                                                 workID: work.task?.id, closing: env.actions.closing),
-                                  showsNotes: !clear, folds: true)
-                    .padding(.top, OLMetrics.headerGap)
+            if toFile > 0 {
+                OLFilePill(count: toFile) { navigator.open(.inbox) }
+                    .padding(.top, 14)
             }
-            VStack(alignment: .leading, spacing: OLMetrics.cardGap) {
-                // Late in its symbol alone; the rows' chips say how late.
-                taskGroup("Overdue", symbol: "exclamationmark.circle.fill", tint: identity.text, symbolTint: OL.danger,
-                          rows: rows.overdue, agendaIDs: counted, slots: slots, day: day)
-                taskGroup("Due today", symbol: "calendar", tint: identity.text, rows: rows.due, agendaIDs: counted,
-                          slots: slots, day: day, showsDueToday: false)
-                taskGroup("Planned", symbol: "sun.max", tint: identity.text, rows: rows.planned, agendaIDs: counted,
-                          slots: slots, day: day)
-                taskGroup("Tonight", symbol: "moon.stars", tint: identity.text, rows: rows.tonight, agendaIDs: counted,
-                          slots: slots, day: day)
-                taskGroup("Starred", symbol: "star.fill", tint: OL.starText, rows: rows.starred, agendaIDs: counted,
-                          slots: slots, day: day)
+            if let next {
+                OLUpNext(eyebrow: next.eyebrow, title: next.title, playLabel: next.playLabel,
+                         open: { navigator.open(.taskDetail(next.taskID)) }) {
+                    if next.isWorking || (env.store.block(id: next.taskID).map(env.actions.startWork) ?? false) {
+                        navigator.open(.working)
+                    }
+                }
+                .padding(.top, 20)
             }
-            .padding(.top, clear ? 0 : OLMetrics.cardGap)
+            if !open.isEmpty {
+                taskRows(open, slots: slots, day: day, lined: true)
+                    .padding(.top, next == nil ? 18 : 16)
+            } else if clear && !first && !loading {
+                Text(completedCount > 0 ? "All done for today." : "Nothing planned for today.")
+                    .font(OLFont.note)
+                    .foregroundStyle(OL.muted)
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 20)
+                    .accessibilityIdentifier("today.clear")
+            }
+            if !rows.tonight.isEmpty {
+                OLQuietHeader("Tonight", symbol: "moon")
+                    .padding(.top, 14)
+                    .accessibilityIdentifier("today.tonight")
+                taskRows(rows.tonight, slots: slots, day: day, lined: true, linesFirst: false)
+                    .padding(.top, 2)
+            }
             if completedCount > 0 {
                 TodayCompletedSection(rows: rows.doneToday, additional: additional, day: day,
-                                      subtitle: subtitle(for:visibleIDs:))
+                                      isExpanded: $showsDone, subtitle: subtitle(for:visibleIDs:))
+                    .padding(.top, 2)
                     .id(day)
             }
             if completionHistoryUnreadable {
                 OLLoadFailure("Couldn’t read saved activity.") { reloadHistory(historyWindow) }
                     .padding(.top, OLMetrics.groupGap)
             }
-            if !clear {
-                Button { navigator.open(.capture(CaptureRequest(dueToday: true))) } label: {
-                    Label("Add task", systemImage: "plus")
-                        .font(OLFont.rowTitle)
-                        .foregroundStyle(OL.muted)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(OLRowPressStyle())
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .accessibilityIdentifier("today.add")
-            }
         }
+        .environment(\.olRowDensity, .today)
         // The day cleared: a moment worth feeling, once.
         .olFeedback(.success, trigger: clear) { old, new in !old && new }
         .task(id: historyWindow) { reloadHistory(historyWindow) }
@@ -177,6 +153,75 @@ private struct TodayPage: View {
         .onChange(of: completionHistory.heatmap?.nextCompletionAt.map { now >= $0 } == true) { _, available in
             if available { reloadHistory(historyWindow) }
         }
+    }
+
+    /// An event whose calendar has no colour: the canvas's orange.
+    static let defaultEventHex: UInt32 = 0xF07A3A
+
+    /// The ⋯ menu: View options, then Activity and Settings.
+    private var viewOptions: some View {
+        let navigator = env.navigator
+        return Menu {
+            Section("View options") {
+                Toggle("Group by list", systemImage: "square.stack", isOn: $groupsByList)
+                Toggle("Show done", systemImage: "checkmark.circle", isOn: $showsDone)
+            }
+            Section {
+                Button("Activity", systemImage: "chart.bar") { navigator.open(.activity) }
+                if !showsWorkspaceToolbar {
+                    Button("Settings", systemImage: "gearshape") { navigator.open(.settings) }
+                }
+            }
+        } label: {
+            OLRoundGlyph(symbol: "ellipsis")
+        }
+        .buttonStyle(OLPressStyle(scale: 0.96))
+        .accessibilityLabel("View options")
+        .accessibilityIdentifier("today.options")
+    }
+
+    /// The day's rows, straight on the page, or under their lists' names
+    /// when grouped.
+    @ViewBuilder private func taskRows(_ rows: [BlockRow], slots: [UUID: Date], day: Date, lined: Bool,
+                                       linesFirst: Bool = true) -> some View {
+        let visibleIDs = Set(rows.lazy.map(\.id))
+        if groupsByList {
+            let groups = Dictionary(grouping: rows) { $0.block.listID }
+            let order = rows.map(\.block.listID).reduce(into: [UUID?]()) { if !$0.contains($1) { $0.append($1) } }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(order, id: \.self) { listID in
+                    VStack(alignment: .leading, spacing: 2) {
+                        OLQuietHeader(library.list(listID)?.displayTitle ?? "Inbox")
+                        rowStack(groups[listID] ?? [], visibleIDs: visibleIDs, slots: slots, day: day, lined: lined,
+                                 linesFirst: linesFirst)
+                    }
+                }
+            }
+        } else {
+            rowStack(rows, visibleIDs: visibleIDs, slots: slots, day: day, lined: lined, linesFirst: linesFirst)
+        }
+    }
+
+    private func rowStack(_ rows: [BlockRow], visibleIDs: Set<UUID>, slots: [UUID: Date], day: Date, lined: Bool,
+                          linesFirst: Bool) -> some View {
+        let firstID = rows.first?.id
+        return OLPageRows(rows, lined: lined, depth: \.depth) { row, separator in
+            let task = row.block
+            PhoneTaskRow(task: task, context: .today, depth: row.depth,
+                         subtitle: subtitle(for: task, visibleIDs: visibleIDs),
+                         separator: !linesFirst && row.id == firstID ? .none : separator,
+                         slot: slots[task.id], agendaDay: day)
+        }
+        // Moved as one when the page shifts, so the due menus drawn over
+        // the rows move with them.
+        .geometryGroup()
+    }
+
+    /// Rows once each, first place kept: a starred task due today is in
+    /// both lists.
+    static func unique(_ rows: [BlockRow]) -> [BlockRow] {
+        var seen: Set<UUID> = []
+        return rows.filter { seen.insert($0.id).inserted }
     }
 
     private struct HistoryWindow: Equatable {
@@ -195,46 +240,53 @@ private struct TodayPage: View {
         }
     }
 
-    @ViewBuilder private func taskGroup(_ title: String, symbol: String, tint: Color, symbolTint: Color? = nil,
-                                        rows: [BlockRow], agendaIDs: Set<UUID>,
-                                        slots: [UUID: Date], day: Date, showsDueToday: Bool = true) -> some View {
-        if !rows.isEmpty {
-            let visibleIDs = Set(rows.lazy.map(\.id))
-            OLSectionCard(title, symbol: symbol, tint: tint, symbolTint: symbolTint,
-                          count: rows.count { agendaIDs.contains($0.id) }, items: rows,
-                          depth: \.depth) { row, separator in
-                let task = row.block
-                PhoneTaskRow(task: task, context: .today, depth: row.depth,
-                             subtitle: subtitle(for: task, visibleIDs: visibleIDs),
-                             separator: separator, slot: slots[task.id], agendaDay: day,
-                             showsDueToday: showsDueToday,
-                             subtasks: task.isStarred ? progress(of: task) : nil)
-            }
-            // Moved as one when the page shifts, as the schedule folding
-            // does, so the due menus drawn over the rows move with them.
-            .geometryGroup()
-        }
-    }
-
-    /// Minutes of work recorded today, for the clear day's figures.
-    private func focusedMinutes(on day: Date) -> Int {
-        let calendar = env.settings.calendar
-        let minutes = env.store.workSessions()
-            .filter { calendar.isDate($0.startedAt, inSameDayAs: day) }
-            .reduce(0) { $0 + env.calendar.recordedMinutes(for: $1, now: now) }
-        return Int(minutes.rounded())
-    }
-
+    /// A subtask on its own says whose it is; the canvas's rows otherwise
+    /// carry no line under the title.
     private func subtitle(for task: Block, visibleIDs: Set<UUID>) -> String? {
-        if let parent = parents[task.id], !visibleIDs.contains(parent.id) {
-            return "Subtask of \(parent.displayTitle)"
-        }
-        return library.list(task.listID)?.displayTitle
+        guard let parent = parents[task.id], !visibleIDs.contains(parent.id) else { return nil }
+        return "Subtask of \(parent.displayTitle)"
     }
+}
 
-    private func progress(of task: Block) -> (done: Int, total: Int)? {
-        let subtasks = library.subtasks(of: task)
-        guard !subtasks.isEmpty else { return nil }
-        return (subtasks.count(where: \.isCompleted), subtasks.count)
+/// Up next on Today: the work in hand, else the day's next planned session.
+@MainActor
+struct TodayUpNext {
+    let taskID: UUID
+    let title: String
+    /// "Next · 14:00 · 90 min", "Now · 50 min left", "Paused · 50 min left".
+    let eyebrow: String
+    let playLabel: String
+    /// It's running or paused: ▶ goes back to it.
+    let isWorking: Bool
+
+    init?(schedule: TodaySchedule, work: PhoneWork, now: Date, calendar: Calendar, store: Store) {
+        if let task = work.task {
+            taskID = task.id
+            title = task.displayTitle
+            switch work.state {
+            case .working:
+                eyebrow = "Now · \(work.leftText)"
+                playLabel = "Back to focus"
+                isWorking = true
+            case .paused:
+                eyebrow = "Paused · \(work.leftText)"
+                playLabel = "Resume focus"
+                isWorking = true
+            case .planned:
+                eyebrow = ["Now", work.end.map { "until \(CompactText.clock($0, calendar: calendar))" }]
+                    .compactMap(\.self).joined(separator: " · ")
+                playLabel = "Start focus"
+                isWorking = false
+            }
+            return
+        }
+        guard let item = schedule.items.first(where: { $0.kind == .session && !$0.isDone && $0.start > now }),
+              let id = item.taskID, let task = store.block(id: id), !task.isCompleted else { return nil }
+        let minutes = Int((item.end.timeIntervalSince(item.start) / 60).rounded())
+        taskID = id
+        title = task.displayTitle
+        eyebrow = "Next · \(CompactText.clock(item.start, calendar: calendar)) · \(minutes) min"
+        playLabel = "Start focus, \(minutes) minutes"
+        isWorking = false
     }
 }

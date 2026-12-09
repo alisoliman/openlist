@@ -79,7 +79,7 @@ struct OLCheckmark: View {
     var body: some View {
         ZStack {
             Circle().fill(fill)
-            Circle().strokeBorder(ring, style: StrokeStyle(lineWidth: 1.8, dash: ringDash))
+            Circle().strokeBorder(ring, style: StrokeStyle(lineWidth: 1.5, dash: ringDash))
             OLTick()
                 .trim(from: 0, to: state.isFilled ? 1 : 0)
                 .stroke(state == .selected ? OL.onAccent : OL.onSuccess,
@@ -149,8 +149,8 @@ struct OLCheckmark: View {
 
     private var ring: Color {
         switch state {
-        case .open: OL.lineStrong
-        case .late: OL.danger
+        // A planned day gone by is no reason for red (PLAN.md, "When").
+        case .open, .late: OL.lineStrong
         case .done: OL.success
         case .selected: OL.accent
         // Priority never in the lateness red, nor any hue of its own.
@@ -179,13 +179,17 @@ nonisolated struct OLTick: Shape {
 struct OLTrailing: Equatable {
     enum Tone: Equatable {
         case muted
-        /// Due today, or a time today: `accentText`.
+        /// Due today, or a time today: the secondary grey, as any day.
         case due
-        /// Late: `danger`.
+        /// A planned day gone by: the secondary grey too, as the 2030 plan
+        /// has it ("a when-date in the past is not red").
         case late
-        /// A star: `star`, the one orange.
+        /// A deadline today or past: red, after its flag, the only red in
+        /// a row.
+        case deadline
+        /// The flag: the ink.
         case star
-        /// When a task was done, on an earlier day: `successText`.
+        /// When a task was done, on an earlier day: the secondary grey.
         case done
     }
 
@@ -202,13 +206,19 @@ struct OLTrailing: Equatable {
     var hasTime = false
 
     static func text(_ text: String, tone: Tone = .muted) -> OLTrailing { OLTrailing(text: text, tone: tone) }
-    static let star = OLTrailing(symbol: "star.fill", tone: .star, accessibilityLabel: "Starred")
+    static let star = OLTrailing(symbol: "flag.fill", tone: .star, accessibilityLabel: "Flagged")
+    /// A deadline: "Today", "Mon", red when today or past (`isDue`), else the
+    /// secondary grey, after the flag.
+    static func deadline(_ text: String, isDue: Bool) -> OLTrailing {
+        OLTrailing(text: text, symbol: "flag", tone: isDue ? .deadline : .muted,
+                   accessibilityLabel: "Deadline \(text)")
+    }
     static func repeats(_ label: String, text: String? = nil, tone: Tone = .muted) -> OLTrailing {
         OLTrailing(text: text, symbol: "repeat", tone: tone, accessibilityLabel: text.map { "\(label), \($0)" } ?? label)
     }
 
-    /// A due date as `CompactText` words it: late in `danger`, today in the
-    /// accent, later days muted (the Mac's rule).
+    /// A due date as `CompactText` words it, in the secondary grey whatever
+    /// the day: only a deadline is red.
     static func due(_ due: CompactText.Due, repeats: String? = nil, hasTime: Bool = false) -> OLTrailing {
         let tone: Tone = switch due.tone {
         case .late: .late
@@ -242,7 +252,7 @@ struct OLTrailingView: View {
                         .frame(width: 16 * scale, height: 16 * scale)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: (trailing.text == nil ? 15 : 13) * scale, weight: .medium))
+                        .font(.system(size: (trailing.text == nil ? 15 : 11) * scale, weight: .semibold))
                 }
             }
             if let text = trailing.text { Text(text) }
@@ -256,11 +266,9 @@ struct OLTrailingView: View {
 
     private var color: Color {
         switch trailing.tone {
-        case .muted: OL.muted
-        case .due: OL.accentText
-        case .late: OL.danger
+        case .muted, .due, .late, .done: OL.muted
+        case .deadline: OL.danger
         case .star: OL.star
-        case .done: OL.successText
         }
     }
 }
@@ -447,7 +455,7 @@ struct OLSeparatorLine: View {
     var body: some View {
         if let inset = separator.inset {
             Rectangle()
-                .fill(OL.line)
+                .fill(OL.rowLine)
                 .frame(height: 1)
                 .padding(.leading, inset)
                 .accessibilityHidden(true)

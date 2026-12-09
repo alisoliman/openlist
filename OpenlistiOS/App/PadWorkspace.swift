@@ -105,8 +105,8 @@ struct PadWorkspace: View {
     }
 }
 
-/// What the sidebar's selection follows: the tab, its pages and Today's
-/// switch, and not a draft being typed into Capture.
+/// What the sidebar's selection follows: the tab, its pages and Calendar's
+/// days or hours, and not a draft being typed into Capture.
 private struct PadShownPlace: Equatable {
     let tab: PhoneTab
     let path: [PhoneRoute]
@@ -115,7 +115,7 @@ private struct PadShownPlace: Equatable {
     @MainActor init(_ navigator: PhoneNavigator) {
         tab = navigator.tab
         path = navigator.path(for: navigator.tab)
-        showsTimeline = navigator.todayMode == .timeline
+        showsTimeline = navigator.calendarMode == .hours
     }
 }
 
@@ -183,7 +183,7 @@ private struct PadTrayHost: View {
     /// Today's list with the Timeline beside it (`PadToday`).
     private var besideToday: Bool {
         let navigator = env.navigator
-        return navigator.tab == .today && navigator.todayMode == .list && navigator.mainPath(for: .today).isEmpty
+        return navigator.tab == .today && navigator.mainPath(for: .today).isEmpty
             && width - sidebarInset >= PadToday<EmptyView>.columnsWidth
     }
 }
@@ -301,7 +301,7 @@ struct PadToday<Single: View>: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if proxy.size.width >= Self.columnsWidth, env.navigator.todayMode == .list {
+            if proxy.size.width >= Self.columnsWidth {
                 HStack(spacing: 0) {
                     TodayScreen()
                         .environment(\.olPadColumn, .primary)
@@ -318,7 +318,6 @@ struct PadToday<Single: View>: View {
                 single
             }
         }
-        .animation(style.fading(OLStyle.press), value: env.navigator.todayMode)
     }
 }
 
@@ -540,6 +539,7 @@ private struct PadSidebar: View {
                 ForEach(PhoneTab.allCases) { tab in
                     placeRow(tab)
                 }
+                inboxRow
                 sidebarRow(route: .find(""), identifier: "sidebar.find", wash: Self.findIdentity.wash, label: "Find") { isSelected in
                     PadPlaceLabel(title: "Find", symbol: "magnifyingglass", tint: Self.findIdentity.text,
                                   isSelected: isSelected)
@@ -594,10 +594,18 @@ private struct PadSidebar: View {
     }
 
     private func placeRow(_ tab: PhoneTab) -> some View {
-        let count = tab == .inbox ? inboxCount : 0
-        return sidebarRow(route: root(for: tab), identifier: "sidebar.\(tab.rawValue)", wash: tab.identity.wash,
-                          label: count > 0 ? "Inbox, \(count) to triage" : tab.title) { isSelected in
-            PadPlaceLabel(title: tab.title, symbol: tab.symbol, tint: tab.identity.text, isSelected: isSelected) {
+        sidebarRow(route: root(for: tab), identifier: "sidebar.\(tab.rawValue)", wash: tab.identity.wash,
+                   label: tab.title) { isSelected in
+            PadPlaceLabel(title: tab.title, symbol: tab.symbol, tint: tab.identity.text, isSelected: isSelected)
+        }
+    }
+
+    /// The Inbox, first of the lists, with its count to file.
+    private var inboxRow: some View {
+        let count = inboxCount
+        return sidebarRow(route: .inbox, identifier: "sidebar.inbox", wash: OL.selectionWash,
+                          label: count > 0 ? "Inbox, \(count) to file" : "Inbox") { isSelected in
+            PadPlaceLabel(title: "Inbox", symbol: "tray", tint: OL.ink, isSelected: isSelected) {
                 if count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
                         .font(OLFont.badge.monospacedDigit())
@@ -621,6 +629,7 @@ private struct PadSidebar: View {
             switch route {
             case .find: return .find("")
             case .settings: return .settings
+            case .inbox: return .inbox
             case let .list(id):
                 if let list = library.list(id), !list.isEffectivelyArchived { return route }
             default: break
@@ -632,9 +641,8 @@ private struct PadSidebar: View {
     private func root(for tab: PhoneTab) -> PhoneRoute {
         switch tab {
         case .today: .today
-        case .inbox: .inbox
         case .lists: .lists
-        case .work: .work
+        case .calendar: .calendar
         }
     }
 

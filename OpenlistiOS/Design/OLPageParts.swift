@@ -1,0 +1,509 @@
+//
+//  OLPageParts.swift
+//  OpenlistiOS
+//
+
+import SwiftUI
+
+// The Openlist 2030 canvas's page parts (docs/design/openlist-2030, the
+// iPhone artboards): round glass buttons over the page, the day's event
+// lines, the "3 to file" pill, Up next, and a section's quiet header.
+
+// MARK: - Round buttons
+
+/// A page's 44 pt round button (`⋯`, `+`, back, share), in the glass the
+/// canvas gives what floats over the page: white at .7 over the blur with a
+/// white rim in light, white at .07 in dark.
+struct OLRoundButton: View {
+    let symbol: String
+    let label: String
+    var identifier: String?
+    let action: () -> Void
+    @Environment(\.olTopBarCovered) private var covered
+
+    init(_ symbol: String, label: String, identifier: String? = nil, action: @escaping () -> Void) {
+        self.symbol = symbol
+        self.label = label
+        self.identifier = identifier
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) { OLRoundGlyph(symbol: symbol) }
+            .buttonStyle(OLPressStyle(scale: 0.96))
+            .accessibilityLabel(label)
+            .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
+            .accessibilityHidden(covered)
+    }
+}
+
+/// `OLRoundButton`'s look, for a menu's label.
+struct OLRoundGlyph: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: symbol == "ellipsis" ? 17 : 17, weight: .semibold))
+            .foregroundStyle(OL.ink)
+            .frame(width: 44, height: 44)
+            .background { OLGlassCapsule(shadow: nil) }
+            .contentShape(.circle)
+            .contentShape(.hoverEffect, .circle)
+    }
+}
+
+/// A page's row of round buttons over its title: a leading one (the way
+/// back) and trailing ones, 8 pt apart, as the canvas's top bar.
+struct OLPageBar<Leading: View, Trailing: View>: View {
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+    @Environment(\.olTopBarCovered) private var covered
+
+    init(@ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
+        self.leading = leading()
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            leading
+            Spacer(minLength: 0)
+            HStack(spacing: 8) { trailing }
+        }
+        .frame(minHeight: 44)
+        .preference(key: OLScreenTrailingKey.self,
+                    value: Trailing.self == EmptyView.self ? nil : OLScreenTrailing(view: AnyView(trailing)))
+    }
+}
+
+extension OLPageBar where Leading == EmptyView {
+    init(@ViewBuilder trailing: () -> Trailing) {
+        self.init(leading: { EmptyView() }, trailing: trailing)
+    }
+}
+
+/// The round way back, which names where it goes to VoiceOver and gives the
+/// compact bar its chevron once the page scrolls.
+struct OLRoundBackButton: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        OLRoundButton("chevron.left", label: "Back to \(title)", identifier: "page.back", action: action)
+            .modifier(OLScreenBackMark(title: title, action: action))
+    }
+}
+
+/// A page's large title as the canvas sets it: 34 pt bold, 4 pt in from the
+/// gutter, 4 pt under the bar.
+struct OLPageTitle: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        OLTitle(text)
+            .padding(.horizontal, OLMetrics.contentInset)
+            .padding(.top, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - The day's events
+
+/// A calendar event as a line of Today's or Calendar's (`10:30  Coffee
+/// Habits with Manar`): its calendar's colour as a 3 pt bar, the time in
+/// tabular secondary digits, its title in ink.
+struct OLEventLine: View {
+    let time: String
+    let title: String
+    let color: Color
+    /// Calendar's lines are taller, their words a step larger.
+    var isLarge = false
+    @ScaledMetric(relativeTo: .footnote) private var timeWidth: CGFloat = 40
+
+    var body: some View {
+        HStack(spacing: isLarge ? 12 : 10) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(color)
+                .frame(width: 3, height: isLarge ? 18 : 16)
+            Text(time)
+                .font((isLarge ? OLFont.meta : Font.subheadline).monospacedDigit())
+                .foregroundStyle(OL.muted)
+                .frame(minWidth: isLarge ? timeWidth + 4 : timeWidth, alignment: .leading)
+            Text(title)
+                .font(isLarge ? OLFont.note : Font.subheadline)
+                .foregroundStyle(OL.ink)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: isLarge ? 40 : 20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(time), \(title)")
+    }
+}
+
+// MARK: - To file
+
+/// Today's link to the Inbox: "3 to file" on a 44 pt pill of white over the
+/// ground, the tray glyph before it and a chevron after. Hidden at zero by
+/// its page.
+struct OLFilePill: View {
+    let count: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                OLTrayGlyph()
+                    .frame(width: 18, height: 18)
+                Text("\(count) to file")
+                    .font(OLFont.note)
+                    .foregroundStyle(OL.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentTransition(.numericText(value: Double(count)))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(OL.muted)
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 14)
+            .frame(minHeight: 44)
+            .background(OL.Tint.pill.color, in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(OLPressStyle(scale: 0.98))
+        .accessibilityLabel(count == 1 ? "1 task to file" : "\(count) tasks to file")
+        .accessibilityHint("Opens the Inbox")
+        .accessibilityIdentifier("today.toFile")
+    }
+}
+
+/// The canvas's "to file" glyph: a tray under two lines, the stack waiting.
+struct OLTrayGlyph: View {
+    var body: some View {
+        Canvas { context, size in
+            let scale = min(size.width, size.height) / 24
+            func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+                CGRect(x: x * scale, y: y * scale, width: w * scale, height: h * scale)
+            }
+            var path = Path(roundedRect: rect(4, 8, 16, 12), cornerRadius: 3 * scale)
+            path.move(to: CGPoint(x: 7 * scale, y: 5 * scale))
+            path.addLine(to: CGPoint(x: 17 * scale, y: 5 * scale))
+            path.move(to: CGPoint(x: 9 * scale, y: 2 * scale))
+            path.addLine(to: CGPoint(x: 15 * scale, y: 2 * scale))
+            context.stroke(path, with: .foreground,
+                           style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round, lineJoin: .round))
+        }
+        .foregroundStyle(OL.ink)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Up next
+
+/// What's next on the day (`PhoneToday`'s "Up next"): an eyebrow, "Next ·
+/// 14:00 · 90 min", over its title, and ▶ in a 44 pt well that starts focus.
+struct OLUpNext: View {
+    let eyebrow: String
+    let title: String
+    var playLabel = "Start focus"
+    let open: () -> Void
+    let play: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(eyebrow)
+                        .font(OLFont.meta.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(OL.ink)
+                    Text(title)
+                        .font(OLFont.rowTitle.weight(.semibold))
+                        .foregroundStyle(OL.ink)
+                        .lineSpacing(2)
+                        .multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(OLRowPressStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens the task")
+            Button(action: play) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(OL.ink)
+                    .frame(width: 44, height: 44)
+                    .background(OL.Tint.wellStrong.color, in: .circle)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(OLPressStyle(scale: 0.96))
+            .accessibilityLabel(playLabel)
+            .accessibilityIdentifier("today.upNext.play")
+        }
+        .padding(.horizontal, OLMetrics.contentInset)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Up next")
+        .accessibilityIdentifier("today.upNext")
+    }
+}
+
+// MARK: - Quiet section header
+
+/// A quiet section's header in a page's flow: "Tonight" after the moon, 13
+/// pt semibold in the secondary grey.
+struct OLQuietHeader: View {
+    let title: String
+    var symbol: String?
+
+    init(_ title: String, symbol: String? = nil) {
+        self.title = title
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 14)
+            }
+            Text(title)
+        }
+        .font(OLFont.meta.weight(.semibold))
+        .foregroundStyle(OL.muted)
+        .padding(.horizontal, OLMetrics.contentInset)
+        .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A fold in a page's flow (`Done today`, `Archived · OpenRay 0.8 · 6
+/// tasks`): a chevron that turns a quarter, then its words, 14 pt in the
+/// secondary grey, 36 pt tall; what it holds follows when open.
+struct OLQuietFold<Content: View>: View {
+    let title: String
+    var identifier: String?
+    @Binding var isExpanded: Bool
+    @ViewBuilder var content: Content
+    @Environment(\.olStyle) private var style
+
+    init(_ title: String, identifier: String? = nil, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.identifier = identifier
+        _isExpanded = isExpanded
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(style.animation(OLStyle.fold)) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 14)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                }
+                .foregroundStyle(OL.muted)
+                .padding(.horizontal, OLMetrics.contentInset)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(OLPressStyle())
+            .accessibilityLabel(title)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
+            if isExpanded { content }
+        }
+    }
+}
+
+// MARK: - Rows on the page
+
+/// Task rows straight on the page, as the canvas lays them out: Today's
+/// with a hairline above each (and above the first), a list's without.
+struct OLPageRows<Item: Identifiable, Row: View>: View {
+    let items: [Item]
+    var lined = true
+    var lazy = false
+    var depth: (Item) -> Int = { _ in 0 }
+    @ViewBuilder var row: (Item, _ separator: OLSeparator) -> Row
+
+    init(_ items: [Item], lined: Bool = true, lazy: Bool = false, depth: @escaping (Item) -> Int = { _ in 0 },
+         @ViewBuilder row: @escaping (Item, _ separator: OLSeparator) -> Row) {
+        self.items = items
+        self.lined = lined
+        self.lazy = lazy
+        self.depth = depth
+        self.row = row
+    }
+
+    var body: some View {
+        Group {
+            if lazy {
+                LazyVStack(spacing: 0) { rows }
+            } else {
+                VStack(spacing: 0) { rows }
+            }
+        }
+        .padding(.horizontal, OLMetrics.contentInset)
+    }
+
+    private var rows: some View {
+        ForEach(items) { item in
+            row(item, lined ? .inset(OLMetrics.taskIndent(depth(item))) : .none)
+        }
+    }
+}
+
+// MARK: - Back mark
+
+/// `OLRoundBackButton`'s word to its screen, for the compact bar's chevron.
+private struct OLScreenBackMark: ViewModifier {
+    let title: String
+    let action: () -> Void
+    @State private var bottom: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(OLScreenTitleMark.space)).maxY } action: {
+                bottom = $0
+            }
+            .preference(key: OLScreenBackKey.self, value: OLScreenBack(title: title, bottom: bottom, action: action))
+    }
+}
+
+// MARK: - Lists
+
+/// A list as the 2030 canvas draws it: a progress ring in its colour (the
+/// default list icon; PLAN.md, "List icons"), or the Inbox's tray in ink
+/// on a faint well.
+struct OLListRing: View {
+    let hex: UInt32
+    let progress: Double
+    var size: CGFloat = 28
+
+    var body: some View {
+        OLProgressGlyph(progress: progress)
+            .foregroundStyle(OLColorPair.color(hex))
+            .frame(width: size, height: size)
+    }
+}
+
+/// The Inbox's mark: the tray in ink on a faint, rounded well.
+struct OLInboxMark: View {
+    var size: CGFloat = 36
+
+    var body: some View {
+        Image(systemName: "tray")
+            .font(.system(size: size * 0.5, weight: .medium))
+            .foregroundStyle(OL.ink)
+            .frame(width: size, height: size)
+            .background(OL.ink.opacity(0.06), in: .rect(cornerRadius: size / 3, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Lists' first card, across both columns: the Inbox, "3 to file" and a
+/// chevron, on white over the ground.
+struct OLInboxCard: View {
+    let count: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                OLInboxMark()
+                Text("Inbox")
+                    .font(OLFont.rowTitle.weight(.semibold))
+                    .foregroundStyle(OL.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if count > 0 {
+                    Text("\(count) to file")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(OL.ink)
+                        .contentTransition(.numericText(value: Double(count)))
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(OL.muted)
+            }
+            .padding(.vertical, 16)
+            .padding(.horizontal, 18)
+            .background(OL.Tint.panel.color, in: .rect(cornerRadius: 24, style: .continuous))
+            .contentShape(.rect(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(OLPressStyle(scale: 0.98))
+        .accessibilityLabel("Inbox")
+        .accessibilityValue(count == 0 ? "" : count == 1 ? "1 to file" : "\(count) to file")
+        .accessibilityIdentifier("lists.inbox")
+    }
+}
+
+/// A list's tile on Lists: its ring in its colour over its name, 16 pt
+/// semibold, on white over the ground, 104 pt tall at least.
+struct OLListTileCard: View {
+    let title: String
+    let hex: UInt32
+    let progress: Double
+    var value: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 22) {
+                OLListRing(hex: hex, progress: progress)
+                Text(title)
+                    .font(OLFont.rowTitle.weight(.semibold))
+                    .foregroundStyle(OL.ink)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(3)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+            .background(OL.Tint.panel.color, in: .rect(cornerRadius: 24, style: .continuous))
+            .contentShape(.rect(cornerRadius: 24, style: .continuous))
+            .contentShape(.hoverEffect, .rect(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(OLPressStyle(scale: 0.98))
+        .accessibilityLabel(title)
+        .accessibilityValue(value ?? "")
+    }
+}
+
+/// A quiet chip that goes somewhere: Lists' Someday and Done, 36 pt on a
+/// well, a glyph before its word.
+struct OLChipLink: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .medium))
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+            }
+            .foregroundStyle(OL.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .background(OL.sunken, in: .capsule)
+            .padding(.vertical, 4)
+            .contentShape(.rect)
+        }
+        .buttonStyle(OLPressStyle(scale: 0.96))
+    }
+}

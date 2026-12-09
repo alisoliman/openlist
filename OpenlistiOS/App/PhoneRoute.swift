@@ -5,27 +5,43 @@
 
 import Foundation
 
-/// The dock's four tabs, each with its own navigation stack.
+/// The dock's three places, each with its own navigation stack: Today,
+/// Lists (the Inbox first among them) and Calendar.
 enum PhoneTab: String, CaseIterable, Identifiable, Hashable, Codable {
-    case today, inbox, lists, work
+    case today, lists, calendar
 
     var id: String { rawValue }
+
+    /// A place saved before the 2030 dock: the Inbox's tab is the Lists'
+    /// now, and Work's is Today's.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        switch raw {
+        case "inbox": self = .lists
+        case "work": self = .today
+        default:
+            guard let tab = PhoneTab(rawValue: raw) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: raw))
+            }
+            self = tab
+        }
+    }
 
     var title: String {
         switch self {
         case .today: "Today"
-        case .inbox: "Inbox"
         case .lists: "Lists"
-        case .work: "Work"
+        case .calendar: "Calendar"
         }
     }
 
+    /// Where a symbol stands for the place (the iPad's menu, the Large
+    /// Content Viewer); the dock draws Today as its progress ring.
     var symbol: String {
         switch self {
-        case .today: "sun.max"
-        case .inbox: "tray"
+        case .today: "circle.lefthalf.filled"
         case .lists: "list.bullet"
-        case .work: "timer"
+        case .calendar: "calendar"
         }
     }
 }
@@ -79,8 +95,9 @@ enum TriageMode: String, CaseIterable, Identifiable, Hashable, Codable {
 /// Every screen of the iPhone app, and how each is presented.
 enum PhoneRoute: Hashable, Identifiable, Codable {
     case today
-    case work
-    /// Today's day as a timeline, in Today's place (the calendar toggle).
+    /// The next seven days, Calendar's root.
+    case calendar
+    /// A day's hours as a timeline, in Calendar's place (pinched in).
     case timeline
     case activity
     case taskDetail(UUID)
@@ -105,7 +122,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
     enum Presentation: Equatable {
         /// A tab's root screen.
         case tab(PhoneTab)
-        /// Shown in its tab's root in place of another: the timeline in Today's.
+        /// Shown in its tab's root in place of another: the hours in Calendar's.
         case mode(PhoneTab)
         /// Pushed on the stack in front: a tab's, the Settings sheet's, or a
         /// cover's.
@@ -122,11 +139,10 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
     var presentation: Presentation {
         switch self {
         case .today: .tab(.today)
-        case .inbox: .tab(.inbox)
         case .lists: .tab(.lists)
-        case .work: .tab(.work)
-        case .timeline: .mode(.today)
-        case .activity, .taskDetail, .taskHistory, .list, .find: .push
+        case .calendar: .tab(.calendar)
+        case .timeline: .mode(.calendar)
+        case .activity, .taskDetail, .taskHistory, .inbox, .list, .find: .push
         case .settings, .capture: .sheet
         case .working, .triage: .fullScreenCover
         case .trash, .planHours: .settingsStack
@@ -136,10 +152,9 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
     /// The tab a link lands the screen on when nothing else decides.
     var home: PhoneTab {
         switch self {
-        case .today, .timeline, .activity, .working, .taskDetail, .taskHistory: .today
-        case .work: .work
-        case .inbox, .triage: .inbox
-        case .lists, .list, .find, .settings, .trash, .planHours: .lists
+        case .today, .activity, .working, .taskDetail, .taskHistory: .today
+        case .calendar, .timeline: .calendar
+        case .inbox, .triage, .lists, .list, .find, .settings, .trash, .planHours: .lists
         case .capture: .today
         }
     }
@@ -148,7 +163,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
     var screenIdentifier: String {
         switch self {
         case .today: "screen.today"
-        case .work: "screen.work"
+        case .calendar: "screen.calendar"
         case .timeline: "screen.timeline"
         case .activity: "screen.activity"
         case .taskDetail: "screen.taskDetail"

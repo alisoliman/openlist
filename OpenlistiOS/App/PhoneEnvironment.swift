@@ -323,7 +323,8 @@ final class PhoneEnvironment {
 
     #if DEBUG
     /// A review session's `OpenlistOpenRoute`: the screen to open at launch,
-    /// for screenshots and UI tests. A tab ("inbox", "lists", "timeline"),
+    /// for screenshots and UI tests. A place ("today", "lists", "calendar",
+    /// "timeline" for Calendar's hours, "inbox"),
     /// a modal ("settings", "trash", "capture", "voice", "working", "triage",
     /// "triage:undated"), "activity", "find:#travel", or a list or task by
     /// its title ("list:Weekend in Kyoto", "task:Draft Q3 OKRs").
@@ -339,8 +340,8 @@ final class PhoneEnvironment {
         let name = parts.count > 1 ? parts[1] : ""
         switch parts[0] {
         case "today": navigator.show(.today)
+        case "calendar": navigator.show(.calendar)
         case "timeline": navigator.show(.timeline)
-        case "work": navigator.show(.work)
         case "activity": navigator.show(.activity)
         case "inbox": navigator.show(.inbox)
         case "triage": navigator.show(.triage(TriageMode(rawValue: name) ?? .inbox))
@@ -559,8 +560,8 @@ final class PhoneEnvironment {
     /// A screen's name, as its back link and VoiceOver say it.
     func title(of route: PhoneRoute) -> String {
         switch route {
-        case .today, .timeline: "Today"
-        case .work: "Work"
+        case .today: "Today"
+        case .calendar, .timeline: "Calendar"
         case .activity: "Activity"
         case let .taskDetail(id): store.block(id: id)?.displayTitle ?? "Task"
         case .taskHistory: "History"

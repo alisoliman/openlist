@@ -373,7 +373,7 @@ enum OLMetrics {
     static let paperWidth: CGFloat = 760
     /// Between the status bar and the top bar: the mockup's 54 less the
     /// status bar it drew.
-    static let screenTop: CGFloat = 8
+    static let screenTop: CGFloat = 2
     /// Below the last card, above the dock (or the screen's bottom edge).
     static let screenBottom: CGFloat = 40
     /// Header to the first card.
@@ -406,7 +406,7 @@ enum OLMetrics {
 
     /// Extra indentation distinguishes deeper task branches while leaving room for titles.
     static func taskIndent(_ depth: Int) -> CGFloat {
-        depth > 0 ? 36 + CGFloat(min(depth - 1, 2)) * 12 : 0
+        depth > 0 ? 34 + CGFloat(min(depth - 1, 2)) * 12 : 0
     }
 }
 

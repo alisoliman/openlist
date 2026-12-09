@@ -240,21 +240,20 @@ struct PhoneTabStack: View {
         switch tab {
         case .today:
             // A wide iPad window sets the day's tasks and hours side by side.
-            if showsWorkspaceToolbar { PadToday { today } } else { today }
-        case .inbox: InboxScreen()
+            if showsWorkspaceToolbar { PadToday { TodayScreen() } } else { TodayScreen() }
         case .lists: ListsScreen()
-        case .work: TimelineScreen(forWork: true)
+        case .calendar: calendar
         }
     }
 
-    /// Today's list or its timeline, as its switch says. The two cross-fade
-    /// as the toggle slides.
-    private var today: some View {
+    /// Calendar's seven days, or a day's hours pinched in from them. The two
+    /// cross-fade.
+    private var calendar: some View {
         Group {
-            if env.navigator.todayMode == .timeline { TimelineScreen() } else { TodayScreen() }
+            if env.navigator.calendarMode == .hours { TimelineScreen() } else { CalendarScreen() }
         }
         .transition(.opacity)
-        .animation(style.fading(OLStyle.press), value: env.navigator.todayMode)
+        .animation(style.fading(OLStyle.press), value: env.navigator.calendarMode)
     }
 }
 
@@ -265,6 +264,7 @@ struct PhoneScreen: View {
     var body: some View {
         switch route {
         case .today: TodayScreen()
+        case .calendar: CalendarScreen()
         case .timeline: TimelineScreen()
         case .activity: ActivityScreen()
         case let .taskDetail(id): TaskDetailScreen(taskID: id)
@@ -272,7 +272,6 @@ struct PhoneScreen: View {
         case .inbox: InboxScreen()
         case .triage: TriageScreen()
         case .lists: ListsScreen()
-        case .work: TimelineScreen(forWork: true)
         case let .list(id): ListPageScreen(listID: id)
         case let .find(query): FindScreen(query: query)
         case .settings: SettingsScreen()
@@ -357,7 +356,7 @@ final class OLScreenBars {
     }
 }
 
-/// A hardware keyboard's way round: ⌘1–⌘4 for the tabs, ⌘N for a new task,
+/// A hardware keyboard's way round: ⌘1–⌘3 for the tabs, ⌘N for a new task,
 /// ⌘F for Find and ⌘, for Settings, as the dock and Lists offer them. They
 /// stand down while a sheet or cover is up, whose own keys (Esc, ⌘↩) work,
 /// and while a mode such as Select has the dock's place. On iPad the menu
@@ -405,16 +404,18 @@ private struct KeyboardShortcuts: View {
     }
 }
 
-/// The dock, with what the Inbox has to triage, as its screen counts it, and
-/// the list the + captures into.
+/// The dock, with Today's progress for its ring, and the list the +
+/// captures into.
 private struct DockHost: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
 
     var body: some View {
         let navigator = env.navigator
+        let progress = TodayAgenda(tasks: library.tasks, closing: env.actions.closing, now: env.now,
+                                   calendar: env.settings.calendar).progress
         OLDock(tab: Binding(get: { navigator.tab }, set: { navigator.select($0) }),
-               inboxCount: library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: env.now).count,
+               todayProgress: progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0,
                captureLabel: captureLabel,
                reselect: { navigator.select($0) },
                captureByVoice: {
