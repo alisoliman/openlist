@@ -10,10 +10,10 @@
 import SwiftUI
 
 /// The window's fixed geometry: the sidebar card sits 16pt in from the
-/// window's edges, 224pt wide, 14pt before the page.
+/// window's edges, 244pt wide (224 inside its 10pt sides), 14pt before the page.
 enum NXShellMetrics {
     static let inset: CGFloat = 16
-    static let sidebarWidth: CGFloat = 224
+    static let sidebarWidth: CGFloat = 244
     static let gap: CGFloat = 14
     /// Everything the sidebar takes from the window's width while it shows.
     static let sidebarColumn: CGFloat = inset + sidebarWidth + gap

@@ -271,11 +271,15 @@ enum SampleData {
               let sync = calendar.date(bySettingHour: 14, minute: 0, second: 0, of: today) else { return [] }
         return [
             FixedBusyTime(id: "sample-team-standup", title: "Team standup", start: standup,
-                          end: standup.addingTimeInterval(15 * 60), location: "Video call", calendarTitle: "Work"),
+                          end: standup.addingTimeInterval(15 * 60), location: "Video call", calendarTitle: "Work",
+                          colorHex: workCalendarHex),
             FixedBusyTime(id: "sample-design-sync", title: "Design sync", start: sync, end: sync.addingTimeInterval(3600),
-                          location: "Studio, 3rd floor", calendarTitle: "Work"),
+                          location: "Studio, 3rd floor", calendarTitle: "Work", colorHex: workCalendarHex),
         ]
     }
+
+    /// The review calendar's colour, the 2030 artboards' orange.
+    static let workCalendarHex: UInt32 = 0xF07A3A
 
     /// A long day for a review session (`OpenlistReviewMeetings` = "long"):
     /// the meetings above and more from early morning to late evening, so
@@ -297,7 +301,7 @@ enum SampleData {
             guard let start = calendar.date(bySettingHour: item.hour, minute: item.minute, second: 0, of: today) else { return nil }
             return FixedBusyTime(id: "sample-long-\(item.id)", title: item.title, start: start,
                                  end: start.addingTimeInterval(TimeInterval(item.minutes * 60)), location: item.location,
-                                 calendarTitle: "Work")
+                                 calendarTitle: "Work", colorHex: workCalendarHex)
         }
         return meetings(now: now, calendar: calendar) + more
     }

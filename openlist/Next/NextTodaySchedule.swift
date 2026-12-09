@@ -1204,3 +1204,18 @@ private struct NXMeetingDetails: View {
          meeting.calendarTitle.map { "\($0) calendar" }].compactMap { $0 }.joined(separator: ", ")
     }
 }
+
+// MARK: - 2030
+
+/// Today's schedule as the 2030 Today slides it in from the right on ⌥⌘S:
+/// the column, its now and next over the day's hours, in a card of its own.
+struct NXTodayScheduleColumn: View {
+    let now: Date
+    let toPlan: [UUID]
+    static let width: CGFloat = NXDay.column
+
+    var body: some View {
+        NXTodaySchedule(now: now, toPlan: toPlan, presentation: .column)
+            .frame(width: NXDay.column)
+    }
+}

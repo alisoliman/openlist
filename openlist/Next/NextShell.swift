@@ -45,6 +45,7 @@ struct NextShell: View {
                 .accessibilityHidden(!showsSidebar)
             // The overlays centre on the main pane, and dim it.
             NXPageRoomReader(source: room, showsSidebar: showsSidebar, content: NextMain())
+                .overlay { NXDatePanelLayer() }
                 .overlay { NextOverlays(overlays: overlays) }
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
                 .environment(\.nxTrafficLightsInset, showsSidebar || chrome.isFullScreen ? 0 : chrome.trailingEdge)
@@ -85,7 +86,10 @@ struct NextShell: View {
         .onChange(of: env.workbench.isSidebarKeptOverRoom) { adaptSidebar() }
         .onChange(of: env.navigator.searchActivation) { landReveal() }
         // Back/Forward, reveals and deletions change the route without `go`.
-        .onChange(of: env.navigator.route) { env.workbench.routeDidChange() }
+        .onChange(of: env.navigator.route) {
+            env.workbench.closeDatePanel()
+            env.workbench.routeDidChange()
+        }
         // Every Completed group opens as the new setting says, and an old
         // fold can't come back when the setting does.
         .onChange(of: env.settings.showsCompletedTasks) { env.workbench.completedFold = nil }
@@ -188,9 +192,14 @@ private struct NextMain: View {
     var body: some View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
         let paged = inspected != nil && workbench.isTaskPageOpen
+        // Today draws its own title and toolbar, from the window's top.
+        let bare = env.navigator.route == .today && !paged
         VStack(spacing: 0) {
-            // The page ends the crumb with the task it shows.
-            NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library, task: paged ? inspected : nil))
+            // The page ends the crumb with the task it shows. Over Today it
+            // takes no room, and keeps only Show Sidebar and the work notch.
+            NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library, task: paged ? inspected : nil),
+                        bare: bare)
+                .frame(height: bare ? 0 : nil, alignment: .top)
             // The inspector takes the right of the window under the toolbar,
             // and the page gives it the room instead of going under it.
             HStack(spacing: 0) {
@@ -213,7 +222,8 @@ private struct NextMain: View {
                             }
                         }
                     }
-                    NXBottomBars()
+                    // Over Today's composer, on its own baseline.
+                    NXBottomBars(bottom: bare ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .allowsHitTesting(workbench.tray != nil || !workbench.selection.isEmpty)
                         .zIndex(35)

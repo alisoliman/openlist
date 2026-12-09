@@ -334,6 +334,15 @@ struct AppCommands: Commands {
             Button(env.workbench.showsSidebar ? "Hide Sidebar" : "Show Sidebar") { besideCapture { env.workbench.toggleSidebar() } }
                 .keyboardShortcut("s", modifiers: [.control, .command])
                 .disabled(waits)
+            // Today's schedule slides in from the right, and out again.
+            Button(env.workbench.showsTodaySchedule ? "Hide Schedule" : "Show Schedule") {
+                besideCapture {
+                    if env.navigator.route != .today { env.workbench.go(.today) }
+                    withAnimation(env.workbench.style.ease(280)) { env.workbench.showsTodaySchedule.toggle() }
+                }
+            }
+                .keyboardShortcut("s", modifiers: [.option, .command])
+                .disabled(waits)
             // The details beside the screen, on the key the system gives an
             // inspector (Keyboards › Standard keyboard shortcuts). Closed,
             // they open on the one target, as Task ▸ Open Details does.
