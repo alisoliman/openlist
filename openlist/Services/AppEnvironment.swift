@@ -28,6 +28,8 @@ final class AppEnvironment {
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
     let mcp: MCPIntegration
+    /// Open tasks in Spotlight and Siri, while Settings says so.
+    @ObservationIgnored private(set) lazy var spotlight = SpotlightIndex(store: store, settings: settings)
     let workbench: Workbench
     let libraryMaintenance: LibraryMaintenance?
     /// Takes widget clicks to their screen once the library and window are ready.
@@ -249,6 +251,10 @@ final class AppEnvironment {
         case let value as String where value == "none": return ExternalCalendarSource(fixtureBusyTimes: [])
         case let value as String where value == "long":
             return ExternalCalendarSource(fixtureBusyTimes: SampleData.longDayMeetings(now: .now))
+        case let value as String where value == "week":
+            return ExternalCalendarSource(fixtureBusyTimes: SampleData.weekMeetings(now: .now))
+        case let value as String where value == "crowded":
+            return ExternalCalendarSource(fixtureBusyTimes: SampleData.crowdedWeekMeetings(now: .now))
         default: return ExternalCalendarSource(fixtureBusyTimes: SampleData.meetings(now: .now))
         }
     }
@@ -287,7 +293,7 @@ final class AppEnvironment {
         if let route = screens[parts[0]] { return workbench.go(route) }
         switch parts[0] {
         case "list":
-            if let list = store.allLists(includeArchived: true).first(where: { $0.displayTitle == name }) {
+            if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {
                 workbench.go(.list(list.id))
             }
         case "nested":
@@ -364,6 +370,102 @@ final class AppEnvironment {
         case "today-schedule":
             workbench.go(.today)
             workbench.showsTodaySchedule = true
+        case "agent-review":
+            // Today with an agent's changes to review, as MacAgentReview: three
+            // tasks added and one moved, two minutes ago.
+            workbench.go(.today)
+            Self.later(1) { [store, mcp] in
+                guard let list = store.allLists(includeArchived: false).first(where: { !$0.isSystemInbox }) else { return }
+                let calendar = Calendar.current, today = calendar.startOfDay(for: .now)
+                let at = Date.now.addingTimeInterval(-120)
+                for (title, offset) in [("Draft the excellence proposal outline", 0), ("Pick two pilot teams", 9),
+                                        ("Book a room for the January kickoff", 6)] {
+                    let task = store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: list.id))
+                    store.setDueDate(calendar.date(byAdding: .day, value: offset, to: today), includesTime: false, for: task)
+                    mcp.agentChanges.record(.added, taskID: task.id, title: title, agent: "Claude", before: nil,
+                                            after: AgentTaskState(task), at: at)
+                }
+                let kind = BlockKind.task.rawValue, moved = "Renew passports"
+                if let task = (try? store.context.fetch(FetchDescriptor<Block>(
+                    predicate: #Predicate { $0.kindRaw == kind && $0.text == moved })))?.first(where: { $0.trashID == nil }) {
+                    store.setDueDate(today, includesTime: false, for: task)
+                    let before = AgentTaskState(task)
+                    store.setDueDate(calendar.date(byAdding: .day, value: 3, to: today), includesTime: false, for: task)
+                    mcp.agentChanges.record(.moved, taskID: task.id, title: moved, agent: "Claude", before: before,
+                                            after: AgentTaskState(task), at: at)
+                }
+                store.save()
+            }
+        case "steps":
+            // A task's details with steps suggested for it, as PhoneDraft on the
+            // Mac, from a stand-in for the model.
+            workbench.stepOffer.assumesAvailable = true
+            workbench.stepOffer.suggest = { _, _ in
+                try? await Task.sleep(for: .milliseconds(600))
+                return ["Pull last quarter's numbers", "Outline the three objectives", "Draft the slides",
+                        "Ask Priya for a read", "Rehearse the update"]
+            }
+            let kind = BlockKind.task.rawValue
+            let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
+                predicate: #Predicate { $0.kindRaw == kind && $0.text == name }))) ?? []
+            if let task = tasks.first(where: { $0.trashID == nil }), let list = store.list(id: task.listID) {
+                workbench.go(.list(list.id))
+                navigator.openTask(task.id)
+            }
+        case "meeting":
+            // A meeting's notes waiting in the Inbox, as MacMeeting: the
+            // artboard's SE community sync, 32 minutes, recorded here.
+            let calendar = Calendar.current, today = calendar.startOfDay(for: .now)
+            func day(_ offset: Int) -> Date? { calendar.date(byAdding: .day, value: offset, to: today) }
+            let notes = MeetingNotes(
+                title: "SE community sync",
+                summary: "The group agreed to pilot the engineering excellence scorecard in two teams in January. Demos move to every other Thursday. Ali will draft the proposal before the holidays.",
+                actionItems: [.init(title: "Draft the excellence proposal", day: day(6)), .init(title: "Pick two pilot teams", day: day(9)),
+                              .init(title: "Move demos to alternate Thursdays", day: nil)],
+                transcript: "Let's start with the scorecard. We agreed it should stay small, five measures at most. Two teams could pilot it in January. I'll draft the proposal before the holidays. Demos have been crowded, so every other Thursday might work better. Can someone pick the two pilot teams by Monday the fourteenth?",
+                startedAt: Date.now.addingTimeInterval(-40 * 60), duration: 32 * 60, usedIntelligence: true)
+            if let list = store.createMeeting(from: notes, deviceID: store.calendarDeviceID,
+                                              yourNotes: "Scorecard: keep to five measures. Ask Manar for a read before sending.") {
+                // "meeting:inbox" shows the Inbox it waits in instead.
+                workbench.go(name == "inbox" ? .inbox : .list(list.id))
+            }
+        case "meeting-recording":
+            workbench.go(.today)
+            Self.later(1) { [workbench] in workbench.meeting.review(.recording(since: Date.now.addingTimeInterval(-(12 * 60 + 7)))) }
+        case "meeting-summarising":
+            workbench.go(.today)
+            Self.later(1) { [workbench] in workbench.meeting.review(.summarising) }
+        case "new-list":
+            // A list just made and named, with steps suggested for it from a
+            // stand-in for the model, as PhoneDraft on the Mac.
+            workbench.stepOffer.assumesAvailable = true
+            workbench.stepOffer.suggest = { _, _ in
+                try? await Task.sleep(for: .milliseconds(600))
+                return ["Book flights", "Book a place to stay in Alfama", "Check passport validity", "Plan day trip to Sintra", "Pack"]
+            }
+            let list = store.createList(title: name.isEmpty ? "Lisbon trip" : name, icon: "✈️", accent: .pink)
+            workbench.go(.list(list.id))
+        case "calendar-free":
+            // The Calendar with no work under way, so its card offers the free time.
+            workbench.go(.calendar)
+            Self.later(0.5) { [calendar] in
+                calendar.stopWorking()
+                calendar.dismissResume()
+            }
+        case "focus":
+            // Focus on that task, 6 min 18 s into its second round.
+            let kind = BlockKind.task.rawValue
+            let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
+                predicate: #Predicate { $0.kindRaw == kind && $0.text == name }))) ?? []
+            guard let task = tasks.first(where: { $0.trashID == nil }) else { break }
+            workbench.go(.today)
+            let id = task.id
+            // Once the sample's work under way has been taken up.
+            Self.later(4) { [workbench] in
+                workbench.openFocus(on: id)
+                workbench.focus?.round = 2
+                workbench.focus?.banked = 6 * 60 + 18
+            }
         case "date", "move":
             let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
             let kind = BlockKind.task.rawValue, title = pieces.first ?? ""
@@ -472,13 +574,15 @@ final class AppEnvironment {
             store.prepareForSync()
         } else if libraryMaintenance?.isLocalRestore != true,
                   ReviewSession.identifier != nil, !settings.hasSeededSampleData,
-                  store.allLists(includeArchived: true).allSatisfy(\.isSystemInbox),
+                  store.allLists(includeArchived: true, includeWaitingMeetings: true).allSatisfy(\.isSystemInbox),
                   (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0 {
             settings.firstWeekday = SampleData.firstWeekday
             SampleData.seed(into: store)
             if store.persistenceError == nil { settings.hasSeededSampleData = true }
         }
         store.refreshAllReminders()
+        // Review fixtures never reach the Mac's own Spotlight.
+        if ReviewSession.identifier == nil { spotlight.start() }
         navigator.inboxListID = store.inboxList()?.id
         // Where this Mac left the window, as far as the library still has
         // it, before the links that launched the app go on from there, so
@@ -499,11 +603,17 @@ final class AppEnvironment {
         reminderNavigation.storeReady { [weak store] id in
             guard let store, let task = store.block(id: id), task.isTask,
                   let list = store.list(id: task.listID) else { throw ContentReveal.Unavailable.deleted }
-            return try ContentReveal.resolve(.block(id), blocks: store.blocks(inList: list.id), lists: store.allLists(includeArchived: true))
+            return try ContentReveal.resolve(.block(id), blocks: store.blocks(inList: list.id), lists: store.allLists(includeArchived: true, includeWaitingMeetings: true))
         }
         sync.checkAccount()
         if sync.state.isEnabled { NSApplication.shared.registerForRemoteNotifications() }
         calendar.bootstrap()
+        // Focus as it was when Openlist last quit, paused in the menu bar,
+        // once the calendar knows the work it was on; its clock shows there
+        // whether or not the window opens.
+        NXFocusStatusItem.shared.openMainWindow = { [weak self] in self?.openMainWindow() }
+        NXFocusStatusItem.shared.watch(workbench)
+        workbench.restoreFocus(from: workbench.savedFocus)
         // After the calendar, so the first snapshot has the day's plan and the
         // work the last run left paused.
         widgetPublisher.refreshNow()

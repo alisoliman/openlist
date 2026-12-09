@@ -10,27 +10,31 @@ struct NXVoiceShortcutSetting: View {
         @Bindable var settings = env.settings
         // One row: the switch, and beside it the shortcut it turns on, which
         // a click records again.
-        NXSettingRow(label: "Say tasks from anywhere", hint: shortcutHint,
-                     hintColor: registrationFailure != nil ? NX.redText : NX.textTertiary) {
-            Button(action: beginRecording) {
-                NXValuePill(text: isRecording ? "Press shortcut…" : settings.voiceCaptureShortcut.display)
+        // Voice capture's key cap: on or off, and a new shortcut recorded.
+        NXSettingRow(label: "Voice capture", hint: shortcutHint,
+                     hintColor: registrationFailure != nil ? NX.redText : NX.textSecondary) {
+            Menu {
+                Toggle("On", isOn: $settings.voiceCaptureHotKeyEnabled)
+                    .accessibilityIdentifier("settings.voiceShortcutEnabled")
+                Button("Record Shortcut…", action: beginRecording)
+            } label: {
+                NXKeyCap(text: isRecording ? "Press shortcut…"
+                            : settings.voiceCaptureHotKeyEnabled ? settings.voiceCaptureShortcut.display : "Off",
+                         dimmed: !settings.voiceCaptureHotKeyEnabled && !isRecording)
             }
-            .buttonStyle(NXBareButtonStyle())
-            .help("Click to record a different shortcut")
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(NXPressable(.dim))
+            .fixedSize()
+            .help("Turn the shortcut on or off, or record a different one")
             .accessibilityLabel("Voice shortcut")
-            .accessibilityValue(isRecording ? "Recording" : settings.voiceCaptureShortcut.display)
-            .accessibilityHint("Records a different shortcut")
+            .accessibilityValue(isRecording ? "Recording" : settings.voiceCaptureHotKeyEnabled ? settings.voiceCaptureShortcut.display : "Off")
             .accessibilityIdentifier("settings.voiceShortcut")
             .background {
                 NXShortcutRecorder(isRecording: isRecording, received: receive, cancelled: finishRecording)
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
             }
-            Toggle("Say tasks from anywhere", isOn: $settings.voiceCaptureHotKeyEnabled)
-                .toggleStyle(NXSwitchToggleStyle())
-                .labelsHidden()
-                .accessibilityHint(shortcutHint)
-                .accessibilityIdentifier("settings.voiceShortcutEnabled")
         }
         .nxHelp(QuickCaptureHotKey.voice.allowsRegistration ? nil : "Global shortcuts stay off in review sessions")
         .onChange(of: settings.voiceCaptureHotKeyEnabled) { finishRecording() }
@@ -67,7 +71,7 @@ struct NXVoiceShortcutSetting: View {
         case .taken: return "\(key) is in use by another app. Change it, or free it there and turn this off and on."
         case .failed: return "\(key) could not be registered. Turn this off and on to retry."
         case let .invalid(reason): return reason.message
-        case nil: return "\(key) starts voice capture over any app"
+        case nil: return "Hold to speak tasks"
         }
     }
 

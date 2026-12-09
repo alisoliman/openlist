@@ -111,6 +111,15 @@ struct NextListScreen: View {
                     }
                     NXListPageHeader(list: list, renaming: $renaming, naming: naming, appearanceOpen: $appearanceOpen)
                     NXListDescription(list: list, editing: $describing)
+                    // A list just made, named and still empty, gets steps
+                    // suggested from its name on this Mac (PhoneDraft).
+                    if !list.isSystemInbox, !list.title.isEmpty, !renaming,
+                       (tasks.isEmpty && list.createdAt > .now.addingTimeInterval(-3600)) || workbench.stepOffer.shows(.list(list.id)) {
+                        NXStepOfferCard(target: .list(list.id), title: list.title) { workbench.addSuggestedStep($0, to: .list(list.id)) }
+                            .frame(maxWidth: 640, alignment: .leading)
+                            .padding(.top, 16)
+                            .padding(.bottom, 8)
+                    }
                     NXDocumentOutline(list: list, tasksOnly: tasksOnly)
                         // The Turn into card draws over the Completed group.
                         .zIndex(1)

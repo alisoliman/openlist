@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-// Version 6 explicitly lists every persisted field. Adding a model field requires
+// Version 7 explicitly lists every persisted field. Adding a model field requires
 // updating this contract and the schema-coverage regression before shipping.
 // Computed presentation state and SwiftData implementation details are excluded.
 
@@ -32,6 +32,10 @@ nonisolated struct BackupTaskList: Codable, Equatable, Sendable {
     var createdAt: Date
     var updatedAt: Date
     var lastOpenedAt: Date?
+    /// Version 7: a meeting's notes waiting in the Inbox, and the meeting.
+    /// Absent from older backups, which decode them as none.
+    var inboxWaitingSince: Date?
+    var meetingData: Data?
 
     @MainActor init(_ value: TaskList) {
         id = value.id
@@ -60,6 +64,8 @@ nonisolated struct BackupTaskList: Codable, Equatable, Sendable {
         createdAt = value.createdAt
         updatedAt = value.updatedAt
         lastOpenedAt = value.lastOpenedAt
+        inboxWaitingSince = value.inboxWaitingSince
+        meetingData = value.meetingData
     }
 
     @MainActor func model() -> TaskList {
@@ -90,8 +96,47 @@ nonisolated struct BackupTaskList: Codable, Equatable, Sendable {
         value.createdAt = createdAt
         value.updatedAt = updatedAt
         value.lastOpenedAt = lastOpenedAt
+        value.inboxWaitingSince = inboxWaitingSince
+        value.meetingData = meetingData
         return value
     }
+
+    /// Every field a version 6 backup has is required as before; the version
+    /// 7 fields are optional, so an older backup reads as no meeting.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        parentListID = try container.decodeIfPresent(UUID.self, forKey: .parentListID)
+        trashID = try container.decodeIfPresent(UUID.self, forKey: .trashID)
+        trashMetadataData = try container.decodeIfPresent(Data.self, forKey: .trashMetadataData)
+        title = try container.decode(String.self, forKey: .title)
+        icon = try container.decode(String.self, forKey: .icon)
+        accentRaw = try container.decode(String.self, forKey: .accentRaw)
+        summary = try container.decode(String.self, forKey: .summary)
+        coverFilename = try container.decodeIfPresent(String.self, forKey: .coverFilename)
+        coverData = try container.decodeIfPresent(Data.self, forKey: .coverData)
+        coverMetadataData = try container.decodeIfPresent(Data.self, forKey: .coverMetadataData)
+        coverPresentationRaw = try container.decodeIfPresent(String.self, forKey: .coverPresentationRaw)
+        isSystemInbox = try container.decode(Bool.self, forKey: .isSystemInbox)
+        mergedIntoID = try container.decodeIfPresent(UUID.self, forKey: .mergedIntoID)
+        sortIndex = try container.decode(Double.self, forKey: .sortIndex)
+        sidebarIndex = try container.decode(Double.self, forKey: .sidebarIndex)
+        sectionID = try container.decodeIfPresent(UUID.self, forKey: .sectionID)
+        isPinned = try container.decode(Bool.self, forKey: .isPinned)
+        isArchived = try container.decode(Bool.self, forKey: .isArchived)
+        sortingRaw = try container.decode(String.self, forKey: .sortingRaw)
+        showsCompleted = try container.decode(Bool.self, forKey: .showsCompleted)
+        completedVisibilityRaw = try container.decodeIfPresent(String.self, forKey: .completedVisibilityRaw)
+        availabilityCategoryRaw = try container.decode(String.self, forKey: .availabilityCategoryRaw)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        lastOpenedAt = try container.decodeIfPresent(Date.self, forKey: .lastOpenedAt)
+        inboxWaitingSince = try container.decodeIfPresent(Date.self, forKey: .inboxWaitingSince)
+        meetingData = try container.decodeIfPresent(Data.self, forKey: .meetingData)
+    }
+
+    /// Whether any version 7 field holds a value, which an older backup can't.
+    var hasVersion7Fields: Bool { inboxWaitingSince != nil || meetingData != nil }
 }
 
 nonisolated struct BackupBlock: Codable, Equatable, Sendable {

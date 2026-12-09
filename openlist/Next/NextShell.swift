@@ -58,7 +58,10 @@ struct NextShell: View {
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
         .background { NXGround() }
-        .onChange(of: showsSidebar, initial: true) { _, shows in chrome.placement = shows ? .sidebar : .bar }
+        // Over Focus, the traffic lights sit in its corner, as with no sidebar.
+        .onChange(of: showsSidebar && (env.workbench.focus?.shrunk ?? true), initial: true) { _, shows in
+            chrome.placement = shows ? .sidebar : .bar
+        }
         .background { NextKeyMonitorHost(library: library, overlays: overlays) }
         .background { NXWindowChromeHost(chrome: chrome) }
         // The window's name, which VoiceOver, the Window menu and Mission
@@ -102,7 +105,9 @@ struct NextShell: View {
     /// The library the window draws, left on the workbench for Task ▸ Move
     /// To and the List menu. Untracked there, so the write doesn't draw again.
     private func drawnLibrary() -> NextLibrary {
-        let library = NextLibrary(lists: allLists, sections: sections, labels: labels, tasks: tasks)
+        // Meetings' notes waiting in the Inbox aren't lists to pick or file
+        // into until they're filed themselves.
+        let library = NextLibrary(lists: allLists.filter { !$0.waitsInInbox }, sections: sections, labels: labels, tasks: tasks)
         env.workbench.drawnLibrary = library
         return library
     }
@@ -198,10 +203,12 @@ private struct NextMain: View {
     var body: some View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
         let paged = inspected != nil && workbench.isTaskPageOpen
-        // Today, the Inbox and the lists draw their own title and toolbar,
-        // from the window's top.
+        // Today, the Calendar, Activity, the Inbox and the lists (a meeting's
+        // notes among them) draw their own title and toolbar, from the
+        // window's top.
         let route = env.navigator.route
-        let bare = !paged && (route == .today || (route == .inbox && !env.navigator.documentOwnsEditorCommands)
+        let bare = !paged && (route == .today || route == .calendar || route == .activity
+            || (route == .inbox && !env.navigator.documentOwnsEditorCommands)
             || { if case .list = route { true } else { false } }())
         VStack(spacing: 0) {
             // The page ends the crumb with the task it shows. Over Today it
@@ -363,7 +370,10 @@ private struct NextRoutedScreen: View {
             case .trash: NextTrashScreen()
             case .settings: NextSettingsScreen()
             case let .list(id):
-                if let list = library.list(id) ?? env.store.list(id: id) {
+                if let list = library.list(id) ?? env.store.list(id: id), list.meeting != nil {
+                    // A meeting's notes, as MacMeeting draws them.
+                    NXMeetingPage(list: list)
+                } else if let list = library.list(id) ?? env.store.list(id: id) {
                     // Both presentations are the list document; Tasks shows only its tasks.
                     NextListScreen(list: list, tasksOnly: navigator.listViewMode(for: id) == .tasks)
                 } else {

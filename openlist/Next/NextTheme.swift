@@ -237,6 +237,12 @@ enum NXType {
     static let screenTitle: CGFloat = 48
     /// The 2030 page title, 700 with −0.025em.
     static let pageTitle: CGFloat = 40
+    /// The 2030 Calendar's day numbers, and Activity's day card count.
+    static let dayNumber: CGFloat = 20
+    /// The 2030 Focus page's title, 600 with −0.02em.
+    static let focusTitle: CGFloat = 30
+    /// The 2030 Focus ring's timer, light, tabular.
+    static let focusTimer: CGFloat = 92
     /// A running session's clock, in SF Mono.
     static let timer: CGFloat = 28
     /// A dashboard's hero figure, in SF Rounded as the phone's are: Today's

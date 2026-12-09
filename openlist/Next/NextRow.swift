@@ -1054,7 +1054,7 @@ struct NXTaskMenu: View {
                 workbench.writeNote(ids[0])
             }
             // Off where work can't start, a done task included, as Task ▸'s is.
-            Button("Start Working", systemImage: "play") { workbench.startWork(ids[0]) }
+            Button("Start Focus", systemImage: "play") { workbench.openFocus(on: ids[0]) }
                 .disabled(tasks.first.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } == nil)
             CopyItemLinkButton(target: .task(ids[0]), iconed: true)
             Button("Copy Text", systemImage: "doc.on.clipboard") { workbench.copyText(ids[0]) }

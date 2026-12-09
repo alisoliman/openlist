@@ -26,7 +26,8 @@ struct QuickCaptureView: View {
 
     var body: some View {
         // The card reads lists and labels; task counts aren't shown here.
-        let library = NextLibrary(lists: allLists, sections: sections, labels: labels, tasks: [])
+        // Meetings' notes waiting in the Inbox aren't lists to capture into.
+        let library = NextLibrary(lists: allLists.filter { !$0.waitsInInbox }, sections: sections, labels: labels, tasks: [])
         let style = env.workbench.style
         let undo: (() -> Void)? = draft.canUndoCapture ? { draft.undoCapture() } : nil
         // The design's popIn, as the window's capture card plays it, at its

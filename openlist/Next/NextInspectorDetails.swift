@@ -466,6 +466,13 @@ struct NXInspectorSubtasks: View {
             ForEach(rows) { row in
                 NXInspectorSubtaskRow(row: row)
             }
+            // A title that reads like a small project gets steps suggested on
+            // this Mac, while it has none (PhoneDraft).
+            if (rows.isEmpty && !task.isCompleted && StepSuggester.suggestsSteps(forTask: task.text))
+                || workbench.stepOffer.shows(.task(task.id)) {
+                NXStepOfferCard(target: .task(task.id), title: task.text) { workbench.addSuggestedStep($0, to: .task(task.id)) }
+                    .padding(.vertical, 6)
+            }
             NXInspectorQuietAction(icon: "plus", title: "Add Subtask", fills: true) { workbench.addSubtask(to: task.id) }
         }
     }

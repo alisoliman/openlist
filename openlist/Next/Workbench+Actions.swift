@@ -1322,6 +1322,21 @@ extension Workbench {
              destination: navigator.route == .calendar ? nil : TrayDestination(label: "Show", route: .calendar, day: start))
         revealOnCalendar(start)
         flashBlock(first.id)
+        // Each block comes in after the one before, in time order.
+        freshBlockQueue = placed.sorted { ($0.spans.first?.start ?? now) < ($1.spans.first?.start ?? now) }.map(\.id)
+        after(400 + Double(placed.count) * 140, key: "freshBlockQueue") { $0.freshBlockQueue = [] }
+    }
+
+    /// The Calendar's hour height within its bounds.
+    static func clampHourHeight(_ height: CGFloat) -> CGFloat {
+        min(NXCal.hourHeights.upperBound, max(NXCal.hourHeights.lowerBound, height))
+    }
+
+    /// ⌘+ and ⌘−: the Calendar's hours a step taller or shorter.
+    func zoomCalendar(by direction: Int) {
+        let height = Self.clampHourHeight(calendarHourHeight * (direction > 0 ? 1.25 : 0.8))
+        guard height != calendarHourHeight else { return }
+        withAnimation(NXMotion.state(style)) { calendarHourHeight = height }
     }
 
     /// How far Fit looked for a slot it didn't find, as its tray says it.
@@ -1613,6 +1628,8 @@ extension Workbench {
         }
         let last = workWatch
         workWatch = (seen.taskID, seen.notice, seen.grant, seen.conflict, seen.moved)
+        // Focus's clock stops and goes on with the work, wherever it was paused.
+        syncFocusWithWork()
         pruneWorkUndos()
         if let running = seen.taskID, let previous = last.taskID, running != previous {
             announceSwitch(from: previous, to: running)
