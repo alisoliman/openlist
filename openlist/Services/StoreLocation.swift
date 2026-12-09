@@ -26,6 +26,17 @@ nonisolated enum StoreLocation {
         }
         #endif
 
+        let fallback = privateDirectory
+        _ = ensureDirectory(fallback)
+        return fallback
+    }
+
+    /// This device's private Application Support directory for Openlist
+    /// (apart for Openlist Dev and each review session), which nothing
+    /// else reads: the store's home when there is no App Group, and the
+    /// home of what stays on this device, such as the agent change log.
+    /// Not created here.
+    static var privateDirectory: URL {
         let base = (FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)
             .first ?? URL.temporaryDirectory)
@@ -34,10 +45,8 @@ nonisolated enum StoreLocation {
         #else
         let defaultBase = base
         #endif
-        let fallback = (ReviewSession.identifier.map { base.appendingPathComponent("Openlist-Review-\($0)") } ?? defaultBase)
+        return (ReviewSession.identifier.map { base.appendingPathComponent("Openlist-Review-\($0)") } ?? defaultBase)
             .appendingPathComponent("Openlist", isDirectory: true)
-        _ = ensureDirectory(fallback)
-        return fallback
     }
 
     static var storeURL: URL {

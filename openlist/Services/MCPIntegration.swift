@@ -32,9 +32,14 @@ final class MCPIntegration {
     private var generation = 0
     private var storageAvailable = false
 
-    init(store: Store, settings: AppSettings, tokenStore: any MCPTokenStorage = MCPKeychainTokenStore()) {
+    /// What agents changed, for Today's review; kept on this Mac only.
+    let agentChanges: AgentChangeLog
+
+    init(store: Store, settings: AppSettings, tokenStore: any MCPTokenStorage = MCPKeychainTokenStore(),
+         agentChangesURL: URL? = AgentChangeLog.defaultURL) {
         self.settings = settings
-        self.adapter = MCPStoreAdapter(store: store)
+        self.agentChanges = AgentChangeLog(store: store, fileURL: agentChangesURL)
+        self.adapter = MCPStoreAdapter(store: store, changeLog: agentChanges)
         self.tokenStore = tokenStore
     }
 
@@ -115,7 +120,9 @@ final class MCPIntegration {
                     version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
                 ) { [weak self] name, arguments in
                     guard let self else { throw CancellationError() }
-                    return try await handle(name, arguments: arguments, generation: current)
+                    // The calling client, by the session it was given when it connected.
+                    let client = MCPClient.name
+                    return try await handle(name, arguments: arguments, client: client, generation: current)
                 }
                 candidate = next
                 server = next
@@ -170,11 +177,11 @@ final class MCPIntegration {
         return token
     }
 
-    private func handle(_ name: String, arguments: [String: MCPValue], generation: Int) throws -> MCPToolResult {
+    private func handle(_ name: String, arguments: [String: MCPValue], client: String?, generation: Int) throws -> MCPToolResult {
         try Task.checkCancellation()
         guard generation == self.generation, isRunning, settings.mcpEnabled, storageAvailable else {
             return MCPToolFailure(code: "access_revoked", message: "MCP access changed or was disabled. Reconnect using the current configuration.").result
         }
-        return try adapter.call(name, arguments: arguments, allowsWrites: settings.mcpAllowsWrites)
+        return try adapter.call(name, arguments: arguments, allowsWrites: settings.mcpAllowsWrites, client: client)
     }
 }

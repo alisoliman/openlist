@@ -35,7 +35,7 @@ final class ShareViewController: UIViewController {
 
     private func add() {
         do {
-            try SharedCaptures.append([SharedCapture(text: model.title, note: model.note)])
+            try SharedCaptures.append([SharedCapture(text: model.title, note: model.note, url: model.link, pageTitle: model.pageTitle)])
             extensionContext?.completeRequest(returningItems: nil)
         } catch {
             model.failure = error is SharedCaptures.Unavailable ? error.localizedDescription
@@ -54,6 +54,9 @@ final class ShareViewController: UIViewController {
 final class ShareModel {
     var title = ""
     var note = ""
+    /// The web page shared and its title, kept as the task's source.
+    private(set) var link: URL?
+    private(set) var pageTitle: String?
     var failure: String?
     var isLoading = true
 
@@ -77,6 +80,9 @@ final class ShareModel {
             words = ""
         }
         if words == link?.absoluteString { words = "" }
+        pageTitle = items.compactMap { $0.attributedTitle?.string.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? (link != nil && !words.isEmpty ? words : nil)
+        self.link = link
         title = words
         note = link?.absoluteString ?? ""
         isLoading = false

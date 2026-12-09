@@ -50,6 +50,8 @@ OpenlistiOS openlist Model/SidebarSection.swift
 OpenlistiOS openlist Model/TaskActivityChange.swift
 OpenlistiOS openlist Model/TaskLabel.swift
 OpenlistiOS openlist Model/TaskList.swift
+OpenlistiOS openlist Model/TaskSource.swift
+OpenlistiOS openlist Model/TaskWhen.swift
 OpenlistiOS openlist Model/TemplateCopyRequest.swift
 OpenlistiOS openlist Model/TodaySorting.swift
 OpenlistiOS openlist Model/TrashMetadata.swift
@@ -73,6 +75,7 @@ OpenlistiOS openlist Services/Store+Sidebar.swift
 OpenlistiOS openlist Services/Store+Sync.swift
 OpenlistiOS openlist Services/Store+Tasks.swift
 OpenlistiOS openlist Services/Store+Trash.swift
+OpenlistiOS openlist Services/Store+When.swift
 OpenlistiOS openlist Services/ActiveTaskPolicy.swift
 OpenlistiOS openlist Services/AdaptiveScheduler.swift
 OpenlistiOS openlist Services/AppSettings.swift

@@ -11,7 +11,10 @@ nonisolated struct TaskActivityState: Codable, Equatable, Sendable {
     var listTitle: String
     var listIcon: String
     var occurrenceID: UUID
-
+    /// Openlist 2030's planning, absent from history saved before it.
+    var isSomeday: Bool?
+    var isEvening: Bool?
+    var deadline: Date?
 }
 
 nonisolated struct TaskActivityChange: Codable, Equatable, Sendable {

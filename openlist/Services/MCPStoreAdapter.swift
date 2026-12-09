@@ -8,11 +8,42 @@ import SwiftData
 final class MCPStoreAdapter {
     let store: Store
     var calendar: (any MCPCalendarAccess)?
+    /// The name the calling MCP client gave when it connected ("Claude"),
+    /// which tasks it adds keep as their source and its changes go by; set
+    /// for each call from `call`'s `client`.
+    private(set) var clientName: String?
+    /// Where each change an agent makes is recorded for review; none in
+    /// checks that don't ask for it.
+    var changeLog: AgentChangeLog?
+    /// The task a write is about, and how it stood before, for `changeLog`.
+    private var pendingChange: PendingChange?
 
-    init(store: Store) { self.store = store }
+    private struct PendingChange {
+        var tool: OpenlistMCPTool
+        var taskID: UUID
+        var before: AgentTaskState?
+        /// What existed before the write, to find what it made.
+        var recordIDs: Set<UUID> = []
+        var eventIDs: Set<UUID> = []
+        /// Subtasks a completion may tick or reset, as they were.
+        var subtasks: [UUID: AgentTaskState] = [:]
+    }
 
-    func call(_ name: String, arguments: [String: MCPValue], allowsWrites: Bool) throws -> MCPToolResult {
+    init(store: Store, changeLog: AgentChangeLog? = nil) {
+        self.store = store
+        self.changeLog = changeLog
+    }
+
+    /// The agent's name as its changes and sources show it.
+    var agentName: String {
+        let name = clientName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "Agent" : name
+    }
+
+    /// `client` is the calling client's own name (`MCPClient.name`), nil when unknown.
+    func call(_ name: String, arguments: [String: MCPValue], allowsWrites: Bool, client: String? = nil) throws -> MCPToolResult {
         try Task.checkCancellation()
+        clientName = client
         do {
             guard let tool = OpenlistMCPTool(rawValue: name) else {
                 throw MCPToolFailure.invalid("Unknown Openlist tool.")
@@ -31,13 +62,28 @@ final class MCPStoreAdapter {
             }
             // Commit pending UI edits first, so rollback never discards the user's typing.
             try store.persistChanges()
+            pendingChange = nil
+            if changeLog != nil, let id = args.uuid("task_id") ?? args.uuid("block_id"), let task = store.block(id: id), task.isTask {
+                var pending = PendingChange(tool: tool, taskID: id, before: AgentTaskState(task))
+                if tool == .setTaskCompleted, let listID = task.listID {
+                    for subtask in BlockTree.descendants(of: id, in: store.blocks(inList: listID)) where subtask.isTask {
+                        pending.subtasks[subtask.id] = AgentTaskState(subtask)
+                    }
+                }
+                let ids = [id] + pending.subtasks.keys
+                pending.recordIDs = Set(ids.flatMap { store.completionRecords(taskID: $0).map(\.id) })
+                pending.eventIDs = Set(ids.flatMap(events(of:)))
+                pendingChange = pending
+            }
             store.isSavingSuspended = true
             do {
                 let response = try result(execute(tool, args: args, snapshot: snapshot))
                 store.isSavingSuspended = false
                 try store.persistChanges()
+                recordChange(args: args)
                 return response
             } catch {
+                pendingChange = nil
                 store.isSavingSuspended = false
                 if store.context.hasChanges {
                     store.context.rollback()
@@ -56,6 +102,44 @@ final class MCPStoreAdapter {
                 code: "storage_error",
                 message: "Openlist could not read or save this operation. Check the storage error in the app before retrying."
             ).result
+        }
+    }
+
+    /// The task's saved history, by id.
+    private func events(of taskID: UUID) -> [UUID] {
+        ((try? store.context.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.blockID == taskID }))) ?? []).map(\.id)
+    }
+
+    /// Records the write just saved in `changeLog`: a task added, moved or
+    /// re-dated, edited, completed (or reopened, an edit) or trashed, with
+    /// the completion records, history and subtask states Undo needs.
+    private func recordChange(args: MCPArguments) {
+        defer { pendingChange = nil }
+        guard let changeLog, let pending = pendingChange else { return }
+        let id = pending.taskID
+        let ids = [id] + pending.subtasks.keys
+        let madeRecords = ids.flatMap { store.completionRecords(taskID: $0).map(\.id) }.filter { !pending.recordIDs.contains($0) }
+        let madeEvents = ids.flatMap(events(of:)).filter { !pending.eventIDs.contains($0) }
+        switch pending.tool {
+        case .createTask:
+            guard let task = store.block(id: id) else { return }
+            changeLog.record(.added, taskID: id, title: task.displayTitle, agent: agentName, before: nil, after: AgentTaskState(task))
+        case .trashBlock:
+            guard let task = store.blockIncludingTrash(id: id), let before = pending.before else { return }
+            changeLog.record(.trashed, taskID: id, title: task.displayTitle, agent: agentName, before: before, after: nil,
+                             trashID: task.trashID)
+        case .updateTask, .setTaskCompleted, .moveTask:
+            guard let task = store.block(id: id), let before = pending.before else { return }
+            let after = AgentTaskState(task)
+            guard after != before else { return }
+            let kind: AgentChange.Kind = pending.tool == .setTaskCompleted && args.bool("completed") == true ? .completed
+                : after.differsOnlyInPlace(from: before) ? .moved : .edited
+            // Subtasks the write ticked or reset.
+            let subtasks = pending.subtasks.filter { id, state in store.block(id: id).map { AgentTaskState($0) != state } ?? false }
+            changeLog.record(kind, taskID: id, title: task.displayTitle, agent: agentName, before: before, after: after,
+                             completionRecordIDs: madeRecords, eventIDs: madeEvents, subtasksBefore: subtasks)
+        default:
+            break
         }
     }
 
@@ -92,11 +176,16 @@ final class MCPStoreAdapter {
                 }
                 switch args.string("view") ?? "all" {
                 case "today":
-                    // The app's Today: overdue, due today, planned for today and starred.
+                    // The app's Today: planned for today or earlier (not Someday), or picked for today.
+                    let calendar = Calendar.current
                     return task.isCompleted ? task.isCompletedToday
-                        : task.isDueOnOrBeforeToday || task.isStarred || task.isPlannedForToday
-                case "overdue": return task.isOverdue
-                case "starred": return task.isStarred
+                        : TodayTasks.isOnToday(task, today: calendar.startOfDay(for: .now), now: .now, calendar: calendar)
+                case "overdue":
+                    guard !task.isCompleted else { return false }
+                    if let deadline = task.deadline { return deadline < Calendar.current.startOfDay(for: .now) }
+                    return task.isOverdue
+                case "starred", "flagged": return task.isFlagged
+                case "someday": return task.isSomeday
                 default: return true
                 }
             }
@@ -151,7 +240,9 @@ final class MCPStoreAdapter {
             try snapshot.checkDestination(list, parent: parent, placing: .task)
             let task = store.appendBlock(kind: .task, text: title, to: .init(listID: list.id, rootBlockID: parent?.id))
             store.log(.created, title: task.displayTitle, block: task, list: list)
+            task.source = .agent(agentName)
             patch.apply(to: task, store: store)
+            pendingChange = PendingChange(tool: tool, taskID: task.id, before: nil)
             return .object(["task": snapshot.blockValue(task)])
 
         case .updateTask:
@@ -381,8 +472,12 @@ private struct TaskPatch {
     let due: (date: Date, includesTime: Bool)?
     let changesReminder: Bool
     let reminder: Date?
-    let priority: TaskPriority?
-    let starred: Bool?
+    /// The flag, from `flagged`, `starred` or (for older clients) `priority`.
+    let flagged: Bool?
+    let changesDeadline: Bool
+    let deadline: Date?
+    let someday: Bool?
+    let tonight: Bool?
     let labels: [TaskLabel]?
     let changesDuration: Bool
     /// Nil returns to the default.
@@ -405,8 +500,21 @@ private struct TaskPatch {
         due = try args.string("due_date").map { try MCPDates.parse($0) }
         changesReminder = args["reminder_at"] != nil
         reminder = try args.string("reminder_at").map { try MCPDates.parse($0, allowsDay: false).date }
-        priority = args.integer("priority").flatMap(TaskPriority.init(rawValue:))
-        starred = args.bool("starred")
+        let flags = [args.bool("flagged"), args.bool("starred"), args.integer("priority").map { $0 > 0 }].compactMap(\.self)
+        guard Set(flags).count <= 1 else {
+            throw MCPToolFailure.invalid("flagged, starred and priority disagree. Supply flagged alone.")
+        }
+        flagged = flags.first
+        changesDeadline = args["deadline"] != nil
+        deadline = try args.string("deadline").map { try MCPDates.parseDay($0) }
+        someday = args.bool("someday")
+        tonight = args.bool("tonight")
+        if someday == true, due != nil || tonight == true {
+            throw MCPToolFailure.invalid("A Someday task has no due_date and isn't tonight.")
+        }
+        if tonight == true, changesDue, due == nil {
+            throw MCPToolFailure.invalid("tonight needs a day: give a due_date, or omit it for this evening.")
+        }
         labels = try args["label_ids"]?.arrayValue.map { values in
             let labels = try values.map { value in
                 guard let text = value.stringValue, let id = UUID(uuidString: text) else {
@@ -461,6 +569,7 @@ private struct TaskPatch {
             rule.dayOfMonth = day
         }
         rule.anchor = fields["anchor"]?.stringValue.flatMap(Recurrence.Anchor.init(rawValue:)) ?? .dueDate
+        rule.isPaused = fields["paused"]?.boolValue ?? existing?.isPaused ?? false
         rule.endDate = try fields["end_date"]?.stringValue.map { Recurrence.endDate(onDay: try MCPDates.parseDay($0)) }
         rule.occurrenceLimit = fields["occurrence_limit"]?.intValue
         rule.completedOccurrences = existing?.completedOccurrences ?? 0
@@ -475,8 +584,26 @@ private struct TaskPatch {
             store.setDueDate(due?.date, includesTime: due?.includesTime ?? false, for: task)
         }
         if changesReminder, reminder != task.reminderAt { store.setReminder(reminder, for: task) }
-        if let priority, priority != task.priority { store.setPriority(priority, for: task) }
-        if let starred, starred != task.isStarred { store.toggleStar(task) }
+        if someday == true, !task.isSomeday {
+            store.applyWhen(.someday, to: task)
+        } else if someday == false, task.isSomeday {
+            store.applyWhen(.unscheduled, to: task)
+        }
+        if let tonight, tonight != task.isEvening {
+            // The evening of its day, keeping a time it has; today's when it has none.
+            let when = task.when
+            store.applyWhen(TaskWhen(date: when.date ?? Calendar.current.startOfDay(for: .now), includesTime: when.includesTime,
+                                     isEvening: tonight), to: task)
+        }
+        if changesDeadline, deadline != task.deadline {
+            task.deadline = deadline
+            task.touch()
+        }
+        if let flagged, flagged != task.isFlagged {
+            task.isFlagged = flagged
+            task.touch()
+            if flagged { store.log(.starred, title: task.displayTitle, block: task) }
+        }
         if let labels, Set(labels.map(\.id)) != Set(task.labelIDs) {
             store.clearLabels(on: task)
             for label in labels { store.addLabel(label, to: task) }
@@ -679,6 +806,10 @@ private struct Snapshot {
                 "includes_time": .bool(block.includesTime),
                 "reminder_at": block.reminderAt.map { .string(MCPDates.timestamp($0)) } ?? .null,
                 "starred": .bool(block.isStarred), "priority": .int(block.priorityRaw),
+                "flagged": .bool(block.isFlagged),
+                "deadline": block.deadline.map { .string(MCPDates.day($0)) } ?? .null,
+                "someday": .bool(block.isSomeday), "tonight": .bool(block.isEvening),
+                "source": sourceValue(block.source),
                 "planned_for": block.selectedForDay.map { .string(MCPDates.day($0)) } ?? .null,
                 "label_ids": .array(block.labelIDs.map { .string($0.uuidString) }),
                 "recurrence": recurrenceValue(block.recurrence),
@@ -696,11 +827,21 @@ private struct Snapshot {
         return value
     }
 
+    private func sourceValue(_ source: TaskSource?) -> MCPValue {
+        guard let source else { return .null }
+        return .object([
+            "kind": .string(source.kindRaw), "label": .string(source.label),
+            "title": source.title.map(MCPValue.string) ?? .null,
+            "url": source.url.map { .string($0.absoluteString) } ?? .null,
+            "app": source.appName.map(MCPValue.string) ?? .null,
+        ])
+    }
+
     private func recurrenceValue(_ rule: Recurrence?) -> MCPValue {
         guard let rule else { return .null }
         return .object([
             "description": .string(rule.displayText), "frequency": .string(rule.frequency.rawValue),
-            "interval": .int(rule.interval), "anchor": .string(rule.anchor.rawValue),
+            "interval": .int(rule.interval), "anchor": .string(rule.anchor.rawValue), "paused": .bool(rule.isPaused),
             "weekdays": .array(rule.weekdays.sorted().map(MCPValue.int)),
             "day_of_month": rule.dayOfMonth.map(MCPValue.int) ?? .null,
             "end_date": rule.endDate.map { .string(MCPDates.timestamp($0)) } ?? .null,

@@ -58,7 +58,7 @@ struct TodayAgenda {
     private(set) var overdue: [Block] = []
     /// Due today, before the evening or at no time.
     private(set) var due: [Block] = []
-    /// Due today at 18:00 or later (`Tonight`).
+    /// Due this evening (`Block.isEvening`), or today at 18:00 or later (`Tonight`).
     private(set) var tonight: [Block] = []
     /// Planned for today with no due date, or one after today.
     private(set) var planned: [Block] = []
@@ -121,10 +121,12 @@ struct TodayAgenda {
                 // Only a task in its completion dwell keeps its place.
                 guard closing.contains(task.id) else { continue }
             }
+            // Someday is a choice to leave it off every day.
+            if task.isSomeday { continue }
             let day = offset(task)
             if isToday, let day, day < 0 { overdue.append(task) }
             if day == 0, let date = task.dueDate {
-                if Tonight.contains(date, includesTime: task.includesTime, calendar: calendar) {
+                if task.isEvening || Tonight.contains(date, includesTime: task.includesTime, calendar: calendar) {
                     tonight.append(task)
                 } else {
                     due.append(task)
@@ -279,4 +281,97 @@ extension TodayAgenda {
         return TodayAgendaRows(overdue: overdueRows, due: dueRows, tonight: tonightRows, planned: plannedRows,
                                starred: starredRows, doneToday: doneRows)
     }
+}
+
+/// Openlist 2030's Today: every open task planned for today or an earlier
+/// day (by its when-date, `Block.dueDate`) that isn't Someday, and every one
+/// already selected for today, split into the day's main section and the
+/// quiet Tonight section at its end; and what was done today.
+struct TodayTasks {
+    /// Planned for today or earlier, or selected for today, and not this
+    /// evening's, in the order the tasks came (the lists' outline order).
+    private(set) var main: [Block] = []
+    /// This evening's (`Block.isEvening` on today), in the order they came.
+    private(set) var tonight: [Block] = []
+    /// Completed today, most recently first.
+    private(set) var doneToday: [Block] = []
+
+    var openCount: Int { main.count + tonight.count }
+
+    /// - Parameters:
+    ///   - tasks: tasks Today may show, open and done, in the lists' outline
+    ///     order (`NextLibrary.tasksInOutlineOrder`).
+    init(tasks: [Block], now: Date = .now, calendar: Calendar = .current) {
+        let today = calendar.startOfDay(for: now)
+        for task in tasks where task.isTask {
+            if task.isCompleted {
+                if task.completedAt.map({ calendar.isDate($0, inSameDayAs: now) }) == true { doneToday.append(task) }
+                continue
+            }
+            guard Self.isOnToday(task, today: today, now: now, calendar: calendar) else { continue }
+            if task.isEvening, let due = task.dueDate, calendar.isDate(due, inSameDayAs: now) {
+                tonight.append(task)
+            } else {
+                main.append(task)
+            }
+        }
+        doneToday.sort(by: Block.byCompletionDate)
+    }
+
+    /// Whether an open task belongs on today: its when-date is today or
+    /// earlier, or it's selected for today, and it isn't Someday.
+    static func isOnToday(_ task: Block, today: Date, now: Date, calendar: Calendar) -> Bool {
+        guard !task.isCompleted, !task.isSomeday else { return false }
+        if let due = task.dueDate, calendar.startOfDay(for: due) <= today { return true }
+        return task.isPlanned(on: now, calendar: calendar)
+    }
+
+    /// The morning prompt's "N left from yesterday": open tasks whose
+    /// when-date is an earlier day, which neither "Move all to today" nor
+    /// "One by one" has moved yet (nor a selection for today), in the order
+    /// they came.
+    static func leftovers(in tasks: [Block], now: Date = .now, calendar: Calendar = .current) -> [Block] {
+        let today = calendar.startOfDay(for: now)
+        return tasks.filter { task in
+            guard task.isTask, !task.isCompleted, !task.isSomeday, let due = task.dueDate,
+                  calendar.startOfDay(for: due) < today else { return false }
+            return task.selectedForDay.map { !calendar.isDate($0, inSameDayAs: today) } ?? true
+        }
+    }
+
+    /// Open Someday tasks, in the order they came.
+    static func someday(in tasks: [Block]) -> [Block] {
+        tasks.filter { $0.isTask && !$0.isCompleted && $0.isSomeday }
+    }
+}
+
+/// How busy each of the date panel's days is, for its one to three dots:
+/// the open tasks planned for the day (not Someday) and the calendar events
+/// on it.
+enum BusyDays {
+    /// One count per day from `now`'s day, `days` of them; index 0 is today.
+    /// An event counts on every day it overlaps.
+    static func counts(tasks: [Block], events: [DateInterval] = [], from now: Date = .now, days: Int = 14,
+                       calendar: Calendar = .current) -> [Int] {
+        let start = calendar.startOfDay(for: now)
+        let starts = (0..<max(0, days)).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        var counts = Array(repeating: 0, count: starts.count)
+        guard let end = starts.last.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) else { return counts }
+        for task in tasks where task.isTask && !task.isCompleted && !task.isSomeday {
+            guard let due = task.dueDate, due >= start, due < end else { continue }
+            let index = TaskWhen.dayOffset(from: start, to: due, calendar: calendar)
+            if counts.indices.contains(index) { counts[index] += 1 }
+        }
+        for event in events {
+            for (index, day) in starts.enumerated() {
+                guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { continue }
+                // A zero-length event still sits on its day.
+                if event.start < next, event.end > day || event.start == day { counts[index] += 1 }
+            }
+        }
+        return counts
+    }
+
+    /// The dots a count draws: none, or one to three.
+    static func dots(for count: Int) -> Int { min(max(count, 0), 3) }
 }

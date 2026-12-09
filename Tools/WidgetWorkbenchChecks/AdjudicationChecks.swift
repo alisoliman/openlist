@@ -14,6 +14,35 @@ func runWorkbenchAdjudicationChecks() async throws {
         print("\(condition ? "PASS" : "FAIL"): \(message)")
         if !condition { failures.append(message) }
     }
+    // Quick capture keeps where a task came from: itself, a page it
+    // attached, or the app that shared through it.
+    func added(_ draft: QuickCaptureDraft, _ text: String) -> Block? {
+        draft.captureText = text
+        guard case let .saved(block, _) = draft.addCapture() else { return nil }
+        return block
+    }
+    let quick = QuickCaptureDraft(store: store, settings: settings, request: QuickCaptureRequest(listID: home.id))
+    expect(added(quick, "Source plain quick capture")?.source == .quickCapture, "2030: a quick capture's source is quick capture")
+    quick.attachBrowserPage(title: "TAP Air Portugal · Amsterdam → Lisbon", url: URL(string: "https://example.com/tap"), appName: "Safari")
+    let page = added(quick, "Source book this flight")?.source
+    expect(page?.kind == .browser && page?.label == "Safari · TAP Air Portugal · Amsterdam → Lisbon" && page?.url?.host() == "example.com",
+           "2030: an attached page is the task's source")
+    quick.detachPage()
+    expect(quick.captureSource == .quickCapture, "2030: × takes the page off")
+    let shared = QuickCaptureDraft(store: store, settings: settings,
+                                   request: QuickCaptureRequest(listID: home.id, text: "Source shared words", note: "https://example.com/shared"))
+    if case let .saved(block, _) = shared.addCapture() {
+        expect(block.source?.kind == .shareSheet && block.source?.url?.absoluteString == "https://example.com/shared",
+               "2030: words shared through Services keep the link they came from")
+    } else {
+        expect(false, "2030: a shared capture saves")
+    }
+    for title in ["Source plain quick capture", "Source book this flight", "Source shared words"] {
+        if let block = store.allLists().flatMap({ store.blocks(inList: $0.id) }).first(where: { $0.text == title }) {
+            _ = store.trashBlocks([block])
+        }
+    }
+
     let originalManager = workbench.undoManager
     defer { workbench.undoManager = originalManager }
     settings.afterVoiceCapture = .saveAutomatically

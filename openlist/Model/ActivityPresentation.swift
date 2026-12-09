@@ -15,14 +15,20 @@ extension ActivityEvent {
         let after = change.after
         func dueText(_ state: TaskActivityState?) -> String {
             guard let state else { return "Not recorded" }
-            guard let date = state.dueDate else { return "No due date" }
-            return dateText(date, state.includesTime)
+            guard let date = state.dueDate else { return state.isSomeday == true ? "Someday" : "No due date" }
+            return dateText(date, state.includesTime) + (state.isEvening == true ? ", evening" : "")
         }
         switch kind {
         case .renamed:
             return "“\(before?.title ?? "Not recorded")” → “\(after?.title ?? "Not recorded")”"
         case .scheduled, .unscheduled:
-            return "\(dueText(before)) → \(dueText(after))"
+            // The deadline, when it changed, after the day (or alone, when only it did).
+            let deadlineChanged = before != nil && after != nil && before?.deadline != after?.deadline
+            func deadlineText(_ state: TaskActivityState?) -> String { state?.deadline.map { dateText($0, false) } ?? "None" }
+            let deadline = "Deadline: \(deadlineText(before)) → \(deadlineText(after))"
+            let due = "\(dueText(before)) → \(dueText(after))"
+            guard deadlineChanged else { return due }
+            return dueText(before) == dueText(after) ? deadline : "\(due); \(deadline)"
         case .moved:
             return "\(Self.listText(before)) → \(Self.listText(after))"
         case .completed:

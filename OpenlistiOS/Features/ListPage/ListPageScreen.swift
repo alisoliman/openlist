@@ -15,6 +15,7 @@ import SwiftUI
 /// trashing at once with Undo, as its long-press menu on Lists does.
 /// The tile, like the menu's Icon & colour, changes the list's icon and colour.
 struct ListPageScreen: View {
+    @Environment(\.colorScheme) private var colorScheme
     let listID: UUID
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -51,7 +52,7 @@ struct ListPageScreen: View {
         let addedTaskIsVisible = addedTask.map { id in page.rows.contains { $0.id == id } } ?? false
         let children = list.map(library.children(of:)) ?? []
         let doneOpen = showsDone ?? list?.showsCompleted(default: env.settings.showsCompletedTasks) ?? false
-        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex } ?? ListAccent.graphite.hex
+        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex(dark: colorScheme == .dark) : $0.accent.hex } ?? ListAccent.graphite.hex
         let figures = list.map { library.figures(for: $0, now: env.now, calendar: env.settings.calendar) } ?? ListFigures()
         let isEmpty = page.rows.isEmpty && page.completed.isEmpty && children.isEmpty
         return OLScreen(identifier: PhoneRoute.list(listID).screenIdentifier) {
@@ -188,7 +189,7 @@ struct ListPageScreen: View {
     @ViewBuilder private func tile(_ list: TaskList?) -> some View {
         // The Inbox in the tray glyph its tab and sidebar row wear.
         let icon = list?.isSystemInbox == true ? "tray" : list?.icon ?? "📋"
-        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex } ?? ListAccent.graphite.hex
+        let hex = list.map { $0.isSystemInbox ? ListAccent.inboxHex(dark: colorScheme == .dark) : $0.accent.hex } ?? ListAccent.graphite.hex
         let tile = OLListTile(icon: icon, hex: hex)
         if let list, !list.isSystemInbox {
             Button { editsAppearance = true } label: {

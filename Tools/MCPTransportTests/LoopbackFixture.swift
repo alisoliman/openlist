@@ -32,12 +32,15 @@ actor ToolProbe {
     private(set) var started: [String] = []
     private(set) var completed: [String] = []
     private(set) var cancelled: [String] = []
+    /// The calling client's name (`MCPClient.name`) for each call's text.
+    private(set) var clients: [String: String?] = [:]
     private var suspension: CheckedContinuation<Void, Never>?
     private var released = false
 
     func call(_ name: String, arguments: [String: MCPValue]) async throws -> MCPToolResult {
         let text = arguments["text"]?.stringValue ?? ""
         started.append(text)
+        clients[text] = MCPClient.name
         do {
             if text == "hold-until-released", !released {
                 await withCheckedContinuation { suspension = $0 }
