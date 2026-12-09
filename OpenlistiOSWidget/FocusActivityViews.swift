@@ -295,7 +295,24 @@ enum FocusActivityRender {
             .frame(width: 371, height: 160)
             .background(Color.black, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
         }
-        return [card(nil, state), card("paused", paused), card("break", rest), island, minimal, expanded]
+        // The Say tasks control as Control Center draws its label: the mic,
+        // then the waveform and "Listening" while the app listens.
+        func control(_ listening: Bool) -> RenderCase {
+            RenderCase("saytasks", .systemSmall, state: listening ? "listening" : nil, entry: entry,
+                       size: CGSize(width: 76, height: 104)) { _, _, _ in
+                VStack(spacing: 8) {
+                    Image(systemName: listening ? "waveform" : "mic")
+                        .font(.system(size: 26, weight: .medium))
+                        .foregroundStyle(WidgetStyle.light.ink)
+                        .frame(width: 76, height: 76)
+                        .background(Circle().fill(WidgetStyle.rgb(0xFFFFFF, 0.82)))
+                    Text(listening ? "Listening" : "Say tasks")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(WidgetStyle.light.ink)
+                }
+            }
+        }
+        return [card(nil, state), card("paused", paused), card("break", rest), island, minimal, expanded, control(false), control(true)]
             + LockScreenRender.cases
     }
 }

@@ -853,5 +853,6 @@ do {
 canvasChecks()
 focusChecks()
 liveActivityChecks()
+sayTasksChecks()
 
 print("✅ \(checks) widget checks passed")

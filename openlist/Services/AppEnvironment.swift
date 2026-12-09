@@ -108,6 +108,8 @@ final class AppEnvironment {
         navigator = Navigator(defaults: ReviewSession.defaults)
         reminderNavigation = ReminderNavigation(navigator: navigator)
         localLinks = LocalLinkNavigation(libraryID: libraryID, navigator: navigator)
+        // The Say tasks control shows when a capture is listening.
+        VoiceCapture.listeningChanged = { SayTasksState.set(listening: $0) }
         widgetPublisher = WidgetSnapshotPublisher(store: store,
             sources: .live(calendar: calendar, settings: settings, libraryID: libraryID))
         workbench = Workbench(store: store, navigator: navigator, settings: settings, calendar: calendar,

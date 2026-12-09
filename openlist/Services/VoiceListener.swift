@@ -80,7 +80,16 @@ final class VoiceListener {
         }
     }
 
-    private(set) var state: State = .idle
+    private(set) var state: State = .idle {
+        didSet {
+            let active = isActive
+            if active != wasActive { onActiveChange?(active) }
+            wasActive = active
+        }
+    }
+    @ObservationIgnored private var wasActive = false
+    /// Told when listening starts (preparing included) and when it's over.
+    @ObservationIgnored var onActiveChange: ((Bool) -> Void)?
     /// Words the speech model has settled on.
     private(set) var confirmed = ""
     /// Words it's still making out, which may change.

@@ -111,6 +111,8 @@ final class PhoneEnvironment {
         navigator = PhoneNavigator()
         actions = PhoneActions(store: store, settings: settings, calendar: calendar, clock: clock)
         links = PhoneLinkRouter(store: store, navigator: navigator, libraryID: libraryID)
+        // The Say tasks control shows when a capture is listening.
+        VoiceCapture.listeningChanged = { SayTasksState.set(listening: $0) }
         widgetPublisher = WidgetSnapshotPublisher(store: store, sources: .live(
             calendar: calendar, settings: settings, libraryID: libraryID, isAppActive: platform.isAppActive))
         widgetCommands = WidgetCommandProcessor(store: store, calendar: calendar, publisher: widgetPublisher, actions: actions)
