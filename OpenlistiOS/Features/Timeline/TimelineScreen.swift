@@ -39,9 +39,6 @@ private struct TimelinePage: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.olDockRoom) private var dockRoom
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
-    /// Beside Today on a wide iPad, Today's column already has the title and
-    /// the way back to the list.
-    @Environment(\.olPadColumn) private var padColumn
     @State private var planning = TimelinePlanning()
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
@@ -72,38 +69,32 @@ private struct TimelinePage: View {
         // The stepper at the accessibility sizes says the day itself.
         let date = showsWeek ? OLFormat.eyebrowDate(day, calendar: calendar) : nil
         return OLScreen(identifier: PhoneRoute.timeline.screenIdentifier, mode: .dashboard, scrolls: !fills) {
-            if padColumn == .companion {
-                // Beside Today's list, whose header has the title and the
-                // day: the bar's room only, so the week sits by the day.
-                OLTopBar { EmptyView() }
-            } else {
-                // Calendar's header as the seven days draw it, so pinching
-                // between them leaves the title where it is, with the way
-                // back out to the days that pinching in left.
-                OLPageBar {
-                    Button { navigator.showCalendarDays() } label: {
-                        Label("7 days", systemImage: "rectangle.grid.1x2")
-                            .font(OLFont.chipSmall)
-                            .foregroundStyle(OL.ink)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 36)
-                            .background(OL.sunken, in: .capsule)
-                            .padding(.vertical, 4)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(OLPressStyle())
-                    .accessibilityLabel("Show the next 7 days")
-                    .accessibilityIdentifier("timeline.days")
+            // Calendar's header as the seven days draw it, so pinching
+            // between them leaves the title where it is, with the way
+            // back out to the days that pinching in left.
+            OLPageBar {
+                Button { navigator.showCalendarDays() } label: {
+                    Label("7 days", systemImage: "rectangle.grid.1x2")
+                        .font(OLFont.chipSmall)
+                        .foregroundStyle(OL.ink)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 36)
+                        .background(OL.sunken, in: .capsule)
+                        .padding(.vertical, 4)
+                        .contentShape(.rect)
                 }
-                OLPageTitle("Calendar")
-                if let date {
-                    Text(date)
-                        .font(OLFont.meta)
-                        .foregroundStyle(OL.muted)
-                        .contentTransition(.numericText())
-                        .padding(.horizontal, OLMetrics.contentInset)
-                        .padding(.top, 4)
-                }
+                .buttonStyle(OLPressStyle())
+                .accessibilityLabel("Show the next 7 days")
+                .accessibilityIdentifier("timeline.days")
+            }
+            OLPageTitle("Calendar")
+            if let date {
+                Text(date)
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+                    .contentTransition(.numericText())
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 4)
             }
         } content: {
             let selection = Binding(get: { day }, set: { navigator.selectDay($0, now: now, calendar: calendar) })
@@ -130,25 +121,17 @@ private struct TimelinePage: View {
     /// `plan` draws them: chips above the hours, or a list under them.
     ///
     /// Fit into calendar shows once on a screen, as the pill Today's card
-    /// draws: beside Today's list, whose card has it, the header counts what
-    /// there is to plan instead; on its own, the header holds the pill, or
-    /// at the accessibility sizes the line under it does.
+    /// draws: the header holds the pill, or at the accessibility sizes the
+    /// line under it does.
     private func scheduleGroup(_ schedule: TimelineSchedule, day: Date, today: Date, plan: PlanStyle,
                                height: TimelineCard.Height) -> some View {
         let fits = day == today && !schedule.toPlan.isEmpty
-        let beside = padColumn == .companion
         return OLGroup(schedule.title) {
-            if fits, beside {
-                let count = schedule.toPlan.count
-                Text("\(count) to plan")
-                    .font(OLFont.groupHeader.monospacedDigit())
-                    .foregroundStyle(OL.muted)
-                    .accessibilityLabel(count == 1 ? "1 task to plan" : "\(count) tasks to plan")
-            } else if fits, !listsTheDay {
+            if fits, !listsTheDay {
                 fitButton(schedule.toPlan)
             }
         } content: {
-            if fits, !beside, listsTheDay {
+            if fits, listsTheDay {
                 fitButton(schedule.toPlan)
             }
             if plan == .chips, !schedule.toPlan.isEmpty {

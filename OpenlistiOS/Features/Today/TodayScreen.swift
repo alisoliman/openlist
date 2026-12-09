@@ -47,7 +47,7 @@ private struct TodayPage: View {
     let now: Date
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    /// On iPad the sidebar holds Settings.
+    /// On an iPad, beside the sidebar, ⋯ is "More" (`Pad`).
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
@@ -248,15 +248,13 @@ private struct TodayPage: View {
             }
             Section {
                 Button("Activity", systemImage: "chart.bar") { navigator.open(.activity) }
-                if !showsWorkspaceToolbar {
-                    Button("Settings", systemImage: "gearshape") { navigator.open(.settings) }
-                }
+                Button("Settings", systemImage: "gearshape") { navigator.open(.settings) }
             }
         } label: {
             OLRoundGlyph(symbol: "ellipsis")
         }
         .buttonStyle(OLPressStyle())
-        .accessibilityLabel("View options")
+        .accessibilityLabel(showsWorkspaceToolbar ? "More" : "View options")
         .accessibilityIdentifier("today.options")
     }
 

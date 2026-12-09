@@ -26,6 +26,9 @@ private struct CalendarDaysPage: View {
     let now: Date
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
+    /// Beside the iPad's sidebar: its + is the page's, and every day shows,
+    /// empty ones too, so rows dragged here have each day to land on.
+    @Environment(\.showsWorkspaceToolbar) private var showsSidebar
     /// The calendars' busy time, read again only when they reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
 
@@ -35,12 +38,15 @@ private struct CalendarDaysPage: View {
         let today = calendar.startOfDay(for: now)
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
         let shown = days.map { CalendarDay(day: $0, today: today, now: now, env: env, library: library, meetings: meetings) }
-            .filter { $0.isToday || !$0.isEmpty }
+            .filter { $0.isToday || !$0.isEmpty || showsSidebar }
         OLScreen(identifier: PhoneRoute.calendar.screenIdentifier, mode: .dashboard) {
             OLPageBar {
                 HStack(spacing: 8) {
-                    OLRoundButton("plus", label: "New time block", identifier: "calendar.new") {
-                        navigator.open(.capture(CaptureRequest(dueToday: true)))
+                    // On the iPad's sidebar layout the toolbar's + adds.
+                    if !showsSidebar {
+                        OLRoundButton("plus", label: "New time block", identifier: "calendar.new") {
+                            navigator.open(.capture(CaptureRequest(dueToday: true)))
+                        }
                     }
                     options
                 }
@@ -133,6 +139,8 @@ private struct CalendarDaysPage: View {
             .padding(.horizontal, OLMetrics.contentInset)
         }
         .accessibilityElement(children: .contain)
+        // On an iPad, rows dragged here are dated this day.
+        .modifier(PadRowDrop(target: showsSidebar ? .day(day.day) : nil))
     }
 
     private func open(_ line: CalendarDay.Line) {

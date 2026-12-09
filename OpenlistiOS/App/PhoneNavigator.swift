@@ -85,10 +85,15 @@ final class PhoneNavigator {
     /// bulk bar. See `hidesDock(_:)`.
     private(set) var dockHiders: Set<UUID> = []
     /// Whether the window shows the iPad's sidebar (`PadWorkspace`), where
-    /// Settings is a place in the detail column rather than a sheet, and
-    /// Capture a popover from the toolbar's +. The shell keeps it current
-    /// with `layoutChanged(usesSidebar:)`.
+    /// Capture is a popover from the + and Triage the Inbox's page. The
+    /// shell keeps it current with `layoutChanged(usesSidebar:)`.
     private(set) var usesSidebar = false
+    /// The window's layout has been set once (`layoutChanged`).
+    @ObservationIgnored private var isLaidOut = false
+    /// Something the navigator doesn't own covers the window (a page's own
+    /// sheet, an alert, a menu), so the window's keys stand down. The iPad's
+    /// key catcher keeps it (`windowCovered`).
+    private(set) var windowIsCovered = false
     /// Whether the iPad's workspace is wide enough to set a task's page in a
     /// column beside the page it was opened from (`PadWorkspace`) rather than
     /// over it, in either orientation. The workspace keeps it current with
@@ -260,9 +265,7 @@ final class PhoneNavigator {
                 setPath(pushedOnTab(route), for: tab)
             }
         case .sheet:
-            if route == .settings, usesSidebar {
-                showSettingsInDetail()
-            } else if route == .settings {
+            if route == .settings {
                 guard sheet != .settings else { return }
                 settingsPath = []
                 present(sheet: .settings)
@@ -284,11 +287,6 @@ final class PhoneNavigator {
         case .settingsStack:
             if case .settings = sheet {
                 settingsPath = Self.pushing(route, onto: settingsPath)
-            } else if usesSidebar {
-                // Inside Settings in the detail column, opening it first.
-                dismissModals()
-                if !path(for: tab).contains(.settings) { showSettingsInDetail() }
-                setPath(Self.pushing(route, onto: path(for: tab)), for: tab)
             } else {
                 settingsPath = [route]
                 present(sheet: .settings)
@@ -316,20 +314,6 @@ final class PhoneNavigator {
         }
     }
 
-    /// Settings as the sidebar's place: the page in the detail column, on
-    /// its home tab's stack as Find is, or gone back to where it's already
-    /// open on the tab on show.
-    private func showSettingsInDetail() {
-        dismissModals()
-        let current = path(for: tab)
-        if let index = current.firstIndex(of: .settings) {
-            setPath(Array(current.prefix(through: index)), for: tab)
-            return
-        }
-        tab = PhoneRoute.settings.home
-        setPath([.settings], for: tab)
-    }
-
     /// Triage beside the sidebar: the Inbox's page in the detail column,
     /// lit as the Inbox in the sidebar, rather than a cover over the whole
     /// window; its Close goes back to the Inbox.
@@ -339,37 +323,37 @@ final class PhoneNavigator {
         listsPath = [.inbox, .triage(mode)]
     }
 
-    /// The window changed between the sidebar and the dock: Settings moves
-    /// with it, from its sheet into the detail column or back, keeping the
-    /// pages pushed inside it, and Triage's cover becomes the Inbox's page.
+    /// The window changed between the sidebar and the dock: Triage's cover
+    /// becomes the Inbox's page beside the sidebar. Settings is a sheet in
+    /// either; one at the bottom of a stack, where an earlier iPad sidebar
+    /// kept it, goes back into its sheet with the pages pushed inside it.
     func layoutChanged(usesSidebar: Bool) {
+        let changed = isLaidOut && self.usesSidebar != usesSidebar
+        isLaidOut = true
         self.usesSidebar = usesSidebar
+        // The dock has no key catcher to say the window's free again.
+        if !usesSidebar { windowCovered(false) }
         if !usesSidebar { taskColumnFits = false }
-        if usesSidebar {
-            if cover == .triage, coverPath.isEmpty {
-                pendingModal?.cancel()
-                pendingModal = nil
-                cover = nil
-                showTriageInDetail(triageMode)
-            }
-            guard case .settings = sheet else { return }
-            let inside = settingsPath
+        if usesSidebar, cover == .triage, coverPath.isEmpty {
             pendingModal?.cancel()
             pendingModal = nil
-            sheet = nil
-            settingsPath = []
-            tab = PhoneRoute.settings.home
-            setPath([.settings] + inside, for: tab)
-        } else {
-            for other in [tab] + PhoneTab.allCases.filter({ $0 != tab }) {
-                let path = path(for: other)
-                guard let index = path.firstIndex(of: .settings) else { continue }
-                setPath(Array(path[..<index]), for: other)
-                if other == tab, sheet == nil, cover == nil {
-                    settingsPath = Array(path[(index + 1)...])
-                    present(sheet: .settings)
-                }
+            cover = nil
+            showTriageInDetail(triageMode)
+        }
+        for other in [tab] + PhoneTab.allCases.filter({ $0 != tab }) {
+            let path = path(for: other)
+            guard let index = path.firstIndex(of: .settings) else { continue }
+            setPath(Array(path[..<index]), for: other)
+            if other == tab, sheet == nil, cover == nil {
+                settingsPath = Array(path[(index + 1)...])
+                present(sheet: .settings)
             }
+        }
+        // Capture is a popover beside the sidebar and a sheet without it:
+        // the one up closes, then the other opens, as two can't swap in a
+        // frame.
+        if changed, case let .capture(request) = sheet {
+            presentOnceClosed { $0.sheet = .capture(request) }
         }
     }
 
@@ -484,6 +468,16 @@ final class PhoneNavigator {
     func openDateSheet(_ ids: [UUID], fromSelection: Bool = false) {
         guard !ids.isEmpty, sheet == nil, cover == nil, dateSheet == nil else { return }
         dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection)
+    }
+
+    /// One of the page's own layers is up (the date sheet, Voice, Search, a
+    /// lifted row): its keys and taps come first, so the iPad's keys and
+    /// shortcuts stand back.
+    var layerIsUp: Bool { dateSheet != nil || voice != nil || search != nil || lift != nil }
+
+    /// Something the navigator doesn't own came over the window, or went.
+    func windowCovered(_ covered: Bool) {
+        if windowIsCovered != covered { windowIsCovered = covered }
     }
 
     func dismissSheet() { sheet = nil }
@@ -685,9 +679,9 @@ final class PhoneNavigator {
     /// while there is work, and Capture never starts listening by itself.
     /// The caller repairs the stacks against the library afterwards.
     func restore(_ place: Place, today: Date, hasWork: Bool) {
-        // Settings at the bottom of a stack, where the iPad's sidebar puts
-        // it, stays there with the pages inside it; `layoutChanged` moves
-        // them to the sheet if the window comes back without the sidebar.
+        // Settings at the bottom of a stack, where an earlier iPad sidebar
+        // put it, stays there with the pages inside it; `layoutChanged`
+        // moves them to the sheet as the window appears.
         func pushed(_ path: [PhoneRoute]) -> [PhoneRoute] {
             guard path.first == .settings else { return path.filter { $0.presentation == .push } }
             return [.settings]
@@ -844,7 +838,7 @@ enum PadTaskColumnMeasure {
     /// and the column can't each keep a phone's measure (an iPad mini in
     /// portrait, Split View): its ideal, or half the detail where that's
     /// less, so an 11-inch iPad in portrait (834 pt) holds the two as
-    /// halves, as it does Today's tasks and hours (`PadToday`).
+    /// halves.
     static func width(in width: CGFloat) -> CGFloat? {
         guard width >= least * 2 + 1 else { return nil }
         return min(ideal, ((width - 1) / 2).rounded(.down))

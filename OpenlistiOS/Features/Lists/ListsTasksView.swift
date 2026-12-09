@@ -60,6 +60,8 @@ struct ListsTasksGroup: View {
                                  separator: separator, showsCompletion: false)
                 }
                 .accessibilityIdentifier("lists.tasks")
+                // The iPad's keys reach rows not drawn yet.
+                .padRowOrder(tasks.map { PadRowEntry(task: $0.id, scrollID: $0.id) })
             }
         }
         .padding(.top, 14)

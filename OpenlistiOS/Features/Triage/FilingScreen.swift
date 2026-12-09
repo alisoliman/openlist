@@ -63,8 +63,12 @@ struct FilingScreen: View {
         OLScreen(identifier: PhoneRoute.triage(mode).screenIdentifier, escape: close) {
             VStack(alignment: .leading, spacing: 0) {
                 OLPageBar {
-                    // Back to where it was opened: the Inbox, or Today.
-                    OLRoundButton("chevron.left", label: env.title(of: navigator.topRoute ?? navigator.tabRoot),
+                    // Back to where it was opened: the Inbox, or Today; on an
+                    // iPad, where it's the Inbox's page, the page under it.
+                    let pushed = navigator.topRoute == .triage(mode)
+                    OLRoundButton("chevron.left",
+                                  label: pushed ? env.backTitle(for: .triage(mode))
+                                      : env.title(of: navigator.topRoute ?? navigator.tabRoot),
                                   identifier: "triage.close", action: close)
                         .keyboardShortcut(.cancelAction)
                 } trailing: {

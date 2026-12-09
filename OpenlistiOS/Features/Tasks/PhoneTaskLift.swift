@@ -19,10 +19,15 @@ struct PhoneTaskLift: ViewModifier {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olSelectionScope) private var selectionScope
+    @Environment(\.olPadPages) private var padPages
+    @Environment(\.padKeys) private var padKeys
     @State private var box = RowFrame()
 
     func body(content: Content) -> some View {
+        // On the iPad's sidebar layout a held row drags, with the system
+        // menu (`PadTaskRow`); the lift is the phone's.
         let enabled = !task.isCompleted && !env.actions.isClosing(task.id) && !env.selection.isSelecting(in: selectionScope)
+            && !PadTaskRow.applies(keys: padKeys, padPages: padPages)
         content
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { box.frame = $0 }
             // Beside the row's own buttons, which a lift's finger lifting

@@ -215,6 +215,9 @@ private struct FindPage: View {
                         }
                     }
                     .accessibilityIdentifier("find.results")
+                    // The iPad's keys reach rows not drawn yet, the open and
+                    // the done in one order.
+                    .padRowOrder((open + done).map { PadRowEntry(task: $0.id, scrollID: $0.id) })
                 }
             }
         }

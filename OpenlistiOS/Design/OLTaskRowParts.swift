@@ -513,20 +513,27 @@ struct OLUndoCountdown: View {
 
 /// How dense a page's task rows are: Today's (a 24 pt ring 14 pt from the
 /// title, 52 pt rows), a list's (22 pt, 12 pt, 44 pt rows) or Calendar's
-/// (20 pt, 12 pt, 44 pt rows, 15 pt titles).
+/// (20 pt, 12 pt, 44 pt rows, 15 pt titles); on an iPad's Today (`Pad`), a
+/// 22 pt ring 14 pt from a 17 pt title, 52 pt rows.
 enum OLRowDensity: Hashable, Sendable {
-    case today, list, calendar
+    case today, list, calendar, padToday
 
     var ring: CGFloat {
         switch self {
         case .today: 24
-        case .list: 22
+        case .list, .padToday: 22
         case .calendar: 20
         }
     }
-    var gap: CGFloat { self == .today ? 14 : 12 }
-    var rowHeight: CGFloat { self == .today ? 52 : 44 }
-    var titleFont: Font { self == .calendar ? OLFont.note : OLFont.rowTitle }
+    var gap: CGFloat { self == .today || self == .padToday ? 14 : 12 }
+    var rowHeight: CGFloat { self == .today || self == .padToday ? 52 : 44 }
+    var titleFont: Font {
+        switch self {
+        case .calendar: OLFont.note
+        case .padToday: Font.body
+        case .today, .list: OLFont.rowTitle
+        }
+    }
 }
 
 extension EnvironmentValues {

@@ -134,19 +134,18 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.find")
         XCTAssertTrue(sidebar("find", in: app).isSelected)
 
-        // Settings is a place in the detail column, lit in the sidebar,
-        // not a sheet over the place before it.
-        let settings = sidebar("settings", in: app)
-        settings.tap()
-        app.waitForScreen("screen.settings")
-        XCTAssertTrue(settings.isSelected)
-        XCTAssertFalse(sidebar("find", in: app).isSelected)
-        XCTAssertFalse(app.buttons["settings.done"].exists)
-        XCTAssertTrue(inbox.isHittable)
-        sidebar("find", in: app).tap()
-        app.waitForScreen("screen.find")
-        XCTAssertTrue(sidebar("find", in: app).isSelected)
-        XCTAssertFalse(settings.isSelected)
+        // Settings is the phone's sheet, sized for the iPad, from Today's
+        // More; the sidebar has none of its own (`Pad`).
+        XCTAssertFalse(sidebar("settings", in: app).exists)
+        sidebar("today", in: app).tap()
+        app.waitForScreen("screen.today")
+        XCTAssertEqual(app.buttons["today.options"].label, "More")
+        app.pickFromMenu("today.options", "Settings")
+        let settings = app.waitForScreen("screen.settings")
+        XCTAssertLessThan(settings.frame.width, app.frame.width * 0.75, "Settings is a sheet over the window, not its page")
+        app.buttons["settings.done"].tap()
+        app.waitForScreenToClose("screen.settings")
+        XCTAssertTrue(sidebar("today", in: app).isSelected)
     }
 
     func testListShortcutOpensTaskDetailAndKeepsCaptureInThatList() throws {
@@ -172,16 +171,22 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertLessThanOrEqual(page.frame.maxX, detail.frame.minX + 1, "The task opens beside its list")
         XCTAssertTrue(list.isHittable)
         XCTAssertTrue(list.isSelected)
-        XCTAssertTrue(sidebar("capture", in: app).isHittable)
+        XCTAssertTrue(app.buttons["pad.capture"].isHittable)
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Renew passports")
         // Another row picked in the list takes the column's place.
         app.buttons["Book the ryokan"].tap()
         expectTitle("Book the ryokan", in: app)
-        app.buttons["column.close"].tap()
+        // Scrolled, the column's compact bar keeps its ×.
+        app.screen("screen.taskDetail").swipeUp()
+        let close = app.buttons["column.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertEqual(close.label, "Close")
+        close.tap()
         app.waitForScreenToClose("screen.taskDetail")
         app.waitForScreen("screen.list")
 
-        sidebar("capture", in: app).tap()
+        XCTAssertEqual(app.buttons["pad.capture"].label, "New task in Weekend in Kyoto")
+        app.buttons["pad.capture"].tap()
         let capture = app.waitForScreen("screen.capture")
         let destination = capture.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Weekend in Kyoto")).firstMatch
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
@@ -201,15 +206,17 @@ final class IPadShellUITests: XCTestCase {
         app.launch()
         let detail = app.waitForScreen("screen.taskDetail", timeout: 20)
         XCTAssertLessThan(app.frame.width, app.frame.height)
-        // Portrait sets the task in a column beside its list too, as halves
-        // of the width, rather than over it.
+        // Portrait keeps the sidebar beside the main column, which is too
+        // narrow for two pages: the task opens over its list there, its
+        // list still lit in the sidebar.
+        let list = listShortcut("Weekend in Kyoto", in: app)
+        XCTAssertTrue(list.wait(for: \.isHittable, toEqual: true, timeout: 10), "The sidebar stays beside the page")
+        XCTAssertTrue(list.isSelected)
+        XCTAssertGreaterThanOrEqual(detail.frame.minX, list.frame.maxX, "The task is in the main column")
         let page = app.screen("screen.list")
-        XCTAssertTrue(page.wait(for: \.isHittable, toEqual: true, timeout: 10), "The list stays on show beside the task")
-        XCTAssertLessThanOrEqual(page.frame.maxX, detail.frame.minX + 1, "The task opens beside its list")
-        XCTAssertGreaterThan(detail.frame.width, app.frame.width / 2 - 20)
+        XCTAssertFalse(page.exists && page.isHittable, "The task opens over its list")
 
         XCUIDevice.shared.orientation = .landscapeLeft
-        let list = listShortcut("Weekend in Kyoto", in: app)
         XCTAssertTrue(list.wait(for: \.isHittable, toEqual: true, timeout: 10))
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
         XCTAssertTrue(list.isSelected)
@@ -220,11 +227,11 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.list")
     }
 
-    /// A task's History opens inside the task's column in portrait, the list
-    /// still beside it, and its back goes to the task.
-    func testPortraitOpensHistoryInsideTheTaskColumn() throws {
+    /// A task's History opens inside the task's column, the list still
+    /// beside it, and its back goes to the task.
+    func testHistoryOpensInsideTheTaskColumn() throws {
         try requireIPad()
-        XCUIDevice.shared.orientation = .portrait
+        XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
 
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:Renew passports"])
@@ -246,12 +253,9 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(page.isHittable)
     }
 
-    /// Portrait gives the page the whole width: the sidebar starts hidden,
-    /// comes in over the page from the bar's sidebar button or a swipe from
-    /// the edge, and goes once a place is picked; Today has its hours beside
-    /// its tasks, as in landscape. Turned to landscape, the sidebar is beside
-    /// the page again.
-    func testPortraitKeepsTheSidebarOverThePageUntilAskedFor() throws {
+    /// Portrait keeps the sidebar beside the page as landscape does
+    /// (`Pad`), with Today alone in the main column: no hours beside it.
+    func testPortraitKeepsTheSidebarBesideThePage() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .portrait
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -261,70 +265,243 @@ final class IPadShellUITests: XCTestCase {
         let today = app.waitForScreen("screen.today", timeout: 20)
         XCTAssertLessThan(app.frame.width, app.frame.height)
         let inbox = sidebar("inbox", in: app)
-        XCTAssertFalse(inbox.isHittable, "The sidebar starts hidden in portrait")
-        XCTAssertEqual(today.frame.minX, app.frame.minX, accuracy: 1, "Today starts at the window's edge")
-        let hours = app.screen("screen.timeline")
-        XCTAssertTrue(hours.waitForExistence(timeout: 5), "Today's hours sit beside its tasks")
-        XCTAssertGreaterThanOrEqual(hours.frame.minX, today.frame.maxX - 1)
-
-        let toggle = app.buttons.matching(NSPredicate(format: "identifier == 'ToggleSidebar' OR label IN {'Show Sidebar', 'Sidebar'}"))
-            .firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "The bar has a sidebar button")
-        toggle.tap()
-        XCTAssertTrue(inbox.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        XCTAssertEqual(today.frame.minX, app.frame.minX, accuracy: 1, "The sidebar comes in over the page, not beside it")
+        XCTAssertTrue(inbox.isHittable, "The sidebar is beside the page in portrait")
+        XCTAssertGreaterThanOrEqual(today.frame.minX, inbox.frame.maxX, "Today is beside the sidebar")
+        XCTAssertFalse(app.screen("screen.timeline").exists, "Today has no hours beside it")
+        XCTAssertFalse(app.dock("today").exists)
         inbox.tap()
         app.waitForScreen("screen.inbox")
-        XCTAssertTrue(inbox.wait(for: \.isHittable, toEqual: false, timeout: 5), "Picking a place puts the sidebar away")
-
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
-        XCTAssertTrue(inbox.wait(for: \.isHittable, toEqual: true, timeout: 5), "A swipe from the edge brings the sidebar")
         XCTAssertTrue(inbox.isSelected)
-        sidebar("lists", in: app).tap()
-        app.waitForScreen("screen.lists")
-        XCTAssertTrue(inbox.wait(for: \.isHittable, toEqual: false, timeout: 5))
 
         XCUIDevice.shared.orientation = .landscapeLeft
-        let lists = sidebar("lists", in: app)
-        XCTAssertTrue(lists.wait(for: \.isHittable, toEqual: true, timeout: 10), "Landscape sets the sidebar beside the page")
-        XCTAssertTrue(lists.isSelected)
-        XCTAssertLessThanOrEqual(lists.frame.maxX, app.screen("screen.lists").frame.minX + 1)
+        XCTAssertTrue(inbox.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertTrue(inbox.isSelected)
     }
 
-    /// On an iPad the Inbox triages beside its rows: the first capture's
-    /// card is on show, a tap on a row shows its card, and a decision moves
-    /// on to the next row still to triage, coming round to the first at the
-    /// end. Triage one by one isn't needed there.
-    func testTheInboxTriagesBesideItsRows() throws {
+    /// Today as `Pad` draws it: the sidebar's search, Today lit with its
+    /// ring, Calendar, Lists, the Inbox's count, then the lists; the page's
+    /// More, title, the Inbox's pill, Up next's Start focus, rows that
+    /// complete, Tonight, and the + at the bottom right.
+    func testTodayIsLaidOutAsThePadArtboard() throws {
         try requireIPad()
-        // Landscape, where a card centred in its column stood well above the rows.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        let today = app.waitForScreen("screen.today", timeout: 20)
+
+        let search = sidebar("find", in: app)
+        let todayRow = sidebar("today", in: app)
+        let calendar = sidebar("calendar", in: app)
+        let lists = sidebar("lists", in: app)
+        let inbox = sidebar("inbox", in: app)
+        let kyoto = listShortcut("Weekend in Kyoto", in: app)
+        XCTAssertTrue(todayRow.isSelected)
+        XCTAssertTrue((todayRow.value as? String)?.hasSuffix("% done") == true, "Today's row carries its ring")
+        XCTAssertTrue((inbox.value as? String)?.hasSuffix("to file") == true, "The Inbox carries its count")
+        let order = [search, todayRow, calendar, lists, inbox, kyoto].map(\.frame.minY)
+        XCTAssertEqual(order, order.sorted(), "Search, Today, Calendar, Lists, the Inbox, then the lists")
+        for row in [todayRow, calendar, lists, inbox, kyoto] {
+            XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        }
+
+        let more = app.buttons["today.options"]
+        XCTAssertEqual(more.label, "More")
+        XCTAssertGreaterThan(more.frame.minX, today.frame.midX, "More is at the top right")
+        XCTAssertTrue(app.buttons["today.toFile"].exists)
+        XCTAssertLessThan(app.buttons["today.toFile"].frame.width, today.frame.width / 2, "The pill fits its words")
+        XCTAssertTrue(app.buttons["today.upNext.play"].exists)
+        XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["today.tonight"].exists)
+
+        let plus = app.buttons["pad.capture"]
+        XCTAssertEqual(plus.label, "New task")
+        XCTAssertEqual(plus.frame.width, 60, accuracy: 1)
+        XCTAssertEqual(app.frame.maxX - plus.frame.maxX, 48, accuracy: 2, "The + is 30 pt in from the main column")
+        XCTAssertGreaterThan(plus.frame.minY, app.frame.height * 0.8, "The + is at the bottom")
+    }
+
+    /// The hardware keyboard: ⌘2 and ⌘3 go to Calendar and Lists in the
+    /// sidebar's order and ⌘1 back to Today; the arrow keys put the well on
+    /// a row and Space completes it, ahead of the page's own scrolling.
+    /// (Return, D and ⌘⌫ can't be typed here: the simulator hands them to
+    /// text input only.)
+    func testHardwareKeysMoveAndComplete() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+
+        app.typeKey("2", modifierFlags: .command)
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(sidebar("calendar", in: app).isSelected)
+        app.typeKey("3", modifierFlags: .command)
+        app.waitForScreen("screen.lists")
+        XCTAssertTrue(sidebar("lists", in: app).isSelected)
+        app.typeKey("1", modifierFlags: .command)
+        app.waitForScreen("screen.today")
+
+        XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].waitForExistence(timeout: 5))
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(app.buttons["row.undo"].waitForExistence(timeout: 5), "Space completes the row the keys are on")
+        // Up goes back to it, and Space takes the tick back while it dwells.
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(app.buttons["row.undo"].waitForNonExistence(timeout: 5), "Space again takes the tick back")
+        XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].exists)
+    }
+
+    /// Today's ring in the sidebar opens Activity, Today staying lit.
+    func testTodaysRingOpensActivity() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        let today = sidebar("today", in: app)
+        // The ring sits 12 pt in, 20 pt wide, in the row's middle.
+        today.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 22, dy: today.frame.height / 2)).tap()
+        app.waitForScreen("screen.activity")
+        XCTAssertTrue(today.isSelected, "Activity is Today's")
+    }
+
+    /// ⌘N from a task's page, which has the whole column in portrait and
+    /// puts the + away, still opens New task, and its Cancel gives the
+    /// keys back.
+    func testNewTaskFromATaskPageInPortrait() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:Renew passports"])
+        app.launch()
+        app.waitForScreen("screen.taskDetail", timeout: 20)
+        XCTAssertFalse(app.buttons["pad.capture"].exists, "The task's page has the + away, out of reach")
+        app.typeKey("n", modifierFlags: .command)
+        let capture = app.waitForScreen("screen.capture")
+        capture.buttons["Cancel"].tap()
+        app.waitForScreenToClose("screen.capture")
+        app.typeKey("1", modifierFlags: .command)
+        app.waitForScreen("screen.today")
+    }
+
+    /// Rows drag onto Today to be planned for today, and onto a day of
+    /// Calendar to be dated it.
+    func testDraggingARowOntoTodayAndACalendarDay() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        listShortcut("Weekend in Kyoto", in: app).tap()
+        app.waitForScreen("screen.list")
+        let passports = app.buttons["Renew passports"]
+        XCTAssertTrue(passports.waitForExistence(timeout: 5))
+        passports.press(forDuration: 1.2, thenDragTo: sidebar("today", in: app))
+        let today = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "“Renew passports” due today")).firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 8), "Dropped on Today, it's planned for today")
+
+        sidebar("calendar", in: app).tap()
+        app.waitForScreen("screen.calendar")
+        let ryokan = app.buttons["Book the ryokan"]
+        XCTAssertTrue(ryokan.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "calendar.day.6").firstMatch
+            .waitForExistence(timeout: 5), "Every day shows beside the sidebar, empty ones too")
+        // Today's, far enough up that the held row lifts out of its menu,
+        // and clear of the page's foot, where a drag scrolls the page.
+        let day = app.descendants(matching: .any).matching(identifier: "calendar.day.0").firstMatch
+        ryokan.press(forDuration: 1.2, thenDragTo: day)
+        let dated = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "“Book the ryokan” due today")).firstMatch
+        XCTAssertTrue(dated.waitForExistence(timeout: 8), "Dropped on a day, it's dated that day")
+    }
+
+    /// A page's own sheet has the keys: ↓ and Space under it move and tick
+    /// nothing behind it, and once it's gone they're the page's again.
+    func testKeysStandBackForAPagesSheet() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        listShortcut("Weekend in Kyoto", in: app).tap()
+        app.waitForScreen("screen.list")
+        app.buttons["list.icon"].tap()
+        let sheet = app.descendants(matching: .any)["sheet.appearance"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(" ", modifierFlags: [])
+        let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 600)))
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["row.undo"].exists, "Nothing behind the sheet was ticked")
+        XCTAssertTrue(app.buttons["Complete Renew passports"].exists)
+
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(app.buttons["row.undo"].waitForExistence(timeout: 5), "The keys are the page's again")
+    }
+
+    /// Rows drag onto the sidebar's lists to move there.
+    func testDraggingARowOntoAListMovesIt() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        let row = app.buttons["Close out Q2 retro actions"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let home = listShortcut("Home", in: app)
+        XCTAssertTrue(home.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        // Held short of the row's menu, carried slowly and held over Home a
+        // moment, so the drag lifts, rather than the swipe's pan, and lands.
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.65, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                   withVelocity: .slow, thenHoldForDuration: 0.4)
+        // It's Home's now, not only said to be.
+        home.tap()
+        app.waitForScreen("screen.list")
+        XCTAssertTrue(app.buttons["Close out Q2 retro actions"].waitForExistence(timeout: 8),
+                      "The row moved to the list it was dropped on")
+    }
+
+    /// On an iPad the Inbox files as on a phone: File N tasks opens Filing
+    /// as the Inbox's page beside the sidebar, its way back naming the
+    /// Inbox; filing a card moves on to the next, and the Inbox's count
+    /// follows in the sidebar.
+    func testTheInboxFilesThroughFiling() throws {
+        try requireIPad()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "inbox"])
         app.launch()
         app.waitForScreen("screen.inbox", timeout: 20)
+        XCTAssertTrue(app.waitForInboxToFile(6))
+        app.buttons["inbox.triage"].tap()
+        let filing = app.waitForScreen("screen.triage")
+        let inbox = sidebar("inbox", in: app)
+        XCTAssertTrue(inbox.isHittable, "Filing is the Inbox's page, beside the sidebar")
+        XCTAssertTrue(inbox.isSelected)
+        XCTAssertGreaterThanOrEqual(filing.frame.minX, inbox.frame.maxX)
+        XCTAssertEqual(app.buttons["triage.close"].label, "Inbox", "Its way back names the page under it")
         let title = app.buttons["triage.title"]
-        func shows(_ task: String) -> Bool {
-            let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", task), object: title)
-            return XCTWaiter().wait(for: [shown], timeout: 5) == .completed
-        }
-        XCTAssertTrue(title.waitForExistence(timeout: 10), "The card stands beside the rows")
-        XCTAssertTrue(shows("Send Jun the photos from Nara"), "The first row's card is on show")
-        // Details sits at the card's top; the row's button is the whole row
-        // (the card's title has the same words).
-        let firstRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@",
-                                                        "Send Jun the photos from Nara", "triage.title")).firstMatch
-        XCTAssertLessThan(abs(app.buttons["triage.details"].frame.minY - firstRow.frame.minY), 24,
-                          "The card's top is level with the first row's")
-        XCTAssertFalse(app.buttons["inbox.triage"].exists, "Beside the card, Triage one by one isn't needed")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Return the library books")).firstMatch.tap()
-        XCTAssertTrue(shows("Return the library books"), "A tap on a row shows its card")
-        app.buttons["triage.later"].tap()
-        XCTAssertTrue(shows("Gift ideas for Mika’s birthday"), "Skip moves on to the next row")
-        XCTAssertTrue(app.waitForInboxToFile(5))
-        app.buttons["triage.done"].tap()
-        XCTAssertTrue(shows("Send Jun the photos from Nara"), "Past the last row, the first still to triage comes")
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let first = title.label
+        app.buttons["triage.next"].tap()
+        let next = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", first), object: title)
+        XCTAssertEqual(XCTWaiter().wait(for: [next], timeout: 5), .completed, "Filing moves on to the next card")
+        let five = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "5 to file"), object: inbox)
+        XCTAssertEqual(XCTWaiter().wait(for: [five], timeout: 5), .completed)
+        app.buttons["triage.close"].tap()
+        app.waitForScreen("screen.inbox")
     }
 
     private func expectTitle(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {

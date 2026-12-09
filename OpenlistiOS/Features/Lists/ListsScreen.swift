@@ -19,7 +19,6 @@ struct ListsScreen: View {
     @AppStorage("phone.lists.view", store: ReviewSession.defaults) private var mode: ListsViewMode = .cards
     @State private var selectedLists: Set<UUID> = []
     /// An iPad's sidebar, which has Settings in it.
-    @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -109,10 +108,8 @@ struct ListsScreen: View {
             if !archived.isEmpty {
                 Toggle("Show archived", systemImage: "archivebox", isOn: $showsArchived)
             }
-            if !showsWorkspaceToolbar {
-                Divider()
-                Button("Settings", systemImage: "gearshape") { navigator.open(.settings) }
-            }
+            Divider()
+            Button("Settings", systemImage: "gearshape") { navigator.open(.settings) }
         } label: {
             OLRoundGlyph(symbol: "ellipsis")
         }

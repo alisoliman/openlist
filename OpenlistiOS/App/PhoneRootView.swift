@@ -32,18 +32,26 @@ private struct PhoneShell: View {
     /// Where the phone was, for the system to put back if it ends the app in
     /// the background.
     @SceneStorage("phone.place") private var savedPlace: Data?
+    /// The window's width, for the sidebar's least (`PadLayout.leastWidth`);
+    /// nil until measured.
+    @State private var windowWidth: CGFloat?
     /// Focus zooms from the ▶ that opened it (`olFocusSource`).
     @Namespace private var focusZoom
 
     var body: some View {
         @Bindable var navigator = env.navigator
         overlays(Group {
-            if usesSidebar {
+            if !isLaidOut {
+                // A regular window's layout waits for its width, so a narrow
+                // Split View never builds the sidebar first.
+                OLGround().ignoresSafeArea()
+            } else if usesSidebar {
                 PadWorkspace(screenBars: screenBars)
             } else {
                 dockWorkspace
             }
-        })
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 })
         .environment(\.olActionDockHeight, screenBars.report)
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts(usesSidebar: usesSidebar) }
@@ -69,8 +77,8 @@ private struct PhoneShell: View {
         // Capture and Settings are sheets: a task to finish, and options to
         // set, over the screen they came from. Settings has its own stack and
         // keeps every change as it's made, so a swipe down loses nothing.
-        // Beside the iPad's sidebar, Settings is a place in the detail column
-        // and Capture a popover from the toolbar's + (`PadWorkspace`).
+        // Beside the iPad's sidebar, Capture is a popover from the + instead
+        // (`PadWorkspace`).
         .sheet(item: rootSheet) { sheet in
             PhoneSheetContent(sheet: sheet)
                 .environment(env)
@@ -143,9 +151,12 @@ private struct PhoneShell: View {
             Self.followSystemMotionAndHaptics(env.settings)
             env.actions.sceneUndoManager = undoManager
             env.windowAppeared(restoring: savedPlace)
-            navigator.layoutChanged(usesSidebar: usesSidebar)
+            if isLaidOut { navigator.layoutChanged(usesSidebar: usesSidebar) }
         }
-        .onChange(of: usesSidebar) { _, sidebar in navigator.layoutChanged(usesSidebar: sidebar) }
+        // Once the layout is known, and as it changes.
+        .onChange(of: isLaidOut ? usesSidebar : nil) { _, sidebar in
+            if let sidebar { navigator.layoutChanged(usesSidebar: sidebar) }
+        }
         // Going anywhere else ends a page's selection.
         .onChange(of: navigator.visibleRoute) { env.selection.end() }
         .onChange(of: navigator.tab) { env.selection.end() }
@@ -154,12 +165,17 @@ private struct PhoneShell: View {
         .onChange(of: navigator.place) { _, place in savedPlace = env.savedPlace(place) }
     }
 
-    /// The navigator's sheet, but for what the sidebar's window shows its own
-    /// way: Settings in the detail column, Capture in a popover.
+    /// The navigator's sheet, but for Capture beside the sidebar, which is a
+    /// popover from the + there. By the navigator's layout, which hands
+    /// Capture from one to the other once the first has closed.
     private var rootSheet: Binding<PhoneSheet?> {
         let navigator = env.navigator
-        let usesSidebar = usesSidebar
-        return Binding(get: { usesSidebar ? nil : navigator.sheet }, set: { navigator.sheet = $0 })
+        let isLaidOut = isLaidOut
+        return Binding(get: {
+            guard isLaidOut else { return nil }
+            if navigator.usesSidebar, case .capture = navigator.sheet { return nil }
+            return navigator.sheet
+        }, set: { navigator.sheet = $0 })
     }
 
     /// The navigator's cover, but for Triage beside the sidebar, which is
@@ -167,17 +183,26 @@ private struct PhoneShell: View {
     private var rootCover: Binding<PhoneCover?> {
         let navigator = env.navigator
         let usesSidebar = usesSidebar
-        return Binding(get: { usesSidebar && navigator.cover == .triage && navigator.coverPath.isEmpty ? nil : navigator.cover },
-                       set: { navigator.cover = $0 })
+        let isLaidOut = isLaidOut
+        return Binding(get: {
+            guard isLaidOut else { return nil }
+            return usesSidebar && navigator.cover == .triage && navigator.coverPath.isEmpty ? nil : navigator.cover
+        }, set: { navigator.cover = $0 })
     }
 
-    /// The sidebar whenever the window is regular width, whatever the
-    /// device: the layout follows the space it has (Layout › Size classes:
-    /// "Determine layout based on size classes, not device type or
-    /// orientation"), so a wide iPad window, an iPad's Split View at its
-    /// larger size and iPhone Duo's inner display all get it.
+    /// The sidebar whenever the window is regular width and holds a phone's
+    /// measure beside it, whatever the device: the layout follows the space
+    /// it has (Layout › Size classes: "Determine layout based on size
+    /// classes, not device type or orientation"), so a wide iPad window in
+    /// either orientation and an iPad's Split View at its larger size get
+    /// it, and Slide Over and a narrow Split View the dock.
     private var usesSidebar: Bool {
-        widthClass == .regular
+        widthClass == .regular && (windowWidth ?? .infinity) >= PadLayout.leastWidth
+    }
+
+    /// The layout is known: compact, or a regular window measured.
+    private var isLaidOut: Bool {
+        widthClass != .regular || windowWidth != nil
     }
 
     private var dockWorkspace: some View {
@@ -352,37 +377,38 @@ struct PhoneTabStack: View {
             .environment(env)
             .environment(\.showsWorkspaceToolbar, showsWorkspaceToolbar)
             .environment(\.olSidebarTopBar, sidebarTopBar(for: route, in: path))
-            .navigationBarBackButtonHidden(showsWorkspaceToolbar)
-            .toolbar {
-                if showsWorkspaceToolbar {
-                    PadWorkspaceToolbar(navigator: env.navigator)
-                }
-            }
+            // Beside the iPad's sidebar, the page takes the main column's
+            // measure (`PadLayout`); a sheet's screen from it doesn't.
+            .environment(\.olPadPages, showsWorkspaceToolbar ? Self.padPages(route ?? env.navigator.root(of: tab)) : [])
             // Beside the iPad's sidebar, the task opened from the page on
             // top sits in a column beside it (`PadTaskColumnHost`), its row lit.
             .modifier(PadTaskColumnHost(tab: tab, page: route, isWorkspace: showsWorkspaceToolbar))
     }
 
-    /// A list, Find or Settings at the bottom of a stack beside the sidebar
-    /// is the sidebar's place on show, lit there: its page drops the way
-    /// back to the tab's root, which is a sidebar row too, and Settings its
-    /// sheet's Done for a title, as the sidebar's other places have.
+    /// A list or Search at the bottom of a stack beside the sidebar is the
+    /// sidebar's place on show, lit there: its page drops the way back to
+    /// the tab's root, which is a sidebar row too.
     private func sidebarTopBar(for route: PhoneRoute?, in path: [PhoneRoute]) -> OLSidebarTopBar? {
         guard showsWorkspaceToolbar, let route, path.first == route else { return nil }
         switch route {
         case .list, .find: return OLSidebarTopBar(identifier: route.screenIdentifier)
-        case .settings: return OLSidebarTopBar(identifier: route.screenIdentifier, title: "Settings")
         default: return nil
         }
     }
 
     @ViewBuilder private var root: some View {
         switch tab {
-        case .today:
-            // A wide iPad window sets the day's tasks and hours side by side.
-            if showsWorkspaceToolbar { PadToday { TodayScreen() } } else { TodayScreen() }
+        case .today: TodayScreen()
         case .lists: ListsScreen()
         case .calendar: calendar
+        }
+    }
+
+    /// The screens `route`'s page shows: Calendar's root holds both depths.
+    static func padPages(_ route: PhoneRoute) -> Set<String> {
+        switch route {
+        case .calendar, .timeline: [PhoneRoute.calendar.screenIdentifier, PhoneRoute.timeline.screenIdentifier]
+        default: [route.screenIdentifier]
         }
     }
 
@@ -534,15 +560,20 @@ private struct KeyboardShortcuts: View {
     var body: some View {
         let navigator = env.navigator
         let usesSidebar = usesSidebar
+        // As chosen, not only as last drawn: a page's own sheet, an alert or
+        // a menu over the window keeps them from acting under it.
+        let free = { !PadWindowState.isCovered(PadWindowState.keyWindow) }
         let shortcuts = PhoneShortcuts(
-            isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty,
-            newTask: { navigator.open(.capture(navigator.captureRequest)) },
-            find: { if usesSidebar { navigator.show(.find("")) } else { navigator.openSearch() } },
-            select: { navigator.select($0) },
-            settings: { navigator.open(.settings) })
+            isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty
+                && !navigator.windowIsCovered && !navigator.layerIsUp && !env.selection.isActive,
+            newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
+            find: { if free() { if usesSidebar { navigator.show(.find("")) } else { navigator.openSearch() } } },
+            select: { if free() { navigator.select($0) } },
+            settings: { if free() { navigator.open(.settings) } },
+            places: usesSidebar ? [.today, .calendar, .lists] : PhoneTab.allCases)
         ZStack {
             if !Self.menuBarHasThem {
-                ForEach(Array(PhoneTab.allCases.enumerated()), id: \.element) { index, tab in
+                ForEach(Array(shortcuts.places.enumerated()), id: \.element) { index, tab in
                     Button(tab.title) { shortcuts.select(tab) }
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                 }
