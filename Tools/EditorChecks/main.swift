@@ -2840,4 +2840,35 @@ check(!foldParent.isCollapsed, "→ shows them again")
 foldEditor.setFolded(foldLeaf.id, true)
 check(!foldLeaf.isCollapsed, "A task with nothing under it has nothing to fold")
 
+// A list's composer: Return on a question is the host's, to ask Openlist,
+// and the line it was typed in goes as if never typed, recording nothing.
+recorded.removeAll()
+nextEditor.commitLine()
+recorded.removeAll()
+nextEditor.hooks.willReturn = { _, text in text.hasSuffix("?") }
+let linesBeforeQuestion = addedLines.count
+nextEditor.appendTask()
+let questionLine = store.block(id: addedLines.last!)!
+let questionText = NSAttributedString(string: "what is due this week?")
+nextActions(questionLine).onChange(questionText)
+check(nextActions(questionLine).onReturn(questionText.length, questionText) && addedLines.count == linesBeforeQuestion + 1,
+    "Return on a question is the host's: no line opens after it")
+check(nextEditor.discardNewLine(questionLine.id) && store.block(id: questionLine.id) == nil && recorded.isEmpty,
+    "The question's line goes as if never typed: no Added or Deleted step")
+check(!nextEditor.discardNewLine(book.id) && store.block(id: book.id) != nil, "A line that was there already is never taken back")
+let plainText = NSAttributedString(string: "Buy stamps")
+nextEditor.appendTask()
+let plainLine = store.block(id: addedLines.last!)!
+check(nextEditor.isWritingNewLine(plainLine.id), "a line just added is the new line being written")
+nextActions(plainLine).onChange(plainText)
+check(nextActions(plainLine).onReturn(plainText.length, plainText) && addedLines.count == linesBeforeQuestion + 3,
+    "Return on anything else adds the next line as before")
+nextEditor.commitLine()
+check(!nextEditor.isWritingNewLine(plainLine.id), "once written, it's a line like any other")
+nextActions(plainLine).onFocus()
+check(nextEditor.isWritingLine && !nextEditor.isWritingNewLine(plainLine.id) && !nextEditor.discardNewLine(plainLine.id),
+    "clicked back into later, it's never the composer's new line again, nor taken back")
+nextEditor.commitLine()
+nextEditor.hooks.willReturn = { _, _ in false }
+
 print("✅ \(checks) editor/store checks passed")

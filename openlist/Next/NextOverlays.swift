@@ -99,10 +99,6 @@ struct NextOverlays: View {
                             if workbench.captureNotice != nil { workbench.captureNotice = nil }
                         }
                 }
-            } else if navigator.isSearchOpen {
-                NXOverlayBackdrop(top: 72, close: { navigator.isSearchOpen = false }) {
-                    NXSearchCard(overlays: overlays)
-                }
             } else if navigator.isCommandPaletteOpen {
                 NXOverlayBackdrop(top: 84, close: { navigator.isCommandPaletteOpen = false }) {
                     NXPaletteCard(overlays: overlays)
@@ -133,7 +129,9 @@ struct NextOverlays: View {
             if workbench.gPressedAt != nil { workbench.endGoChord() }
             workbench.searchQuery = ""
             workbench.searchIndex = 0
-            workbench.searchIncludesCompleted = false
+            // ⌘K finds done tasks too, after the open ones.
+            workbench.searchIncludesCompleted = true
+            workbench.commandPicksList = false
             overlays.searchFocus = .field
             navigator.isCommandPaletteOpen = false
             if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
@@ -311,6 +309,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
+    @Environment(\.colorScheme) private var scheme
     @Bindable var draft: Draft
     var notice: NXCaptureNotice?
     var voice: VoiceCapture?
@@ -318,6 +317,16 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     var onVoiceSave: ((NXCaptureOutcome) -> Void)?
     var undoCapture: (() -> Void)?
     var add: ((_ keepOpen: Bool) -> Void)?
+    /// Mac quick capture's card (MacCapture): a larger field with tokens in
+    /// their wash, the page attached from the browser, and a footer with the
+    /// list, the day and ↵ add / ⇧↵ add and open.
+    var quick = false
+    /// Quick capture's ring: Today's progress, as the sidebar's ring.
+    var ringProgress: Double = 0
+    /// The browser page the task will keep as its source ("From Safari").
+    var attachment: TaskSource?
+    /// The attachment's ×.
+    var detach: (() -> Void)?
     @State private var refocus = 0
     /// How far the field has scrolled its text to keep the caret in view.
     @State private var scroll: CGFloat = 0
@@ -352,12 +361,25 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 .transition(.opacity)
             }
 
-            destinations
-                .padding(.vertical, 10)
-                .background(NX.ink(0.02))
-                .overlay(alignment: .top) { NXHairline(NX.border) }
+            if quick {
+                if let attachment, attachment.kind == .browser, draft.spokenTasks.isEmpty, voice?.isActive != true {
+                    NXCaptureAttachment(source: attachment, detach: detach)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 10)
+                        .transition(NXMotion.transition(.asymmetric(
+                            insertion: .offset(y: -8).combined(with: .opacity),
+                            removal: .scale(scale: 0.96, anchor: .top).combined(with: .opacity)), style))
+                }
+                quickFooter
+            } else {
+                destinations
+                    .padding(.vertical, 10)
+                    .background(NX.ink(0.02))
+                    .overlay(alignment: .top) { NXHairline(NX.border) }
+            }
         }
-        .frame(maxWidth: 600)
+        .frame(maxWidth: quick ? 680 : 600)
+        .animation(NXMotion.state(style), value: attachment)
         .onChange(of: draft.captureText) {
             voice?.dismissFailure()
             // A suggestion highlighted further down starts again from the top.
@@ -379,6 +401,11 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
 
     /// The field and the chips for what it saves.
     @ViewBuilder private func typing(_ parse: CaptureParse) -> some View {
+        if quick { quickTyping(parse) } else { windowTyping(parse) }
+    }
+
+    /// The window's capture: the dashed ring, the field and its chips.
+    @ViewBuilder private func windowTyping(_ parse: CaptureParse) -> some View {
         HStack(alignment: .top, spacing: 11) {
             Circle()
                 .strokeBorder(NX.ink(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [2.6, 2.2]))
@@ -474,6 +501,182 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         }
         .frame(minHeight: 22, alignment: .leading)
         .padding(EdgeInsets(top: 6, leading: 46, bottom: 12, trailing: 18))
+    }
+
+    /// MacCapture's field: the Today ring, the 20pt line with its tokens in
+    /// their wash, and the mic, 60pt tall; the note line and the suggestions
+    /// for an @ word under it, as in the window's.
+    @ViewBuilder private func quickTyping(_ parse: CaptureParse) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            NXProgressRing(progress: ringProgress, color: NX.ink, size: 20)
+                .accessibilityHidden(true)
+            ZStack(alignment: .leading) {
+                TextField("", text: $draft.captureText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: NXType.field))
+                    .kerning(-0.2)
+                    .foregroundStyle(.clear)
+                    .modifier(NXAutofocus(refocus: refocus, caretAtEnd: voice?.filledField == true || returnsFromRows))
+                    .accessibilityLabel("New task")
+                    .accessibilityHint("Type the task. \(readsDates ? "A date, " : "")@list, #label or ! for the flag in the text is read as you type.")
+                    .accessibilityIdentifier("capture.title")
+                    .accessibilityActions {
+                        if let add {
+                            Button("Add Task") { add(false) }
+                            Button("Add Task and Open It") { add(true) }
+                        }
+                    }
+                styled(parse)
+                    .font(.system(size: NXType.field))
+                    .kerning(-0.2)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .offset(x: -scroll)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    // Tokens take their wash as they're read.
+                    .animation(NX.ease(160), value: parse.segments.map { $0.kind?.rawValue ?? "" })
+            }
+            .frame(height: 30)
+            .background { NXFieldScroll { scroll = $0 } }
+            .clipped()
+            if voice != nil {
+                Button(action: toggleVoice) {
+                    Image(systemName: "mic").font(.system(size: NXGlyph.bar))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 40, radius: 20))
+                .help("Dictate  ⌃⇧⌥Space")
+                .accessibilityLabel("Dictate")
+                .accessibilityHint("Listens for one or more tasks, with their dates, lists and labels.")
+            }
+        }
+        .frame(height: 60)
+        .padding(.leading, 18)
+        .padding(.trailing, 10)
+
+        if let completion = draft.captureCompletion() {
+            NXCaptureSuggestions(completion: completion, highlighted: draft.highlightedOption(in: completion)) { option in
+                draft.complete(with: option, in: completion)
+                refocus += 1
+            }
+            .padding(EdgeInsets(top: 0, leading: 50, bottom: 8, trailing: 18))
+            .transition(.opacity)
+        }
+
+        if writesNote {
+            TextField("Add a note…", text: $draft.captureNote, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: NXType.subhead))
+                .foregroundStyle(NX.textSecondary)
+                .lineLimit(1...6)
+                .focused($noteFocused)
+                .accessibilityLabel("Note")
+                .accessibilityHint("Saved under the task. Option-Return goes back to the title.")
+                .accessibilityIdentifier("capture.note")
+                .padding(EdgeInsets(top: 0, leading: 50, bottom: 10, trailing: 18))
+        }
+    }
+
+    /// A token's wash and words in quick capture: a list in its own colour,
+    /// a day or time in the ink's well, the rest a fainter well.
+    private func quickWash(_ kind: CaptureParse.Kind, segment: String) -> (fill: Color, text: Color) {
+        switch kind {
+        case .list:
+            let name = segment.drop { $0 == "@" }.lowercased()
+            if let list = library.lists.first(where: { $0.displayTitle.lowercased() == name })
+                ?? library.lists.first(where: { $0.displayTitle.lowercased().hasPrefix(name) }) {
+                return (list.nxColor.opacity(0.12), NXListTone.text(list.displayAccentHex))
+            }
+            return (well(0.08), NX.ink)
+        case .date, .time, .repeatRule: return (well(0.12), NX.ink)
+        case .priority: return (Color(red: 194 / 255, green: 54 / 255, blue: 47 / 255).opacity(scheme == .dark ? 0.2 : 0.08), NX.deadline)
+        default: return (well(0.08), NX.ink)
+        }
+    }
+
+    /// The ink's well as a plain colour: the token renderer would read a
+    /// dynamic one in the system's appearance rather than the card's.
+    private func well(_ opacity: Double) -> Color {
+        scheme == .dark ? Color.white.opacity(opacity)
+            : Color(red: 17 / 255, green: 18 / 255, blue: 20 / 255).opacity(opacity)
+    }
+
+    /// MacCapture's footer: the list and day the task goes to, then ↵ add
+    /// and ⇧↵ add and open, or what was just added, with Undo.
+    private var quickFooter: some View {
+        let parse = draft.captureParse()
+        let snapshot = draft.capturePreview(parse)
+        let listID = draft.litCaptureDestinationID ?? draft.captureListID ?? library.inbox?.id
+        let list = library.list(listID)
+        let when = TaskWhen(date: snapshot.date, includesTime: snapshot.includesTime, isEvening: snapshot.isEvening,
+                            isSomeday: snapshot.isSomeday)
+        let typed = !draft.captureText.trimmingCharacters(in: .whitespaces).isEmpty || !draft.spokenTasks.isEmpty
+        return HStack(spacing: 16) {
+            if let list {
+                Menu {
+                    ForEach(library.lists) { option in
+                        Button(option.displayTitle) {
+                            draft.chooseCaptureDestination(option.id)
+                            refocus += 1
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        NXListIcon(list: list, size: 13)
+                        Text(list.displayTitle)
+                    }
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Where it goes (⇥ for the next list)")
+                .accessibilityLabel("List: \(list.displayTitle)")
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "calendar").font(.system(size: NXType.callout))
+                Text(when.hasDay || when.isSomeday ? when.label() : "No date")
+                    .monospacedDigit()
+                    .contentTransition(NXMotion.number(style))
+                    .animation(NXMotion.state(style), value: when.label())
+            }
+            .accessibilityElement(children: .combine)
+            if snapshot.isFlagged || snapshot.priority != .none {
+                Image(systemName: "flag.fill").font(.system(size: NXType.callout)).foregroundStyle(NX.deadline)
+                    .accessibilityLabel("Flagged")
+            }
+            ForEach(snapshot.labels, id: \.self) { Text("#\($0)") }
+            Spacer(minLength: 8)
+            if let notice, !notice.failed {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: NXType.callout))
+                    Text(notice.text)
+                    captureUndoButton
+                }
+                .lineLimit(1)
+                .fixedSize()
+                .transition(.opacity)
+            } else {
+                HStack(spacing: 6) {
+                    // The ↵ fills once there's something to add.
+                    NXCap("↵", height: 20, onInk: typed)
+                        .background(typed ? NX.ink : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .animation(NXMotion.state(style), value: typed)
+                    Text("add")
+                }
+                HStack(spacing: 6) {
+                    NXCap("⇧↵", height: 20)
+                    Text("add and open")
+                }
+            }
+        }
+        .font(.system(size: NXType.body))
+        .foregroundStyle(NX.textSecondary)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 8)
+        .overlay(alignment: .top) { Rectangle().fill(NX.border).frame(height: 1) }
+        .padding(.horizontal, 10)
     }
 
     /// Whether the note line shows: opened, or holding a note.
@@ -638,7 +841,10 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     private var readsDates: Bool { draft.settings.parsesNaturalLanguageDates }
 
     /// The design's ghost, without its date while dates aren't read.
-    private var example: String { readsDates ? "Pay deposit friday 6pm #travel ~15m" : "Pay deposit #travel ~15m" }
+    private var example: String {
+        if quick { return readsDates ? "Book this flight @Travel today" : "Book this flight @Travel" }
+        return readsDates ? "Pay deposit friday 6pm #travel ~15m" : "Pay deposit #travel ~15m"
+    }
 
     /// The typed text with its tokens tinted, plus the placeholder ghost.
     private func styled(_ parse: CaptureParse) -> some View {
@@ -647,6 +853,12 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         }
         let text = parse.segments.reduce(Text(verbatim: "")) { text, segment in
             guard let kind = segment.kind else { return Text("\(text)\(Text(verbatim: segment.text).foregroundStyle(NX.ink))") }
+            if quick {
+                let wash = quickWash(kind, segment: segment.text)
+                let token = Text(verbatim: segment.text).foregroundStyle(wash.text)
+                    .customAttribute(NXCaptureToken(segment: segment.id, tone: wash.text, wash: wash.fill))
+                return Text("\(text)\(token)")
+            }
             let tone = Self.tone(kind)
             let token = Text(verbatim: segment.text).foregroundStyle(tone)
                 .customAttribute(NXCaptureToken(segment: segment.id, tone: tone))
@@ -709,6 +921,42 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
         // The design's `background 140ms ease`.
         .animation(NX.ease(140), value: isOn)
+    }
+}
+
+/// "From Safari  TAP Air Portugal · Amsterdam → Lisbon  ×": the page quick
+/// capture attaches, which the task keeps as where it came from.
+private struct NXCaptureAttachment: View {
+    let source: TaskSource
+    let detach: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "link").font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.textSecondary)
+            Text("From \(source.appName ?? "the browser")").foregroundStyle(NX.textSecondary).fixedSize()
+            Text(source.title ?? source.url?.host() ?? "")
+                .fontWeight(.medium)
+                .foregroundStyle(NX.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(source.url?.absoluteString ?? "")
+            if let detach {
+                Button(action: detach) {
+                    Image(systemName: "xmark").font(.system(size: NXType.caption, weight: .semibold))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 28, radius: 14, foreground: NX.textSecondary))
+                .help("Don’t attach  ⌥")
+                .accessibilityLabel("Don’t attach")
+            }
+        }
+        .font(.system(size: NXType.body))
+        .frame(height: 40)
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .background(NX.ink(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Attached from \(source.appName ?? "the browser"): \(source.title ?? source.url?.host() ?? "")")
     }
 }
 
@@ -942,6 +1190,8 @@ private struct NXVoiceFailureLine: View {
 private struct NXCaptureToken: TextAttribute {
     let segment: Int
     let tone: Color
+    /// Quick capture's token: a rounded wash behind it, with no rule.
+    var wash: Color? = nil
 }
 
 /// Draws each token on a softly rounded tint with a 1.5pt rule along the
@@ -962,6 +1212,13 @@ private struct NXTokenRenderer: TextRenderer {
                 }
             }
             for (token, bounds) in chips {
+                if let wash = token.wash {
+                    // MacCapture's `padding:2px 8px;border-radius:8px`, reaching into
+                    // the spaces either side so the glyphs stay over the field's.
+                    let rect = bounds.insetBy(dx: -2.5, dy: -2)
+                    context.fill(Path(roundedRect: rect, cornerRadius: 8, style: .continuous), with: .color(wash))
+                    continue
+                }
                 let chip = Path(roundedRect: bounds, cornerRadius: 5, style: .continuous)
                 context.fill(chip, with: .color(token.tone.opacity(0.1)))
                 var rule = context
@@ -1051,7 +1308,7 @@ enum NXSearch {
 
 /// Feeds the search session the library, rebuilt only when records change,
 /// not on every keystroke.
-private struct NXSearchCorpus: View {
+struct NXSearchCorpus: View {
     let session: SearchSession
     @Query private var blocks: [Block]
     @Query private var lists: [TaskList]
@@ -1065,127 +1322,7 @@ private struct NXSearchCorpus: View {
     }
 }
 
-private struct NXSearchCard: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
-    @Environment(\.nextLibrary) private var library
-    let overlays: NXOverlayState
-    /// The result the pointer just moved the highlight to.
-    @State private var pointedID: SearchDestination?
-    /// The field, or Include completed once Tab has gone to it.
-    @FocusState private var focus: NXSearchFocus?
-
-    var body: some View {
-        @Bindable var workbench = env.workbench
-        let session = overlays.search
-        let options = NXSearch.options(workbench)
-        let hits = NXSearch.hits(session, workbench: workbench)
-        let index = min(workbench.searchIndex, max(0, hits.count - 1))
-        let includes = workbench.searchIncludesCompleted
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
-                TextField("Find a task, note, or list", text: $workbench.searchQuery)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: NXType.headline))
-                    .foregroundStyle(NX.ink)
-                    .focused($focus, equals: .field)
-                    .onChange(of: workbench.searchQuery) { _, _ in workbench.searchIndex = 0 }
-                // The design's on/off pill. A stop Tab reaches whatever the
-                // Keyboard navigation setting, where Space turns it; a click
-                // turns it and leaves the keys with the field.
-                Text("Include completed")
-                    .font(.system(size: NXType.caption, weight: .semibold))
-                    .foregroundStyle(includes ? style.chosenText : NX.textTertiary)
-                    .padding(.vertical, 5)
-                    .padding(.horizontal, 8)
-                    .background(includes ? style.chosenFill : NX.ink(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .fixedSize()
-                    .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .contentShape(Rectangle())
-                    .focusable()
-                    .focused($focus, equals: .completed)
-                    .onTapGesture {
-                        workbench.searchIncludesCompleted.toggle()
-                        focus = .field
-                    }
-                    .onKeyPress(.space) {
-                        workbench.searchIncludesCompleted.toggle()
-                        return .handled
-                    }
-                    .accessibilityAddTraits([.isButton, .isToggle])
-                    .accessibilityValue(includes ? "On" : "Off")
-                    .accessibilityAction { workbench.searchIncludesCompleted.toggle() }
-            }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 16)
-            .overlay(alignment: .bottom) { NXHairline(NX.border) }
-
-            NXOverlayList {
-                ForEach(Array(hits.enumerated()), id: \.element.id) { offset, hit in
-                    NXSearchRow(hit: hit, needle: session.hitsOptions.needle, isOn: offset == index)
-                        .id(hit.id)
-                        .onHover { inside in
-                            guard inside, offset != index else { return }
-                            pointedID = hit.id
-                            workbench.searchIndex = offset
-                        }
-                        // The row clicked opens, even while a newer query is searched.
-                        .onTapGesture { NXSearch.open(hit, env: env, library: library, overlays: overlays) }
-                        .accessibilityAction { NXSearch.open(hit, env: env, library: library, overlays: overlays) }
-                }
-                Text(footer(hits, session: session, typed: options))
-                    .font(.system(size: NXType.body))
-                    .foregroundStyle(NX.textQuaternary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(14)
-            }
-            .modifier(NXScrollToIndex(ids: hits.map(\.id), index: index))
-        }
-        .frame(maxWidth: 640)
-        .modifier(NXAnnounceHighlight(id: hits.indices.contains(index) ? hits[index].id : nil,
-                                      spoken: hits.indices.contains(index) ? NXSearchRow.spoken(hits[index]) : nil,
-                                      pointed: $pointedID))
-        .background { NXSearchCorpus(session: session) }
-        .onChange(of: options, initial: true) { _, updated in
-            overlays.searchUnavailable = nil
-            session.update(options: updated)
-        }
-        // Return pressed before the answer opens its first result once it
-        // arrives, unless the query changed in between.
-        .onChange(of: NXSearch.isAnswering(session, workbench: workbench)) { _, answering in
-            guard !answering, let pending = overlays.pendingSearchOpen else { return }
-            overlays.pendingSearchOpen = nil
-            guard pending == NXSearch.options(workbench),
-                  let first = NXSearch.hits(session, workbench: workbench).first else { return }
-            NXSearch.open(first, env: env, library: library, overlays: overlays)
-        }
-        .onDisappear {
-            session.cancel()
-            overlays.pendingSearchOpen = nil
-        }
-        // The caret in the field once the card is on screen, or the focus can
-        // miss it; then wherever Tab, or a click, puts the keys.
-        .onAppear { DispatchQueue.main.async { focus = .field } }
-        .onChange(of: overlays.searchFocus) { _, stop in focus = stop }
-        // Focus that went nowhere is the field's, for the keys typed next.
-        .onChange(of: focus) { _, stop in overlays.searchFocus = stop ?? .field }
-    }
-
-    /// Describes the listed results; "Searching…" only once a search is slow.
-    private func footer(_ hits: [SearchHit], session: SearchSession, typed: SearchOptions) -> String {
-        if let unavailable = overlays.searchUnavailable { return unavailable }
-        let options = session.hitsOptions
-        if typed.needle.isEmpty || (options.needle.isEmpty && !session.isSlow) { return "Search tasks, notes and lists" }
-        if session.isSlow { return "Searching…" }
-        // The rows listed, as the design counts them.
-        if !hits.isEmpty { return "\(hits.count) \(hits.count == 1 ? "result" : "results") · ↑↓ choose · ↩ open" }
-        return "Nothing matches “\(options.needle)”" + (options.includesCompleted ? "" : " — try including completed")
-    }
-}
-
-private struct NXSearchRow: View {
+struct NXSearchRow: View {
     @Environment(\.nextStyle) private var style
     let hit: SearchHit
     let needle: String
@@ -1314,7 +1451,6 @@ enum NXPalette {
         let workbench = env.workbench
         let hasTarget = anyTarget || !workbench.targetTasks.isEmpty
         let query = workbench.paletteQuery.trimmingCharacters(in: .whitespaces).lowercased()
-        if let card = filedCard(env) { return filing(card, query: query, workbench: workbench, library: library) }
         func act(_ body: @escaping @MainActor ([UUID]) -> Void) -> @MainActor () -> Void {
             {
                 let ids = workbench.targetTasks.map(\.id)
@@ -1423,33 +1559,6 @@ enum NXPalette {
         }.map(\.element)
     }
 
-    /// The triage card L opened the palette to file, while it's still there to file.
-    @MainActor
-    static func filedCard(_ env: AppEnvironment) -> Block? {
-        env.workbench.paletteFilesTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.trashID == nil ? $0 : nil }
-    }
-
-    /// Every list the card can go to, a nested one by its path, those whose
-    /// names hold the query, the ones it starts first.
-    @MainActor
-    private static func filing(_ card: Block, query: String, workbench: Workbench, library: NextLibrary) -> [NXCommand] {
-        let commands = library.destinations.filter { $0.id != card.listID }.map { list in
-            NXCommand(id: "file-\(list.id)", icon: "arrow.turn.down.right", label: library.hierarchy.path(for: list.id)) {
-                workbench.triage(card, action: .left, listID: list.id)
-            }
-        }
-        guard !query.isEmpty else { return commands }
-        // Where in each name the query starts; names without it drop out.
-        var ranked: [(order: Int, at: Int, command: NXCommand)] = []
-        for (order, command) in commands.enumerated() {
-            let name = command.label.lowercased()
-            guard let found = name.range(of: query) else { continue }
-            ranked.append((order, name.distance(from: name.startIndex, to: found.lowerBound), command))
-        }
-        ranked.sort { $0.at == $1.at ? $0.order < $1.order : $0.at < $1.at }
-        return ranked.map(\.command)
-    }
-
     /// Closes the palette, then runs the command once the card is gone.
     @MainActor
     static func run(_ command: NXCommand, env: AppEnvironment, overlays: NXOverlayState) {
@@ -1470,13 +1579,11 @@ private struct NXPaletteCard: View {
         @Bindable var workbench = env.workbench
         let commands = NXPalette.commands(env: env, library: library)
         let index = min(workbench.paletteIndex, max(0, commands.count - 1))
-        // Filing the triage card, the card is what it acts on.
-        let card = NXPalette.filedCard(env)
-        let targets = card.map { [$0] } ?? workbench.targetTasks
+        let targets = workbench.targetTasks
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: card == nil ? "bolt" : "arrow.turn.down.right").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
-                TextField(card == nil ? "Type an action or a place…" : "Move to a list…", text: $workbench.paletteQuery)
+                Image(systemName: "bolt").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
+                TextField("Type an action or a place…", text: $workbench.paletteQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: NXType.headline))
                     .foregroundStyle(NX.ink)
@@ -1514,8 +1621,7 @@ private struct NXPaletteCard: View {
                     // of them is what the query names, say so rather than
                     // show an empty card.
                     let needsTask = targets.isEmpty && !NXPalette.commands(env: env, library: library, anyTarget: true).isEmpty
-                    Text(card != nil ? "No list matches “\(NXFormat.short(workbench.paletteQuery))”."
-                         : needsTask ? "“\(NXFormat.short(workbench.paletteQuery))” acts on a task. Focus or select one first."
+                    Text(needsTask ? "“\(NXFormat.short(workbench.paletteQuery))” acts on a task. Focus or select one first."
                          : "No actions match “\(NXFormat.short(workbench.paletteQuery))”.")
                         .font(.system(size: NXType.body))
                         .foregroundStyle(NX.textTertiary)
@@ -1529,8 +1635,6 @@ private struct NXPaletteCard: View {
         .modifier(NXAnnounceHighlight(id: commands.indices.contains(index) ? commands[index].id : nil,
                                       spoken: commands.indices.contains(index) ? commands[index].label : nil,
                                       pointed: $pointedID))
-        // Filing ends with the palette, however it closes; ⌘K opens it plain.
-        .onDisappear { workbench.paletteFilesTaskID = nil }
     }
 }
 

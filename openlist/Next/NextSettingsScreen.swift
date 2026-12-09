@@ -290,13 +290,13 @@ private struct NXSettingsGroups: View {
         return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
     }
 
-    /// The design's hint, or why ⇧⌥Space does nothing: turning the switch
+    /// The design's hint, or why ⌃Space does nothing: turning the switch
     /// off and on tries it again.
     private static func quickAddHint(_ failure: QuickCaptureHotKey.Failure?) -> String {
         switch failure {
-        case nil: "⇧⌥Space opens capture over any app"
-        case .taken: "⇧⌥Space is in use by another app. Free it there, then turn this off and on again."
-        case .failed: "⇧⌥Space could not be turned on. Turn this off and on again to retry."
+        case nil: "⌃Space opens capture over any app"
+        case .taken: "⌃Space is in use by another app. Free it there, then turn this off and on again."
+        case .failed: "⌃Space could not be turned on. Turn this off and on again to retry."
         case let .invalid(reason): reason.message
         }
     }

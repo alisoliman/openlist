@@ -958,6 +958,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/openlist.entitlements;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Openlist reads your calendars to schedule tasks around busy events. It never creates, changes, or deletes calendar events.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Openlist listens only while you say tasks to add, and reads your words on this Mac.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Quick capture asks the browser in front for the page you’re on, to attach its title and link to the task.";
 				APS_ENVIRONMENT = development;
 				ICLOUD_CONTAINER_ENVIRONMENT = Development;
 				CODE_SIGN_STYLE = Automatic;
@@ -995,6 +996,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/openlist.entitlements;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Openlist reads your calendars to schedule tasks around busy events. It never creates, changes, or deletes calendar events.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Openlist listens only while you say tasks to add, and reads your words on this Mac.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Quick capture asks the browser in front for the page you’re on, to attach its title and link to the task.";
 				APS_ENVIRONMENT = production;
 				ICLOUD_CONTAINER_ENVIRONMENT = Production;
 				CODE_SIGN_STYLE = Automatic;
@@ -1189,6 +1191,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/OpenlistDev.entitlements;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Openlist reads your calendars to schedule tasks around busy events. It never creates, changes, or deletes calendar events.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Openlist listens only while you say tasks to add, and reads your words on this Mac.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Quick capture asks the browser in front for the page you’re on, to attach its title and link to the task.";
 				APS_ENVIRONMENT = development;
 				ICLOUD_CONTAINER_ENVIRONMENT = Development;
 				CODE_SIGN_STYLE = Automatic;
