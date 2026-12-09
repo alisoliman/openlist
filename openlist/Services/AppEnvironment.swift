@@ -453,18 +453,28 @@ final class AppEnvironment {
                 calendar.dismissResume()
             }
         case "focus":
-            // Focus on that task, 6 min 18 s into its second round.
+            // Focus on that task, its work recorded to 6 min 18 s into its
+            // second round, or to "<title>|<m:ss>".
+            let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
+            let title = pieces.first ?? name
+            let clock = pieces.count > 1 ? pieces[1].split(separator: ":").compactMap { Double($0) } : [31, 18]
+            let recorded = clock.count == 2 ? clock[0] * 60 + clock[1] : 31 * 60 + 18
             let kind = BlockKind.task.rawValue
             let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
-                predicate: #Predicate { $0.kindRaw == kind && $0.text == name }))) ?? []
+                predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
             guard let task = tasks.first(where: { $0.trashID == nil }) else { break }
             workbench.go(.today)
             let id = task.id
             // Once the sample's work under way has been taken up.
-            Self.later(4) { [workbench] in
+            Self.later(4) { [workbench, calendar, store] in
                 workbench.openFocus(on: id)
-                workbench.focus?.round = 2
-                workbench.focus?.banked = 6 * 60 + 18
+                // Its running session started as long ago as the time it should have recorded.
+                let now = Date.now
+                guard let session = calendar.activeSession, session.taskID == id,
+                      let work = WidgetSnapshotSources.work(at: now, coordinator: calendar) else { return }
+                session.startedAt = session.startedAt.addingTimeInterval(work.elapsed(at: now) - recorded)
+                store.save()
+                workbench.syncFocusWithWork(now: now)
             }
         case "date", "move":
             let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)

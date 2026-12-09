@@ -9,10 +9,9 @@ import Foundation
 /// 5-minute break, four rounds. The session records only focus (a break
 /// pauses the work, with "Break" as the pause's reason), so the rounds are
 /// the recorded time in 25-minute steps, and a break is the five minutes
-/// after a pause for one. The iPhone's Live Activity and the widgets count
-/// rounds this way. The Mac's Focus (`NXFocus`) keeps its own count from the
-/// moment Focus opens, so the two agree only when Focus opens as the work
-/// starts; work recorded before that puts the Mac's count behind this one.
+/// after a pause for one. The iPhone's Live Activity, the widgets and the
+/// Mac's Focus (`NXFocus`) all count rounds this way, so they agree on the
+/// round, the phase and the time left whenever Focus opens.
 nonisolated struct Pomodoro: Codable, Hashable, Sendable {
     static let focusLength: TimeInterval = 25 * 60
     static let breakLength: TimeInterval = 5 * 60
