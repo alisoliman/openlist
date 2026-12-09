@@ -404,6 +404,32 @@ let reading = [together.frames["a"]!.reading, together.frames["b"]!.reading, sta
                staggered.frames["mid"]!.reading]
 check(reading == [0, 1, 0, 1] && three.overflows[0].reading > three.frames["working"]!.reading,
       "VoiceOver reads top to bottom, then left to right, the pill in its place")
+// A meeting from 10:00 to 14:00 with two quarter-hour tasks at 10:00, and a meeting at 13:30
+// in the column a task leaves: it's drawn at 13:30, never folded into the pill at 10:00.
+let longDay = { (late: Int) in
+    CalendarFreeTime.day([DayItem(id: "B", top: 65, height: 254, end: 321, lane: 0, laneCount: 3, priority: 1),
+                          DayItem(id: "A", top: 65, height: 18, end: 81, lane: 1, laneCount: 3),
+                          DayItem(id: "C", top: 65, height: 18, end: 81, lane: 2, laneCount: 3),
+                          DayItem(id: "M", top: 289, height: 30, end: 321, lane: 1, laneCount: 3, priority: late)], width: 108)
+}
+let laterMeeting = longDay(1)
+check(laterMeeting.frames["M"].map { $0.x > laterMeeting.frames["B"]!.x && $0.over && $0.layer > laterMeeting.frames["B"]!.layer } == true
+      && laterMeeting.overflows.map(\.hidden) == [["A", "C"]],
+      "a later item never lands in a column the pill hides: it cascades in at its own time")
+let laterWork = longDay(0)
+check(laterWork.frames["M"] != nil && laterWork.overflows.map(\.hidden) == [["A", "C"]], "nor does work going on that starts later")
+let atOnce = CalendarFreeTime.day([DayItem(id: "long", top: 0, height: 200, lane: 0, laneCount: 3),
+                                   DayItem(id: "z1", top: 50, height: 18, end: 50, lane: 1, laneCount: 3),
+                                   DayItem(id: "z2", top: 50, height: 18, end: 50, lane: 2, laneCount: 3)], width: 108)
+check(atOnce.frames["z1"].map { $0.x != atOnce.frames["z2"]!.x } == true, "two items with no length at one time sit apart")
+let justUnder = CalendarFreeTime.day([DayItem(id: "x", top: 0, height: 100, lane: 0, laneCount: 2),
+                                      DayItem(id: "y", top: 17.9, height: 50, lane: 1, laneCount: 2)], width: 108)
+let justAt = CalendarFreeTime.day([DayItem(id: "x", top: 0, height: 100, lane: 0, laneCount: 2),
+                                   DayItem(id: "y", top: 18, height: 50, lane: 1, laneCount: 2)], width: 108)
+check(justUnder.frames["y"]?.shared == true && justAt.frames["y"].map { !$0.shared && $0.over } == true,
+      "17.9pt apart they start together; 18pt apart the later one cascades")
+check(three.overflows[0].layer >= crowd.count, "the pill draws over every item")
+check(NXCal.moreHeight(rows: 3) == 110 && NXCal.moreHeight(rows: 40) == 334, "the +N list fits its rows, and scrolls past ten")
 let blockAt = { (id: String, task: UUID, minute: Int) in
     PlannedBlock(id: id, taskID: task, occurrenceID: UUID(), start: todayStart.addingTimeInterval(Double(minute) * 60),
                  end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID(), conflicts: [])
