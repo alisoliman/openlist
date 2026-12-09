@@ -21,6 +21,8 @@ struct TaskPropertyChips: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
     @Environment(\.openURL) private var openURL
+    /// + grows with the chips' words.
+    @ScaledMetric(relativeTo: .subheadline) private var plusSize: CGFloat = 17
 
     var body: some View {
         let labels = env.store.labels(for: task)
@@ -162,9 +164,7 @@ struct TaskPropertyChips: View {
     private var flagChip: some View {
         Button { open(.labels) } label: {
             OLWellChip("Flagged") {
-                Image(systemName: "flag")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(OL.danger)
+                OLChipSymbol(name: "flag", tint: OL.danger)
                     .symbolEffect(.bounce, value: task.isFlagged)
             }
         }
@@ -217,9 +217,9 @@ struct TaskPropertyChips: View {
             }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: plusSize, weight: .medium))
                 .foregroundStyle(OL.muted)
-                .frame(width: 36, height: 36)
+                .frame(minWidth: 36, minHeight: 36)
                 .contentShape(.circle)
                 .contentShape(.hoverEffect, .circle)
                 .padding(4)

@@ -243,7 +243,9 @@ enum PhoneBadge {
     /// Sets the icon's badge; nothing shows unless notifications may badge it.
     static func set(_ count: Int) {
         guard ReviewSession.identifier == nil else { return }
-        UNUserNotificationCenter.current().setBadgeCount(max(0, count)) { _ in }
+        // The async call: a completion handler made here would be the main
+        // actor's, called on the notification center's own queue.
+        Task { try? await UNUserNotificationCenter.current().setBadgeCount(max(0, count)) }
     }
 }
 
@@ -479,10 +481,14 @@ final class PhoneSpotlight {
     var isOn: Bool { ReviewSession.defaults.object(forKey: Self.settingKey) as? Bool ?? true }
 
     /// Brings the index in step: the open tasks while on, none while off.
+    /// A review session leaves the system's index alone. Through the async
+    /// calls: a completion handler made here would be the main actor's, and
+    /// Core Spotlight calls it on a queue of its own.
     func apply(on: Bool? = nil, store: Store) {
+        guard ReviewSession.identifier == nil else { return }
         let index = CSSearchableIndex.default()
-        guard on ?? isOn, ReviewSession.identifier == nil else {
-            index.deleteSearchableItems(withDomainIdentifiers: [Self.domain]) { _ in }
+        guard on ?? isOn else {
+            Task { try? await index.deleteSearchableItems(withDomainIdentifiers: [Self.domain]) }
             return
         }
         let lists = Dictionary(store.allLists(includeArchived: false).map { ($0.id, $0.displayTitle) },
@@ -497,7 +503,7 @@ final class PhoneSpotlight {
         }
         // In turn, so the fresh items land after the old ones go.
         let fresh = Array(items)
-        Task { @MainActor in
+        Task {
             try? await index.deleteSearchableItems(withDomainIdentifiers: [Self.domain])
             try? await index.indexSearchableItems(fresh)
         }

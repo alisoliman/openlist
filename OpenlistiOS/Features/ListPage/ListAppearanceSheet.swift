@@ -247,45 +247,51 @@ struct ListAppearanceSheet: View {
     // MARK: Move, Template, Delete
 
     private var actions: some View {
-        HStack(spacing: 8) {
-            Menu {
-                Button("Top level", systemImage: "list.bullet") { move(under: nil) }
-                    .disabled(list.parentListID == nil)
-                ForEach(destinations) { destination in
-                    Button(destination.displayTitle) { move(under: destination.id) }
-                        .disabled(destination.id == list.parentListID)
-                }
-            } label: {
-                Label("Move", systemImage: "folder")
-                    .labelStyle(OLPillLabelStyle())
-            }
-            .buttonStyle(.olPill(.well, height: 46, block: true))
-            .accessibilityHint("Puts the list inside another")
-            .accessibilityIdentifier("appearance.move")
-            Menu {
-                Button("New list from it", systemImage: "doc.on.doc") { useAsTemplate(keepingRepeats: false) }
-                Button("New list from it, with its repeats", systemImage: "arrow.2.squarepath") {
-                    useAsTemplate(keepingRepeats: true)
-                }
-            } label: {
-                Label("Template", systemImage: "doc.text")
-                    .labelStyle(OLPillLabelStyle())
-            }
-            .buttonStyle(.olPill(.well, height: 46, block: true))
-            .accessibilityHint("Starts a new list from this one, with nothing done or dated")
-            .accessibilityIdentifier("appearance.template")
-            Button { confirmsDelete = true } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(OL.danger)
-                    .frame(width: 46, height: 46)
-                    .background(OL.Tint.dangerWash.color, in: .circle)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(OLPressStyle())
-            .accessibilityLabel("Delete list")
-            .accessibilityIdentifier("appearance.delete")
+        // Side by side, or one above another where the words are too large.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { actionButtons }
+            VStack(alignment: .leading, spacing: 8) { actionButtons }
         }
+    }
+
+    @ViewBuilder private var actionButtons: some View {
+        Menu {
+            Button("Top level", systemImage: "list.bullet") { move(under: nil) }
+                .disabled(list.parentListID == nil)
+            ForEach(destinations) { destination in
+                Button(destination.displayTitle) { move(under: destination.id) }
+                    .disabled(destination.id == list.parentListID)
+            }
+        } label: {
+            Label("Move", systemImage: "folder")
+                .labelStyle(OLPillLabelStyle())
+        }
+        .buttonStyle(.olPill(.well, height: 46, block: true))
+        .accessibilityHint("Puts the list inside another")
+        .accessibilityIdentifier("appearance.move")
+        Menu {
+            Button("New list from it", systemImage: "doc.on.doc") { useAsTemplate(keepingRepeats: false) }
+            Button("New list from it, with its repeats", systemImage: "arrow.2.squarepath") {
+                useAsTemplate(keepingRepeats: true)
+            }
+        } label: {
+            Label("Template", systemImage: "doc.text")
+                .labelStyle(OLPillLabelStyle())
+        }
+        .buttonStyle(.olPill(.well, height: 46, block: true))
+        .accessibilityHint("Starts a new list from this one, with nothing done or dated")
+        .accessibilityIdentifier("appearance.template")
+        Button { confirmsDelete = true } label: {
+            Image(systemName: "trash")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(OL.danger)
+                .frame(width: 46, height: 46)
+                .background(OL.Tint.dangerWash.color, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel("Delete list")
+        .accessibilityIdentifier("appearance.delete")
     }
 
     /// The lists it can go inside: any other active list but those inside it.
