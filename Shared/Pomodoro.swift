@@ -61,7 +61,9 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
         // leave the round just run on show at 0:00 for the next 25 minutes.
         let recorded = (max(0, recorded) * 1000).rounded() / 1000
         let done = min(rounds, Int(recorded / focusLength))
-        if !running, let breakSince, done >= 1, done < rounds, now < breakSince.addingTimeInterval(breakLength) {
+        // A break taken before the first round is out (Focus's Skip to
+        // break) is a break too, after "round 0": the round is held for after it.
+        if !running, let breakSince, done < rounds, now < breakSince.addingTimeInterval(breakLength) {
             return Pomodoro(round: done, phase: .rest, start: breakSince, end: breakSince.addingTimeInterval(breakLength))
         }
         let round = min(rounds, done + 1)
