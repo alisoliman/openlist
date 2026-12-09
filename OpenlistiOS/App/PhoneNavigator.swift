@@ -707,6 +707,55 @@ final class PhoneNavigator {
     }
 }
 
+extension PhoneNavigator.Place {
+    /// The keys a place saved by the four-tab dock (Today, Inbox, Lists,
+    /// Work) has that today's doesn't.
+    private enum LegacyKeys: String, CodingKey { case inbox, work, tab }
+
+    /// Reads a place saved by this version or by the four-tab dock. Every
+    /// key may be missing; a route the app no longer has (Work's) is left
+    /// out of its stack; the Inbox's tab lands on Lists with the Inbox at
+    /// its root and its pages above it, and Work's on Today, which holds
+    /// its focus now.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+        func stack<Key: CodingKey>(_ key: Key, in container: KeyedDecodingContainer<Key>) -> [PhoneRoute] {
+            (try? container.decodeIfPresent([LenientRoute].self, forKey: key))?.compactMap(\.route) ?? []
+        }
+        let oldTab = try? legacy.decodeIfPresent(String.self, forKey: .tab)
+        tab = (try? container.decodeIfPresent(PhoneTab.self, forKey: .tab)) ?? .today
+        today = stack(.today, in: container)
+        lists = stack(.lists, in: container)
+        calendar = stack(.calendar, in: container)
+        // The Inbox's own tab: its stack goes over the Inbox, in Lists.
+        let inbox = stack(.inbox, in: legacy)
+        if oldTab == "inbox" || (lists.isEmpty && !inbox.isEmpty) {
+            lists = [.inbox] + inbox.filter { $0 != .inbox }
+        }
+        // Work's tab: what was pushed there stays on show, on Today.
+        let work = stack(.work, in: legacy)
+        if oldTab == "work", !work.isEmpty { today = work }
+        showsTimeline = (try? container.decodeIfPresent(Bool.self, forKey: .showsTimeline)) ?? false
+        timelineDay = try? container.decodeIfPresent(Date.self, forKey: .timelineDay)
+        sheet = try? container.decodeIfPresent(PhoneSheet.self, forKey: .sheet)
+        settingsPath = stack(.settingsPath, in: container)
+        cover = try? container.decodeIfPresent(PhoneCover.self, forKey: .cover)
+        coverPath = stack(.coverPath, in: container)
+        triageMode = (try? container.decodeIfPresent(TriageMode.self, forKey: .triageMode)) ?? .inbox
+        captureDraft = try? container.decodeIfPresent(CaptureDraft.self, forKey: .captureDraft)
+    }
+
+    /// A saved route, or nil for one this version no longer has.
+    private struct LenientRoute: Decodable {
+        let route: PhoneRoute?
+
+        init(from decoder: Decoder) throws {
+            route = try? decoder.singleValueContainer().decode(PhoneRoute.self)
+        }
+    }
+}
+
 /// What Capture held when it went: the text typed, the list it was going to,
 /// a date picked for it and its note.
 struct CaptureDraft: Codable, Equatable {

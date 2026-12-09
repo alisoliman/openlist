@@ -426,6 +426,42 @@ struct NavigationTests {
         #expect(!restored.isAtLaunch)
     }
 
+    /// A place the four-tab dock saved comes back on the three places: the
+    /// Inbox's tab on Lists with the Inbox at its root and its pages above
+    /// it, Work's on Today with what was pushed there, and a route this
+    /// version no longer has (Work's) left out rather than losing the place.
+    @Test func placesSavedByTheFourTabDockComeBack() throws {
+        let id = Self.id.uuidString
+        let today = TestClock.calendar.startOfDay(for: TestClock.mockupNow)
+        func restored(_ json: String) throws -> PhoneNavigator {
+            let place = try JSONDecoder().decode(PhoneNavigator.Place.self, from: Data(json.utf8))
+            let navigator = PhoneNavigator()
+            navigator.restore(place, today: today, hasWork: false)
+            return navigator
+        }
+        let inbox = try restored("""
+        {"tab":"inbox","today":[{"activity":{}}],"inbox":[{"taskDetail":{"_0":"\(id)"}}],"lists":[],
+         "work":[],"showsTimeline":false,"settingsPath":[],"coverPath":[],"triageMode":"inbox"}
+        """)
+        #expect(inbox.tab == .lists)
+        #expect(inbox.listsPath == [.inbox, .taskDetail(Self.id)])
+        #expect(inbox.todayPath == [.activity])
+
+        let work = try restored("""
+        {"tab":"work","today":[],"inbox":[],"lists":[{"list":{"_0":"\(id)"}}],
+         "work":[{"work":{}},{"taskDetail":{"_0":"\(id)"}}],"showsTimeline":false,"settingsPath":[],
+         "coverPath":[],"triageMode":"undated"}
+        """)
+        #expect(work.tab == .today)
+        #expect(work.todayPath == [.taskDetail(Self.id)], "Work's own route is gone; its pushed page stays")
+        #expect(work.listsPath == [.list(Self.id)])
+        #expect(work.triageMode == .undated)
+
+        // Only a tab, as the leanest place the old dock wrote.
+        let bare = try restored(#"{"tab":"lists"}"#)
+        #expect(bare.tab == .lists && bare.listsPath.isEmpty && bare.calendarMode == .days)
+    }
+
     /// Only what can still be shown comes back: screens pushed where they
     /// belong, a day not yet past, Working while there's work, and a Capture
     /// that waits to be asked before it listens.
