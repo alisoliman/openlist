@@ -93,7 +93,8 @@ final class MeetingSummarizer {
             guard let heard = await Self.respond(generating: HeardMeetingPart.self,
                                                  prompt: "Transcript part: \"\(part)\"",
                                                  instructions: Self.partInstructions) else { continue }
-            if !heard.summary.isEmpty { summaries.append(heard.summary) }
+            let summary = heard.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !summary.isEmpty { summaries.append(summary) }
             items += heard.actionItems.filter { SpokenCapture.isGrounded($0.title, in: part) }
         }
         guard !summaries.isEmpty || !items.isEmpty else { return notes }

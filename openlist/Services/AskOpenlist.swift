@@ -159,10 +159,12 @@ nonisolated struct FindTasksTool: Tool {
             case .anyTime: return true
             case .today: return within(task.isDone ? today : .distantPast, tomorrow)
             case .tonight:
-                // As Today's Tonight: this evening's, or timed at 18:00 or later today.
                 guard planned == today else { return false }
+                // Finished tonight: done today from 18:00.
+                if let done = task.completedAt { return calendar.component(.hour, from: done) >= 18 }
+                // To do tonight, as Today's Tonight: this evening's, or timed from 18:00 today.
                 if task.isEvening { return true }
-                guard !task.isDone, task.includesTime, let when = task.when else { return false }
+                guard task.includesTime, let when = task.when else { return false }
                 return calendar.component(.hour, from: when) >= 18
             case .tomorrow: return within(tomorrow, calendar.date(byAdding: .day, value: 1, to: tomorrow)!)
             case .thisWeek: return within(task.isDone ? (calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? today) : .distantPast, weekEnd)

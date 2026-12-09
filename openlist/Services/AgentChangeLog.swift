@@ -116,6 +116,9 @@ struct AgentChange: Codable, Equatable, Identifiable {
     var eventIDs: [UUID]?
     /// Subtasks a completion ticked or reset, as they were, for Undo.
     var subtasksBefore: [UUID: AgentTaskState]?
+    /// And as the agent left them, so Undo takes back only what it changed
+    /// and keeps what the person has done to them since.
+    var subtasksAfter: [UUID: AgentTaskState]?
 
     /// When the task was planned before and after, for a row's "Today → Tue 8".
     var whenBefore: TaskWhen? { before?.when }
@@ -193,13 +196,14 @@ final class AgentChangeLog {
     /// from its first state to its last.
     func record(_ kind: AgentChange.Kind, taskID: UUID, title: String, agent: String, before: AgentTaskState?,
                 after: AgentTaskState?, trashID: UUID? = nil, completionRecordIDs: [UUID] = [], eventIDs: [UUID] = [],
-                subtasksBefore: [UUID: AgentTaskState] = [:], at now: Date = .now) {
+                subtasksBefore: [UUID: AgentTaskState] = [:], subtasksAfter: [UUID: AgentTaskState] = [:],
+                at now: Date = .now) {
         defer { save() }
         guard let index = changes.lastIndex(where: { $0.taskID == taskID }) else {
             changes.append(AgentChange(kind: kind, taskID: taskID, title: title, agent: agent, at: now,
                                        before: before, after: after, trashID: trashID,
                                        completionRecordIDs: completionRecordIDs, eventIDs: eventIDs,
-                                       subtasksBefore: subtasksBefore))
+                                       subtasksBefore: subtasksBefore, subtasksAfter: subtasksAfter))
             return
         }
         var change = changes.remove(at: index)
@@ -214,6 +218,8 @@ final class AgentChangeLog {
         change.eventIDs = (change.eventIDs ?? []) + eventIDs
         // The first state each subtask was in is the one to go back to.
         change.subtasksBefore = subtasksBefore.merging(change.subtasksBefore ?? [:]) { _, first in first }
+        // And the last the agent left it in.
+        change.subtasksAfter = (change.subtasksAfter ?? [:]).merging(subtasksAfter) { _, latest in latest }
         // Changed and changed back (Today → Tue → Today): nothing to review.
         if change.kind != .added, change.kind != .trashed, let before = change.before, before == after,
            change.completionRecordIDs?.isEmpty != false {
@@ -293,7 +299,7 @@ final class AgentChangeLog {
                     restore(before, over: after, on: task)
                     for (id, state) in change.subtasksBefore ?? [:] {
                         guard let subtask = store.block(id: id) else { continue }
-                        restore(state, over: AgentTaskState(subtask), on: subtask)
+                        restore(state, over: change.subtasksAfter?[id] ?? AgentTaskState(subtask), on: subtask)
                     }
                     let records = Set(change.completionRecordIDs ?? [])
                     if !records.isEmpty {

@@ -732,7 +732,12 @@ if phase == "prepare" {
     check(made?.kind == .completed && watering.dueDate != due && !(made?.completionRecordIDs ?? []).isEmpty && !(made?.eventIDs ?? []).isEmpty,
           "the repeat rolled on, its record and history kept on the change")
     check(wateringStep.isCompleted == false && made?.subtasksBefore?[wateringStep.id]?.isCompleted == true, "its done step was reset, as it was kept")
+    check(made?.subtasksAfter?[wateringStep.id]?.isCompleted == false, "and as the agent left it")
+    // The person renames the step before reviewing: Undo keeps their name.
+    wateringStep.text = "Fill the blue can"
+    store.save()
     check(log.undo(made!.id), "the repeat's completion can be undone")
+    check(wateringStep.text == "Fill the blue can", "Undo takes back only the agent's change to a step, not the person's since")
     check(watering.dueDate == due && watering.occurrenceID == occurrence && watering.recurrenceData == wateringRule && !watering.isCompleted,
           "Undo puts the task back on the occurrence the agent completed")
     let wateringEventsAfter = try store.taskActivity(for: watering.id).map(\.id)

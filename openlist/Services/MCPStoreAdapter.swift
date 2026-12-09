@@ -136,8 +136,12 @@ final class MCPStoreAdapter {
                 : after.differsOnlyInPlace(from: before) ? .moved : .edited
             // Subtasks the write ticked or reset.
             let subtasks = pending.subtasks.filter { id, state in store.block(id: id).map { AgentTaskState($0) != state } ?? false }
+            let subtasksAfter = Dictionary(uniqueKeysWithValues: subtasks.keys.compactMap { id in
+                store.block(id: id).map { (id, AgentTaskState($0)) }
+            })
             changeLog.record(kind, taskID: id, title: task.displayTitle, agent: agentName, before: before, after: after,
-                             completionRecordIDs: madeRecords, eventIDs: madeEvents, subtasksBefore: subtasks)
+                             completionRecordIDs: madeRecords, eventIDs: madeEvents, subtasksBefore: subtasks,
+                             subtasksAfter: subtasksAfter)
         default:
             break
         }

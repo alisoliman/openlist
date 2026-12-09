@@ -150,6 +150,13 @@ do {
     check(find(nil, .done, .thisWeek) == ["Groceries at Albert Heijn", "Fix clipboard history crash", "Send the invoice"],
           "done this week, newest first")
     check(!find(nil, .any, .overdue).contains("Send the invoice"), "a finished task is never overdue")
+    let evening = [
+        AskableTask(title: "Wash up", list: "Home", when: day(5), isEvening: true, completedAt: day(5, 9)),
+        AskableTask(title: "Call Mum", list: "Home", when: day(5, 19), includesTime: true, completedAt: day(5, 19)),
+    ]
+    let doneTonight = FindTasksTool.find(in: evening, words: nil, state: .done, when: .tonight, list: nil, flaggedOnly: false,
+                                         now: now, calendar: calendar).map(\.title)
+    check(doneTonight == ["Call Mum"], "finished tonight is what was done from 18:00 today, evening or not: \(doneTonight)")
     check(find("lisbon") == ["Book Lisbon flights", "Pack for Lisbon"], "words match titles")
     check(find("openray", .any) == ["Fix clipboard history crash"], "and notes")
     check(find(nil, .open, .anyTime, list: "travel") == ["Book Lisbon flights", "Pack for Lisbon"], "a list by name")
@@ -179,6 +186,16 @@ func waitingOnTheModel() async {
     check(slow == nil && ContinuousClock.now - started < .seconds(1), "an answer that takes too long is given up on")
     let failing = await OnDeviceModel.result(within: 5) { () async throws -> Int in throw CancellationError() }
     check(failing == nil, "a failed answer is none")
+    var asked = false
+    let already = Task { @MainActor in
+        withUnsafeCurrentTask { $0?.cancel() }
+        return await OnDeviceModel.result(within: 5) { () async throws -> Int in
+            asked = true
+            return 1
+        }
+    }
+    let afterMovingOn = await already.value
+    check(afterMovingOn == nil && !asked, "a request made after the person moved on never asks the model")
     started = ContinuousClock.now
     let waiting = Task { @MainActor in
         await OnDeviceModel.result(within: 10) { () async throws -> Int in
@@ -259,7 +276,9 @@ func recordFixture() async {
     try? await Task.sleep(for: .milliseconds(200))
     check(thrown.state == .idle, "a recording thrown away while summarising stays thrown away: \(thrown.state)")
     thrown.start(.fixture("Next meeting."))
+    for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
     thrown.stop()
+    check(thrown.state == .summarising, "the second recording is being summarised: \(thrown.state)")
     thrown.cancel()
     thrown.start(.fixture("Third meeting."))
     for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }

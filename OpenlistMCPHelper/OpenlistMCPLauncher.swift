@@ -286,7 +286,7 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
                 return false
             }
             receivedResponse = true
-            if let session = response.value(forHTTPHeaderField: "Mcp-Session-Id"), session.utf8.count <= 128,
+            if let session = response.value(forHTTPHeaderField: "Mcp-Session-Id"), !session.isEmpty, session.utf8.count <= 128,
                session.unicodeScalars.allSatisfy({ (0x21...0x7E).contains($0.value) }) {
                 sessionID = session
             }
