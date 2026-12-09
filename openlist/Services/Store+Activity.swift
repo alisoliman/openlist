@@ -210,11 +210,12 @@ extension Store {
                 append(after.isCompleted ? .completed : .reopened)
             }
             // The occurrence event already explains its resulting date.
-            // Someday and Tonight are when a task is planned, as its day is.
-            if completions.isEmpty, reversals.isEmpty,
-               before.dueDate != after.dueDate || before.includesTime != after.includesTime
-                || (before.isSomeday ?? false) != (after.isSomeday ?? false) || (before.isEvening ?? false) != (after.isEvening ?? false) {
-                append(after.dueDate == nil && after.isSomeday != true ? .unscheduled : .scheduled)
+            // Someday and Tonight are when a task is planned, as its day is;
+            // a deadline is the other date a task is scheduled by.
+            let whenChanged = before.dueDate != after.dueDate || before.includesTime != after.includesTime
+                || (before.isSomeday ?? false) != (after.isSomeday ?? false) || (before.isEvening ?? false) != (after.isEvening ?? false)
+            if completions.isEmpty, reversals.isEmpty, whenChanged || before.deadline != after.deadline {
+                append(whenChanged && after.dueDate == nil && after.isSomeday != true ? .unscheduled : .scheduled)
             }
             if before.listID != after.listID { append(.moved) }
         }
