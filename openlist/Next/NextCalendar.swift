@@ -394,6 +394,8 @@ private struct NXDayColumn: View {
         let isPast = date < calendar.startOfDay(for: now)
         let dayItems = arrange()
         let layout = Dictionary(dayItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let eventsByID = Dictionary(events.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let blocksByID = Dictionary(blocks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         GeometryReader { geo in
             let day = CalendarFreeTime.day(dayItems, width: geo.size.width)
             let stops = layout.count + day.overflows.count
@@ -429,7 +431,7 @@ private struct NXDayColumn: View {
                     }
                 }
                 ForEach(day.overflows, id: \.hidden) { overflow in
-                    NXCalendarMore(overflow: overflow, events: events, blocks: blocks)
+                    NXCalendarMore(overflow: overflow, events: eventsByID, blocks: blocksByID)
                         .padding(.vertical, 1)
                         .frame(width: overflow.width, height: overflow.height)
                         .offset(x: overflow.x, y: overflow.top)
@@ -437,14 +439,8 @@ private struct NXDayColumn: View {
                         .zIndex(1 + Double(overflow.layer))
                         .accessibilitySortPriority(Double(stops - overflow.reading))
                 }
-                if let target = drag.target, calendar.isDate(target.day, inSameDayAs: date) {
-                    NXDropGhost(target: target)
-                        .frame(width: max(0, geo.size.width - 6), height: max(24, top(target.end) - top(target.start) - 4))
-                        .offset(x: 3, y: top(target.start) + 2)
-                        // It snaps from quarter to quarter as the pointer moves.
-                        .animation(NXMotion.state(style), value: target)
-                        .zIndex(Double(stops + 2))
-                }
+                NXDayGhost(date: date, calendar: calendar, width: geo.size.width, top: top)
+                    .zIndex(Double(stops + 2))
                 if isToday, now >= calendar.date(bySettingHour: range.lowerBound, minute: 0, second: 0, of: date) ?? now,
                    CalendarOverlapLayout.hours(now, on: date, calendar: calendar) <= Double(range.upperBound) {
                     // The now line, across today under what's planned, moving
@@ -478,22 +474,44 @@ private struct NXDayColumn: View {
     }
 
     /// The day's items, at their times, with what takes the first columns:
-    /// the work going on or paused, then the task with the keyboard or open
-    /// in the inspector, then meetings, then the other tasks.
+    /// the work going on or paused, then meetings, then tasks; the task with
+    /// the keyboard or open in the inspector is marked, to be brought into
+    /// view if it's hidden.
     private func arrange() -> [CalendarFreeTime.DayItem] {
         let y = { (time: Date) in Double(top(time)) }
         let workbench = env.workbench
         let meetings = events.map { event in
             let item = CalendarOverlapLayout.Item.event(event, y: y)
-            return CalendarFreeTime.DayItem(id: item.id, top: item.top, height: item.height, end: item.end, tier: 2)
+            return CalendarFreeTime.DayItem(id: item.id, top: item.top, height: item.height, end: item.end, tier: 1)
         }
         let tasks = blocks.map { block in
             let item = CalendarOverlapLayout.Item.block(block, y: y)
-            let tier = block.isActive || env.calendar.pausedBlockID == block.id ? 0
-                : workbench.focusID == block.taskID || env.navigator.openTaskID == block.taskID ? 1 : 3
-            return CalendarFreeTime.DayItem(id: item.id, top: item.top, height: item.height, end: item.end, tier: tier)
+            return CalendarFreeTime.DayItem(id: item.id, top: item.top, height: item.height, end: item.end,
+                                            tier: block.isActive || env.calendar.pausedBlockID == block.id ? 0 : 2,
+                                            focused: workbench.focusID == block.taskID || env.navigator.openTaskID == block.taskID)
         }
         return meetings + tasks
+    }
+}
+
+/// Where a dragged task would land on a day, apart from the day's items so a
+/// drag's snaps from quarter to quarter redraw only this.
+private struct NXDayGhost: View {
+    @Environment(NXCalendarDrag.self) private var drag
+    @Environment(\.nextStyle) private var style
+    let date: Date
+    let calendar: Calendar
+    let width: CGFloat
+    let top: (Date) -> CGFloat
+
+    var body: some View {
+        if let target = drag.target, calendar.isDate(target.day, inSameDayAs: date) {
+            NXDropGhost(target: target)
+                .frame(width: max(0, width - 6), height: max(24, top(target.end) - top(target.start) - 4))
+                .offset(x: 3, y: top(target.start) + 2)
+                // It snaps from quarter to quarter as the pointer moves.
+                .animation(NXMotion.state(style), value: target)
+        }
     }
 }
 
@@ -672,7 +690,8 @@ private struct NXCalendarBlock: View {
         let focused = env.navigator.openTaskID == block.taskID || workbench.focusID == block.taskID
         let title = task?.displayTitle ?? block.titleSnapshot ?? "Task"
         let movable = block.placementID != nil && !block.isActive && !done && task?.occurrenceID == block.occurrenceID
-        let lifted = drag.target != nil && drag.source?.block?.id == block.id
+        // Only the block being dragged follows the drop's target.
+        let lifted = drag.source?.block?.id == block.id && drag.target != nil
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let foreground = working ? NX.onPrimary : done ? NX.textSecondary : NX.ink
         VStack(alignment: .leading, spacing: 2) {
@@ -1361,8 +1380,8 @@ private final class NXPointer {
 private struct NXCalendarMore: View {
     @Environment(AppEnvironment.self) private var env
     let overflow: CalendarFreeTime.DayOverflow
-    let events: [FixedBusyTime]
-    let blocks: [PlannedBlock]
+    let events: [String: FixedBusyTime]
+    let blocks: [String: PlannedBlock]
     @State private var showing = false
     @State private var hovering = false
 
@@ -1375,17 +1394,18 @@ private struct NXCalendarMore: View {
 
     private var entries: [Entry] {
         overflow.hidden.compactMap { id in
-            if let event = events.first(where: { $0.id == id }) {
+            if let event = events[id] {
                 return Entry(id: id, title: event.isBusyOnly ? "Busy" : event.title,
                              time: "\(NXFormat.clock(event.start))–\(NXFormat.clock(event.end))", taskID: nil)
             }
-            guard let block = blocks.first(where: { $0.id == id }) else { return nil }
+            guard let block = blocks[id] else { return nil }
             return Entry(id: id, title: env.store.block(id: block.taskID)?.displayTitle ?? block.titleSnapshot ?? "Task",
                          time: "\(NXFormat.clock(block.start))–\(NXFormat.clock(block.end))", taskID: block.taskID)
         }
     }
 
     var body: some View {
+        // Once, for the help, VoiceOver and the list.
         let hidden = entries
         Button { showing = true } label: {
             Text("+\(overflow.hidden.count)")
@@ -1409,7 +1429,7 @@ private struct NXCalendarMore: View {
         .popover(isPresented: $showing, arrowEdge: .trailing) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(entries) { entry in
+                    ForEach(hidden) { entry in
                         if let taskID = entry.taskID {
                             Button {
                                 showing = false
@@ -1423,7 +1443,7 @@ private struct NXCalendarMore: View {
                 }
                 .padding(8)
             }
-            .frame(width: 280, height: NXCal.moreHeight(rows: entries.count))
+            .frame(width: 280, height: NXCal.moreHeight(rows: hidden.count))
         }
     }
 
