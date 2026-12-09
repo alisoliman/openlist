@@ -57,6 +57,8 @@ struct PhoneLiftOverlay: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var shown = false
     @State private var menuHeight: CGFloat = 360
+    /// Putting the row down: a second tap meanwhile does nothing.
+    @State private var closing = false
     /// Trash's warning.
     @State private var trashed = 0
 
@@ -64,10 +66,16 @@ struct PhoneLiftOverlay: View {
 
     var body: some View {
         let task = env.store.block(id: lift.taskID)
+        let large = dynamicTypeSize.isAccessibilitySize
         let rowHeight = max(58, lift.frame.height)
         let rowTop = lift.frame.midY - rowHeight / 2
-        let below = rowTop + rowHeight + 10 + menuHeight < size.height - 24
-        let menuTop = below ? rowTop + rowHeight + 10 : max(54, rowTop - 10 - menuHeight)
+        // Under the row when it fits, else over it; at the largest text
+        // sizes, where neither may, on the roomier side, scrolling.
+        let roomBelow = size.height - 24 - (rowTop + rowHeight + 10)
+        let roomAbove = rowTop - 10 - 54
+        let below = menuHeight < roomBelow || (menuHeight >= roomAbove && roomBelow >= roomAbove)
+        let shownHeight = min(menuHeight, max(160, below ? roomBelow : roomAbove))
+        let menuTop = below ? rowTop + rowHeight + 10 : max(54, rowTop - 10 - shownHeight)
         ZStack(alignment: .topLeading) {
             // The page, dimmed: a tap there puts the row down.
             Color.clear
@@ -80,15 +88,22 @@ struct PhoneLiftOverlay: View {
                     .frame(minHeight: rowHeight)
                     .offset(x: 16, y: rowTop)
                     .scaleEffect(shown && !style.reduceMotion ? 1.02 : 1, anchor: .center)
-                menu(task)
-                    .frame(width: min(Self.menuWidth, size.width - 32))
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { menuHeight = $0 }
-                    .scaleEffect(shown || style.reduceMotion ? 1 : 0.86, anchor: below ? .topLeading : .bottomLeading)
+                ScrollView {
+                    menu(task)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { menuHeight = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDisabled(menuHeight <= shownHeight)
+                .frame(width: large ? size.width - 32 : min(Self.menuWidth, size.width - 32), height: shownHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: OL.Pair.ink.color.opacity(0.2), radius: 25, y: 20)
+                .scaleEffect(shown || style.reduceMotion ? 1 : 0.86, anchor: below ? .topLeading : .bottomLeading)
                     .opacity(shown ? 1 : 0)
                     .offset(x: 16, y: menuTop)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .allowsHitTesting(!closing)
         .olHaptic(.warning, trigger: trashed)
         .onAppear {
             withAnimation(style.fading(OLStyle.bouncy)) { shown = true }
@@ -129,22 +144,33 @@ struct PhoneLiftOverlay: View {
         let today = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
         let short = { (day: Date) in TaskWhen.shortDay(day, offset: 2, now: now, calendar: calendar) }
+        let tiles = [
+            tile("Today", short(today), on: offset == 0 && !when.isEvening) {
+                set(task, .today(now: now, calendar: calendar), keepsTime: true)
+            },
+            tile("Tonight", "\(Tonight.hour):00+", on: offset == 0 && when.isEvening) {
+                set(task, .tonight(now: now, calendar: calendar), keepsTime: false)
+            },
+            tile("Tmrw", short(tomorrow), label: "Tomorrow", on: offset == 1 && !when.isEvening) {
+                set(task, .tomorrow(now: now, calendar: calendar), keepsTime: true)
+            },
+            tile("More", "…", label: "More dates", on: false) {
+                let navigator = env.navigator
+                close {
+                    navigator.openDateSheet([task.id])
+                }
+            },
+        ]
         return VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                tile("Today", short(today), on: offset == 0 && !when.isEvening) {
-                    set(task, .today(now: now, calendar: calendar), keepsTime: true)
-                }
-                tile("Tonight", "\(Tonight.hour):00+", on: offset == 0 && when.isEvening) {
-                    set(task, .tonight(now: now, calendar: calendar), keepsTime: false)
-                }
-                tile("Tmrw", short(tomorrow), label: "Tomorrow", on: offset == 1 && !when.isEvening) {
-                    set(task, .tomorrow(now: now, calendar: calendar), keepsTime: true)
-                }
-                tile("More", "…", label: "More dates", on: false) {
-                    let navigator = env.navigator
-                    close {
-                        navigator.openDateSheet([task.id])
+            Group {
+                // Four across, or two by two at the largest text sizes.
+                if dynamicTypeSize.isAccessibilitySize {
+                    Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                        GridRow { tiles[0]; tiles[1] }
+                        GridRow { tiles[2]; tiles[3] }
                     }
+                } else {
+                    HStack(spacing: 6) { ForEach(tiles.indices, id: \.self) { tiles[$0] } }
                 }
             }
             .padding(12)
@@ -179,17 +205,15 @@ struct PhoneLiftOverlay: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(OL.card.opacity(0.96))
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .shadow(color: OL.Pair.ink.color.opacity(0.2), radius: 25, y: 20)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quick actions")
     }
 
     /// A day tile: its name over its day, the task's own in ink.
     private func tile(_ name: String, _ sub: String, label: String? = nil, on: Bool,
-                      action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+                      action: @escaping () -> Void) -> AnyView {
+        AnyView(Button { if !closing { action() } } label: {
             VStack(spacing: 0) {
                 Text(name).font(.footnote.weight(.semibold))
                 Text(sub).font(.system(size: 10, weight: .medium)).opacity(0.7)
@@ -202,14 +226,14 @@ struct PhoneLiftOverlay: View {
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(OLPressStyle())
-        .accessibilityLabel("\(label ?? name), \(sub == "…" ? "" : sub)")
+        .accessibilityLabel(sub == "…" ? label ?? name : "\(label ?? name), \(sub)")
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("lift.\(name.lowercased())")
+        .accessibilityIdentifier("lift.\(name.lowercased())"))
     }
 
     /// A row of the menu: its words, its glyph at the end, a hairline above.
     private func item(_ title: String, symbol: String, tint: Color = OL.ink, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button { if !closing { action() } } label: {
             HStack(spacing: 12) {
                 Text(title).font(.callout)
                 Spacer(minLength: 8)
@@ -233,6 +257,8 @@ struct PhoneLiftOverlay: View {
 
     /// Puts the row down, the menu going back into it, then does `then`.
     private func close(then: (@MainActor () -> Void)? = nil) {
+        guard !closing else { return }
+        closing = true
         let navigator = env.navigator
         withAnimation(style.fading(OLStyle.snappy)) { shown = false }
         Task { @MainActor in
