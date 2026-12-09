@@ -449,7 +449,7 @@ if phase == "prepare" {
     check(!settings.mcpEnabled && !settings.mcpAllowsWrites && settings.mcpPort == expectedPort, "MCP is opt-in and uses the correct production or development port")
     settings.mcpPort = Int(port)
     let credential = FixtureTokenStore(token: token)
-    let integration = MCPIntegration(store: store, settings: settings, tokenStore: credential)
+    let integration = MCPIntegration(store: store, settings: settings, tokenStore: credential, agentChangesURL: nil)
     integration.start(storageAvailable: true)
     await integration.waitForTransition()
     check(integration.status == .off && credential.reads == 0, "disabled startup never reads or creates a credential")

@@ -107,6 +107,10 @@ struct AgentChange: Codable, Equatable, Identifiable {
     var after: AgentTaskState?
     /// The Trash group a trashed task went into, which Undo restores.
     var trashID: UUID?
+
+    /// When the task was planned before and after, for a row's "Today → Tue 8".
+    var whenBefore: TaskWhen? { before?.when }
+    var whenAfter: TaskWhen? { after?.when }
 }
 
 /// What Today's agent banner shows: "Claude added 3 tasks and moved 1",

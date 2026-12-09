@@ -195,7 +195,8 @@ extension Store {
 
     private func registerFieldsUndo(restoring fields: [TaskFields], over replaced: [TaskFields], actionName: String,
                                     undoManager: UndoManager) {
-        undoManager.registerUndo(withTarget: self) { store in
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] store in
+            guard let undoManager else { return }
             store.batch {
                 for field in fields {
                     guard let task = store.block(id: field.id) else { continue }
