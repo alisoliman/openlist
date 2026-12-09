@@ -32,7 +32,7 @@ struct DeletedSidebarSection: Equatable {
 extension Store {
     /// Every list's place in the sidebar, archived ones included.
     func sidebarPlacements() -> [UUID: SidebarPlacement] {
-        Dictionary(allLists(includeArchived: true).map {
+        Dictionary(allLists(includeArchived: true, includeWaitingMeetings: true).map {
             ($0.id, SidebarPlacement(sectionID: $0.sectionID, isPinned: $0.isPinned, sidebarIndex: $0.sidebarIndex))
         }, uniquingKeysWith: { first, _ in first })
     }
@@ -56,7 +56,7 @@ extension Store {
     func applySidebarPlacements(_ placements: [UUID: SidebarPlacement], expecting expected: [UUID: SidebarPlacement]) {
         let sections = Set(allSections().map(\.id))
         var changed = false
-        for list in allLists(includeArchived: true) {
+        for list in allLists(includeArchived: true, includeWaitingMeetings: true) {
             guard var placement = placements[list.id], let wanted = expected[list.id],
                   SidebarPlacement(sectionID: list.sectionID, isPinned: list.isPinned, sidebarIndex: list.sidebarIndex) == wanted
             else { continue }

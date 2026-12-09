@@ -185,8 +185,9 @@ struct NextSidebar: View {
     }
 
     private func placeRow(_ item: NavItem, now: Date) -> some View {
-        let on = route == item.route
         let today = item.route == .today
+        // Activity opens from Today's ring, so Today stays chosen over it.
+        let on = route == item.route || (today && route == .activity)
         // Today's ring: what's done of what Today holds, as Today counts it,
         // on the app's clock.
         let progress = today ? NXTodayProgress.of(library.tasks, workbench: workbench, now: now) : (done: 0, total: 0)
@@ -197,6 +198,12 @@ struct NextSidebar: View {
                 if today {
                     NXProgressRing(progress: fraction, color: on ? NX.ink : NX.textSecondary)
                         .animation(NXMotion.state(style), value: fraction)
+                        // The ring opens Activity, the row Today.
+                        .padding(6)
+                        .contentShape(Circle())
+                        .highPriorityGesture(TapGesture().onEnded { workbench.go(.activity) })
+                        .padding(-6)
+                        .help("Activity  ⌘7")
                 } else {
                     Image(systemName: item.icon).font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
@@ -209,6 +216,9 @@ struct NextSidebar: View {
             Spacer(minLength: 4)
         } action: {
             workbench.go(item.route)
+        }
+        .accessibilityActions {
+            if today { Button("Show Activity") { workbench.go(.activity) } }
         }
     }
 
@@ -257,10 +267,13 @@ struct NextSidebar: View {
     /// waits to be filed. Rows dragged onto it move there, as onto any list.
     @ViewBuilder
     private var inboxRow: some View {
-        let on = route == .inbox
+        // A meeting's notes waiting in the Inbox show under it.
+        let waitingMeeting = if case let .list(id) = route { env.store.list(id: id)?.waitsInInbox == true } else { false }
+        let on = route == .inbox || waitingMeeting
         let inbox = library.inbox
         let pulsing = inbox != nil && workbench.pulseListID == inbox?.id
-        let count = library.inboxQueue(workbench).count
+        // Meetings' notes waiting to be filed count with the captures.
+        let count = library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count
         let row = NXSidebarRow(on: on, pulsing: pulsing, ring: inbox != nil && dropTargetID == inbox?.id ? NX.dropRing : nil,
                                title: "Inbox", help: "Inbox · ⌘2 or G then I",
                                value: count > 0 ? "\(count) to file" : "") {
@@ -669,7 +682,10 @@ struct NXHelpWhenTruncated: ViewModifier {
 /// The count bump when something lands in a list. It plays when `trigger`
 /// moves on while `active`, and when the count first appears mid-pulse, so a
 /// list's first task bumps too and the pulse ending doesn't bump again.
+/// With Reduce Motion there's no bounce: the count only rolls, as a
+/// cross-fade (`NXMotion.number`).
 struct NXBump: ViewModifier {
+    @Environment(\.nextStyle) private var style
     let trigger: Int
     var active = true
     @State private var plays = 0
@@ -682,8 +698,8 @@ struct NXBump: ViewModifier {
                 CubicKeyframe(1.35, duration: 0.17)
                 CubicKeyframe(1, duration: 0.25)
             }
-            .onChange(of: trigger) { if active { plays += 1 } }
-            .onAppear { if active { plays += 1 } }
+            .onChange(of: trigger) { if active && style.slides { plays += 1 } }
+            .onAppear { if active && style.slides { plays += 1 } }
     }
 }
 

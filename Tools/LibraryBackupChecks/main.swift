@@ -197,6 +197,8 @@ list.sectionID = section.id; list.isPinned = true; list.isArchived = true
 list.sortIndex = 8.125; list.sidebarIndex = 4.125; list.sorting = .priority
 list.completedVisibility = .hide; list.availabilityCategoryRaw = "personal"
 list.lastOpenedAt = fixedDate
+list.inboxWaitingSince = fixedDate
+list.meetingData = MeetingInfo(startedAt: fixedDate, duration: 32 * 60, deviceID: "fixture-mac").jsonData
 list.coverFilename = "cover-original.png"
 list.coverData = Data(repeating: 0x42, count: 1_048_611)
 list.coverMetadataData = try JSONEncoder().encode(ListCoverMetadata(displayName: "Garden.png", contentType: "image/png", byteCount: 1_048_611, pixelWidth: 800, pixelHeight: 600))
@@ -293,6 +295,8 @@ for index in oldSnapshot.lists.indices {
     oldSnapshot.lists[index].coverData = nil
     oldSnapshot.lists[index].coverMetadataData = nil
     oldSnapshot.lists[index].coverPresentationRaw = nil
+    oldSnapshot.lists[index].inboxWaitingSince = nil
+    oldSnapshot.lists[index].meetingData = nil
 }
 for index in oldSnapshot.blocks.indices {
     oldSnapshot.blocks[index].inboxMembershipData = nil
@@ -335,9 +339,31 @@ let savedChild = validated.snapshot.blocks.first { $0.id == child.id }!
 check(savedTask.deadline == task.deadline && savedTask.eveningChosen && savedTask.sourceData == task.sourceData
       && savedChild.somedayChosen && TaskSource.decode(savedChild.sourceData)?.agentName == "Claude",
       "The package keeps each task's deadline, Someday, Tonight and source")
-check(validated.manifest.version == 6 && LibraryBackup.readableVersions.contains(5), "The format is version 6 and still reads version 5")
+check(validated.manifest.version == 7 && LibraryBackup.readableVersions.isSuperset(of: [5, 6]), "The format is version 7 and still reads 5 and 6")
+// Version 7 carries a meeting's notes waiting in the Inbox; a version 6
+// backup, written before them, has none of their keys and reads as none.
+let savedMeeting = validated.snapshot.lists.first { $0.id == list.id }!
+check(savedMeeting.inboxWaitingSince == fixedDate && MeetingInfo.decode(savedMeeting.meetingData)?.duration == 32 * 60,
+      "The package keeps a meeting document and its place in the Inbox")
+var version6JSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode({ () -> LibraryBackup in
+    var older = validated.snapshot; older.version = 6
+    for index in older.lists.indices { older.lists[index].inboxWaitingSince = nil; older.lists[index].meetingData = nil }
+    return older
+}())) as! [String: Any]
+version6JSON["lists"] = (version6JSON["lists"] as! [[String: Any]]).map { $0.filter { !["inboxWaitingSince", "meetingData"].contains($0.key) } }
+var decodedVersion6 = try JSONDecoder().decode(LibraryBackup.self, from: JSONSerialization.data(withJSONObject: version6JSON))
+check(decodedVersion6.lists.allSatisfy { $0.inboxWaitingSince == nil && $0.meetingData == nil }, "A version 6 backup decodes with no meetings")
+try decodedVersion6.upgradeToCurrentVersion()
+check(decodedVersion6.version == LibraryBackup.currentVersion && decodedVersion6.lists.count == validated.snapshot.lists.count,
+      "A version 6 backup upgrades with every list")
+var disguisedMeeting = validated.snapshot; disguisedMeeting.version = 6
+rejects("A version 6 backup cannot carry meeting notes") { try disguisedMeeting.upgradeToCurrentVersion() }
 var version5 = validated.snapshot
 version5.version = 5
+for index in version5.lists.indices {
+    version5.lists[index].inboxWaitingSince = nil
+    version5.lists[index].meetingData = nil
+}
 for index in version5.blocks.indices {
     version5.blocks[index].deadline = nil
     version5.blocks[index].somedayChosen = false

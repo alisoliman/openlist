@@ -794,7 +794,7 @@ struct NXDayProgress: View {
                         .font(NX.figure(NXType.largeTitle))
                         .foregroundStyle(style.accentText)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                     Text("of \(total)")
                         .font(.system(size: NXType.micro, weight: .semibold))
                         .kerning(0.4)
@@ -810,7 +810,7 @@ struct NXDayProgress: View {
                     .font(.system(size: NXType.headline, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                 if overdue > 0 {
                     Label("\(overdue) overdue", systemImage: "exclamationmark.circle.fill")
                         .labelStyle(NXTightLabel())

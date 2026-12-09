@@ -136,6 +136,25 @@ final class NextKeyHandler {
             return true
         }
 
+        // Focus over the window: Space presses Pause, unless one of its
+        // controls has the keyboard and takes Space itself; Esc shrinks it to
+        // the menu bar; Tab, Return and the arrows reach its controls; the
+        // rows' single keys wait behind it.
+        if let focus = workbench.focus, !focus.shrunk, !flags.contains(.command) {
+            if key == Key.tab || isEnter || [Key.left, Key.right, Key.up, Key.down].contains(key) { return false }
+            if key == Key.space && flags.isEmpty {
+                guard !workbench.focusControlHasKeyboard else { return false }
+                if !event.isARepeat {
+                    workbench.focusSpacePressed = true
+                    workbench.toggleFocusPause()
+                    workbench.after(110, key: "focusSpace") { $0.focusSpacePressed = false }
+                }
+            } else if key == Key.escape {
+                workbench.shrinkFocus()
+            }
+            return true
+        }
+
         // The date panel takes its keys first: Esc closes it; with its type
         // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
         if workbench.datePanel != nil, let handled = handleDatePanel(event, key: key, flags: flags,

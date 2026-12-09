@@ -9,10 +9,9 @@ import Foundation
 /// 5-minute break, four rounds. The session records only focus (a break
 /// pauses the work, with "Break" as the pause's reason), so the rounds are
 /// the recorded time in 25-minute steps, and a break is the five minutes
-/// after a pause for one. The iPhone's Live Activity and the widgets count
-/// rounds this way. The Mac's Focus (`NXFocus`) keeps its own count from the
-/// moment Focus opens, so the two agree only when Focus opens as the work
-/// starts; work recorded before that puts the Mac's count behind this one.
+/// after a pause for one. The iPhone's Live Activity, the widgets and the
+/// Mac's Focus (`NXFocus`) all count rounds this way, so they agree on the
+/// round, the phase and the time left whenever Focus opens.
 nonisolated struct Pomodoro: Codable, Hashable, Sendable {
     static let focusLength: TimeInterval = 25 * 60
     static let breakLength: TimeInterval = 5 * 60
@@ -26,7 +25,8 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
         case rest
     }
 
-    /// 1 to `rounds`.
+    /// 1 to `rounds`; for a break, the rounds done before it, 0 for a break
+    /// taken before the first round's end.
     var round: Int
     var phase: Phase
     /// Where the phase's clock started, as if it had run without a pause:
@@ -37,6 +37,10 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
     /// Seconds left while the work is paused (not for a break), when the
     /// clock holds still; nil while it runs.
     var pausedRemaining: TimeInterval?
+    /// For a break, what's left of the round after it: less than 25 minutes
+    /// when the break cut that round short (Skip to break). Nil for a focus
+    /// round, and in pomodoros from before it was kept, read as 25:00.
+    var afterRestRemaining: TimeInterval? = nil
 
     var isPaused: Bool { pausedRemaining != nil }
     var length: TimeInterval { phase == .focus ? Self.focusLength : Self.breakLength }
@@ -54,17 +58,18 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
 
     /// The pomodoro at `now` for work that has recorded `recorded` seconds of
     /// focus on its occurrence, `running` or not; `breakSince` is when it
-    /// paused for a break, if that's why it's paused.
+    /// paused for a break, if that's why it's paused. A break taken partway
+    /// through a round (Skip to break) is the break after the rounds done,
+    /// and the round it cut short goes on after it from where it stopped.
     static func at(recorded: TimeInterval, running: Bool, breakSince: Date?, now: Date) -> Pomodoro {
         // To the millisecond: a timeline entry at a round's end reads the
         // time recorded a hair short of it in floating point, which would
         // leave the round just run on show at 0:00 for the next 25 minutes.
         let recorded = (max(0, recorded) * 1000).rounded() / 1000
         let done = min(rounds, Int(recorded / focusLength))
-        // A break taken before the first round is out (Focus's Skip to
-        // break) is a break too, after "round 0": the round is held for after it.
         if !running, let breakSince, done < rounds, now < breakSince.addingTimeInterval(breakLength) {
-            return Pomodoro(round: done, phase: .rest, start: breakSince, end: breakSince.addingTimeInterval(breakLength))
+            return Pomodoro(round: done, phase: .rest, start: breakSince, end: breakSince.addingTimeInterval(breakLength),
+                            afterRestRemaining: focusLength - (recorded - Double(done) * focusLength))
         }
         let round = min(rounds, done + 1)
         let inRound = done >= rounds ? focusLength : recorded - Double(done) * focusLength
@@ -91,16 +96,18 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
 nonisolated extension Pomodoro {
     /// The pomodoro as it stands at `now`, when its phase has run out since
     /// it was read. A running round gives way to the next, running: the work
-    /// records on. A break gives way to the round after it held at 25:00, as
-    /// `at` reads it: the work is still paused until someone resumes it.
+    /// records on. A break gives way to the round after it held, at 25:00 or
+    /// at what the break cut it short at, as `at` reads it: the work is still
+    /// paused until someone resumes it.
     /// Paused, it holds.
     func advanced(to now: Date) -> Pomodoro {
         var current = self
         while !current.isPaused, now >= current.end, current.round < Self.rounds || current.phase == .rest {
             let next = min(Self.rounds, current.round + 1)
             if current.phase == .rest {
-                return Pomodoro(round: next, phase: .focus, start: current.end, end: current.end.addingTimeInterval(Self.focusLength),
-                                pausedRemaining: Self.focusLength)
+                let left = current.afterRestRemaining ?? Self.focusLength
+                return Pomodoro(round: next, phase: .focus, start: current.end.addingTimeInterval(left - Self.focusLength),
+                                end: current.end.addingTimeInterval(left), pausedRemaining: left)
             }
             current = Pomodoro(round: next, phase: .focus, start: current.end, end: current.end.addingTimeInterval(Self.focusLength))
         }
@@ -127,5 +134,15 @@ nonisolated extension Pomodoro {
             end = end.addingTimeInterval(Self.focusLength)
         }
         return ends
+    }
+}
+
+nonisolated extension WidgetSnapshot.Work {
+    /// Focus's pomodoro at `now`, from the time recorded and the break: the
+    /// one reading the widgets and the Mac's Focus share. Here rather than
+    /// beside the snapshot, which some check suites build without Pomodoro.
+    func pomodoro(at now: Date) -> Pomodoro {
+        Pomodoro.at(recorded: elapsed(at: now), running: state == .working,
+                    breakSince: state == .paused ? breakSince : nil, now: now)
     }
 }

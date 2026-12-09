@@ -93,6 +93,10 @@ final class AppSettings {
     var showsDockBadge: Bool {
         didSet { defaults.set(showsDockBadge, forKey: Key.dockBadge) }
     }
+    /// Open tasks in Spotlight and Siri's suggestions, indexed on this Mac only.
+    var indexesTasksInSpotlight: Bool {
+        didSet { defaults.set(indexesTasksInSpotlight, forKey: Key.spotlight) }
+    }
     var confirmsBeforeDeletingLists: Bool {
         didSet { defaults.set(confirmsBeforeDeletingLists, forKey: Key.confirmDelete) }
     }
@@ -166,6 +170,7 @@ final class AppSettings {
             Key.menuBarExtra: true,
             Key.quickCaptureHotKey: defaultQuickCaptureHotKey,
             Key.dockBadge: true,
+            Key.spotlight: true,
             Key.confirmDelete: true,
             Key.firstWeekday: 0,
             Key.mcpEnabled: false,
@@ -189,6 +194,7 @@ final class AppSettings {
         voiceCaptureShortcut = defaults.data(forKey: Key.voiceCaptureShortcut)
             .flatMap { try? JSONDecoder().decode(CaptureShortcut.self, from: $0) } ?? .defaultVoice
         showsDockBadge = defaults.bool(forKey: Key.dockBadge)
+        indexesTasksInSpotlight = defaults.bool(forKey: Key.spotlight)
         confirmsBeforeDeletingLists = defaults.bool(forKey: Key.confirmDelete)
         firstWeekday = defaults.integer(forKey: Key.firstWeekday)
         hasSeededSampleData = defaults.bool(forKey: Key.seeded)
@@ -210,7 +216,15 @@ final class AppSettings {
         density = NextDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .comfortable
         serifTitles = defaults.bool(forKey: Key.serifTitles)
         motion = NextMotion(rawValue: defaults.string(forKey: Key.motion) ?? "") ?? .restrained
+        #if os(macOS)
+        // The Mac's Settings no longer offers its own Reduce motion, which
+        // only mirrored the system's (MacSettings): only a launch argument,
+        // as review recordings pass, still turns it on there.
+        let launchReduces = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.reducesMotion]
+        reducesMotion = launchReduces as? Bool ?? (launchReduces as? String).map { ["YES", "1", "true"].contains($0) } ?? false
+        #else
         reducesMotion = defaults.bool(forKey: Key.reducesMotion)
+        #endif
         undoDwellSeconds = min(8, max(2, defaults.integer(forKey: Key.undoDwell)))
         tasksFilterStyle = TasksFilterStyle(rawValue: defaults.string(forKey: Key.tasksFilterStyle) ?? "") ?? .query
         playsHaptics = defaults.bool(forKey: Key.haptics)
@@ -236,6 +250,7 @@ final class AppSettings {
         static let voiceCaptureHotKey = "settings.voiceCaptureHotKey"
         static let voiceCaptureShortcut = "settings.voiceCaptureShortcut"
         static let dockBadge = "settings.dockBadge"
+        static let spotlight = "settings.spotlight"
         static let confirmDelete = "settings.confirmDelete"
         static let firstWeekday = "settings.firstWeekday"
         static let seeded = "settings.hasSeededSampleData"

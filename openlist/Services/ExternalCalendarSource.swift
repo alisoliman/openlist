@@ -159,10 +159,13 @@ final class ExternalCalendarSource {
                   !(event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false),
                   let start = event.startDate, let end = event.endDate, end > start else { return nil }
             let location = event.location?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = event.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return FixedBusyTime(id: "\(event.calendarItemIdentifier)-\(start.timeIntervalSinceReferenceDate)",
-                                 title: event.title ?? "Busy", start: start, end: end,
+                                 title: title.isEmpty ? "Busy" : title, start: start, end: end,
                                  location: location?.isEmpty == false ? location : nil, calendarTitle: event.calendar?.title,
-                                 colorHex: event.calendar?.cgColor.flatMap(Self.hex))
+                                 colorHex: event.calendar?.cgColor.flatMap(Self.hex),
+                                 // A free/busy calendar shares no title, or only "Busy".
+                                 isBusyOnly: title.isEmpty || title.caseInsensitiveCompare("Busy") == .orderedSame)
         }.sorted { $0.start < $1.start }
     }
 

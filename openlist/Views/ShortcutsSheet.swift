@@ -72,6 +72,11 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "S", action: "Snooze until tomorrow"),
             Shortcut(keys: "⌫", action: "Move to Trash"),
         ]),
+        Group(title: "Calendar and Focus", shortcuts: [
+            Shortcut(keys: "⌘+  ⌘−  pinch", action: "Zoom the Calendar's hours in or out"),
+            Shortcut(keys: "Space", action: "In Focus, pause or go on"),
+            Shortcut(keys: "Esc", action: "Shrink Focus to the menu bar"),
+        ]),
         Group(title: "Capture", shortcuts: [
             Shortcut(keys: "N  ⌘N", action: "New task"),
             Shortcut(keys: "↩", action: "Add"),

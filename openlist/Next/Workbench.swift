@@ -116,6 +116,13 @@ final class Workbench {
     /// The row a review script's pointer rests on, which Today's rows take
     /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
     var reviewHoverID: UUID?
+    /// Where a review script holds a task over the Calendar, which it draws
+    /// as a drag in progress ("Drop · 11:00").
+    struct ReviewDrop: Equatable {
+        let taskID: UUID
+        let start: Date
+    }
+    var reviewDrop: ReviewDrop?
     #endif
 
     // MARK: Row feedback
@@ -133,6 +140,47 @@ final class Workbench {
     var pulseListID: UUID?
     var pulseRevision = 0
     var freshBlockTaskID: UUID?
+    /// The tasks Plan just placed, in time order, whose blocks come in one
+    /// after another (MacCalendar).
+    var freshBlockQueue: [UUID] = []
+    /// An hour's height on the Calendar, which pinch and ⌘+/⌘− change.
+    var calendarHourHeight: CGFloat = NXCal.hourHeight
+    /// The pomodoro under way (MacFocus), shown full window or, shrunk, in
+    /// the menu bar.
+    var focus: NXFocus? {
+        // Kept across launches, and gone once it ends.
+        didSet {
+            guard focus?.taskID != oldValue?.taskID else { return }
+            NXFocus.Saved.write(focus, to: defaults)
+            // Closed: no phase left to end, nothing to read again.
+            if focus == nil {
+                cancelAfter(key: "focusPhase")
+                cancelAfter(key: "focusSync")
+            }
+        }
+    }
+    /// Space pressing Focus's Pause, drawn as a click's press.
+    var focusSpacePressed = false
+    @ObservationIgnored nonisolated(unsafe) private var focusQuitObserver: NSObjectProtocol?
+    /// One of Focus's controls has the keyboard, so Space presses it.
+    @ObservationIgnored var focusControlHasKeyboard = false
+    /// Focus as Openlist last kept it, for `restoreFocus`.
+    var savedFocus: NXFocus.Saved? { NXFocus.Saved.read(defaults) }
+
+    /// Keeps Focus as it is at `now`, as Openlist quits. Its round and time
+    /// are the work's, which the calendar pauses as Openlist quits.
+    func keepFocus(at now: Date = .now) {
+        NXFocus.Saved.write(focus, to: defaults, at: now)
+    }
+
+    /// Forgets a kept Focus that no longer applies.
+    func forgetSavedFocus() {
+        NXFocus.Saved.write(nil, to: defaults)
+    }
+    /// The steps Apple Intelligence suggests for a new list or a task.
+    let stepOffer = NXStepOffer()
+    /// A meeting being recorded on this Mac, and its notes being made.
+    @ObservationIgnored lazy var meeting = NXMeetingSession(workbench: self)
 
     // MARK: Tray & log
 
@@ -204,6 +252,8 @@ final class Workbench {
     var tasksMenu: NXTasksMenu?
     /// The hours a list's menu asked to edit, which Settings opens in view.
     var settingsHours: AvailabilityCategory?
+    /// A pane asked of the Settings window, which it opens on.
+    var settingsPane: NXSettingsTab?
     var captureOpen = false
     var captureText = ""
     /// What a capture closed by a click away held, all it was aimed at, the
@@ -422,12 +472,12 @@ final class Workbench {
     /// Ids each flash key still has to clear when its timer fires.
     @ObservationIgnored private var flashPending: [String: Set<UUID>] = [:]
     @ObservationIgnored private var trayTask: Task<Void, Never>?
-    @ObservationIgnored private var undoObservers: [NSObjectProtocol] = []
+    @ObservationIgnored nonisolated(unsafe) private var undoObservers: [NSObjectProtocol] = []
     /// The system's Reduce Motion, kept current while Openlist runs so the
     /// style follows the setting at once rather than at the next change of
     /// Openlist's own.
     private(set) var systemReducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    @ObservationIgnored private var accessibilityObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var accessibilityObserver: NSObjectProtocol?
     /// The tray up as the latest Redo began, so its steps can tell one they raised.
     @ObservationIgnored private var trayBeforeRedo: UUID?
     /// Opens the Settings window (Openlist ▸ Settings…), set by the main
@@ -442,6 +492,12 @@ final class Workbench {
     @ObservationIgnored private var visibleRoute: AppRoute?
     /// Called after a user schedules tasks, once their changes have been saved.
     @ObservationIgnored var onScheduleReminders: (([UUID]) -> Void)?
+
+    deinit {
+        if let focusQuitObserver { NotificationCenter.default.removeObserver(focusQuitObserver) }
+        if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
+        for observer in undoObservers { NotificationCenter.default.removeObserver(observer) }
+    }
 
     init(store: Store, navigator: Navigator, settings: AppSettings, calendar: CalendarCoordinator,
          defaults: UserDefaults? = nil, restoresSidebar: Bool = false) {
@@ -461,6 +517,11 @@ final class Workbench {
             collapsedGroups = Set((defaults?.stringArray(forKey: Self.sidebarFoldsKey) ?? []).filter(Self.isSidebarGroup))
         }
         watchWork()
+        // As Openlist quits, Focus is kept, to come back in the menu bar.
+        focusQuitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                                                   queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keepFocus() }
+        }
         accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -1110,6 +1171,12 @@ final class Workbench {
             self.flashTasks[key] = nil
             clear(self)
         }
+    }
+
+    /// Cancels what `after(_:key:_:)` set for `key`.
+    func cancelAfter(key: String) {
+        flashTasks[key]?.cancel()
+        flashTasks[key] = nil
     }
 
     func flash(_ keyPath: ReferenceWritableKeyPath<Workbench, Set<UUID>>, _ ids: [UUID], for milliseconds: Double) {
