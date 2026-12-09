@@ -247,10 +247,11 @@ final class PhoneEnvironment {
     }
 
     /// Refreshes the widgets when something they show changes without a save:
-    /// the accent, serif titles, the first weekday and the calendars.
+    /// the appearance, which the snapshot carries for them, the first weekday
+    /// and the calendars.
     private func watchWidgetInputs() {
         withObservationTracking {
-            _ = (settings.accent, settings.serifTitles, settings.firstWeekday, calendar.externalCalendars.revision)
+            _ = (settings.appearance, settings.firstWeekday, calendar.externalCalendars.revision)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.widgetPublisher.scheduleRefresh()
@@ -473,6 +474,9 @@ final class PhoneEnvironment {
         commitDrafts()
         actions.settleAll()
         guard hasBootstrapped else { return }
+        // A listening left behind (the app ended mid capture) stops showing
+        // on the Say tasks control.
+        if toBackground, !VoiceCapture.isListening { SayTasksState.set(listening: false) }
         if toBackground {
             backgroundSaveCount += 1
             saveWithBackgroundTime()

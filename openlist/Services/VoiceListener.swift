@@ -82,13 +82,17 @@ final class VoiceListener {
 
     private(set) var state: State = .idle {
         didSet {
+            // Every step while active (preparing, listening, stopping) says
+            // so again, which keeps the Say tasks control's listening fresh;
+            // the end says it once.
             let active = isActive
-            if active != wasActive { onActiveChange?(active) }
+            if active || active != wasActive { onActiveChange?(active) }
             wasActive = active
         }
     }
     @ObservationIgnored private var wasActive = false
-    /// Told when listening starts (preparing included) and when it's over.
+    /// Told as listening starts (preparing included) and at each step of it,
+    /// and when it's over.
     @ObservationIgnored var onActiveChange: ((Bool) -> Void)?
     /// Words the speech model has settled on.
     private(set) var confirmed = ""
