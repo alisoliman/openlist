@@ -252,8 +252,10 @@ final class NXFocusStatusItem: NSObject {
         if ticker == nil {
             ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 Task { @MainActor in
-                    guard let self, let focus = self.workbench?.focus else { return }
-                    self.draw(focus)
+                    guard let self, let workbench = self.workbench else { return }
+                    // Work stopped or done from elsewhere ends Focus here too.
+                    workbench.checkFocus()
+                    if let focus = workbench.focus { self.draw(focus) }
                 }
             }
         }

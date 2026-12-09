@@ -135,6 +135,8 @@ check(workbench.focus?.isPaused == false && coordinator.activeSession?.taskID ==
 workbench.skipFocusPhase()
 check(workbench.focus?.phase == .rest && workbench.focus?.round == 1 && coordinator.activeSession == nil,
       "Skip to break: the round gives way to its break, and the work pauses")
+workbench.checkFocus()
+check(workbench.focus?.phase == .rest, "a break's paused work keeps Focus open")
 workbench.skipFocusPhase()
 check(workbench.focus?.phase == .focus && workbench.focus?.round == 2 && coordinator.activeSession?.taskID == essay.id,
       "past the break, round two, and the work goes on")
@@ -146,6 +148,10 @@ workbench.focus?.round = NXFocus.rounds
 workbench.advanceFocus()
 check(workbench.focus == nil && coordinator.activeSession == nil, "the last round ends Focus and pauses the work")
 
+workbench.openFocus(on: essay.id)
+workbench.stopWork()
+workbench.checkFocus()
+check(workbench.focus == nil, "work stopped from the notch ends Focus, shrunk or not")
 workbench.openFocus(on: essay.id)
 workbench.endFocus()
 check(workbench.focus == nil && coordinator.activeSession == nil && workbench.workTask == nil, "Stop ends the work and Focus")
