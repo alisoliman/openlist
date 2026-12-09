@@ -27,6 +27,9 @@ protocol NXCaptureDraft: AnyObject, Observable {
     var captureNote: String { get set }
     /// The words kept as text, and where the card's suggestions stand.
     var captureAssist: CaptureAssist { get set }
+    /// Where what this card adds comes from, kept on each task: Mac quick
+    /// capture's, with the browser page it attached. Nil by default.
+    var captureSource: TaskSource? { get }
 }
 
 /// What a capture card keeps beside its text and note: the note line open
@@ -42,6 +45,8 @@ struct CaptureAssist: Equatable {
 }
 
 extension NXCaptureDraft {
+    var captureSource: TaskSource? { nil }
+
     var hasCaptureDraft: Bool {
         !captureText.isEmpty || !spokenTasks.isEmpty || !captureNote.isEmpty
     }
@@ -66,6 +71,7 @@ extension NXCaptureDraft {
         let screenLabel = captureLabelID.flatMap { store.label(id: $0) }.map { [$0.name.lowercased()] } ?? []
         var snapshot = parse.snapshot(dueToday: captureForToday, labels: screenLabel)
         snapshot.note = captureNote
+        snapshot.source = captureSource
         return snapshot
     }
 
@@ -258,7 +264,13 @@ extension NXCaptureDraft {
     func addSpokenTasks() -> NXCaptureOutcome {
         guard !spokenTasks.isEmpty else { return .untitled }
         let screenLabel = captureLabelID.flatMap { store.label(id: $0) }.map { [$0.name.lowercased()] } ?? []
-        let result = store.saveSpokenTasks(spokenTasks, destinationID: captureListID ?? store.inboxList()?.id,
+        // Spoken ones keep their own (voice); pasted lines take the card's.
+        let tasks = spokenTasks.map { task in
+            var task = task
+            if task.snapshot.source == nil { task.snapshot.source = captureSource }
+            return task
+        }
+        let result = store.saveSpokenTasks(tasks, destinationID: captureListID ?? store.inboxList()?.id,
                                            undatedDay: captureForToday ? NXFormat.day(offset: 0) : nil,
                                            labels: screenLabel)
         spokenTasks = result.unsaved

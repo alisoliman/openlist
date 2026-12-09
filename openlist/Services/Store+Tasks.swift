@@ -126,10 +126,14 @@ extension Store {
 
     // MARK: - Scheduling
 
+    /// Gives the task a day (or a moment), or clears it. It is no longer
+    /// Someday or an evening: `setWhen` sets those.
     func setDueDate(_ date: Date?, includesTime: Bool = false, for block: Block) {
         let previousDue = block.dueDate, wasTimed = block.includesTime
         block.dueDate = date
         block.includesTime = date == nil ? false : includesTime
+        block.somedayChosen = false
+        block.eveningChosen = false
         if date != nil { shiftReminder(on: block, fromDue: previousDue, timed: wasTimed) }
         block.touch()
 
@@ -143,14 +147,10 @@ extension Store {
         save()
     }
 
-    /// "Next week": the coming Monday, whichever day the week starts on here.
-    /// When that Monday is tomorrow it's the one after, so it never repeats Tomorrow.
+    /// "Next week": the coming Monday, or the one after when that's tomorrow
+    /// (`TaskWhen.nextWeekDay`, which the date panel shares).
     static func nextWeekDay(from now: Date = .now, calendar: Calendar = .current) -> Date {
-        let today = calendar.startOfDay(for: now)
-        guard let monday = calendar.nextDate(after: today, matching: DateComponents(weekday: 2), matchingPolicy: .nextTime)
-        else { return calendar.date(byAdding: .day, value: 7, to: today) ?? today }
-        guard calendar.dateComponents([.day], from: today, to: monday).day == 1 else { return monday }
-        return calendar.date(byAdding: .day, value: 7, to: monday) ?? monday
+        TaskWhen.nextWeekDay(from: now, calendar: calendar)
     }
 
     func setReminder(_ date: Date?, for block: Block) {
@@ -163,6 +163,8 @@ extension Store {
         // A repeating task needs a date to repeat from.
         if rule != nil, block.dueDate == nil {
             block.dueDate = Calendar.current.startOfDay(for: .now)
+            // It has a day now, so it's no longer Someday.
+            block.somedayChosen = false
         }
         block.recurrence = rule?.anchored(to: block.dueDate)
         block.touch()
@@ -176,7 +178,7 @@ extension Store {
     ///
     /// A reminder is meaningful relative to its occurrence ("15 minutes
     /// before"), so rescheduling the task has to carry it along.
-    private func shiftReminder(on block: Block, fromDue previousDue: Date?, timed wasTimed: Bool) {
+    func shiftReminder(on block: Block, fromDue previousDue: Date?, timed wasTimed: Bool) {
         guard
             let reminder = block.reminderAt,
             let previousDue,
@@ -239,6 +241,7 @@ extension Store {
         save()
     }
 
+    /// Kept for older callers; a priority now reads as the flag (`isFlagged`).
     func setPriority(_ priority: TaskPriority, for block: Block) {
         block.priority = priority
         block.touch()

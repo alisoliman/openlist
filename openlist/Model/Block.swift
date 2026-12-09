@@ -52,13 +52,28 @@ final class Block {
 
     var isCompleted: Bool = false
     var completedAt: Date?
+    /// When: the day the task is planned for (with `includesTime`, the
+    /// moment). A past one isn't late; only `deadline` is. See `when`.
     var dueDate: Date?
     /// `true` when the user picked a specific time rather than just a day.
     var includesTime: Bool = false
     var reminderAt: Date?
-    /// Starred tasks are surfaced at the top of Today and the Tasks view.
+    /// The flag. Read and write it through `isFlagged`, which a priority
+    /// from older versions also raises.
     var isStarred: Bool = false
+    /// Retained for CloudKit and backup compatibility. Nothing reads it but
+    /// `isFlagged`: a task with a priority reads as flagged.
     var priorityRaw: Int = 0
+    /// The day the task must be done by, apart from when it's planned; the
+    /// start of that day. The only date a row draws in red.
+    var deadline: Date?
+    /// Stored half of `isSomeday`, which also requires no `dueDate`, so a
+    /// day set by a version that doesn't know Someday wins.
+    var somedayChosen: Bool = false
+    /// Stored half of `isEvening`, which also requires a `dueDate`.
+    var eveningChosen: Bool = false
+    /// JSON-encoded `TaskSource`: where the task came from. See `source`.
+    var sourceData: Data?
     /// JSON-encoded `Recurrence`.
     var recurrenceData: Data?
     var labelIDs: [UUID] = []
@@ -134,6 +149,61 @@ extension Block {
         set { priorityRaw = newValue.rawValue }
     }
 
+    /// The one flag. A task starred, or given a priority by an older
+    /// version, is flagged; clearing the flag clears both, and raising it
+    /// stars the task.
+    var isFlagged: Bool {
+        get { isStarred || priorityRaw > TaskPriority.none.rawValue }
+        set {
+            isStarred = newValue
+            if !newValue { priorityRaw = TaskPriority.none.rawValue }
+        }
+    }
+
+    /// Someday: no day yet, on purpose. Setting it clears the day, its time
+    /// and its evening; giving the task a day (through `when` or the store)
+    /// clears it.
+    var isSomeday: Bool {
+        get { somedayChosen && dueDate == nil }
+        set {
+            somedayChosen = newValue
+            guard newValue else { return }
+            dueDate = nil
+            includesTime = false
+            eveningChosen = false
+        }
+    }
+
+    /// Tonight: the evening of its day. Setting it on a task with no day
+    /// plans it for this evening.
+    var isEvening: Bool {
+        get { eveningChosen && dueDate != nil }
+        set {
+            eveningChosen = newValue
+            guard newValue else { return }
+            somedayChosen = false
+            if dueDate == nil { dueDate = Calendar.current.startOfDay(for: .now) }
+        }
+    }
+
+    /// When the task is planned, as one value: its day, time, evening, or
+    /// Someday. Setting it writes all four fields together.
+    var when: TaskWhen {
+        get { TaskWhen(date: dueDate, includesTime: includesTime, isEvening: isEvening, isSomeday: isSomeday) }
+        set {
+            dueDate = newValue.date
+            includesTime = newValue.includesTime
+            eveningChosen = newValue.isEvening
+            somedayChosen = newValue.isSomeday
+        }
+    }
+
+    /// Where the task came from, if it was recorded.
+    var source: TaskSource? {
+        get { TaskSource.decode(sourceData) }
+        set { sourceData = newValue?.jsonData }
+    }
+
     var recurrence: Recurrence? {
         get { Recurrence.decode(recurrenceData) }
         set { recurrenceData = newValue?.jsonData }
@@ -206,6 +276,10 @@ extension Block {
         reminderAt = source.reminderAt
         isStarred = source.isStarred
         priorityRaw = source.priorityRaw
+        deadline = source.deadline
+        somedayChosen = source.somedayChosen
+        eveningChosen = source.eveningChosen
+        sourceData = source.sourceData
         recurrenceData = source.recurrenceData
         labelIDs = source.labelIDs
         note = source.note

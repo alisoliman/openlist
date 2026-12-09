@@ -104,8 +104,9 @@ enum NX {
     static let redText = ink
     static let amber = dynamic(light: 0x63656B, dark: 0x8A8D94, increasedLight: 0x3A3C42, increasedDark: 0xBABDC5)
     static let amberText = textSecondary
-    /// The Inbox draws in the ink, on a faint well: it has no colour of its own.
-    static let inbox = ink
+    /// The Inbox draws in the ink, on a faint well: it has no colour of its
+    /// own (`ListAccent.inboxColor`, the adaptive ink pair).
+    static let inbox = ListAccent.inboxColor
 
     // MARK: Type
 
@@ -410,6 +411,13 @@ enum NXListTone {
 
     static func text(_ hex: UInt32) -> Color {
         if let known = cache[hex] { return known }
+        // The Inbox is ink in either appearance (`ListAccent.inboxColor`).
+        if hex == ListAccent.inboxHex {
+            let ink = NX.dynamic(light: ListAccent.inboxHex, dark: ListAccent.inboxDarkHex,
+                                 increasedLight: ListAccent.inboxHex, increasedDark: ListAccent.inboxDarkHex)
+            cache[hex] = ink
+            return ink
+        }
         let light: [UInt32] = [0xFFFFFF, 0xEEECE9]
         let dark: [UInt32] = [0x000000, 0x0E0F12, 0x1A1B1F]
         let tone = NX.dynamic(light: readable(hex, darker: true, on: light, ratio: 4.5),
@@ -480,5 +488,5 @@ enum NXListTone {
 extension TaskList {
     /// The list's colour as 0xRRGGBB: the ink for the Inbox, which has no
     /// colour of its own, or its accent's.
-    @MainActor var nxHex: UInt32 { isSystemInbox ? 0x111214 : accent.hex }
+    @MainActor var nxHex: UInt32 { isSystemInbox ? ListAccent.inboxHex : accent.hex }
 }

@@ -74,6 +74,10 @@ nonisolated struct SearchProjection: Sendable {
                 symbol: block.isTask ? (completed ? "checkmark.circle" : "circle") : block.symbol,
                 field: field,
                 dueDate: block.isTask && !completed ? block.dueDate : nil,
+                deadline: block.isTask && !completed ? block.deadline : nil,
+                isSomeday: block.isTask && !completed && block.isSomeday,
+                isEvening: block.isTask && !completed && block.isEvening,
+                isFlagged: block.isTask && block.isFlagged,
                 listIcon: list.map { $0.icon.isEmpty ? "📋" : $0.icon }))
         }
         try Task.checkCancellation()

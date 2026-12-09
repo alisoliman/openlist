@@ -12,6 +12,10 @@ nonisolated struct SharedCapture: Codable, Equatable, Identifiable, Sendable {
     var text: String
     var note = ""
     var sharedAt = Date.now
+    /// The page shared, and its title, which the task keeps as its source.
+    /// Absent from shares queued by an older version.
+    var url: URL?
+    var pageTitle: String?
 }
 
 /// The shares waiting in the App Group for the app to file. The extension

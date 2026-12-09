@@ -109,6 +109,24 @@ final class VoiceListener {
     static let silenceBeforeGivingUp: TimeInterval = 10
     static let longest: TimeInterval = 90
 
+    /// How a run of listening ends.
+    enum Length: Equatable {
+        /// A spoken capture: at a pause, after a silence with nothing said,
+        /// or at `longest`.
+        case capture
+        /// A meeting: only when `stop()` is called, or at `meetingLongest`;
+        /// pauses and silence don't end it.
+        case meeting
+    }
+
+    /// The longest meeting recorded in one run.
+    static let meetingLongest: TimeInterval = 3 * 60 * 60
+
+    /// How the current run ends.
+    private(set) var length: Length = .capture
+    /// When the current run started listening, for an elapsed-time display.
+    private(set) var listeningSince: Date?
+
     @ObservationIgnored private var analyzer: SpeechAnalyzer?
     @ObservationIgnored private var capture: CaptureInputSequenceProvider?
     @ObservationIgnored private var input: AsyncStream<AnalyzerInput>.Continuation?
@@ -123,10 +141,13 @@ final class VoiceListener {
 
     /// Starts listening. `contextualStrings` are names worth recognising,
     /// such as the library's lists and labels.
-    func start(_ source: Source = .microphone, contextualStrings: [String] = [], locale: Locale = .current) {
+    func start(_ source: Source = .microphone, contextualStrings: [String] = [], locale: Locale = .current,
+               length: Length = .capture) {
         guard !isActive else { return }
         run += 1
         let run = run
+        self.length = length
+        listeningSince = nil
         confirmed = ""
         tentative = ""
         level = 0
@@ -136,6 +157,7 @@ final class VoiceListener {
         case let .fixture(text, preparing):
             confirmed = text
             state = preparing ? .preparing(progress: nil) : .listening
+            if !preparing { listeningSince = .now }
             return
         case let .fixtureFailure(failure):
             state = .failed(failure)
@@ -238,6 +260,7 @@ final class VoiceListener {
             guard self.run == run else { return }
             startedAt = .now
             lastHeard = .now
+            listeningSince = startedAt
             state = .listening
             watcher = Task { await watch(run: run) }
         } catch {
@@ -274,6 +297,10 @@ final class VoiceListener {
                 level = level * 0.6 + loudness * 0.4
             }
             let now = Date.now
+            if length == .meeting {
+                if now.timeIntervalSince(startedAt) > Self.meetingLongest { stop() }
+                continue
+            }
             let quiet = now.timeIntervalSince(lastHeard)
             if transcript.isEmpty {
                 if now.timeIntervalSince(startedAt) > Self.silenceBeforeGivingUp { stop() }

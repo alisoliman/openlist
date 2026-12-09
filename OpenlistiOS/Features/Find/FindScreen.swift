@@ -346,6 +346,7 @@ private struct FindPage: View {
 /// words lit, its open count in ink. Opens the list. At the accessibility sizes
 /// the count goes under the name, which keeps the row's width for its words.
 private struct FindListRow: View {
+    @Environment(\.colorScheme) private var colorScheme
     let list: TaskList
     let words: [String]
     let separator: OLSeparator
@@ -354,7 +355,7 @@ private struct FindListRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let hex = list.isSystemInbox ? ListAccent.inboxHex : list.accent.hex
+        let hex = list.isSystemInbox ? ListAccent.inboxHex(dark: colorScheme == .dark) : list.accent.hex
         let open = library.openCount(in: list.id)
         let stacks = dynamicTypeSize.isAccessibilitySize
         Button { env.navigator.open(.list(list.id)) } label: {

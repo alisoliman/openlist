@@ -252,6 +252,22 @@ final class QuickCaptureDraft: NXCaptureDraft {
     let voice = VoiceCapture()
     /// The Today widget asked for a task due today.
     private var dueToday = false
+    /// The browser page attached to what Quick Add saves ("From Safari"),
+    /// or what another app shared; nil for a plain quick capture.
+    private(set) var attachedSource: TaskSource?
+
+    /// Where the tasks Quick Add saves come from: the page attached or the
+    /// app that shared, else quick capture itself.
+    var captureSource: TaskSource? { attachedSource ?? .quickCapture }
+
+    /// Attaches the page `url` titled `title` that `appName` ("Safari") has
+    /// in front, as ⌥ does in MacCapture; tasks added keep it as their source.
+    func attachBrowserPage(title: String?, url: URL?, appName: String? = nil) {
+        attachedSource = .browser(title: title, url: url, appName: appName)
+    }
+
+    /// Takes the attached page off (its ×).
+    func detachPage() { attachedSource = nil }
 
     var canUndoCapture: Bool {
         guard notice != nil, !voice.isActive, let undoBatch, let undoWorkbench,
@@ -274,6 +290,8 @@ final class QuickCaptureDraft: NXCaptureDraft {
 
     func endPresentation() {
         invalidateFeedback()
+        // A page attached to a draft that was added, or emptied, goes with it.
+        if !hasCaptureDraft { attachedSource = nil }
         voice.preserveForReview()
         voice.applicationResignedActive()
     }
@@ -304,7 +322,12 @@ final class QuickCaptureDraft: NXCaptureDraft {
         let chosen = store.list(id: request.listID).flatMap { $0.isEffectivelyArchived ? nil : $0 }
         captureListID = chosen?.id ?? store.inboxList()?.id
         dueToday = request.dueToday
-        if let text = request.text { takeShared(text, note: request.note) }
+        if let text = request.text {
+            takeShared(text, note: request.note)
+            // Shared through Services or the Share sheet, with the link it came from.
+            let link = request.note.flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            attachedSource = .shareSheet(url: link.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil })
+        }
     }
 }
 

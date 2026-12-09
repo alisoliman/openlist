@@ -112,9 +112,106 @@ chips/pills fully round (height 32–44), dock 30–32 tall-radius capsule, the
 + is a 60 pt ink circle. Mac: sidebar 22 radius inset 16 from the window,
 rows 9–10, panels 16–18, buttons 10, key caps 5.
 
-Motion: buttons press to 0.96 scale (100 ms); panels and sheets spring in;
+Motion: see "Motion and micro-interactions" below. In short: buttons press to 0.96 scale (100 ms); panels and sheets spring in;
 the toast slides up; completion per `PhoneComplete` (below). Reduce Motion
 swaps movement for fades.
+
+## Motion and micro-interactions
+
+Motion is part of the spec, not polish: a screen isn't done until its
+interactions move as below. The artboards show motion as storyboards
+(`PhoneComplete` steps 1–4, `PhoneMagicPlus`, `PhoneLongPress`,
+`PhoneSwipeDate`, `PhoneSelect`, `PhoneVoice`) and in the prototypes'
+scripts and CSS (`OneClickDate`, `MacInbox`: `button:active` scale .96 over
+100 ms, hover wells `rgba(17,18,20,.06)`, filled buttons `brightness(.94)`
+on hover, toasts for 4 s). Each milestone ships the motion of the surfaces it
+builds and checks it on the running app: a screen recording or frame
+sequence per item (keep them in `build/motion/`), and again with Reduce
+Motion on.
+
+Rules everywhere:
+- Springs, not curves: `.snappy` (~0.3 s) for state changes, `.smooth`
+  (~0.35 s) for sheets and panels, `.bouncy` only for the completion tick and
+  the lifted +. Linear only for timers and progress.
+- Press: every custom tappable scales to 0.96 (100 ms) and back, through one
+  shared button style. Mac adds hover wells (120 ms ease; dark `.07` white)
+  on rows, icon buttons and sidebar items, and filled buttons dim to .94.
+- Haptics (iOS `sensoryFeedback`): light impact on completing; selection on
+  chip, tile, segment and swipe thresholds; success on filing and "File
+  all"; rigid on picking up the +, soft on dropping it; warning on Trash.
+  Mac: trackpad alignment feedback when a calendar drag snaps to a slot.
+- Numbers roll (`contentTransition(.numericText())`): counts ("3 to file",
+  "3 selected", "4 done", streaks, progress dashes), timers, the date chip's
+  label when it changes. Progress rings animate their trim, including the
+  Today tab's ring.
+- Symbols animate where it means something (`symbolEffect`): mic while
+  listening, flag on toggle, play/pause replace, ✦ appearing.
+- Lists never jump: insertions and removals move and fade; a row that moves
+  section (filed, re-dated, completed) travels there when it stays on
+  screen; filtering and grouping animate.
+- Toasts rise 12 pt and fade in on a spring, leave by fading down; Undo
+  brings the row back to where it was, animated.
+- Panels grow from what opened them (the Mac date panel from its chip, the
+  long-press menu from the row); ⌘K and Quick capture scale from 0.98 and
+  fade in under 200 ms; the Mac schedule rail slides in from the trailing
+  edge; selection wells (dock, sidebar, ⌘K results) slide between items.
+- Reduce Motion swaps movement and scale for short cross-fades (≤ 200 ms)
+  and drops bounce; haptics stay. Animate transforms and opacity, not
+  layout, so it holds 120 Hz.
+
+Per surface:
+- iPhone dock: the selected well slides between tabs; the Today ring fills
+  as tasks finish.
+- The + (`PhoneMagicPlus`): press, then hold to lift (scale 1.08, shadow
+  `0 22 40 rgba(17,18,20,.35)`); it follows the finger, rows part to show
+  where the task will go, dropping settles it there and opens New task in
+  place; letting go elsewhere springs it home.
+- Finishing (`PhoneComplete`): the ring fills and the tick springs in with
+  a light haptic and a soft click; the row stays dimmed for 5 s with an undo
+  countdown on its ring (tap to undo, reversing the animation); then it
+  slides right (70 pt, fading to .35) and collapses into "Done today", whose
+  count rolls. Mac: the same tick and fade, with ⌘Z.
+- Swipes: the row follows the finger with rubber-banding; the date (right)
+  or select (left) glyph scales in, with a selection haptic, past the
+  threshold; letting go opens the date sheet or enters select mode, where
+  the select bar replaces the dock from below and dragging down the right
+  edge selects row by row with a tick each.
+- Long press (`PhoneLongPress`): the row lifts (slight scale, shadow, the
+  rest dims and blurs) and the menu springs out from it.
+- Pull-down search: the field stretches in as you pull, with a haptic at
+  the threshold; letting go focuses it.
+- Date sheet and panel: a tap presses, ticks, closes and the row's label
+  rolls to the new value (or the row moves); the "understood" line updates
+  as you type with a cross-fade; 1–7 and arrow keys move a sliding
+  highlight on Mac.
+- Filing (`PhoneInbox`, `MacInbox`): the filed card leaves toward its list
+  and the next one comes in; progress dashes fill; chips cross-fade when
+  changed; "File all as suggested" files them one after another; the
+  empty state fades in. Mac: the selected capture expands into its card
+  (height animates) and selection moves to the next.
+- Capture and ⌘K: tokens get their wash as they're recognised; suggestions
+  and results update without jumping; the attachment chip slides in and ×
+  collapses it; the ✓ fills when there's something to add.
+- Voice and meetings: the waveform follows the real input level; heard
+  words turn from grey to ink as they're understood; the preview card grows
+  as steps appear; the recording dot pulses and the elapsed time rolls;
+  "Summarising" shows progress; action items arrive one by one.
+- Suggested steps (`PhoneDraft`): steps arrive staggered (fade and rise);
+  ✓ turns the dashed ring solid; × collapses the row.
+- Focus: the ring timer drains continuously, the current pomodoro dot
+  fills, digits roll, Pause/Play replace each other; opening Focus zooms
+  from the Up next block or row.
+- Morning card: drops in from the top; "Move all to today" moves the titles
+  into Today.
+- Calendars: pinch zooms continuously between days and hours (no cut); on
+  Mac a dragged task shows "Drop · 11:00" snapping to 15 minutes, and Plan
+  places the unplanned tasks into free time one after another.
+- Activity: the heatmap fades in by week the first time; hovering a day on
+  Mac shows its count.
+- Agent review: accepting or undoing a change animates its row away or back.
+- Widgets and Live Activity: counts roll between timeline entries, the
+  timer is a live `Text(timerInterval:)`, interactive buttons tick with the
+  widget's transition, the Dynamic Island expands between its states.
 
 ## Information architecture
 

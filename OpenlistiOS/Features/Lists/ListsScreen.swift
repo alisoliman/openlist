@@ -138,6 +138,7 @@ struct ListsScreen: View {
 /// A list's card on the shelf (Lists, and a list's page for the lists inside
 /// it), with its figures from the library.
 struct ListShelfCard: View {
+    @Environment(\.colorScheme) private var colorScheme
     let list: TaskList
     var shadow: OLShadow?
     let action: () -> Void
@@ -146,7 +147,7 @@ struct ListShelfCard: View {
 
     var body: some View {
         let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
-        OLListShelfCard(title: list.displayTitle, icon: list.icon, hex: list.isSystemInbox ? ListAccent.inboxHex : list.accent.hex,
+        OLListShelfCard(title: list.displayTitle, icon: list.icon, hex: list.isSystemInbox ? ListAccent.inboxHex(dark: colorScheme == .dark) : list.accent.hex,
                         open: figures.open, total: figures.total, detail: library.cardDetail(for: list),
                         note: figures.note(now: env.now, calendar: env.settings.calendar), shadow: shadow, action: action)
     }

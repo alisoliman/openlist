@@ -76,6 +76,38 @@ if phase == "read-closed" {
     exit(0)
 }
 
+// A library saved before Openlist 2030 (`Pre2030Fixture`, built with the
+// Block model of that time): a restore reads it closed through a private
+// migrated copy, and the app opens it in place, its tasks with no deadline,
+// not Someday or Tonight, no source, and their priority read as the flag.
+if phase == "read-pre2030" {
+    let source = root.appendingPathComponent("Source.store")
+    let reader = try BackupSnapshotReader(schema: AppPersistence.schema)
+    let scratch = root.appendingPathComponent("Scratch", isDirectory: true)
+    try manager.createDirectory(at: scratch, withIntermediateDirectories: true)
+    let read = try reader.readClosedStore(at: source, settings: LibraryBackupSettings(defaults: defaults), temporaryDirectory: scratch)
+    let planned = read.blocks.first { $0.text == "Planned before 2030" }
+    check(read.blocks.count == 2 && planned?.dueDate == Date(timeIntervalSinceReferenceDate: 700_000_000) && planned?.includesTime == true,
+          "A pre-2030 library is recognised and read closed with its tasks")
+    check(read.blocks.allSatisfy { $0.deadline == nil && !$0.somedayChosen && !$0.eveningChosen && $0.sourceData == nil },
+          "Its tasks read with no deadline, Someday, Tonight or source")
+    let opened = try AppPersistence.open(at: source, iCloudUnavailableReason: "Isolated pre-2030 fixture").container
+    let tasks = try opened.mainContext.fetch(FetchDescriptor<Block>(sortBy: [SortDescriptor(\.sortIndex)]))
+    check(tasks.count == 2 && tasks.allSatisfy { $0.deadline == nil && !$0.isSomeday && !$0.isEvening && $0.source == nil },
+          "The app opens a pre-2030 library in place with the new fields empty")
+    check(tasks[0].isFlagged && !tasks[1].isFlagged, "A task's old priority reads as the flag")
+    check(tasks[0].recurrence?.weekdays == [2] && tasks[0].recurrence?.isPaused == false && tasks[0].when.includesTime,
+          "Its repeat rule, saved before pausing, reads unpaused")
+    tasks[1].isSomeday = true
+    tasks[0].deadline = Date(timeIntervalSinceReferenceDate: 700_086_400)
+    try opened.mainContext.save()
+    let reopened = try reader.read(at: source, settings: LibraryBackupSettings(defaults: defaults))
+    check(reopened.blocks.contains { $0.somedayChosen } && reopened.blocks.contains { $0.deadline != nil },
+          "The migrated library keeps the new fields once written")
+    print("\(checks) pre-2030 library checks passed")
+    exit(0)
+}
+
 if phase.hasPrefix("crash-") || phase == "resume-journal" {
     let fixture = try LibraryBackupPackage.read(at: package)
     let reader = try BackupSnapshotReader(schema: AppPersistence.schema)
@@ -185,7 +217,10 @@ task.deferredUntil = fixedDate.addingTimeInterval(9000)
 task.keepsSessionsTogether = true; task.tracksAwayFromMac = true
 task.calendarOccurrenceID = UUID()
 task.inboxMembershipData = try LegacyInboxMembership.included(order: 19.25, occurrenceID: task.occurrenceID).encoded()
+task.deadline = fixedDate.addingTimeInterval(86_400 * 3); task.eveningChosen = true
+task.source = .browser(title: "TAP Air Portugal · Amsterdam → Lisbon", url: URL(string: "https://example.com/flight"), appName: "Safari")
 let child = Block(kind: .task, text: "Nested child", listID: list.id, parentID: task.id, sortIndex: 0.125)
+child.isSomeday = true; child.source = .agent("Claude")
 let heading = Block(kind: .heading2, text: "Nested section", listID: list.id, parentID: child.id)
 let image = Block(kind: .image, text: "", listID: list.id, parentID: heading.id)
 image.mediaFilename = "image-original.png"; image.mediaData = Data(repeating: 0x5A, count: 1_048_593)
@@ -262,6 +297,10 @@ for index in oldSnapshot.lists.indices {
 for index in oldSnapshot.blocks.indices {
     oldSnapshot.blocks[index].inboxMembershipData = nil
     oldSnapshot.blocks[index].mediaData = nil
+    oldSnapshot.blocks[index].deadline = nil
+    oldSnapshot.blocks[index].somedayChosen = false
+    oldSnapshot.blocks[index].eveningChosen = false
+    oldSnapshot.blocks[index].sourceData = nil
 }
 for index in oldSnapshot.attachments.indices { oldSnapshot.attachments[index].contentData = nil }
 let oldBytes = try JSONEncoder().encode(oldSnapshot)
@@ -288,6 +327,42 @@ for version in [2, 3, 4] {
 }
 var disguisedCover = validated.snapshot; disguisedCover.version = 3
 rejects("Older backup version cannot silently carry unsupported cover data") { try disguisedCover.upgradeToCurrentVersion() }
+
+// Version 6 carries the deadline, Someday, Tonight and source; a version 5
+// backup, written before them, has none of their keys and reads as none.
+let savedTask = validated.snapshot.blocks.first { $0.id == task.id }!
+let savedChild = validated.snapshot.blocks.first { $0.id == child.id }!
+check(savedTask.deadline == task.deadline && savedTask.eveningChosen && savedTask.sourceData == task.sourceData
+      && savedChild.somedayChosen && TaskSource.decode(savedChild.sourceData)?.agentName == "Claude",
+      "The package keeps each task's deadline, Someday, Tonight and source")
+check(validated.manifest.version == 6 && LibraryBackup.readableVersions.contains(5), "The format is version 6 and still reads version 5")
+var version5 = validated.snapshot
+version5.version = 5
+for index in version5.blocks.indices {
+    version5.blocks[index].deadline = nil
+    version5.blocks[index].somedayChosen = false
+    version5.blocks[index].eveningChosen = false
+    version5.blocks[index].sourceData = nil
+}
+var version5JSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(version5)) as! [String: Any]
+version5JSON["blocks"] = (version5JSON["blocks"] as! [[String: Any]]).map { block in
+    block.filter { !["deadline", "somedayChosen", "eveningChosen", "sourceData"].contains($0.key) }
+}
+let version5Bytes = try JSONSerialization.data(withJSONObject: version5JSON)
+check(!String(decoding: version5Bytes, as: UTF8.self).contains("somedayChosen"), "The version 5 fixture has no 2030 keys")
+var decodedVersion5 = try JSONDecoder().decode(LibraryBackup.self, from: version5Bytes)
+check(decodedVersion5.blocks.allSatisfy { $0.deadline == nil && !$0.somedayChosen && !$0.eveningChosen && $0.sourceData == nil },
+      "A version 5 backup decodes with no deadline, Someday, Tonight or source")
+try decodedVersion5.upgradeToCurrentVersion()
+check(decodedVersion5.version == LibraryBackup.currentVersion && decodedVersion5.blocks.count == validated.snapshot.blocks.count,
+      "A version 5 backup upgrades with every line")
+var disguised2030 = validated.snapshot; disguised2030.version = 5
+rejects("A version 5 backup cannot carry 2030 fields") { try disguised2030.upgradeToCurrentVersion() }
+var brokenVersion5 = version5JSON
+brokenVersion5["blocks"] = (version5JSON["blocks"] as! [[String: Any]]).map { $0.filter { $0.key != "isStarred" } }
+rejects("Fields every version has stay required") {
+    _ = try JSONDecoder().decode(LibraryBackup.self, from: JSONSerialization.data(withJSONObject: brokenVersion5))
+}
 
 let upgradedURL = try BackupStagedStore.create(from: upgraded.snapshot, in: root.appendingPathComponent("UpgradedV1"), using: reader)
 let upgradedRead = try reader.read(at: upgradedURL, settings: upgraded.snapshot.settings, createdAt: upgraded.snapshot.createdAt)

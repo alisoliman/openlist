@@ -16,10 +16,22 @@ struct ParsedSchedule: Equatable {
     /// What each of `consumedRanges` was read as, in the same order, so a
     /// caller can mark up the repeat rule, day and time it found.
     var consumedParts: [Part] = []
+    /// "someday": no day, on purpose. `date` is nil.
+    var isSomeday = false
+    /// "tonight": the evening of `date`, today.
+    var isEvening = false
 
     enum Part: Equatable { case recurrence, day, time }
 
-    var isEmpty: Bool { date == nil && recurrence == nil }
+    var isEmpty: Bool { date == nil && recurrence == nil && !isSomeday }
+
+    /// What it plans the task for, as the store's `setWhen` takes it; nil
+    /// when it names no day (or names only a repeat rule's).
+    var when: TaskWhen? {
+        if isSomeday { return .someday }
+        guard let date else { return nil }
+        return TaskWhen(date: date, includesTime: includesTime, isEvening: isEvening)
+    }
 }
 
 /// Recognises natural-language dates, times and repeat rules inside task text.
@@ -33,28 +45,35 @@ enum DateParser {
     /// Scans `text` and returns everything it recognised.
     ///
     /// - Parameter reference: the "now" the phrases are relative to.
-    static func parse(_ text: String, reference: Date = .now) -> ParsedSchedule {
+    static func parse(_ text: String, reference: Date = .now, calendar: Calendar = .current) -> ParsedSchedule {
         let ns = text as NSString
         var consumed: [NSRange] = []
+
+        // "someday" plans no day at all, so nothing else is read as one.
+        if let range = firstMatch(pattern: "\\bsome\\s?day\\b", in: ns, avoiding: consumed) {
+            return ParsedSchedule(consumedRanges: [range], consumedParts: [.day], isSomeday: true)
+        }
 
         let recurrence = matchRecurrence(in: ns, consumed: &consumed)
         // Ranges consumed by the repeat rule must not be mistaken for a day
         // phrase when deciding whether a bare past time rolls to tomorrow.
         let consumedByRecurrence = consumed.count
-        var day = matchDay(in: ns, reference: reference, consumed: &consumed)
+        var day = matchDay(in: ns, reference: reference, calendar: calendar, consumed: &consumed)
         let consumedByDay = consumed.count
+        // "tonight" is today's evening, which Today keeps apart.
+        let isEvening = consumedByDay > consumedByRecurrence
+            && ns.substring(with: consumed[consumedByRecurrence]).lowercased() == "tonight"
         let time = matchTime(in: ns, consumed: &consumed)
 
         // A repeat rule that names weekdays, with no explicit day, starts on
         // the first day it matches, time included: "every monday" typed on a
         // Saturday means next Monday, and "every monday 9am" typed on a Monday
         // after nine means the Monday after.
-        let calendar = Calendar.current
         let today = calendar.startOfDay(for: reference)
         var startsOnRuleDay = false
         if day == nil, let recurrence, recurrence.frequency == .weekly, !recurrence.weekdays.isEmpty {
             var first = firstMatchingDay(from: today, weekdays: recurrence.weekdays, calendar: calendar)
-            if let time, let start = combine(day: first, time: time, reference: reference, hadExplicitDay: true),
+            if let time, let start = combine(day: first, time: time, reference: reference, hadExplicitDay: true, calendar: calendar),
                start < reference, let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) {
                 first = firstMatchingDay(from: tomorrow, weekdays: recurrence.weekdays, calendar: calendar)
             }
@@ -74,10 +93,10 @@ enum DateParser {
                 // A day phrase was matched only if something beyond the repeat
                 // rule and the time itself was consumed.
                 let hadExplicitDay = startsOnRuleDay || consumed.count > consumedByRecurrence + 1
-                resolved = combine(day: day, time: time, reference: reference, hadExplicitDay: hadExplicitDay)
+                resolved = combine(day: day, time: time, reference: reference, hadExplicitDay: hadExplicitDay, calendar: calendar)
                 includesTime = true
             } else {
-                resolved = Calendar.current.startOfDay(for: day)
+                resolved = calendar.startOfDay(for: day)
             }
         }
 
@@ -85,7 +104,7 @@ enum DateParser {
         // Weekly rules typed as "every tuesday" carry their weekday from the
         // day phrase when the rule itself did not name one.
         if var rule = recurrenceResult, rule.frequency == .weekly, rule.weekdays.isEmpty, let resolved {
-            rule.weekdays = [Calendar.current.component(.weekday, from: resolved)]
+            rule.weekdays = [calendar.component(.weekday, from: resolved)]
             recurrenceResult = rule
         }
 
@@ -96,8 +115,100 @@ enum DateParser {
             consumedRanges: consumed,
             consumedParts: consumed.indices.map {
                 $0 < consumedByRecurrence ? .recurrence : $0 < consumedByDay ? .day : .time
-            }
+            },
+            isEvening: isEvening && resolved != nil
         )
+    }
+
+    // MARK: - The date panel's type box
+
+    /// Reads what's typed in the date panel's box ("Type a date or time"),
+    /// the whole of it, as the design's panel does: `fri 3pm`, `3pm` (today),
+    /// `15:00`, `9am`, `12am`, `tomorrow` or `tom`, `tonight` or `evening`,
+    /// `someday`, `next week`, a weekday (`fri`, `friday`, `next friday`),
+    /// and any other phrase `parse` reads whole ("25 dec", "in 3 days").
+    /// Words being typed count as soon as they're unambiguous: `tod`, `tom`,
+    /// `some`, `toni`, `eve`, `next w`, `thu`. Nil when it isn't understood,
+    /// so the panel shows nothing to apply.
+    static func parseWhen(_ text: String, reference: Date = .now, calendar: Calendar = .current) -> TaskWhen? {
+        var words = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        guard !words.isEmpty else { return nil }
+        let today = calendar.startOfDay(for: reference)
+
+        // A time at the end: "3pm", "3:30 pm", "15:00", "9am"; "at" before it goes too.
+        var time: (hour: Int, minute: Int)?
+        let typedTime = "(?:^|\\s)(?:at\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?$"
+        if let match = cache.regex(for: typedTime)?.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)),
+           let whole = Range(match.range, in: words),
+           match.range(at: 2).location != NSNotFound || match.range(at: 3).location != NSNotFound {
+            // A bare number at the end ("dec 25") is a day, not a time.
+            let ns = words as NSString
+            var hour = Int(ns.substring(with: match.range(at: 1))) ?? 0
+            let minute = match.range(at: 2).location == NSNotFound ? 0 : Int(ns.substring(with: match.range(at: 2))) ?? 0
+            let meridiem = match.range(at: 3).location == NSNotFound ? nil : ns.substring(with: match.range(at: 3))
+            if let meridiem {
+                guard (1...12).contains(hour) else { return nil }
+                if meridiem.hasPrefix("p"), hour < 12 { hour += 12 }
+                if meridiem.hasPrefix("a"), hour == 12 { hour = 0 }
+            }
+            guard hour < 24, minute < 60 else { return nil }
+            time = (hour, minute)
+            words = String(words[..<whole.lowerBound]).trimmingCharacters(in: .whitespaces)
+        }
+        func on(_ day: Date, evening: Bool = false) -> TaskWhen {
+            if let time {
+                let when = TaskWhen.day(day, hour: time.hour, minute: time.minute, calendar: calendar)
+                return evening ? TaskWhen(date: when.date, includesTime: true, isEvening: true) : when
+            }
+            return evening ? .evening(of: day, calendar: calendar) : .day(day, calendar: calendar)
+        }
+        func later(_ days: Int) -> Date { calendar.date(byAdding: .day, value: days, to: today) ?? today }
+
+        // A day with "evening" or "night" after it is that day's evening.
+        var evening = false
+        for suffix in [" evening", " eve", " night"] where words.hasSuffix(suffix) {
+            words = String(words.dropLast(suffix.count))
+            evening = true
+        }
+        if words.isEmpty { return on(today, evening: evening) }
+        if "today".hasPrefix(words), words.count >= 3 { return on(today, evening: evening) }
+        if words.hasPrefix("tom") && ("tomorrow".hasPrefix(words) || words == "tom") || ["tmr", "tmrw"].contains(words) {
+            return on(later(1), evening: evening)
+        }
+        if words.count >= 4, "someday".hasPrefix(words) || words == "some day" { return .someday }
+        if words.count >= 4, "tonight".hasPrefix(words) { return on(today, evening: true) }
+        if words.count >= 3, "evening".hasPrefix(words) { return on(today, evening: true) }
+        // "next w", or "next wee" on, is next week; "next we" may yet be
+        // "next wednesday", and "next wed" is.
+        if words == "next w" || words.count >= 8 && "next week".hasPrefix(words) {
+            return on(TaskWhen.nextWeekDay(from: reference, calendar: calendar), evening: evening)
+        }
+        // A weekday as far as it's been typed: "thu", "thurs", "next fri".
+        let next = words.hasPrefix("next ")
+        let name = next ? String(words.dropFirst(5)) : words
+        let weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        if name.count >= 3, let weekday = weekdays.firstIndex(where: { $0.hasPrefix(name) }) {
+            let target = day(of: weekday + 1, after: today, next: next, calendar: calendar) ?? today
+            return on(target, evening: evening)
+        }
+
+        // Anything else `parse` reads with nothing left over: "25 dec", "in 3 days".
+        let parsed = parse(words, reference: reference, calendar: calendar)
+        guard parsed.recurrence == nil, !parsed.isEmpty else { return nil }
+        let rest = NSMutableString(string: words)
+        for range in parsed.consumedRanges.sorted(by: { $0.location > $1.location }) {
+            rest.replaceCharacters(in: range, with: " ")
+        }
+        let leftover = (rest as String).split(separator: " ").filter { !["on", "at", "by", "the"].contains($0) }
+        guard leftover.isEmpty else { return nil }
+        if parsed.isSomeday { return .someday }
+        guard let date = parsed.date else { return nil }
+        if parsed.includesTime || time == nil {
+            return TaskWhen(date: parsed.includesTime ? date : calendar.startOfDay(for: date),
+                            includesTime: parsed.includesTime, isEvening: parsed.isEvening || evening)
+        }
+        return on(date, evening: evening)
     }
 
     // MARK: - Day phrases
@@ -107,8 +218,7 @@ enum DateParser {
         var minute: Int
     }
 
-    private static func matchDay(in ns: NSString, reference: Date, consumed: inout [NSRange]) -> Date? {
-        let calendar = Calendar.current
+    private static func matchDay(in ns: NSString, reference: Date, calendar: Calendar, consumed: inout [NSRange]) -> Date? {
         let today = calendar.startOfDay(for: reference)
 
         // Relative keywords, longest first so "the day after tomorrow" wins.
@@ -117,8 +227,8 @@ enum DateParser {
             ("day after tomorrow", { calendar.date(byAdding: .day, value: 2, to: $0) }),
             ("next weekend", { nextWeekend(after: $0, calendar: calendar) }),
             ("this weekend", { upcomingWeekend(from: $0, calendar: calendar) }),
-            // Next Monday, the start of next week, as the design's capture reads it.
-            ("next week", { nextOccurrence(of: 2, from: $0, calendar: calendar, skipToday: true) }),
+            // The coming Monday, or the one after when that's tomorrow (`TaskWhen.nextWeekDay`).
+            ("next week", { TaskWhen.nextWeekDay(from: $0, calendar: calendar) }),
             ("next month", { calendar.date(byAdding: .month, value: 1, to: $0) }),
             ("next year", { calendar.date(byAdding: .year, value: 1, to: $0) }),
             ("end of week", { endOfWeek(from: $0, calendar: calendar) }),
@@ -145,14 +255,15 @@ enum DateParser {
             return calendar.date(byAdding: unit, value: value, to: unit == .hour || unit == .minute ? reference : today)
         }
 
-        // "next monday", "on friday", "monday"
-        if let (range, weekday, forceNext) = matchWeekday(in: ns, avoiding: consumed) {
+        // "next monday", "on friday", "monday", "this friday"
+        if let (range, weekday, qualifier) = matchWeekday(in: ns, avoiding: consumed) {
             consumed.append(range)
-            return nextOccurrence(of: weekday, from: today, calendar: calendar, skipToday: forceNext)
+            if qualifier == "this" { return nextOccurrence(of: weekday, from: today, calendar: calendar, skipToday: false) }
+            return day(of: weekday, after: today, next: qualifier == "next", calendar: calendar)
         }
 
         // Numeric and month-name dates.
-        if let result = matchExplicitDate(in: ns, reference: reference, consumed: &consumed) {
+        if let result = matchExplicitDate(in: ns, reference: reference, calendar: calendar, consumed: &consumed) {
             return result
         }
 
@@ -185,7 +296,7 @@ enum DateParser {
     private static func matchWeekday(
         in ns: NSString,
         avoiding consumed: [NSRange]
-    ) -> (NSRange, Int, Bool)? {
+    ) -> (NSRange, Int, String)? {
         let names = "sunday|sun|monday|mon|tuesday|tue|tues|wednesday|wed|thursday|thu|thur|thurs|friday|fri|saturday|sat"
         let pattern = "\\b(next|this|on|coming)?\\s*(\(names))\\b"
         guard let match = firstMatchResult(pattern: pattern, in: ns, avoiding: consumed) else { return nil }
@@ -195,15 +306,26 @@ enum DateParser {
             : ns.substring(with: match.range(at: 1)).lowercased()
         let name = ns.substring(with: match.range(at: 2)).lowercased()
         guard let weekday = weekdayValue(name) else { return nil }
-        return (match.range, weekday, qualifier == "next" || qualifier == "coming")
+        return (match.range, weekday, qualifier)
+    }
+
+    /// A weekday as the owner's date panel reads it (OneClickDate's
+    /// `parse()`): its next occurrence after today, a week on when it is
+    /// today's ("sat" on a Saturday is next Saturday, never today), and with
+    /// "next" a week after that ("next fri" on Saturday 5 is Friday 18).
+    /// "next <today's weekday>" is a week on, as the bare one is.
+    static func day(of weekday: Int, after today: Date, next: Bool, calendar: Calendar = .current) -> Date? {
+        let delta = (weekday - calendar.component(.weekday, from: today) + 7) % 7
+        let days = next ? (delta == 0 ? 7 : delta + 7) : (delta == 0 ? 7 : delta)
+        return calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: today))
     }
 
     private static func matchExplicitDate(
         in ns: NSString,
         reference: Date,
+        calendar: Calendar,
         consumed: inout [NSRange]
     ) -> Date? {
-        let calendar = Calendar.current
         let months = "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec"
 
         // ISO style: 2026-12-25
@@ -252,7 +374,7 @@ enum DateParser {
                 year = raw < 100 ? 2_000 + raw : raw
             }
 
-            let monthFirst = localePrefersMonthFirst()
+            let monthFirst = localePrefersMonthFirst(calendar.locale ?? .current)
             var day = monthFirst ? second : first
             var month = monthFirst ? first : second
             // Fall back to the other reading when the preferred one is impossible.
@@ -414,8 +536,7 @@ enum DateParser {
 
     // MARK: - Assembly helpers
 
-    private static func combine(day: Date, time: TimeOfDay, reference: Date, hadExplicitDay: Bool) -> Date? {
-        let calendar = Calendar.current
+    private static func combine(day: Date, time: TimeOfDay, reference: Date, hadExplicitDay: Bool, calendar: Calendar) -> Date? {
         var components = calendar.dateComponents([.year, .month, .day], from: day)
         components.hour = time.hour
         components.minute = time.minute
@@ -536,8 +657,8 @@ enum DateParser {
         }
     }
 
-    private static func localePrefersMonthFirst() -> Bool {
-        let template = DateFormatter.dateFormat(fromTemplate: "yMd", options: 0, locale: .current) ?? "M/d/y"
+    private static func localePrefersMonthFirst(_ locale: Locale) -> Bool {
+        let template = DateFormatter.dateFormat(fromTemplate: "yMd", options: 0, locale: locale) ?? "M/d/y"
         guard let month = template.firstIndex(where: { $0 == "M" }),
               let day = template.firstIndex(where: { $0 == "d" }) else { return true }
         return month < day
