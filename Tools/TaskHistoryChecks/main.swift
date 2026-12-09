@@ -328,7 +328,9 @@ check(seeded.allLists(includeArchived: true).filter { !$0.isSystemInbox }.map { 
 let seededEvents = try events(seeded)
 let seededCompletions = seededEvents.filter { $0.kind == .completed }
 let seededTrash = seededEvents.filter { $0.kind == .deleted }
-check(seededCompletions.count == 81 && seededTrash.count == 3 && seededCompletions.count + seededTrash.count == seededEvents.count,
+// 81 in Activity's twelve weeks, and the four long-done tasks the Inbox's
+// suggestions read, five months before.
+check(seededCompletions.count == 85 && seededTrash.count == 3 && seededCompletions.count + seededTrash.count == seededEvents.count,
       "sample seeding records only the completions and trash it shows, no fabricated creation or edit history")
 check(seededCompletions.allSatisfy { event in event.change?.completedAt.map { abs($0.timeIntervalSince(event.timestamp)) < 1 } == true },
       "each sample completion's entry is stamped at the moment it was completed")
