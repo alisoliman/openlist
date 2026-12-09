@@ -1347,7 +1347,7 @@ enum NXPalette {
                       run: act { workbench.fit($0) }),
             NXCommand(id: "work", icon: "play.fill", label: "Start Working", needsTarget: true,
                       run: act { workbench.startWork($0[0]) }),
-            NXCommand(id: "star", icon: "star", label: "Star", key: "F", needsTarget: true,
+            NXCommand(id: "star", icon: "flag", label: "Flag", key: "F", needsTarget: true,
                       run: act { workbench.star($0) }),
         ]
         // Snooze is the Inbox's: elsewhere a task's day or plan says when it's for.
@@ -1373,7 +1373,12 @@ enum NXPalette {
                           if !workbench.isTaskPageOpen, env.navigator.openTaskID != ids[0] { workbench.inspect(ids[0]) }
                           workbench.toggleTaskPage()
                       }),
-            NXCommand(id: "trash", icon: "trash", label: "Move to Trash", key: "D", tone: NX.redText, needsTarget: true,
+            NXCommand(id: "date", icon: "calendar", label: "Change Date…", key: "D", needsTarget: true,
+                      run: act { ids in
+                          let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
+                          workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
+                      }),
+            NXCommand(id: "trash", icon: "trash", label: "Move to Trash", key: "⌫", tone: NX.redText, needsTarget: true,
                       navigates: true, run: act { workbench.trash($0) }),
             NXCommand(id: "new", icon: "plus.circle", label: "New Task…", key: "N") { workbench.openCapture() },
             NXCommand(id: "search", icon: "magnifyingglass", label: "Search", key: "/") { env.navigator.isSearchOpen = true },

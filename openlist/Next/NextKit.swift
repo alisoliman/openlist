@@ -419,7 +419,6 @@ struct NXHoverButtonStyle: ButtonStyle {
     }
 
     private struct HoverBody: View {
-        @Environment(\.nextStyle) private var nextStyle
         let configuration: Configuration
         let style: NXHoverButtonStyle
         @State private var hovering = false
@@ -437,7 +436,7 @@ struct NXHoverButtonStyle: ButtonStyle {
                 // as it lets go, so a click always feels heard. Only the
                 // scale animates: a label the action changes changes at once.
                 // Reduce Motion keeps the fill alone.
-                .animation(NX.ease(100)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+                .nxPress(pressed)
                 .onHover { hovering = $0 }
         }
     }
@@ -451,13 +450,10 @@ struct NXPressStyle: ButtonStyle {
     }
 
     private struct PressBody: View {
-        @Environment(\.nextStyle) private var nextStyle
         let configuration: Configuration
 
         var body: some View {
-            let pressed = configuration.isPressed
-            configuration.label
-                .animation(NX.ease(100)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+            configuration.label.nxPress(configuration.isPressed)
         }
     }
 }

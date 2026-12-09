@@ -25,7 +25,7 @@ struct AppCommands: Commands {
         let single = singleTask(among: targets)
         let tasks = targets.count == 1 ? (single.map { [$0] } ?? []) : fetchTasks(targets)
         let reopens = !tasks.isEmpty && tasks.allSatisfy(env.workbench.isDoneOrClosing)
-        let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isStarred)
+        let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
         let plans = env.workbench.canPlan(tasks)
         // What acts on the window stands down over an open capture, as the
         // design's keys do, rather than close it and drop the draft or change
@@ -116,13 +116,14 @@ struct AppCommands: Commands {
         // Edit ▸ find.
         CommandGroup(after: .textEditing) {
             Divider()
+            // ⌘K, as the sidebar's Search field says; ⌘F still finds too.
             Button("Search") { besideCapture { env.navigator.isSearchOpen = true } }
-                .keyboardShortcut("f", modifiers: .command)
+                .keyboardShortcut("k", modifiers: .command)
                 .disabled(waits)
 
             // The palette, named as the toolbar names it.
             Button("Actions…") { inMainWindow { env.navigator.isCommandPaletteOpen = true } }
-                .keyboardShortcut("k", modifiers: .command)
+                .keyboardShortcut("k", modifiers: [.command, .shift])
                 .disabled(env.mainWindowHasSheet)
         }
 
@@ -207,7 +208,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("t", modifiers: [.command, .shift])
                 .disabled(targets.isEmpty)
             Button("Due Tonight") { act { env.workbench.scheduleTonight($0) } }
-                .disabled(targets.isEmpty || Tonight.time(now: .now) == nil)
+                .disabled(targets.isEmpty)
             Button("Due Tomorrow") { act { env.workbench.schedule($0, offset: 1) } }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
                 .disabled(targets.isEmpty)
@@ -244,9 +245,9 @@ struct AppCommands: Commands {
             Button("Clear Labels") { env.send(.clearLabels) }
                 .keyboardShortcut("l", modifiers: [.command, .option, .shift])
                 .disabled(targets.isEmpty)
-            // F stars a row; there is no menu key, as ⇧⌘S is the system's
-            // Save As (Keyboards › Standard keyboard shortcuts).
-            Button(unstars ? "Unstar" : "Star") { env.send(.toggleStar) }
+            // F flags a row, the one flag; there is no menu key, as ⇧⌘S is
+            // the system's Save As (Keyboards › Standard keyboard shortcuts).
+            Button(unstars ? "Unflag" : "Flag") { env.send(.toggleStar) }
                 .disabled(targets.isEmpty)
             Menu("Move To") {
                 // The lists the window last drew, only while there is something to move.
@@ -331,7 +332,17 @@ struct AppCommands: Commands {
             Divider()
 
             Button(env.workbench.showsSidebar ? "Hide Sidebar" : "Show Sidebar") { besideCapture { env.workbench.toggleSidebar() } }
-                .keyboardShortcut("s", modifiers: [.control, .command])
+                .keyboardShortcut("\\", modifiers: .command)
+                .disabled(waits)
+            // Today's schedule slides in from the right, and out again.
+            Button(env.workbench.showsTodaySchedule ? "Hide Schedule" : "Show Schedule") {
+                besideCapture {
+                    if env.navigator.route != .today { env.workbench.go(.today) }
+                    // Today's page slides its rail in on its own spring.
+                    env.workbench.showsTodaySchedule.toggle()
+                }
+            }
+                .keyboardShortcut("s", modifiers: [.option, .command])
                 .disabled(waits)
             // The details beside the screen, on the key the system gives an
             // inspector (Keyboards › Standard keyboard shortcuts). Closed,

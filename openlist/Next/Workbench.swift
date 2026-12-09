@@ -29,6 +29,9 @@ struct TrayMessage: Identifiable, Equatable {
     var tone: TrayTone
     var undoable: Bool
     var destination: TrayDestination?
+    /// How long it stays, when not the Undo window's: the date panel's
+    /// toast stays 4 seconds.
+    var dwell: Double? = nil
 }
 
 /// One row of the session's change log shown under Activity › Changes.
@@ -98,6 +101,36 @@ final class Workbench {
             if !selection.isEmpty, !selection.isSubset(of: visibleIDs) { selection.formIntersection(visibleIDs) }
         }
     }
+
+    // MARK: Date panel and Today
+
+    /// The 2030 date panel, open on a row's or chip's tasks.
+    var datePanel: NXDatePanelRequest?
+    /// Where the panel's anchor is in the window, which it reports.
+    var datePanelAnchor: CGRect?
+    /// The day of its two weeks the keyboard is on (0 is today), which
+    /// arrows and 1–7 slide; Return picks it.
+    var datePanelHighlight: Int?
+    /// A key typed while the panel's type box didn't have the keyboard.
+    var datePanelSeed: NXDatePanelSeed?
+    /// Today's schedule, slid in from the right (⌥⌘S).
+    var showsTodaySchedule = false
+    /// Today's rows under their lists.
+    var groupsTodayByList = false
+    /// Today shows only flagged tasks.
+    var todayFlaggedOnly = false
+    /// Today leaves out what's done today.
+    var todayHidesDone = false
+    /// Asks Today's composer to take the keyboard (⌘N on Today).
+    var composerFocusRequest = 0
+    /// A question asked in Today's composer and its answer, which Esc puts
+    /// away wherever the keyboard is.
+    let composerAsk = NXComposerAsk()
+    #if DEBUG
+    /// The row a review script's pointer rests on, which Today's rows take
+    /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
+    var reviewHoverID: UUID?
+    #endif
 
     // MARK: Row feedback
 
@@ -453,7 +486,9 @@ final class Workbench {
     var style: NextStyle {
         let reduced = settings.reducesMotion || systemReducesMotion
         return NextStyle(
-            accentChoice: settings.accent,
+            // The ink is the only accent; a hue saved by an older build stays
+            // in the settings, for the widgets, but no longer draws here.
+            accentChoice: .neutral,
             motion: reduced ? 0.4 : settings.motion.scale,
             lively: !reduced && settings.motion != .restrained,
             slides: !reduced,
@@ -532,6 +567,8 @@ final class Workbench {
         tasksQueryFocused = false
         isTaskPageOpen = false
         endGoChord()
+        // Today's answer belongs to Today, and so does the model's work on it.
+        composerAsk.dismiss()
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         if let openID = navigator.openTaskID,
@@ -683,12 +720,14 @@ final class Workbench {
     // MARK: Tray
 
     func showTray(_ text: String, icon: String, tone: TrayTone = .neutral, undoable: Bool = false,
-                  destination: TrayDestination? = nil) {
-        let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination)
-        withAnimation(style.ease(320)) { tray = message }
+                  destination: TrayDestination? = nil, dwell: Double? = nil) {
+        let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell)
+        withAnimation(NXMotion.state(style)) { tray = message }
         trayTask?.cancel()
         guard !trayHeld else { return }
-        dismissTray(message.id, after: style.dwell + 0.3)
+        // A dwell of its own is exact (the date toast's 4 s); the Undo
+        // window's waits out the tray's arrival too.
+        dismissTray(message.id, after: dwell ?? style.dwell + 0.3)
     }
 
     /// The pointer came onto the tray or left it. On it, the tray stays;
@@ -698,20 +737,20 @@ final class Workbench {
         guard let message = tray, hovering != trayHeld else { return }
         trayHeld = hovering
         trayTask?.cancel()
-        if !hovering { dismissTray(message.id, after: style.dwell + 0.3) }
+        if !hovering { dismissTray(message.id, after: message.dwell ?? style.dwell + 0.3) }
     }
 
     private func dismissTray(_ id: TrayMessage.ID, after delay: Double) {
         trayTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self, self.tray?.id == id else { return }
-            withAnimation(self.style.ease(220)) { self.tray = nil }
+            withAnimation(NXMotion.state(self.style)) { self.tray = nil }
         }
     }
 
     func dismissTray() {
         trayTask?.cancel()
-        withAnimation(style.ease(200)) { tray = nil }
+        withAnimation(NXMotion.state(style)) { tray = nil }
     }
 
     /// A failure, in the window's notices under the toolbar, where it stays
@@ -745,12 +784,12 @@ final class Workbench {
     /// target, so the whole entry leaves the stack with `removeAllActions(withTarget:)`.
     func snap(_ label: String, icon: String, tone: TrayTone, ids: [UUID], undoable: Bool = true,
               destination: TrayDestination? = nil, owner: AnyObject? = nil, showsTray: Bool = true,
-              using manager: UndoManager? = nil) {
+              using manager: UndoManager? = nil, trayText: String? = nil, dwell: Double? = nil) {
         let mark = record(label, icon: icon, tone: tone, ids: ids)
         mark.owner = owner
         if undoable { attach(mark, restores: false, using: manager) }
         if showsTray {
-            showTray(label, icon: icon, tone: tone, undoable: undoable, destination: destination)
+            showTray(trayText ?? label, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell)
         } else if undoable, tray?.undoable == true {
             // The tray still up would take this back, not its own change.
             withAnimation(style.ease(200)) { tray?.undoable = false }
@@ -803,6 +842,7 @@ final class Workbench {
     func resetLibrary() -> Bool {
         document?.commitLine()
         guard store.permanentlyResetLibrary() else { return false }
+        composerAsk.dismiss()
         for completion in completions { completion.settleTask?.cancel() }
         completions = []
         for trash in trashes { trash.task?.cancel() }
@@ -1012,7 +1052,11 @@ final class Workbench {
         // A line still being written is one step of its own, so finish it.
         document?.commitLine()
         guard let undoManager, undoManager.canUndo else { return }
+        // The date panel's toast goes with the move it offered to undo, as
+        // the 2030 prototype's does.
+        let toast = tray?.dwell != nil && tray?.undoable == true
         undoManager.undo()
+        if toast { dismissTray() }
     }
 
     /// An `owner` becomes the entry's target in place of the workbench, as in `snap`.
