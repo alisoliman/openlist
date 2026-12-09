@@ -5,11 +5,177 @@
 
 import SwiftUI
 
-/// Calendar's seven days (`PhoneCalendar`): placeholder until its page lands.
+/// Calendar as the 2030 canvas draws it (`PhoneCalendar`): the next seven
+/// days, each headed by its name and date, its events and planned sessions
+/// as lines with a bar in their calendar's or list's colour, then the tasks
+/// that day has with no time on it. Pinching out, or tapping a day's name,
+/// opens that day's hours (`TimelineScreen`) in its place; + adds a task to
+/// today.
 struct CalendarScreen: View {
+    @Environment(PhoneEnvironment.self) private var env
+
     var body: some View {
-        OLScreen(identifier: PhoneRoute.calendar.screenIdentifier) {
-            OLTitle("Calendar")
+        let clock = env.clock
+        TimelineView(.periodic(from: .now, by: 60)) { _ in
+            CalendarDaysPage(now: clock.now)
         }
+    }
+}
+
+private struct CalendarDaysPage: View {
+    let now: Date
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+    /// The calendars' busy time, read again only when they reload.
+    @State private var meetings = WidgetSnapshotSources.MeetingCache()
+
+    var body: some View {
+        let navigator = env.navigator
+        let calendar = env.settings.calendar
+        let today = calendar.startOfDay(for: now)
+        let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        let shown = days.map { CalendarDay(day: $0, today: today, now: now, env: env, library: library, meetings: meetings) }
+            .filter { $0.isToday || !$0.isEmpty }
+        OLScreen(identifier: PhoneRoute.calendar.screenIdentifier, mode: .dashboard) {
+            OLPageBar {
+                OLRoundButton("plus", label: "New time block", identifier: "calendar.new") {
+                    navigator.open(.capture(CaptureRequest(dueToday: true)))
+                }
+            }
+            OLPageTitle("Calendar")
+            Text("Next 7 days · pinch for hours")
+                .font(OLFont.meta)
+                .foregroundStyle(OL.muted)
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 4)
+                .accessibilityHidden(true)
+        } content: {
+            ForEach(shown) { day in
+                section(day, calendar: calendar)
+                    .padding(.top, 18)
+            }
+        }
+        .environment(\.olRowDensity, .calendar)
+        // Pinching out opens today's hours, as the canvas's "pinch for hours".
+        .simultaneousGesture(MagnifyGesture().onEnded { value in
+            if value.magnification > 1.15 { navigator.openTimeline(on: nil) }
+        })
+        .accessibilityAction(named: "Show today’s hours") { navigator.openTimeline(on: nil) }
+    }
+
+    private func section(_ day: CalendarDay, calendar: Calendar) -> some View {
+        let navigator = env.navigator
+        return VStack(alignment: .leading, spacing: 6) {
+            Button { navigator.openTimeline(on: day.isToday ? nil : day.day) } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(day.title)
+                        .font(.system(size: day.isToday ? 20 : 17, weight: .bold))
+                        .tracking(-0.015 * (day.isToday ? 20 : 17))
+                        .foregroundStyle(OL.ink)
+                    Text(day.subtitle)
+                        .font(OLFont.meta)
+                        .foregroundStyle(OL.muted)
+                }
+                .padding(.horizontal, OLMetrics.contentInset)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(OLRowPressStyle())
+            .accessibilityLabel("\(day.title), \(day.subtitle)")
+            .accessibilityHint("Shows the day’s hours")
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("calendar.day.\(day.offset)")
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(day.lines) { line in
+                    let event = OLEventLine(time: CompactText.clock(line.start, calendar: calendar), title: line.title,
+                                            color: OLColorPair.color(line.colorHex), isLarge: true)
+                    if line.taskID != nil {
+                        // A planned session opens its task; a meeting is the calendar's.
+                        Button { open(line) } label: { event.contentShape(.rect) }
+                            .buttonStyle(OLRowPressStyle())
+                            .accessibilityHint("Opens the task")
+                    } else {
+                        event
+                    }
+                }
+                ForEach(day.tasks) { task in
+                    PhoneTaskRow(task: task, context: .calendar, agendaDay: day.day)
+                }
+                if day.isEmpty {
+                    Text("Nothing planned")
+                        .font(OLFont.note)
+                        .foregroundStyle(OL.muted)
+                        .frame(minHeight: 40)
+                }
+            }
+            .padding(.horizontal, OLMetrics.contentInset)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func open(_ line: CalendarDay.Line) {
+        guard let id = line.taskID else { return }
+        env.navigator.open(.taskDetail(id))
+    }
+}
+
+/// One of Calendar's seven days: its events and planned sessions by start,
+/// then its tasks with no slot.
+@MainActor
+struct CalendarDay: Identifiable {
+    struct Line: Identifiable {
+        let id: String
+        let title: String
+        let start: Date
+        let colorHex: UInt32
+        let taskID: UUID?
+    }
+
+    let day: Date
+    let offset: Int
+    let isToday: Bool
+    let title: String
+    let subtitle: String
+    let lines: [Line]
+    let tasks: [Block]
+
+    var id: Date { day }
+    var isEmpty: Bool { lines.isEmpty && tasks.isEmpty }
+
+    init(day: Date, today: Date, now: Date, env: PhoneEnvironment, library: NextLibrary,
+         meetings: WidgetSnapshotSources.MeetingCache) {
+        let calendar = env.settings.calendar
+        self.day = day
+        offset = CompactText.dayOffset(from: today, to: day, calendar: calendar)
+        isToday = offset == 0
+        title = switch offset {
+        case 0: "Today"
+        case 1: "Tomorrow"
+        default: day.formatted(Date.FormatStyle(calendar: calendar).weekday(.wide))
+        }
+        subtitle = offset <= 1
+            ? day.formatted(Date.FormatStyle(calendar: calendar).weekday(.abbreviated).day())
+            : day.formatted(Date.FormatStyle(calendar: calendar).day().month(.abbreviated))
+        let schedule = PhoneSchedule.make(env: env, now: now, day: day, meetings: meetings)
+        lines = schedule.items.compactMap { item in
+            if item.kind == .meeting {
+                guard let meeting = item.meeting, !meeting.isAllDayHold else { return nil }
+                return Line(id: item.id, title: item.title, start: item.start,
+                            colorHex: meeting.colorHex ?? 0xF07A3A, taskID: nil)
+            }
+            guard !item.isDone else { return nil }
+            let list = item.taskID.flatMap { env.store.block(id: $0) }.flatMap { library.list($0.listID) }
+            return Line(id: item.id, title: item.title, start: item.start,
+                        colorHex: list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex } ?? ListAccent.graphite.hex,
+                        taskID: item.taskID)
+        }
+        let slotted = Set(schedule.items.compactMap(\.taskID))
+        let isToday = isToday
+        tasks = library.open.filter { task in
+            guard !slotted.contains(task.id), !env.actions.isClosing(task.id) else { return false }
+            if let due = task.dueDate, calendar.isDate(due, inSameDayAs: day) { return true }
+            return isToday && task.dueDate == nil && task.isPlanned(on: now, calendar: calendar)
+        }
+        .sorted { ($0.dueDate ?? .distantFuture, $0.createdAt) < ($1.dueDate ?? .distantFuture, $1.createdAt) }
     }
 }

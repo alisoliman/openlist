@@ -91,9 +91,8 @@ struct OLTaskSource: View {
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .truncationMode(.middle)
         }
-        .font(OLTaskRowMetrics.chipFont)
+        .font(OLFont.meta)
         .foregroundStyle(OL.muted)
-        .padding(.vertical, 2.5)
     }
 }
 
@@ -386,7 +385,7 @@ struct OLTaskChipRow<DueControl: View>: View {
     private var titleText: some View {
         let done = state == .done
         return Text(highlight.isEmpty ? AttributedString(title) : OLMatchHighlight.attributed(title, words: highlight))
-            .font(emphasizesTitle && !done ? OLFont.rowTitle.weight(.medium) : OLFont.rowTitle)
+            .font(emphasizesTitle && !done ? density.titleFont.weight(.medium) : density.titleFont)
             .lineLimit(under ? nil : 2)
             .strikethrough(done, color: OL.muted)
             .foregroundStyle(done ? OL.muted : OL.ink)
@@ -402,13 +401,21 @@ struct OLTaskChipRow<DueControl: View>: View {
 }
 
 /// How dense a page's task rows are: Today's (a 24 pt ring 14 pt from the
-/// title, 52 pt rows) or a list's (22 pt, 12 pt, 44 pt rows).
+/// title, 52 pt rows), a list's (22 pt, 12 pt, 44 pt rows) or Calendar's
+/// (20 pt, 12 pt, 44 pt rows, 15 pt titles).
 enum OLRowDensity: Hashable, Sendable {
-    case today, list
+    case today, list, calendar
 
-    var ring: CGFloat { self == .today ? 24 : 22 }
+    var ring: CGFloat {
+        switch self {
+        case .today: 24
+        case .list: 22
+        case .calendar: 20
+        }
+    }
     var gap: CGFloat { self == .today ? 14 : 12 }
     var rowHeight: CGFloat { self == .today ? 52 : 44 }
+    var titleFont: Font { self == .calendar ? OLFont.note : OLFont.rowTitle }
 }
 
 extension EnvironmentValues {

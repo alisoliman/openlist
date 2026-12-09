@@ -91,6 +91,8 @@ private struct TimelinePage: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(OLPressStyle())
+                    // Back inside the gutter the bar's items reach out of.
+                    .padding(.trailing, 10)
                     .accessibilityLabel("Show the next 7 days")
                     .accessibilityIdentifier("timeline.days")
                 }

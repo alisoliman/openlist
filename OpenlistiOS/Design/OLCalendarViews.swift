@@ -252,9 +252,9 @@ struct OLSessionLook {
     /// The checkbox's ring while the task is open.
     var circle: Color { inverted ? OL.onAccent : working ? OL.ink : listColor ?? OL.muted }
     /// The time and note under the title.
-    var detail: Color { inverted ? OL.onAccent.opacity(0.8) : working ? OL.ink : missed ? OL.danger : OL.muted }
+    var detail: Color { inverted ? OL.onAccent.opacity(0.8) : working ? OL.ink : OL.muted }
     /// The dashes around a slot gone by.
-    static let missedDash = OL.danger.opacity(0.5)
+    static let missedDash = OL.muted.opacity(0.6)
 }
 
 /// A block's look, sized by the caller: a meeting a quiet grey block, its
@@ -329,7 +329,7 @@ struct OLTimelineBlock: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !twoLines, let trailing, width >= Self.trailingRoom || item.kind == .due {
-                    time(trailing, color: item.kind == .due ? OL.danger : look.detail, fixed: true)
+                    time(trailing, color: look.detail, fixed: true)
                 }
             }
             if twoLines {
@@ -550,11 +550,12 @@ struct OLNowLine: View {
     var gutter: CGFloat = 52
 
     var body: some View {
+        // The ink, as the 2030 canvas keeps red for deadlines.
         Rectangle()
-            .fill(OL.danger)
+            .fill(OL.ink)
             .frame(height: 2)
             .overlay(alignment: .leading) {
-                Circle().fill(OL.danger).frame(width: 8, height: 8).offset(x: -5)
+                Circle().fill(OL.ink).frame(width: 8, height: 8).offset(x: -5)
             }
             .padding(.leading, gutter)
             .accessibilityElement()

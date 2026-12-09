@@ -12,6 +12,8 @@ enum PhoneRowContext: Equatable {
     case today
     /// A list's page, its Select and Find: dates with a repeat's glyph.
     case list
+    /// Calendar's days, which say the day: a time, if any.
+    case calendar
 }
 
 /// A task as a card row (`OLTaskChipRow`): its checkbox ticks through
@@ -115,6 +117,11 @@ struct PhoneTaskRow: View {
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
                          showsStar: Bool = true, now: Date, calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
+        if context == .calendar {
+            guard !task.isCompleted || closing else { return nil }
+            if task.includesTime, let due = task.dueDate { return .text(CompactText.clock(due, calendar: calendar)) }
+            return task.recurrence.map(RecurrenceWording.summary).map { .repeats($0) }
+        }
         if task.isCompleted && !closing {
             guard let done = task.completedAt else { return nil }
             return calendar.isDate(done, inSameDayAs: day)
@@ -157,7 +164,7 @@ struct PhoneTaskRow: View {
             }
             if let subtasks, subtasks.total > 0 { return .text("\(subtasks.done) of \(subtasks.total)") }
             return repeats.map { .repeats($0) }
-        case .list:
+        case .list, .calendar:
             if showsStar, task.isStarred { return .star }
             return repeats.map { .repeats($0) }
         }
