@@ -64,6 +64,9 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
         let old = shown.clock(at: now), new = clock(at: now)
         guard old.round == new.round, old.phase == new.phase, old.isPaused == new.isPaused else { return true }
         if new.isPaused { return abs((old.pausedRemaining ?? 0) - (new.pausedRemaining ?? 0)) >= 60 }
+        // On a break, what the next round holds at when it ends.
+        if new.phase == .rest, abs((old.afterRestRemaining ?? Pomodoro.focusLength)
+                                   - (new.afterRestRemaining ?? Pomodoro.focusLength)) >= 60 { return true }
         if new.isFinished(at: now), old.isFinished(at: now) { return false }
         return abs(old.end.timeIntervalSince(new.end)) >= 60
     }

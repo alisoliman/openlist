@@ -173,10 +173,11 @@ extension Workbench {
         syncFocusWithWork(now: now)
     }
 
-    /// Whether `rest` is still the work's last pause: no session open on any
-    /// device, and none closed since the break began.
+    /// Whether `rest` is still the work's last pause: the task is still the
+    /// work to resume (not stopped, switched, done or archived), no session
+    /// is open on any device, and none closed since the break began.
     private func isStillOnBreak(_ rest: Pomodoro, taskID: UUID) -> Bool {
-        guard let task = store.block(id: taskID) else { return false }
+        guard let task = calendar.resumableTask, task.id == taskID else { return false }
         let sessions = store.workSessions(taskID: taskID).filter { $0.occurrenceID == task.occurrenceID }
         guard !sessions.contains(where: { $0.endedAt == nil }), let last = sessions.lastPause, let ended = last.endedAt
         else { return false }

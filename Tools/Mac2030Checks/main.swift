@@ -262,6 +262,17 @@ laterPause.endedAt = minute(14.5)
 check([phone, laterPause].lastPause === phone, "otherwise the one that ended last, whenever it started")
 workbench.endFocus()
 
+// Work stopped during a break: the break's end doesn't start it again.
+let stopped = task("Draft the hiring rubric")
+check(coordinator.start(task: stopped, now: minute(0)), "(work on the rubric since minute 0)")
+workbench.openFocus(on: stopped.id, now: minute(10))
+workbench.skipFocusPhase(now: minute(12))
+let stoppedBreak = workbench.focus!.pomodoro
+coordinator.dismissResume()
+workbench.focusBreakEnded(stoppedBreak, now: minute(17))
+check(coordinator.activeSession == nil, "work stopped during its break stays stopped when the break ends")
+workbench.endFocus()
+
 // A round's end the Mac slept through is the calendar's to settle.
 let review = task("Outline the design review")
 check(coordinator.start(task: review, now: minute(0)), "(work on the design review since minute 0)")

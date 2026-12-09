@@ -26,6 +26,13 @@ func liveActivityChecks() {
     }
     let later = now.addingTimeInterval(5 * 60)
     let running = state(recorded: 1878, running: true, at: now)
+    // On an early break, what the round holds at afterwards changing by a
+    // minute or more (time recorded elsewhere) is worth an update.
+    let onBreak = state(recorded: 12 * 60, running: false, breakSince: now, at: now)
+    let moreRecorded = state(recorded: 18 * 60, running: false, breakSince: now, at: now)
+    check(onBreak.clock(at: now).phase == .rest && moreRecorded.needsUpdate(from: onBreak, at: now)
+          && !onBreak.needsUpdate(from: onBreak, at: now),
+          "on a break, a change to what the next round holds at sends an update; the same break doesn't")
     check(!state(recorded: 1878 + 300, running: true, at: later).needsUpdate(from: running, at: later),
           "running on, the activity's own clock keeps up: no update")
     check(running.staleDate(at: now) == running.pomodoro?.end, "a running round goes stale when it ends")
