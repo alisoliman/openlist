@@ -348,36 +348,72 @@ check(crowded.allSatisfy { $0.width >= CalendarFreeTime.cascadeMinimumWidth && $
 check(CalendarFreeTime.lane(1, of: 3, in: 0).width == 0 && CalendarFreeTime.lane(2, of: 3, in: 4).width == 0,
       "a day with no width draws nothing, never less")
 typealias DayItem = CalendarFreeTime.DayItem
-// Three at 10:00 in a narrow day share it evenly, lane 0 too: no title under another.
+// In a narrow day (108pt, under two 84pt lanes), at 64pt an hour.
 let together = CalendarFreeTime.day([DayItem(id: "a", top: 64, height: 64, lane: 0, laneCount: 2),
                                      DayItem(id: "b", top: 64, height: 32, lane: 1, laneCount: 2)], width: 108)
-check(together.frames["a"] == .init(x: 3, width: 50, over: false, shared: true)
-      && together.frames["b"] == .init(x: 55, width: 50, over: false, shared: true) && together.overflows.isEmpty,
-      "two starting together in a narrow day share its width evenly, side by side")
-let three = CalendarFreeTime.day((0..<3).map { DayItem(id: "\($0)", top: 64, height: 32, lane: $0, laneCount: 3) }, width: 108)
-check(three.frames.count == 1 && three.frames["0"]?.width ?? 0 >= CalendarFreeTime.sharedMinimumWidth
-      && three.overflows == [.init(ids: ["0", "1", "2"], hidden: ["1", "2"], x: 77, width: 28, top: 64, height: 32)],
-      "three where two can't fit with the tile: one and a +2 for the rest")
+check(together.frames["a"].map { ($0.x, $0.width, $0.shared) == (3, 50, true) } == true
+      && together.frames["b"].map { ($0.x, $0.width, $0.shared) == (55, 50, true) } == true && together.overflows.isEmpty,
+      "two starting together share the day's width evenly, side by side, the first lane's too")
+// Three at 10:00 where two can't fit beside a pill: the work stays, then meetings.
+let crowd = [DayItem(id: "meeting", top: 64, height: 32, lane: 0, laneCount: 3, priority: 1),
+             DayItem(id: "task", top: 64, height: 32, lane: 1, laneCount: 3, priority: 2),
+             DayItem(id: "working", top: 64, height: 32, lane: 2, laneCount: 3, priority: 0)]
+let three = CalendarFreeTime.day(crowd, width: 108)
+check(Set(three.frames.keys) == ["working"] && three.overflows.count == 1
+      && three.overflows[0].hidden == ["meeting", "task"] && three.overflows[0].ids == ["meeting", "task", "working"],
+      "past what fits, the work going on stays in view and the rest, in time order, are a +N")
+let threeWider = CalendarFreeTime.day(crowd, width: 124)
+check(Set(threeWider.frames.keys) == ["meeting", "working"] && threeWider.overflows.first?.hidden == ["task"],
+      "with room for two, the work and the meeting stay, before another task")
+let pill = three.overflows[0]
+check(pill.x >= 3 && pill.x + pill.width <= 105 && pill.top == 64 && pill.height == Double(CalendarFreeTime.overflowHeight),
+      "the +N is a pill at their top, inside the day, never as tall as what it stands for")
+let none = CalendarFreeTime.day(crowd, width: 0)
+check(none.overflows.isEmpty && none.frames.values.allSatisfy { $0.x >= 0 && $0.width == 0 },
+      "a day with no width draws nothing, and no pill")
 let wide = CalendarFreeTime.day((0..<3).map { DayItem(id: "\($0)", top: 64, height: 32, lane: $0, laneCount: 3) }, width: 260)
 check(wide.frames.count == 3 && wide.overflows.isEmpty && wide.frames.values.allSatisfy { !$0.shared },
       "with room for lanes, three sit side by side as they always did")
-// One starting later cascades, indented, never on an earlier title.
+// An hour's meeting beside four back-to-back quarter hours: two columns, no pill.
+let quarters = CalendarFreeTime.day([DayItem(id: "hour", top: 1, height: 62, end: 65, lane: 0, laneCount: 2, priority: 1)]
+                                    + (0..<4).map { DayItem(id: "q\($0)", top: 1 + 16 * Double($0), height: 18, end: 17 + 16 * Double($0),
+                                                            lane: 1, laneCount: 2) }, width: 108)
+check(quarters.overflows.isEmpty && quarters.frames["hour"]?.x == 3
+      && (0..<4).allSatisfy { quarters.frames["q\($0)"].map { $0.x == 55 && $0.width == 50 } == true },
+      "back-to-back quarter hours beside an hour's meeting take turns in one column, none in a +N")
+// One starting later while every column's busy cascades in, past what's going on, and over it.
 let staggered = CalendarFreeTime.day([DayItem(id: "long", top: 0, height: 128, lane: 0, laneCount: 3),
                                       DayItem(id: "mid", top: 20, height: 64, lane: 1, laneCount: 3),
                                       DayItem(id: "late", top: 40, height: 64, lane: 2, laneCount: 3)], width: 108)
 check(staggered.frames["mid"].map { $0.x == 15 && $0.over && !$0.shared } == true
-      && staggered.frames["late"].map { $0.x == 27 && $0.over } == true,
-      "starting 20 minutes on, each cascades in over the one before, below its title")
-let closeBehind = CalendarFreeTime.day([DayItem(id: "first", top: 0, height: 64, lane: 0, laneCount: 3),
-                                        DayItem(id: "second", top: 10, height: 64, lane: 1, laneCount: 3),
-                                        DayItem(id: "third", top: 20, height: 64, lane: 2, laneCount: 3)], width: 108)
-check(closeBehind.frames.values.allSatisfy(\.shared) || !closeBehind.overflows.isEmpty,
-      "each starting within a title of the one before: they start together, side by side, not one on another's title")
+      && staggered.frames["late"].map { $0.x == 27 && $0.over } == true
+      && staggered.frames["long"]!.layer < staggered.frames["mid"]!.layer && staggered.frames["mid"]!.layer < staggered.frames["late"]!.layer,
+      "starting 20 minutes on, each cascades in over the one before, drawn over it")
+// The overlap layout hands lane 0 back to a later item while lane 1 still runs: it's still drawn over and past it.
+let reused = CalendarFreeTime.day([DayItem(id: "first", top: 0, height: 32, lane: 0, laneCount: 2),
+                                   DayItem(id: "running", top: 20, height: 100, lane: 1, laneCount: 2),
+                                   DayItem(id: "after", top: 60, height: 40, lane: 0, laneCount: 2)], width: 108)
+check(reused.frames["after"].map { $0.x > reused.frames["running"]!.x && $0.layer > reused.frames["running"]!.layer } == true,
+      "a later item in a lane handed back is indented past, and over, one still going")
 let afterTogether = CalendarFreeTime.day([DayItem(id: "p", top: 0, height: 128, lane: 0, laneCount: 3),
                                           DayItem(id: "q", top: 0, height: 128, lane: 1, laneCount: 3),
                                           DayItem(id: "r", top: 40, height: 40, lane: 2, laneCount: 3)], width: 108)
-check(afterTogether.frames["r"].map { $0.x == 27 && $0.over && !$0.shared } == true,
-      "and one after them cascades in over the pair")
+check(afterTogether.frames["r"].map { $0.x == 15 && $0.over && !$0.shared } == true,
+      "and one after a pair cascades in over them")
+let reading = [together.frames["a"]!.reading, together.frames["b"]!.reading, staggered.frames["long"]!.reading,
+               staggered.frames["mid"]!.reading]
+check(reading == [0, 1, 0, 1] && three.overflows[0].reading > three.frames["working"]!.reading,
+      "VoiceOver reads top to bottom, then left to right, the pill in its place")
+let blockAt = { (id: String, task: UUID, minute: Int) in
+    PlannedBlock(id: id, taskID: task, occurrenceID: UUID(), start: todayStart.addingTimeInterval(Double(minute) * 60),
+                 end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID(), conflicts: [])
+}
+let shownTask = UUID(), pilledTask = UUID()
+check(NextCalendarScreen.blockRows([blockAt("shown", shownTask, 600), blockAt("pilled", pilledTask, 600)], from: todayStart,
+                                   to: todayStart.addingTimeInterval(86_400), pilled: ["pilled"]) == [shownTask],
+      "J/K passes by a block in a +N pill")
+check(NXCal.wraps("Draft Q3 OKRs", in: 60) && !NXCal.wraps("Design sync", in: 30) && NXCal.wraps("Design sync", in: .infinity),
+      "a title wraps between words, and keeps to one line rather than breaking a word its column can't hold")
 check(CalendarFreeTime.titleLines(height: 60, padding: 6, line: 15) == 3 && CalendarFreeTime.titleLines(height: 20, padding: 6, line: 15) == 1,
       "a block's title takes the lines its height holds")
 check(CalendarFreeTime.workingHours(AvailabilityProfile(weekly: [2: [AvailabilityWindow(startMinute: 9 * 60, endMinute: 1440)]])) == "09:00–24:00",
@@ -555,6 +591,8 @@ beat.keep(beat.steps[0].id) { _ in }
 check(beat.shows(.task(lisbon.id)) && beat.steps.first?.kept == true, "a kept step stays while its ring goes solid")
 beat.dismissAll()
 check(beat.shows(.task(lisbon.id)) && beat.steps.map(\.text) == ["Book flights"], "Dismiss doesn't cut its beat short")
+beat.dismiss(beat.steps[0].id)
+check(beat.shows(.task(lisbon.id)) && beat.steps.count == 1, "nor does × on the kept step")
 beat.settle(beat.steps[0].id)
 check(!beat.shows(.task(lisbon.id)), "then it settles and the offer ends")
 
