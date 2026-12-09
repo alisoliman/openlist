@@ -464,7 +464,7 @@ private struct NXWorkDayGrid: View {
             if let nowY {
                 Text(NXFormat.clock(now))
                     .font(.system(size: NXType.micro, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(NX.onPrimary)
                     .padding(.vertical, 2)
                     .padding(.horizontal, 4)
                     .background(NX.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))

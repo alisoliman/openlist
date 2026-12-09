@@ -121,7 +121,7 @@ struct NextSidebar: View {
                 Image(systemName: "sidebar.left").font(.system(size: NXGlyph.bar))
             }
             .buttonStyle(NXIconButtonStyle())
-            .help("Hide Sidebar (⌃⌘S)")
+            .help("Hide sidebar  ⌘\\")
             .accessibilityLabel("Hide sidebar")
         }
         .frame(height: 32)

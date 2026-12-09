@@ -53,7 +53,7 @@ struct NextToolbar: View {
                     .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
                                                     padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
                                                     foreground: NX.ink(0.6)))
-                    .help("Show Sidebar (⌃⌘S)")
+                    .help("Show Sidebar (⌘\\)")
                     .accessibilityLabel("Show Sidebar")
                 }
                 if showsBack {

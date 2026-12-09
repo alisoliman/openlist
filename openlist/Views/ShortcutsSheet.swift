@@ -37,7 +37,7 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⌘Z", action: "Undo the latest change"),
             Shortcut(keys: "⌘1–⌘6", action: "Inbox, Today, Calendar, Tasks, Lists, Activity"),
             Shortcut(keys: "⌘[  ⌘]", action: "Back, forward"),
-            Shortcut(keys: "⌃⌘S", action: "Hide or show the sidebar"),
+            Shortcut(keys: "⌘\\", action: "Hide or show the sidebar"),
             Shortcut(keys: "⌥⌘I", action: "Show or hide the details"),
             Shortcut(keys: "⌘,", action: "Settings"),
             Shortcut(keys: "⌘/", action: "Show or hide this list of shortcuts"),

@@ -332,7 +332,7 @@ struct AppCommands: Commands {
             Divider()
 
             Button(env.workbench.showsSidebar ? "Hide Sidebar" : "Show Sidebar") { besideCapture { env.workbench.toggleSidebar() } }
-                .keyboardShortcut("s", modifiers: [.control, .command])
+                .keyboardShortcut("\\", modifiers: .command)
                 .disabled(waits)
             // Today's schedule slides in from the right, and out again.
             Button(env.workbench.showsTodaySchedule ? "Hide Schedule" : "Show Schedule") {

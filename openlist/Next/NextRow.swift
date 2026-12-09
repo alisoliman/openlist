@@ -624,7 +624,21 @@ struct NXScheduleChip: View {
                 // A wash under the chip's own fill.
                 .background {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .animation(NX.ease(140)) { $0.foregroundStyle(NX.ink(hovering || presented ? 0.07 : 0)) }
+                        .animation(NX.ease(140)) { $0.foregroundStyle(NX.ink(hovering ? 0.07 : 0)) }
+                }
+                // While its panel is open, the date in the ink, as the 2030 rows draw it.
+                .overlay {
+                    if presented {
+                        HStack(spacing: 5) {
+                            Image(systemName: "calendar").font(.system(size: NXGlyph.chip, weight: .semibold))
+                            Text(NXWhenText.chip(for: task)).font(.system(size: NXType.caption, weight: .semibold))
+                                .lineLimit(1).fixedSize()
+                        }
+                        .foregroundStyle(NX.onPrimary)
+                        .padding(.horizontal, 8)
+                        .frame(maxHeight: .infinity)
+                        .background(NX.ink, in: Capsule())
+                    }
                 }
                 .contentShape(Rectangle())
         }

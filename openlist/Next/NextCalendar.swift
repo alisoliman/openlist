@@ -595,7 +595,7 @@ private struct NXHourGutter: View {
                 // 600 10/1 in its 2pt padding: a 14pt pill.
                 Text(NXFormat.clock(now))
                     .font(.system(size: NXType.micro, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(NX.onPrimary)
                     .padding(.vertical, (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
                     .padding(.vertical, 2)
                     .padding(.horizontal, 4)
@@ -1119,9 +1119,9 @@ private struct NXCalendarBlock: View {
             if done {
                 // The design's `background 200ms ease`, from the accent to
                 // green as the completion settles.
-                Circle().animation(NX.ease(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
+                Circle().animation(NX.ease(200)) { $0.foregroundStyle(NX.ink) }
                 Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
-                    .foregroundStyle(closing ? style.onAccent : .white)
+                    .foregroundStyle(NX.onPrimary)
             } else {
                 Circle().strokeBorder(look.circle, lineWidth: 1.3)
             }

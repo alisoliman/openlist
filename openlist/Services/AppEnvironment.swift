@@ -266,7 +266,8 @@ final class AppEnvironment {
     /// (Tools/capture-screens.sh). A screen ("inbox", "today", "work",
     /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
     /// "task:<title>" (its list with the task's details), "search:<query>",
-    /// "actions" (the palette), "new-task:<text>", "quick-add",
+    /// "actions" (the palette), "new-task:<text>", "quick-add", "today-schedule"
+    /// (Today with its schedule shown),
     /// "date:<title>" (Today, with the date panel open on that task's row,
     /// "date:<title>|<typed>" with that typed into it) or
     /// "move:<title>|<typed>" (moved there, the toast up).
@@ -304,6 +305,9 @@ final class AppEnvironment {
         case "quick-add":
             // Once the window is up, so the card opens in front of it.
             Self.later(1.5) { QuickCapturePanel.shared.show() }
+        case "today-schedule":
+            workbench.go(.today)
+            workbench.showsTodaySchedule = true
         case "date", "move":
             let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
             let kind = BlockKind.task.rawValue, title = pieces.first ?? ""

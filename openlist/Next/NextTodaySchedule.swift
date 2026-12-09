@@ -51,114 +51,6 @@ private enum NXDay {
 
 }
 
-// MARK: - Layout
-
-/// Today's page: its header, the task groups and the day's schedule. With
-/// room, the schedule is a column beside the groups, which stay first and
-/// widest. The header stays put over both, and each side scrolls on its own:
-/// the groups in the page's scroll view, the schedule's hours under its now
-/// and next lines, so scrolling one never moves the other. While the
-/// inspector is open the column gives the inspector that side rather than
-/// squeezing the tasks. Without room, the page scrolls as one, as other pages
-/// do, with the schedule folded to its now and next lines above the groups
-/// and the day's hours a click away, in a scroll of their own at most a third
-/// of the page tall, so a long day never pushes the tasks out of sight. A
-/// scroll there stays where it started, as on the rest of the Mac: the hours
-/// don't hand it on to the page at their end, and the page scrolling past
-/// them doesn't scroll them. Which of the two layouts is decided by the room
-/// the page has with no inspector, so opening a task never moves the rows
-/// under the pointer.
-struct NXTodayLayout<Header: View, Tasks: View>: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nxPageRoom) private var room
-    /// Row IDs in on-screen order, published for j/k and ⌘A.
-    let rowIDs: [UUID]
-    let now: Date
-    /// Today's tasks with no time on the calendar yet, which the schedule offers to fit.
-    let toPlan: [UUID]
-    /// Both built once, so laying the page out again as the window resizes
-    /// draws neither again.
-    let header: Header
-    let tasks: Tasks
-    /// The pointer rests on the folded schedule's hours, which scroll on
-    /// their own above the groups.
-    @State private var onHours = false
-
-    init(rowIDs: [UUID], now: Date, toPlan: [UUID], @ViewBuilder header: () -> Header,
-         @ViewBuilder tasks: () -> Tasks) {
-        self.rowIDs = rowIDs
-        self.now = now
-        self.toPlan = toPlan
-        self.header = header()
-        self.tasks = tasks()
-    }
-
-    var body: some View {
-        let sidebar: CGFloat = env.workbench.isSidebarFoldedForRoom ? NXShellMetrics.sidebarColumn : 0
-        // The page's padded column with no inspector, at most the reading
-        // measure, less its 40pt margins; a sidebar folded away for the
-        // inspector's sake counts as still there.
-        let roomy = min(max(0, room - sidebar), NXPageMeasure.reading + 80) - 80 >= NXDay.fits
-        GeometryReader { page in
-            let column = NXPageMeasure.column(measure: NXPageMeasure.reading + 80, room: room, width: page.size.width)
-            // The column's 40pt margins, and on a wide display the room
-            // either side of it, which each side's scroll view reaches into.
-            let leading = column.x + 40
-            let trailing = page.size.width - column.x - column.width + 40
-            // The schedule fits beside the tasks as the page is now.
-            let beside = roomy && column.width - 80 >= NXDay.fits
-            VStack(alignment: .leading, spacing: 0) {
-                if roomy {
-                    header
-                        .padding(.top, 26)
-                        .padding(.leading, leading)
-                        .padding(.trailing, trailing)
-                }
-                HStack(alignment: .top, spacing: 0) {
-                    NXPageScroll(rowIDs: rowIDs, yields: !roomy && onHours) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
-                            if !roomy {
-                                header
-                                NXTodaySchedule(now: now, toPlan: toPlan, presentation: .strip,
-                                                hoursCap: max(3 * NXDay.hourHeight, page.size.height / 3))
-                                    // A meeting's details can hang over the groups below.
-                                    .zIndex(1)
-                            }
-                            VStack(alignment: .leading, spacing: 0) { tasks }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        // Under the header kept in place, as far up as the
-                        // scroll view starts below it and its fade, so the
-                        // rows rest where they would on a page that scrolls
-                        // as one.
-                        .padding(.top, roomy ? -(NXDay.pageEdge + NXDay.pageFade) : 26)
-                        .padding(.leading, leading)
-                        // Beside the schedule, the gap to it, where the
-                        // groups' scroller shows.
-                        .padding(.trailing, beside ? NXDay.gap : trailing)
-                        .padding(.bottom, 120)
-                    }
-                    // Below the header kept in place, rows scrolled up go
-                    // into a fade rather than being cut off. The scroll view
-                    // starts below it, so a row brought into view stops
-                    // there, and its offsets stay plain for Back and Forward.
-                    .scrollClipDisabled(roomy)
-                    .modifier(NXScrollEdgeFade(top: roomy ? NXDay.pageFade : 0, above: true))
-                    .padding(.top, roomy ? NXDay.pageEdge + NXDay.pageFade : 0)
-                    if beside {
-                        NXTodaySchedule(now: now, toPlan: toPlan, presentation: .column)
-                            .frame(width: NXDay.column + trailing)
-                    }
-                }
-            }
-            .background { NXPageBackground() }
-            .onPreferenceChange(NXHoursHoldPageKey.self) { onHours = $0 }
-        }
-        .modifier(NXPageEntrance())
-    }
-}
-
 // MARK: - Schedule
 
 private enum NXSchedulePresentation { case column, strip }
@@ -824,7 +716,7 @@ private struct NXScheduleGrid: View {
             if let nowY {
                 Text(NXFormat.clock(now))
                     .font(.system(size: NXType.micro, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(NX.onPrimary)
                     .padding(.vertical, 2)
                     .padding(.horizontal, 4)
                     .background(NX.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -1012,9 +904,9 @@ private struct NXScheduleSession: View {
                 ZStack {
                     if done {
                         // From the accent to green as the completion settles, as the Calendar's.
-                        Circle().animation(NX.ease(200)) { $0.foregroundStyle(closing ? style.accent : NX.green) }
+                        Circle().animation(NX.ease(200)) { $0.foregroundStyle(NX.ink) }
                         Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
-                            .foregroundStyle(closing ? style.onAccent : .white)
+                            .foregroundStyle(NX.onPrimary)
                     } else {
                         Circle().strokeBorder(look.circle, lineWidth: 1.3)
                     }
