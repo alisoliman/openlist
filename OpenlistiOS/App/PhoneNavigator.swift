@@ -733,9 +733,10 @@ extension PhoneNavigator.Place {
         if oldTab == "inbox" || (lists.isEmpty && !inbox.isEmpty) {
             lists = [.inbox] + inbox.filter { $0 != .inbox }
         }
-        // Work's tab: what was pushed there stays on show, on Today.
+        // Work's tab: Today, with what was pushed there still on show, and
+        // not an older Today stack when Work was at its root.
         let work = stack(.work, in: legacy)
-        if oldTab == "work", !work.isEmpty { today = work }
+        if oldTab == "work" { today = work }
         showsTimeline = (try? container.decodeIfPresent(Bool.self, forKey: .showsTimeline)) ?? false
         timelineDay = try? container.decodeIfPresent(Date.self, forKey: .timelineDay)
         sheet = try? container.decodeIfPresent(PhoneSheet.self, forKey: .sheet)

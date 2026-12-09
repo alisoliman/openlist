@@ -322,7 +322,8 @@ private struct TaskDetailPage: View {
                 Button("Due date…", systemImage: "calendar") { sheet = .due }
                 ForEach([PhoneDay.today, .tomorrow, .nextWeek]) { day in
                     Button(day.title) { env.actions.schedule([task], on: day.date(now: now, calendar: calendar)) }
-                    if day == .today, Tonight.time(now: now, calendar: calendar) != nil {
+                    // The evening itself, as late as the row's menus offer it.
+                    if day == .today {
                         Button("Tonight") { env.actions.scheduleTonight([task]) }
                     }
                 }

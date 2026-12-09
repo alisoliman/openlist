@@ -111,12 +111,14 @@ struct DuePickerForm: View {
             OLFlowLayout {
                 ForEach(PhoneDay.allCases) { day in
                     OLChipButton(OLChip(day.title, small: true)) { pick(day.date(now: clock.now, calendar: calendar)) }
-                    if day == .today, let tonight = Tonight.time(now: clock.now, calendar: calendar) {
+                    // Tonight is the evening itself (`TaskWhen.tonight`), offered as
+                    // late as the row's menus offer it; without that, an evening time.
+                    if day == .today, onTonight != nil || Tonight.time(now: clock.now, calendar: calendar) != nil {
                         OLChipButton(OLChip("Tonight", small: true)) {
                             if let onTonight {
                                 onTonight()
                                 close()
-                            } else {
+                            } else if let tonight = Tonight.time(now: clock.now, calendar: calendar) {
                                 date = tonight
                                 includesTime = true
                             }
