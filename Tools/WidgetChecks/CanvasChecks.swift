@@ -95,4 +95,52 @@ func canvasChecks() {
     let unsaid = #"{"version":2,"generatedAt":"2026-12-05T10:20:00Z"}"#
     check((try? WidgetSnapshotStore.decode(Data(unsaid.utf8)))?.appearance == "system",
           "a snapshot that doesn't say its appearance follows the system")
+
+    // Today's timeline starts the next round where the last ends.
+    let focusSnapshot = WidgetSnapshot.canvas(now: now, work: .working, calendar: calendar)
+    let focusRound = Pomodoro.at(recorded: focusSnapshot.work!.elapsed(at: now), running: true, breakSince: nil, now: now)
+    let todayDates = TimelineSchedule.todayPlanDates(for: focusSnapshot, now: now, calendar: calendar)
+    check(todayDates.contains(focusRound.end) && todayDates.contains(focusRound.end.addingTimeInterval(Pomodoro.focusLength)),
+          "while the work records, Today's timeline has an entry as each round ends")
+    check(TimelineSchedule.upNextDates(for: focusSnapshot, now: now, calendar: calendar).contains(focusRound.end),
+          "and so does Up next's, at the second")
+    var onBreak = WidgetSnapshot.canvas(now: now, work: .paused, calendar: calendar)
+    onBreak.work?.priorSeconds = 50 * 60
+    onBreak.work?.breakSince = now.addingTimeInterval(-60)
+    check(TimelineSchedule.focusEnds(of: onBreak, after: now, calendar: calendar) == [now.addingTimeInterval(240)],
+          "on a break, the break's end")
+    check(DayNext(state: WidgetState(snapshot: onBreak, now: now, calendar: calendar)).pomodoro?.phase == .rest,
+          "and Next shows the break")
+    onBreak.work?.breakSince = nil
+    check(TimelineSchedule.focusEnds(of: onBreak, after: now, calendar: calendar).isEmpty, "paused, nothing")
+
+    // A task planned for today, not due: ticking it moves it to done, out of
+    // Today's planned, so 5 of 11 becomes 6 of 11, not 6 of 12.
+    var planned = canvas
+    var extra = canvas.todayPlan[0]
+    extra.id = UUID()
+    extra.occurrenceID = UUID()
+    extra.title = "Plan the offsite"
+    extra.dueDate = nil
+    planned.todayPlan.append(extra)
+    planned.plannedTodayCount = 1
+    let plannedState = WidgetState(snapshot: planned, now: now, calendar: calendar)
+    check(plannedState.dayProgress == (5, 12), "a planned task counts toward the day")
+    let tickPlanned = WidgetCommand(action: .complete, taskID: extra.id, occurrenceID: extra.occurrenceID,
+                                    issuedAt: now.addingTimeInterval(-2))
+    let plannedTicked = WidgetState(snapshot: planned, pending: [tickPlanned], now: now, calendar: calendar)
+    check(plannedTicked.dayProgress == (6, 12) && plannedTicked.snapshot.plannedTodayCount == 0
+          && plannedTicked.check(for: extra) == .closing,
+          "ticked from a widget, it moves to done and leaves the planned count: the total holds")
+    var plannedDone = planned
+    plannedDone.todayPlan[plannedDone.todayPlan.count - 1].isCompleted = true
+    plannedDone.todayPlan[plannedDone.todayPlan.count - 1].completedAt = now.addingTimeInterval(-60)
+    plannedDone.plannedTodayCount = 0
+    plannedDone.completedTodayCount += 1
+    let reopenPlanned = WidgetCommand(action: .reopen, taskID: extra.id, occurrenceID: extra.occurrenceID,
+                                      issuedAt: now.addingTimeInterval(-2))
+    let plannedReopened = WidgetState(snapshot: plannedDone, pending: [reopenPlanned], now: now, calendar: calendar)
+    check(plannedReopened.dayProgress == (5, 12) && plannedReopened.snapshot.plannedTodayCount == 1
+          && plannedReopened.snapshot.todayPlan.last?.isCompleted == false,
+          "reopened, it's open and planned again, the total still holding")
 }

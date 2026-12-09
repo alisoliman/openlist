@@ -139,6 +139,10 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         /// The planned block, when there is one, for the "10:00–11:30" label.
         var blockStart: Date?
         var blockEnd: Date?
+        /// When paused work paused for Focus's break (its pause reason is
+        /// `Pomodoro.breakReason`): the break's five minutes start here.
+        /// Absent from earlier snapshots, and for any other pause.
+        var breakSince: Date? = nil
 
         /// Recorded seconds at `now`.
         func elapsed(at now: Date) -> Double {

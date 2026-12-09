@@ -239,7 +239,9 @@ struct NextBlock: View {
     /// own clock; paused, it holds what's left.
     @ViewBuilder private var eyebrow: some View {
         if let round = next.pomodoro {
-            if round.isPaused {
+            if round.phase == .rest {
+                Text("Break · \(LiveClock.countdown(to: round.end, from: round.start))")
+            } else if round.isPaused {
                 Text("Paused · \(Pomodoro.clock(round.remaining(at: next.now)))")
             } else {
                 Text("Now · \(LiveClock.countdown(to: round.end, from: round.start))")

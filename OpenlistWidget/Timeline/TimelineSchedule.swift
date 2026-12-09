@@ -31,7 +31,8 @@ nonisolated enum TimelineSchedule {
     /// the app, suspended, publishes nothing.
     static func todayPlanDates(for snapshot: WidgetSnapshot, pending: [WidgetCommand] = [], now: Date, calendar: Calendar = .current) -> [Date] {
         tidy(snapshotDates(for: snapshot, pending: pending, now: now, calendar: calendar)
-            + boundaries(of: snapshot, after: now, calendar: calendar), now: now)
+            + boundaries(of: snapshot, after: now, calendar: calendar)
+            + focusEnds(of: snapshot, after: now, calendar: calendar), now: now)
     }
 
     /// Up Next: a minute at a time for the next 90 minutes while a block
@@ -39,6 +40,7 @@ nonisolated enum TimelineSchedule {
     /// each moment a pending tap stops being drawn.
     static func upNextDates(for snapshot: WidgetSnapshot, pending: [WidgetCommand] = [], now: Date, calendar: Calendar = .current) -> [Date] {
         let boundaries = boundaries(of: snapshot, after: now, calendar: calendar) + expiries(of: pending, after: now, calendar: calendar)
+            + focusEnds(of: snapshot, after: now, calendar: calendar)
         let hasBlocksLeft = snapshot.agenda.contains {
             $0.kind == .task && !$0.isCompleted && $0.end > now && calendar.isDate($0.start, inSameDayAs: now)
         }
@@ -90,6 +92,19 @@ nonisolated enum TimelineSchedule {
             .filter { calendar.isDate($0.start, inSameDayAs: now) }
             .flatMap { [$0.start, $0.end] }
             .filter { $0 > now && calendar.isDate($0, inSameDayAs: now) }
+    }
+
+    /// When each of Focus's rounds still to come ends today while the work
+    /// records, and a break when it's on one: the eyebrow's live countdown
+    /// stops at 0:00 there, and the entry starts the next round's (or, after
+    /// a break, shows it held).
+    static func focusEnds(of snapshot: WidgetSnapshot, after now: Date, calendar: Calendar) -> [Date] {
+        guard let work = snapshot.work else { return [] }
+        let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let pomodoro = Pomodoro.at(recorded: work.elapsed(at: now), running: work.state == .working,
+                                   breakSince: work.state == .paused ? work.breakSince : nil, now: now)
+        if pomodoro.phase == .rest { return pomodoro.end > now && pomodoro.end <= midnight ? [pomodoro.end] : [] }
+        return pomodoro.roundEnds(after: now, until: midnight)
     }
 
     /// When each tap still waiting for the app expires today. The app drops

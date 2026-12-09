@@ -40,6 +40,8 @@ nonisolated struct DayNext: Equatable, Sendable {
     let timerOrigin: Date?
     /// Recorded seconds at this moment, for paused work.
     let elapsed: TimeInterval
+    /// When paused work paused for Focus's break.
+    let breakSince: Date?
     /// The entry's moment, which `elapsed` was read at.
     let now: Date
     let calendar: Calendar
@@ -64,6 +66,7 @@ nonisolated struct DayNext: Equatable, Sendable {
             end = upNext.end
             timerOrigin = upNext.timerOrigin
             elapsed = upNext.elapsed
+            breakSince = upNext.isRecording ? state.snapshot.work?.breakSince : nil
         case .none:
             if let first = state.dayRows(excluding: nil).first(where: { !state.isClosing($0) }) {
                 let timed = first.includesTime && first.dueDate.map { calendar.isDate($0, inSameDayAs: state.now) } == true
@@ -83,6 +86,7 @@ nonisolated struct DayNext: Equatable, Sendable {
             end = nil
             timerOrigin = nil
             elapsed = 0
+            breakSince = nil
         }
     }
 
@@ -91,7 +95,7 @@ nonisolated struct DayNext: Equatable, Sendable {
     var pomodoro: Pomodoro? {
         switch phase {
         case .working: Pomodoro.at(recorded: elapsed, running: true, breakSince: nil, now: now)
-        case .paused: Pomodoro.at(recorded: elapsed, running: false, breakSince: nil, now: now)
+        case .paused: Pomodoro.at(recorded: elapsed, running: false, breakSince: breakSince, now: now)
         default: nil
         }
     }

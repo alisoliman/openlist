@@ -174,7 +174,11 @@ nonisolated struct WidgetState: Equatable, Sendable {
         func matches(_ item: WidgetSnapshot.Item) -> Bool {
             item.id == taskID && item.occurrenceID == occurrence && !item.isCompleted && !closing.contains(item.occurrenceID)
         }
-        let row = (snapshot.todayItems + snapshot.lists.flatMap(\.openItems)).first(where: matches)
+        let row = (snapshot.todayItems + snapshot.todayPlan + snapshot.lists.flatMap(\.openItems)).first(where: matches)
+        // Planned for today, or flagged, without being due by today: Today
+        // counts it among its planned, not its late or due.
+        let plannedOnly = snapshot.todayPlan.contains(where: matches)
+            && !(row?.dueDate.map { WidgetFormat.dayOffset(from: now, to: $0, calendar: calendar) <= 0 } ?? false)
         let block = snapshot.agenda.firstIndex { $0.taskID == taskID && $0.occurrenceID == occurrence && !$0.isCompleted }
         let endsWork = isWork(taskID, occurrence)
         // Nothing open to tick: the app already applied it, or the task is
@@ -186,6 +190,7 @@ nonisolated struct WidgetState: Equatable, Sendable {
         let repeats = row?.hasRepeat ?? allRows.first { $0.id == taskID }?.hasRepeat ?? false
 
         self.closing.insert(occurrence)
+        if plannedOnly { snapshot.plannedTodayCount = max(0, snapshot.plannedTodayCount - 1) }
         if let row, let due = row.dueDate, WidgetFormat.dayOffset(from: now, to: due, calendar: calendar) <= 0 {
             if row.isOverdue(at: now, calendar: calendar) {
                 snapshot.overdueCount = max(0, snapshot.overdueCount - 1)
@@ -224,7 +229,7 @@ nonisolated struct WidgetState: Equatable, Sendable {
 
     /// Every task row the snapshot carries, open or done.
     private var allRows: [WidgetSnapshot.Item] {
-        snapshot.todayItems + snapshot.tomorrowItems + snapshot.lists.flatMap { $0.openItems + $0.doneItems }
+        snapshot.todayItems + snapshot.todayPlan + snapshot.tomorrowItems + snapshot.lists.flatMap { $0.openItems + $0.doneItems }
     }
 
     private mutating func reopen(_ taskID: UUID, occurrence: UUID) {
@@ -239,6 +244,8 @@ nonisolated struct WidgetState: Equatable, Sendable {
             item.completedAt = nil
         }
         for index in snapshot.todayItems.indices { markOpen(&snapshot.todayItems[index]) }
+        let wasPlanned = snapshot.todayPlan.contains(where: matches)
+        for index in snapshot.todayPlan.indices { markOpen(&snapshot.todayPlan[index]) }
         for list in snapshot.lists.indices {
             for index in snapshot.lists[list].openItems.indices { markOpen(&snapshot.lists[list].openItems[index]) }
             // A reopened row leaves the completed section for the open one.
@@ -253,6 +260,10 @@ nonisolated struct WidgetState: Equatable, Sendable {
         guard let item = reopened else { return }
         closing.remove(item.occurrenceID)
         snapshot.totalOpenCount += 1
+        // Back among Today's planned, when that's how Today counted it.
+        if wasPlanned, !(item.dueDate.map { WidgetFormat.dayOffset(from: now, to: $0, calendar: calendar) <= 0 } ?? false) {
+            snapshot.plannedTodayCount += 1
+        }
         if let due = item.dueDate, WidgetFormat.dayOffset(from: now, to: due, calendar: calendar) <= 0 {
             var open = item
             open.isCompleted = false
@@ -325,6 +336,8 @@ nonisolated struct WidgetState: Equatable, Sendable {
         work.priorSeconds = work.elapsed(at: date)
         work.segmentStartedAt = nil
         work.state = .paused
+        // A widget's Pause is a pause, not Focus's break.
+        work.breakSince = nil
         snapshot.work = work
         markActiveBlock(at: date)
     }
@@ -333,6 +346,8 @@ nonisolated struct WidgetState: Equatable, Sendable {
         guard var work = snapshot.work, work.state == .paused else { return }
         work.segmentStartedAt = date
         work.state = .working
+        // Resuming ends a break.
+        work.breakSince = nil
         // The app publishes paused work with its next planned block, which
         // can be hours or days away. Resuming, like Start, replans from the
         // moment of the tap, so only a block under way stays the session's slot.

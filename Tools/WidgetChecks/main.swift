@@ -179,6 +179,8 @@ do {
 
     var applied = sample
     applied.todayItems.removeAll { $0.id == q4 }
+    // The app's republished Today plan holds open tasks only.
+    applied.todayPlan.removeAll { $0.id == q4 }
     for index in applied.lists.indices { applied.lists[index].openItems.removeAll { $0.id == q4 } }
     for index in applied.agenda.indices where applied.agenda[index].taskID == q4 { applied.agenda[index].isCompleted = true }
     applied.overdueCount -= 1
