@@ -46,20 +46,6 @@ struct ChangeEntry: Identifiable, Equatable {
     var batch: Int
 }
 
-/// Where a triaged card leaves the stack.
-enum TriageExit: Equatable {
-    case left, up, right, done, down
-    /// Snoozed to a later day: it goes as Skip does.
-    case snooze
-}
-
-/// The triage card's edit line: the task it edits and what's typed, a
-/// capture line whose title and tokens are written over the task.
-struct TriageEditLine: Equatable {
-    var taskID: UUID
-    var text: String
-}
-
 /// A capture draft put aside by a click away, to come back on the same page.
 struct StashedCapture {
     var text: String
@@ -188,17 +174,20 @@ final class Workbench {
 
     // MARK: Inbox triage
 
+    /// Captures on their way out of the 2030 Inbox, and which way each goes:
+    /// toward its list, to tomorrow, or to Trash (`Workbench+Inbox`).
+    var inboxLeaving: [UUID: NXInboxExit] = [:]
+    /// "File all as suggested" is filing them, one after another.
+    var isFilingAllCaptures = false
+    /// The Inbox's last key, which its legend presses.
+    var inboxKeyPress: NXInboxKeyPress?
+    /// The captures the latest Inbox action took away, which its Undo
+    /// brings back: the Inbox selects one again as it returns, on show.
+    var inboxReturning: Set<UUID> = []
+    /// Captures on their way out, and File all, until each is done.
+    @ObservationIgnored var inboxWork: [Task<Void, Never>] = []
+    /// Inbox tasks set aside, which the Inbox's queue leaves out.
     var kept: Set<UUID> = []
-    var reviewed = 0
-    var triageExit: TriageExit?
-    /// The day, from today, ⇧ picked on the card for the list it's filed
-    /// into next; nil until then, and once the card moves on.
-    var triagePickedDay: Int?
-    /// The card's edit line, while it's open (R).
-    var triageEdit: TriageEditLine?
-    /// The task the command palette files, when L opened it from the card:
-    /// it lists the lists to file it into.
-    var paletteFilesTaskID: UUID?
 
     // MARK: Screens
 
@@ -262,6 +251,12 @@ final class Workbench {
     var searchQuery = ""
     var searchIndex = 0
     var searchIncludesCompleted = false
+    /// ⌘K's Move to list…: the panel lists the lists to move the selected task into.
+    var commandPicksList = false
+    /// The task a list page has opened into its white card (MacList), with
+    /// its note and steps; nil with every row closed.
+    var expandedTaskID: UUID?
+
     var activityDay: Date?
 
     // MARK: Files
@@ -883,7 +878,7 @@ final class Workbench {
         log.removeAll()
         clearedBatch = batchCounter
         kept = []
-        reviewed = 0
+        cancelInboxWork()
         selection = []
         focusID = nil
         // Nothing the inspector or the history showed is left, but the Inbox.

@@ -1011,7 +1011,7 @@ private struct NXTodayComposer: View {
 /// The answer, in a quiet card over the composer: ✦ Openlist, the answer
 /// (a quiet wait until it comes, then cross-faded in), "Add as task
 /// instead", and esc to put it away. Everything stays on this Mac.
-private struct NXAnswerCard: View {
+struct NXAnswerCard: View {
     let asked: NXComposerAsk.Asked
     let addInstead: () -> Void
     let dismiss: () -> Void

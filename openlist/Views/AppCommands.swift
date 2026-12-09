@@ -97,12 +97,12 @@ struct AppCommands: Commands {
 
             Divider()
 
-            // Held by another app, ⇧⌥Space opens that app's feature even over
+            // Held by another app, ⌃Space opens that app's feature even over
             // Openlist, so the menu doesn't promise it, as the menu bar's key
             // cap doesn't. Off, it still opens Quick Add from here.
             Button("Quick Add…") { QuickCapturePanel.shared.show() }
                 .keyboardShortcut(QuickCaptureHotKey.shared.failure == .taken
-                    ? nil : KeyboardShortcut(.space, modifiers: [.shift, .option]))
+                    ? nil : KeyboardShortcut(.space, modifiers: [.control]))
         }
 
         // The list on show, only while the main window is key, as Task and

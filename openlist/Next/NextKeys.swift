@@ -286,24 +286,13 @@ final class NextKeyHandler {
         if navigator.isSearchOpen {
             guard !isComposing else { return false }
             // Return before the results are in opens the first once they are.
-            if isEnter && NXSearch.waitsForAnswer(overlays.search, workbench: workbench) {
+            if isEnter, !workbench.commandPicksList, NXSearch.waitsForAnswer(overlays.search, workbench: workbench) {
                 overlays.pendingSearchOpen = NXSearch.options(workbench)
                 return true
             }
-            // Tab and ⇧Tab go between the field and Include completed, the
-            // card's two stops, and never on behind it.
-            if key == Key.tab {
-                overlays.searchFocus = overlays.searchFocus == .field ? .completed : .field
-                return true
-            }
-            // On Include completed, Space turns it, and typing waits for Tab
-            // back to the field rather than reach nothing.
-            if overlays.searchFocus == .completed, key != Key.space, flags.isEmpty || flags == .shift,
-               !isEnter, key != Key.up, key != Key.down, key != Key.escape {
-                return true
-            }
-            return handleList(key, index: \.searchIndex, items: { NXSearch.hits(overlays.search, workbench: workbench) },
-                              run: { NXSearch.open($0, env: env, library: library, overlays: overlays) },
+            return handleList(key, index: \.searchIndex,
+                              items: { NXCommandPanel.items(env: env, library: library, overlays: overlays) },
+                              run: { NXCommandPanel.run($0, env: env, library: library, overlays: overlays) },
                               close: { navigator.isSearchOpen = false })
         }
 
@@ -346,7 +335,7 @@ final class NextKeyHandler {
         // is being edited. Its own selected text is read-only, so it counts
         // as not editing; the composer's field dismisses it itself.
         if key == Key.escape, flags.isEmpty, !isComposing, workbench.composerAsk.isShown,
-           navigator.route == .today, !workbench.isTaskPageOpen, workbench.datePanel == nil, !workbench.captureOpen,
+           navigator.route == .today || { if case .list = navigator.route { true } else { false } }(), !workbench.isTaskPageOpen, workbench.datePanel == nil, !workbench.captureOpen,
            !navigator.isSearchOpen, !navigator.isCommandPaletteOpen,
            !isEditingText || (responder as? NSTextView)?.isEditable == false {
             workbench.composerAsk.dismiss()
@@ -560,43 +549,13 @@ final class NextKeyHandler {
             }
         }
 
-        // The card's keys win whenever no row is focused, selection or not, and
-        // Shift doesn't stop them, as in the design. The Inbox shown as its
-        // document has no card.
-        if navigator.route == .inbox, !navigator.documentOwnsEditorCommands, workbench.focusID == nil,
-           let task = library.inboxQueue(workbench).first {
-            // 1–9 file into the lists the card numbers, 0 into the one it suggests.
-            if let digit = Int(chars), (0...9).contains(digit) {
-                let target = digit == 0 ? library.suggestedDestination(for: task)
-                    : library.destinations.indices.contains(digit - 1) ? library.destinations[digit - 1] : nil
-                if let target { workbench.triage(task, action: .left, listID: target.id) }
-                return true
-            }
-            let snooze = Workbench.snoozeDays()
-            switch (key, chars) {
-            // ⇧T and ⇧M pick the day for the list the card is filed into next.
-            case (_, "t"), (_, "m"):
-                let offset = chars == "t" ? 0 : 1
-                if shift { workbench.triagePickedDay = workbench.triagePickedDay == offset ? nil : offset }
-                else { workbench.triage(task, action: .up, offset: offset) }
-                return true
-            case (_, "s"): workbench.triage(task, action: .snooze, until: snooze[shift ? 2 : 0].day); return true
-            case (_, "r"): workbench.beginTriageEdit(task); return true
-            case (_, "l"): workbench.fileFromPalette(task); return true
-            case (Key.right, _): workbench.triage(task, action: .right); return true
-            case (_, "e"): workbench.triage(task, action: .done); return true
-            // D changes the card's date, in the date panel; ⌫ moves it to Trash.
-            case (_, "d"):
-                // Under the card, as a chip's panel hangs, not over its foot.
-                workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id), byKey: true, hangsFromRow: false)
-                return true
-            case (Key.delete, _), (Key.forwardDelete, _): workbench.triage(task, action: .down); return true
-            // Like the card's Details button: no focus, so triage keys still work once it closes.
-            case (Key.enter, _), (Key.keypadEnter, _): navigator.openTask(task.id); return true
-            // A picked day goes before anything else Escape would close.
-            case (Key.escape, _) where workbench.triagePickedDay != nil: workbench.triagePickedDay = nil; return true
-            default: break
-            }
+        // The Inbox's keys (MacInbox): ↑↓ move between captures, ↵ files the
+        // open one as suggested, 1–9 into the other lists it numbers, D
+        // changes its date, S snoozes it and ⌫ trashes it. Shift doesn't
+        // stop them. The Inbox shown as its document has none.
+        if navigator.route == .inbox, !navigator.documentOwnsEditorCommands, workbench.selection.isEmpty,
+           let handled = handleInboxKey(key: key, chars: chars, shift: shift) {
+            return handled
         }
 
         // The design's keys land even with nothing to act on: they do nothing,
@@ -647,13 +606,19 @@ final class NextKeyHandler {
             // it to go back. With no row, Space does nothing, unless Full
             // Keyboard Access has it press the control that has focus.
             if let id = workbench.focusID, env.store.block(id: id)?.isTask == true {
-                if !workbench.isTaskPageOpen { workbench.toggleDetails(id) }
+                // On a list page the task opens into its card (MacList).
+                if let document = workbench.document, document.shows(id) { workbench.toggleExpanded(id) }
+                else if !workbench.isTaskPageOpen { workbench.toggleDetails(id) }
                 return true
             }
             return !NSApp.isFullKeyboardAccessEnabled
         case Key.escape:
+            // A list page's open card closes first.
+            if workbench.expandedTaskID != nil {
+                withAnimation(NXMotion.state(workbench.style)) { workbench.expandedTaskID = nil }
+            }
             // The page goes back beside the screen first; the next Esc closes it.
-            if workbench.inspectedTaskID != nil, workbench.isTaskPageOpen { workbench.toggleTaskPage() }
+            else if workbench.inspectedTaskID != nil, workbench.isTaskPageOpen { workbench.toggleTaskPage() }
             else if workbench.inspectedTaskID != nil { navigator.closeTask() }
             else if !workbench.selection.isEmpty {
                 workbench.clearSelection()
@@ -729,6 +694,73 @@ final class NextKeyHandler {
         default: return false
         }
         return true
+    }
+
+    /// A key on the 2030 Inbox, or nil to let it go on as on any screen.
+    private func handleInboxKey(key: UInt16, chars: String, shift: Bool) -> Bool? {
+        let workbench = env.workbench
+        // File all is filing them: the Inbox's keys wait for it.
+        if workbench.isFilingAllCaptures { return true }
+        let captures = workbench.inboxCaptures(library).filter { workbench.inboxLeaving[$0.id] == nil }
+        let open = workbench.focusID.flatMap { id in captures.first { $0.id == id } }
+        switch (key, chars) {
+        // ⇧↑ and ⇧↓ select a run of captures, as rows elsewhere; the
+        // selection's keys take it from there.
+        case (Key.down, _) where shift, (Key.up, _) where shift:
+            workbench.moveFocus(by: key == Key.down ? 1 : -1, extending: true)
+            announceFocus()
+            return true
+        // ⇧↩ writes the open capture's note, as on any row.
+        case (Key.enter, _) where shift, (Key.keypadEnter, _) where shift:
+            if let open { workbench.writeNote(open.id) }
+            return true
+        case (Key.down, _), (Key.up, _), (_, "j"), (_, "k"):
+            guard !captures.isEmpty else { return true }
+            let down = key == Key.down || chars == "j"
+            let ids = captures.map(\.id)
+            let index = open.flatMap { ids.firstIndex(of: $0.id) }
+            let next = index.map { min(max($0 + (down ? 1 : -1), 0), ids.count - 1) } ?? (down ? 0 : ids.count - 1)
+            workbench.pressInboxKey(down ? "↓" : "↑")
+            workbench.focusID = ids[next]
+            if env.navigator.openTaskID != nil { env.navigator.openTask(ids[next]) }
+            announceFocus()
+            return true
+        case (Key.enter, _), (Key.keypadEnter, _):
+            guard let open else {
+                if let first = captures.first { workbench.focusID = first.id }
+                return true
+            }
+            workbench.pressInboxKey("↵")
+            workbench.fileCaptureAsSuggested(open.id, library: library)
+            return true
+        case (_, "s"):
+            guard let open else { return true }
+            workbench.pressInboxKey("S")
+            workbench.snoozeCapture(open.id, library: library)
+            return true
+        case (_, "d"):
+            guard let open else { return true }
+            workbench.pressInboxKey("D")
+            workbench.openDatePanel([open.id], anchor: NXDatePanelAnchor.row(open.id), byKey: true, hangsFromRow: false)
+            return true
+        case (Key.delete, _), (Key.forwardDelete, _):
+            guard let open else { return true }
+            workbench.trashCapture(open.id, library: library)
+            return true
+        default:
+            break
+        }
+        if let digit = Int(chars), (1...9).contains(digit) {
+            guard let open else { return true }
+            let suggested = library.inboxSuggestion(for: open)?.listID
+            let others = library.destinations.filter { $0.id != suggested }
+            workbench.pressInboxKey(chars)
+            if others.indices.contains(digit - 1) {
+                workbench.fileCapture(open.id, into: others[digit - 1].id, when: nil, library: library)
+            }
+            return true
+        }
+        return nil
     }
 
     /// G (then a route key), N and / work on every screen.

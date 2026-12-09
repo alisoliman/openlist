@@ -842,8 +842,8 @@ extension NXGroup {
 }
 
 struct NXGroupView: View {
-    @Environment(\.nextStyle) private var style
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     let group: NXGroup
     var options = NXRowOptions()
 

@@ -50,6 +50,10 @@ struct NextShell: View {
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
                 .environment(\.nxTrafficLightsInset, showsSidebar || chrome.isFullScreen ? 0 : chrome.trailingEdge)
         }
+        // Under ⌘K the window blurs, and its panel floats over all of it.
+        .blur(radius: env.navigator.isSearchOpen && style.slides ? 2 : 0)
+        .animation(NX.ease(180), value: env.navigator.isSearchOpen)
+        .overlay { NXCommandLayer(overlays: overlays) }
         .environment(\.nextLibrary, library)
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
@@ -166,14 +170,14 @@ private struct NXSidebarScrim: View {
 
     var body: some View {
         let workbench = env.workbench, navigator = env.navigator
-        let open = workbench.captureOpen || navigator.isSearchOpen || navigator.isCommandPaletteOpen
+        // ⌘K's panel dims the whole window itself (`NXCommandLayer`).
+        let open = workbench.captureOpen || navigator.isCommandPaletteOpen
         ZStack {
             if open {
                 NX.scrim
                     .contentShape(Rectangle())
                     .onTapGesture {
                         if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
-                        navigator.isSearchOpen = false
                         navigator.isCommandPaletteOpen = false
                     }
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
@@ -197,10 +201,13 @@ private struct NextMain: View {
     var body: some View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
         let paged = inspected != nil && workbench.isTaskPageOpen
-        // Today draws its own title and toolbar, from the window's top.
-        // Today, the Calendar and Activity draw their own titles from the window's top.
-        let meetingPage = if case let .list(id) = env.navigator.route { env.store.list(id: id)?.meeting != nil } else { false }
-        let bare = ([.today, .calendar, .activity].contains(env.navigator.route) || meetingPage) && !paged
+        // Today, the Calendar, Activity, the Inbox and the lists (a meeting's
+        // notes among them) draw their own title and toolbar, from the
+        // window's top.
+        let route = env.navigator.route
+        let bare = !paged && (route == .today || route == .calendar || route == .activity
+            || (route == .inbox && !env.navigator.documentOwnsEditorCommands)
+            || { if case .list = route { true } else { false } }())
         VStack(spacing: 0) {
             // The page ends the crumb with the task it shows. Over Today it
             // takes no room, and keeps only Show Sidebar and the work notch.
@@ -236,7 +243,7 @@ private struct NextMain: View {
                         }
                     }
                     // Over Today's composer, on its own baseline.
-                    NXBottomBars(bottom: bare && env.navigator.route == .today ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
+                    NXBottomBars(bottom: bare && route == .today ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .allowsHitTesting(workbench.tray != nil || !workbench.selection.isEmpty)
                         .zIndex(35)

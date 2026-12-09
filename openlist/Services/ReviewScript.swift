@@ -8,9 +8,10 @@
 //  plan's motion checks). Debug and Dev review sessions only.
 //
 //  Steps, separated by ";": "wait 1.5", "key d" (a character, or esc,
-//  return, delete, up, down, left, right, with cmd+, opt+, shift+ or ctrl+
+//  return, delete, space, up, down, left, right, with cmd+, opt+, shift+ or ctrl+
 //  before it), "move 640,300" and
-//  "click 640,300" (points from the window's top-left), "toggle <title>"
+//  "click 640,300" (points from the window's top-left), "type <words>" (a key
+//  at a time, into the main window), "toggle <title>"
 //  (the task's checkbox, as a click on it does).
 //
 
@@ -31,6 +32,12 @@ enum ReviewScript {
                     try? await Task.sleep(for: .seconds(Double(argument) ?? 0.5))
                 case "key":
                     key(argument)
+                case "type":
+                    // Words typed a key at a time into the key window, the Quick Add panel included.
+                    for character in argument {
+                        key(String(character))
+                        try? await Task.sleep(for: .milliseconds(70))
+                    }
                 case "move", "click":
                     let xy = argument.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
                     guard xy.count == 2 else { continue }
@@ -84,8 +91,9 @@ enum ReviewScript {
 
     /// A key, with modifiers before it: "cmd+z", "opt+cmd+s".
     private static func key(_ spec: String) {
-        guard let window else { return }
-        var parts = spec.split(separator: "+").map(String.init)
+        // The key window, as a key press goes: the Quick Add panel when it's up.
+        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window else { return }
+        var parts = spec.count > 1 ? spec.split(separator: "+").map(String.init) : [spec]
         let name = parts.count > 1 ? parts.removeLast() : spec
         var flags: NSEvent.ModifierFlags = []
         for part in parts {
@@ -122,7 +130,7 @@ enum ReviewScript {
 
     /// A pointer move, or a click, at a point from the window's top-left.
     private static func pointer(_ point: CGPoint, click: Bool) {
-        guard let window, let content = window.contentView else { return }
+        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window, let content = window.contentView else { return }
         let location = NSPoint(x: point.x, y: content.frame.height - point.y)
         let screen = window.convertPoint(toScreen: location)
         if let main = NSScreen.screens.first {

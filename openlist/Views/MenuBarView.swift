@@ -149,7 +149,7 @@ struct MenuBarView: View {
         // Named as File ▸ Quick Add…, which it opens. The key only while it
         // opens capture from any app: off, or held by another app, it would
         // promise a key that does nothing.
-        .help(QuickCaptureHotKey.shared.isRegistered ? "Quick Add (⇧⌥Space)" : "Quick Add")
+        .help(QuickCaptureHotKey.shared.isRegistered ? "Quick Add (⌃Space)" : "Quick Add")
         .padding(6)
     }
 
