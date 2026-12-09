@@ -151,7 +151,7 @@ struct TaskDetailPage: View {
         OLPageBar {
             // ⌄, named for where it goes; in the iPad's column, × closes it.
             if inColumn {
-                OLRoundButton("xmark", label: "Close", identifier: "page.back") { env.navigator.pop() }
+                OLRoundButton("xmark", label: "Close", identifier: "column.close") { env.navigator.closeTaskColumn() }
                     .keyboardShortcut(.cancelAction)
             } else {
                 OLRoundBackButton(env.backTitle(for: .taskDetail(task.id)), symbol: "chevron.down") { env.navigator.pop() }

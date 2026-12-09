@@ -174,13 +174,21 @@ private struct PadPlus: View {
 
     var body: some View {
         let navigator = env.navigator
-        plus(navigator)
-            .scaleEffect(isShown || style.reduceMotion ? 1 : 0.8)
-            .opacity(isShown ? 1 : 0)
-            .allowsHitTesting(isShown)
-            .disabled(!isShown)
-            .animation(style.fading(OLStyle.smooth), value: isShown)
-            .modifier(PadCapturePopover())
+        // Its place stays in the window, Capture's popover hanging from it,
+        // with the + in it only while it's on show: away, nothing of it is
+        // left to touch, Tab to or hear.
+        ZStack {
+            Color.clear
+                .frame(width: PadLayout.plusSize, height: PadLayout.plusSize)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            if isShown {
+                plus(navigator)
+                    .transition(style.reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .animation(style.fading(OLStyle.smooth), value: isShown)
+        .modifier(PadCapturePopover())
     }
 
     private func plus(_ navigator: PhoneNavigator) -> some View {
@@ -195,7 +203,7 @@ private struct PadPlus: View {
                 navigator.open(.capture(request))
             }, typeTask: {
                 navigator.open(.capture(navigator.captureRequest))
-            }, isEnabled: isShown)
+            })
             .accessibilityIdentifier("pad.capture")
         }
         .frame(width: PadLayout.plusSize, height: PadLayout.plusSize)

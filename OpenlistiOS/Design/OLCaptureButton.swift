@@ -6,15 +6,10 @@ struct OLCaptureButton: UIViewRepresentable {
     @Binding var isPressed: Bool
     var sayTasks: (() -> Void)?
     let typeTask: () -> Void
-    /// Off, it takes no touch and no keyboard focus, and VoiceOver skips it.
-    var isEnabled = true
 
     func makeUIView(context: Context) -> CaptureControl { CaptureControl() }
 
     func updateUIView(_ control: CaptureControl, context: Context) {
-        control.isEnabled = isEnabled
-        control.isUserInteractionEnabled = isEnabled
-        control.isAccessibilityElement = isEnabled
         control.accessibilityLabel = label
         control.accessibilityIdentifier = "dock.capture"
         control.accessibilityHint = sayTasks == nil ? "Opens a new task with the keyboard." :
