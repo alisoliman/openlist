@@ -4,6 +4,7 @@ import Foundation
 /// always plans the task for today, independently of these choices.
 enum TaskSwipeAction: String, CaseIterable, Identifiable {
     case moveToList
+    /// Flag (kept as `star` for the choice saved by earlier versions).
     case star
     case tomorrow
     case startWorking
@@ -14,7 +15,7 @@ enum TaskSwipeAction: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .moveToList: "Move to list"
-        case .star: "Star"
+        case .star: "Flag"
         case .tomorrow: "Tomorrow"
         case .startWorking: "Start working"
         case .complete: "Complete"
@@ -24,7 +25,7 @@ enum TaskSwipeAction: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .moveToList: "folder"
-        case .star: "star"
+        case .star: "flag"
         case .tomorrow: "arrow.right"
         case .startWorking: "play"
         case .complete: "checkmark"

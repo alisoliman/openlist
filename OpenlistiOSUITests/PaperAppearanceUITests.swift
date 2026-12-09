@@ -39,8 +39,8 @@ final class PaperAppearanceUITests: XCTestCase {
             if route == "task:Book the ryokan" {
                 let start = app.buttons["detail.start"]
                 XCTAssertTrue(start.isHittable)
-                XCTAssertEqual(app.frame.maxY - start.frame.maxY, 28, accuracy: 2,
-                               "The task action dock floats 28 points above the screen edge on every iPhone")
+                XCTAssertEqual(app.frame.maxY - start.frame.maxY, 34, accuracy: 2,
+                               "The task's foot stands 34 points above the screen's edge, as PhoneTask draws it")
             }
             if route == "lists" {
                 app.showListsView(tasks: true)
@@ -50,6 +50,7 @@ final class PaperAppearanceUITests: XCTestCase {
                 app.showListsView(tasks: false)
             }
             if route == "settings" {
+                app.openSwipeSettings()
                 reveal(app.buttons["settings.swipe.first"], in: app)
                 XCTAssertTrue(app.buttons["settings.swipe.second"].exists)
                 snapshot(app, "paper-light-settings-swipes")
@@ -59,7 +60,8 @@ final class PaperAppearanceUITests: XCTestCase {
 
     @MainActor
     func testDarkAppearanceAndReduceMotionActions() {
-        let app = makeApp(appearance: "dark")
+        // Reduce Motion follows the system's; the launch argument stands in.
+        let app = makeApp(appearance: "dark", reducesMotion: true)
         for (route, screen) in [("today", "today"), ("inbox", "inbox"), ("lists", "lists"),
                                 ("calendar", "calendar"), ("task:Book the ryokan", "taskDetail"), ("settings", "settings")] {
             open(route, screen: screen, in: app)
@@ -71,11 +73,6 @@ final class PaperAppearanceUITests: XCTestCase {
                 snapshot(app, "paper-dark-lists-tasks")
             }
         }
-        let motion = app.switches["settings.reduceMotion"]
-        reveal(motion, in: app)
-        if motion.value as? String != "1" { motion.tap() }
-        XCTAssertEqual(motion.value as? String, "1")
-        snapshot(app, "paper-dark-reduce-motion-setting")
         app.buttons["settings.done"].tap()
         app.waitForScreenToClose("screen.settings")
         app.dock("today").tap()
@@ -138,14 +135,16 @@ final class PaperAppearanceUITests: XCTestCase {
             if route == "task:Book the ryokan" {
                 let start = app.buttons["detail.start"]
                 XCTAssertTrue(start.waitForExistence(timeout: 5))
-                XCTAssertEqual(start.label, "Start working")
+                XCTAssertEqual(start.label, "Start focus")
                 XCTAssertTrue(start.isHittable)
                 assertHorizontallyContained(start, in: app)
                 XCTAssertGreaterThanOrEqual(start.frame.minY, app.frame.minY)
                 XCTAssertLessThanOrEqual(start.frame.maxY, app.frame.maxY)
                 start.tap()
                 app.waitForScreen("screen.working")
-                XCTAssertTrue(app.staticTexts["Book the ryokan"].waitForExistence(timeout: 5))
+                let task = app.buttons["focus.task"]
+                XCTAssertTrue(task.waitForExistence(timeout: 5))
+                XCTAssertEqual(task.label, "Book the ryokan")
                 let pause = app.buttons["working.pause"]
                 reveal(pause, in: app)
                 XCTAssertEqual(pause.label, "Pause")
@@ -153,21 +152,18 @@ final class PaperAppearanceUITests: XCTestCase {
                 assertHorizontallyContained(pause, in: app)
                 snapshot(app, "paper-xxxl-working")
                 pause.tap()
-                XCTAssertTrue(app.staticTexts["Paused"].waitForExistence(timeout: 5))
-                XCTAssertEqual(pause.label, "Resume")
+                let paused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Resume'"), object: pause)
+                XCTAssertEqual(XCTWaiter().wait(for: [paused], timeout: 5), .completed)
                 XCTAssertTrue(pause.isHittable)
-                let next = app.buttons["working.next"]
-                reveal(next, in: app)
-                XCTAssertEqual(next.label, "Next, Write interview feedback for Priya, 11:30")
-                assertHorizontallyContained(next, in: app)
-                snapshot(app, "paper-xxxl-working-next")
-                next.tap()
+                // The task's page opens over Focus.
+                reveal(task, in: app)
+                task.tap()
                 app.waitForScreen("screen.taskDetail")
-                // It opens over Working, whose task's page is still under the cover.
                 let title = app.textFields.matching(identifier: "detail.title").allElementsBoundByIndex.first { $0.isHittable }
-                XCTAssertEqual(title?.value as? String, "Write interview feedback for Priya")
+                XCTAssertEqual(title?.value as? String, "Book the ryokan")
             }
             if route == "settings" {
+                app.openSwipeSettings()
                 let first = app.buttons["settings.swipe.first"]
                 reveal(first, in: app)
                 assertHorizontallyContained(first, in: app)
@@ -181,11 +177,12 @@ final class PaperAppearanceUITests: XCTestCase {
     }
 
     @MainActor
-    private func makeApp(appearance: String, largeType: Bool = false) -> XCUIApplication {
+    private func makeApp(appearance: String, largeType: Bool = false, reducesMotion: Bool = false) -> XCUIApplication {
         let app = XCUIApplication.reviewSession()
         // Foundation's launch-argument domain also applies to the review
         // defaults suite, so the production preference selects the scheme.
         app.launchArguments += ["-settings.appearance", appearance]
+        if reducesMotion { app.launchArguments += ["-settings.reducesMotion", "YES"] }
         if largeType {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }

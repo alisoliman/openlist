@@ -21,15 +21,15 @@ final class TaskSwipeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tray.action"].exists)
         app.buttons[title].tap()
         app.waitForScreen("screen.taskDetail")
-        XCTAssertEqual(app.switches["detail.plan"].value as? String, "1")
-        XCTAssertTrue(app.buttons["detail.when"].label.contains("None"), "Planning a task must preserve its due date")
+        XCTAssertTrue(app.detailIsPlannedForToday())
+        XCTAssertTrue(app.detailHasNoDueDate, "Planning a task must preserve its due date")
         snapshot(app, "swipe-long-right-planned")
         app.buttons["Back to Reading"].tap()
         app.waitForScreen("screen.list")
         drag(row(title, in: app), from: 0.22, to: 0.96)
         app.buttons[title].tap()
         app.waitForScreen("screen.taskDetail")
-        XCTAssertEqual(app.switches["detail.plan"].value as? String, "1", "A second long swipe keeps the task in Today")
+        XCTAssertTrue(app.detailIsPlannedForToday(), "A second long swipe keeps the task in Today")
 
         app.launchEnvironment["OpenlistOpenRoute"] = "today"
         app.launch()
@@ -39,11 +39,11 @@ final class TaskSwipeUITests: XCTestCase {
         snapshot(app, "swipe-long-right-today-planned-group")
         app.buttons[title].tap()
         app.waitForScreen("screen.taskDetail")
-        XCTAssertEqual(app.switches["detail.plan"].value as? String, "1")
+        XCTAssertTrue(app.detailIsPlannedForToday())
     }
 
     @MainActor
-    func testShortRightRevealsTwoActionsAndStarCanBeUndone() {
+    func testShortRightRevealsTwoActionsAndFlagCanBeUndone() {
         let app = launch("list:Reading")
         let title = "Start Piranesi"
         let task = row(title, in: app)
@@ -53,7 +53,7 @@ final class TaskSwipeUITests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertTrue(second.exists)
         XCTAssertEqual(first.label, "Move to list")
-        XCTAssertEqual(second.label, "Star")
+        XCTAssertEqual(second.label, "Flag")
         XCTAssertFalse(task.buttons["task.swipe.delete"].exists)
         snapshot(app, "swipe-short-right-actions")
         // The dock's SF Symbol exports identifier "tray" too. Every task
@@ -66,12 +66,12 @@ final class TaskSwipeUITests: XCTestCase {
         revealActions(task)
         XCTAssertTrue(second.waitForExistence(timeout: 5))
         second.tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["Starred “Start Piranesi”"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “Start Piranesi”"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         app.buttons[title].tap()
         app.waitForScreen("screen.taskDetail")
-        XCTAssertEqual(app.buttons["detail.star"].label, "Star")
-        XCTAssertEqual(app.switches["detail.plan"].value as? String, "0", "Revealing actions must not add the task to Today")
+        XCTAssertFalse(app.buttons["detail.flag"].exists, "Undo takes the flag back")
+        XCTAssertFalse(app.detailIsPlannedForToday(), "Revealing actions must not add the task to Today")
     }
 
     @MainActor
@@ -94,6 +94,7 @@ final class TaskSwipeUITests: XCTestCase {
     @MainActor
     func testBothProgrammableActionsPersistAndExecuteTheirNewChoices() {
         let app = launch("settings")
+        app.openSwipeSettings()
         let first = app.buttons["settings.swipe.first"]
         reveal(first, in: app)
         first.tap()
@@ -106,6 +107,7 @@ final class TaskSwipeUITests: XCTestCase {
 
         app.launch()
         app.waitForScreen("screen.settings", timeout: 30)
+        app.openSwipeSettings()
         reveal(app.buttons["settings.swipe.first"], in: app)
         XCTAssertTrue(app.buttons["settings.swipe.first"].label.contains("Tomorrow"))
         XCTAssertTrue(app.buttons["settings.swipe.second"].label.contains("Complete"))
@@ -199,13 +201,14 @@ final class TaskSwipeUITests: XCTestCase {
             add(attachment)
             XCTFail("The archived task detail did not open after the actions closed.\n\(hierarchy)")
         }
-        XCTAssertEqual(app.switches["detail.plan"].value as? String, "0")
-        XCTAssertTrue(app.buttons["detail.when"].label.contains("None"))
+        XCTAssertFalse(app.detailIsPlannedForToday())
+        XCTAssertTrue(app.detailHasNoDueDate)
     }
 
     @MainActor
     func testConfiguredStartWorkingOpensTheSelectedTaskAndCanPause() {
         let app = launch("settings")
+        app.openSwipeSettings()
         let first = app.buttons["settings.swipe.first"]
         reveal(first, in: app)
         first.tap()
@@ -224,8 +227,8 @@ final class TaskSwipeUITests: XCTestCase {
         XCTAssertTrue(pause.isHittable)
         snapshot(app, "swipe-configured-start-working")
         pause.tap()
-        XCTAssertTrue(app.staticTexts["Paused"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["working.pause"].label, "Resume")
+        let paused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Resume'"), object: pause)
+        XCTAssertEqual(XCTWaiter().wait(for: [paused], timeout: 5), .completed)
     }
 
     @MainActor

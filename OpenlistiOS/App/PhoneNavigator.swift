@@ -36,6 +36,9 @@ final class PhoneNavigator {
         }
     }
     var captureListenRequestID: UUID?
+    /// The ▶ Focus zooms from as it opens (`olFocusSource`): Up next's, or
+    /// a task's. Nil opens it as a cover does.
+    @ObservationIgnored var focusSource: String?
     /// The Settings sheet's own stack: Activity and Trash push inside it.
     var settingsPath: [PhoneRoute] = []
     var cover: PhoneCover? {

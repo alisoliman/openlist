@@ -89,15 +89,18 @@ extension OLPageBar where Leading == EmptyView {
 /// compact bar its chevron once the page scrolls.
 struct OLRoundBackButton: View {
     let title: String
+    /// ‹, or ⌄ for a page that closes downward (a task's).
+    var symbol = "chevron.left"
     let action: () -> Void
 
-    init(_ title: String, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String = "chevron.left", action: @escaping () -> Void) {
         self.title = title
+        self.symbol = symbol
         self.action = action
     }
 
     var body: some View {
-        OLRoundButton("chevron.left", label: "Back to \(title)", identifier: "page.back", action: action)
+        OLRoundButton(symbol, label: "Back to \(title)", identifier: "page.back", action: action)
             .modifier(OLScreenBackMark(title: title, action: action))
     }
 }
@@ -186,7 +189,7 @@ struct OLFilePill: View {
         .buttonStyle(OLPressStyle())
         .animation(style.fading(OLStyle.snappy), value: count)
         .accessibilityLabel(count == 1 ? "1 task to file" : "\(count) tasks to file")
-        .accessibilityHint("Opens the Inbox")
+        .accessibilityHint("Files them one by one")
         .accessibilityIdentifier("today.toFile")
     }
 }
@@ -221,6 +224,7 @@ struct OLUpNext: View {
     var playLabel = "Start focus"
     let open: () -> Void
     let play: () -> Void
+    @Environment(\.olFocusZoom) private var focusZoom
 
     var body: some View {
         HStack(spacing: 12) {
@@ -250,6 +254,8 @@ struct OLUpNext: View {
                     .contentShape(.circle)
             }
             .buttonStyle(OLPressStyle())
+            // Focus zooms from it (`PhoneNavigator.focusSource`).
+            .olFocusSource("upnext", zoom: focusZoom)
             .accessibilityLabel(playLabel)
             .accessibilityIdentifier("today.upNext.play")
         }
