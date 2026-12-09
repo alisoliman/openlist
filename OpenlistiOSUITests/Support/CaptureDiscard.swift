@@ -11,6 +11,11 @@ extension XCUIApplication {
     /// The first swipe may only lower the keyboard; a second puts the sheet
     /// away, or asks.
     func swipeCaptureDown() {
+        // At the largest text sizes the sheet scrolls and says Cancel instead.
+        if buttons["capture.cancel"].exists {
+            buttons["capture.cancel"].tap()
+            return
+        }
         for _ in 0..<2 {
             let sheet = screen("screen.capture")
             guard sheet.exists, !buttons["Discard"].exists else { return }
@@ -21,11 +26,6 @@ extension XCUIApplication {
             if buttons["Discard"].waitForExistence(timeout: 1.5) || !screen("screen.capture").waitForExistence(timeout: 0.5) {
                 return
             }
-        }
-        // At the largest text sizes the sheet scrolls, and a drag can scroll
-        // it instead: Esc puts it away as a swipe would.
-        if screen("screen.capture").exists, !buttons["Discard"].exists {
-            typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
         }
     }
 

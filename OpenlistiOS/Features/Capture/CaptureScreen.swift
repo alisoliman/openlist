@@ -177,6 +177,15 @@ struct CaptureScreen: View {
     private func capture(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
         let tight = dynamicTypeSize.isAccessibilitySize
         return VStack(alignment: .leading, spacing: 0) {
+            // At the largest text sizes the sheet scrolls, where a swipe down
+            // scrolls it too: Cancel says plainly how to put it away.
+            if tight {
+                Button("Cancel", action: cancel)
+                    .buttonStyle(.olLink())
+                    .padding(.leading, -10)
+                    .padding(.bottom, 4)
+                    .accessibilityIdentifier("capture.cancel")
+            }
             if !spoken.isEmpty {
                 heard
             } else {
