@@ -7,227 +7,172 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-/// Trash (mockup 16), pushed inside Settings. A module says what's there
-/// as data: how many, split by how long ago each went in, and that nothing
-/// leaves until Trash is emptied (Openlist never empties it on a timer).
-/// Then the items, newest first, where from and when, each with the Mac's
-/// two words: Restore (with Undo), and Hold to erase, which erases it
-/// for good; a swipe to the left shows Erase too. Emptying Trash stands
-/// alone at the foot, set apart by place. A tap on Hold to erase or on Empty
-/// Trash asks instead, as VoiceOver's activation does: it can't hold. Empty,
-/// the rows' skeleton says what will be here.
+/// Trash (`PhoneTrash`), from Settings: back and ⋯ (Empty Trash) over
+/// "Trash" and how long it keeps things, then what's in it, a row each,
+/// "Old packing list · List · deleted yesterday", with a round button that
+/// puts it back. Putting one back sends its row away and the count rolls;
+/// Undo in the tray sends it back to Trash. Swiping a row left offers to
+/// erase it for good, which asks first, as Empty Trash does.
 struct TrashScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
-    @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 52
-    @ScaledMetric(relativeTo: .footnote) private var legendDot: CGFloat = 8
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.olStyle) private var style
     @State private var entries: [TrashEntry] = []
-    /// Trash couldn't be read: it says so, with Try again, rather than look
-    /// empty.
     @State private var unreadable = false
-    /// The row whose Erase a swipe has shown: one at a time.
+    /// The row slid open to erase, if any.
     @State private var swiped: UUID?
-    /// The rows' width: wide enough, a row's two words sit at its end, as
-    /// the Mac's do; else under its words.
-    @State private var rowsWidth: CGFloat = 0
+    @State private var confirmsEmpty = false
+    /// The row whose Erase for good is being asked about.
+    @State private var erasing: TrashEntry?
 
     var body: some View {
         let navigator = env.navigator
         let now = env.now
         OLScreen(identifier: PhoneRoute.trash.screenIdentifier) {
-            OLTopBar { OLBackButton(env.backTitle(for: .trash)) { navigator.pop() } }
+            VStack(alignment: .leading, spacing: 0) {
+                OLPageBar {
+                    OLRoundBackButton(env.backTitle(for: .trash)) { navigator.pop() }
+                } trailing: {
+                    Menu {
+                        Button("Empty Trash", systemImage: "trash.slash", role: .destructive) { confirmsEmpty = true }
+                            .disabled(entries.isEmpty)
+                            .accessibilityIdentifier("trash.emptyAll")
+                    } label: {
+                        OLRoundGlyph(symbol: "ellipsis")
+                    }
+                    .buttonStyle(OLPressStyle())
+                    .accessibilityLabel("More")
+                    .accessibilityIdentifier("trash.more")
+                }
+                OLTitle("Trash")
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 8)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(OL.muted)
+                    .contentTransition(.numericText(value: Double(entries.count)))
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("trash.summary")
+            }
         } content: {
-            OLHeader("Trash")
             if unreadable {
                 OLLoadFailure("Couldn’t read Trash.", retry: reload)
                     .padding(.top, 40)
                     .accessibilityIdentifier("trash.unreadable")
             } else if entries.isEmpty {
-                OLSkeletonState(.rows(3), title: "Trash is empty",
-                                message: "Tasks and lists you delete wait here until you empty Trash.")
-                    .padding(.top, OLMetrics.headerGap)
-                    .accessibilityIdentifier("trash.empty")
-            } else {
-                summary(now: now)
-                    .padding(.top, OLMetrics.headerGap)
-                // Built as they scroll in: Trash keeps everything until it's emptied.
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        row(entry, now: now)
-                            .overlay(alignment: .top) { OLSeparatorLine(separator: index == 0 ? .none : .plain) }
-                            .modifier(TrashRowSwipe(id: entry.id, name: entry.title.isEmpty ? "Untitled" : entry.title,
-                                                    open: $swiped) { erase([entry.id], all: false) })
-                    }
-                }
-                .onGeometryChange(for: CGFloat.self, of: \.size.width) { rowsWidth = $0 }
-                .olCard()
-                .padding(.top, OLMetrics.cardGap)
-                // What Hold to erase can't take back, and that a tap asks.
-                Text("Erasing can’t be undone. A tap on Hold to erase asks first.")
-                    .font(OLFont.meta)
+                Text("Nothing in Trash. Tasks and lists you delete wait here until you empty it.")
+                    .font(.subheadline)
                     .foregroundStyle(OL.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 8)
-                    // VoiceOver says the button's name, not "times".
-                    .accessibilityLabel("Hold an item’s Erase button to erase it for good. Erasing can’t be undone. A tap asks first.")
-                    .accessibilityIdentifier("trash.eraseHint")
-                Text("Hold to empty Trash")
-                    .font(OLFont.button)
-                    .foregroundStyle(OL.danger)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(OL.dangerSoft, in: .capsule)
-                    // Its edge drawn where Increase Contrast draws cards'.
-                    .overlay {
-                        if contrast == .increased { Capsule().strokeBorder(OL.danger.opacity(0.6), lineWidth: 1) }
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 18)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("trash.empty")
+            } else {
+                // Built as they scroll in: Trash keeps everything until it's emptied.
+                LazyVStack(spacing: 0) {
+                    ForEach(entries) { entry in
+                        row(entry, now: now)
+                            .modifier(TrashRowSwipe(id: entry.id, name: entry.title.isEmpty ? "Untitled" : entry.title,
+                                                    open: $swiped) { erase([entry.id], all: false) })
+                            .overlay(alignment: .bottom) { Rectangle().fill(OL.line).frame(height: 1) }
+                            .transition(style.reduceMotion ? .opacity
+                                : .asymmetric(insertion: .opacity, removal: .offset(x: -80).combined(with: .opacity)))
                     }
-                    // A plain tap asks rather than doing nothing.
-                    .olHold(Capsule(), confirmation: "Erase everything in Trash for good?", confirmTitle: "Empty Trash",
-                            asksOnTap: true) {
-                        erase(entries.map(\.id), all: true)
-                    }
-                    // Alone at the foot, well apart from Restore (the design
-                    // DNA's destructive action: set apart by place).
-                    .padding(.top, 28)
-                    .accessibilityLabel("Empty Trash")
-                    .accessibilityHint("Erases everything in Trash for good")
-                    .accessibilityIdentifier("trash.emptyAll")
+                }
+                .overlay(alignment: .top) { Rectangle().fill(OL.line).frame(height: 1) }
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 18)
             }
+        }
+        .animation(style.fading(OLStyle.snappy), value: entries.map(\.id))
+        .confirmationDialog("Erase everything in Trash for good?", isPresented: $confirmsEmpty, titleVisibility: .visible) {
+            Button("Empty Trash", role: .destructive) { erase(entries.map(\.id), all: true) }
+        } message: {
+            Text("This can’t be undone.")
+        }
+        .confirmationDialog("Erase “\(erasing?.title ?? "")” for good?",
+                            isPresented: Binding(get: { erasing != nil }, set: { if !$0 { erasing = nil } }),
+                            titleVisibility: .visible, presenting: erasing) { entry in
+            Button("Erase", role: .destructive) { erase([entry.id], all: false) }
         }
         .onAppear(perform: reload)
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in reload() }
     }
 
-    // MARK: Summary
-
-    /// Weather's module: what's in Trash as a figure, a bar of how long ago
-    /// it went in, and a sentence saying how long it stays.
-    private func summary(now: Date) -> some View {
-        let ages = TrashAges(entries, now: now)
-        let figure = Text("\(entries.count)")
-            .font(OLFont.hero(size: min(countSize, 80)))
-            .foregroundStyle(OL.ink)
-        return OLCard(padding: 16, spacing: 10) {
-            OLModuleLabel("In Trash", symbol: "trash")
-            Text("\(figure) \(entries.count == 1 ? "item" : "items")")
-                .font(OLFont.statSmall)
-                .foregroundStyle(OL.muted)
-                .contentTransition(.numericText(value: Double(entries.count)))
-            OLCompositionBar(ages.segments, label: "In Trash by age", showsLegend: false)
-            if !differentiates {
-                // Counts, not shares: the bar's own legend says a share,
-                // and takes over with shapes under Differentiate Without Color.
-                OLFlowLayout(spacing: 14, lineSpacing: 6) {
-                    ForEach(ages.segments) { segment in
-                        HStack(spacing: 5) {
-                            Circle().fill(segment.color).frame(width: legendDot, height: legendDot)
-                            Text(segment.label).foregroundStyle(OL.ink)
-                        }
-                        .font(OLFont.meta)
-                    }
-                }
-                .accessibilityHidden(true)
-            }
-            // A line each, so neither breaks mid-phrase ("3 / days ago").
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(ages.lines, id: \.self) { Text($0) }
-            }
-            .font(OLFont.meta)
-            .foregroundStyle(OL.muted)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-        }
+    /// How much is in it, and how long it's kept: until it's emptied (no
+    /// timer erases anything).
+    private var subtitle: String {
+        guard !entries.isEmpty else { return "Kept until you empty it" }
+        return "\(entries.count == 1 ? "1 item" : "\(entries.count) items") · kept until you empty it"
     }
 
     // MARK: Rows
 
     private func row(_ entry: TrashEntry, now: Date) -> some View {
         let name = entry.title.isEmpty ? "Untitled" : entry.title
-        let text = VStack(alignment: .leading, spacing: 1) {
-            Text(name)
-                .font(OLFont.rowTitle)
-                .foregroundStyle(OL.ink)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-            Text(detail(entry, now: now))
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        // The Mac's two words: Restore in the brand's, Hold to erase,
-        // each in a 44 pt target.
-        let restore = Button("Restore") { env.actions.restore([entry.id]) }
-            .buttonStyle(.olLink(small: true))
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.callout)
+                    .foregroundStyle(OL.ink)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                Text(Self.detail(entry, now: now))
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Button { restore(entry) } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(OL.ink)
+                    .frame(width: 40, height: 40)
+                    .background(OL.Tint.wellStrong.color, in: .circle)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(OLPressStyle())
+            .accessibilityLabel("Put back \(name)")
             .accessibilityIdentifier("trash.restore")
-        let hold = Text("Hold to erase")
-            .font(OLFont.buttonSmall)
-            .foregroundStyle(OL.danger)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .contentShape(.capsule)
-            // A plain tap asks rather than doing nothing.
-            .olHold(Capsule(), confirmation: "Erase “\(name)” for good?", confirmTitle: "Erase", asksOnTap: true) {
-                erase([entry.id], all: false)
-            }
-            // VoiceOver activates rather than holds, and then asks.
-            .accessibilityLabel("Erase \(name)")
-            .accessibilityHint("Erases it for good")
-        // Side by side, or one under the other where the words are too
-        // large for that, each whole.
-        let actions = ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) {
-                restore.fixedSize()
-                hold.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                restore
-                hold
-            }
         }
-        return Group {
-            if dynamicTypeSize.isAccessibilitySize || rowsWidth < 560 {
-                // Under the words, their first letters on the words' edge.
-                VStack(alignment: .leading, spacing: 2) {
-                    text
-                    actions.padding(.leading, -10)
-                }
-                .padding(.top, 11)
-                .padding(.bottom, 1)
-            } else {
-                HStack(spacing: 10) {
-                    text
-                    actions
-                }
-                .padding(.vertical, 9)
-            }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .contextMenu {
+            Button("Put back", systemImage: "arrow.counterclockwise") { restore(entry) }
+            Button("Erase for good", systemImage: "trash.slash", role: .destructive) { erasing = entry }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
-        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
     }
 
-    /// "Q3 planning · 3h ago", or "List · 4 items · yesterday".
-    private func detail(_ entry: TrashEntry, now: Date) -> String {
-        let when = entry.metadata.map { Self.ago($0.deletedAt, now: now) }
-        if entry.isList {
-            let items = entry.blockCount == 1 ? "1 item" : "\(entry.blockCount) items"
-            return ["List", items, when].compactMap(\.self).joined(separator: " · ")
-        }
+    /// "List · deleted yesterday", "Home · 3 days ago", "Note · 2 weeks ago".
+    static func detail(_ entry: TrashEntry, now: Date) -> String {
+        let when = entry.metadata.map { ago($0.deletedAt, now: now) }
+        if entry.isList { return ["List", when.map { "deleted \($0)" }].compactMap(\.self).joined(separator: " · ") }
         return [entry.metadata?.formerLocation, entry.nestedSummary, when].compactMap(\.self).joined(separator: " · ")
     }
 
-    /// "12 min ago", "3h ago", "yesterday", "4 days ago".
+    /// "just now", "40 min ago", "3h ago", "yesterday", "3 days ago",
+    /// "1 week ago", "2 weeks ago".
     static func ago(_ date: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
         switch seconds {
         case ..<60: return "just now"
         case ..<3600: return "\(Int(seconds / 60)) min ago"
         case ..<86_400: return "\(Int(seconds / 3600))h ago"
-        default: return CompactText.ago(date, now: now)
+        case ..<(7 * 86_400): return CompactText.ago(date, now: now)
+        default:
+            let weeks = Int(seconds / (7 * 86_400))
+            return weeks == 1 ? "1 week ago" : "\(weeks) weeks ago"
+        }
+    }
+
+    private func restore(_ entry: TrashEntry) {
+        withAnimation(style.fading(OLStyle.snappy)) {
+            _ = env.actions.restore([entry.id])
+            reload()
         }
     }
 
@@ -244,7 +189,7 @@ struct TrashScreen: View {
             // Said once, here: the notice would say it again.
             env.store.trashError = nil
         }
-        reload()
+        withAnimation(style.fading(OLStyle.snappy)) { reload() }
     }
 
     private func reload() {
@@ -253,37 +198,6 @@ struct TrashScreen: View {
             unreadable = false
         } catch {
             unreadable = true
-        }
-    }
-}
-
-/// What's in Trash by how long ago it went in: today, this week, earlier,
-/// as the summary's bar draws it, and the lines under it.
-struct TrashAges {
-    var segments: [OLCompositionBar.Segment] = []
-    /// That nothing leaves until Trash is emptied, then when the oldest went in.
-    var lines: [String]
-
-    init(_ entries: [TrashEntry], now: Date) {
-        let dates = entries.compactMap { $0.metadata?.deletedAt }
-        let ages = dates.map { now.timeIntervalSince($0) / 86_400 }
-        let today = ages.count { $0 < 1 }
-        let week = ages.count { $0 >= 1 && $0 < 7 }
-        let earlier = entries.count - today - week
-        // Ordered data takes a sequential scale: the brand's ring tone,
-        // fading with age. A hue per age lost its hue under Increase
-        // Contrast, where the set's word tones all walk to pale.
-        for (count, label, strength) in [(today, "today", 1.0), (week, "this week", 0.6), (earlier, "earlier", 0.3)]
-        where count > 0 {
-            segments.append(.init("\(count) \(label)", value: Double(count), color: OL.accentRing.opacity(strength)))
-        }
-        let kept = "Kept until you empty Trash."
-        if let oldest = dates.min() {
-            // "3 days ago" kept whole: at large sizes it wraps as one.
-            let ago = TrashScreen.ago(oldest, now: now).replacingOccurrences(of: " ", with: "\u{00A0}")
-            lines = [kept, "The oldest went in \(ago)."]
-        } else {
-            lines = [kept]
         }
     }
 }
