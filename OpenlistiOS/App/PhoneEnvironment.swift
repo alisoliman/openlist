@@ -192,6 +192,8 @@ final class PhoneEnvironment {
         calendar.onWidgetStateChange = { [weak self] in
             self?.widgetPublisher.scheduleRefresh()
             self?.liveActivity?.sync()
+            // Work recorded or corrected elsewhere (sync) moves Focus's round too.
+            self?.focus.sync()
         }
         sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
         links.acceptsOtherLibraries = { [weak sync] in sync?.state.isEnabled == true }
@@ -535,7 +537,9 @@ final class PhoneEnvironment {
             } catch {
                 store.persistenceError = "Couldn’t save your latest changes. \(error.localizedDescription)"
             }
-            // In the same background time: Spotlight brought up to what was saved.
+            // In the same background time: Spotlight brought up to what was
+            // saved, unless that time ran out or a newer save took over.
+            guard !Task.isCancelled else { return }
             await spotlight?.flushed()
         }
     }

@@ -260,9 +260,9 @@ private struct FocusPage: View {
                 .transition(.opacity)
             if let open {
                 Text("Step \(open + 1) of \(steps.count)")
+                    .contentTransition(style.reduceMotion ? .identity : .numericText(value: Double(open)))
                     .font(OLFont.meta.monospacedDigit())
                     .foregroundStyle(FocusInk.text.opacity(0.6))
-                    .contentTransition(.numericText(value: Double(open)))
             }
         }
         .padding(.horizontal, 18)

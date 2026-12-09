@@ -154,7 +154,7 @@ struct PhoneTaskSwipe: ViewModifier {
     }
 
     private func actionTitle(_ action: TaskSwipeAction) -> String {
-        if action == .star, task.isStarred { return "Unstar" }
+        if action == .star, task.isFlagged { return "Unflag" }
         if action == .complete, completed { return "Reopen" }
         return action.title
     }

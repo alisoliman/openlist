@@ -252,18 +252,20 @@ enum PhoneBadge {
 @MainActor
 final class PhoneBadgeWriter {
     static let shared = PhoneBadgeWriter { count in
-        guard ReviewSession.identifier == nil else { return }
+        guard ReviewSession.identifier == nil else { return true }
         // The async call: a completion handler made here would be the main
         // actor's, called on the notification center's own queue.
-        try? await UNUserNotificationCenter.current().setBadgeCount(count)
+        return (try? await UNUserNotificationCenter.current().setBadgeCount(count)) != nil
     }
 
-    private let write: @MainActor (Int) async -> Void
+    /// Writes a count; false when it didn't take (not yet allowed), so the
+    /// same count is tried again next time.
+    private let write: @MainActor (Int) async -> Bool
     private var wanted: Int?
     private var written: Int?
     private var writing: Task<Void, Never>?
 
-    init(write: @escaping @MainActor (Int) async -> Void) {
+    init(write: @escaping @MainActor (Int) async -> Bool) {
         self.write = write
     }
 
@@ -272,7 +274,7 @@ final class PhoneBadgeWriter {
         guard writing == nil else { return }
         writing = Task {
             while let next = wanted, next != written {
-                await write(next)
+                guard await write(next) else { written = nil; break }
                 written = next
             }
             writing = nil

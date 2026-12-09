@@ -271,7 +271,10 @@ struct ReviewFollowUpTests {
         let queue = leftovers.map(\.id)
         _ = phone.store.trashBlocks([leftovers[0]])
         #expect(MorningWalk.next(in: queue, store: phone.store) == leftovers[1].id, "A deleted task isn't walked")
-        #expect(MorningWalk.advanced(queue, store: phone.store) == [leftovers[2].id])
+        #expect(MorningWalk.after(leftovers[1].id, in: queue) == [leftovers[2].id],
+                "Once a step goes, it and any passed over before it leave the queue")
+        // The step on show goes while showing: the next isn't taken with it.
+        #expect(MorningWalk.after(leftovers[0].id, in: queue) == [leftovers[1].id, leftovers[2].id])
     }
 
     @Test func moveAllLeavesWhatsClosing() throws {
@@ -339,6 +342,7 @@ struct ReviewFollowUpTests {
         let writer = PhoneBadgeWriter { count in
             try? await Task.sleep(for: .milliseconds(40))
             writes.counts.append(count)
+            return true
         }
         writer.set(1)
         try await Task.sleep(for: .milliseconds(10))
@@ -349,6 +353,21 @@ struct ReviewFollowUpTests {
         writer.set(3)
         await writer.settled()
         #expect(writes.counts == [1, 3], "A count already on the badge isn't written again")
+    }
+
+    @Test func aBadgeThatDidntTakeIsWrittenAgain() async throws {
+        final class Writes { var counts: [Int] = []; var allowed = false }
+        let writes = Writes()
+        let writer = PhoneBadgeWriter { count in
+            writes.counts.append(count)
+            return writes.allowed
+        }
+        writer.set(2)
+        await writer.settled()
+        writes.allowed = true
+        writer.set(2)
+        await writer.settled()
+        #expect(writes.counts == [2, 2], "A write that failed (not yet allowed) is tried again with the same count")
     }
 
     // MARK: Export

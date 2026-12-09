@@ -124,9 +124,11 @@ struct MorningWalk: ViewModifier {
         queue.first { id in store.block(id: id).map { $0.isTask && !$0.isCompleted && $0.trashID == nil } ?? false }
     }
 
-    /// `queue` once the step on show has gone: it, and any passed over before it.
-    static func advanced(_ queue: [UUID], store: Store) -> [UUID] {
-        guard let shown = next(in: queue, store: store), let index = queue.firstIndex(of: shown) else { return [] }
+    /// `queue` once the step `shown` has gone: it, and any passed over
+    /// before it. Read from the step that was on show, not worked out again,
+    /// so a step that went while showing doesn't take the next one with it.
+    static func after(_ shown: UUID, in queue: [UUID]) -> [UUID] {
+        guard let index = queue.firstIndex(of: shown) else { return queue }
         return Array(queue.dropFirst(index + 1))
     }
 
@@ -134,10 +136,10 @@ struct MorningWalk: ViewModifier {
         let actions = env.actions
         let paused = actions.asksRepeatMove || actions.pendingRepeatMove != nil
         content.sheet(item: Binding(get: { paused ? nil : Self.next(in: queue, store: env.store).map(WalkStep.init) },
-                                    set: { step in
-            if step == nil { queue = Self.advanced(queue, store: env.store) }
-        })) { step in
-            if let task = env.store.block(id: step.id) {
+                                    // The step that went leaves the queue as its sheet does.
+                                    set: { _ in })) { step in
+            Group {
+                if let task = env.store.block(id: step.id) {
                 // Those passed over still count toward where the walk is.
                 let position = total - queue.count + 1 + (queue.firstIndex(of: step.id) ?? 0)
                 DuePickerSheet(title: "\(position) of \(total) · \(task.displayTitle)", date: task.dueDate,
@@ -146,9 +148,11 @@ struct MorningWalk: ViewModifier {
                     env.actions.schedule([task], on: date, includesTime: timed)
                 }
                 .environment(env)
-                // However it went (picked, cancelled, or put away for a repeat's question).
-                .onDisappear { queue.removeAll { $0 == step.id } }
+                }
             }
+            // However it went (picked, cancelled, gone while showing, or put
+            // away for a repeat's question), and whatever was passed over.
+            .onDisappear { queue = Self.after(step.id, in: queue) }
         }
     }
 
