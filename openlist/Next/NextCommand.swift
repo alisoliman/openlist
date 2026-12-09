@@ -142,7 +142,9 @@ enum NXCommandPanel {
 
     /// The tasks the page beneath has selected, or focused, or open.
     static func selectedTasks(_ env: AppEnvironment) -> [Block] {
-        env.workbench.targetIDs.compactMap { env.store.block(id: $0) }.filter { $0.isTask && $0.trashID == nil }
+        // Captures being filed by File all aren't there to act on.
+        if env.navigator.route == .inbox, env.workbench.isFilingAllCaptures { return [] }
+        return env.workbench.targetIDs.compactMap { env.store.block(id: $0) }.filter { $0.isTask && $0.trashID == nil }
     }
 
     static func run(_ item: NXCommandItem, env: AppEnvironment, library: NextLibrary, overlays: NXOverlayState) {

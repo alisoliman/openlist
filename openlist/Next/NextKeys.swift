@@ -354,6 +354,8 @@ final class NextKeyHandler {
                 workbench.undoLast()
                 return true
             case "a":
+                // Not while File all is filing the captures it would select.
+                if navigator.route == .inbox, workbench.isFilingAllCaptures { return true }
                 guard !workbench.visibleIDs.isEmpty else { return false }
                 workbench.selectAllVisible()
                 announce(selectedCount)
@@ -553,7 +555,8 @@ final class NextKeyHandler {
         // open one as suggested, 1–9 into the other lists it numbers, D
         // changes its date, S snoozes it and ⌫ trashes it. Shift doesn't
         // stop them. The Inbox shown as its document has none.
-        if navigator.route == .inbox, !navigator.documentOwnsEditorCommands, workbench.selection.isEmpty,
+        if navigator.route == .inbox, !navigator.documentOwnsEditorCommands,
+           workbench.selection.isEmpty || workbench.isFilingAllCaptures,
            let handled = handleInboxKey(key: key, chars: chars, shift: shift) {
             return handled
         }
@@ -696,11 +699,20 @@ final class NextKeyHandler {
         return true
     }
 
+    /// Whether a key on the Inbox acts on its captures: moving between
+    /// them, filing, snoozing, dating, trashing, finishing or selecting.
+    static func inboxActsOnCaptures(key: UInt16, chars: String) -> Bool {
+        [Key.up, Key.down, Key.enter, Key.keypadEnter, Key.delete, Key.forwardDelete, Key.space].contains(key)
+            || Int(chars).map { (0...9).contains($0) } == true
+            || ["j", "k", "e", "x", "d", "s", "t", "m", "f", "p"].contains(chars)
+    }
+
     /// A key on the 2030 Inbox, or nil to let it go on as on any screen.
     private func handleInboxKey(key: UInt16, chars: String, shift: Bool) -> Bool? {
         let workbench = env.workbench
-        // File all is filing them: the Inbox's keys wait for it.
-        if workbench.isFilingAllCaptures { return true }
+        // File all is filing them: the keys that act on captures wait for it;
+        // G, N, / and Esc still work.
+        if workbench.isFilingAllCaptures { return Self.inboxActsOnCaptures(key: key, chars: chars) ? true : nil }
         let captures = workbench.inboxCaptures(library).filter { workbench.inboxLeaving[$0.id] == nil }
         let open = workbench.focusID.flatMap { id in captures.first { $0.id == id } }
         switch (key, chars) {

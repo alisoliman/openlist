@@ -956,7 +956,7 @@ private struct NXCaptureAttachment: View {
         .padding(.trailing, 6)
         .background(NX.ink(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Attached from \(source.appName ?? "the browser"): \(source.title ?? "")")
+        .accessibilityLabel("Attached from \(source.appName ?? "the browser"): \(source.title ?? source.url?.host() ?? "")")
     }
 }
 

@@ -109,26 +109,86 @@ store.save()
 
 // MARK: - Snooze and Trash
 
+workbench.inboxReturning = []
 workbench.snoozeCapture(gift.id, library: library())
 spin()
 check(gift.deferredUntil != nil && workbench.tray?.text == "Snoozed until tomorrow", "S snoozes until tomorrow, and says so")
+check(workbench.inboxReturning.isEmpty, "snoozing chooses nothing to select back yet")
 undoManager.undo()
-check(gift.deferredUntil == nil && workbench.inboxReturning == [gift.id], "Undo brings it back, to be selected")
+check(gift.deferredUntil == nil && workbench.inboxReturning == [gift.id], "its Undo brings it back, to be selected")
+workbench.inboxReturning = []
 undoManager.redo()
-check(gift.deferredUntil != nil, "Redo snoozes it again")
+check(gift.deferredUntil != nil && workbench.inboxReturning.isEmpty, "Redo snoozes it again")
 undoManager.undo()
+check(gift.deferredUntil == nil && workbench.inboxReturning == [gift.id], "and Undo after Redo selects it back again")
+workbench.inboxReturning = []
+// Two snoozes, undone in turn, each select their own capture back.
+workbench.snoozeCapture(gift.id, library: library())
+spin()
+workbench.snoozeCapture(notary.id, library: library())
+spin()
+undoManager.undo()
+check(notary.deferredUntil == nil && gift.deferredUntil != nil && workbench.inboxReturning == [notary.id], "the latest snooze's Undo selects its capture")
+undoManager.undo()
+check(gift.deferredUntil == nil && workbench.inboxReturning == [gift.id], "and the one before's, its own")
+workbench.inboxReturning = []
 workbench.trashCapture(gift.id, library: library())
 spin()
-check(gift.trashID != nil && workbench.tray?.text == "Moved to Trash", "⌫ moves it to Trash, and says so")
+check(gift.trashID != nil && workbench.tray?.text == "Moved to Trash" && workbench.inboxReturning.isEmpty, "⌫ moves it to Trash, and says so")
 undoManager.undo()
 spin(0.3)
-check(store.block(id: gift.id)?.trashID == nil && gift.listID == inbox.id, "Undo restores it to the Inbox")
+check(gift.trashID == nil && gift.listID == inbox.id && workbench.inboxReturning == [gift.id],
+      "Undo restores it to the Inbox, to be selected")
+workbench.inboxReturning = []
+undoManager.redo()
+spin(0.3)
+check(gift.trashID != nil, "Redo moves it to Trash again")
+undoManager.undo()
+spin(0.3)
+check(gift.trashID == nil && workbench.inboxReturning == [gift.id], "and Undo after Redo selects it back again")
+workbench.inboxReturning = []
+
+// A filing whose capture changed since: its Undo can't take the move back,
+// and leaves the day it was filed for rather than clear it.
+workbench.fileCapture(notary.id, into: work.id, when: monday, library: library())
+spin()
+_ = try store.moveSelection([notary.id], to: home.id)
+undoManager.undo()
+check(notary.listID == home.id && notary.when == monday && workbench.inboxReturning.isEmpty,
+      "an Undo whose move can't be taken back keeps the capture's day and selects nothing")
+_ = try store.moveSelection([notary.id], to: inbox.id)
+store.setWhen(.unscheduled, for: [notary])
+
+// With no undo manager, filing still files; only its Undo depends on one.
+workbench.undoManager = nil
+workbench.fileCapture(notary.id, into: work.id, when: nil, library: library())
+spin()
+check(notary.listID == work.id && workbench.tray?.text == "Filed to Work", "with no undo manager, filing still files and says so")
+workbench.undoManager = undoManager
+_ = try store.moveSelection([notary.id], to: inbox.id)
+
+// The list composer's "Add as task instead": a task at the list's end, with its Undo.
+check(workbench.addFromComposer("Buy stamps", toList: home.id), "Add as task instead adds the question as a task")
+let stamps = try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.text == "Buy stamps" })).first
+check(stamps?.listID == home.id && undoManager.canUndo && workbench.tray != nil, "in the list, with its Undo and toast")
+undoManager.undo()
+let stampsLeft = try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.text == "Buy stamps" && $0.trashID == nil }))
+check(stampsLeft.isEmpty, "and its Undo takes it away")
 
 // MARK: - File all as suggested
 
 let before = Dictionary(uniqueKeysWithValues: [boiler, notary, gift].map { ($0.id, $0.listID) })
+workbench.selection = [boiler.id, gift.id]
+workbench.focusID = notary.id
 workbench.fileAllCapturesAsSuggested(library: library())
-check(workbench.isFilingAllCaptures, "File all is under way")
+check(workbench.isFilingAllCaptures && workbench.selection.isEmpty, "File all is under way, with no selection for keys to act on")
+check(workbench.focusID == nil && workbench.targetIDs.isEmpty, "nor a focused capture for ⌘K's task commands to act on")
+check(NextKeyHandler.inboxActsOnCaptures(key: 51, chars: "") && NextKeyHandler.inboxActsOnCaptures(key: 1, chars: "s")
+      && NextKeyHandler.inboxActsOnCaptures(key: 2, chars: "d") && NextKeyHandler.inboxActsOnCaptures(key: 18, chars: "1"),
+      "while it runs, ⌫, S, D and the list keys wait")
+check(!NextKeyHandler.inboxActsOnCaptures(key: 5, chars: "g") && !NextKeyHandler.inboxActsOnCaptures(key: 45, chars: "n")
+      && !NextKeyHandler.inboxActsOnCaptures(key: 44, chars: "/") && !NextKeyHandler.inboxActsOnCaptures(key: 53, chars: "\u{1B}"),
+      "and G, N, / and Esc still work")
 spin(1.5)
 check(!workbench.isFilingAllCaptures && workbench.inboxLeaving.isEmpty, "and done")
 check(library().inboxQueue(workbench).isEmpty, "every capture with a suggestion was filed")

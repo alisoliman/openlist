@@ -185,7 +185,7 @@ final class Workbench {
     /// brings back: the Inbox selects one again as it returns, on show.
     var inboxReturning: Set<UUID> = []
     /// Captures on their way out, and File all, until each is done.
-    @ObservationIgnored var inboxWork: [Task<Void, Never>] = []
+    @ObservationIgnored var inboxWork: [UUID: Task<Void, Never>] = [:]
     /// Inbox tasks set aside, which the Inbox's queue leaves out.
     var kept: Set<UUID> = []
 

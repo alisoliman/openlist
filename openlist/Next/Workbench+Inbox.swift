@@ -67,11 +67,18 @@ extension Workbench {
         let tomorrow = Store.snoozeDays(from: .now, calendar: NXFormat.calendar)[0].day
         leave(id, as: .snooze, library: library) { workbench in
             guard let task = workbench.store.block(id: id), !task.isCompleted else { return }
-            workbench.inboxReturning = [id]
-            workbench.edit([task], label: "Snoozed \(workbench.describe([task])) until tomorrow", icon: "moon.zzz", tone: .accent,
+            let label = "Snoozed \(workbench.describe([task])) until tomorrow"
+            // A line being written elsewhere is its own step, not part of the snooze's.
+            workbench.document?.commitLine()
+            // The snooze, its log entry and the reselection its Undo makes, as one step.
+            workbench.separateUndoStep()
+            workbench.undoManager?.beginUndoGrouping()
+            workbench.edit([task], label: label, icon: "moon.zzz", tone: .accent,
                            chip: false, trayText: "Snoozed until tomorrow", dwell: NXMotion.toastDwell) { task in
                 workbench.store.snooze(task, until: tomorrow)
             }
+            workbench.registerReturning([id], label: label)
+            workbench.undoManager?.endUndoGrouping()
         }
     }
 
@@ -81,13 +88,26 @@ extension Workbench {
         leave(id, as: .trash, library: library) { workbench in
             guard let task = workbench.store.block(id: id) else { return }
             workbench.document?.commitLine()
-            workbench.separateUndoStep()
             let label = "Moved \(workbench.describe([task])) to Trash"
-            // A refusal says why itself, and leaves no Undo or toast.
-            guard workbench.store.trashBlocks([task], undoManager: workbench.undoManager) else { return }
-            workbench.undoManager?.setActionName(label)
-            workbench.inboxReturning = [id]
+            // Trashed under a step of its own, which the one Undo step plays
+            // back; a refusal says why itself and leaves no step or toast.
+            let trash = UndoManager()
+            trash.groupsByEvent = false
+            trash.beginUndoGrouping()
+            let trashed = workbench.store.trashBlocks([task], undoManager: trash)
+            trash.endUndoGrouping()
+            guard trashed else { return }
+            let undoManager = workbench.undoManager
+            workbench.separateUndoStep()
+            undoManager?.beginUndoGrouping()
+            workbench.registerUndo(label, undo: { workbench in
+                if trash.canUndo { trash.undo() }
+                if workbench.store.block(id: id).map({ $0.trashID == nil }) == true { workbench.inboxReturning = [id] }
+            }, redo: { _ in
+                if trash.canRedo { trash.redo() }
+            })
             workbench.snap(label, icon: "trash", tone: .red, ids: [id], trayText: "Moved to Trash", dwell: NXMotion.toastDwell)
+            undoManager?.endUndoGrouping()
         }
     }
 
@@ -101,8 +121,14 @@ extension Workbench {
         }
         guard !plan.isEmpty else { return }
         isFilingAllCaptures = true
+        // A selection's or focused capture's keys and commands (⌘A, ⌘K) would
+        // act on captures mid-way: both go.
+        selection = []
+        focusID = nil
         let step = style.slides ? Self.inboxFileAllStep : 0.04
-        inboxWork.append(Task { @MainActor [weak self] in
+        let key = UUID()
+        inboxWork[key] = Task { @MainActor [weak self] in
+            defer { self?.inboxWork[key] = nil }
             for (index, entry) in plan.enumerated() {
                 if index > 0 { try? await Task.sleep(for: .seconds(step)) }
                 guard let self, !Task.isCancelled else { return }
@@ -114,14 +140,14 @@ extension Workbench {
                               trayText: { count in "Filed \(count) as suggested" })
             for entry in plan { self.inboxLeaving[entry.id] = nil }
             self.isFilingAllCaptures = false
-        })
+        }
     }
 
     /// Stops every capture on its way out and every File all, as the
     /// library they act on goes (`resetLibrary`).
     func cancelInboxWork() {
-        inboxWork.forEach { $0.cancel() }
-        inboxWork = []
+        inboxWork.values.forEach { $0.cancel() }
+        inboxWork = [:]
         inboxLeaving = [:]
         inboxReturning = []
         isFilingAllCaptures = false
@@ -140,13 +166,14 @@ extension Workbench {
         }
         selection.remove(id)
         let delay = style.slides ? Self.inboxExitDuration : 0.15
-        inboxWork.removeAll { $0.isCancelled }
-        inboxWork.append(Task { @MainActor [weak self] in
+        let key = UUID()
+        inboxWork[key] = Task { @MainActor [weak self] in
+            defer { self?.inboxWork[key] = nil }
             try? await Task.sleep(for: .seconds(delay))
             guard let self, !Task.isCancelled else { return }
             change(self)
             self.inboxLeaving[id] = nil
-        })
+        }
     }
 
     /// Moves each capture to its list and plans the day it was filed for, as
@@ -158,8 +185,9 @@ extension Workbench {
                               trayText: @escaping (Int) -> String) {
         document?.commitLine()
         let tasks = plan.compactMap { store.block(id: $0.id) }.filter(\.isTask)
-        guard !tasks.isEmpty, let undoManager else { return }
+        guard !tasks.isEmpty else { return }
         let before = tasks.map(TaskFields.init)
+        let origins = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.listID) })
         let moves = UndoManager()
         moves.groupsByEvent = false
         moves.beginUndoGrouping()
@@ -192,20 +220,33 @@ extension Workbench {
         let after = ids.compactMap { store.block(id: $0) }.map(TaskFields.init)
         let name = label?(ids.count)
             ?? "Filed \(describe(movedTasks)) to \(moved.first.flatMap { store.list(id: $0.listID) }?.displayTitle ?? "a list")"
-        // The fields, the moves and the log's entry, as one step.
+        // The fields, the moves and the log's entry, as one step: its Undo
+        // takes the moves back first, and puts back the days only of the
+        // captures that went back, as its Redo files again only those.
+        let destinations = Dictionary(uniqueKeysWithValues: moved.map { ($0.id, $0.listID) })
         separateUndoStep()
-        undoManager.beginUndoGrouping()
+        undoManager?.beginUndoGrouping()
         registerUndo(name, undo: { workbench in
-            workbench.restore(fieldsBefore, over: after)
             if moves.canUndo { moves.undo() }
-            workbench.inboxReturning = Set(ids)
+            let back = Set(ids.filter { id in workbench.store.block(id: id).map { $0.listID == origins[id] ?? nil } == true })
+            workbench.restore(fieldsBefore.filter { back.contains($0.id) }, over: after.filter { back.contains($0.id) })
+            workbench.inboxReturning = back
         }, redo: { workbench in
             if moves.canRedo { moves.redo() }
-            workbench.restore(after, over: fieldsBefore)
+            let again = Set(ids.filter { id in workbench.store.block(id: id).map { $0.listID == destinations[id] } == true })
+            workbench.restore(after.filter { again.contains($0.id) }, over: fieldsBefore.filter { again.contains($0.id) })
         })
         snap(name, icon: "tray.and.arrow.up", tone: .accent, ids: ids, trayText: trayText(ids.count), dwell: NXMotion.toastDwell)
-        undoManager.endUndoGrouping()
+        undoManager?.endUndoGrouping()
         for listID in Set(moved.map(\.listID)) { pulse(list: listID) }
+    }
+}
+
+extension Workbench {
+    /// Adds to the step being made that its Undo brings `ids` back to be
+    /// selected as they return to the Inbox, and its Redo's Undo again.
+    func registerReturning(_ ids: Set<UUID>, label: String) {
+        registerUndo(label, undo: { workbench in workbench.inboxReturning = ids }, redo: { _ in })
     }
 }
 
@@ -231,7 +272,13 @@ extension Workbench {
         spokenTasks = []
         captureNote = ""
         captureAssist = CaptureAssist()
-        return createFromCapture(keepOpen: true) != nil
+        let added = createFromCapture(keepOpen: true) != nil
+        // The capture card that would say why is closed: the window's notices say it.
+        if let notice = captureNotice {
+            captureNotice = nil
+            reportFailure(notice.text)
+        }
+        return added
     }
 
     /// Opens a list page's task into its card (MacList), or closes it.
