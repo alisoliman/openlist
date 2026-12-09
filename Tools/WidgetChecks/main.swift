@@ -589,8 +589,14 @@ do {
           "desktop tinting takes precedence over the app appearance")
     let neutralDark = WidgetStyle(mode: .dark, accentHex: WidgetSnapshot.neutralAccentHex)
     let neutralLight = WidgetStyle(mode: .light, accentHex: WidgetSnapshot.neutralAccentHex)
-    check(WidgetStyle.dark.acc == WidgetStyle.rgb(0x5E6AD2) && WidgetStyle.dark.onAcc == WidgetStyle.rgb(0xFFFFFF)
-          && !WidgetStyle.dark.serifTitles, "new widgets use the lavender action and system display face")
+    check(WidgetStyle.dark.acc == WidgetStyle.dark.ink && WidgetStyle.dark.onAcc == WidgetStyle.dark.bg
+          && WidgetStyle.light.acc == WidgetStyle.light.ink && WidgetStyle.dark.accentText == WidgetStyle.dark.ink
+          && !WidgetStyle.dark.serifTitles, "new widgets use ink, each appearance's own, and the system display face")
+    check(WidgetStyle.dark.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxDarkHex)
+          && WidgetStyle.light.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxHex)
+          && WidgetStyle.dark.listTint(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxDarkHex, 0.24)
+          && WidgetStyle.dark.listColor(ListAccent.teal.hex) == WidgetStyle.rgb(ListAccent.teal.hex),
+          "the Inbox is drawn in light ink on dark widgets, other lists in their own colour")
     check(neutralDark.acc == neutralDark.ink && neutralDark.onAcc == neutralDark.bg
           && neutralLight.acc == neutralLight.ink && neutralLight.onAcc == neutralLight.bg,
           "the Neutral accent is each appearance's ink, with the background's colour on it")

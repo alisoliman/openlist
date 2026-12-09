@@ -196,8 +196,10 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
     /// The library the rows belong to, for building item links.
     var libraryID: UUID?
-    /// Shared with the extensions, which read the snapshot without loading AppSettings.
-    nonisolated static let defaultAccentHex: UInt32 = 0x5E6AD2
+    /// Shared with the extensions, which read the snapshot without loading
+    /// AppSettings: ink, Openlist 2030's only accent, which widgets draw as
+    /// each appearance's ink (as `neutralAccentHex`).
+    nonisolated static let defaultAccentHex: UInt32 = 0x111214
     var accentHex: UInt32 = WidgetSnapshot.defaultAccentHex
     /// `NextAccent.neutral.hex`, the light appearance's ink, spelled out for
     /// the widget, which builds without the app's settings.

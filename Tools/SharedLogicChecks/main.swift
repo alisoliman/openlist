@@ -5,8 +5,10 @@
 // of the view's old code stands beside it, so the Mac is shown to draw
 // exactly what it did.
 
+import AppKit
 import Foundation
 import Observation
+import SwiftUI
 import SwiftData
 
 var checks = 0
@@ -1162,6 +1164,14 @@ do {
     check(counts.count == 14 && counts[0] == 2 && counts[1] == 2 && counts[2] == 0 && counts[3] == 2,
           "Busy days count open tasks on each day and the events on it: \(counts)")
     check(BusyDays.dots(for: 0) == 0 && BusyDays.dots(for: 2) == 2 && BusyDays.dots(for: 9) == 3, "One to three dots")
+
+    // An evening leftover with a time moves to tonight at that time.
+    let lateTonight = task("Call the landlord") { $0.when = TaskWhen(date: at(-1, 20, 30), includesTime: true, isEvening: true) }
+    store.save()
+    check(store.leftoverTasks(now: now).contains { $0.id == lateTonight.id } && store.moveLeftoversToToday(now: now) == 4,
+          "a timed evening is a leftover too")
+    check(lateTonight.isEvening && lateTonight.includesTime && lateTonight.dueDate == at(0, 20, 30),
+          "it moves to tonight keeping its time and its evening")
     let overnight = DateInterval(start: at(4, 23), end: at(5, 1))
     check(BusyDays.counts(tasks: [], events: [overnight], from: now, days: 7)[4...5] == [1, 1], "An event over midnight counts on both days")
     _ = next
@@ -1192,6 +1202,15 @@ do {
     check(plants.recurrence?.weekdays == [5], "From now on it repeats on Thursdays")
     undo.undo()
     check(plants.recurrence?.weekdays == [2] && plants.dueDate == following, "Undo puts the rule and the day back")
+
+    // Giving a Someday task a repeat gives it a day, so it's no longer Someday.
+    let cello = store.appendBlock(kind: .task, text: "Practise the cello", to: DocumentContext(listID: home.id))
+    cello.isSomeday = true
+    store.save()
+    store.setRecurrence(.daily, for: cello)
+    check(cello.dueDate != nil && !cello.somedayChosen && !cello.isSomeday, "a repeat on a Someday task dates it and clears Someday")
+    store.setDueDate(nil, for: cello)
+    check(!cello.isSomeday, "clearing that date later doesn't bring Someday back")
 
     undo.beginUndoGrouping()
     check(store.setRepeatPaused(true, for: plants, undoManager: undo), "A repeat pauses")
@@ -1268,6 +1287,26 @@ do {
                               container: container)
     let taken = SharedCaptures.takeAll(container: container)
     check(taken.first?.url?.absoluteString == "https://example.com/guide" && taken.first?.pageTitle == "Guide", "a share carries its page")
+}
+
+do {
+    // The Inbox is ink in both appearances, wherever its colour is drawn.
+    check(ListAccent.inboxHex(dark: false) == 0x111214 && ListAccent.inboxHex(dark: true) == 0xF4F4F6,
+          "the Inbox's ink pair")
+    check(ListAccent.resolved(ListAccent.inboxHex, dark: true) == 0xF4F4F6 && ListAccent.resolved(ListAccent.blue.hex, dark: true) == ListAccent.blue.hex,
+          "only the Inbox's colour changes with the appearance")
+    func srgb(_ color: Color, dark: Bool) -> UInt32? {
+        var result: UInt32?
+        NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {
+            guard let resolved = NSColor(color).usingColorSpace(.sRGB) else { return }
+            func byte(_ value: CGFloat) -> UInt32 { UInt32((value * 255).rounded()) }
+            result = byte(resolved.redComponent) << 16 | byte(resolved.greenComponent) << 8 | byte(resolved.blueComponent)
+        }
+        return result
+    }
+    check(srgb(ListAccent.inboxColor, dark: false) == 0x111214 && srgb(ListAccent.inboxColor, dark: true) == 0xF4F4F6,
+          "the Inbox colour follows the appearance it's drawn in")
+    check(WidgetSnapshot.defaultAccentHex == 0x111214, "the widgets' default accent is ink, not lavender")
 }
 
 print("Passed \(checks) shared logic checks")

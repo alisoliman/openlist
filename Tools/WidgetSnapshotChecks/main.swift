@@ -150,7 +150,8 @@ coordinator.replan(now: date(23, 9, 55))
 let plain = WidgetSnapshotPublisher(store: store)
 let bare = plain.buildSnapshot(now: now)
 check(bare.work == nil && bare.agenda.isEmpty && bare.libraryID == nil, "empty sources publish no calendar, work or library")
-check(bare.accentHex == NextAccent.lavender.hex && bare.appearance == "dark" && !bare.serifTitles, "empty sources publish the app's default appearance")
+check(bare.accentHex == WidgetSnapshot.defaultAccentHex && bare.accentHex == 0x111214 && bare.appearance == "dark" && !bare.serifTitles,
+      "empty sources publish the default appearance, with ink as the accent")
 
 let publisher = WidgetSnapshotPublisher(store: store,
     sources: .live(calendar: coordinator, settings: settings, libraryID: libraryID))

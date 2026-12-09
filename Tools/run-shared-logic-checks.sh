@@ -18,6 +18,6 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor \
   openlist/Services/DateParser.swift openlist/Services/RegexCache.swift openlist/Services/RecurrenceEngine.swift \
   openlist/Services/AppSettings.swift openlist/Services/CaptureDraft.swift openlist/Services/SpokenCapture.swift openlist/Services/NextLibraryCore.swift \
   openlist/Services/TaskQuery.swift openlist/Services/TodayAgenda.swift openlist/Next/NextFormat.swift \
-  openlist/Services/Store+When.swift openlist/Next/Workbench+TaskFields.swift SharediOS/SharedCaptures.swift Shared/AppGroup.swift \
+  openlist/Services/Store+When.swift openlist/Next/Workbench+TaskFields.swift SharediOS/SharedCaptures.swift Shared/AppGroup.swift Shared/WidgetSnapshot.swift \
   Tools/EditorChecks/Support.swift Tools/SharedLogicChecks/main.swift
 "$OUT/shared-logic-checks"

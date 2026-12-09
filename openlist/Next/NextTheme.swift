@@ -54,7 +54,7 @@ enum NX {
     static let redText = ink
     static let amber = dynamic(light: 0x62666D, dark: 0x83878F, increasedLight: 0x43464C, increasedDark: 0xBABDC5)
     static let amberText = textSecondary
-    static let inbox = Color(hex: ListAccent.inboxHex)
+    static let inbox = ListAccent.inboxColor
 
     // MARK: Type
 
@@ -348,6 +348,13 @@ enum NXListTone {
 
     static func text(_ hex: UInt32) -> Color {
         if let known = cache[hex] { return known }
+        // The Inbox is ink in either appearance (`ListAccent.inboxColor`).
+        if hex == ListAccent.inboxHex {
+            let ink = NX.dynamic(light: ListAccent.inboxHex, dark: ListAccent.inboxDarkHex,
+                                 increasedLight: ListAccent.inboxHex, increasedDark: ListAccent.inboxDarkHex)
+            cache[hex] = ink
+            return ink
+        }
         let light: [UInt32] = [0xFFFFFF, 0xF5F5F7]
         let dark: [UInt32] = [0x08090A, 0x0F1011, 0x191A1C]
         let tone = NX.dynamic(light: readable(hex, darker: true, on: light, ratio: 4.5),

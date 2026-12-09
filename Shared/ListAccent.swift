@@ -4,6 +4,11 @@
 //
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// The fixed palette for lists and labels: list rings and symbols, tiles and
 /// covers, label chips, calendar blocks and the widgets' list colours, in the
@@ -40,11 +45,43 @@ enum ListAccent: String, Codable, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// The Inbox's colour where a list's colour goes: neutral ink, as the
-    /// Inbox is the system list and has no colour of its own (the 2030
-    /// design draws its tray in ink on a faint well). Screens that draw on a
-    /// dark ground use their own ink rather than this light-appearance value.
+    /// The Inbox's colour where a list's colour goes: ink, as the Inbox is
+    /// the system list and has no colour of its own (the 2030 design draws
+    /// its tray in ink on a faint well). This is the light appearance's ink,
+    /// which data such as the widget snapshot carries; draw it through
+    /// `inboxHex(dark:)`, `resolved(_:dark:)` or `inboxColor`, which turn
+    /// it light in the dark appearance.
     nonisolated static let inboxHex: UInt32 = 0x111214
+    /// The Inbox's ink in the dark appearance.
+    nonisolated static let inboxDarkHex: UInt32 = 0xF4F4F6
+
+    /// The Inbox's ink in an appearance.
+    nonisolated static func inboxHex(dark: Bool) -> UInt32 { dark ? inboxDarkHex : inboxHex }
+
+    /// A list's colour as `hex` is drawn in an appearance: the Inbox's ink
+    /// turns light in the dark one; every list colour is the same in both.
+    nonisolated static func resolved(_ hex: UInt32, dark: Bool) -> UInt32 {
+        hex == inboxHex ? inboxHex(dark: dark) : hex
+    }
+
+    /// The Inbox's ink as a colour that follows the appearance it's drawn in.
+    static var inboxColor: Color {
+        #if canImport(UIKit)
+        Color(uiColor: UIColor { traits in
+            let hex = inboxHex(dark: traits.userInterfaceStyle == .dark)
+            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+        #elseif canImport(AppKit)
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let hex = inboxHex(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+            return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+        #else
+        Color(hex: inboxHex)
+        #endif
+    }
 
     /// The accent as 0xRRGGBB, for places that carry colours as data, such as
     /// the widget snapshot. Nonisolated so widget timelines and intents can
