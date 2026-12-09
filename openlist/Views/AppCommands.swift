@@ -338,7 +338,8 @@ struct AppCommands: Commands {
             Button(env.workbench.showsTodaySchedule ? "Hide Schedule" : "Show Schedule") {
                 besideCapture {
                     if env.navigator.route != .today { env.workbench.go(.today) }
-                    withAnimation(env.workbench.style.ease(280)) { env.workbench.showsTodaySchedule.toggle() }
+                    // Today's page slides its rail in on its own spring.
+                    env.workbench.showsTodaySchedule.toggle()
                 }
             }
                 .keyboardShortcut("s", modifiers: [.option, .command])
