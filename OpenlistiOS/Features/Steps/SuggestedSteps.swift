@@ -170,6 +170,39 @@ struct SuggestedStepsOffer: View {
     }
 }
 
+/// What's picked on a suggested-steps card: the steps kept (✓) and let go
+/// (×), and whether the card has settled, which it does once.
+struct StepPicks: Equatable {
+    let steps: [String]
+    private(set) var kept: Set<String> = []
+    private(set) var dropped: Set<String> = []
+    private(set) var isSettled = false
+
+    /// The steps not let go, in their order.
+    var left: [String] { steps.filter { !dropped.contains($0) } }
+    /// Every step left is kept, or none is left: the card settles by itself.
+    var isDecided: Bool { left.allSatisfy(kept.contains) }
+
+    mutating func toggle(_ step: String) {
+        guard !isSettled else { return }
+        if kept.contains(step) { kept.remove(step) } else { kept.insert(step) }
+    }
+
+    mutating func drop(_ step: String) {
+        guard !isSettled else { return }
+        dropped.insert(step)
+        kept.remove(step)
+    }
+
+    /// Settles the card: the steps it keeps (those left, or none for
+    /// Dismiss), or nil once it has settled already, so nothing is added twice.
+    mutating func settle(keepingLeft: Bool) -> [String]? {
+        guard !isSettled else { return nil }
+        isSettled = true
+        return keepingLeft ? left : []
+    }
+}
+
 /// `PhoneDraft`'s steps: each arrives in turn (fading and rising), a ✓
 /// keeps one (its dashed ring turns solid, and it's added once the rest are
 /// settled), × lets one go (its row collapses); Keep all keeps those left.
@@ -179,11 +212,21 @@ struct SuggestedStepsCard: View {
     let dismiss: () -> Void
     @Environment(\.olStyle) private var style
     @State private var shown = 0
-    @State private var kept: Set<String> = []
-    @State private var dropped: Set<String> = []
+    @State private var picks: StepPicks
+    /// The beat before a card whose every step is picked settles; any other
+    /// tap, Keep all, Dismiss or the card going cancels it.
+    @State private var settling: Task<Void, Never>?
+
+    init(steps: [String], keep: @escaping ([String]) -> Void, dismiss: @escaping () -> Void) {
+        self.steps = steps
+        self.keep = keep
+        self.dismiss = dismiss
+        _picks = State(initialValue: StepPicks(steps: steps))
+    }
 
     var body: some View {
-        let left = steps.filter { !dropped.contains($0) }
+        let left = picks.left
+        let kept = picks.kept
         VStack(alignment: .leading, spacing: 0) {
             SuggestedStepsHeader(waiting: false)
             VStack(spacing: 0) {
@@ -212,9 +255,11 @@ struct SuggestedStepsCard: View {
         .animation(style.fading(OLStyle.snappy), value: left)
         .animation(style.fading(OLStyle.snappy), value: kept)
         .olHaptic(.selection, trigger: kept)
+        .disabled(picks.isSettled)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Suggested steps")
         .accessibilityIdentifier("draft.steps")
+        .onDisappear { settling?.cancel() }
         .task {
             // One after another, 70 ms apart; all at once with Reduce Motion.
             for index in steps.indices {
@@ -225,7 +270,7 @@ struct SuggestedStepsCard: View {
     }
 
     private func row(_ step: String) -> some View {
-        let isKept = kept.contains(step)
+        let isKept = picks.kept.contains(step)
         return HStack(spacing: 12) {
             ZStack {
                 Circle()
@@ -245,10 +290,7 @@ struct SuggestedStepsCard: View {
                 .foregroundStyle(isKept ? OL.ink : OL.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
-                withAnimation(style.fading(OLStyle.snappy)) {
-                    dropped.insert(step)
-                    kept.remove(step)
-                }
+                withAnimation(style.fading(OLStyle.snappy)) { picks.drop(step) }
                 settleIfDone()
             } label: {
                 Image(systemName: "xmark")
@@ -262,9 +304,7 @@ struct SuggestedStepsCard: View {
             .padding(.horizontal, -6)
             .accessibilityLabel("Dismiss \(step)")
             Button {
-                withAnimation(style.fading(OLStyle.snappy)) {
-                    if isKept { kept.remove(step) } else { kept.insert(step) }
-                }
+                withAnimation(style.fading(OLStyle.snappy)) { picks.toggle(step) }
                 settleIfDone()
             } label: {
                 Image(systemName: "checkmark")
@@ -285,20 +325,26 @@ struct SuggestedStepsCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// Every step kept or let go: the kept ones are added, and the offer goes.
+    /// Every step kept or let go: after a beat, the kept ones are added and
+    /// the offer goes. A tap in the beat starts it over.
     private func settleIfDone() {
-        let left = steps.filter { !dropped.contains($0) }
-        guard left.allSatisfy(kept.contains) else { return }
-        Task {
+        settling?.cancel()
+        settling = nil
+        guard picks.isDecided, !picks.isSettled else { return }
+        settling = Task {
             // The ✓'s ring turns solid before the offer goes.
             try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 0 : 250))
-            if left.isEmpty { dismiss() } else { keep(left) }
+            guard !Task.isCancelled else { return }
+            settle(all: true)
         }
     }
 
+    /// Keep all (those left), or Dismiss: the card settles, once.
     private func settle(all: Bool) {
-        let left = steps.filter { !dropped.contains($0) }
-        if all, !left.isEmpty { keep(left) } else { dismiss() }
+        settling?.cancel()
+        settling = nil
+        guard let kept = picks.settle(keepingLeft: all) else { return }
+        if kept.isEmpty { dismiss() } else { keep(kept) }
     }
 }
 
