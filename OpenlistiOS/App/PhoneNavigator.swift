@@ -36,6 +36,18 @@ final class PhoneNavigator {
         }
     }
     var captureListenRequestID: UUID?
+    /// The date sheet (`PhoneSwipeDate`) over the page, from a row's swipe or
+    /// date, the long-press menu's More, or a selection.
+    var dateSheet: DateSheetRequest?
+    /// Voice (`PhoneVoice`) over everything, from holding the +.
+    var voice: CaptureRequest?
+    /// Search over the page on show, pulled down from it (`PhoneSearch`).
+    var search: SearchRequest?
+    /// A row held down, lifted over the page with its menu (`PhoneLongPress`).
+    var lift: PhoneLift?
+    /// The task the lifted row's Move to list… is moving, while its list
+    /// picker is up.
+    var liftMovesTaskID: UUID?
     /// The Settings sheet's own stack: Activity and Trash push inside it.
     var settingsPath: [PhoneRoute] = []
     var cover: PhoneCover? {
@@ -251,6 +263,11 @@ final class PhoneNavigator {
                 guard sheet != .settings else { return }
                 settingsPath = []
                 present(sheet: .settings)
+            } else if case let .capture(request) = route, request.listens, case .capture = sheet {
+                present(sheet: captureSheet(route))
+            } else if case let .capture(request) = route, request.listens, sheet == nil, cover == nil {
+                // Saying a task is its own page now (`PhoneVoice`).
+                openVoice(request)
             } else {
                 present(sheet: captureSheet(route))
             }
@@ -440,6 +457,32 @@ final class PhoneNavigator {
         }
     }
 
+    /// Listens for a task (`PhoneVoice`): over Capture when it's up, which
+    /// takes it from there, else on its own page.
+    func openVoice(_ request: CaptureRequest) {
+        if case let .capture(current) = sheet {
+            captureListenRequestID = current.id
+            return
+        }
+        guard sheet == nil, cover == nil else { return }
+        lift = nil
+        search = nil
+        voice = request
+    }
+
+    /// Opens search over the page on show (`PhoneSearch`).
+    func openSearch(query: String = "", filter: SearchFilter = .all) {
+        guard sheet == nil, cover == nil else { return }
+        lift = nil
+        search = SearchRequest(query: query, filter: filter)
+    }
+
+    /// Opens the date sheet on `ids`, unless a sheet or cover is up.
+    func openDateSheet(_ ids: [UUID], fromSelection: Bool = false) {
+        guard !ids.isEmpty, sheet == nil, cover == nil, dateSheet == nil else { return }
+        dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection)
+    }
+
     func dismissSheet() { sheet = nil }
     func dismissCover() { cover = nil }
 
@@ -448,6 +491,11 @@ final class PhoneNavigator {
         pendingModal = nil
         sheet = nil
         cover = nil
+        dateSheet = nil
+        lift = nil
+        liftMovesTaskID = nil
+        search = nil
+        voice = nil
         arrivals += 1
     }
 
@@ -500,9 +548,11 @@ final class PhoneNavigator {
         pendingModal?.cancel()
         pendingModal = nil
         arrivals += 1
-        guard sheet != nil || cover != nil else { return present(self) }
+        guard sheet != nil || cover != nil || dateSheet != nil || voice != nil else { return present(self) }
         sheet = nil
         cover = nil
+        dateSheet = nil
+        voice = nil
         pendingModal = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled, let self else { return }

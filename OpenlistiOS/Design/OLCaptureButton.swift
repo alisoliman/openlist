@@ -5,6 +5,9 @@ struct OLCaptureButton: UIViewRepresentable {
     let label: String
     @Binding var isPressed: Bool
     var sayTasks: (() -> Void)?
+    /// The + held and dragged (`PhoneMagicPlus`): lifted, moved to a point
+    /// in the window, dropped there, or let go without a drop.
+    var drag: OLPlusDragHandlers?
     let typeTask: () -> Void
 
     func makeUIView(context: Context) -> CaptureControl { CaptureControl() }
@@ -13,8 +16,9 @@ struct OLCaptureButton: UIViewRepresentable {
         control.accessibilityLabel = label
         control.accessibilityIdentifier = "dock.capture"
         control.accessibilityHint = sayTasks == nil ? "Opens a new task with the keyboard." :
-            "Tap to type a new task. Touch and hold to say tasks. Recording continues when you lift your finger."
+            "Tap to type a new task. Touch and hold, then let go, to say one; hold and drag to add it where you let go."
         control.pressing = { isPressed = $0 }
+        control.drag = drag
         control.perform = { action in
             switch action {
             case .typed: typeTask()
@@ -30,7 +34,8 @@ struct OLCaptureButton: UIViewRepresentable {
     final class CaptureControl: UIControl {
         var pressing: (Bool) -> Void = { _ in }
         var perform: (CapturePress.Action) -> Void = { _ in }
-        private var press = CapturePress()
+        var drag: OLPlusDragHandlers?
+        private(set) var press = CapturePress()
         private(set) lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
         /// Where and when, by the touch's own clock, the press went down, and
         /// whether the finger stayed within the hold's allowance since.
@@ -92,30 +97,61 @@ struct OLCaptureButton: UIViewRepresentable {
         }
 
         @objc private func cancelled() {
+            // A lifted + is the hold's: dragged off the control, it goes on.
+            guard !press.isLifted else { return }
             press.cancel()
             pressing(false)
         }
 
         @objc private func held(_ recognizer: UILongPressGestureRecognizer) {
+            let point = recognizer.location(in: window)
             switch recognizer.state {
             case .began:
-                if let action = press.recognizeHold() { perform(action) }
-            case .ended, .cancelled:
-                cancelled()
+                if press.recognizeHold(at: point) { drag?.lifted() }
+            case .changed:
+                if press.move(to: point) { drag?.moved(point) }
+            case .ended:
+                let dragged = press.isDragging
+                let action = press.endHold()
+                pressing(false)
+                if dragged { drag?.dropped(point) } else {
+                    drag?.settled()
+                    if let action { perform(action) }
+                }
+            case .cancelled, .failed:
+                let lifted = press.isLifted
+                press.reset()
+                pressing(false)
+                if lifted { drag?.settled() }
             default: break
             }
         }
 
         override func accessibilityActivate() -> Bool {
-            cancelled()
+            press.reset()
+            pressing(false)
             perform(.typed)
             return true
         }
 
         @objc func accessibilitySayTasks() -> Bool {
-            cancelled()
+            press.reset()
+            pressing(false)
             perform(.voice)
             return true
         }
     }
+}
+
+/// What the + tells as it's held and dragged (`PhoneMagicPlus`): points in
+/// the window's coordinates.
+struct OLPlusDragHandlers {
+    /// Held long enough: it lifts.
+    var lifted: () -> Void
+    /// Moved while lifted, to a point.
+    var moved: (CGPoint) -> Void
+    /// Let go after a drag, at a point.
+    var dropped: (CGPoint) -> Void
+    /// Let go without a drag, or the hold was cancelled: it settles home.
+    var settled: () -> Void
 }

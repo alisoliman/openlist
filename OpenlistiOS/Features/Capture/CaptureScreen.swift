@@ -6,48 +6,40 @@
 import SwiftUI
 import UIKit
 
-/// The Capture sheet (mockup 06): a field in large type, the sheet's subject,
-/// that tints the date, time, repeat, estimate, priority, labels and `@list`
-/// as they're typed, suggesting the list or label being typed, chips in
-/// their palette colours for what Add saves, a note, and the list it goes
-/// to; Add is the sheet's one filled button. Empty, the field shows a real
-/// line from the person's own lists, its tokens tinted as they'd be typed
-/// (docs/design/ios-taste/B.md). Add saves it at once and closes, with Undo
-/// in the tray; Return
-/// saves it and clears the field for the next, aimed at the same list. A
-/// chip's menu keeps its words as text. The mic listens for tasks said
-/// instead, and lines pasted at once are a task each: one lands in the field
-/// to edit, several wait as rows, each with the list, day and labels said or
-/// typed with it. What's typed outlives the sheet: something else taking the
-/// screen keeps it for the next Capture (`PhoneNavigator.captureDraft`), and
-/// Cancel asks before throwing it away.
+/// New task (`PhoneCapture`): a sheet docked on the keyboard. The title
+/// field washes what it recognises as it's typed: a day or time in the
+/// ink's wash, an `@list` in its list's colour, completed from the chips
+/// that come in under it ("Home", "Home office"); under the field the line
+/// it understood ("Monday 7 December, 09:00"). The toolbar sets the date
+/// (the date sheet, in place), the list, a label, the flag and a note; the
+/// mic opens voice, and the ink ✓ adds and closes. Return adds and keeps the
+/// sheet for the next task, saying what it added with Undo. Lines pasted at
+/// once are a task each, waiting as rows. What's typed outlives the sheet:
+/// something else taking the screen keeps it for the next Capture
+/// (`PhoneNavigator.captureDraft`), and swiping it away asks first.
 struct CaptureScreen: View {
     let request: CaptureRequest
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.olStyle) private var style
-    @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var text = ""
     @State private var listID: UUID?
     @State private var dueDate = CaptureDueDate.automatic
+    @State private var deadline: Date?
     @State private var draftDay: CaptureDraft.DefaultDay?
-    /// The date picker, shown in the sheet in place of the field.
-    @State private var showsDuePicker = false
-    @State private var resumesTyping = false
+    /// The date sheet's panel, shown in the sheet in place of the field.
+    @State private var showsDatePanel = false
     @State private var confirmsDiscard = false
     /// Added or discarded: nothing is left to keep for later.
     @State private var isFinished = false
     @State private var height: CGFloat = 236
-    /// How wide it's shown: a phone's sheet, or an iPad's form sheet or
-    /// popover, where the lists wrap rather than scroll.
-    @State private var width: CGFloat = 0
-    /// Every list, found by name, past the ones the wrapped lists show.
+    /// Every list, found by name, for the toolbar's list button.
     @State private var picksList = false
-    @State private var voice = VoiceCapture()
+    /// Voice (`PhoneVoice`), over the sheet.
+    @State private var listens = false
     @State private var hasAppeared = false
-    /// Tasks heard, when there were several, which Add saves together.
+    /// Tasks pasted as lines, which ✓ adds together.
     @State private var spoken: [SpokenTask] = []
     /// Why the last Add failed, shown in the sheet: the window's tray is
     /// under it, out of sight.
@@ -64,6 +56,8 @@ struct CaptureScreen: View {
     /// Lines last taken as rows, and when: the field sends a paste again
     /// while it catches up with the text it kept, and it's taken once.
     @State private var takenPaste: (text: String, at: Date)?
+    /// The first task added has gone where the + was dropped.
+    @State private var placed = false
     /// Whether the field has the keyboard: a UIKit text view, which
     /// `@FocusState` can't follow.
     @State private var isFocused = false
@@ -89,18 +83,14 @@ struct CaptureScreen: View {
     var body: some View {
         let parse = parse(text)
         let snapshot = snapshot(parse)
-        // At the accessibility sizes the field, its chips and the lists can
+        // At the accessibility sizes the field, its line and the toolbar can
         // be taller than the room over the keyboard: the sheet scrolls,
         // rather than cutting off what's under them.
-        let scrolls = dynamicTypeSize.isAccessibilitySize && !showsDuePicker
+        let scrolls = dynamicTypeSize.isAccessibilitySize && !showsDatePanel
         Group {
-            if showsDuePicker {
-                DuePickerForm(date: snapshot.date, includesTime: snapshot.includesTime, now: env.now,
-                              close: closeDuePicker) { date, timed in
-                    setDueDate(date, includesTime: timed)
-                }
-                .padding(.bottom, 20)
-                .transition(.opacity)
+            if showsDatePanel {
+                datePanel(parse, snapshot: snapshot)
+                    .transition(.opacity)
             } else if scrolls {
                 ScrollView {
                     capture(parse, snapshot: snapshot)
@@ -116,27 +106,26 @@ struct CaptureScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !scrolls { height = $0 } }
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         // A sheet as tall as what it holds; a popover takes that height
         // itself, and ignores this.
         .presentationDetents([.height(height)])
         // A swipe down, often meant only to lower the keyboard, would throw
-        // away what's typed or heard, so it asks first, as Cancel does,
-        // rather than springing back without a word.
-        .interactiveDismissDisabled(hasDraft || voice.isActive || showsDuePicker)
+        // away what's typed, so it asks first rather than springing back
+        // without a word.
+        .interactiveDismissDisabled(hasDraft || showsDatePanel)
         .onDismissAttempt {
-            if hasDraft, !showsDuePicker { confirmsDiscard = true }
+            if showsDatePanel { closeDatePanel() } else if hasDraft { confirmsDiscard = true }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("New task")
         .accessibilityIdentifier(PhoneRoute.capture(request).screenIdentifier)
-        .accessibilityAction(.escape) { showsDuePicker ? closeDuePicker() : cancel() }
+        .accessibilityAction(.escape) { showsDatePanel ? closeDatePanel() : cancel() }
         .onAppear {
             guard !hasAppeared else { return }
             hasAppeared = true
             if request.listens || env.navigator.captureListenRequestID == request.id {
                 env.navigator.captureListenRequestID = nil
-                startVoice()
+                listens = true
             } else {
                 isFocused = true
             }
@@ -144,22 +133,11 @@ struct CaptureScreen: View {
         .onChange(of: env.navigator.captureListenRequestID) {
             guard env.navigator.captureListenRequestID == request.id else { return }
             env.navigator.captureListenRequestID = nil
-            startVoice()
+            listens = true
         }
         .onChange(of: draft, initial: true) { _, draft in env.navigator.captureDraft = draft }
         .onChange(of: spoken.map(\.id)) { env.navigator.capturedSpoken = spoken }
-        .onDisappear {
-            voice.cancel()
-            keptDraft()
-        }
-        // Leaving the app ends listening with what was said so far.
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { voice.sceneDepartedActive(isBackground: phase == .background) }
-        }
-        .onChange(of: voice.phase) { _, phase in
-            if phase == .listening { env.haptics.play(.selection) }
-        }
-        .onChange(of: text) { voice.dismissFailure() }
+        .onDisappear { keptDraft() }
         .confirmationDialog(spoken.count > 1 ? "Discard these \(spoken.count) tasks?" : "Discard this task?",
                             isPresented: $confirmsDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive, action: discard)
@@ -168,88 +146,63 @@ struct CaptureScreen: View {
         } message: {
             Text("Keep it for later, and it’s back the next time you add a task.")
         }
-        .animation(style.animation(OLStyle.progress), value: voice.isActive)
-        .animation(style.fading(OLStyle.progress), value: showsDuePicker)
+        .sheet(isPresented: $picksList) {
+            let chosen = destination(parse)?.id
+            ListPickerSheet(title: "Add to", excluding: Set([chosen].compactMap(\.self))) { choose($0) }
+        }
+        // Voice over the sheet: what it adds, it adds itself; back here,
+        // with nothing typed, the sheet goes too.
+        .fullScreenCover(isPresented: $listens) {
+            VoiceCaptureScreen(request: CaptureRequest(listID: destination?.id, dueToday: request.dueToday,
+                                                       dueDay: request.dueDay)) { added in
+                listens = false
+                if added, !hasDraft { finish() } else { isFocused = true }
+            }
+            .environment(env)
+            .environment(\.phoneLibrary, library)
+            .environment(\.olStyle, style)
+        }
+        .animation(style.fading(OLStyle.smooth), value: showsDatePanel)
     }
 
-    /// The field, its chips and the lists, or what voice heard. At the
-    /// accessibility sizes the gaps between them close a little, where the
-    /// words themselves keep the lines apart and every point over the
-    /// keyboard counts.
+    /// The field, what it understood, the lists it could name, a note and
+    /// the toolbar; or the lines pasted, waiting as rows.
     private func capture(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
         let tight = dynamicTypeSize.isAccessibilitySize
         return VStack(alignment: .leading, spacing: 0) {
-            // With nothing typed after Return added some, Done closes.
-            let done = spoken.isEmpty && parse.title.isEmpty && added != nil && !hasDraft
-            CaptureHeader(confirmTitle: done ? "Done" : spoken.count > 1 ? "Add \(spoken.count)" : "Add",
-                          canConfirm: !voice.isActive && (done || !spoken.isEmpty || !parse.title.isEmpty),
-                          cancel: cancel,
-                          confirm: { done ? finish() : spoken.isEmpty ? add(parse) : addSpoken() })
-            if voice.isActive {
-                CaptureVoicePanel(voice: voice, stop: toggleVoice)
-                    .padding(.top, 10)
-            } else if !spoken.isEmpty {
+            if !spoken.isEmpty {
                 heard
-                    .padding(.top, 10)
             } else {
-                HStack(alignment: .top, spacing: 8) {
-                    field(parse)
-                    OLIconButton("text.alignleft", label: writesNote ? "Note" : "Add a note", kind: .bare, iconSize: 18) {
-                        writesNote = true
-                        noteFocused = true
-                    }
-                    .accessibilityIdentifier("capture.addNote")
-                    OLIconButton("mic", label: "Say tasks", action: toggleVoice)
-                        .accessibilityHint("Listens for one or more tasks, with their dates, lists and labels.")
-                        .accessibilityIdentifier("capture.voice")
+                field(parse)
+                if !makesHeading, let line = understood(snapshot, parse: parse) {
+                    understoodLine(line, parse: parse)
+                        .padding(.top, 6)
                 }
-                .padding(.top, 10)
-                if let completion = completion {
+                if !makesHeading, let completion {
                     suggestions(completion)
-                        .padding(.top, 8)
+                        .padding(.top, 12)
+                        .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
                 }
                 if writesNote {
                     TextField("Note", text: $note, prompt: Text("Note").foregroundStyle(OL.muted), axis: .vertical)
-                        .font(OLFont.meta)
+                        .font(OLFont.note)
                         .foregroundStyle(OL.ink)
                         .lineLimit(1...4)
                         .focused($noteFocused)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                         .frame(minHeight: 44)
-                        .background(OL.surface, in: .rect(cornerRadius: 6))
-                        .olFieldBorder(focused: noteFocused)
-                        .padding(.top, 8)
+                        .background(OL.sunken, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .padding(.top, 12)
                         .accessibilityIdentifier("capture.note")
                 }
-                let chips = chips(parse, snapshot: snapshot)
-                // A label's chip shows its name after its dot; VoiceOver hears it as typed.
-                let details = [dateLabel(snapshot)].compactMap { $0 } + chips.map(\.spoken)
-                OLFlowLayout {
-                    dueDateControl(snapshot, parse: parse)
-                    ForEach(chips, id: \.spoken) { chip in
-                        // A token read wrongly goes back to being words.
-                        Menu {
-                            Button("Keep “\(chip.raw)” as text", systemImage: "textformat") { keepAsText(chip.raw) }
-                        } label: {
-                            chip.chip.contentShape(.hoverEffect, .capsule).frame(minHeight: 44).contentShape(.rect)
-                        }
-                        .buttonStyle(OLPressStyle())
-                        .accessibilityLabel(chip.spoken)
-                        .accessibilityHint("Keeps “\(chip.raw)” as text in the title")
-                    }
-                }
-                .padding(.top, tight ? 6 : 10)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(details.isEmpty ? "Task details" : "Saves as \(details.joined(separator: ", "))")
                 if let added {
                     HStack(spacing: 8) {
                         Label(added, systemImage: "checkmark.circle.fill")
                             .font(OLFont.meta)
                             .foregroundStyle(OL.successText)
                             .lineLimit(1)
-                            // One element, the words: the tick is decoration, and
-                            // as an element of its own it read "Selected" and took
-                            // the identifier too.
+                            // One element, the words: the tick is decoration.
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(added)
                             .accessibilityIdentifier("capture.added")
@@ -265,10 +218,6 @@ struct CaptureScreen: View {
                     .padding(.top, 10)
                 }
             }
-            if case let .failed(failure) = voice.phase {
-                CaptureVoiceFailure(failure: failure)
-                    .padding(.top, 12)
-            }
             if let saveError {
                 Label(saveError, systemImage: "exclamationmark.circle")
                     .font(OLFont.meta)
@@ -276,73 +225,238 @@ struct CaptureScreen: View {
                     .padding(.top, 12)
                     .accessibilityIdentifier("capture.saveError")
             }
-            destinations
-                .padding(.top, tight ? 8 : 16)
+            toolbar(parse, snapshot: snapshot)
+                .padding(.top, tight ? 8 : 14)
         }
-        .padding(.horizontal, OLMetrics.gutter)
-        .padding(.top, tight ? 4 : 8)
-        .padding(.bottom, 20)
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(style.fading(OLStyle.snappy), value: completion?.options.map(\.id))
     }
 
-    private func closeDuePicker() {
-        showsDuePicker = false
-        isFocused = resumesTyping
-    }
+    // MARK: Toolbar
 
-    // MARK: Voice
-
-    /// The mic: starts listening, or stops and reads what was said.
-    private func toggleVoice() {
-        switch voice.phase {
-        case .listening:
-            voice.stop()
-        case .preparing:
-            voice.cancel()
-        case .understanding:
-            voice.skipReading()
-        case .idle, .failed:
-            startVoice()
+    /// Date, list, label, flag and note in the bar's grey; the mic; and the
+    /// ink ✓, which fills once there's something to add.
+    private func toolbar(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
+        let done = spoken.isEmpty && parse.title.isEmpty && added != nil && !hasDraft
+        let canAdd = done || !spoken.isEmpty || !parse.title.isEmpty
+        let dated = dueDate != .automatic || parse.first(.date) != nil || parse.first(.time) != nil
+        return HStack(spacing: 4) {
+          if makesHeading {
+            Label("Heading", systemImage: "number")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(OL.muted)
+                .padding(.leading, 6)
+          } else {
+            tool(label: "Date", identifier: "capture.dueDate", on: dated || deadline != nil) {
+                OLCalendarGlyph().frame(width: 20, height: 20)
+            } action: {
+                isFocused = false
+                noteFocused = false
+                showsDatePanel = true
+            }
+            .accessibilityValue(dateValue(snapshot))
+            tool(label: "List", identifier: "capture.list", on: parse.listID != nil || listID != request.listID) {
+                Image(systemName: "folder")
+            } action: { picksList = true }
+            .accessibilityValue(destination(parse)?.displayTitle ?? "Inbox")
+            tool(label: "Label", identifier: "capture.label", on: !parse.labels.isEmpty) {
+                Image(systemName: "tag")
+            } action: { insertToken("#") }
+            tool(label: parse.isFlagged ? "Unflag" : "Flag", identifier: "capture.flag", on: parse.isFlagged) {
+                Image(systemName: parse.isFlagged ? "flag.fill" : "flag")
+                    .contentTransition(.symbolEffect(.replace))
+            } action: { toggleFlag(parse) }
+            tool(label: writesNote ? "Note" : "Add note", identifier: "capture.addNote", on: writesNote) {
+                Image(systemName: "doc.plaintext")
+            } action: {
+                writesNote.toggle()
+                noteFocused = writesNote
+                if !writesNote { isFocused = true }
+            }
+            Spacer(minLength: 4)
+            Button { listens = true } label: {
+                Image(systemName: "mic")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(OL.ink)
+                    .frame(width: 40, height: 40)
+                    .background(OL.sunken, in: .circle)
+                    .padding(2)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(OLPressStyle())
+            .accessibilityLabel("Speak")
+            .accessibilityHint("Listens for a task, its steps and a note.")
+            .accessibilityIdentifier("capture.voice")
+          }
+            Button {
+                done ? finish() : spoken.isEmpty ? add(parse) : addSpoken()
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(canAdd ? OL.onAccent : OL.lineStrong)
+                    .frame(width: 40, height: 40)
+                    .background(canAdd ? OL.accent : OL.sunken, in: .circle)
+                    .padding(2)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(OLPressStyle())
+            .disabled(!canAdd)
+            .keyboardShortcut(.return, modifiers: .command)
+            .animation(style.fading(OLStyle.snappy), value: canAdd)
+            .accessibilityLabel(done ? "Done" : spoken.count > 1 ? "Add \(spoken.count) tasks" : "Add task")
+            .accessibilityIdentifier("capture.add")
+        }
+        .padding(.horizontal, -2)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .background {
+            // Esc puts the sheet away, asking first when something's typed.
+            Button("Cancel", action: cancel).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
         }
     }
 
-    private func startVoice() {
-        guard !voice.isActive else { return }
-        isFocused = false
-        saveError = nil
-        voice.onHeard = { heard in take(heard) }
-        voice.start(vocabulary: SpokenCapture.Vocabulary(lists: library.lists, labels: library.labels),
-                    afterCapture: env.settings.afterVoiceCapture, hasDraft: hasDraft, now: { env.now })
-        env.haptics.play(.impact)
+    /// One of the toolbar's 40 pt glyphs, in the bar's grey, or the ink when it's set.
+    private func tool(label: String, identifier: String, on: Bool, @ViewBuilder glyph: () -> some View,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            glyph()
+                .font(.system(size: 18, weight: .regular))
+                .foregroundStyle(on ? OL.ink : OL.icon)
+                .frame(width: 40, height: 40)
+                .padding(2)
+                .contentShape(.circle)
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
     }
 
-    /// One task heard goes in the field as its capture line, aimed at the list
-    /// it named, to edit as though typed; several, or one the field wouldn't
-    /// read back the same, wait as rows.
-    private func take(_ heard: [SpokenTask]) {
-        guard !heard.isEmpty else { return }
-        saveError = nil
+    /// Types `mark` at the end, after a space, so the field suggests what it
+    /// can be (`#` a label).
+    private func insertToken(_ mark: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        text = trimmed.isEmpty ? mark : trimmed + " " + mark
+        isFocused = true
         env.haptics.play(.selection)
-        let rows = applyingDefaultDay(to: heard)
-        if hasDraft {
-            spoken += rows
-            return
-        }
-        if voice.completionMode == .saveAutomatically {
-            spoken = rows
-            addSpoken()
-            return
-        }
-        dueDate = .automatic
-        if heard.count == 1, let task = heard.first,
-           task.fitsField(parsesDates: env.settings.parsesNaturalLanguageDates, reference: env.now) {
-            text = task.line
-            if let id = task.listID { listID = id }
-            isFocused = true
+    }
+
+    /// The flag: a `!` at the end, or the priority or `!` typed taken out.
+    private func toggleFlag(_ parse: CaptureParse) {
+        if let mark = parse.first(.priority) {
+            var typed = text
+            typed.removeSubrange(mark.range)
+            text = typed.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
         } else {
-            text = ""
-            spoken = rows
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            text = trimmed.isEmpty ? "!" : trimmed + " !"
         }
+        env.haptics.play(.selection)
+    }
+
+    // MARK: The date
+
+    /// The date sheet's panel in the sheet, setting what Add saves.
+    private func datePanel(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
+        let now = env.now
+        let calendar = env.settings.calendar
+        let when = TaskWhen(date: snapshot.date, includesTime: snapshot.includesTime, isEvening: snapshot.isEvening,
+                            isSomeday: snapshot.isSomeday)
+        return DatePanel(title: parse.title.isEmpty ? "New task" : parse.title,
+                         current: when.label(now: now, calendar: calendar),
+                         when: when, deadline: deadline,
+                         busy: env.store.busyCounts(from: now, days: 14, calendar: calendar),
+                         now: now, calendar: calendar) { change in
+            switch change {
+            case let .when(picked, keepsTime):
+                var picked = picked
+                if keepsTime, snapshot.includesTime, let day = picked.date, !picked.isEvening {
+                    picked = when.moved(to: day, calendar: calendar)
+                }
+                dueDate = CaptureDueDate(picked, calendar: calendar)
+            case let .deadline(day):
+                deadline = day
+            }
+            env.haptics.play(.selection)
+            closeDatePanel()
+        }
+        .overlay(alignment: .topLeading) {
+            Button { closeDatePanel() } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(OL.muted)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(OLPressStyle())
+            .padding(.leading, 12)
+            .accessibilityLabel("Back to the task")
+        }
+    }
+
+    private func closeDatePanel() {
+        showsDatePanel = false
+        isFocused = true
+    }
+
+    /// What it understood, in the secondary grey, cross-fading as it
+    /// changes; where it read a day from the words, a tap offers to keep
+    /// them as text instead ("sun" in "buy sun cream").
+    @ViewBuilder private func understoodLine(_ line: String, parse: CaptureParse) -> some View {
+        let typed = dueDate == .automatic ? parse.marks.filter { [.date, .time, .repeatRule].contains($0.kind) } : []
+        let text = Text(line)
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(OL.muted)
+            .contentTransition(.opacity)
+            .animation(style.fading(OLStyle.press), value: line)
+        if typed.isEmpty {
+            text
+                .accessibilityLabel("Saves as \(line)")
+                .accessibilityIdentifier("capture.understood")
+        } else {
+            Menu {
+                ForEach(typed, id: \.raw) { mark in
+                    Button("Keep “\(mark.raw)” as text", systemImage: "textformat") {
+                        literals.insert(CaptureParse.literal(mark.raw))
+                        env.haptics.play(.selection)
+                    }
+                }
+            } label: {
+                text.frame(minHeight: 24, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(OLRowPressStyle())
+            .padding(.vertical, -4)
+            .accessibilityLabel("Saves as \(line)")
+            .accessibilityHint("Keeps the words read as a date as text")
+            .accessibilityIdentifier("capture.understood")
+        }
+    }
+
+    /// The date button's value: "Fri 25, 18:00", "Tonight", "Someday", "None".
+    private func dateValue(_ snapshot: CaptureSnapshot) -> String {
+        if snapshot.isSomeday { return "Someday" }
+        guard let date = snapshot.date else { return "None" }
+        if snapshot.isEvening {
+            return TaskWhen.evening(of: date, calendar: env.settings.calendar).label(now: env.now, calendar: env.settings.calendar)
+        }
+        return CompactText.captureWhen(date, includesTime: snapshot.includesTime, now: env.now, calendar: env.settings.calendar)
+    }
+
+    /// What Add will save, in words: "Monday 7 December, 09:00", a
+    /// deadline, and the list when it isn't typed or the Inbox.
+    private func understood(_ snapshot: CaptureSnapshot, parse: CaptureParse) -> String? {
+        let now = env.now
+        let calendar = env.settings.calendar
+        let when = TaskWhen(date: snapshot.date, includesTime: snapshot.includesTime, isEvening: snapshot.isEvening,
+                            isSomeday: snapshot.isSomeday)
+        var parts: [String] = []
+        if when.hasDay || when.isSomeday { parts.append(when.description(now: now, calendar: calendar)) }
+        if let deadline { parts.append(TaskDeadline.label(deadline, now: now, calendar: calendar)) }
+        if parse.listID == nil, let list = destination, !list.isSystemInbox { parts.append("in \(list.displayTitle)") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// The tasks heard, each with what it saves and its list when that isn't
@@ -374,11 +488,6 @@ struct CaptureScreen: View {
                         saveError = nil
                     }
                 }
-            }
-            if voice.usedIntelligence {
-                Label("Read by Apple Intelligence", systemImage: "apple.intelligence")
-                    .font(OLFont.meta)
-                    .foregroundStyle(OL.muted)
             }
         }
         .accessibilityElement(children: .contain)
@@ -447,7 +556,6 @@ struct CaptureScreen: View {
 
     /// Throws away what's typed or heard, and closes.
     private func discard() {
-        voice.cancel()
         finish()
     }
 
@@ -461,7 +569,6 @@ struct CaptureScreen: View {
 
     /// Closes, keeping whatever is typed or heard for the next Capture.
     private func close() {
-        voice.cancel()
         env.navigator.dismissSheet()
     }
 
@@ -511,17 +618,15 @@ struct CaptureScreen: View {
             // of Return, which runs the Add, doesn't.
             saveError = nil
             text = typed
-        }), isFocused: $isFocused, prompt: "New task", runs: runs(parse), textStyle: .title2,
-            example: example) {
+        }), isFocused: $isFocused, prompt: makesHeading ? "New heading" : "New task",
+            runs: makesHeading ? [.init(text: text, color: OL.Pair.ink.uiColor, bold: true)] : runs(parse),
+            textStyle: .title3, example: makesHeading ? nil : example, lineSpacing: 6) {
             add(self.parse(text), keepsOpen: true)
         }
         // The line's whole width, empty or not: an empty field would
         // otherwise be measured by its few words and wrap the example.
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8)
-        .frame(minHeight: 44)
-        .background(OL.surface, in: .rect(cornerRadius: 6))
-        .olFieldBorder(focused: isFocused)
+        .frame(minHeight: 30)
         // Return adds; a break that still arrives, pasted, adds what's there.
         .onChange(of: text) { _, typed in
             guard typed.contains("\n") else { return }
@@ -539,30 +644,72 @@ struct CaptureScreen: View {
     /// words already typed. Typed, the tokens take their colours.
     private var example: String {
         let list = library.destinations.filter { !$0.isSystemInbox }.min { $0.displayTitle.count < $1.displayTitle.count }
-        let day = env.settings.parsesNaturalLanguageDates ? " fri" : ""
-        return "Pay the water bill\(day) !high" + (list.map { " @" + $0.displayTitle } ?? "")
+        let day = env.settings.parsesNaturalLanguageDates ? " fri 9am" : ""
+        return "Pay the water bill\(day)" + (list.map { " @" + $0.displayTitle } ?? "")
     }
 
-    /// The text's runs: tokens in their tone and underlined, words in ink.
+    /// The text's runs (`PhoneCapture`): words in ink; a token in semibold on
+    /// its wash, a day, time or repeat on the ink's, an `@list` (named in
+    /// full, or the one it's becoming) on its list's colour in that colour's
+    /// dark.
     private func runs(_ parse: CaptureParse) -> [CaptureTextView.Run] {
-        parse.segments.map { segment in
-            guard let kind = segment.kind else { return .init(text: segment.text, color: OL.Pair.ink.uiColor) }
-            if dueDate != .automatic, kind == .date || kind == .time {
-                // Keep the editable words and cursor in place; the chip
-                // now sets the date instead of these superseded tokens.
-                return .init(text: segment.text, color: OL.Pair.muted.uiColor, mark: .strikethrough)
+        let ink = OL.Pair.ink.uiColor
+        let typing = CaptureParse.listCompletion(in: text, lists: library.lists.map { ($0.id, $0.displayTitle) })
+        var runs: [CaptureTextView.Run] = []
+        var offset = text.startIndex
+        for segment in parse.segments {
+            let end = text.index(offset, offsetBy: segment.text.count, limitedBy: text.endIndex) ?? text.endIndex
+            defer { offset = end }
+            guard let kind = segment.kind else {
+                // An `@` still being typed takes the wash of the list it's
+                // becoming, as it's typed.
+                if let typing, let list = library.list(typing.matches.first),
+                   typing.range.lowerBound >= offset, typing.range.upperBound <= end {
+                    let before = String(text[offset..<typing.range.lowerBound])
+                    let token = String(text[typing.range])
+                    let after = String(text[typing.range.upperBound..<end])
+                    if !before.isEmpty { runs.append(.init(text: before, color: ink)) }
+                    runs.append(Self.listRun(token, list: list))
+                    if !after.isEmpty { runs.append(.init(text: after, color: ink)) }
+                } else {
+                    runs.append(.init(text: segment.text, color: ink))
+                }
+                continue
             }
-            return .init(text: segment.text, color: Self.toneColor(kind), mark: .underline)
+            if dueDate != .automatic, kind == .date || kind == .time {
+                // Keep the editable words and cursor in place; the date
+                // sheet now sets the date instead of these superseded tokens.
+                runs.append(.init(text: segment.text, color: OL.Pair.muted.uiColor, mark: .strikethrough))
+                continue
+            }
+            switch kind {
+            case .list:
+                if let list = library.list(parse.listID) {
+                    runs.append(Self.listRun(segment.text, list: list))
+                } else {
+                    runs.append(.init(text: segment.text, color: ink, wash: Self.inkWash, bold: true))
+                }
+            case .label:
+                let color = library.labelColor(named: String(segment.text.dropFirst()).lowercased())
+                runs.append(.init(text: segment.text, color: OL.Pair.mutedStrong.uiColor,
+                                  wash: color.map { UIColor($0).withAlphaComponent(0.16) } ?? Self.inkWash, bold: true))
+            case .date, .time, .repeatRule, .estimate, .priority:
+                runs.append(.init(text: segment.text, color: ink, wash: Self.inkWash, bold: true))
+            }
         }
+        return runs
     }
 
-    static func toneColor(_ kind: CaptureParse.Kind) -> UIColor {
-        switch kind {
-        case .date, .time, .repeatRule, .list: OL.Pair.accentText.uiColor
-        // A label is grey as its chip is, which shows its colour as a dot.
-        case .estimate, .label: OL.Pair.muted.uiColor
-        case .priority: OL.Pair.danger.uiColor
-        }
+    /// A day or time's wash: the ink at .12, white at .16 in dark.
+    static let inkWash = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : OLColorPair.uiColor(0x111214, alpha: 0.12)
+    }
+
+    /// An `@list` on its colour's wash, in the colour's readable dark.
+    static func listRun(_ text: String, list: TaskList) -> CaptureTextView.Run {
+        let hex = list.isSystemInbox ? ListAccent.graphite.hex : list.accent.hex
+        return .init(text: text, color: OLColorPair.readable(hex).uiColor,
+                     wash: OLColorPair.uiColor(hex, alpha: 0.16), bold: true)
     }
 
     // MARK: What Add saves
@@ -584,12 +731,6 @@ struct CaptureScreen: View {
     private func parse(_ text: String) -> CaptureParse {
         CaptureParse(text, parsesDates: env.settings.parsesNaturalLanguageDates, reference: env.now,
                      lists: library.lists.map { ($0.id, $0.displayTitle) }, literals: literals)
-    }
-
-    /// "Keep as text" in a token's menu.
-    private func keepAsText(_ raw: String) {
-        literals.insert(CaptureParse.literal(raw))
-        env.haptics.play(.selection)
     }
 
     /// What was inserted between `old` and `new`, with the text before and
@@ -628,123 +769,57 @@ struct CaptureScreen: View {
     /// The lists or labels the token could be, under the field: a tap
     /// spells it out, ready for the next word.
     private func suggestions(_ completion: CaptureCompletion) -> some View {
-        OLChipScroller {
-            ForEach(completion.options) { option in
-                let list = library.list(option.listID)
-                OLChipButton(OLChip(option.name, symbol: list?.isSystemInbox == true ? "tray" : nil,
-                                    glyph: list.flatMap { $0.isSystemInbox ? nil : $0.icon },
-                                    small: true, dot: list == nil ? library.labelColor(named: option.name) : nil)) {
-                    text = completion.completing(text, with: option)
-                    env.haptics.play(.selection)
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Array(completion.options.enumerated()), id: \.element.id) { index, option in
+                    suggestion(option, first: index == 0) {
+                        text = completion.completing(text, with: option)
+                        env.haptics.play(.selection)
+                    }
+                    .accessibilityLabel((completion.kind == .list ? "List " : "Label ") + option.name)
+                    .accessibilityHint("Completes what you're typing")
                 }
-                .accessibilityLabel((completion.kind == .list ? "List " : "Label ") + option.name)
-                .accessibilityHint("Completes what you're typing")
             }
         }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Suggestions")
         .accessibilityIdentifier("capture.suggestions")
     }
 
-    private func dateLabel(_ snapshot: CaptureSnapshot) -> String? {
-        snapshot.date.map {
-            CompactText.captureWhen($0, includesTime: snapshot.includesTime, now: env.now, calendar: env.settings.calendar)
-        }
-    }
-
-    /// The date stays a single editable chip, with quick days and the same
-    /// calendar/time picker as Task detail. Its touch target is 44 points.
-    private func dueDateControl(_ snapshot: CaptureSnapshot, parse: CaptureParse) -> some View {
-        // The words a typed date was read from, which can go back to being words.
-        let typed = dueDate == .automatic ? parse.marks.filter { [.date, .time, .repeatRule].contains($0.kind) } : []
-        return Menu {
-            Section {
-                ForEach(PhoneDay.allCases) { day in
-                    Button(day.title) {
-                        let calendar = env.settings.calendar
-                        var date = day.date(now: env.now, calendar: calendar)
-                        if snapshot.includesTime, let previous = snapshot.date {
-                            let time = calendar.dateComponents([.hour, .minute], from: previous)
-                            date = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: date) ?? date
-                        }
-                        setDueDate(date, includesTime: snapshot.includesTime)
-                    }
-                    if day == .today, let tonight = Tonight.time(now: env.now, calendar: env.settings.calendar) {
-                        Button("Tonight") { setDueDate(tonight, includesTime: true) }
-                    }
+    /// A suggestion (`PhoneCapture`): a list's ring in its colour, or a
+    /// label's dot, and its name, 34 pt; the first, which Return would take,
+    /// on its colour's wash in semibold.
+    private func suggestion(_ option: CaptureCompletion.Option, first: Bool, action: @escaping () -> Void) -> some View {
+        let list = library.list(option.listID)
+        let hex: UInt32? = list.map { $0.isSystemInbox ? ListAccent.graphite.hex : $0.accent.hex }
+        let dot = list == nil ? library.labelColor(named: option.name) : nil
+        return Button(action: action) {
+            HStack(spacing: 8) {
+                if let list, list.isSystemInbox {
+                    Image(systemName: "tray").font(.system(size: 12, weight: .semibold))
+                } else if let hex {
+                    OLListRing(hex: hex, progress: 0.15, size: 14)
+                } else if let dot {
+                    Circle().fill(dot).frame(width: 8, height: 8)
                 }
+                Text(option.name)
+                    .font(first ? .subheadline.weight(.semibold) : .subheadline)
+                    .lineLimit(1)
             }
-            Button("Choose date & time…", systemImage: "calendar") {
-                resumesTyping = isFocused
-                isFocused = false
-                showsDuePicker = true
+            .foregroundStyle(OL.ink)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 34)
+            .background {
+                Capsule(style: .continuous)
+                    .fill(first ? (hex.map { OLColorPair.color($0).opacity(0.12) } ?? OL.sunken) : OL.sunken)
             }
-            if snapshot.date != nil {
-                Button("Clear date", systemImage: "xmark") { setDueDate(nil, includesTime: false) }
-            }
-            if !typed.isEmpty {
-                Section {
-                    ForEach(typed, id: \.raw) { mark in
-                        Button("Keep “\(mark.raw)” as text", systemImage: "textformat") { keepAsText(mark.raw) }
-                    }
-                }
-            }
-        } label: {
-            Group {
-                if let label = dateLabel(snapshot) {
-                    CaptureToken.date(label)
-                } else {
-                    OLTokenChip("Due date", symbol: "calendar", foreground: OL.muted)
-                }
-            }
-                .contentShape(.hoverEffect, .capsule)
-                .frame(minHeight: 44)
-                .contentShape(.rect)
+            .padding(.vertical, 5)
+            .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(OLPressStyle())
-        .accessibilityLabel("Due date")
-        .accessibilityValue(dateLabel(snapshot) ?? "None")
-        .accessibilityHint("Choose a quick day, a date and time, or clear the date.")
-        .accessibilityIdentifier("capture.dueDate")
-    }
-
-    private func setDueDate(_ date: Date?, includesTime: Bool) {
-        dueDate = date.map { .chosen($0, includesTime: includesTime) } ?? .cleared
-        env.haptics.play(.selection)
-    }
-
-    /// The other saved metadata, in typed order, alongside the calendar chip,
-    /// each with the words typed for it, which its menu keeps as text, and
-    /// how VoiceOver hears it. A label nobody has yet says Add makes it.
-    private func chips(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> [(chip: OLTokenChip, spoken: String, raw: String)] {
-        var chips: [(chip: OLTokenChip, spoken: String, raw: String)] = []
-        func has(_ spoken: String) -> Bool { chips.contains { $0.spoken == spoken } }
-        for mark in parse.marks {
-            switch mark.kind {
-            case .date, .time: break
-            case .repeatRule:
-                if let rule = snapshot.recurrence, !has(rule.displayText) {
-                    chips.append((CaptureToken.repeatRule(rule.displayText), rule.displayText, mark.raw))
-                }
-            case .estimate:
-                if snapshot.estimateMinutes > 0, !chips.contains(where: { $0.spoken.hasSuffix(" min") }) {
-                    let estimate = CompactText.estimate(snapshot.estimateMinutes)
-                    chips.append((CaptureToken.estimate(estimate), estimate, mark.raw))
-                }
-            case .priority:
-                if snapshot.priority != .none, !has(snapshot.priority.title) {
-                    chips.append((CaptureToken.priority(snapshot.priority), snapshot.priority.title, mark.raw))
-                }
-            case .label:
-                let label = labelChip(String(mark.raw.dropFirst()))
-                if !has(label.spoken) { chips.append((label.chip, label.spoken, mark.raw)) }
-            case .list:
-                if let list = library.list(parse.listID), !has(list.displayTitle) {
-                    chips.append((CaptureToken.list(list), list.displayTitle, mark.raw))
-                }
-            }
-        }
-        return chips
+        .padding(.vertical, -5)
     }
 
     /// A label as its chip shows it: grey, with its colour as a dot, as the
@@ -755,71 +830,6 @@ struct CaptureScreen: View {
             return (OLTokenChip("New #" + name, symbol: "plus", foreground: OL.muted), "New #" + name)
         }
         return (OLTokenChip(name, dot: color), "#" + name)
-    }
-
-    // MARK: Destinations
-
-    /// The lists wrapped onto as many lines as they take, rather than a
-    /// line that runs off the sheet's edge, where there's width for that
-    /// and height under it: an iPad's form sheet or popover, not a phone,
-    /// whose few lines above the keyboard a sideways scroll leaves free.
-    /// At the accessibility sizes, where a chip can be most of a line and a
-    /// line that scrolls sideways shows one and a half, they wrap anywhere.
-    private var wrapsLists: Bool {
-        (width >= 440 && heightClass != .compact) || dynamicTypeSize.isAccessibilitySize
-    }
-
-    /// The lists the wrapped lines show before More: two lines' worth; at
-    /// the accessibility sizes, where the field and its chips leave about a
-    /// line over the keyboard, only the one it goes to, every other a tap
-    /// away behind More.
-    private var shownListCount: Int {
-        dynamicTypeSize.isAccessibilitySize ? 0 : 9
-    }
-
-    private var destinations: some View {
-        let chosen = spoken.isEmpty ? destination(parse(text))?.id : destination?.id
-        return Group {
-            if wrapsLists {
-                let shown = shownLists(chosen: chosen)
-                OLFlowLayout {
-                    ForEach(shown) { destinationChip($0, chosen: chosen) }
-                    if library.lists.count > shown.count {
-                        OLChipButton(OLChip("More", symbol: "magnifyingglass")) { picksList = true }
-                            .accessibilityLabel("More lists")
-                            .accessibilityHint("Find any list by name")
-                            .accessibilityIdentifier("capture.moreLists")
-                    }
-                }
-            } else {
-                OLChipScroller {
-                    ForEach(library.lists) { destinationChip($0, chosen: chosen) }
-                }
-            }
-        }
-        .sheet(isPresented: $picksList) {
-            ListPickerSheet(title: "Add to", excluding: Set([chosen].compactMap(\.self))) { choose($0) }
-        }
-    }
-
-    /// The first lists, and the one picked when it's further down; every
-    /// list behind More.
-    private func shownLists(chosen: UUID?) -> [TaskList] {
-        var shown = Array(library.lists.prefix(shownListCount))
-        if let picked = library.lists.first(where: { $0.id == chosen }), !shown.contains(where: { $0.id == picked.id }) {
-            shown.append(picked)
-        }
-        return shown
-    }
-
-    private func destinationChip(_ list: TaskList, chosen: UUID?) -> some View {
-        // The Inbox in the tray glyph its tab and sidebar row wear.
-        OLChipButton(OLChip(list.displayTitle, symbol: list.isSystemInbox ? "tray" : nil,
-                            glyph: list.isSystemInbox ? nil : list.icon,
-                            style: list.id == chosen ? .on : .plain)) {
-            choose(list)
-        }
-        .accessibilityAddTraits(list.id == chosen ? .isSelected : [])
     }
 
     /// The list Add saves into: the one picked, else the Inbox, which also
@@ -849,11 +859,14 @@ struct CaptureScreen: View {
     /// Adds the typed task. Add closes the sheet; Return clears it for the
     /// next task, aimed at the same list, and says what it added there.
     private func add(_ parse: CaptureParse, keepsOpen: Bool = false) {
-        let snapshot = snapshot(parse)
+        if makesHeading { return addHeading(keepsOpen: keepsOpen) }
+        var snapshot = snapshot(parse)
         guard !snapshot.title.isEmpty else { return }
+        if let deadline { snapshot.deadline = deadline }
         let target = destination(parse)
         do {
             let block = try env.store.saveCapture(snapshot, destinationID: target?.id)
+            place(block)
             env.actions.reportCapture(block)
             guard keepsOpen else { return finish() }
             added = "Added “\(block.displayTitle)” to \(target?.displayTitle ?? "Inbox")"
@@ -864,6 +877,7 @@ struct CaptureScreen: View {
             writesNote = false
             literals = []
             dueDate = .automatic
+            deadline = nil
             draftDay = nil
             env.navigator.captureDraft = nil
             noteFocused = false
@@ -872,141 +886,36 @@ struct CaptureScreen: View {
             failed("Couldn’t add the task. Try again.")
         }
     }
-}
 
-/// Voice capture at work in the Capture sheet: the words heard so far, those
-/// still being made out paler, a mic that swells with the voice, what it's
-/// doing, and Done.
-private struct CaptureVoicePanel: View {
-    let voice: VoiceCapture
-    let stop: () -> Void
-    @Environment(\.olStyle) private var style
+    // MARK: Where the + was dropped
 
-    var body: some View {
-        let listener = voice.listener
-        // Under Reduce Motion the mic holds still; the status says it listens.
-        let swell = style.reduceMotion ? 0.5 : listener.level
-        VStack(alignment: .leading, spacing: 16) {
-            words(listener)
-                .font(OLFont.captureInput)
-                .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
-                .accessibilityIdentifier("capture.transcript")
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(OL.accentSoft)
-                        .frame(width: 30 + 16 * swell, height: 30 + 16 * swell)
-                    if voice.phase == .understanding {
-                        // Reading can take a while; the mic gives way to
-                        // something visibly at work.
-                        ProgressView().tint(OL.accentRing)
-                    } else {
-                        Image(systemName: "mic.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(OL.accentRing)
-                    }
-                }
-                .frame(width: 46, height: 46)
-                .animation(style.animation(OLStyle.press), value: swell)
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    status
-                        .font(OLFont.meta)
-                        .foregroundStyle(OL.muted)
-                    if let note = voice.intelligence.note {
-                        Text(note).font(OLFont.meta).foregroundStyle(OL.muted)
-                    }
-                }
-                Spacer(minLength: 0)
-                // While Apple Intelligence reads, Skip takes the words as they
-                // were said rather than waiting up to 15 seconds.
-                Button(voice.phase == .listening ? "Done" : voice.phase == .understanding ? "Skip" : "Stop", action: stop)
-                    .buttonStyle(.ol(.primary, size: .small))
-                    .accessibilityHint(voice.phase == .understanding ? "Adds what you said without Apple Intelligence." : "")
-                    .accessibilityIdentifier("capture.voiceDone")
-            }
+    /// Dropped on a list's left edge (`PhoneMagicPlus`): this makes a heading.
+    private var makesHeading: Bool { request.makesHeading == true }
+
+    /// The first task added goes where the + was dropped: after the row it
+    /// was let go under, or above the first, in that row's list.
+    private func place(_ block: Block) {
+        guard !placed, let anchorID = request.placeAfter ?? request.placeBefore,
+              let anchor = env.store.block(id: anchorID), let listID = block.listID, anchor.listID == listID else { return }
+        placed = true
+        let siblings = env.store.children(of: anchor.parentID, listID: listID).filter { $0.id != block.id }
+        let above: Block? = if request.placeAfter != nil {
+            siblings.firstIndex { $0.id == anchor.id }.flatMap { $0 + 1 < siblings.count ? siblings[$0 + 1] : nil }
+        } else {
+            anchor
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Voice capture")
+        if env.store.move(block, toParent: anchor.parentID, above: above, in: listID) { env.store.save() }
     }
 
-    private func words(_ listener: VoiceListener) -> Text {
-        guard !listener.transcript.isEmpty else {
-            return Text(voice.phase == .listening ? "Say a task, or several…" : "").foregroundStyle(OL.muted)
-        }
-        let settled = Text(verbatim: listener.confirmed).foregroundStyle(voice.phase == .understanding ? OL.muted : OL.ink)
-        let guess = Text(verbatim: listener.tentative).foregroundStyle(OL.muted)
-        return Text("\(settled)\(guess)")
-    }
-
-    @ViewBuilder private var status: some View {
-        switch voice.phase {
-        case .preparing(nil):
-            Text("Getting ready…")
-        case let .preparing(progress?):
-            Text("Downloading speech recognition · \(Int(progress * 100))%")
-        case .understanding:
-            if voice.intelligence == .available {
-                Label("Reading with Apple Intelligence…", systemImage: "apple.intelligence")
-            } else {
-                Text("Reading…")
-            }
-        default:
-            Text("Listening · pause when you’re done")
-        }
-    }
-}
-
-/// Why voice capture didn't listen, with Settings when it's the microphone.
-private struct CaptureVoiceFailure: View {
-    let failure: VoiceCaptureFailure
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "mic.slash")
-            VStack(alignment: .leading, spacing: 4) {
-                Text(failure == .microphoneDenied ? "Openlist can’t use the microphone." : failure.message)
-                if failure == .microphoneDenied, let settings = URL(string: UIApplication.openSettingsURLString) {
-                    Button("Allow in Settings") { UIApplication.shared.open(settings) }
-                        .buttonStyle(.olLink(small: true))
-                }
-            }
-        }
-        .font(OLFont.meta)
-        .foregroundStyle(failure == .nothingHeard ? OL.muted : OL.danger)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The sheet's top: Cancel as a link, and Add (Done, Add 3), the sheet's one
-/// filled button, grey until there's something to add. With a keyboard, Esc
-/// cancels and ⌘↩ confirms; Return stays the field's.
-private struct CaptureHeader: View {
-    let confirmTitle: String
-    var canConfirm = true
-    let cancel: () -> Void
-    let confirm: () -> Void
-
-    var body: some View {
-        HStack {
-            Button("Cancel", action: cancel)
-                .buttonStyle(.olLink())
-                .keyboardShortcut(.cancelAction)
-            Spacer(minLength: 8)
-            Button(action: confirm) {
-                OLPrimaryLabel(confirmTitle).padding(.horizontal, 6)
-            }
-            .olPrimaryButton()
-            // Grey until there's something to add, on a well of its own: the
-            // system's faint disabled fill all but vanishes on a popover.
-            .background { if !canConfirm { Capsule(style: .continuous).fill(OL.sunken) } }
-            .keyboardShortcut(.return, modifiers: .command)
-            .disabled(!canConfirm)
-            // Back in to the gutter the Cancel link reaches out of.
-            .padding(.trailing, 10)
-        }
-        .padding(.horizontal, -10)
-        .padding(.top, 6)
+    /// The heading typed, where the + was dropped, with Undo.
+    private func addHeading(keepsOpen: Bool) {
+        let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, let list = destination else { return }
+        let heading = env.store.appendBlock(kind: .heading2, text: title, to: DocumentContext(listID: list.id))
+        place(heading)
+        env.store.save()
+        env.actions.reportHeading(heading)
+        finish()
     }
 }
 

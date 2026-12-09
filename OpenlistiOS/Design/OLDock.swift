@@ -22,17 +22,71 @@ struct OLDock: View {
     var reselect: (PhoneTab) -> Void = { _ in }
     var captureByVoice: (() -> Void)?
     let capture: () -> Void
+    /// The + held and dragged (`PhoneMagicPlus`).
+    var plus = OLDockPlus()
     @Namespace private var namespace
     @Environment(\.olStyle) private var style
     @State private var capturePressed = false
 
     var body: some View {
         HStack(spacing: 12) {
-            tabBar
+            if plus.dragging {
+                inboxZone
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
+                Spacer(minLength: 0)
+            } else {
+                tabBar
+                    .transition(.opacity)
+            }
             captureButton
+                // The + itself follows the finger meanwhile.
+                .opacity(plus.dragging ? 0 : 1)
         }
         .padding(.horizontal, OLMetrics.gutter)
+        .overlay(alignment: .top) {
+            if plus.dragging {
+                Text("Let go between tasks to add one there · on a list’s left edge for a heading")
+                    .font(.footnote)
+                    .foregroundStyle(OL.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, OLMetrics.gutter + 4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Standing on the dock's top, 16 pt over it.
+                    .frame(height: 0, alignment: .bottom)
+                    .offset(y: -16)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("dock.dragHint")
+            }
+        }
+        .animation(style.fading(OLStyle.snappy), value: plus.dragging)
         .olHaptic(.selection, trigger: tab)
+        .olHaptic(.selection, trigger: plus.inboxTargeted) { _, on in on }
+    }
+
+    /// "Drop for Inbox", in the tabs' place while the + is dragged: a dashed
+    /// capsule that fills as the + comes over it.
+    private var inboxZone: some View {
+        HStack(spacing: 10) {
+            OLTrayGlyph().frame(width: 20, height: 20)
+            Text("Drop for Inbox").font(.subheadline.weight(.medium))
+        }
+        .foregroundStyle(OL.ink)
+        .padding(.horizontal, 20)
+        .frame(height: OLMetrics.dockHeight)
+        .background {
+            Capsule(style: .continuous)
+                .fill(OL.Tint.glass.color.opacity(plus.inboxTargeted ? 1 : 0.85))
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(plus.inboxTargeted ? OL.ink : OL.lineStrong.opacity(0.8),
+                                      style: StrokeStyle(lineWidth: 1.5, dash: plus.inboxTargeted ? [] : [4, 4]))
+                }
+        }
+        .scaleEffect(plus.inboxTargeted && !style.reduceMotion ? 1.04 : 1, anchor: .leading)
+        .animation(style.fading(OLStyle.snappy), value: plus.inboxTargeted)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { plus.reportInbox($0) }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dock.dropInbox")
     }
 
     private var tabBar: some View {
@@ -115,13 +169,51 @@ struct OLDock: View {
                 .frame(width: OLMetrics.dockHeight, height: OLMetrics.dockHeight)
                 .contentShape(.circle)
                 .accessibilityHidden(true)
-            OLCaptureButton(label: captureLabel, isPressed: $capturePressed, sayTasks: captureByVoice, typeTask: capture)
+            OLCaptureButton(label: captureLabel, isPressed: $capturePressed, sayTasks: captureByVoice,
+                            drag: plus.handlers, typeTask: capture)
         }
         .frame(width: OLMetrics.dockHeight, height: OLMetrics.dockHeight)
-        .background { Circle().fill(OL.accent).olShadow(.fab) }
-        .scaleEffect(capturePressed && !style.reduceMotion ? 0.96 : 1)
-        .opacity(capturePressed ? 0.9 : 1)
+        .background {
+            Circle().fill(OL.accent).olShadow(.fab)
+                // Held, it lifts: 1.08 and the lifted shadow.
+                .shadow(color: OL.Pair.ink.color.opacity(plus.lifted ? 0.35 : 0), radius: 20, y: 22)
+        }
+        .scaleEffect(plus.lifted && !style.reduceMotion ? 1.08 : capturePressed && !style.reduceMotion ? 0.96 : 1)
+        .opacity(capturePressed && !plus.lifted ? 0.9 : 1)
         .animation(style.animation(OLStyle.press), value: capturePressed)
+        .animation(style.fading(OLStyle.bouncy), value: plus.lifted)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { plus.reportHome($0) }
+    }
+}
+
+/// The + as the dock draws it while it's held and dragged (`PhoneMagicPlus`).
+struct OLDockPlus {
+    var lifted = false
+    var dragging = false
+    /// Over "Drop for Inbox".
+    var inboxTargeted = false
+    var handlers: OLPlusDragHandlers?
+    var reportHome: (CGRect) -> Void = { _ in }
+    var reportInbox: (CGRect) -> Void = { _ in }
+}
+
+/// The + following the finger (`PhoneMagicPlus`): 64 pt of ink at 1.08,
+/// with the lifted shadow; settling as it springs home.
+struct OLFloatingPlus: View {
+    var returning = false
+    @Environment(\.olStyle) private var style
+
+    var body: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 24, weight: .semibold))
+            .foregroundStyle(OL.onAccent)
+            .frame(width: 64, height: 64)
+            .background {
+                Circle().fill(OL.accent)
+                    .shadow(color: OL.Pair.ink.color.opacity(0.35), radius: 20, y: 22)
+            }
+            .scaleEffect(returning || style.reduceMotion ? 60.0 / 64 : 1.08)
+            .accessibilityHidden(true)
     }
 }
 
@@ -348,8 +440,12 @@ extension View {
 
 // MARK: - C24 Tray
 
-/// A short-lived status panel with a labeled action and a countdown. At
-/// accessibility sizes the action sits below the message.
+/// The toast (`OneClickDate`'s, PLAN.md's "toast"): the ink pill, its words
+/// in white, and Undo as a round button of white at .14 with the undo
+/// arrow; another action ("Open") as a capsule with its word. It rises 12
+/// pt and fades in on a spring and leaves fading down (`TrayHost`). At the
+/// accessibility sizes the button sits under the words, the pill a
+/// rounded card.
 struct OLTrayView: View {
     let message: TrayMessage
     let action: () -> Void
@@ -358,7 +454,6 @@ struct OLTrayView: View {
     var announces = true
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var drained = false
     /// How far it's being swiped down, which it follows; let go short of
     /// dismissing, it settles back.
     @GestureState(resetTransaction: Transaction()) private var pull: CGFloat = 0
@@ -367,7 +462,7 @@ struct OLTrayView: View {
     private var stacks: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: stacks ? OLMetrics.cardRadius : 24, style: .continuous)
         Group {
             if stacks {
                 VStack(alignment: .leading, spacing: 12) {
@@ -376,32 +471,19 @@ struct OLTrayView: View {
                 }
                 .padding(16)
             } else {
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     words
                     if let title = message.actionTitle { button(title, fills: false) }
                 }
-                .padding(.leading, 16)
-                .padding(.trailing, 10)
-                .padding(.vertical, 10)
-                .frame(minHeight: 56)
+                .padding(.leading, 18)
+                .padding(.trailing, message.actionTitle == nil ? 18 : 6)
+                .padding(.vertical, 6)
+                .frame(minHeight: 48)
             }
         }
-        .background(OL.tray)
-        .overlay(alignment: .bottomLeading) {
-            if !style.reduceMotion {
-                GeometryReader { proxy in
-                    Rectangle()
-                        .fill(OL.accent)
-                        .frame(width: proxy.size.width * remaining, height: 2)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                }
-                .accessibilityHidden(true)
-            }
-        }
-        .clipShape(shape)
-        // A hairline to hold its edge: the tray's own appearance's line.
-        .overlay { shape.strokeBorder(OL.line, lineWidth: 1) }
-        .background { shape.fill(OL.tray).olShadow(.float) }
+        .background { shape.fill(OL.tray).shadow(color: .black.opacity(0.25), radius: 20, y: 18) }
+        // A hairline to hold its edge on the dark ground.
+        .overlay { shape.strokeBorder(OL.onTray.opacity(0.06), lineWidth: 1) }
         // It goes down with the finger, a little up against it, and a flick
         // down sends it off however short.
         .offset(y: pull > 0 ? pull : pull / 4)
@@ -416,9 +498,6 @@ struct OLTrayView: View {
         .accessibilityIdentifier("tray")
         .onAppear {
             if announces { AccessibilityNotification.Announcement(message.text).post() }
-            guard !message.stays, !style.reduceMotion else { return }
-            let left = max(0, message.seconds - Date.now.timeIntervalSince(message.shownAt))
-            withAnimation(.linear(duration: left)) { drained = true }
         }
     }
 
@@ -451,33 +530,38 @@ struct OLTrayView: View {
         }
         .font(OLFont.note)
         .foregroundStyle(OL.onTray)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // The pill hugs its words; stacked, it takes the width.
+        .frame(maxWidth: stacks ? .infinity : nil, alignment: .leading)
     }
 
-    /// Undo, or the message's action: beside the words, or the tray's
-    /// width under them.
-    private func button(_ title: String, fills: Bool) -> some View {
+    /// Undo as the round button with its arrow, or the message's action
+    /// as a capsule with its word: beside the words, or the tray's width
+    /// under them.
+    @ViewBuilder private func button(_ title: String, fills: Bool) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(OLFont.buttonSmall)
-                .foregroundStyle(OL.onTray)
-                .padding(.horizontal, 14)
-                .frame(maxWidth: fills ? .infinity : nil, minHeight: fills ? 44 : 36)
-                .background(OL.onTray.opacity(0.12), in: .capsule)
-                .contentShape(.hoverEffect, .capsule)
-                // A 44 pt target around the 36 pt capsule.
-                .padding(.vertical, fills ? 0 : 4)
-                .contentShape(.rect)
+            Group {
+                if title == "Undo" && !fills {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 36, height: 36)
+                        .background(OL.onTray.opacity(0.14), in: .circle)
+                } else {
+                    Text(title)
+                        .font(OLFont.buttonSmall)
+                        .padding(.horizontal, 14)
+                        .frame(maxWidth: fills ? .infinity : nil, minHeight: fills ? 44 : 36)
+                        .background(OL.onTray.opacity(0.14), in: .capsule)
+                }
+            }
+            .foregroundStyle(OL.onTray)
+            .contentShape(.hoverEffect, .capsule)
+            // A 44 pt target round the 36 pt button.
+            .padding(fills ? 0 : 4)
+            .contentShape(.rect)
         }
         .buttonStyle(OLPressStyle())
-        .padding(.vertical, fills ? 0 : -4)
+        .padding(fills ? 0 : -4)
+        .accessibilityLabel(title)
         .accessibilityIdentifier("tray.action")
-    }
-
-    private var remaining: CGFloat {
-        guard !message.stays else { return 1 }
-        guard !drained else { return 0 }
-        let elapsed = Date.now.timeIntervalSince(message.shownAt)
-        return CGFloat(max(0, 1 - elapsed / max(0.1, message.seconds)))
     }
 }
