@@ -339,11 +339,11 @@ typealias DayItem = CalendarFreeTime.DayItem
 
 /// The first way a day's layout breaks its promises, or nil: (a) no two
 /// items drawn over each other; (b) each item drawn once or in one pill, at
-/// most 18pt above it; (c) the work going on drawn; (d) a meeting hidden
-/// only when every column in view has the work, the keyboard's task or a
-/// meeting at its time; (e) columns at least 40pt where the day has room for
-/// one and a pill; (f) nothing at a negative x or width, nor outside the
-/// day; (g) no pill over another, (h) nor over an item.
+/// most 18pt above it, and no pill empty; (c) the work going on drawn; (d) a
+/// meeting hidden only when there are columns in view and each has the work
+/// or a meeting at its time; (e) columns at least 40pt where the day has
+/// room for one and a pill; (f) nothing at a negative x or width, nor
+/// outside the day; (g) no pill over another, (h) nor over an item.
 func dayViolation(_ items: [DayItem], width: CGFloat) -> String? {
     let layout = CalendarFreeTime.day(items, width: width)
     let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -362,6 +362,7 @@ func dayViolation(_ items: [DayItem], width: CGFloat) -> String? {
         for j in drawn.indices where j > i && meet(drawn[i].rect, drawn[j].rect) { return "(a) \(drawn[i].id) over \(drawn[j].id)" }
     }
     var listed: [String: Int] = [:]
+    for pill in layout.overflows where pill.hidden.isEmpty { return "(b) an empty pill at \(pill.top)" }
     for pill in layout.overflows {
         for id in pill.hidden {
             listed[id, default: 0] += 1
@@ -370,10 +371,11 @@ func dayViolation(_ items: [DayItem], width: CGFloat) -> String? {
     }
     for item in items where (layout.frames[item.id] == nil ? 0 : 1) + listed[item.id, default: 0] != 1 { return "(b) \(item.id)" }
     for item in items where item.tier == 0 && layout.frames[item.id] == nil { return "(c) \(item.id)" }
-    for meeting in items where meeting.tier == 2 && layout.frames[meeting.id] == nil {
-        for column in 0..<(layout.visible[meeting.id] ?? 0) where !items.contains(where: {
-            layout.columns[$0.id] == column && $0.tier <= 2 && $0.overlaps(meeting)
-        }) { return "(d) \(meeting.id) hidden beside a free column \(column)" }
+    for meeting in items where meeting.tier == 1 && layout.frames[meeting.id] == nil {
+        guard let visible = layout.visible[meeting.id], visible > 0 else { return "(d) \(meeting.id) hidden with no column in view" }
+        for column in 0..<visible where !items.contains(where: {
+            layout.columns[$0.id] == column && $0.tier <= 1 && $0.overlaps(meeting)
+        }) { return "(d) \(meeting.id) hidden beside column \(column), which has no work or meeting then" }
     }
     let roomy = inner >= CalendarFreeTime.minimumColumn + CalendarFreeTime.columnGap + CalendarFreeTime.narrowestPillStrip
     for item in drawn where roomy && item.frame.width < CalendarFreeTime.minimumColumn - tiny { return "(e) \(item.id)" }
@@ -422,15 +424,14 @@ func randomDay(_ random: inout SeededRandom) -> [DayItem] {
         }
         let meeting = Bool.random(using: &random)
         let keepsBox = !meeting && Int.random(in: 0..<6, using: &random) == 0
-        var tier = meeting ? 2 : 3
+        var tier = meeting ? 1 : 2
         if !meeting, !working, Int.random(in: 0..<6, using: &random) == 0 {
             tier = 0
             working = true
-        } else if !meeting, Int.random(in: 0..<10, using: &random) == 0 {
-            tier = 1
         }
+        let focused = !meeting && tier == 2 && Int.random(in: 0..<10, using: &random) == 0
         return DayItem(id: "i\(index)", top: start + 1, height: max(meeting ? 16 : 18, length - 2),
-                       end: keepsBox ? nil : start + length + 1, tier: tier)
+                       end: keepsBox ? nil : start + length + 1, tier: tier, focused: focused)
     }
 }
 
@@ -439,7 +440,7 @@ var layoutsTried = 0
 var firstViolation: String?
 for _ in 0..<2000 where firstViolation == nil {
     let items = randomDay(&random)
-    for width: CGFloat in [0, 40, 72, 108, 140] {
+    for width: CGFloat in [0, 40, 64, 72, 88, 108, 130, 140] {
         layoutsTried += 1
         if let violation = dayViolation(items, width: width) {
             firstViolation = "width \(width), \(items.count) items: \(violation)"
@@ -447,8 +448,8 @@ for _ in 0..<2000 where firstViolation == nil {
         }
     }
 }
-check(firstViolation == nil && layoutsTried == 10_000,
-      "2,000 random days at five widths keep every promise\(firstViolation.map { " — broke: \($0)" } ?? "")")
+check(firstViolation == nil && layoutsTried == 16_000,
+      "2,000 random days at eight widths keep every promise\(firstViolation.map { " — broke: \($0)" } ?? "")")
 
 // Two at once in a narrow day share it evenly.
 let together = CalendarFreeTime.day([DayItem(id: "a", top: 64, height: 64), DayItem(id: "b", top: 64, height: 32)], width: 108)
@@ -457,8 +458,8 @@ check(together.frames["a"].map { ($0.x, $0.width, $0.shared) == (3, 50, true) } 
       && together.frames["a"]!.reading == 0 && together.frames["b"]!.reading == 1,
       "two at once share the day's width evenly, side by side, read left to right")
 // Four at once where two columns and a pill fit: the work, then a meeting; the rest at their time.
-let crowd = [DayItem(id: "meeting", top: 64, height: 32, tier: 2), DayItem(id: "task", top: 64, height: 32),
-             DayItem(id: "working", top: 64, height: 32, tier: 0), DayItem(id: "second", top: 64, height: 32, tier: 2)]
+let crowd = [DayItem(id: "meeting", top: 64, height: 32, tier: 1), DayItem(id: "task", top: 64, height: 32),
+             DayItem(id: "working", top: 64, height: 32, tier: 0), DayItem(id: "second", top: 64, height: 32, tier: 1)]
 let four = CalendarFreeTime.day(crowd, width: 130)
 check(Set(four.frames.keys) == ["working", "meeting"] && four.overflows.map(\.hidden) == [["second", "task"]],
       "past what fits, the work and a meeting stay, and the rest are a +N")
@@ -471,7 +472,7 @@ let wide = CalendarFreeTime.day((0..<3).map { DayItem(id: "\($0)", top: 64, heig
 check(wide.frames.count == 3 && wide.overflows.isEmpty && Set(wide.frames.values.map(\.width)).count == 1,
       "with room, three sit side by side in equal lanes")
 // An hour's meeting beside four back-to-back quarter hours: two columns, no pill.
-let quarters = CalendarFreeTime.day([DayItem(id: "hour", top: 1, height: 62, end: 65, tier: 2)]
+let quarters = CalendarFreeTime.day([DayItem(id: "hour", top: 1, height: 62, end: 65, tier: 1)]
                                     + (0..<4).map { DayItem(id: "q\($0)", top: 1 + 16 * Double($0), height: 18, end: 17 + 16 * Double($0)) },
                                     width: 108)
 check(quarters.overflows.isEmpty && quarters.frames["hour"]?.x == 3
@@ -479,12 +480,12 @@ check(quarters.overflows.isEmpty && quarters.frames["hour"]?.x == 3
       "back-to-back quarter hours beside an hour's meeting take turns in one column, none in a +N")
 // A meeting from 10:00 to 14:00, two quarter-hour tasks at 10:00, and a meeting at 13:30.
 let longDay = { (late: Int) in
-    [DayItem(id: "B", top: 65, height: 254, end: 321, tier: 2), DayItem(id: "A", top: 65, height: 18, end: 81),
+    [DayItem(id: "B", top: 65, height: 254, end: 321, tier: 1), DayItem(id: "A", top: 65, height: 18, end: 81),
      DayItem(id: "C", top: 65, height: 18, end: 81), DayItem(id: "M", top: 289, height: 30, end: 321, tier: late)]
 }
-let laterMeeting = CalendarFreeTime.day(longDay(2), width: 108)
+let laterMeeting = CalendarFreeTime.day(longDay(1), width: 108)
 check(laterMeeting.overflows.map(\.hidden) == [["A", "C"], ["M"]] && laterMeeting.overflows.map(\.top) == [65, 289]
-      && dayViolation(longDay(2), width: 108) == nil,
+      && dayViolation(longDay(1), width: 108) == nil,
       "a later meeting past the columns is a pill at its own time, never in one hours earlier")
 check(CalendarFreeTime.day(longDay(0), width: 108).frames["M"] != nil, "work going on that starts later is drawn")
 let atOnce = CalendarFreeTime.day([DayItem(id: "long", top: 0, height: 200),
@@ -493,23 +494,50 @@ let atOnce = CalendarFreeTime.day([DayItem(id: "long", top: 0, height: 200),
 check(atOnce.frames["z1"].map { $0.x != atOnce.frames["z2"]?.x } ?? true, "two items with no length at one time never share a place")
 // The re-check's cases: work in a column another takes again, a crowd in a 40pt day, the
 // work beside the keyboard's task and meetings, and a hidden column long after.
-let reusedWork = [DayItem(id: "X", top: 0, height: 200, tier: 2), DayItem(id: "Y", top: 0, height: 20),
+let reusedWork = [DayItem(id: "X", top: 0, height: 200, tier: 1), DayItem(id: "Y", top: 0, height: 20),
                   DayItem(id: "R", top: 50, height: 70, tier: 0), DayItem(id: "Z", top: 50, height: 70)]
 check(CalendarFreeTime.day(reusedWork, width: 108).frames["R"] != nil && dayViolation(reusedWork, width: 108) == nil,
       "work going on is drawn, and nothing covers it")
 let staircase = (0..<12).map { DayItem(id: "s\($0)", top: Double($0) * 20, height: 300) }
 check(dayViolation(staircase, width: 40) == nil && dayViolation(staircase, width: 72) == nil,
       "a staircase of long items in a narrow day: each drawn or in a pill at its time")
-let tie = [DayItem(id: "focused", top: 64, height: 64, tier: 1), DayItem(id: "work", top: 64, height: 64, tier: 0),
-           DayItem(id: "m1", top: 64, height: 64, tier: 2), DayItem(id: "m2", top: 64, height: 64, tier: 2)]
+let tie = [DayItem(id: "focused", top: 64, height: 64, focused: true), DayItem(id: "work", top: 64, height: 64, tier: 0),
+           DayItem(id: "m1", top: 64, height: 64, tier: 1), DayItem(id: "m2", top: 64, height: 64, tier: 1)]
 check(CalendarFreeTime.day(tie, width: 72).frames.keys.contains("work") && CalendarFreeTime.day(tie, width: 108).frames.keys.contains("work"),
       "the task with the keyboard never pushes the work into a +N")
-let longAfter = [DayItem(id: "A", top: 0, height: 400, tier: 2), DayItem(id: "B", top: 0, height: 30, tier: 2),
+let longAfter = [DayItem(id: "A", top: 0, height: 400, tier: 1), DayItem(id: "B", top: 0, height: 30, tier: 1),
                  DayItem(id: "C", top: 0, height: 400), DayItem(id: "L", top: 300, height: 30)]
 let longAfterDay = CalendarFreeTime.day(longAfter, width: 108)
 check((longAfterDay.frames["L"] != nil || longAfterDay.overflows.contains { $0.hidden.contains("L") && $0.top == 300 })
       && dayViolation(longAfter, width: 108) == nil, "an item long after is drawn, or a pill at its own time")
 check(NXCal.moreHeight(rows: 3) == 110 && NXCal.moreHeight(rows: 40) == 334, "the +N list fits its rows, and scrolls past ten")
+// Selecting never moves what's in view: J/K over four staggered tasks walks all four, each where it was.
+let walk = [("A", 0.0, 15.0), ("B", 10, 25), ("C", 20, 35), ("X", 30, 40)]
+let walked = (["-"] + walk.map(\.0)).map { focus in
+    CalendarFreeTime.day(walk.map { DayItem(id: $0.0, top: $0.1, height: 18, end: $0.2, focused: $0.0 == focus) }, width: 108)
+}
+check(walked.allSatisfy { $0.frames == walked[0].frames && $0.frames.count == 4 && $0.overflows.isEmpty },
+      "J/K over four staggered tasks walks all four, nothing hidden and nothing moving")
+let clicked = [DayItem(id: "meeting", top: 0, height: 64, tier: 1), DayItem(id: "task", top: 0, height: 64)]
+check(CalendarFreeTime.day(clicked.map { DayItem(id: $0.id, top: $0.top, height: $0.height, tier: $0.tier, focused: $0.id == "task") },
+                           width: 108).frames == CalendarFreeTime.day(clicked, width: 108).frames,
+      "clicking a block in the second column leaves it under the pointer")
+// A focused task that would be hidden trades places with a task alone, never a meeting.
+let crowdedTasks = [DayItem(id: "m", top: 0, height: 64, tier: 1), DayItem(id: "t1", top: 0, height: 64),
+                    DayItem(id: "t2", top: 0, height: 64, focused: true), DayItem(id: "t3", top: 0, height: 64)]
+let promoted = CalendarFreeTime.day(crowdedTasks, width: 130)
+check(promoted.frames["t2"] != nil && promoted.frames["m"] != nil && promoted.overflows.map(\.hidden) == [["t1", "t3"]]
+      && dayViolation(crowdedTasks, width: 130) == nil, "a hidden focused task comes into view in a task's place")
+let behindMeetings = [DayItem(id: "m1", top: 0, height: 64, tier: 1), DayItem(id: "m2", top: 0, height: 64, tier: 1),
+                      DayItem(id: "t", top: 0, height: 64, focused: true)]
+check(CalendarFreeTime.day(behindMeetings, width: 108).frames["m1"] != nil && dayViolation(behindMeetings, width: 108) == nil,
+      "but not in a meeting's")
+// Overflowing, the columns that fit beside the strip all show, at the compact padding.
+let atWidth120 = CalendarFreeTime.day((0..<4).map { DayItem(id: "w\($0)", top: 0, height: 64) }, width: 120)
+check(atWidth120.frames.count == 2 && atWidth120.frames.values.allSatisfy { $0.width >= CalendarFreeTime.minimumColumn && $0.shared },
+      "at 120pt, two 40pt columns and the strip")
+let oneAndPill = CalendarFreeTime.day((0..<3).map { DayItem(id: "o\($0)", top: 0, height: 64) }, width: 72)
+check(oneAndPill.frames.count == 1 && oneAndPill.frames.values.allSatisfy(\.shared), "one column beside a pill is compact too")
 let blockAt = { (id: String, task: UUID, minute: Int) in
     PlannedBlock(id: id, taskID: task, occurrenceID: UUID(), start: todayStart.addingTimeInterval(Double(minute) * 60),
                  end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID(), conflicts: [])
