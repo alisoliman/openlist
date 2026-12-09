@@ -19,13 +19,9 @@ nonisolated enum WidgetKind {
     /// The Say Tasks control, which draws nothing from the snapshot.
     static let sayTasks = "OpenlistSayTasks"
 
-    /// Kinds that draw the day's plan and the work session. The iPhone's
-    /// Today names what's on next, so it follows the plan there too.
-    #if os(iOS)
+    /// Kinds that draw the day's plan and the work session. Today names
+    /// what's next, so it follows the plan too.
     static let plan = [upNext, agenda, today]
-    #else
-    static let plan = [upNext, agenda]
-    #endif
     /// Kinds that draw tasks, counts, lists and completions.
     static let data = [today, quickAdd, lists, summary, activity]
 }

@@ -108,6 +108,8 @@ final class AppEnvironment {
         navigator = Navigator(defaults: ReviewSession.defaults)
         reminderNavigation = ReminderNavigation(navigator: navigator)
         localLinks = LocalLinkNavigation(libraryID: libraryID, navigator: navigator)
+        // The Say tasks control shows when a capture is listening.
+        VoiceCapture.listeningChanged = { SayTasksState.set(listening: $0) }
         widgetPublisher = WidgetSnapshotPublisher(store: store,
             sources: .live(calendar: calendar, settings: settings, libraryID: libraryID))
         workbench = Workbench(store: store, navigator: navigator, settings: settings, calendar: calendar,
@@ -395,7 +397,7 @@ final class AppEnvironment {
     #endif
 
     /// Refreshes the widgets when something they mirror changes without a
-    /// save: the accent, serif titles, the first weekday their weeks start on,
+    /// save: the appearance, the first weekday their weeks start on,
     /// and the calendars, whose revision moves on every reload, so a meeting
     /// added, moved or renamed earlier in the week is read again. That is on
     /// an EventKit change and on the coordinator's periodic refresh, whether
@@ -403,7 +405,7 @@ final class AppEnvironment {
     /// it sees.
     private func watchWidgetInputs() {
         withObservationTracking {
-            _ = (settings.appearance, settings.accent, settings.serifTitles, settings.firstWeekday, calendar.externalCalendars.revision)
+            _ = (settings.appearance, settings.firstWeekday, calendar.externalCalendars.revision)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.widgetPublisher.scheduleRefresh()
@@ -510,7 +512,11 @@ final class AppEnvironment {
         // The publisher writes running work as paused if it gets there first.
         terminationObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
             object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.widgetPublisher.prepareForTermination() }
+                MainActor.assumeIsolated {
+                    self?.widgetPublisher.prepareForTermination()
+                    // Quitting ends any listening.
+                    SayTasksState.set(listening: false)
+                }
             }
         calendarNotifications.update()
         mcp.start(storageAvailable: store.persistenceError == nil)

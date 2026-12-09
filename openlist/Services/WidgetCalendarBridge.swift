@@ -68,7 +68,8 @@ extension WidgetSnapshotSources {
         let meetings = cache.busyTimes(in: interval, from: coordinator.externalCalendars).filter {
             $0.end > interval.start && $0.start < interval.end && !$0.isAllDayHold
         }.map {
-            WidgetSnapshot.AgendaEvent(id: $0.id, kind: .meeting, title: $0.title, start: $0.start, end: $0.end)
+            // A meeting carries its calendar's colour, the Agenda's tint for it.
+            WidgetSnapshot.AgendaEvent(id: $0.id, kind: .meeting, title: $0.title, start: $0.start, end: $0.end, accentHex: $0.colorHex)
         }
 
         var tasks: [UUID: Block] = [:]
@@ -121,16 +122,21 @@ extension WidgetSnapshotSources {
         // block from another day would read as a time today, so whichever
         // is shown must be today's: the interrupted slot, or failing that
         // the next block, or none.
-        let interrupted = store.workSessions(taskID: task.id)
+        let last = store.workSessions(taskID: task.id)
             .filter { $0.occurrenceID == task.occurrenceID && $0.endedAt != nil }
             .max { $0.startedAt < $1.startedAt }
+        let interrupted = last
             .flatMap { session in session.plannedIntervals.first { $0.start <= session.startedAt && session.startedAt < $0.end } }
             .map { (start: $0.start, end: $0.end) }
+        // A pause for Focus's break starts the break's clock.
+        let breakSince = last.flatMap { $0.pauseReason == Pomodoro.breakReason ? $0.endedAt : nil }
         let next = coordinator.plannedWork(WorkTaskReference(task), now: now).map { (start: $0.start, end: $0.end) }
         let block = [interrupted, next].lazy.compactMap { $0 }.first { calendar.isDate($0.start, inSameDayAs: now) }
-        return mirror(task, state: .paused, segmentStartedAt: nil,
-                      priorSeconds: coordinator.trackedMinutes(for: task, now: now) * 60,
-                      block: block, coordinator: coordinator)
+        var work = mirror(task, state: .paused, segmentStartedAt: nil,
+                          priorSeconds: coordinator.trackedMinutes(for: task, now: now) * 60,
+                          block: block, coordinator: coordinator)
+        work.breakSince = breakSince
+        return work
     }
 
     private static func mirror(_ task: Block, state: WidgetSnapshot.Work.State, segmentStartedAt: Date?,

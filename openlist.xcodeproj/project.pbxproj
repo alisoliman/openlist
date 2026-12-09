@@ -247,9 +247,14 @@
 		0A1051000000000000000091 /* Exceptions for "OpenlistWidget" folder in "OpenlistiOSWidget" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Design/WidgetCanvas.swift,
+				Design/WidgetParts.swift,
+				Design/WidgetStyle.swift,
 				Intents/ListWidgetIntent.swift,
 				Model/ActivityGrid.swift,
 				Model/AgendaLayout.swift,
+				Model/CanvasSample.swift,
+				Model/DayNext.swift,
 				Model/SampleSnapshot.swift,
 				Model/SnapshotEntry.swift,
 				Model/UpNext.swift,
@@ -257,7 +262,13 @@
 				Model/WidgetState.swift,
 				Timeline/Providers.swift,
 				Timeline/TimelineSchedule.swift,
+				Widgets/ActivityWidget.swift,
+				Widgets/AgendaWidget.swift,
+				Widgets/ListWidget.swift,
+				Widgets/QuickAddWidget.swift,
 				Widgets/SayTasksControl.swift,
+				Widgets/TodayWidget.swift,
+				Widgets/UpNextWidget.swift,
 			);
 			target = 0A1051000000000000000021 /* OpenlistiOSWidget */;
 		};

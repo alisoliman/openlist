@@ -106,7 +106,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         var occurrenceID: UUID?
         var listName: String = ""
         var listIcon: String = ""
-        /// Task blocks use their list's colour; meetings have none.
+        /// A task block's list colour; a meeting's calendar colour, which the
+        /// Agenda tints it with (none from an earlier version, or a calendar
+        /// without one).
         var accentHex: UInt32?
         var isCompleted: Bool = false
         /// The block currently being recorded.
@@ -137,6 +139,10 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         /// The planned block, when there is one, for the "10:00–11:30" label.
         var blockStart: Date?
         var blockEnd: Date?
+        /// When paused work paused for Focus's break (its pause reason is
+        /// `Pomodoro.breakReason`): the break's five minutes start here.
+        /// Absent from earlier snapshots, and for any other pause.
+        var breakSince: Date? = nil
 
         /// Recorded seconds at `now`.
         func elapsed(at now: Date) -> Double {
@@ -205,7 +211,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// the widget, which builds without the app's settings.
     nonisolated static let neutralAccentHex: UInt32 = 0x17161A
     /// The app's light, dark or system preference for full-color widgets.
-    var appearance = "dark"
+    /// System when a snapshot doesn't say: widgets follow the Home Screen
+    /// and the desktop unless the app is set to one appearance.
+    var appearance = "system"
     /// Mirrors the app's serif-title setting.
     var serifTitles: Bool = false
     /// `Calendar.firstWeekday` the app uses (1 = Sunday … 7 = Saturday).

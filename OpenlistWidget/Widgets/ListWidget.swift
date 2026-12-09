@@ -6,7 +6,9 @@
 import SwiftUI
 import WidgetKit
 
-/// Any list the user picks, with its progress and tickable tasks.
+/// List (`Widgets` artboard, small): the list's ring in its colour and its
+/// name, then its open tasks to tick. Medium sets them in two columns, large
+/// shows the list at length, with what's done when the configuration asks.
 struct ListWidget: Widget {
     static let kind = WidgetKind.lists
 
@@ -18,213 +20,139 @@ struct ListWidget: Widget {
             .widgetURL((entry.selectedList.map { WidgetLink.list($0.id) } ?? .today).url)
         }
         .configurationDisplayName("List")
-        .description("Any list you pick, with progress and tickable tasks.")
-        .supportedFamilies([.systemMedium, .systemLarge])
+        .description("A list you pick: its ring and its tasks to tick.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
 }
 
-/// The configured list's header and progress, then its open tasks (and its
-/// completed ones, when the widget is set to show them). Large adds a footer
-/// for adding to the list.
 struct ListWidgetView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entry: SnapshotEntry
     let family: WidgetFamily
     let style: WidgetStyle
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if entry.isPlaceholder {
             OpenAppPrompt()
         } else if let list = entry.selectedList {
-            let isLarge = family == .systemLarge
-            let rows = ListRows(list: list, state: entry.state, showsCompleted: entry.list?.showsCompleted ?? false, isLarge: isLarge)
+            let state = entry.state
+            let open = list.openItems.filter { !$0.isCompleted || state.isClosing($0) }
+            let done = entry.list?.showsCompleted == true ? list.doneItems : []
             VStack(alignment: .leading, spacing: 0) {
-                ListHeader(list: list)
-                if rows.visible.isEmpty {
-                    ListEmptyState(list: list)
+                ListHeader(list: list, showsCount: family != .systemSmall)
+                    .padding(.bottom, 10)
+                if open.isEmpty, done.isEmpty {
+                    Text(list.doneCount > 0 ? "All done" : "Nothing here yet")
+                        .widgetFont(14)
+                        .foregroundStyle(style.sub)
+                        .frame(height: 30)
                 } else {
-                    VStack(alignment: .leading, spacing: 7) {
-                        ForEach(rows.visible, id: \.occurrenceID) { item in
-                            TaskRow(item: item, state: entry.state, showsList: isLarge)
+                    switch family {
+                    case .systemSmall:
+                        rows(Array((open + done).prefix(3)), state: state, links: false)
+                    case .systemMedium:
+                        // Two even columns, the first the longer.
+                        let shown = Array((open + done).prefix(6))
+                        let split = (shown.count + 1) / 2
+                        HStack(alignment: .top, spacing: 16) {
+                            rows(Array(shown.prefix(split)), state: state, links: true)
+                            rows(Array(shown.dropFirst(split)), state: state, links: true)
                         }
-                        if rows.hiddenCount > 0 {
-                            MoreLabel(count: rows.hiddenCount)
+                    default:
+                        // Larger text takes a row's room.
+                        let fits = typeSize > .large ? 7 : 9
+                        let shown = Array((open + done).prefix(fits))
+                        rows(shown, state: state, links: true)
+                        let hidden = list.openCount - open.prefix(fits).count
+                        if hidden > 0 {
+                            Text("\(hidden) more")
+                                .widgetFont(12, .medium, digits: true)
+                                .foregroundStyle(style.sub)
+                                .padding(.leading, 28)
+                                .padding(.top, 4)
                         }
                     }
-                    .padding(.top, 13)
                 }
-                if isLarge {
-                    Spacer(minLength: 0)
-                    ListFooter(list: list)
-                }
+                Spacer(minLength: 0)
             }
         } else {
-            // Only reachable with a snapshot that has no lists at all, not
-            // even the Inbox.
-            WidgetEmptyState(systemImage: "checklist", title: "No lists yet", message: "Lists you make in Openlist show up here.", tint: style.acc)
+            VStack(alignment: .leading, spacing: 6) {
+                DayRing(fraction: 0, size: 18, color: style.faint)
+                Spacer(minLength: 0)
+                Text("No lists yet")
+                    .widgetFont(14, .bold)
+                Text("Make one in Openlist")
+                    .widgetFont(13)
+                    .foregroundStyle(style.sub)
+            }
         }
+    }
+
+    private func rows(_ items: [WidgetSnapshot.Item], state: WidgetState, links: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(items, id: \.occurrenceID) { item in
+                TaskLine(item: item, state: state, showsTrailing: family == .systemLarge, linksTitle: links)
+                    .transition(.widgetRow(reduceMotion: reduceMotion))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .animation(.widgetList(reduceMotion: reduceMotion), value: items.map(\.occurrenceID))
     }
 }
 
-/// Which rows fit, and how many of the list's tasks that leaves out.
-private struct ListRows {
-    let visible: [WidgetSnapshot.Item]
-    /// Open tasks not drawn, plus completed ones when they are shown. Counted
-    /// against the list's totals rather than the rows, because the snapshot
-    /// carries only the first few of each.
-    let hiddenCount: Int
-
-    init(list: WidgetSnapshot.ListSummary, state: WidgetState, showsCompleted: Bool, isLarge: Bool) {
-        // A row ticked off in the widget stays among the open rows until the
-        // next reload, so it settles out where it was tapped.
-        let rows = list.openItems + (showsCompleted ? list.doneItems : [])
-        func hidden(_ visible: ArraySlice<WidgetSnapshot.Item>) -> Int {
-            let shownOpen = visible.count { state.check(for: $0) == .open }
-            // Ticked rows already count as done in the overlaid totals.
-            let shownDone = visible.count - shownOpen
-            return max(0, list.openCount - shownOpen) + (showsCompleted ? max(0, list.doneCount - shownDone) : 0)
-        }
-        // Large fits six two-line rows and the label above its footer.
-        // Medium fits four single-line rows, or three and the label.
-        var visible = rows.prefix(isLarge ? 6 : 4)
-        if !isLarge, hidden(visible) > 0 { visible = rows.prefix(3) }
-        self.visible = Array(visible)
-        hiddenCount = hidden(visible)
-    }
-}
-
-/// The list's glyph, name and open count over a bar of its progress.
+/// The list's ring, filled as its tasks are done, in the list's colour (the
+/// only colour a widget draws besides red), and its name in 14 bold.
 private struct ListHeader: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let list: WidgetSnapshot.ListSummary
+    let showsCount: Bool
     @Environment(\.widgetStyle) private var style
 
     var body: some View {
-        HStack(spacing: 10) {
-            ListGlyph(icon: list.icon, accentHex: list.accentHex)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(list.title)
-                        .foregroundStyle(style.ink)
-                        .lineLimit(1)
-                        .textStyle(13, .bold, lineHeight: 1.1)
-                    Spacer(minLength: 0)
-                    Text("\(list.openCount) open")
-                        .monospacedDigit()
-                        .foregroundStyle(style.sub)
-                        .contentTransition(.numericText(value: Double(list.openCount)))
-                        .invalidatableContent()
-                        .fixedSize()
-                        .textStyle(10.5, .medium, lineHeight: 1)
-                }
-                ProgressLine(fraction: progress, color: style.listColor(list.accentHex))
-                    .invalidatableContent()
+        let total = list.openCount + list.doneCount
+        HStack(spacing: 8) {
+            if list.isInbox {
+                Image(systemName: "tray")
+                    .widgetFont(13, .medium)
+                    .frame(width: 18, height: 18)
+            } else {
+                DayRing(fraction: total == 0 ? 0 : Double(list.doneCount) / Double(total), size: 18,
+                        color: style.listColor(list.accentHex))
+            }
+            Text(list.title)
+                .widgetFont(14, .bold)
+                .lineLimit(1)
+            if showsCount {
+                Spacer(minLength: 8)
+                Text(list.openCount == 0 ? "Done" : "\(list.openCount) open")
+                    .widgetFont(12, .regular, digits: true)
+                    .foregroundStyle(style.sub)
+                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(list.openCount)))
+                    .animation(.widgetList(reduceMotion: reduceMotion), value: list.openCount)
             }
         }
+        .frame(height: 18)
         .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isHeader)
         .accessibilityLabel(list.title)
         .accessibilityValue("\(list.openCount) open, \(list.doneCount) done")
-    }
-
-    private var progress: Double {
-        let total = list.openCount + list.doneCount
-        return total > 0 ? Double(list.doneCount) / Double(total) : 0
-    }
-}
-
-/// Large only: the chip that opens Quick Add filing into this list, and the
-/// done count.
-private struct ListFooter: View {
-    let list: WidgetSnapshot.ListSummary
-    @Environment(\.widgetStyle) private var style
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Hairline()
-            HStack(spacing: 8) {
-                // The app has no short names for lists, so the chip names the
-                // whole list and truncates a long one.
-                ChipLink("Add to \(list.title)", link: .capture(listID: list.id))
-                Spacer(minLength: 0)
-                // "0 done" says nothing the empty bar doesn't.
-                if list.doneCount > 0 {
-                    Text("\(list.doneCount) done")
-                        .monospacedDigit()
-                        .foregroundStyle(style.sub)
-                        .contentTransition(.numericText(value: Double(list.doneCount)))
-                        .invalidatableContent()
-                        .fixedSize()
-                        .textStyle(10.5, .medium, lineHeight: 1)
-                }
-            }
-            .padding(.top, 9)
-        }
-    }
-}
-
-/// Nothing left to show: a small celebration once everything is ticked off,
-/// or a nudge for a list with no tasks yet.
-private struct ListEmptyState: View {
-    let list: WidgetSnapshot.ListSummary
-    @Environment(\.widgetStyle) private var style
-
-    var body: some View {
-        Group {
-            if list.doneCount > 0 {
-                WidgetEmptyState(systemImage: "checkmark.circle.fill", title: "All done", message: "Nothing left on this list.")
-            } else {
-                WidgetEmptyState(systemImage: "checklist", title: "No tasks yet", message: "Tasks you add to this list show up here.",
-                                 tint: style.listColor(list.accentHex))
-            }
-        }
-        .padding(.top, 8)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
 #if RENDER_LIST
 extension ListWidget {
     static var renderCases: [RenderCase] {
-        let kyoto = ListSelection(listID: WidgetSnapshot.sampleListID("kyoto"))
-        let families: [WidgetFamily] = [.systemMedium, .systemLarge]
         let view = { (entry: SnapshotEntry, family: WidgetFamily, style: WidgetStyle) in
             ListWidgetView(entry: entry, family: family, style: style)
         }
-        return RenderCase.families("list", families, entry: .mockup(list: kyoto), view: view)
-            + RenderCase.families("list", families, state: "closing", entry: .mockup(pending: [.completing("k3")], list: kyoto), view: view)
-            + RenderCase.families("list", families, state: "completed",
-                                  entry: .mockup(list: ListSelection(listID: kyoto.listID, showsCompleted: true)), view: view)
-            + RenderCase.families("list", families, state: "q3",
-                                  entry: .mockup(list: ListSelection(listID: WidgetSnapshot.sampleListID("q3"))), view: view)
-            + RenderCase.families("list", families, state: "alldone", entry: .editingKyoto { list in
-                list.openItems = []
-                list.openCount = 0
-            }, view: view)
-            + RenderCase.families("list", families, state: "empty", entry: .editingKyoto { list in
-                (list.openItems, list.doneItems) = ([], [])
-                (list.openCount, list.doneCount) = (0, 0)
-            }, view: view)
-            // A medium-priority task: the flag and its word, in the ink.
-            + RenderCase.families("list", families, state: "priority", entry: .editingKyoto { list in
-                list.openItems[1].priority = 2
-            }, view: view)
-            + RenderCase.families("list", families, state: "long", entry: .editingKyoto { list in
-                list.title = "Weekend in Kyoto, Nara and the Kumano Kodo trail"
-                list.openItems[1].title = "Ask Mika to water the planters and take in the post while we are away"
-            }, view: view)
-    }
-}
-
-private extension SnapshotEntry {
-    /// The mockup showing Kyoto after `edit`.
-    static func editingKyoto(_ edit: (inout WidgetSnapshot.ListSummary) -> Void) -> SnapshotEntry {
-        let calendar = RenderCalendar.current
-        let now = WidgetSnapshot.mockupNow(calendar: calendar)
-        let id = WidgetSnapshot.sampleListID("kyoto")
-        var snapshot = WidgetSnapshot.sample(now: now, calendar: calendar)
-        if let index = snapshot.lists.firstIndex(where: { $0.id == id }) {
-            edit(&snapshot.lists[index])
-        }
-        return SnapshotEntry(date: now, snapshot: snapshot, list: ListSelection(listID: id), calendar: calendar)
+        let side = ListSelection(listID: WidgetSnapshot.canvasListID(3))
+        return RenderCase.families("list", [.systemSmall, .systemMedium, .systemLarge], entry: .artboard(list: side), view: view)
+            + [RenderCase("list", .systemSmall, state: "closing", entry: .artboard(pending: [.ticking("Demo GIF")], list: side), view: view),
+               RenderCase("list", .systemSmall, state: "ticked", entry: .artboard(ticked: ["Demo GIF"], list: side), view: view),
+               RenderCase("list", .systemLarge, state: "completed",
+                          entry: .artboard(list: ListSelection(listID: WidgetSnapshot.canvasListID(3), showsCompleted: true)), view: view)]
     }
 }
 #endif

@@ -84,7 +84,34 @@ final class VoiceListener {
         }
     }
 
-    private(set) var state: State = .idle
+    private(set) var state: State = .idle {
+        didSet {
+            // Every step while it listens (preparing, listening) says so
+            // again, which keeps the Say tasks control's listening fresh;
+            // stopping, the words are only being confirmed, so it says once
+            // that listening is over.
+            let listening = isListening
+            if listening || listening != wasListening { onActiveChange?(listening) }
+            wasListening = listening
+        }
+    }
+    @ObservationIgnored private var wasListening = false
+    /// Told as listening starts (preparing included) and at each step of it,
+    /// and once when it stops.
+    @ObservationIgnored var onActiveChange: ((Bool) -> Void)?
+
+    /// Preparing or listening: taking words in, not yet stopping.
+    var isListening: Bool { Self.takesWordsIn(state) }
+
+    /// Whether `state` is taking words in, as the Say tasks control shows
+    /// listening: stopping only confirms the last words, and a capture
+    /// stopped as the iPhone goes to the background can sit there.
+    nonisolated static func takesWordsIn(_ state: State) -> Bool {
+        switch state {
+        case .preparing, .listening: true
+        case .idle, .stopping, .stopped, .failed: false
+        }
+    }
     /// Words the speech model has settled on.
     private(set) var confirmed = ""
     /// Words it's still making out, which may change.
