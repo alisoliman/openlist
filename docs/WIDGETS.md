@@ -183,9 +183,11 @@ Where WidgetKit, or the app, sets other terms than the design:
 - The artboard's title for the planned block is "Engineering excellence
   proposal" in the Agenda and "Excellence proposal" elsewhere; the sample day
   uses one title.
-- The Dynamic Island's compact ring keeps the Today ring's outer stroke and
-  drains the round inside it with the system's circular timer view, where the
-  artboard draws a still pie.
+- The Dynamic Island's compact leading view is the round's ring, 18 points,
+  draining on the system's circular timer view, where the artboard draws the
+  Today ring with a pie. Only the system's timer views run live in an island,
+  and they draw rings; an 8-point one inside the Today ring read as a hairline
+  on the device.
 - Summary isn't on the artboard; it keeps its counts in the same ring and type.
 - A tick queued while Openlist is quit stays drawn closing until the app applies
   it, where the design's row settles out after its dwell; the counts already

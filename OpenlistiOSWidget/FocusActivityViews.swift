@@ -172,40 +172,20 @@ struct FocusRing: View {
 
 // MARK: - Dynamic Island
 
-/// Compact, leading: the 18-point ring the Today widget wears (r 7, stroke
-/// 2), with the round's time left inside it in place of the pie, draining
-/// on the activity's own clock.
+/// Compact, leading: the round's ring at the Today ring's 18 points,
+/// draining on the activity's own clock. (A pie inside a ring, as the
+/// artboard draws it, can't run live: the system's timer views draw rings,
+/// and an 8-point one inside the ring read as a hairline on the device.)
 struct FocusCompactRing: View {
     let state: FocusActivityState
     var now = Date.now
 
     var body: some View {
         let clock = state.clock(at: now)
-        ZStack {
-            Circle().inset(by: 1).stroke(FocusInk.text, lineWidth: 2)
-            Group {
-                #if WIDGET_RENDER
-                PieShape(fraction: clock.remainingFraction(at: LiveClock.now)).fill(FocusInk.text)
-                #else
-                if clock.isPaused || clock.end <= .now {
-                    PieShape(fraction: clock.remainingFraction(at: .now)).fill(FocusInk.text)
-                } else {
-                    ProgressView(timerInterval: clock.start...clock.end, countsDown: true) {
-                        EmptyView()
-                    } currentValueLabel: {
-                        EmptyView()
-                    }
-                    .progressViewStyle(.circular)
-                    .tint(FocusInk.text)
-                    .labelsHidden()
-                }
-                #endif
-            }
-            .frame(width: 8, height: 8)
-        }
-        .frame(width: 18, height: 18)
-        .accessibilityElement()
-        .accessibilityLabel(clock.label)
+        FocusRing(clock: clock, size: 18, lineWidth: 2.5)
+            .frame(width: 18, height: 18)
+            .accessibilityElement()
+            .accessibilityLabel(clock.label)
     }
 }
 
