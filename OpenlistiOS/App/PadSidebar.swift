@@ -48,7 +48,7 @@ struct PadSidebar: View {
         .overlay { PadSidebarEdge() }
         .environment(\.padSidebarSelection, selection)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Lists")
+        .accessibilityLabel("Sidebar")
         .accessibilityIdentifier("ipad.sidebar")
     }
 
@@ -65,13 +65,7 @@ struct PadSidebar: View {
             let fraction = progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0
             let on = selection == .place(.today)
             placeRow(.today, title: "Today", value: "\(Int((fraction * 100).rounded()))% done") {
-                OLProgressGlyph(progress: fraction)
-                    .foregroundStyle(on ? OL.ink : OL.muted)
-                    .frame(width: glyph, height: glyph)
-                    .padding(8)
-                    .contentShape(.circle)
-                    .highPriorityGesture(TapGesture().onEnded { env.navigator.show(.activity) })
-                    .padding(-8)
+                PadTodayRing(progress: fraction, isOn: on, size: glyph) { env.navigator.show(.activity) }
             }
             .accessibilityAction(named: "Show Activity") { env.navigator.show(.activity) }
         }
@@ -109,20 +103,22 @@ struct PadSidebar: View {
     // MARK: Lists
 
     /// "Lists", which opens Lists' page of tiles: the header the canvas
-    /// draws, its words low in a 44 pt target so they head the lists under
-    /// them, as drawn (18 pt above, 6 below).
+    /// draws, on a 32 pt well when on show with its words centred in it,
+    /// in a 44 pt target that heads the lists under it (18 pt above, about
+    /// 6 below, as drawn).
     private var listsHeader: some View {
-        PadSidebarRow(item: .place(.lists), title: "Lists", identifier: "sidebar.lists", alignment: .bottomLeading) {
+        PadSidebarRow(item: .place(.lists), title: "Lists", identifier: "sidebar.lists", wellHeight: 32) {
             Text("Lists")
                 .font(.footnote.weight(selection == .place(.lists) ? .bold : .semibold))
                 .foregroundStyle(selection == .place(.lists) ? OL.ink : OL.muted)
-                .padding(.bottom, 8)
             Spacer(minLength: 4)
         } action: {
             open(.lists)
         }
         .padding(.top, 6)
+        .padding(.bottom, -4)
         .accessibilityAddTraits(.isHeader)
+        .accessibilityHint("Shows all your lists")
     }
 
     /// The Inbox, first of the lists: its tray in the secondary ink and
@@ -252,7 +248,8 @@ struct PadSidebarRow<Content: View>: View {
     let title: String
     var value = ""
     var identifier: String
-    var alignment: Alignment = .leading
+    /// A header's smaller well, inside the row's 44 pt target.
+    var wellHeight: CGFloat?
     @ViewBuilder var content: () -> Content
     var action: () -> Void
     @Environment(\.padSidebarSelection) private var selection
@@ -260,13 +257,13 @@ struct PadSidebarRow<Content: View>: View {
     @State private var hovering = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(item: PadSidebarItem, title: String, value: String = "", identifier: String, alignment: Alignment = .leading,
+    init(item: PadSidebarItem, title: String, value: String = "", identifier: String, wellHeight: CGFloat? = nil,
          @ViewBuilder content: @escaping () -> Content, action: @escaping () -> Void) {
         self.item = item
         self.title = title
         self.value = value
         self.identifier = identifier
-        self.alignment = alignment
+        self.wellHeight = wellHeight
         self.content = content
         self.action = action
     }
@@ -277,15 +274,16 @@ struct PadSidebarRow<Content: View>: View {
             HStack(spacing: 12) { content() }
                 .padding(.horizontal, 12)
                 .padding(.vertical, typeSize.isAccessibilitySize ? 6 : 0)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: alignment)
+                .frame(maxWidth: .infinity, minHeight: wellHeight ?? 44, alignment: .leading)
                 .background {
                     let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
                     shape.fill(hovering && !on ? OL.Tint.hairline.color : .clear)
-                        .anchorPreference(key: PadSelectionKey.self, value: .bounds) { on ? $0 : nil }
+                        .anchorPreference(key: PadSelectionKey.self, value: .bounds) { on ? PadSelectionAnchor(item: item, bounds: $0) : nil }
                         .overlay {
                             if on && contrast == .increased { shape.strokeBorder(OL.ink.opacity(0.3), lineWidth: 1) }
                         }
                 }
+                .padding(.vertical, wellHeight.map { max(0, (44 - $0) / 2) } ?? 0)
                 .contentShape(.rect)
         }
         .buttonStyle(PadSidebarPressStyle())
@@ -298,14 +296,14 @@ struct PadSidebarRow<Content: View>: View {
     }
 }
 
-/// A sidebar row's press: 0.96 for 100 ms, as every press; under the
+/// A sidebar row's press: 0.96 for 100 ms, as every press (`OLPressStyle`); under the
 /// pointer, the row's own hover well rather than the system's highlight.
 private struct PadSidebarPressStyle: ButtonStyle {
     @Environment(\.olStyle) private var style
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.98 : 1)
+            .scaleEffect(configuration.isPressed && !style.reduceMotion ? OLStyle.pressScale : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
             .hoverEffectDisabled()
@@ -364,39 +362,73 @@ private struct PadSidebarEdge: View {
 
 // MARK: - The sliding well
 
-/// Where the row on show is, for the one well that slides between rows.
+/// The row on show and where it is, for the one well that slides between
+/// rows.
+private struct PadSelectionAnchor {
+    let item: PadSidebarItem
+    let bounds: Anchor<CGRect>
+}
+
 private struct PadSelectionKey: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+    static let defaultValue: PadSelectionAnchor? = nil
+    static func reduce(value: inout PadSelectionAnchor?, nextValue: () -> PadSelectionAnchor?) {
         value = value ?? nextValue()
     }
 }
 
 /// The selection well: one rounded well (the ink at .12) under the row on
 /// show, which slides to the next one (`OLStyle.snappy`), or with Reduce
-/// Motion fades out of one row and into the next.
+/// Motion fades out of one row and into the next, by the row it's under, so
+/// lists coming or going above it only move it.
 private struct PadSelectionWell: ViewModifier {
     @Environment(\.olStyle) private var style
 
     func body(content: Content) -> some View {
-        content.backgroundPreferenceValue(PadSelectionKey.self) { anchor in
+        content.backgroundPreferenceValue(PadSelectionKey.self) { selection in
             GeometryReader { geo in
-                if let anchor {
-                    let rect = geo[anchor]
+                if let selection {
+                    let rect = geo[selection.bounds]
                     let well = RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(OL.Tint.tabSelected.color)
                         .frame(width: rect.width, height: rect.height)
                         .offset(x: rect.minX, y: rect.minY)
                     if style.reduceMotion {
                         ZStack(alignment: .topLeading) {
-                            well.id(rect.minY).transition(.opacity)
+                            well.id(selection.item).transition(.opacity)
                         }
-                        .animation(OLStyle.crossFade, value: rect)
+                        .animation(OLStyle.crossFade, value: selection.item)
                     } else {
                         well.animation(OLStyle.snappy, value: rect)
                     }
                 }
             }
         }
+    }
+}
+
+/// Today's ring in the sidebar, which opens Activity: a 44 pt target round
+/// the 20 pt ring, with a round well under the pointer.
+private struct PadTodayRing: View {
+    let progress: Double
+    let isOn: Bool
+    let size: CGFloat
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        OLProgressGlyph(progress: progress)
+            .foregroundStyle(isOn ? OL.ink : OL.muted)
+            .frame(width: size, height: size)
+            .padding(max(0, (44 - size) / 2))
+            .background {
+                Circle()
+                    .fill(hovering ? OL.Tint.hairline.color : .clear)
+                    .padding(4)
+            }
+            .contentShape(.circle)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
+            .highPriorityGesture(TapGesture().onEnded(action))
+            .padding(-max(0, (44 - size) / 2))
     }
 }
