@@ -86,11 +86,9 @@ final class PhoneLiveActivity {
     }
 
     /// When `task`'s work paused for a break, if that's why it's paused: the
-    /// end of its last session, when it ended with Focus's break.
+    /// end of its last pause, when it was Focus's break.
     static func breakStart(of task: Block, store: Store) -> Date? {
-        let last = store.workSessions(taskID: task.id)
-            .filter { $0.occurrenceID == task.occurrenceID && $0.endedAt != nil }
-            .max { ($0.endedAt ?? .distantPast) < ($1.endedAt ?? .distantPast) }
+        let last = store.workSessions(taskID: task.id).filter { $0.occurrenceID == task.occurrenceID }.lastPause
         guard let last, last.pauseReason == Pomodoro.breakReason else { return nil }
         return last.endedAt
     }

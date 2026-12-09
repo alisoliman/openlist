@@ -47,3 +47,13 @@ extension WorkSession {
         }
     }
 }
+
+extension Sequence where Element == WorkSession {
+    /// The pause that stands: of the closed sessions, the one that ended
+    /// last, the later start breaking a tie. Its reason says why the work is
+    /// paused (Focus's break, `Pomodoro.breakReason`, among them); the Mac's
+    /// widgets, its Focus and the iPhone's Live Activity all read this one.
+    var lastPause: WorkSession? {
+        filter { $0.endedAt != nil }.max { ($0.endedAt ?? .distantPast, $0.startedAt) < ($1.endedAt ?? .distantPast, $1.startedAt) }
+    }
+}

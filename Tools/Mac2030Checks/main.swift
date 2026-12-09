@@ -135,7 +135,7 @@ let publisher = WidgetSnapshotPublisher(store: store, sources: WidgetSnapshotSou
     calendar: coordinator, settings: workbench.settings, libraryID: nil, isAppActive: { true }))
 func widgetsShow(at moment: Date) -> String? { shown(publisher.buildSnapshot(now: moment).work?.pomodoro(at: moment), at: moment) }
 func lastPauseReason(_ task: Block) -> String? {
-    store.workSessions(taskID: task.id).filter { $0.endedAt != nil }.max { $0.startedAt < $1.startedAt }?.pauseReason
+    store.workSessions(taskID: task.id).lastPause?.pauseReason
 }
 
 // The work's own times, three hours back, so nothing this sets runs out
