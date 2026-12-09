@@ -127,6 +127,20 @@ struct InteractionLogicTests {
         #expect(task.deadline == nil)
     }
 
+    /// The deadline's month: a day tapped sets it; the month and year wheel
+    /// turning doesn't.
+    @Test func theDeadlinePickerSetsOnADayTapOnly() throws {
+        let calendar = TestClock.calendar
+        let day = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 9)))
+        let tapped = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 14)))
+        let nextMonth = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 9)))
+        let nextYear = try #require(calendar.date(from: DateComponents(year: 2027, month: 12, day: 9)))
+        #expect(DatePanel.isDayTap(from: day, to: tapped, calendar: calendar))
+        #expect(!DatePanel.isDayTap(from: day, to: nextMonth, calendar: calendar))
+        #expect(!DatePanel.isDayTap(from: day, to: nextYear, calendar: calendar))
+        #expect(!DatePanel.isDayTap(from: day, to: day, calendar: calendar))
+    }
+
     /// Triage's Tonight is the evening itself, not 18:00.
     @Test func filingForTonightPlansTheEvening() throws {
         let phone = try TestPhone(seeded: true)
@@ -196,6 +210,55 @@ struct InteractionLogicTests {
         #expect(PhoneSelection.scope(for: .lists) == nil)
     }
 
+    // MARK: The select bar
+
+    /// Complete all: several get one batch Undo in the tray; one keeps its
+    /// row's countdown. Either way the selection ends.
+    @Test func theSelectBarCompletesWithOneBatchUndo() throws {
+        let phone = try TestPhone(seeded: true)
+        let a = try #require(phone.task("Start Piranesi"))
+        let b = try #require(phone.task("Fix the dripping bathroom tap"))
+        phone.env.selection.begin(in: "screen.today", with: a.id)
+        phone.env.selection.toggle(b.id)
+        PhoneSelectBar.completeAll([a, b], env: phone.env)
+        #expect(!phone.env.selection.isActive)
+        #expect(phone.env.tray.message?.actionTitle == "Undo", "Several: one Undo for them all")
+        phone.env.tray.performAction()
+        phone.env.actions.settleAll()
+        #expect(!a.isCompleted && !b.isCompleted)
+
+        let one = try TestPhone(seeded: true)
+        let task = try #require(one.task("Start Piranesi"))
+        PhoneSelectBar.completeAll([task], env: one.env)
+        #expect(one.env.tray.message == nil, "One: its row's countdown has the Undo")
+        #expect(one.env.actions.isClosing(task.id))
+    }
+
+    @Test func theSelectBarDatesMovesAndTrashes() throws {
+        let phone = try TestPhone(seeded: true)
+        let a = try #require(phone.task("Start Piranesi"))
+        let b = try #require(phone.task("Fix the dripping bathroom tap"))
+        phone.env.selection.begin(in: "screen.today", with: a.id)
+        PhoneSelectBar.changeDate([a, b], env: phone.env)
+        #expect(phone.env.navigator.dateSheet?.ids == [a.id, b.id])
+        #expect(phone.env.navigator.dateSheet?.fromSelection == true)
+        phone.env.navigator.dateSheet = nil
+
+        let kyoto = try #require(phone.list("Weekend in Kyoto"))
+        PhoneSelectBar.move([a, b], to: kyoto, env: phone.env)
+        #expect(a.listID == kyoto.id && b.listID == kyoto.id)
+        #expect(!phone.env.selection.isActive)
+        phone.env.tray.performAction()
+        #expect(a.listID != kyoto.id, "Undo moves them back")
+
+        phone.env.selection.begin(in: "screen.today", with: a.id)
+        PhoneSelectBar.trash([a, b], env: phone.env)
+        #expect(a.trashID != nil && b.trashID != nil)
+        #expect(!phone.env.selection.isActive)
+        phone.env.tray.performAction()
+        #expect(a.trashID == nil && b.trashID == nil, "Undo takes them out of Trash")
+    }
+
     // MARK: The dragged + (`PhoneMagicPlus`)
 
     @Test func theGapFollowsTheFingerWithoutJumping() {
@@ -228,6 +291,33 @@ struct InteractionLogicTests {
         #expect(drag.target == nil, "Far from the rows, there's nowhere to add")
         #expect(drag.drop() == nil)
         #expect(!drag.isLifted)
+    }
+
+    /// An empty list takes the + anywhere over its body: its first task, or
+    /// on the left edge its first heading.
+    @Test func anEmptyListTakesADrop() {
+        let drag = PhonePlusDrag()
+        drag.home = CGRect(x: 350, y: 880, width: 60, height: 60)
+        drag.inboxZone = CGRect(x: 20, y: 880, width: 180, height: 60)
+        drag.lift()
+        drag.move(to: CGPoint(x: 200, y: 400), scope: "screen.list.x", rows: [], headings: true)
+        #expect(drag.target == .gap(scope: "screen.list.x", before: nil, after: nil, heading: false))
+        drag.move(to: CGPoint(x: 20, y: 400), scope: "screen.list.x", rows: [], headings: true)
+        #expect(drag.target == .gap(scope: "screen.list.x", before: nil, after: nil, heading: true))
+        drag.move(to: CGPoint(x: 200, y: 80), scope: "screen.list.x", rows: [], headings: true)
+        #expect(drag.target == nil, "Not over the bar and title")
+    }
+
+    /// VoiceOver can do what dragging the + does: a task for the Inbox
+    /// anywhere, a heading on a list's page.
+    @Test func thePlusSaysWhatDraggingItDoes() {
+        let inbox = UUID(), list = UUID()
+        let today = PhonePlusDrag.spokenActions(on: .today, inboxListID: inbox)
+        #expect(today.map(\.name) == ["Add to Inbox"])
+        #expect(today.first?.request.listID == inbox)
+        let page = PhonePlusDrag.spokenActions(on: .list(list), inboxListID: inbox)
+        #expect(page.map(\.name) == ["Add to Inbox", "New heading"])
+        #expect(page.last?.request.listID == list && page.last?.request.makesHeading == true)
     }
 
     // MARK: Voice (`PhoneVoice`)
