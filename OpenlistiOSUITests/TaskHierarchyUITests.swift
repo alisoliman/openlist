@@ -3,25 +3,25 @@ import XCTest
 final class TaskHierarchyUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    /// A flag alone doesn't put a task on Today (2030): the flagged parent
+    /// stays in its list, and its subtask due tonight shows once, in
+    /// Tonight, saying whose it is.
     @MainActor
-    func testTodayShowsSubtasksOnceUnderTheirParentAcrossDateGroups() {
+    func testTodayShowsATonightSubtaskOnceAndSaysWhoseItIs() {
         let app = XCUIApplication.reviewSession()
         app.launch()
         let today = app.waitForScreen("screen.today", timeout: 45)
-        XCTAssertEqual(app.screen("today.progress").value as? String, "2 of 13 done")
+        XCTAssertEqual(app.dock("today").value as? String, "15% done")
 
-        let parent = today.buttons["Book the ryokan"]
-        let undated = today.buttons["Email Kasuga about the tatami room"]
         let depositRows = today.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pay the ryokan deposit"))
         let deposit = depositRows.firstMatch
         reveal(deposit, in: app)
-        XCTAssertTrue(parent.exists)
-        XCTAssertTrue(undated.exists)
-        XCTAssertEqual(depositRows.count, 1, "A task due tonight also belongs to the visible starred parent's outline")
-        XCTAssertLessThan(parent.frame.minY, undated.frame.minY)
-        XCTAssertLessThan(undated.frame.minY, deposit.frame.minY)
-        XCTAssertGreaterThan(undated.frame.minX, parent.frame.minX)
-        XCTAssertGreaterThan(deposit.frame.minX, parent.frame.minX)
+        XCTAssertEqual(depositRows.count, 1, "A subtask on Today shows once")
+        XCTAssertTrue((deposit.value as? String)?.contains("Subtask of Book the ryokan") == true)
+        XCTAssertFalse(today.buttons["Book the ryokan"].exists, "A flag alone doesn't put a task on Today")
+        let tonight = today.descendants(matching: .any)["today.tonight"]
+        XCTAssertTrue(tonight.exists)
+        XCTAssertLessThan(tonight.frame.minY, deposit.frame.minY, "It's this evening's")
         snapshot(app, "today-subtasks")
 
         deposit.tap()
@@ -53,7 +53,7 @@ final class TaskHierarchyUITests: XCTestCase {
         XCTAssertTrue(completed.exists)
         XCTAssertGreaterThan(child.frame.minX, parent.frame.minX)
         XCTAssertGreaterThan(child.frame.minY, parent.frame.minY)
-        XCTAssertTrue(inbox.staticTexts["6 to triage"].exists)
+        XCTAssertEqual(inbox.buttons["inbox.triage"].label, "File 6 tasks")
         snapshot(app, "inbox-expanded-subtasks")
         disclosure.tap()
         XCTAssertTrue(child.waitForNonExistence(timeout: 5))

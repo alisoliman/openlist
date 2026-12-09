@@ -75,7 +75,7 @@ final class CaptureTriageUITests: XCTestCase {
         snap(app, "capture-added-another")
         app.screen("screen.capture").buttons["Done"].tap()
         app.waitForScreenToClose("screen.capture")
-        XCTAssertTrue(app.staticTexts["6 to triage"].waitForExistence(timeout: 5), "Both went to Home, not the Inbox")
+        XCTAssertTrue(app.waitForInboxToFile(6), "Both went to Home, not the Inbox")
         XCTAssertFalse(app.buttons["Order a doormat"].exists)
     }
 
@@ -129,7 +129,7 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["triage.position"].label, "2 of 6")
         app.buttons["triage.close"].tap()
         app.waitForScreen("screen.inbox")
-        XCTAssertTrue(app.staticTexts["5 to triage"].waitForExistence(timeout: 5), "A snoozed task isn't one to triage")
+        XCTAssertTrue(app.waitForInboxToFile(5), "A snoozed task isn't one to triage")
         app.screen("screen.inbox").swipeUp()
         let snoozed = app.screen("inbox.snoozed")
         XCTAssertTrue(snoozed.waitForExistence(timeout: 5))
@@ -183,7 +183,7 @@ final class CaptureTriageUITests: XCTestCase {
     func testSelectOnTheInboxFilesSeveral() {
         let app = launch(route: "inbox")
         app.waitForScreen("screen.inbox", timeout: 20)
-        app.buttons["inbox.select"].tap()
+        app.pickFromMenu("inbox.more", "Select tasks")
         app.waitForScreen("screen.select")
         let rows = app.buttons.matching(identifier: "select.row")
         rows.element(boundBy: 0).tap()
@@ -200,7 +200,7 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertFalse(picker.buttons["Home"].exists, "Typing narrows the lists")
         reading.tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Moved 2 tasks to Reading"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["4 to triage"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.waitForInboxToFile(4))
     }
 
     // MARK: Helpers

@@ -79,103 +79,210 @@ nonisolated struct OLColorPair: Equatable, Hashable, Sendable {
     }
 }
 
-/// Adaptive Linear colors shared by the app, widgets and Live Activity.
-/// The generated pairs account for each surface and Increase Contrast.
-/// Regenerate with docs/design/ios-taste/derive_tokens.py.
+/// A translucent token: a colour at an alpha in each appearance, and the
+/// alphas Increase Contrast raises them to. The canvas draws wells, hairlines
+/// and glass this way (`rgba(17,18,20,.05)`); `over(_:)` composites one onto
+/// an opaque colour for what can't draw translucency (widgets, tests).
+nonisolated struct OLTint: Equatable, Hashable, Sendable {
+    let light: UInt32
+    let lightAlpha: Double
+    let dark: UInt32
+    let darkAlpha: Double
+    let increasedLightAlpha: Double
+    let increasedDarkAlpha: Double
+
+    init(light: UInt32, _ lightAlpha: Double, dark: UInt32, _ darkAlpha: Double, increased: Double, _ increasedDark: Double) {
+        self.light = light
+        self.lightAlpha = lightAlpha
+        self.dark = dark
+        self.darkAlpha = darkAlpha
+        increasedLightAlpha = increased
+        increasedDarkAlpha = increasedDark
+    }
+
+    func value(for scheme: ColorScheme, contrast: ColorSchemeContrast = .standard) -> (hex: UInt32, alpha: Double) {
+        switch (scheme == .dark, contrast == .increased) {
+        case (false, false): (light, lightAlpha)
+        case (true, false): (dark, darkAlpha)
+        case (false, true): (light, increasedLightAlpha)
+        case (true, true): (dark, increasedDarkAlpha)
+        }
+    }
+
+    var color: Color { Color(uiColor: uiColor) }
+
+    var uiColor: UIColor {
+        let tint = self
+        return UIColor { traits in
+            let (hex, alpha) = tint.value(for: traits.userInterfaceStyle == .dark ? .dark : .light,
+                                          contrast: traits.accessibilityContrast == .high ? .increased : .standard)
+            return OLColorPair.uiColor(hex, alpha: alpha)
+        }
+    }
+
+    func resolved(_ scheme: ColorScheme, contrast: ColorSchemeContrast = .standard) -> Color {
+        let (hex, alpha) = value(for: scheme, contrast: contrast)
+        return OLColorPair.color(hex, opacity: alpha)
+    }
+
+    /// The tint composited over `below`'s value in each appearance.
+    func over(_ below: OLColorPair) -> OLColorPair {
+        func mix(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) -> UInt32 {
+            let (hex, alpha) = value(for: scheme, contrast: contrast)
+            let base = below.hex(for: scheme, contrast: contrast)
+            return [16, 8, 0].reduce(UInt32(0)) { result, shift in
+                let top = Double((hex >> UInt32(shift)) & 0xFF), under = Double((base >> UInt32(shift)) & 0xFF)
+                return result | (UInt32((top * alpha + under * (1 - alpha)).rounded()) << UInt32(shift))
+            }
+        }
+        return OLColorPair(light: mix(.light, .standard), dark: mix(.dark, .standard),
+                           increasedLight: mix(.light, .increased), increasedDark: mix(.dark, .increased))
+    }
+}
+
+/// The Openlist 2030 colours (docs/design/openlist-2030/PLAN.md, "Tokens"),
+/// shared by the app, widgets and Live Activity: a warm grey ground under
+/// white cards, the ink as the only accent, red for deadlines alone; in dark
+/// a black ground and near-white ink. The generated pairs account for each
+/// surface and Increase Contrast. Regenerate with
+/// `docs/design/ios-taste/derive_tokens.py --write`.
 nonisolated enum OL {
+    /// The canvas's translucent roles (wells, hairlines, glass), drawn as
+    /// they are so a well reads the same on the ground and on a card.
+    enum Tint {
+        // BEGIN GENERATED TINTS (docs/design/ios-taste/derive_tokens.py --write)
+        /// A well: chips, fields, quiet buttons
+        static let well = OLTint(light: 0x111214, 0.05, dark: 0xFFFFFF, 0.07, increased: 0.1, 0.14)
+        /// A pressed or picked well: Up next's play
+        static let wellStrong = OLTint(light: 0x111214, 0.1, dark: 0xFFFFFF, 0.18, increased: 0.16, 0.26)
+        /// The dock's tab on show
+        static let tabSelected = OLTint(light: 0x111214, 0.13, dark: 0xFFFFFF, 0.18, increased: 0.2, 0.26)
+        /// A hairline
+        static let hairline = OLTint(light: 0x111214, 0.06, dark: 0xFFFFFF, 0.07, increased: 0.3, 0.32)
+        /// The line between task rows
+        static let rowLine = OLTint(light: 0x111214, 0.07, dark: 0xFFFFFF, 0.07, increased: 0.3, 0.32)
+        /// A card on the ground
+        static let panel = OLTint(light: 0xFFFFFF, 0.55, dark: 0xFFFFFF, 0.07, increased: 0.85, 0.12)
+        /// Today's "3 to file" pill
+        static let pill = OLTint(light: 0xFFFFFF, 0.6, dark: 0xFFFFFF, 0.07, increased: 0.85, 0.12)
+        /// A floating round button
+        static let glass = OLTint(light: 0xFFFFFF, 0.7, dark: 0xFFFFFF, 0.07, increased: 0.92, 0.14)
+        /// A floating button's rim
+        static let glassRim = OLTint(light: 0xFFFFFF, 0.85, dark: 0xFFFFFF, 0.08, increased: 1.0, 0.24)
+        /// The dock's glass
+        static let dock = OLTint(light: 0xFFFFFF, 0.72, dark: 0x1C1C1E, 0.92, increased: 0.94, 1.0)
+        /// The dock's rim
+        static let dockRim = OLTint(light: 0xFFFFFF, 0.85, dark: 0xFFFFFF, 0.06, increased: 1.0, 0.24)
+        /// The red's wash
+        static let dangerWash = OLTint(light: 0xC2362F, 0.08, dark: 0xFF8A80, 0.14, increased: 0.12, 0.2)
+        /// Behind a sheet
+        static let scrim = OLTint(light: 0x111214, 0.22, dark: 0x000000, 0.5, increased: 0.3, 0.6)
+        // END GENERATED TINTS
+    }
+
     enum Pair {
-        /// Page behind dashboard panels
-        static let ground = OLColorPair(light: 0xF2F2F5, dark: 0x08090A)
-        /// Dashboard panel
-        static let card = OLColorPair(light: 0xFFFFFF, dark: 0x0F1011)
-        /// Page behind lists and sheets
-        static let canvas = OLColorPair(light: 0xF2F2F5, dark: 0x08090A)
-        /// Card, row or sheet
-        static let surface = OLColorPair(light: 0xFFFFFF, dark: 0x0F1011)
-        /// Control well or track
-        static let sunken = OLColorPair(light: 0xE4E5EA, dark: 0x1B1C20)
-        /// Tint behind an active control
-        static let accentSoft = OLColorPair(light: 0xE5E7F7, dark: 0x1A1D2D)
-        /// Hairline between panels
-        static let line = OLColorPair(light: 0xD8D9DF, dark: 0x23252A, increasedLight: 0x9193A4, increasedDark: 0x5B606D)
-        /// Outline of an unfilled control
-        static let lineStrong = OLColorPair(light: 0x757880, dark: 0x646970, increasedLight: 0x64676D, increasedDark: 0x81868E)
+        // BEGIN GENERATED PAIRS (docs/design/ios-taste/derive_tokens.py --write)
+        /// The page
+        static let ground = OLColorPair(light: 0xEEECE9, dark: 0x000000)
+        /// Sheets and raised cards
+        static let card = OLColorPair(light: 0xFFFFFF, dark: 0x1C1D20)
+        /// The page (the ground)
+        static let canvas = OLColorPair(light: 0xEEECE9, dark: 0x000000)
+        /// A card on the ground
+        static let surface = OLColorPair(light: 0xF7F6F5, dark: 0x131416)
+        /// A well: chips, fields, quiet buttons (opaque, over the ground)
+        static let sunken = OLColorPair(light: 0xE3E1DE, dark: 0x1A1B1E)
+        /// A quiet button's well
+        static let accentSoft = OLColorPair(light: 0xE3E1DE, dark: 0x1A1B1E)
+        /// A hairline (opaque: over the ground in light, the card in dark)
+        static let line = OLColorPair(light: 0xE1DFDC, dark: 0x2C2D30, increasedLight: 0x8E8E8E, increasedDark: 0x65686F)
+        /// The open checkbox's ring, tertiary grey
+        static let lineStrong = OLColorPair(light: 0x9A9CA2, dark: 0x6B6E76, increasedLight: 0x62646A, increasedDark: 0x82858D)
         /// Primary text
-        static let ink = OLColorPair(light: 0x17181C, dark: 0xF7F8F8, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
-        /// Secondary text at reading contrast
-        static let muted = OLColorPair(light: 0x62666D, dark: 0x81868E, increasedLight: 0x474A4F, increasedDark: 0xA5A9AF)
-        /// Picked segment on a control well
-        static let raised = OLColorPair(light: 0xFFFFFF, dark: 0x34363C)
-        /// Filled primary action
-        static let accent = OLColorPair(light: 0x5E6AD2, dark: 0x5E6AD2, increasedLight: 0x3A49C8, increasedDark: 0x3A49C8)
-        /// Label on a primary action
-        static let onAccent = OLColorPair(light: 0xFFFFFF, dark: 0xFFFFFF)
-        /// Lavender for links and selected labels
-        static let accentText = OLColorPair(light: 0x4C59CD, dark: 0x747ED8, increasedLight: 0x303CAC, increasedDark: 0x9EA5E4)
-        /// Lavender for selected symbols and progress
-        static let star = OLColorPair(light: 0x5E6AD2, dark: 0x5E6AD2, increasedLight: 0x4C59CD, increasedDark: 0x747ED8)
-        /// Switch track under its white knob
-        static let controlTint = OLColorPair(light: 0x5E6AD2, dark: 0x5E6AD2, increasedLight: 0x3A49C8, increasedDark: 0x3A49C8)
-        /// Selected label
-        static let starText = OLColorPair(light: 0x4C59CD, dark: 0x747ED8, increasedLight: 0x303CAC, increasedDark: 0x9EA5E4)
-        /// Neutral badge
-        static let highlight = OLColorPair(light: 0x35373C, dark: 0x35373C)
-        /// Badge label
-        static let onHighlight = OLColorPair(light: 0xFFFFFF, dark: 0xFFFFFF)
-        /// Informational text
-        static let info = OLColorPair(light: 0x62666D, dark: 0x81868E, increasedLight: 0x474A4F, increasedDark: 0xA5A9AF)
-        /// Destructive action or overdue label
-        static let danger = OLColorPair(light: 0x17181C, dark: 0xF7F8F8, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
-        /// Warning or destructive action background
-        static let dangerSoft = OLColorPair(light: 0xE4E5EA, dark: 0x1B1C20)
-        /// Label on a destructive fill
-        static let onDanger = OLColorPair(light: 0xFFFFFF, dark: 0x08090A)
-        /// Completed control
-        static let success = OLColorPair(light: 0x5E6AD2, dark: 0x5E6AD2, increasedLight: 0x4C59CD, increasedDark: 0x747ED8)
-        /// Check on a completed control
-        static let onSuccess = OLColorPair(light: 0xFFFFFF, dark: 0x08090A)
-        /// Completed label
-        static let successText = OLColorPair(light: 0x4C59CD, dark: 0x747ED8, increasedLight: 0x303CAC, increasedDark: 0x9EA5E4)
-        /// Completed label background
-        static let successSoft = OLColorPair(light: 0xE5E7F7, dark: 0x1A1D2D)
-        /// Secondary priority label
-        static let amber = OLColorPair(light: 0x62666D, dark: 0x81868E, increasedLight: 0x474A4F, increasedDark: 0xA5A9AF)
-        /// Transient notice panel
-        static let tray = OLColorPair(light: 0x0F1011, dark: 0x1B1C20)
-        /// Notice panel label
+        static let ink = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        /// Secondary text
+        static let muted = OLColorPair(light: 0x62646A, dark: 0xA1A3AA, increasedLight: 0x46474C, increasedDark: 0xA5A7AE)
+        /// Strong secondary text: a list's summary, a note
+        static let mutedStrong = OLColorPair(light: 0x3A3C42, dark: 0xC9CBD1)
+        /// Icons in bars and on quiet buttons
+        static let icon = OLColorPair(light: 0x4A4C52, dark: 0xC9CBD1, increasedLight: 0x46484E, increasedDark: 0xC9CBD1)
+        /// The picked segment on a well
+        static let raised = OLColorPair(light: 0xFFFFFF, dark: 0x3A3B3F)
+        /// The ink as a fill: primary buttons, the +, selected chips
+        static let accent = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        /// On the ink's fill
+        static let onAccent = OLColorPair(light: 0xFFFFFF, dark: 0x111214)
+        /// The ink: links and the tab on show
+        static let accentText = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        /// The ink: selected symbols and progress
+        static let star = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        /// A switch's track under its white knob
+        static let controlTint = OLColorPair(light: 0x111214, dark: 0x949494, increasedLight: 0x111214, increasedDark: 0x757575)
+        /// The ink: the flag's words
+        static let starText = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        /// A badge: the ink
+        static let highlight = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        /// On a badge
+        static let onHighlight = OLColorPair(light: 0xFFFFFF, dark: 0x111214)
+        /// Informational text: the secondary grey
+        static let info = OLColorPair(light: 0x62646A, dark: 0xA1A3AA, increasedLight: 0x46474C, increasedDark: 0xA5A7AE)
+        /// Deadlines and destructive actions
+        static let danger = OLColorPair(light: 0xC2362F, dark: 0xFF8A80, increasedLight: 0x912823, increasedDark: 0xFF8A80)
+        /// The red's wash, its words on it
+        static let dangerSoft = OLColorPair(light: 0xF1E9E7, dark: 0x241312, increasedLight: 0xF3ECEA, increasedDark: 0x241312)
+        /// On the red's fill
+        static let onDanger = OLColorPair(light: 0xFFFFFF, dark: 0x000000)
+        /// A done checkbox: the ink's fill
+        static let success = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        /// The tick on a done checkbox
+        static let onSuccess = OLColorPair(light: 0xFFFFFF, dark: 0x111214)
+        /// When a task was done
+        static let successText = OLColorPair(light: 0x62646A, dark: 0xA1A3AA, increasedLight: 0x46474C, increasedDark: 0xA5A7AE)
+        /// A done label's well
+        static let successSoft = OLColorPair(light: 0xE3E1DE, dark: 0x1A1B1E)
+        /// Synced
+        static let synced = OLColorPair(light: 0x1A7859, dark: 0x3DBF94, increasedLight: 0x135942, increasedDark: 0x3DBF94)
+        /// Retired: the secondary grey
+        static let amber = OLColorPair(light: 0x62646A, dark: 0xA1A3AA, increasedLight: 0x46474C, increasedDark: 0xA5A7AE)
+        /// The toast: the ink's pill in light, a raised grey in dark
+        static let tray = OLColorPair(light: 0x111214, dark: 0x2A2B2F)
+        /// Words on the toast
         static let onTray = OLColorPair(light: 0xFFFFFF, dark: 0xFFFFFF)
-        /// Floating action panel
-        static let floatingBar = OLColorPair(light: 0x0F1011, dark: 0x1B1C20)
-        /// Elevation shadow
-        static let warmShadow = OLColorPair(light: 0x000000, dark: 0x000000)
-        /// Empty activity square
-        static let heatEmpty = OLColorPair(light: 0xEBEBF0, dark: 0x0F1011, increasedLight: 0xE4E5EA, increasedDark: 0x1B1C20)
+        /// Select's bar, as the toast
+        static let floatingBar = OLColorPair(light: 0x111214, dark: 0x2A2B2F)
+        /// The dock's glass (opaque, over the ground)
+        static let dock = OLColorPair(light: 0xFAFAF9, dark: 0x1A1A1C)
+        /// Shadows: rgb(30,30,60) in light, as the canvas casts them
+        static let warmShadow = OLColorPair(light: 0x1E1E3C, dark: 0x000000)
+        /// An empty activity square
+        static let heatEmpty = OLColorPair(light: 0xE3E1DE, dark: 0x1A1B1E)
         /// Neutral collection swatch 0
-        static let item0 = OLColorPair(light: 0xF2F2F5, dark: 0x161719)
+        static let item0 = OLColorPair(light: 0xF4F3F1, dark: 0x161719)
         /// Collection label
-        static let item0Text = OLColorPair(light: 0x17181C, dark: 0xF7F8F8, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        static let item0Text = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// Neutral collection swatch 1
-        static let item1 = OLColorPair(light: 0xEFEFF3, dark: 0x191A1C)
+        static let item1 = OLColorPair(light: 0xF0EFEC, dark: 0x191A1C)
         /// Collection label
-        static let item1Text = OLColorPair(light: 0x17181C, dark: 0xF7F8F8, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        static let item1Text = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// Neutral collection swatch 2
-        static let item2 = OLColorPair(light: 0xECECF0, dark: 0x1C1D1F)
+        static let item2 = OLColorPair(light: 0xECEAE7, dark: 0x1C1D1F)
         /// Collection label
-        static let item2Text = OLColorPair(light: 0x17181C, dark: 0xF7F8F8, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        static let item2Text = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// Neutral collection swatch 3
-        static let item3 = OLColorPair(light: 0xE9EAEE, dark: 0x1F2022)
+        static let item3 = OLColorPair(light: 0xE8E6E3, dark: 0x1F2022)
         /// Collection label
-        static let item3Text = OLColorPair(light: 0x17181C, dark: 0xF7F8F8, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        static let item3Text = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// Neutral collection swatch 4
-        static let item4 = OLColorPair(light: 0xE6E7EB, dark: 0x222325)
+        static let item4 = OLColorPair(light: 0xE4E2DF, dark: 0x222325)
         /// Collection label
-        static let item4Text = OLColorPair(light: 0x17181C, dark: 0xF7F8F8, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        static let item4Text = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// Neutral collection swatch 5
-        static let item5 = OLColorPair(light: 0xE3E4E8, dark: 0x252629)
+        static let item5 = OLColorPair(light: 0xE0DEDB, dark: 0x252629)
         /// Collection label
-        static let item5Text = OLColorPair(light: 0x17181C, dark: 0xF7F8F8, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
-        /// Selected tab or sidebar row
-        static let selection = OLColorPair(light: 0xE5E7F7, dark: 0x1A1D2D)
+        static let item5Text = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        /// The tab on show, a selected row (opaque, over the dock)
+        static let selection = OLColorPair(light: 0xDCDCDB, dark: 0x434345)
+        // END GENERATED PAIRS
 
         /// The app's own sets, palest first: each one's fill (under ink) and
         /// its words, glyphs and rings on a surface (the ink).
@@ -187,36 +294,49 @@ nonisolated enum OL {
 
     // Surfaces
     static let ground = Pair.ground.color
+    /// Sheets and raised white cards.
     static let card = Pair.card.color
     static let canvas = Pair.canvas.color
+    /// A card on the ground: white at .55 over it in light.
     static let surface = Pair.surface.color
-    static let sunken = Pair.sunken.color
+    /// A well (chips, fields, quiet buttons): the ink at .05, translucent, so
+    /// it reads the same on the ground and on a white card. `Pair.sunken` is
+    /// its opaque value over the ground, for widgets.
+    static let sunken = Tint.well.color
     /// The picked part of a control on a well: a segment, a pill's off part.
     static let raised = Pair.raised.color
-    static let line = Pair.line.color
+    /// A hairline: the ink at .06, translucent (`Pair.line` over the ground).
+    static let line = Tint.hairline.color
+    /// The line between task rows, the ink at .07.
+    static let rowLine = Tint.rowLine.color
+    /// The open checkbox's ring: the tertiary grey.
     static let lineStrong = Pair.lineStrong.color
 
     // Words
     static let ink = Pair.ink.color
     static let muted = Pair.muted.color
+    /// Strong secondary text: a list's summary, a note's words.
+    static let mutedStrong = Pair.mutedStrong.color
+    /// Icons in bars and on quiet buttons.
+    static let icon = Pair.icon.color
 
-    // Primary controls and their labels
+    // Primary controls and their labels: the ink, the only accent
     static let accent = Pair.accent.color
     static let onAccent = Pair.onAccent.color
     static let accentText = Pair.accentText.color
-    static let accentSoft = Pair.accentSoft.color
+    /// A quiet button's well.
+    static let accentSoft = Tint.well.color
     static let controlTint = Pair.controlTint.color
     static let star = Pair.star.color
     static let starText = Pair.starText.color
-    /// Lavender for graphics, independently adjusted for contrast.
     static let accentRing = Pair.star.color
 
-    // Retired with the honey palette's teal: neutral, no colour of their own
+    // Neutral, no colour of their own
     static let highlight = Pair.highlight.color
     static let onHighlight = Pair.onHighlight.color
     static let info = Pair.info.color
 
-    // Status
+    // Status: red for deadlines and destructive actions alone
     static let danger = Pair.danger.color
     static let onDanger = Pair.onDanger.color
     static let dangerSoft = Pair.dangerSoft.color
@@ -224,19 +344,19 @@ nonisolated enum OL {
     static let onSuccess = Pair.onSuccess.color
     static let successText = Pair.successText.color
     static let successSoft = Pair.successSoft.color
+    static let synced = Pair.synced.color
     static let amber = Pair.amber.color
 
-    // The tray and bulk bar
+    // The toast and bulk bar
     static let tray = Pair.tray.color
     static let onTray = Pair.onTray.color
-    /// The floating bars over a page, the tray and Select's actions: a
-    /// neutral dark in both appearances, never the page's near-black, white
-    /// words (`onTray`) on it.
+    /// Select's bar, as the toast: the ink's pill in light, a raised grey
+    /// in dark, white words (`onTray`) on it.
     static let floatingBar = Pair.floatingBar.color
 
-    /// A list's band, behind its glyph on its card and atop its page: a well
-    /// whatever the list's colour, which its glyph wears.
-    static let band = Pair.sunken.color
+    /// A list's band, behind its glyph: a well whatever the list's colour,
+    /// which its glyph wears.
+    static let band = Tint.well.color
 
     /// The app's own sets' colours, palest first (`OLCollectionColor`).
     static let collection: [OLCollectionColor] = Pair.items.indices.map(OLCollectionColor.init(index:))
@@ -320,6 +440,11 @@ nonisolated struct OLPalette: Sendable {
     var lineStrong: Color { color(OL.Pair.lineStrong) }
     var ink: Color { color(OL.Pair.ink) }
     var muted: Color { color(OL.Pair.muted) }
+    var mutedStrong: Color { color(OL.Pair.mutedStrong) }
+    var icon: Color { color(OL.Pair.icon) }
+    var synced: Color { color(OL.Pair.synced) }
+    /// A translucent token in this appearance.
+    func tint(_ tint: OLTint) -> Color { tint.resolved(scheme, contrast: contrast) }
     var accent: Color { color(OL.Pair.accent) }
     var onAccent: Color { color(OL.Pair.onAccent) }
     var accentText: Color { color(OL.Pair.accentText) }

@@ -240,21 +240,16 @@ struct PhoneTabStack: View {
         switch tab {
         case .today:
             // A wide iPad window sets the day's tasks and hours side by side.
-            if showsWorkspaceToolbar { PadToday { today } } else { today }
-        case .inbox: InboxScreen()
+            if showsWorkspaceToolbar { PadToday { TodayScreen() } } else { TodayScreen() }
         case .lists: ListsScreen()
-        case .work: TimelineScreen(forWork: true)
+        case .calendar: calendar
         }
     }
 
-    /// Today's list or its timeline, as its switch says. The two cross-fade
-    /// as the toggle slides.
-    private var today: some View {
-        Group {
-            if env.navigator.todayMode == .timeline { TimelineScreen() } else { TodayScreen() }
-        }
-        .transition(.opacity)
-        .animation(style.fading(OLStyle.press), value: env.navigator.todayMode)
+    /// Calendar's seven days, or a day's hours pinched in from them
+    /// (`CalendarZoom`).
+    private var calendar: some View {
+        CalendarZoom(navigator: env.navigator)
     }
 }
 
@@ -265,6 +260,7 @@ struct PhoneScreen: View {
     var body: some View {
         switch route {
         case .today: TodayScreen()
+        case .calendar: CalendarScreen()
         case .timeline: TimelineScreen()
         case .activity: ActivityScreen()
         case let .taskDetail(id): TaskDetailScreen(taskID: id)
@@ -272,7 +268,6 @@ struct PhoneScreen: View {
         case .inbox: InboxScreen()
         case .triage: TriageScreen()
         case .lists: ListsScreen()
-        case .work: TimelineScreen(forWork: true)
         case let .list(id): ListPageScreen(listID: id)
         case let .find(query): FindScreen(query: query)
         case .settings: SettingsScreen()
@@ -357,7 +352,7 @@ final class OLScreenBars {
     }
 }
 
-/// A hardware keyboard's way round: ⌘1–⌘4 for the tabs, ⌘N for a new task,
+/// A hardware keyboard's way round: ⌘1–⌘3 for the tabs, ⌘N for a new task,
 /// ⌘F for Find and ⌘, for Settings, as the dock and Lists offer them. They
 /// stand down while a sheet or cover is up, whose own keys (Esc, ⌘↩) work,
 /// and while a mode such as Select has the dock's place. On iPad the menu
@@ -405,16 +400,18 @@ private struct KeyboardShortcuts: View {
     }
 }
 
-/// The dock, with what the Inbox has to triage, as its screen counts it, and
-/// the list the + captures into.
+/// The dock, with Today's progress for its ring, and the list the +
+/// captures into.
 private struct DockHost: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
 
     var body: some View {
         let navigator = env.navigator
+        let progress = TodayAgenda(tasks: library.tasks, closing: env.actions.closing, now: env.now,
+                                   calendar: env.settings.calendar).progress
         OLDock(tab: Binding(get: { navigator.tab }, set: { navigator.select($0) }),
-               inboxCount: library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: env.now).count,
+               todayProgress: progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0,
                captureLabel: captureLabel,
                reselect: { navigator.select($0) },
                captureByVoice: {
@@ -453,5 +450,88 @@ struct TrayHost: View {
         // dismissed it must not swallow a tap intended for the tab below.
         .allowsHitTesting(tray.message != nil)
         .animation(style.fading(OLStyle.progress), value: tray.message?.id)
+    }
+}
+
+/// Calendar's two depths, the seven days and a day's hours, as one zoom
+/// (PLAN.md, "Calendars: pinch zooms continuously between days and hours"):
+/// pinching out of the days grows them and brings the hours up through
+/// them as the fingers spread, pinching in on the hours does the reverse,
+/// and letting go settles on whichever is nearer. A tap on a day's name or
+/// the hours' "7 days" goes the same way at once. Reduce Motion cross-fades
+/// instead of scaling.
+private struct CalendarZoom: View {
+    let navigator: PhoneNavigator
+    @Environment(\.olStyle) private var style
+    /// How far a pinch under way has gone toward the other depth, 0…1. A
+    /// pinch that's cancelled springs back (`body`'s animation).
+    @GestureState private var pinch: Double?
+    /// Where the zoom is, 0 for the days and 1 for the hours.
+    @State private var depth: Double = 0
+    /// Pinches just ended, however they ended: for a moment after, the
+    /// fingers lifting don't tap the page under them.
+    @State private var settling = 0
+
+    var body: some View {
+        let hours = navigator.calendarMode == .hours
+        let target: Double = hours ? 1 : 0
+        let shown = pinch.map { hours ? 1 - $0 : $0 } ?? target
+        // From the moment a pinch is seen until just after it ends, neither
+        // depth takes a touch: the pinch's fingers are no tap.
+        let touchable = pinch == nil && settling == 0
+        // Each depth's content scales and fades; the header doesn't, and the
+        // nearer depth's is the one on show (`OLZoomDepth`).
+        let scale = style.reduceMotion ? 0 : 1.0
+        ZStack {
+            if shown < 1 || depth < 1 {
+                CalendarScreen()
+                    .environment(\.olZoomDepth, OLZoomDepth(share: 1 - shown, scale: 1 + 0.25 * shown * scale,
+                                                            leads: shown < 0.5))
+                    .allowsHitTesting(!hours && touchable)
+                    .accessibilityHidden(hours)
+            }
+            if shown > 0 || depth > 0 {
+                TimelineScreen()
+                    .environment(\.olZoomDepth, OLZoomDepth(share: shown, scale: 1 - 0.15 * (1 - shown) * scale,
+                                                            leads: shown >= 0.5))
+                    .allowsHitTesting(hours && touchable)
+                    .accessibilityHidden(!hours)
+            }
+        }
+        .background(OLGround().ignoresSafeArea())
+        // A pinch let go short of the other depth springs back, or with
+        // Reduce Motion fades back.
+        .animation(pinch == nil ? style.fading(OLStyle.snappy) : nil, value: pinch == nil)
+        // Ahead of the rows' own: two fingers on a row pinch, never tap it.
+        .highPriorityGesture(
+            MagnifyGesture()
+                .updating($pinch) { value, pinch, _ in
+                    pinch = Self.share(value.magnification, fromHours: hours)
+                }
+                .onEnded { value in
+                    guard Self.share(value.magnification, fromHours: hours) > 0.35 else { return }
+                    withAnimation(style.fading(OLStyle.snappy)) {
+                        if hours { navigator.showCalendarDays() } else { navigator.openTimeline(on: nil) }
+                    }
+                }
+        )
+        // Ended or cancelled alike.
+        .onChange(of: pinch == nil) { _, ended in
+            guard ended else { return }
+            settling += 1
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                settling -= 1
+            }
+        }
+        .onChange(of: target, initial: true) { _, new in
+            withAnimation(style.fading(OLStyle.snappy)) { depth = new }
+        }
+    }
+
+    /// Out of the days, in from the hours: how far toward the other depth.
+    static func share(_ magnification: CGFloat, fromHours: Bool) -> Double {
+        let share = fromHours ? (1 - magnification) / 0.5 : (magnification - 1) / 0.6
+        return min(1, max(0, share))
     }
 }

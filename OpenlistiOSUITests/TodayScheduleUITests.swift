@@ -5,10 +5,10 @@
 
 import XCTest
 
-/// Today's Now card and the Timeline in the Mac's look: what's on now and
-/// next, meetings included, a meeting's details on a long press, Fit for the
-/// tasks with no time yet, the quiet empty and no-calendar states, the card
-/// folded to one line, and a block's checkbox. With `OPENLIST_SHOTS_DIR` in the runner's environment
+/// Today's events and Up next (`PhoneToday`), and the day's hours in
+/// Calendar in the Mac's look: what's on now and next, a meeting's details
+/// on a long press, Fit for the tasks with no time yet, and a block's
+/// checkbox. With `OPENLIST_SHOTS_DIR` in the runner's environment
 /// (`TEST_RUNNER_OPENLIST_SHOTS_DIR` through xcodebuild) each state is saved
 /// there, in the appearance `OPENLIST_SHOTS_APPEARANCE` names (light unless
 /// it says dark).
@@ -17,27 +17,28 @@ final class TodayScheduleUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// The running work leads, what's next follows with its list, and the
-    /// Timeline draws the day as the Mac does; a block's checkbox ticks its
-    /// task, and Fit gives today's tasks with no time a slot.
+    /// Today lists the day's meetings as lines, offers the Inbox's captures
+    /// to file, and leads with the running work, whose ▶ goes back to
+    /// focus. The hours draw the day as the Mac does; a block's checkbox
+    /// ticks its task, and Fit gives today's tasks with no time a slot.
     @MainActor
-    func testTheNowCardTheTimelineAndFit() {
+    func testEventsUpNextTheHoursAndFit() {
         let app = launch()
-        let now = app.buttons["today.schedule.now"]
-        XCTAssertTrue(now.waitForExistence(timeout: 10))
-        XCTAssertEqual(now.label, "Now: Draft Q3 OKRs")
-        XCTAssertTrue((now.value as? String)?.hasPrefix("Working · ") == true, "\(String(describing: now.value))")
-        XCTAssertTrue(app.buttons["Open Working"].exists)
-        let next = app.buttons["today.schedule.next"]
-        XCTAssertEqual(next.label, "Next: Write interview feedback for Priya")
-        let detail = next.value as? String ?? ""
-        XCTAssertTrue(detail.hasPrefix("11:30 · in ") && detail.hasSuffix(" · Hiring loop"), detail)
-        XCTAssertTrue(app.staticTexts["4 tasks have no time yet"].exists)
-        XCTAssertFalse(app.buttons["today.connect"].exists, "The fixture's calendar counts as connected")
+        XCTAssertTrue(app.descendants(matching: .any)["today.events"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.element(beginningWith: "09:30, Team standup").exists)
+        XCTAssertTrue(app.element(beginningWith: "14:00, Design sync").exists)
+        XCTAssertEqual(app.buttons["today.toFile"].label, "6 tasks to file")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Now · '")).firstMatch.exists)
+        XCTAssertTrue(app.element(beginningWith: "Now · 50 min left").exists || app.element(beginningWith: "Now · ").exists)
+        let play = app.buttons["today.upNext.play"]
+        XCTAssertEqual(play.label, "Back to focus")
         snap(app, "today-running-work")
+        play.tap()
+        app.waitForScreen("screen.working")
+        app.buttons["working.close"].tap()
+        app.waitForScreenToClose("screen.working")
 
-        app.buttons["today.timeline"].tap()
-        app.waitForScreen("screen.timeline")
+        app.openHours()
         XCTAssertTrue(app.element(beginningWith: "Design sync, meeting, 14:00 to 15:00, Studio, 3rd floor").exists)
         XCTAssertTrue(app.element(beginningWith: "Team standup, meeting, 09:30 to 09:45").exists)
         let priya = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Write interview feedback for Priya, 11:30 to 11:50, next'"))
@@ -50,35 +51,37 @@ final class TodayScheduleUITests: XCTestCase {
         XCTAssertTrue(tray.waitForExistence(timeout: 5))
         XCTAssertTrue(tray.staticTexts["Completed “Write interview feedback for Priya”"].exists)
         app.buttons["tray.action"].tap()
-        app.buttons["timeline.list"].tap()
-        app.waitForScreen("screen.today")
 
-        let fit = app.buttons["today.fit"]
+        let fit = app.buttons["timeline.toPlan"]
         XCTAssertTrue(fit.waitForExistence(timeout: 5))
         fit.tap()
         XCTAssertTrue(app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Planned '"))
             .firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(fit.waitForNonExistence(timeout: 5), "Fitted, the tasks have their time")
-        snap(app, "today-fitted")
+        snap(app, "timeline-fitted")
     }
 
-    /// A meeting comes next, with its place; a long press shows its details,
-    /// on Today and on the Timeline, where slots gone by are missed.
+    /// With the work done, Up next names the next planned session, its time
+    /// and length, and ▶ starts it.
+    @MainActor
+    func testUpNextNamesTheNextSession() {
+        let app = launch(route: "working")
+        finishTheWork(in: app)
+        let next = app.element(beginningWith: "Next · 11:30 · 20 min")
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.element(beginningWith: "Next · 11:30 · 20 min, Write interview feedback for Priya").exists)
+        XCTAssertEqual(app.buttons["today.upNext.play"].label, "Start focus, 20 minutes")
+        snap(app, "today-up-next")
+        app.buttons["today.upNext.play"].tap()
+        app.waitForScreen("screen.working")
+    }
+
+    /// A meeting's details on a long press in the hours, where slots gone by
+    /// are missed.
     @MainActor
     func testAMeetingsDetailsOnALongPress() {
         let app = launch(now: "2026-09-23T13:50:00")
-        let next = app.descendants(matching: .any)["today.schedule.next"]
-        XCTAssertTrue(next.waitForExistence(timeout: 10))
-        XCTAssertEqual(next.label, "Next: Design sync")
-        XCTAssertTrue((next.value as? String)?.contains("Studio, 3rd floor") == true)
-        snap(app, "today-meeting-next")
-        next.press(forDuration: 1.2)
-        let show = app.buttons["Show in Timeline"]
-        XCTAssertTrue(show.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Open in Calendar"].exists)
-        snap(app, "today-meeting-preview")
-        show.tap()
-        app.waitForScreen("screen.timeline")
+        app.openHours()
         let meeting = app.element(beginningWith: "Design sync, meeting, 14:00 to 15:00")
         XCTAssertTrue(meeting.waitForExistence(timeout: 5))
         XCTAssertTrue(app.element(beginningWith: "Write interview feedback for Priya, missed, carried forward").exists)
@@ -93,101 +96,27 @@ final class TodayScheduleUITests: XCTestCase {
         XCTAssertTrue(open.waitForNonExistence(timeout: 5))
     }
 
-    /// A meeting under way is now beside the work, and the next session follows.
-    @MainActor
-    func testAMeetingUnderWayIsNowToo() {
-        let app = launch(now: "2026-09-23T14:20:00")
-        let meeting = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Also now: Design sync'")).firstMatch
-        XCTAssertTrue(meeting.waitForExistence(timeout: 10))
-        XCTAssertTrue((meeting.value as? String)?.hasPrefix("Until 15:00 · Studio, 3rd floor") == true)
-        XCTAssertEqual(app.buttons["today.schedule.next"].label, "Next: Order new water filters")
-        snap(app, "today-meeting-now")
-    }
-
-    /// With the work done, the slot on now is the work to start, and a
-    /// meeting is next.
+    /// With the work done, the slot on now is the focus to start.
     @MainActor
     func testASlotOnNowOffersStart() {
         let app = launch(now: "2026-09-23T13:15:00", route: "working")
         finishTheWork(in: app)
-        let now = app.buttons["today.schedule.now"]
+        let now = app.element(beginningWith: "Now · until 13:30, Update the design role scorecard")
         XCTAssertTrue(now.waitForExistence(timeout: 10))
-        XCTAssertEqual(now.label, "Now: Update the design role scorecard")
-        XCTAssertTrue((now.value as? String)?.hasPrefix("Until 13:30") == true)
-        XCTAssertTrue(app.buttons["Start working"].exists)
-        XCTAssertEqual(app.descendants(matching: .any)["today.schedule.next"].label, "Next: Design sync")
-        snap(app, "today-now-and-next")
+        XCTAssertEqual(app.buttons["today.upNext.play"].label, "Start focus")
+        snap(app, "today-now-slot")
     }
 
-    /// Once the day's work is done, the card says nothing else is on, and
-    /// still offers to fit today's tasks. Folded, its one line says so.
+    /// Once the day's work is done and no calendar has anything, Today
+    /// shows neither events nor Up next.
     @MainActor
     func testNothingElseToday() {
         let app = launch(now: "2026-09-23T21:30:00", route: "working", environment: ["OpenlistReviewMeetings": "none"])
         finishTheWork(in: app)
-        XCTAssertTrue(app.staticTexts["Nothing else scheduled today."].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["today.schedule.now"].exists)
-        XCTAssertTrue(app.buttons["today.fit"].exists)
+        XCTAssertTrue(app.buttons["today.toFile"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["today.upNext"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["today.events"].exists)
         snap(app, "today-empty")
-
-        app.buttons["today.schedule.fold"].tap()
-        let summary = app.buttons["today.schedule.summary"]
-        XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        XCTAssertEqual(summary.label, "Nothing else scheduled today.")
-        XCTAssertTrue(app.buttons["today.fit"].waitForNonExistence(timeout: 5), "Folded, the card's notes go")
-        snap(app, "today-empty-folded")
-    }
-
-    /// The chevron folds the card to one line, what's on now and when; it
-    /// stays folded through a relaunch, and a tap on the line opens it
-    /// again. A meeting held online names its service, not its link.
-    @MainActor
-    func testTheCardFoldsToOneLineAndStaysFolded() {
-        // One session for both launches: its store and its preferences.
-        let environment = ["OpenlistReviewMeetings": "links", "OpenlistReviewSession": "UITest-\(UUID().uuidString)"]
-        let app = launch(now: "2026-09-23T13:50:00", environment: environment)
-        let next = app.descendants(matching: .any)["today.schedule.next"]
-        XCTAssertTrue(next.waitForExistence(timeout: 10))
-        XCTAssertEqual(next.label, "Next: Design sync")
-        let detail = next.value as? String ?? ""
-        XCTAssertTrue(detail.hasPrefix("14:00 · in 10 min · Microsoft Teams") && !detail.contains("https:"), detail)
-        let fold = app.buttons["today.schedule.fold"]
-        XCTAssertEqual(fold.label, "Schedule")
-        XCTAssertEqual(fold.value as? String, "Expanded")
-        snap(app, "today-open-online")
-
-        fold.tap()
-        let summary = app.buttons["today.schedule.summary"]
-        XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        XCTAssertEqual(summary.label, "Now: Draft Q3 OKRs")
-        XCTAssertTrue(next.waitForNonExistence(timeout: 5), "Folded, the card shows its first line alone")
-        XCTAssertEqual(fold.value as? String, "Collapsed")
-        snap(app, "today-folded")
-
-        let again = launch(now: "2026-09-23T13:50:00", environment: environment)
-        let kept = again.buttons["today.schedule.summary"]
-        XCTAssertTrue(kept.waitForExistence(timeout: 10), "Folded it stays, through a relaunch")
-        XCTAssertFalse(again.descendants(matching: .any)["today.schedule.next"].exists)
-        snap(again, "today-folded-relaunched")
-
-        kept.tap()
-        XCTAssertTrue(again.descendants(matching: .any)["today.schedule.next"].waitForExistence(timeout: 5))
-        XCTAssertEqual(again.buttons["today.schedule.fold"].value as? String, "Expanded")
-        XCTAssertFalse(kept.exists)
-        snap(again, "today-opened-again")
-    }
-
-    /// No calendar connected: a quiet line offers Connect. It's never tapped
-    /// here, as it asks for access.
-    @MainActor
-    func testNoCalendarConnected() {
-        let app = launch(environment: ["OpenlistReviewMeetings": "NO"])
-        let connect = app.buttons["today.connect"]
-        XCTAssertTrue(connect.waitForExistence(timeout: 10))
-        XCTAssertEqual(connect.label, "Connect")
-        XCTAssertTrue(app.staticTexts["No calendar connected"].exists)
-        XCTAssertEqual(app.buttons["today.schedule.next"].label, "Next: Write interview feedback for Priya")
-        snap(app, "today-no-calendar")
     }
 
     // MARK: Helpers

@@ -81,9 +81,67 @@ extension XCUIApplication {
         descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    /// One of the dock's buttons: "today", "inbox", "lists" or "capture".
+    /// One of the dock's buttons: "today", "lists", "calendar" or "capture".
     func dock(_ item: String) -> XCUIElement {
         buttons["dock.\(item)"]
+    }
+
+    /// The Inbox, the first card in Lists.
+    func openInbox(file: StaticString = #filePath, line: UInt = #line) {
+        dock("lists").tap()
+        waitForScreen("screen.lists", file: file, line: line)
+        buttons["lists.inbox"].tap()
+        waitForScreen("screen.inbox", file: file, line: line)
+    }
+
+    /// An item of a page's ⋯ menu (`today.options`, `lists.more`,
+    /// `list.options`, `inbox.more`), by its title.
+    func pickFromMenu(_ menu: String, _ item: String, file: StaticString = #filePath, line: UInt = #line) {
+        buttons[menu].tap()
+        // The menu's item, not a button of the page under it by the same
+        // name (the dock's Lists): the menu is drawn last, over the page.
+        let matches = buttons.matching(NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH 'dock.')", item))
+        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 5), "\(menu) has no \(item)", file: file, line: line)
+        let choice = matches.allElementsBoundByIndex.last(where: \.isHittable) ?? matches.firstMatch
+        choice.tap()
+    }
+
+    /// Waits for the Inbox's ink button to say how many captures wait:
+    /// "File 6 tasks".
+    @discardableResult
+    func waitForInboxToFile(_ count: Int, timeout: TimeInterval = 5) -> Bool {
+        let label = count == 1 ? "File 1 task" : "File \(count) tasks"
+        let said = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: buttons["inbox.triage"])
+        return XCTWaiter().wait(for: [said], timeout: timeout) == .completed
+    }
+
+    /// Today's hours: Calendar, then today's name, which zooms into them.
+    @discardableResult
+    func openHours(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        dock("calendar").tap()
+        waitForScreen("screen.calendar", file: file, line: line)
+        buttons["calendar.day.0"].tap()
+        return waitForScreen("screen.timeline", file: file, line: line)
+    }
+
+    /// Puts an open menu away, as a tap beside it does.
+    func dismissMenu() {
+        // Low and to the left, clear of the menu hung from a ⋯ at the top
+        // right; the tap that puts a menu away goes no further.
+        coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.85)).tap()
+    }
+
+    /// Settings, from Today's ⋯.
+    func openSettings(file: StaticString = #filePath, line: UInt = #line) {
+        dock("today").tap()
+        waitForScreen("screen.today", file: file, line: line)
+        pickFromMenu("today.options", "Settings", file: file, line: line)
+        waitForScreen("screen.settings", file: file, line: line)
+    }
+
+    /// Lists' every task across lists, or back to its cards, from its ⋯.
+    func showListsView(tasks: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        pickFromMenu("lists.more", tasks ? "All tasks" : "Lists", file: file, line: line)
     }
 
     /// Waits for `identifier`'s screen, failing the test with its name if it

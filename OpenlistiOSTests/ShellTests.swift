@@ -28,16 +28,19 @@ struct ShellTests {
         }
     }
 
-    /// The one selection wash every place shares: each place's glyph and
-    /// label in its colour's words, the accent's words and `muted` read on
-    /// it at 4.5:1, 7:1 with Increase Contrast, and ink well past that.
-    @Test func placeWordsReadOnTheSelectionWash() {
-        var words = OL.Pair.items.dropFirst().map(\.text)
-        words += [OL.Pair.accentText, OL.Pair.muted, OL.Pair.ink]
-        for pair in words {
-            for (word, washed) in zip(Self.values(pair), Self.values(OL.Pair.selection)) {
+    /// The dock's tab on show is its glyph in the ink on the selection well,
+    /// and the others' glyphs in the bars' icon grey on the dock's glass:
+    /// 4.5:1, 7:1 with Increase Contrast.
+    @Test func placeGlyphsReadOnTheDock() {
+        let checks: [(words: OLColorPair, on: OLColorPair, name: String)] = [
+            (OL.Pair.ink, OL.Pair.selection, "ink on the selection"),
+            (OL.Pair.accentText, OL.Pair.selection, "the accent's words on the selection"),
+            (OL.Pair.icon, OL.Pair.dock, "icons on the dock"),
+        ] + OL.Pair.items.map { ($0.text, OL.Pair.selection, "a place's words on the selection") }
+        for (pair, background, name) in checks {
+            for (word, washed) in zip(Self.values(pair), Self.values(background)) {
                 let ratio = OLColorMath.contrast(word.value, washed.value)
-                #expect(ratio >= (word.increased ? 7 : 4.5), "\(String(pair.light, radix: 16)) on the selection, \(word.name): \(ratio)")
+                #expect(ratio >= (word.increased ? 7 : 4.5), "\(name), \(word.name): \(ratio)")
             }
         }
     }
@@ -61,10 +64,11 @@ struct ShellTests {
         let today = OLColorPair.wash(OL.Pair.items[3].fill)
         #expect(today.light == OLColorPair.mix(OL.Pair.surface.light, OL.Pair.items[3].fill.light, 0.4))
         #expect(today.dark == OLColorPair.mix(OL.Pair.surface.dark, OL.Pair.items[3].fill.dark, 0.2))
-        // The shell's selection is a neutral step off the surface it sits
-        // on, the well's in dark, as derive_tokens.py sets it.
-        #expect(OL.Pair.selection == OL.Pair.accentSoft)
-        #expect(OLColorMath.luminance(OL.Pair.selection.light) < OLColorMath.luminance(OL.Pair.surface.light))
+        // The shell's selection is the canvas's tab well over the dock's
+        // glass, as derive_tokens.py sets it: a neutral step off the dock.
+        #expect(OL.Pair.selection.light == OL.Tint.tabSelected.over(OL.Pair.dock).light)
+        #expect(OL.Pair.selection.dark == OL.Tint.tabSelected.over(OL.Pair.dock).dark)
+        #expect(OLColorMath.luminance(OL.Pair.selection.light) < OLColorMath.luminance(OL.Pair.dock.light))
     }
 
     /// A back link names where it goes, cut at a word with an ellipsis when

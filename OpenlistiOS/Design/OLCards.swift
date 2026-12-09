@@ -57,7 +57,7 @@ struct OLListCard: View {
             .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
         }
         // An opaque card lifts under the pointer, in its own corners.
-        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+        .buttonStyle(OLPressStyle(hover: .lift))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityValue(detail ?? "")
@@ -86,7 +86,7 @@ struct OLNewListCard: View {
             .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
         }
         // Lifts as the list cards beside it do.
-        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+        .buttonStyle(OLPressStyle(hover: .lift))
     }
 }
 
@@ -137,7 +137,7 @@ struct OLListHeaderBand<TopBar: View>: View {
                 }
                     .buttonStyle(OLPressStyle(hover: .lift))
                     .accessibilityLabel("Icon & colour")
-                    .accessibilityValue(ListIcon.isSymbolName(icon) ? "" : icon)
+                    .accessibilityValue(OLListSymbol(icon: icon)?.title ?? "")
                     .accessibilityIdentifier("list.icon")
             } else {
                 tile

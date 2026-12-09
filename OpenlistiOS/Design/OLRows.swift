@@ -7,8 +7,9 @@ import SwiftUI
 
 // MARK: - C18 Tiles and list glyphs
 
-/// A list's icon: its emoji, or, from older or synced data, an SF Symbol
-/// name drawn as the symbol in the list's colour, never as its name.
+/// A list's icon: the symbol it wears in its colour, else a ring in its
+/// colour. An emoji, from older versions or other devices, is no longer
+/// drawn (PLAN.md, "List icons"); a symbol name is never drawn as its name.
 struct OLListGlyph: View {
     let icon: String
     var accent: Color = OL.muted
@@ -27,8 +28,9 @@ struct OLListGlyph: View {
                     .font(.system(size: size * 0.8, weight: .medium))
                     .foregroundStyle(accent)
             } else {
-                Text(icon.isEmpty ? "📋" : icon)
-                    .font(.system(size: size))
+                Circle()
+                    .strokeBorder(accent, lineWidth: max(1.5, (size * 0.12).rounded()))
+                    .frame(width: size * 0.8, height: size * 0.8)
             }
         }
         .accessibilityHidden(true)

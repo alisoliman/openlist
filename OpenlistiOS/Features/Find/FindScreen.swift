@@ -80,9 +80,14 @@ struct FindScreen: View {
                 calendar: calendar)
     }
 
-    /// The same from `pool`, every task already in the lists' order.
+    /// The same from `pool`, every task already in the lists' order. "done"
+    /// beside other words lets done tasks in too; on its own, as Lists' Done
+    /// chip asks, it's the done tasks only.
     static func results(for query: String, language: TaskQuery, pool: [Block], now: Date, calendar: Calendar) -> [Block] {
         let found = language.apply(query, to: pool, now: now, calendar: calendar, searchesNotes: true)
+        if query.trimmingCharacters(in: .whitespaces).lowercased() == "done" {
+            return found.filter(\.isCompleted).sorted(by: Block.byCompletionDate)
+        }
         let place = Dictionary(pool.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         let open = found.filter { !$0.isCompleted }.sorted { lhs, rhs in
             switch (lhs.dueDate, rhs.dueDate) {
@@ -257,7 +262,7 @@ private struct FindPage: View {
                     OLFlowLayout {
                         ForEach(lists) { list in
                             let key = language.key(for: list)
-                            OLChipButton(OLChip(list.displayTitle, glyph: ListIcon.isSymbolName(list.icon) ? nil : list.icon)) {
+                            OLChipButton(OLChip(list.displayTitle)) {
                                 add(key)
                             }
                             .accessibilityValue("\(library.openCount(in: list.id)) open")

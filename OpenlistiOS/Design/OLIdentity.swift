@@ -15,10 +15,9 @@ import SwiftUI
 extension PhoneTab {
     var identity: OLCollectionColor {
         switch self {
-        case .today: OL.collection[3]   // gold: the day, the sun
-        case .inbox: OL.collection[1]   // copper
-        case .lists: OL.collection[5]   // olive
-        case .work: OL.collection[2]    // amber: heat, focus
+        case .today: OL.collection[3]
+        case .lists: OL.collection[5]
+        case .calendar: OL.collection[2]
         }
     }
 }

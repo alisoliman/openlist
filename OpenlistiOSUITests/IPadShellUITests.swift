@@ -89,7 +89,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
         sidebar("lists", in: app).tap()
         app.waitForScreen("screen.lists")
-        app.buttons["lists.view.tasks"].tap()
+        app.showListsView(tasks: true)
         let filter = app.buttons["lists.filter"]
         for _ in 0..<5 where !filter.isHittable { app.swipeUp() }
         filter.tap()
@@ -126,8 +126,8 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.inbox")
         XCTAssertTrue(inbox.isSelected)
         XCTAssertFalse(sidebar("today", in: app).isSelected)
-        sidebar("work", in: app).tap()
-        app.waitForScreen("screen.work")
+        sidebar("calendar", in: app).tap()
+        app.waitForScreen("screen.calendar")
         sidebar("lists", in: app).tap()
         app.waitForScreen("screen.lists")
         sidebar("find", in: app).tap()
@@ -325,7 +325,7 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(shows("Return the library books"), "A tap on a row shows its card")
         app.buttons["triage.later"].tap()
         XCTAssertTrue(shows("Gift ideas for Mika’s birthday"), "Skip moves on to the next row")
-        XCTAssertTrue(app.staticTexts["5 to triage"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.waitForInboxToFile(5))
         app.buttons["triage.done"].tap()
         XCTAssertTrue(shows("Send Jun the photos from Nara"), "Past the last row, the first still to triage comes")
     }

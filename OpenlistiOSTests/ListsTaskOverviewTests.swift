@@ -9,7 +9,7 @@ struct ListsTaskOverviewTests {
         let phone = try TestPhone(seeded: true)
         let (library, blocks) = try snapshot(phone)
         let tasks = ListsTaskOverview.tasks(in: library, blocks: blocks)
-        #expect(tasks.count == 25)
+        #expect(tasks.count == 26)
         #expect(Set(tasks.compactMap(\.listID)) == Set(library.lists.map(\.id)))
         #expect(tasks.allSatisfy { !$0.isCompleted && $0.trashID == nil })
         #expect(Set(tasks.map(\.id)).count == tasks.count)
@@ -23,7 +23,7 @@ struct ListsTaskOverviewTests {
         let tasks = ListsTaskOverview.tasks(in: library, blocks: blocks)
         #expect(library.open.count == tasks.count)
         #expect(ListsScreen.summary(open: library.open.count, inbox: library.open.count(where: library.isInbox),
-                                    hasLists: true) == "25 open · 19 in lists · 6 in Inbox")
+                                    hasLists: true) == "26 open · 20 in lists · 6 in Inbox")
         // The queue says its count only once it's narrowed: the sentence says the whole.
         #expect(ListsTasksGroup.title(open: tasks.count, filtered: false) == nil)
         #expect(ListsTasksGroup.title(open: 3, filtered: true) == "3 open")

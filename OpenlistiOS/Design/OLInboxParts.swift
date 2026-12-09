@@ -114,7 +114,9 @@ struct OLTokenChip: View {
     var body: some View {
         HStack(spacing: 5) {
             if let dot { OLLabelDot(color: dot) }
-            if let glyph { Text(glyph).font(.system(size: 14 * scale)) }
+            if let glyph = OLListSymbol.drawn(glyph) {
+                Image(systemName: glyph).font(.system(size: 12 * scale, weight: .medium))
+            }
             if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: 12 * scale, weight: .bold))
