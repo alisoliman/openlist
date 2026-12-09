@@ -98,12 +98,18 @@ enum SampleData {
                 _ = store.appendBlock(kind: kind, text: text, to: DocumentContext(listID: list.id))
             }
 
-            // Inbox: six captures, newest first, 2 hours to 4 days old.
-            for (title, hours) in [("Send Jun the photos from Nara", 2), ("Cancel the gym trial before it renews", 5),
-                                   ("Call the dentist back about the crown", 24), ("Look into a standing desk for the study", 48),
-                                   ("Return the library books", 72), ("Gift ideas for Mika’s birthday", 96)] {
-                task(title, in: inbox, created: now.addingTimeInterval(-Double(hours) * 3600))
+            // Inbox: six captures, newest first, 2 hours to 4 days old, each
+            // with where it came from, as the Inbox says it.
+            for (title, hours, source) in [("Send Jun the photos from Nara", 2, TaskSource.shareSheet()),
+                                           ("Cancel the gym trial before it renews", 5, .voice),
+                                           ("Call the dentist back about the crown", 24, .quickCapture),
+                                           ("Look into a standing desk for the study", 48, .shareSheet()),
+                                           ("Return the library books", 72, .voice),
+                                           ("Gift ideas for Mika’s birthday", 96, .quickCapture)] {
+                task(title, in: inbox, created: now.addingTimeInterval(-Double(hours) * 3600)).source = source
             }
+            // The Mac's own: a note in the Inbox, which its page shows under the captures.
+            append(.paragraph, "Gift ideas for Mika: the ceramics class, a print from the Nara museum shop.", to: inbox)
 
             // Weekend in Kyoto: 7 open, "1 done".
             kyoto.summary = "Two nights in a ryokan, the Nishiki market and as many temples as we can walk to."

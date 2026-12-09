@@ -164,6 +164,13 @@ final class Workbench {
 
     // MARK: Inbox triage
 
+    /// Captures on their way out of the 2030 Inbox, and which way each goes:
+    /// toward its list, to tomorrow, or to Trash (`Workbench+Inbox`).
+    var inboxLeaving: [UUID: NXInboxExit] = [:]
+    /// "File all as suggested" is filing them, one after another.
+    var isFilingAllCaptures = false
+    /// The Inbox's last key, which its legend presses.
+    var inboxKeyPress: NXInboxKeyPress?
     var kept: Set<UUID> = []
     var reviewed = 0
     var triageExit: TriageExit?

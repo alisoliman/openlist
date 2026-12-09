@@ -192,8 +192,10 @@ private struct NextMain: View {
     var body: some View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
         let paged = inspected != nil && workbench.isTaskPageOpen
-        // Today draws its own title and toolbar, from the window's top.
-        let bare = env.navigator.route == .today && !paged
+        // Today, the Inbox and the lists draw their own title and toolbar,
+        // from the window's top.
+        let route = env.navigator.route
+        let bare = !paged && (route == .today || (route == .inbox && !env.navigator.documentOwnsEditorCommands))
         VStack(spacing: 0) {
             // The page ends the crumb with the task it shows. Over Today it
             // takes no room, and keeps only Show Sidebar and the work notch.
@@ -223,7 +225,7 @@ private struct NextMain: View {
                         }
                     }
                     // Over Today's composer, on its own baseline.
-                    NXBottomBars(bottom: bare ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
+                    NXBottomBars(bottom: bare && route == .today ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .allowsHitTesting(workbench.tray != nil || !workbench.selection.isEmpty)
                         .zIndex(35)

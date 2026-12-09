@@ -57,7 +57,7 @@ extension Workbench {
     func route(for list: TaskList) -> AppRoute { list.isSystemInbox ? .inbox : .list(list.id) }
 
     /// Mutates tasks through the Store, then registers an Undo that restores the fields.
-    private func edit(_ tasks: [Block], label: String, icon: String, tone: TrayTone,
+    func edit(_ tasks: [Block], label: String, icon: String, tone: TrayTone,
                       chip: Bool = true, trayText: String? = nil, dwell: Double? = nil, _ change: (Block) -> Void) {
         // After the list document's line being written, as its own step.
         document?.commitLine()
@@ -72,7 +72,7 @@ extension Workbench {
 
     /// Puts back `fields` where they differ from `replaced`, as the step being
     /// undone or redone left them, so only what the step changed goes back.
-    private func restore(_ fields: [TaskFields], over replaced: [TaskFields]) {
+    func restore(_ fields: [TaskFields], over replaced: [TaskFields]) {
         for field in fields {
             guard let block = store.block(id: field.id) else { continue }
             field.apply(to: block, replacing: replaced.first { $0.id == field.id })
