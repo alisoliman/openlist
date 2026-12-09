@@ -140,6 +140,44 @@ final class InteractionUITests: XCTestCase {
         snapshot(app, "swipe-archived-date-sheet")
     }
 
+    /// Pulling down isn't the only way into Search, nor a swipe into
+    /// selecting: the ⋯ menus offer both. A result ticks with Undo.
+    @MainActor
+    func testMenusOfferSearchAndSelect() {
+        let app = launch("today")
+        app.pickFromMenu("today.options", "Search")
+        app.waitForScreen("screen.search")
+        let field = app.textFields["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("piranesi")
+        let checkbox = app.screen("screen.search").buttons["Complete Start Piranesi"]
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 5))
+        checkbox.tap()
+        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5), "Ticking a result offers Undo")
+        app.buttons["tray.action"].tap()
+        app.buttons["search.cancel"].tap()
+        XCTAssertTrue(app.screen("screen.search").waitForNonExistence(timeout: 5))
+
+        app.pickFromMenu("today.options", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Today selects from its menu")
+        app.buttons["select.done"].firstMatch.tap()
+
+        app.dock("lists").tap()
+        app.waitForScreen("screen.lists")
+        app.pickFromMenu("lists.more", "Search")
+        app.waitForScreen("screen.search")
+        app.buttons["search.cancel"].tap()
+
+        app.launchEnvironment["OpenlistOpenRoute"] = "calendar"
+        app.launch()
+        app.waitForScreen("screen.calendar", timeout: 30)
+        app.pickFromMenu("calendar.options", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Calendar selects from its menu")
+        app.buttons["select.done"].firstMatch.tap()
+        app.pickFromMenu("calendar.options", "Search")
+        app.waitForScreen("screen.search")
+    }
+
     @MainActor
     private func launch(_ route: String, screen: String? = nil) -> XCUIApplication {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": route])

@@ -269,6 +269,8 @@ struct ListPageScreen: View {
             Button("Select tasks", systemImage: "checkmark.circle") { env.selection.begin(in: selectionScope) }
                 .disabled(document.selectableTasks.isEmpty)
                 .accessibilityIdentifier("list.select")
+            Button("Search", systemImage: "magnifyingglass") { env.navigator.openSearch() }
+                .accessibilityIdentifier("list.search")
             if !list.isSystemInbox {
                 Button("Rename", systemImage: "pencil") {
                     name = list.title

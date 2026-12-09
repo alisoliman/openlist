@@ -149,10 +149,11 @@ struct SearchScreen: View {
         let words = query.trimmingCharacters(in: .whitespaces)
         HStack(spacing: 12) {
             switch item.kind {
+            // No countdown on a result: the tray's Undo takes it back.
             case .open:
-                OLCheckbox(.open, size: 22, title: item.block.displayTitle) { env.actions.tick(item.block) }
+                OLCheckbox(.open, size: 22, title: item.block.displayTitle) { env.actions.toggle(item.block) }
             case .done:
-                OLCheckbox(.done, size: 22, title: item.block.displayTitle) { env.actions.tick(item.block) }
+                OLCheckbox(.done, size: 22, title: item.block.displayTitle) { env.actions.toggle(item.block) }
             case .note:
                 Image(systemName: "doc.plaintext")
                     .font(.system(size: 19, weight: .regular))
@@ -188,13 +189,7 @@ struct SearchScreen: View {
     private func open(_ item: SearchResults.Item) {
         let navigator = env.navigator
         close()
-        switch item.kind {
-        case .open, .done: navigator.open(.taskDetail(item.block.id))
-        case .note:
-            if let listID = item.block.listID {
-                navigator.open(listID == navigator.inboxListID ? .inbox : .list(listID))
-            }
-        }
+        if let route = SearchResults.route(for: item, inboxListID: navigator.inboxListID) { navigator.open(route) }
     }
 
     private func close() {
@@ -264,6 +259,14 @@ struct SearchResults {
         case .notes: notes
         }
         items = Array(all.prefix(Self.limit))
+    }
+
+    /// Where a result opens: a task's page, or a note's list.
+    static func route(for item: Item, inboxListID: UUID?) -> PhoneRoute? {
+        switch item.kind {
+        case .open, .done: .taskDetail(item.block.id)
+        case .note: item.block.listID.map { $0 == inboxListID ? .inbox : .list($0) }
+        }
     }
 
     /// "Today", "Yesterday", "2 Nov".

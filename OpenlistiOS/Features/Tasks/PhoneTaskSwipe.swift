@@ -41,6 +41,10 @@ struct PhoneTaskSwipe: ViewModifier {
                 ForEach([right, left].filter(isAvailable)) { action in
                     Button(action.actionTitle(flagged: task.isFlagged)) { perform(action) }
                 }
+                // Selecting needs no swipe set to it: the row offers it.
+                if right != .select && left != .select, selectionScope != nil {
+                    Button("Select") { perform(.select) }
+                }
                 if right != .trash && left != .trash {
                     Button("Move to Trash") { env.actions.trash([task]) }
                 }

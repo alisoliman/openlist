@@ -129,6 +129,10 @@ struct OLScreen<TopBar: View, Content: View>: View {
         .environment(\.olSurfaceMode, mode)
         .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
         .modifier(ScreenIdentifier(identifier: identifier))
+        // Pulling down is a gesture; VoiceOver searches from here too.
+        .accessibilityActions {
+            if let pullToSearch, !selecting { Button("Search") { pullToSearch.open() } }
+        }
         .accessibilityAction(.escape) {
             if let escape { escape() } else if let closeColumn = ownTopBar?.closesColumn == true ? closeColumn : nil {
                 closeColumn()

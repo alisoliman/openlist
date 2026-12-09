@@ -237,6 +237,16 @@ private struct TodayPage: View {
                 Toggle("Show done", systemImage: "checkmark.circle", isOn: $showsDone)
             }
             Section {
+                // Pulling the page down searches; this is the same, for
+                // VoiceOver and anyone who'd rather tap.
+                Button("Search", systemImage: "magnifyingglass") { navigator.openSearch() }
+                    .accessibilityIdentifier("today.search")
+                Button("Select tasks", systemImage: "checkmark.circle") {
+                    env.selection.begin(in: PhoneRoute.today.screenIdentifier)
+                }
+                .accessibilityIdentifier("today.select")
+            }
+            Section {
                 Button("Activity", systemImage: "chart.bar") { navigator.open(.activity) }
                 if !showsWorkspaceToolbar {
                     Button("Settings", systemImage: "gearshape") { navigator.open(.settings) }

@@ -91,6 +91,8 @@ struct ListsScreen: View {
     private func options(archived: [TaskList]) -> some View {
         let navigator = env.navigator
         return Menu {
+            Button("Search", systemImage: "magnifyingglass") { navigator.openSearch() }
+                .accessibilityIdentifier("lists.search")
             Picker("View", selection: $mode) {
                 Label("Lists", systemImage: "square.grid.2x2").tag(ListsViewMode.cards)
                 Label("All tasks", systemImage: "checklist").tag(ListsViewMode.tasks)

@@ -329,6 +329,38 @@ struct InteractionLogicTests {
 
     // MARK: Search (`PhoneSearch`)
 
+    /// Notes: a list's text, found under Notes only, opening its list (the
+    /// Inbox's own route for the Inbox); a task opens its page.
+    @Test func searchsNotesFilterAndWhereResultsOpen() throws {
+        let phone = try TestPhone(seeded: true)
+        let reading = try #require(phone.list("Reading"))
+        _ = phone.store.appendBlock(kind: .paragraph, text: "Anything by Le Guin next.", to: DocumentContext(listID: reading.id))
+        let inbox = try #require(phone.store.inboxList())
+        _ = phone.store.appendBlock(kind: .paragraph, text: "Le Guin's essays, maybe.", to: DocumentContext(listID: inbox.id))
+        let library = NextLibrary(lists: phone.store.allLists(includeArchived: false), sections: [], labels: [], tasks: [])
+        let blocks = try phone.container.mainContext.fetch(FetchDescriptor<Block>())
+        let notes = SearchResults(blocks: blocks, query: "le guin", filter: .notes, library: library)
+        #expect(notes.items.count == 2 && notes.items.allSatisfy { $0.kind == .note })
+        #expect(notes.items.contains { $0.meta == "Note in Reading" })
+        #expect(SearchResults(blocks: blocks, query: "le guin", filter: .open, library: library).items.isEmpty)
+        let routes = notes.items.compactMap { SearchResults.route(for: $0, inboxListID: inbox.id) }
+        #expect(Set(routes.map(\.screenIdentifier)) == Set([PhoneRoute.list(reading.id).screenIdentifier,
+                                                              PhoneRoute.inbox.screenIdentifier]))
+        let task = try #require(SearchResults(blocks: blocks, query: "piranesi", filter: .open, library: library).items.first)
+        #expect(SearchResults.route(for: task, inboxListID: inbox.id) == .taskDetail(task.block.id))
+    }
+
+    /// Ticking a result says so in the tray, with Undo: no row countdown there.
+    @Test func tickingASearchResultOffersUndo() throws {
+        let phone = try TestPhone(seeded: true)
+        let task = try #require(phone.task("Start Piranesi"))
+        phone.env.actions.toggle(task)
+        #expect(phone.env.tray.message?.actionTitle == "Undo")
+        phone.env.tray.performAction()
+        phone.env.actions.settleAll()
+        #expect(!task.isCompleted)
+    }
+
     @Test func searchFindsTasksNotesAndDoneWithTheMatchInBold() throws {
         let phone = try TestPhone(seeded: true)
         let library = NextLibrary(lists: phone.store.allLists(includeArchived: false), sections: [], labels: [],
