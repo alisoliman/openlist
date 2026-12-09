@@ -196,7 +196,10 @@ enum CalendarFreeTime {
             let room = inner - strip - (strip > 0 ? columnGap : 0)
             let shown = count <= fits ? count : max(1, Int((room + columnGap) / (minimumColumn + columnGap)))
             promote(in: &columns, shown: shown)
-            let column = max(0, (room - columnGap * CGFloat(shown - 1)) / CGFloat(shown))
+            // Bringing a focused task into view can empty every hidden
+            // column: then there are no pills, and the columns take the strip.
+            let overflowing = columns.dropFirst(shown).contains { !$0.isEmpty }
+            let column = max(0, ((overflowing ? room : inner) - columnGap * CGFloat(shown - 1)) / CGFloat(shown))
             for (number, items) in columns.enumerated() {
                 for item in items {
                     layout.columns[item.id] = number

@@ -536,6 +536,13 @@ check(CalendarFreeTime.day(behindMeetings, width: 108).frames["m1"] != nil && da
 let atWidth120 = CalendarFreeTime.day((0..<4).map { DayItem(id: "w\($0)", top: 0, height: 64) }, width: 120)
 check(atWidth120.frames.count == 2 && atWidth120.frames.values.allSatisfy { $0.width >= CalendarFreeTime.minimumColumn && $0.shared },
       "at 120pt, two 40pt columns and the strip")
+// Bringing the focused task into view empties the hidden column: no pill, and the columns take the strip back.
+let released = CalendarFreeTime.day([DayItem(id: "W", top: 80, height: 20, tier: 0), DayItem(id: "M", top: 65, height: 35, tier: 1),
+                                     DayItem(id: "b", top: 25, height: 40), DayItem(id: "focus", top: 55, height: 25, focused: true)],
+                                    width: 120)
+check(released.overflows.isEmpty && released.frames.count == 4
+      && released.frames.values.allSatisfy { $0.width > CalendarFreeTime.minimumColumn + 10 },
+      "a focused task brought into view with nothing left hidden gives the strip back: \(released.frames.mapValues(\.width))")
 let oneAndPill = CalendarFreeTime.day((0..<3).map { DayItem(id: "o\($0)", top: 0, height: 64) }, width: 72)
 check(oneAndPill.frames.count == 1 && oneAndPill.frames.values.allSatisfy(\.shared), "one column beside a pill is compact too")
 let blockAt = { (id: String, task: UUID, minute: Int) in

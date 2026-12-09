@@ -1300,7 +1300,7 @@ private struct NXDayDrop: DropDelegate {
         let start = CalendarOverlapLayout.time(minute: minute, on: day, calendar: calendar)
         let target = NXCalendarDrag.Target(day: day, start: start, end: start.addingTimeInterval(TimeInterval(source.minutes * 60)),
                                            isOpen: start >= .now)
-        drag.unplanning = false
+        if drag.unplanning { drag.unplanning = false }
         if drag.target != target { drag.target = target }
     }
 }
