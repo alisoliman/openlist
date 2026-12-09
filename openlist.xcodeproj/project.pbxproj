@@ -152,6 +152,8 @@
 				Model/TaskActivityChange.swift,
 				Model/TaskLabel.swift,
 				Model/TaskList.swift,
+				Model/TaskSource.swift,
+				Model/TaskWhen.swift,
 				Model/TemplateCopyRequest.swift,
 				Model/TodaySorting.swift,
 				Model/TrashMetadata.swift,

@@ -126,10 +126,14 @@ extension Store {
 
     // MARK: - Scheduling
 
+    /// Gives the task a day (or a moment), or clears it. It is no longer
+    /// Someday or an evening: `setWhen` sets those.
     func setDueDate(_ date: Date?, includesTime: Bool = false, for block: Block) {
         let previousDue = block.dueDate, wasTimed = block.includesTime
         block.dueDate = date
         block.includesTime = date == nil ? false : includesTime
+        block.somedayChosen = false
+        block.eveningChosen = false
         if date != nil { shiftReminder(on: block, fromDue: previousDue, timed: wasTimed) }
         block.touch()
 
@@ -176,7 +180,7 @@ extension Store {
     ///
     /// A reminder is meaningful relative to its occurrence ("15 minutes
     /// before"), so rescheduling the task has to carry it along.
-    private func shiftReminder(on block: Block, fromDue previousDue: Date?, timed wasTimed: Bool) {
+    func shiftReminder(on block: Block, fromDue previousDue: Date?, timed wasTimed: Bool) {
         guard
             let reminder = block.reminderAt,
             let previousDue,
@@ -239,6 +243,7 @@ extension Store {
         save()
     }
 
+    /// Kept for older callers; a priority now reads as the flag (`isFlagged`).
     func setPriority(_ priority: TaskPriority, for block: Block) {
         block.priority = priority
         block.touch()
