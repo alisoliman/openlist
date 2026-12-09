@@ -55,6 +55,14 @@ private struct TodayPage: View {
     @State private var completionHistoryUnreadable = false
     @State private var showsDone = false
     @AppStorage("today.groupsByList", store: ReviewSession.defaults) private var groupsByList = false
+    /// The morning prompt (`MorningCard`): the day it was last settled, its
+    /// drop once Today shows, and One by one's walk.
+    @AppStorage(MorningCard.settledKey, store: ReviewSession.defaults) private var morningSettled = ""
+    @State private var morningDropped = false
+    @Environment(\.olStyle) private var style
+    @State private var walk: [UUID] = []
+    @State private var walkTotal = 0
+    @Namespace private var morningTitles
 
     var body: some View {
         let navigator = env.navigator
@@ -71,7 +79,12 @@ private struct TodayPage: View {
         // Planned for today or earlier, or picked for today (`TodayTasks`):
         // a flag alone doesn't put a task on Today. In the day's order, each
         // on its own line; a subtask whose task isn't here says whose it is.
+        let dayKey = MorningCard.dayKey(day, calendar: calendar)
+        let leftovers = MorningCard.isOffered && morningSettled != dayKey
+            ? TodayTasks.leftovers(in: outline.map(\.block), now: now, calendar: calendar).filter { !env.actions.isClosing($0.id) } : []
+        let waiting = Set(leftovers.map(\.id))
         let open = Self.rows(agenda.overdue + agenda.due + agenda.planned, in: outline, excluding: next?.taskID)
+            .filter { !waiting.contains($0.id) }
         let tonight = Self.rows(agenda.tonight, in: outline, excluding: next?.taskID)
         let events = schedule.items.filter { $0.kind == .meeting && $0.meeting?.isAllDayHold != true }
         let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: now).count
@@ -107,14 +120,27 @@ private struct TodayPage: View {
                 .accessibilityLabel("Today’s events")
                 .accessibilityIdentifier("today.events")
             }
+            if !leftovers.isEmpty, morningDropped {
+                MorningCard(leftovers: leftovers, now: now, namespace: morningTitles,
+                            moveAll: { moveLeftovers(leftovers.count, dayKey: dayKey) },
+                            oneByOne: {
+                                walkTotal = leftovers.count
+                                walk = leftovers.map(\.id)
+                                morningSettled = dayKey
+                            })
+                    .padding(.top, 18)
+                    .transition(style.reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
             if toFile > 0 {
-                OLFilePill(count: toFile) { navigator.open(.inbox) }
+                // Files them one by one (`PhoneInbox`), as the Inbox's File N tasks does.
+                OLFilePill(count: toFile) { navigator.open(.triage(.inbox)) }
                     .padding(.top, 14)
             }
             if let next {
                 OLUpNext(eyebrow: next.eyebrow, title: next.title, playLabel: next.playLabel,
                          open: { navigator.open(.taskDetail(next.taskID)) }) {
                     if next.isWorking || (env.store.block(id: next.taskID).map(env.actions.startWork) ?? false) {
+                        navigator.focusSource = "upnext"
                         navigator.open(.working)
                     }
                 }
@@ -150,6 +176,14 @@ private struct TodayPage: View {
             }
         }
         .environment(\.olRowDensity, .today)
+        .modifier(MorningWalk(queue: $walk, total: $walkTotal))
+        // The card drops in once Today is on show; leaving Today settles it
+        // for the day.
+        .onAppear {
+            guard !leftovers.isEmpty, !morningDropped else { return }
+            withAnimation(style.fading(OLStyle.smooth).delay(0.25)) { morningDropped = true }
+        }
+        .onDisappear { if !leftovers.isEmpty, morningDropped { morningSettled = dayKey } }
         // The day cleared: a moment worth feeling, once.
         .olFeedback(.success, trigger: clear) { old, new in !old && new }
         .task(id: historyWindow) { reloadHistory(historyWindow) }
@@ -157,6 +191,20 @@ private struct TodayPage: View {
         .onChange(of: env.remoteChangeCount) { reloadHistory(historyWindow) }
         .onChange(of: completionHistory.heatmap?.nextCompletionAt.map { now >= $0 } == true) { _, available in
             if available { reloadHistory(historyWindow) }
+        }
+    }
+
+    /// Move all to today: one step with Undo, the titles moving out of the
+    /// card into Today's rows.
+    private func moveLeftovers(_ count: Int, dayKey: String) {
+        let store = env.store
+        let now = now
+        withAnimation(style.fading(OLStyle.smooth)) {
+            morningSettled = dayKey
+            env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today", icon: "sun.max",
+                                tone: .accent) { changes in
+                store.moveLeftoversToToday(now: now, undoManager: changes) > 0
+            }
         }
     }
 
@@ -216,6 +264,8 @@ private struct TodayPage: View {
                          subtitle: subtitle(for: task, visibleIDs: visibleIDs),
                          separator: !linesFirst && row.id == firstID ? .none : separator,
                          slot: slots[task.id], agendaDay: day)
+                // A leftover moved from the morning card travels here from its title.
+                .matchedGeometryEffect(id: task.id, in: morningTitles, properties: .position, anchor: .leading)
         }
         // Moved as one when the page shifts, so the due menus drawn over
         // the rows move with them.
