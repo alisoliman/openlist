@@ -94,8 +94,10 @@ Control Center, the menu bar, the Lock Screen and the Action button.
 - **Focus.** `Pomodoro` (`Shared/Pomodoro.swift`) reads Focus's round from the
   time the work session recorded: 25-minute rounds, a 5-minute break after a
   pause for one (pause reason "Break", which the snapshot carries as the work's
-  `breakSince`), four rounds. After a break the next round waits, held at
-  25:00, until the work resumes. Up next's eyebrow counts the round (or the
+  `breakSince`), four rounds. The pause that counts is the work's last one,
+  the session that ended last (`lastPause`), on every device. After a break
+  the next round waits, held at 25:00 (or at what was left of a round the
+  break cut short), until the work resumes. Up next's eyebrow counts the round (or the
   break) down while it runs, and Today's and Up next's timelines have an entry
   as each round ends (a round's recorded time is read to the millisecond, so
   an entry at its end lands on the next round). The Live Activity carries it,
@@ -109,9 +111,12 @@ Control Center, the menu bar, the Lock Screen and the Action button.
   pauses for one: a round's end or Skip to break pauses the work with
   "Break", and the break running out, Skip break or Play sets it going
   again. A break taken before round one's end counts as one (round 0,
-  "Break · then 1 of 4"), and the round it cut short goes on after it.
-  After the fourth round the Mac pauses the work and Focus shows the
-  fourth run, as `Pomodoro` does.
+  "Break · then 1 of 4"), and the round it cut short goes on after it from
+  where it stopped. Focus reads the work again whenever it changes, another
+  device's sessions included; a break's end resumes the work only while the
+  break is still the last pause and no session is open, and a round's end
+  the Mac slept through is left to the calendar. After the fourth round the
+  Mac pauses the work and Focus shows the fourth run, as `Pomodoro` does.
 - **Say tasks.** The control opens capture listening. While a capture takes
   words in (preparing or listening, not while it confirms the last ones), the
   app records it in the App Group (`SayTasksState`), fresh at every step, and
