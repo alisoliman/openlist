@@ -23,13 +23,8 @@ struct PhoneSelectBar: View {
         let open = tasks.filter { !$0.isCompleted && !env.actions.isClosing($0.id) }
         let flags = !open.isEmpty && open.allSatisfy(\.isFlagged)
         HStack(spacing: 0) {
-            glyph("checkmark", label: "Complete all", enabled: !open.isEmpty) {
-                env.actions.complete(open, undoOnRow: true)
-                selection.end()
-            }
-            glyph("calendar", label: "Change date", enabled: !open.isEmpty) {
-                env.navigator.openDateSheet(open.map(\.id), fromSelection: true)
-            }
+            glyph("checkmark", label: "Complete all", enabled: !open.isEmpty) { Self.completeAll(open, env: env) }
+            glyph("calendar", label: "Change date", enabled: !open.isEmpty) { Self.changeDate(open, env: env) }
             glyph("folder", label: "Move to list", enabled: !tasks.isEmpty) { picksList = true }
             glyph(flags ? "flag.slash" : "flag", label: flags ? "Unflag" : "Flag", enabled: !open.isEmpty) {
                 env.actions.setFlagged(!flags, for: open)
@@ -37,8 +32,7 @@ struct PhoneSelectBar: View {
             }
             glyph("trash", label: "Move to Trash", tint: OL.danger, enabled: !tasks.isEmpty) {
                 trashed += 1
-                env.actions.trash(tasks)
-                selection.end()
+                Self.trash(tasks, env: env)
             }
         }
         .padding(.horizontal, 8)
@@ -54,10 +48,32 @@ struct PhoneSelectBar: View {
             let shared = Set(tasks.map(\.listID))
             ListPickerSheet(title: "Move \(tasks.count == 1 ? "1 task" : "\(tasks.count) tasks") to",
                             excluding: shared.count == 1 ? Set(shared.compactMap(\.self)) : []) { list in
-                env.actions.move(tasks, to: list)
-                selection.end()
+                Self.move(tasks, to: list, env: env)
             }
         }
+    }
+
+    /// Complete all: one task keeps its Undo on its row's countdown; several
+    /// get one Undo for them all in the tray.
+    static func completeAll(_ open: [Block], env: PhoneEnvironment) {
+        env.actions.complete(open, undoOnRow: open.count == 1)
+        env.selection.end()
+    }
+
+    /// Change date: the date sheet on them all, which ends the selection
+    /// once it moves them.
+    static func changeDate(_ open: [Block], env: PhoneEnvironment) {
+        env.navigator.openDateSheet(open.map(\.id), fromSelection: true)
+    }
+
+    static func move(_ tasks: [Block], to list: TaskList, env: PhoneEnvironment) {
+        env.actions.move(tasks, to: list)
+        env.selection.end()
+    }
+
+    static func trash(_ tasks: [Block], env: PhoneEnvironment) {
+        env.actions.trash(tasks)
+        env.selection.end()
     }
 
     private func glyph(_ symbol: String, label: String, tint: Color = OL.ink, enabled: Bool,
