@@ -453,7 +453,9 @@ final class Workbench {
     var style: NextStyle {
         let reduced = settings.reducesMotion || systemReducesMotion
         return NextStyle(
-            accentChoice: settings.accent,
+            // The ink is the only accent; a hue saved by an older build stays
+            // in the settings, for the widgets, but no longer draws here.
+            accentChoice: .neutral,
             motion: reduced ? 0.4 : settings.motion.scale,
             lively: !reduced && settings.motion != .restrained,
             slides: !reduced,

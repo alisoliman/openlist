@@ -102,7 +102,7 @@ enum NXEditor {
     nonisolated static let ink = inkColor(1)
     /// Text lines, quotes and notes: quieter than a task's title, but
     /// strong enough to read comfortably in long runs, about 7:1 on paper.
-    /// `NX.textSecondary` is this colour.
+    /// `NX.textSecondary` is the 2030 secondary, a step lighter.
     nonisolated static let secondaryInk = inkColor(light: 0.8, dark: 0.78)
     /// What a line shows before it's written, about 3:1 on paper, as
     /// `NX.textQuaternary`.
@@ -112,23 +112,12 @@ enum NXEditor {
     /// The strike through completed task text.
     nonisolated static let strikeInk = inkColor(0.36)
 
-    /// Small links and the insertion point use an accessible lavender on either canvas.
-    nonisolated static let accentLavenderText = NSColor(name: nil) { appearance in
-        let hex: UInt32 = switch NXContrast.match(appearance) {
-        case (true, false): 0x9FA9FF
-        case (true, true): 0xC4CAFF
-        case (false, true): 0x333D90
-        case (false, false): 0x4753B4
-        }
-        return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                       blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
     nonisolated static let accentViolet = NSColor(srgbRed: 0x7C / 255, green: 0x4D / 255, blue: 0xF0 / 255, alpha: 1)
     nonisolated static let accentBlue = NSColor(srgbRed: 0x2F / 255, green: 0x6F / 255, blue: 0xE0 / 255, alpha: 1)
     nonisolated static let accentGreen = NSColor(srgbRed: 0x1F / 255, green: 0x8A / 255, blue: 0x6D / 255, alpha: 1)
     nonisolated static let accentOrange = NSColor(srgbRed: 0xC2 / 255, green: 0x53 / 255, blue: 0x2B / 255, alpha: 1)
 
-    /// `NX.ink` (#17161A, #F1EFEC in dark mode) at `alpha`.
+    /// `NX.ink` (#111214, #F4F4F6 in dark mode) at `alpha`.
     nonisolated static func inkColor(_ alpha: CGFloat) -> NSColor {
         inkColor(light: alpha, dark: alpha)
     }
@@ -142,13 +131,13 @@ enum NXEditor {
         NSColor(name: nil) { appearance in
             switch NXContrast.match(appearance) {
             case (true, false):
-                NSColor(srgbRed: 0xF7 / 255, green: 0xF8 / 255, blue: 0xF8 / 255, alpha: dark)
+                NSColor(srgbRed: 0xF4 / 255, green: 0xF4 / 255, blue: 0xF6 / 255, alpha: dark)
             case (true, true):
                 NSColor(srgbRed: 1, green: 1, blue: 1, alpha: NXContrast.increasedAlpha(dark))
             case (false, true):
                 NSColor(srgbRed: 0, green: 0, blue: 0, alpha: NXContrast.increasedAlpha(light))
             case (false, false):
-                NSColor(srgbRed: 0x17 / 255, green: 0x18 / 255, blue: 0x1B / 255, alpha: light)
+                NSColor(srgbRed: 0x11 / 255, green: 0x12 / 255, blue: 0x14 / 255, alpha: light)
             }
         }
     }

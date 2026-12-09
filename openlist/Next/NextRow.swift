@@ -364,7 +364,7 @@ struct NXSelectionMark: View {
         RoundedRectangle(cornerRadius: 5, style: .continuous)
             .fill(NX.ink)
             .frame(width: 16, height: 16)
-            .overlay(Image(systemName: "checkmark").font(.system(size: NXGlyph.check, weight: .bold)).foregroundStyle(NX.paper))
+            .overlay(Image(systemName: "checkmark").font(.system(size: NXGlyph.check, weight: .bold)).foregroundStyle(NX.onPrimary))
             .scaleEffect(risen ? 1 : 0.85)
             .offset(y: risen ? 0 : 3)
             .opacity(shown ? 1 : 0)
