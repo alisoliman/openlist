@@ -811,13 +811,17 @@ extension PhoneNavigator.Place {
 }
 
 /// What Capture held when it went: the text typed, the list it was going to,
-/// a date picked for it and its note.
+/// a date and deadline picked for it, the words kept as text, and its note.
 struct CaptureDraft: Codable, Equatable {
     var text: String
     var listID: UUID?
     var dueDate: CaptureDueDate = .automatic
     /// Optional, so a place saved before notes reads back as it was.
     var note: String?
+    /// The deadline picked in the date panel.
+    var deadline: Date?
+    /// Tokens kept as text ("Keep “tomorrow” as text"); optional, as notes.
+    var literals: [String]?
     /// A missing wrapper is from a draft saved before Capture kept its default.
     var defaultDay: DefaultDay?
 

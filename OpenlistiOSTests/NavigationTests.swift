@@ -411,6 +411,7 @@ struct NavigationTests {
         navigator.select(.today)
         navigator.openTimeline(on: TestClock.mockupNow.addingTimeInterval(86_400))
         navigator.captureDraft = CaptureDraft(text: "Book flights fri", listID: Self.id, dueDate: .cleared,
+                                              deadline: TestClock.mockupNow, literals: ["fri"],
                                               defaultDay: .init(date: nil))
         let data = try JSONEncoder().encode(navigator.place)
 
@@ -426,6 +427,14 @@ struct NavigationTests {
         #expect(restored.listsPath == [.list(Self.id), .taskDetail(Self.id)])
         #expect(restored.captureDraft == navigator.captureDraft)
         #expect(!restored.isAtLaunch)
+    }
+
+    /// A draft saved before Capture kept deadlines and words kept as text
+    /// reads back without them.
+    @Test func anOlderCaptureDraftReadsBack() throws {
+        let json = #"{"text":"Book flights","dueDate":{"automatic":{}}}"#
+        let draft = try JSONDecoder().decode(CaptureDraft.self, from: Data(json.utf8))
+        #expect(draft.text == "Book flights" && draft.deadline == nil && draft.literals == nil)
     }
 
     /// A place the four-tab dock saved comes back on the three places: the
