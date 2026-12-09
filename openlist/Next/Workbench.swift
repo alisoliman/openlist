@@ -245,6 +245,11 @@ final class Workbench {
     var searchIncludesCompleted = false
     /// ⌘K's Move to list…: the panel lists the lists to move the selected task into.
     var commandPicksList = false
+    /// The task a list page has opened into its white card (MacList), with
+    /// its note and steps; nil with every row closed.
+    var expandedTaskID: UUID?
+    /// Ask Openlist's question and answer, over a composer.
+    let asker = NXAsker()
     var activityDay: Date?
 
     // MARK: Files

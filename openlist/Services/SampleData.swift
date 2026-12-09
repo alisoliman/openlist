@@ -118,6 +118,10 @@ enum SampleData {
             subtask("Compare Gion vs Arashiyama", of: ryokan)
             subtask("Email Kasuga about the tatami room", of: ryokan)
             subtask("Pay the ryokan deposit", of: ryokan, due: at(18), timed: true)
+            // What the ryokan's card shows: its day, a deadline and a note.
+            ryokan.dueDate = day(1)
+            ryokan.deadline = day(5)
+            ryokan.note = "Ask for a room with a garden view. They hold it for a week."
             task("Reserve the Nishiki market tour", in: kyoto, due: day(-2), labels: [travel, food])
             let planters = task("Ask Mika to water the planters", in: kyoto, due: day(0))
             var everyWednesday = Recurrence.weekly

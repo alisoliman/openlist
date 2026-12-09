@@ -199,3 +199,11 @@ extension Workbench {
         undoManager.setActionName(name)
     }
 }
+
+extension Workbench {
+    /// Opens a list page's task into its card (MacList), or closes it.
+    func toggleExpanded(_ id: UUID) {
+        focusID = id
+        withAnimation(NXMotion.state(style)) { expandedTaskID = expandedTaskID == id ? nil : id }
+    }
+}

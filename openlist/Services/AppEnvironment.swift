@@ -265,7 +265,9 @@ final class AppEnvironment {
     /// opens on, so a screenshot needs no keystrokes or Accessibility access
     /// (Tools/capture-screens.sh). A screen ("inbox", "today", "work",
     /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
-    /// "task:<title>" (its list with the task's details), "search:<query>",
+    /// "task:<title>" (its list with the task's details), "card:<title>" (its
+    /// list with the task open into its card), "nested:<title>" (with a list
+    /// and an archived list made inside it), "search:<query>",
     /// "actions" (the palette), "new-task:<text>", "quick-add" ("quick-add:<text>" typed), "today-schedule"
     /// (Today with its schedule shown),
     /// "date:<title>" (Today, with the date panel open on that task's row,
@@ -284,6 +286,36 @@ final class AppEnvironment {
         case "list":
             if let list = store.allLists(includeArchived: true).first(where: { $0.displayTitle == name }) {
                 workbench.go(.list(list.id))
+            }
+        case "nested":
+            // A list with a list inside it and an archived one, as MacList
+            // ends: "nested:<title>". Made for the photograph, in the review copy.
+            guard let parent = store.allLists().first(where: { $0.displayTitle == name }) else { break }
+            let notes = store.createList(title: "Trip notes", icon: "📝", accent: parent.accent)
+            notes.parentListID = parent.id
+            for title in ["Temples worth the queue", "Where the good matcha is", "Train times"] {
+                _ = store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: notes.id))
+            }
+            let archived = store.createList(title: "Osaka day trip", icon: "🏯", accent: parent.accent)
+            archived.parentListID = parent.id
+            for title in ["Book the Shinkansen", "Dotonbori at night", "Kuromon market", "Osaka castle"] {
+                store.complete(store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: archived.id)), now: .now)
+            }
+            archived.isArchived = true
+            store.save()
+            workbench.go(.list(parent.id))
+        case "card":
+            // The task's list, with the task open into its card (MacList).
+            let kind = BlockKind.task.rawValue
+            let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
+                predicate: #Predicate { $0.kindRaw == kind && $0.text == name }))) ?? []
+            if let task = tasks.first(where: { $0.trashID == nil }), let list = store.list(id: task.listID) {
+                workbench.go(.list(list.id))
+                let id = task.id
+                Self.later(1) { [workbench] in
+                    workbench.focusID = id
+                    workbench.expandedTaskID = id
+                }
             }
         case "task":
             let kind = BlockKind.task.rawValue

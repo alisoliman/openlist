@@ -202,6 +202,9 @@ struct OutlineHooks {
     /// Shift-Return on a task, for a host that edits notes in place. `nil`
     /// leaves the key doing nothing there, as on the other lines.
     var editNote: ((UUID) -> Void)?
+    /// Return on a line with words, before the line splits: `true` takes the
+    /// key, as the host's composer does to ask Openlist a question typed there.
+    var willReturn: (_ id: UUID, _ text: String) -> Bool = { _, _ in false }
 }
 
 /// The editing half of the list document, under ``OutlinePolicy``'s rules.
@@ -717,6 +720,7 @@ final class OutlineEditor {
             return true
         }
 
+        if hooks.willReturn(block.id, content.string) { return true }
         let current = rows
         let index = current.firstIndex { $0.id == block.id }
         let showsSubtree = index.map { $0 + 1 < current.count && current[$0 + 1].depth > current[$0].depth } ?? false

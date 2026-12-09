@@ -199,7 +199,8 @@ private struct NextMain: View {
         // Today, the Inbox and the lists draw their own title and toolbar,
         // from the window's top.
         let route = env.navigator.route
-        let bare = !paged && (route == .today || (route == .inbox && !env.navigator.documentOwnsEditorCommands))
+        let bare = !paged && (route == .today || (route == .inbox && !env.navigator.documentOwnsEditorCommands)
+            || { if case .list = route { true } else { false } }())
         VStack(spacing: 0) {
             // The page ends the crumb with the task it shows. Over Today it
             // takes no room, and keeps only Show Sidebar and the work notch.

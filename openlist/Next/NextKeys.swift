@@ -573,13 +573,21 @@ final class NextKeyHandler {
             // it to go back. With no row, Space does nothing, unless Full
             // Keyboard Access has it press the control that has focus.
             if let id = workbench.focusID, env.store.block(id: id)?.isTask == true {
-                if !workbench.isTaskPageOpen { workbench.toggleDetails(id) }
+                // On a list page the task opens into its card (MacList).
+                if let document = workbench.document, document.shows(id) { workbench.toggleExpanded(id) }
+                else if !workbench.isTaskPageOpen { workbench.toggleDetails(id) }
                 return true
             }
             return !NSApp.isFullKeyboardAccessEnabled
         case Key.escape:
+            // Openlist's answer goes first, then a list page's open card.
+            if workbench.asker.isShowing {
+                withAnimation(NXMotion.state(workbench.style)) { workbench.asker.dismiss() }
+            } else if workbench.expandedTaskID != nil {
+                withAnimation(NXMotion.state(workbench.style)) { workbench.expandedTaskID = nil }
+            }
             // The page goes back beside the screen first; the next Esc closes it.
-            if workbench.inspectedTaskID != nil, workbench.isTaskPageOpen { workbench.toggleTaskPage() }
+            else if workbench.inspectedTaskID != nil, workbench.isTaskPageOpen { workbench.toggleTaskPage() }
             else if workbench.inspectedTaskID != nil { navigator.closeTask() }
             else if !workbench.selection.isEmpty {
                 workbench.clearSelection()
