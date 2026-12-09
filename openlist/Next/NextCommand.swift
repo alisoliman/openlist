@@ -73,29 +73,36 @@ enum NXCommandPanel {
     /// can be done with the selected task.
     static func sections(env: AppEnvironment, library: NextLibrary, overlays: NXOverlayState) -> [NXCommandSection] {
         let workbench = env.workbench
-        let needle = workbench.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if workbench.commandPicksList {
-            let current = Set(selectedTasks(env).compactMap(\.listID))
-            let lists = library.lists.filter { list in
-                !current.contains(list.id) || current.count > 1
-            }.filter { needle.isEmpty || $0.displayTitle.localizedStandardContains(needle) }
-            return [NXCommandSection(title: "Move to", items: lists.map { .moveTo($0.id, $0.displayTitle) })]
+        let selected = selectedTasks(env)
+        return sections(hits: NXSearch.hits(overlays.search, workbench: workbench), query: workbench.searchQuery,
+                        picksList: workbench.commandPicksList, selectedCount: selected.count,
+                        lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)))
+    }
+
+    /// The sections for `hits` found for `query`, with `selectedCount` tasks
+    /// selected on the page beneath, or in Move to list… the `lists` that
+    /// aren't the one the selected task is already in.
+    static func sections(hits: [SearchHit], query: String, picksList: Bool, selectedCount: Int,
+                         lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>) -> [NXCommandSection] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if picksList {
+            let choices = lists.filter { !currentListIDs.contains($0.id) || currentListIDs.count > 1 }
+                .filter { needle.isEmpty || $0.title.localizedStandardContains(needle) }
+            return choices.isEmpty ? [] : [NXCommandSection(title: "Move to", items: choices.map { .moveTo($0.id, $0.title) })]
         }
         var sections: [NXCommandSection] = []
-        let hits = NXSearch.hits(overlays.search, workbench: workbench)
         let tasks = hits.filter { $0.symbol == "circle" } + hits.filter { $0.symbol == "checkmark.circle" }
-        let lists = hits.filter { $0.symbol == "square.2.layers.3d" }
+        let listHits = hits.filter { $0.symbol == "square.2.layers.3d" }
         let notes = hits.filter { !["circle", "checkmark.circle", "square.2.layers.3d"].contains($0.symbol) }
         if !tasks.isEmpty { sections.append(NXCommandSection(title: "Tasks", items: tasks.prefix(6).map { .task($0) })) }
         if !notes.isEmpty { sections.append(NXCommandSection(title: "Notes", items: notes.prefix(4).map { .note($0) })) }
-        if !lists.isEmpty { sections.append(NXCommandSection(title: "Lists", items: lists.prefix(3).map { .list($0) })) }
+        if !listHits.isEmpty { sections.append(NXCommandSection(title: "Lists", items: listHits.prefix(3).map { .list($0) })) }
         // What can be done with the selected task: all of it with nothing
         // typed, and with words typed only what they name, so a search that
         // finds nothing says so rather than offer an unrelated command.
-        let selected = selectedTasks(env)
         let actions = NXCommandAction.allCases.filter { needle.isEmpty || $0.title.localizedStandardContains(needle) }
-        if !selected.isEmpty, !actions.isEmpty {
-            sections.append(NXCommandSection(title: selected.count == 1 ? "With the selected task" : "With the \(selected.count) selected tasks",
+        if selectedCount > 0, !actions.isEmpty {
+            sections.append(NXCommandSection(title: selectedCount == 1 ? "With the selected task" : "With the \(selectedCount) selected tasks",
                                              items: actions.map { .action($0) }))
         }
         return sections
