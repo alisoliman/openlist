@@ -172,6 +172,8 @@ struct PadWorkspaceTests {
         #expect(PadWindowState.isCovered(nil))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
         #expect(PadWindowState.isPresenting(in: window), "A window that isn't key is covered")
+        // On show, as a menu's window would be.
+        window.isHidden = false
 
         let hidden = UIView()
         hidden.isHidden = true
