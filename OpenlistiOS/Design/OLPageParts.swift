@@ -161,6 +161,7 @@ struct OLFilePill: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 OLTrayGlyph()
+                    .foregroundStyle(OL.ink)
                     .frame(width: 18, height: 18)
                 Text("\(count) to file")
                     .font(OLFont.note)
@@ -200,7 +201,6 @@ struct OLTrayGlyph: View {
             context.stroke(path, with: .foreground,
                            style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round, lineJoin: .round))
         }
-        .foregroundStyle(OL.ink)
         .accessibilityHidden(true)
     }
 }
