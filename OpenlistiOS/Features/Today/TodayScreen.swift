@@ -68,7 +68,11 @@ private struct TodayPage: View {
                                  closing: env.actions.closing, order: .schedule, time: { slots[$0.id] })
         let next = TodayUpNext(schedule: schedule, work: work, now: now, calendar: calendar, store: env.store)
         let rows = agenda.nestedRows(in: outline, excluding: next?.taskID, separateCompleted: true)
-        let open = Self.unique(rows.overdue + rows.due + rows.planned + rows.starred)
+        // Planned for today or earlier, or picked for today (`TodayTasks`):
+        // a flag alone doesn't put a task on Today. In the day's order, each
+        // on its own line; a subtask whose task isn't here says whose it is.
+        let open = Self.rows(agenda.overdue + agenda.due + agenda.planned, in: outline, excluding: next?.taskID)
+        let tonight = Self.rows(agenda.tonight, in: outline, excluding: next?.taskID)
         let events = schedule.items.filter { $0.kind == .meeting && $0.meeting?.isAllDayHold != true }
         let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: now).count
         let historyDay = completionHistory.heatmap?.days.first { $0.id == day }
@@ -126,11 +130,11 @@ private struct TodayPage: View {
                     .padding(.top, 20)
                     .accessibilityIdentifier("today.clear")
             }
-            if !rows.tonight.isEmpty {
+            if !tonight.isEmpty {
                 OLQuietHeader("Tonight", symbol: "moon")
                     .padding(.top, 14)
                     .accessibilityIdentifier("today.tonight")
-                taskRows(rows.tonight, slots: slots, day: day, lined: true, linesFirst: false)
+                taskRows(tonight, slots: slots, day: day, lined: true, linesFirst: false)
                     .padding(.top, 2)
             }
             if completedCount > 0 {
@@ -217,11 +221,16 @@ private struct TodayPage: View {
         .geometryGroup()
     }
 
-    /// Rows once each, first place kept: a starred task due today is in
-    /// both lists.
-    static func unique(_ rows: [BlockRow]) -> [BlockRow] {
-        var seen: Set<UUID> = []
-        return rows.filter { seen.insert($0.id).inserted }
+    /// `tasks`' rows from the outline, once each and in `tasks`' order, all
+    /// at the page's edge, less the one Up next has.
+    static func rows(_ tasks: [Block], in outline: [BlockRow], excluding: UUID?) -> [BlockRow] {
+        let byID = Dictionary(outline.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen: Set<UUID> = excluding.map { [$0] } ?? []
+        return tasks.compactMap { task in
+            guard seen.insert(task.id).inserted, var row = byID[task.id] else { return nil }
+            row.depth = 0
+            return row
+        }
     }
 
     private struct HistoryWindow: Equatable {

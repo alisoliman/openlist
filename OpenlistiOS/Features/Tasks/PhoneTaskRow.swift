@@ -61,9 +61,9 @@ struct PhoneTaskRow: View {
         let state = Self.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar)
         OLTaskChipRow(title: task.displayTitle,
                       state: state,
-                      priority: task.isCompleted ? .none : task.priority,
-                      // Its own mark, beside whatever date the row shows.
-                      starred: task.isStarred && !task.isCompleted,
+                      // The one flag (a priority from an older version reads
+                      // as it), beside whatever the row's value is.
+                      starred: task.isFlagged && !task.isCompleted,
                       depth: depth,
                       highlight: highlight,
                       subtitle: subtitle,
@@ -71,7 +71,7 @@ struct PhoneTaskRow: View {
                       subtitleIcon: source.map { $0.isSystemInbox ? "tray" : $0.icon },
                       subtitleAccent: source.map { OLAccentTone.readable($0.displayAccentHex) } ?? OL.muted,
                       note: Self.noteMatch(for: task, words: highlight),
-                      emphasizesTitle: emphasizesTitle || context == .today,
+                      emphasizesTitle: emphasizesTitle,
                       trailing: trailing,
                       separator: separator,
                       onToggle: { actions.toggle(task) },
@@ -118,6 +118,13 @@ struct PhoneTaskRow: View {
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
                          showsStar: Bool = true, now: Date, calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
+        // A deadline is the row's one red, and wins its value: "⚑ Today",
+        // red once it's today or past (PLAN.md, "Deadline").
+        if let deadline = task.deadline, !task.isCompleted, !closing {
+            let label = TaskDeadline.label(deadline, now: now, calendar: calendar)
+            let text = label.hasPrefix("Due ") ? String(label.dropFirst(4)).capitalizedFirst : label
+            return .deadline(text, isDue: TaskDeadline.isUrgent(deadline, now: now, calendar: calendar))
+        }
         if context == .calendar {
             guard !task.isCompleted || closing else { return nil }
             if task.includesTime, let due = task.dueDate { return .text(CompactText.clock(due, calendar: calendar)) }
@@ -228,4 +235,9 @@ struct PhoneTaskMenu: View {
             actions.trash([task])
         }
     }
+}
+
+private extension String {
+    /// "today" as "Today".
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

@@ -82,9 +82,8 @@ struct ListsScreen: View {
         .onChange(of: env.navigator.arrivals) { namesList = false }
     }
 
-    /// Someday's tasks: until the model's own Someday lands, the open tasks
-    /// with no day (Find's "undated"), which is what Someday replaces.
-    static let somedayQuery = "undated"
+    /// Someday's tasks: Find's "someday" (`Block.isSomeday`).
+    static let somedayQuery = "someday"
 
     /// Lists' ⋯: the view, labels, Find, archived lists and Settings.
     private func options(archived: [TaskList]) -> some View {

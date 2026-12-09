@@ -127,6 +127,11 @@ struct InboxScreen: View {
         let undatedLeft = library.undatedCount(triage: env.undatedTriage, closing: env.actions.closing, now: now)
         let undated = undatedLeft > 0 ? undatedLeft : library.undatedCount(kept: [], closing: env.actions.closing, now: now)
         let selectable = (captures + snoozed).filter { !$0.isCompleted }
+        let notes = library.inbox.map { inbox in
+            env.store.blocks(inList: inbox.id).filter {
+                $0.kind == .paragraph && $0.trashID == nil && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+        } ?? []
         let pick: ((Block) -> Void)? = beside ? { self.picked = $0.id } : nil
         return OLScreen(identifier: PhoneRoute.inbox.screenIdentifier) {
             VStack(alignment: .leading, spacing: 0) {
@@ -209,6 +214,20 @@ struct InboxScreen: View {
                             .accessibilityIdentifier("inbox.snoozed")
                     }
                 }
+                // Notes captured into the Inbox, each a white card.
+                ForEach(notes) { note in
+                    Text(note.text)
+                        .font(OLFont.note)
+                        .foregroundStyle(OL.mutedStrong)
+                        .lineSpacing(4)
+                        .padding(.vertical, 14)
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(OL.Tint.panel.color, in: .rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
+                        .padding(.horizontal, OLMetrics.contentInset)
+                        .padding(.top, 14)
+                        .accessibilityIdentifier("inbox.note")
+                }
             }
             .environment(\.olRowDensity, .list)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -286,8 +305,7 @@ private struct InboxRow: View {
         let details = metadata(closing: closing)
         OLTaskChipRow(title: task.displayTitle,
                       state: PhoneTaskRow.check(for: task, closing: closing, now: now, calendar: env.settings.calendar),
-                      priority: task.isCompleted ? .none : task.priority,
-                      starred: task.isStarred && !task.isCompleted,
+                      starred: task.isFlagged && !task.isCompleted,
                       depth: depth, subtitle: details.subtitle, trailing: details.trailing,
                       onToggle: { env.actions.toggle(task) },
                       onOpen: { if let pick, !task.isCompleted { pick(task) } else { env.navigator.open(.taskDetail(task.id)) } },
@@ -317,8 +335,8 @@ private struct InboxRow: View {
         return (depth == 0 ? Self.source(of: task, now: now, calendar: calendar) : nil, nil)
     }
 
-    /// Where and when a capture came in, "Share sheet · 2 h ago". Until
-    /// tasks keep their source (PLAN.md, "Source"), when alone.
+    /// Where and when a capture came in, "Share sheet · 2 h ago", or when
+    /// alone for one that didn't record where (PLAN.md, "Source").
     static func source(of task: Block, now: Date, calendar: Calendar) -> String {
         let minutes = Int(now.timeIntervalSince(task.createdAt) / 60)
         let days = CompactText.dayOffset(from: now, to: task.createdAt, calendar: calendar)
@@ -330,7 +348,7 @@ private struct InboxRow: View {
         case (_, -6 ... -2): CompactText.weekday(task.createdAt, calendar: calendar)
         default: CompactText.day(task.createdAt, now: now, calendar: calendar)
         }
-        return when
+        return [task.source?.label, when].compactMap(\.self).joined(separator: " · ")
     }
 }
 
