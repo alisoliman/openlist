@@ -58,7 +58,7 @@ struct ListAppearanceSheet: View {
                 if env.actions.trashList(list), navigator.topRoute == .list(list.id) { navigator.pop() }
             }
         } message: {
-            Text("Its tasks go with it. Trash keeps them for 30 days.")
+            Text("Its tasks go with it. They stay in Trash until you empty it.")
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("List appearance")
@@ -67,29 +67,26 @@ struct ListAppearanceSheet: View {
 
     // MARK: Cover
 
+    /// How dark the shade over a cover photo is: white words over a white
+    /// photo under it still read at 4.5:1 (`photoShadeHex`).
+    static let photoShade = 0.58
+
+    /// A white photo under `photoShade`, as the words are read over it at worst.
+    static var photoShadeHex: UInt32 {
+        let grey = UInt32((255 * (1 - photoShade)).rounded())
+        return grey << 16 | grey << 8 | grey
+    }
+
     /// The list's cover: its colour running into the next one's, or its
     /// photo under a shade, with its mark and name in white, always readable
-    /// (`coverHexes`), and the change-photo button.
+    /// (`coverHexes`, `photoShade`), and the change-photo button. As tall as
+    /// its words need, 96 pt at least: a photo fills it, cropped, and never
+    /// makes it taller.
     private func cover(hex: UInt32, symbol: OLListSymbol?, progress: Double) -> some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         let image = list.coverData.flatMap(UIImage.init(data:))
         let (from, to) = Self.coverHexes(list.accent)
         return ZStack(alignment: .bottomLeading) {
-            Group {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .overlay(LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.5)], startPoint: .top,
-                                                endPoint: .bottom))
-                } else {
-                    LinearGradient(colors: [OLColorPair.color(from), OLColorPair.color(to)], startPoint: .topLeading,
-                                   endPoint: .bottomTrailing)
-                }
-            }
-            // A colour or photo changed cross-fades into the new one.
-            .id("\(list.accent.rawValue)-\(list.coverFilename ?? "")")
-            .transition(.opacity)
             HStack(spacing: 8) {
                 OLListMark(symbol: symbol, hex: 0xFFFFFF, progress: progress, size: 20)
                     .id(symbol?.rawValue ?? "ring")
@@ -105,6 +102,27 @@ struct ListAppearanceSheet: View {
             .padding(.vertical, 12)
         }
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .bottomLeading)
+        // Behind, so the photo's own size never sizes the cover.
+        .background {
+            Group {
+                if let image {
+                    Color.clear
+                        .overlay {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        }
+                        .clipped()
+                        .overlay(Color.black.opacity(Self.photoShade))
+                } else {
+                    LinearGradient(colors: [OLColorPair.color(from), OLColorPair.color(to)], startPoint: .topLeading,
+                                   endPoint: .bottomTrailing)
+                }
+            }
+            // A colour or photo changed cross-fades into the new one.
+            .id("\(list.accent.rawValue)-\(list.coverFilename ?? "")")
+            .transition(.opacity)
+        }
         .clipShape(shape)
         .animation(style.fading(OLStyle.smooth), value: "\(list.accent.rawValue)\(list.icon)\(list.coverFilename ?? "")")
         .accessibilityElement(children: .contain)
@@ -300,12 +318,29 @@ struct ListAppearanceSheet: View {
         return library.lists.filter { !$0.isSystemInbox && !inside.contains($0.id) && !$0.isEffectivelyArchived }
     }
 
+    /// Puts the list inside `parent` (or at the top), one step with Undo.
     private func move(under parent: UUID?) {
-        let name = parent.flatMap { env.store.list(id: $0)?.displayTitle }
-        guard env.store.moveList(list, under: parent) else { return env.haptics.play(.error) }
-        env.tray.show(name.map { "Moved “\(list.displayTitle)” into \($0)" } ?? "Moved “\(list.displayTitle)” to the top",
-                      icon: "folder", tone: .accent, seconds: 4)
-        env.haptics.play(.success)
+        let store = env.store
+        let list = list
+        let name = parent.flatMap { store.list(id: $0)?.displayTitle }
+        env.actions.perform(name.map { "Moved “\(list.displayTitle)” into \($0)" } ?? "Moved “\(list.displayTitle)” to the top",
+                            icon: "folder", tone: .accent) { changes in
+            Self.move(list, under: parent, store: store, undoManager: changes)
+        } failure: {
+            store.editorNotice ?? "Couldn’t move the list. Try again."
+        }
+    }
+
+    /// Moves `list` under `parent`, registering the move back on `undoManager`
+    /// (and the move again on its redo).
+    @discardableResult
+    static func move(_ list: TaskList, under parent: UUID?, store: Store, undoManager: UndoManager?) -> Bool {
+        let previous = list.parentListID
+        guard previous != parent, store.moveList(list, under: parent) else { return false }
+        undoManager?.registerUndo(withTarget: store) { [weak undoManager] store in
+            MainActor.assumeIsolated { _ = move(list, under: previous, store: store, undoManager: undoManager) }
+        }
+        return true
     }
 
     private func useAsTemplate(keepingRepeats: Bool) {
