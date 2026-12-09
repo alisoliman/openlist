@@ -11,6 +11,8 @@ struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
     /// The pan's state, how far it has moved across and how fast, in points
     /// a second.
     let changed: (UIGestureRecognizer.State, _ translation: CGFloat, _ velocity: CGFloat) -> Void
+    /// Off, the row doesn't swipe: a vertical scroll and taps go on as ever.
+    var isEnabled = true
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
@@ -20,7 +22,12 @@ struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
         // Continuous scrolling only: a mouse wheel's steps aren't a swipe.
         recognizer.allowedScrollTypesMask = .continuous
         recognizer.delegate = context.coordinator
+        recognizer.isEnabled = isEnabled
         return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        if recognizer.isEnabled != isEnabled { recognizer.isEnabled = isEnabled }
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {

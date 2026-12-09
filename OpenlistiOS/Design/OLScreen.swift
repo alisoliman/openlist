@@ -42,6 +42,11 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.isPresented) private var isPresented
     @Environment(\.olZoomDepth) private var zoom
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.phoneSelection) private var selection
+    @Environment(\.olSelectionScope) private var selectionScope
+    @Environment(\.olPullToSearch) private var pullToSearch
+    /// How far the page is pulled down past its top, for search.
+    @State private var pull: CGFloat = 0
     /// The page's title and way back, from its own `OLTitle` (or
     /// `olScreenTitle`) and `OLBackButton`, for the compact bar.
     @State private var titleMark: OLScreenTitleMark?
@@ -82,6 +87,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
                     .onChange(of: scrollToTop) {
                         withAnimation(style.animation(OLStyle.progress)) { proxy.scrollTo(Self.top, anchor: .top) }
                     }
+                    .modifier(PullToSearch(pull: $pull, open: selecting ? nil : pullToSearch?.open))
                 }
             } else {
                 column.frame(maxHeight: .infinity, alignment: .top)
@@ -98,10 +104,24 @@ struct OLScreen<TopBar: View, Content: View>: View {
         }
         .overlayPreferenceValue(OLScreenTrailingKey.self, alignment: .top) { trailing in
             if barPhase != .rest {
-                OLCompactBar(title: barPhase == .title ? titleMark?.text : nil, back: back, trailing: trailing?.view)
-                    .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
-                    .transition(.opacity)
+                Group {
+                    if selecting, let selection {
+                        // Scrolled, the selection's bar stays at the top.
+                        OLCompactBar(title: nil, back: nil,
+                                     trailing: AnyView(OLSelectionHeader(count: selection.count) { selection.end() }
+                                        .padding(.leading, 10)))
+                    } else {
+                        OLCompactBar(title: barPhase == .title ? titleMark?.text : nil, back: back, trailing: trailing?.view)
+                    }
+                }
+                .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
+                .transition(.opacity)
             }
+        }
+        // Selecting, a finger drawn down the right edge picks every row it
+        // passes, a tick each (`PhoneSelect`).
+        .overlay(alignment: .trailing) {
+            if selecting, let selection { OLSelectionEdge(selection: selection) }
         }
         .transformPreference(OLScreenTrailingKey.self) { $0 = nil }
         .animation(style.fading(OLStyle.press), value: barPhase)
@@ -115,6 +135,9 @@ struct OLScreen<TopBar: View, Content: View>: View {
             } else if isPresented { dismiss() }
         }
     }
+
+    /// This page is the one selecting.
+    private var selecting: Bool { selection?.isSelecting(in: selectionScope) == true }
 
     /// The workspace's word on this screen's own top bar, not a sheet's
     /// screen presented from it, which inherits the value.
@@ -165,7 +188,11 @@ struct OLScreen<TopBar: View, Content: View>: View {
                 .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
             // A page that draws its bar in its content (Task detail's poster)
             // still closes the iPad's task column with it.
-            content.environment(\.olSidebarTopBar, ownTopBar?.closesColumn == true ? ownTopBar : nil)
+            Group {
+                content
+                if selecting { OLSelectionHint().transition(.opacity) }
+            }
+            .environment(\.olSidebarTopBar, ownTopBar?.closesColumn == true ? ownTopBar : nil)
                 .scaleEffect(zoom?.scale ?? 1, anchor: .top)
                 .opacity(zoom?.share ?? 1)
         }

@@ -150,6 +150,10 @@ private struct TodayPage: View {
             }
         }
         .environment(\.olRowDensity, .today)
+        .olSelectionScope(PhoneRoute.today.screenIdentifier)
+        .olPullToSearch { navigator.openSearch() }
+        // Rows ticked, moved or trashed while selected leave the selection.
+        .onChange(of: (open + tonight).map(\.id)) { _, ids in env.selection.keep(Set(ids)) }
         // The day cleared: a moment worth feeling, once.
         .olFeedback(.success, trigger: clear) { old, new in !old && new }
         .task(id: historyWindow) { reloadHistory(historyWindow) }

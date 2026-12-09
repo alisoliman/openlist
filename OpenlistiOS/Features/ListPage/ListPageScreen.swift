@@ -21,7 +21,6 @@ struct ListPageScreen: View {
     @Environment(\.olStyle) private var style
     @Environment(\.showsWorkspaceToolbar) private var showsSidebar
     @Query private var blocks: [Block]
-    @State private var isSelecting = false
     @State private var showsDone: Bool?
     @State private var renaming = false
     @State private var name = ""
@@ -41,11 +40,15 @@ struct ListPageScreen: View {
         ScrollViewReader { scroll in screen(scroll: scroll) }
     }
 
+    /// This list's page, as its selection knows it.
+    private var selectionScope: String { PhoneSelection.scope(for: .list(listID)) ?? "" }
+
     private func screen(scroll: ScrollViewProxy) -> some View {
         let navigator = env.navigator
         let list = env.store.list(id: listID)
         let document = ListDocument(blocks: blocks, sorting: list?.sorting ?? .manual, closing: env.actions.closing)
         let page = document.page
+        let isSelecting = env.selection.isSelecting(in: selectionScope)
         let allowsTaskEntry = list?.isEffectivelyArchived == false && !isSelecting
         let items = document.items(allowsTaskEntry: allowsTaskEntry)
         let activeEntryVisible = activeSection.map { section in items.contains { $0.id == .taskEntry(section) } } ?? false
@@ -135,8 +138,9 @@ struct ListPageScreen: View {
         }
         .environment(\.olRowDensity, .list)
         .sheet(item: $sharing) { ShareSheet(item: $0) }
-        .modifier(SelectMode(isSelecting: $isSelecting, listTitle: list?.displayTitle ?? "",
-                             tasks: document.selectableTasks))
+        .olSelectionScope(selectionScope)
+        .olPullToSearch { navigator.openSearch() }
+        .onChange(of: document.selectableTasks.map(\.id)) { _, ids in env.selection.keep(Set(ids)) }
         .alert("Rename list", isPresented: $renaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
@@ -257,7 +261,7 @@ struct ListPageScreen: View {
 
     private func menu(_ list: TaskList, document: ListDocument, @ViewBuilder label: () -> some View) -> some View {
         Menu {
-            Button("Select tasks", systemImage: "checkmark.circle") { isSelecting = true }
+            Button("Select tasks", systemImage: "checkmark.circle") { env.selection.begin(in: selectionScope) }
                 .disabled(document.selectableTasks.isEmpty)
                 .accessibilityIdentifier("list.select")
             if !list.isSystemInbox {

@@ -58,6 +58,9 @@ struct OLPageBar<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
     @Environment(\.olTopBarCovered) private var covered
+    @Environment(\.phoneSelection) private var selection
+    @Environment(\.olSelectionScope) private var selectionScope
+    @Environment(\.olStyle) private var style
 
     init(@ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         self.leading = leading()
@@ -65,17 +68,29 @@ struct OLPageBar<Leading: View, Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            leading
-            Spacer(minLength: 0)
-            // Under the compact bar, which carries them, VoiceOver (and a
-            // test) finds them there, once.
-            HStack(spacing: 8) { trailing }
-                .accessibilityHidden(covered)
+        let selecting = selection?.isSelecting(in: selectionScope) == true
+        ZStack {
+            if selecting, let selection {
+                // Selecting, "3 selected" and Done take the bar (`PhoneSelect`).
+                OLSelectionHeader(count: selection.count) { selection.end() }
+                    .accessibilityHidden(covered)
+                    .transition(.opacity)
+            } else {
+                HStack(spacing: 8) {
+                    leading
+                    Spacer(minLength: 0)
+                    // Under the compact bar, which carries them, VoiceOver (and a
+                    // test) finds them there, once.
+                    HStack(spacing: 8) { trailing }
+                        .accessibilityHidden(covered)
+                }
+                .transition(.opacity)
+            }
         }
         .frame(minHeight: 44)
+        .animation(style.fading(OLStyle.snappy), value: selecting)
         .preference(key: OLScreenTrailingKey.self,
-                    value: Trailing.self == EmptyView.self ? nil : OLScreenTrailing(view: AnyView(trailing)))
+                    value: Trailing.self == EmptyView.self || selecting ? nil : OLScreenTrailing(view: AnyView(trailing)))
     }
 }
 
@@ -297,13 +312,18 @@ struct OLQuietHeader: View {
 struct OLQuietFold<Content: View>: View {
     let title: String
     var identifier: String?
+    /// How many it holds, after its words ("Done today · 3"), rolling as
+    /// it changes.
+    var count: Int?
     @Binding var isExpanded: Bool
     @ViewBuilder var content: Content
     @Environment(\.olStyle) private var style
 
-    init(_ title: String, identifier: String? = nil, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+    init(_ title: String, identifier: String? = nil, count: Int? = nil, isExpanded: Binding<Bool>,
+         @ViewBuilder content: () -> Content) {
         self.title = title
         self.identifier = identifier
+        self.count = count
         _isExpanded = isExpanded
         self.content = content()
     }
@@ -318,8 +338,17 @@ struct OLQuietFold<Content: View>: View {
                         .font(.system(size: 12, weight: .bold))
                         .frame(width: 14)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    Text(title)
-                        .font(.subheadline.weight(.medium))
+                    Group {
+                        if let count {
+                            Text("\(title) · \(count)")
+                                .monospacedDigit()
+                                .contentTransition(.numericText(value: Double(count)))
+                                .animation(style.fading(OLStyle.snappy), value: count)
+                        } else {
+                            Text(title)
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
                 }
                 .foregroundStyle(OL.muted)
                 .padding(.horizontal, OLMetrics.contentInset)
@@ -327,7 +356,7 @@ struct OLQuietFold<Content: View>: View {
                 .contentShape(.rect)
             }
             .buttonStyle(OLPressStyle())
-            .accessibilityLabel(title)
+            .accessibilityLabel(count.map { "\(title), \($0)" } ?? title)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
             if isExpanded {

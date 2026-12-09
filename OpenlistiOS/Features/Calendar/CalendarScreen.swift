@@ -56,6 +56,8 @@ private struct CalendarDaysPage: View {
             }
         }
         .environment(\.olRowDensity, .calendar)
+        .olSelectionScope(PhoneRoute.calendar.screenIdentifier)
+        .olPullToSearch { navigator.openSearch() }
         .accessibilityAction(named: "Show today’s hours") { navigator.openTimeline(on: nil) }
     }
 

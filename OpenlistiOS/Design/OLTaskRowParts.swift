@@ -307,8 +307,13 @@ struct OLTaskChipRow<DueControl: View>: View {
     /// dims and its value gives way to the undo countdown, which takes the
     /// tick back.
     var dwell: ClosedRange<Date>?
+    /// In a page's selection (`PhoneSelect`): whether it's picked, drawn in
+    /// the checkbox's place; nil out of selection.
+    var selectionMark: Bool?
 
     @State private var valueFrame: CGRect?
+    /// The dwell is ending: the row slides away (`PhoneComplete`'s step 4).
+    @State private var leaving = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.olRowDensity) private var density
     @Environment(\.olStyle) private var style
@@ -328,9 +333,12 @@ struct OLTaskChipRow<DueControl: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: density.gap) {
-            OLCheckbox(state, size: density.ring, title: title, action: onToggle)
+            if let selectionMark {
+                OLSelectionMark(isOn: selectionMark, size: density.ring)
+            } else {
+                OLCheckbox(state, size: density.ring, title: title, action: onToggle)
+            }
             content
-                .opacity(dwell == nil ? 1 : 0.55)
             if let dwell {
                 OLUndoCountdown(window: dwell, title: title, action: onToggle)
                     // Grows in; under Reduce Motion it only fades.
@@ -339,8 +347,30 @@ struct OLTaskChipRow<DueControl: View>: View {
         }
         .padding(.leading, OLMetrics.taskIndent(depth))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
+        // Step 3: the row stays, dimmed, while its tick can be undone; step
+        // 4: as the window closes it slides right 70 pt fading to .35, and
+        // goes into Done today. Under Reduce Motion it only fades.
+        .opacity(leaving ? 0.35 : dwell == nil ? 1 : 0.85)
+        .offset(x: leaving && !style.reduceMotion ? 70 : 0)
+        .overlay(alignment: .top) { OLSeparatorLine(separator: separator).opacity(leaving ? 0 : 1) }
+        .task(id: dwell) { await leave(at: dwell) }
     }
+
+    /// Slides the row away just before its dwell ends and the tick is
+    /// written, when the row leaves for Done today.
+    private func leave(at window: ClosedRange<Date>?) async {
+        guard let window else {
+            leaving = false
+            return
+        }
+        let wait = window.upperBound.timeIntervalSinceNow - Self.leaveDuration
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+        guard !Task.isCancelled else { return }
+        withAnimation(style.fading(OLStyle.snappy)) { leaving = true }
+    }
+
+    /// How long before the write the row starts to slide away.
+    static var leaveDuration: Double { 0.3 }
 
     private var content: some View {
         let label = HStack(alignment: .center, spacing: 12) {
@@ -429,9 +459,9 @@ struct OLTaskChipRow<DueControl: View>: View {
     }
 }
 
-/// A dwelling tick's way back (`PhoneComplete`'s step 3): a 28 pt circle
-/// with ✕ in it and a ring that drains over the undo window, linearly, as
-/// a timer does. Tapping it takes the tick back.
+/// A dwelling tick's way back (`PhoneComplete`'s step 3): ✕ in a ring that
+/// drains over the undo window, linearly, as a timer does, in the row's
+/// trailing place. Tapping it takes the tick back.
 struct OLUndoCountdown: View {
     let window: ClosedRange<Date>
     let title: String
@@ -441,18 +471,20 @@ struct OLUndoCountdown: View {
         Button(action: action) {
             TimelineView(.animation) { context in
                 let left = Self.left(of: window, at: context.date)
+                // PhoneComplete's ring: 26 pt across a 30 pt box, 2.5 pt on
+                // the ink at a tenth, the time left in ink round it.
                 ZStack {
-                    Circle().fill(OL.card)
-                    Circle().stroke(OL.line, lineWidth: 2)
+                    Circle().stroke(OL.Tint.wellStrong.color, lineWidth: 2.5)
                     Circle()
                         .trim(from: 0, to: left)
-                        .stroke(OL.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .stroke(OL.ink, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(OL.ink)
                 }
-                .frame(width: 28, height: 28)
+                .frame(width: 26, height: 26)
+                .frame(width: 30, height: 30)
             }
             .frame(width: 44, height: 44)
             .contentShape(.circle)
@@ -510,4 +542,29 @@ extension OLTaskChipRow where DueControl == EmptyView {
 /// in its place.
 nonisolated private enum OLTaskChipSpace {
     static let name = "OLTaskChipRow.content"
+}
+
+// MARK: - Selection
+
+/// A row's mark in a page's selection (`PhoneSelect`): the open ring, or
+/// picked, a 2 pt ink ring round a dot of the ink half its size, which
+/// springs in.
+struct OLSelectionMark: View {
+    let isOn: Bool
+    var size: CGFloat = 24
+    @Environment(\.olStyle) private var style
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(isOn ? OL.ink : OL.lineStrong, lineWidth: isOn ? 2 : 1.5)
+            Circle()
+                .fill(OL.ink)
+                .frame(width: size / 2, height: size / 2)
+                .scaleEffect(isOn ? 1 : 0.2)
+                .opacity(isOn ? 1 : 0)
+        }
+        .frame(width: size, height: size)
+        .animation(style.fading(OLStyle.snappy), value: isOn)
+        .accessibilityHidden(true)
+    }
 }
