@@ -61,8 +61,8 @@ private struct PhoneShell: View {
         // Capture and Settings are sheets: a task to finish, and options to
         // set, over the screen they came from. Settings has its own stack and
         // keeps every change as it's made, so a swipe down loses nothing.
-        // Beside the iPad's sidebar, Settings is a place in the detail column
-        // and Capture a popover from the toolbar's + (`PadWorkspace`).
+        // Beside the iPad's sidebar, Capture is a popover from the + instead
+        // (`PadWorkspace`).
         .sheet(item: rootSheet) { sheet in
             PhoneSheetContent(sheet: sheet)
                 .environment(env)
@@ -106,12 +106,15 @@ private struct PhoneShell: View {
         .onChange(of: navigator.place) { _, place in savedPlace = env.savedPlace(place) }
     }
 
-    /// The navigator's sheet, but for what the sidebar's window shows its own
-    /// way: Settings in the detail column, Capture in a popover.
+    /// The navigator's sheet, but for Capture beside the sidebar, which is a
+    /// popover from the + there.
     private var rootSheet: Binding<PhoneSheet?> {
         let navigator = env.navigator
         let usesSidebar = usesSidebar
-        return Binding(get: { usesSidebar ? nil : navigator.sheet }, set: { navigator.sheet = $0 })
+        return Binding(get: {
+            if usesSidebar, case .capture = navigator.sheet { return nil }
+            return navigator.sheet
+        }, set: { navigator.sheet = $0 })
     }
 
     /// The navigator's cover, but for Triage beside the sidebar, which is

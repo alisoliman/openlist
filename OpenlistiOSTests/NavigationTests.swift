@@ -172,39 +172,29 @@ struct NavigationTests {
         #expect(navigator.showsDock)
     }
 
-    /// Beside the iPad's sidebar Settings is a place in the detail column:
-    /// its home tab's stack, with Trash and Activity pushed inside it, back
-    /// links and all; and it moves between the sheet and the column, with
-    /// what's open inside it, as the window gains or loses the sidebar.
-    @Test func settingsIsASidebarPlaceBesideTheSidebar() {
+    /// Beside the iPad's sidebar Settings is the phone's sheet, from Today's
+    /// More (`Pad` has no Settings in its sidebar), with Trash and Activity
+    /// pushed inside it; a Settings an earlier sidebar left at the bottom
+    /// of a stack goes back into its sheet, with what's open inside it, as
+    /// the window appears.
+    @Test func settingsIsASheetBesideTheSidebar() {
         let navigator = PhoneNavigator()
         navigator.layoutChanged(usesSidebar: true)
         navigator.open(.settings)
-        #expect(navigator.sheet == nil)
-        #expect(navigator.tab == PhoneRoute.settings.home)
-        #expect(navigator.path(for: navigator.tab) == [.settings])
+        #expect(navigator.sheet == .settings)
+        #expect(navigator.path(for: navigator.tab).isEmpty)
         navigator.open(.trash)
-        #expect(navigator.path(for: navigator.tab) == [.settings, .trash])
-        #expect(navigator.screen(below: .trash) == .settings)
-        navigator.open(.activity)
-        #expect(navigator.path(for: navigator.tab) == [.settings, .trash, .activity])
-        // Settings asked for again goes back to it rather than stacking a second.
-        navigator.open(.settings)
-        #expect(navigator.path(for: navigator.tab) == [.settings])
+        #expect(navigator.settingsPath == [.trash])
 
-        navigator.open(.trash)
-        navigator.layoutChanged(usesSidebar: false)
-        #expect(navigator.sheet == .settings && navigator.settingsPath == [.trash])
-        #expect(navigator.path(for: PhoneRoute.settings.home).isEmpty)
-        navigator.layoutChanged(usesSidebar: true)
-        #expect(navigator.sheet == nil)
-        #expect(navigator.path(for: navigator.tab) == [.settings, .trash])
-
-        // Trash asked for from elsewhere opens Settings first, under it.
-        let fresh = PhoneNavigator()
-        fresh.layoutChanged(usesSidebar: true)
-        fresh.open(.trash)
-        #expect(fresh.sheet == nil && fresh.path(for: fresh.tab) == [.settings, .trash])
+        var place = PhoneNavigator.Place()
+        place.tab = .lists
+        place.lists = [.settings, .trash]
+        let restored = PhoneNavigator()
+        restored.restore(place, today: .now, hasWork: false)
+        #expect(restored.listsPath == [.settings, .trash])
+        restored.layoutChanged(usesSidebar: true)
+        #expect(restored.listsPath.isEmpty)
+        #expect(restored.sheet == .settings && restored.settingsPath == [.trash])
     }
 
     /// Beside the sidebar Triage is the Inbox's page, not a cover over the
