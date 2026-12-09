@@ -42,7 +42,11 @@ actor MCPRequest {
         }
         do {
             guard !cancelled, !registry.isStopping else { return unavailable() }
-            try await server.start(transport: transport)
+            var initializeHook: (@Sendable (Client.Info, Client.Capabilities) async throws -> Void)?
+            if let hear = configuration.onInitialize {
+                initializeHook = { @Sendable info, _ in await hear(info.name) }
+            }
+            try await server.start(transport: transport, initializeHook: initializeHook)
             guard !cancelled, !registry.isStopping else {
                 await cancel()
                 return unavailable()

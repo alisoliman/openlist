@@ -13,6 +13,8 @@ import Foundation
 public actor LocalMCPServer {
     public typealias ToolHandler =
         @Sendable (String, [String: MCPValue]) async throws -> MCPToolResult
+    /// Told the name a client gives in its `initialize` request ("Claude").
+    public typealias InitializeHandler = @Sendable (String) async -> Void
 
     private enum State {
         case stopped
@@ -33,16 +35,19 @@ public actor LocalMCPServer {
     /// should be returned with `isError: true`; thrown errors are replaced with a generic MCP error.
     /// Cancellation is cooperative: check `Task.checkCancellation()` before actor-isolated
     /// mutations, and do not detach work that should end when the endpoint is disabled.
+    /// `onInitialize` hears each client's name as it connects, so the app can
+    /// say which agent made a change; requests stay stateless.
     public init(
         port: UInt16,
         token: String,
         tools: [MCPTool],
         version: String,
+        onInitialize: InitializeHandler? = nil,
         callTool: @escaping ToolHandler
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: TransportLimits(), callTool: callTool
+            limits: TransportLimits(), callTool: callTool, onInitialize: onInitialize
         )
     }
 
@@ -172,6 +177,7 @@ struct ServerConfiguration: Sendable {
     let version: String
     let limits: TransportLimits
     let callTool: LocalMCPServer.ToolHandler
+    var onInitialize: LocalMCPServer.InitializeHandler? = nil
 
     func validate() throws {
         let tokenBytes = Array(token.utf8)

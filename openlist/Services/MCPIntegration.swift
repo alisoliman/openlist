@@ -32,9 +32,14 @@ final class MCPIntegration {
     private var generation = 0
     private var storageAvailable = false
 
-    init(store: Store, settings: AppSettings, tokenStore: any MCPTokenStorage = MCPKeychainTokenStore()) {
+    /// What agents changed, for Today's review; kept on this Mac only.
+    let agentChanges: AgentChangeLog
+
+    init(store: Store, settings: AppSettings, tokenStore: any MCPTokenStorage = MCPKeychainTokenStore(),
+         agentChangesURL: URL? = AgentChangeLog.defaultURL) {
         self.settings = settings
-        self.adapter = MCPStoreAdapter(store: store)
+        self.agentChanges = AgentChangeLog(store: store, fileURL: agentChangesURL)
+        self.adapter = MCPStoreAdapter(store: store, changeLog: agentChanges)
         self.tokenStore = tokenStore
     }
 
@@ -112,7 +117,10 @@ final class MCPIntegration {
                 let next = LocalMCPServer(
                     port: port, token: credential,
                     tools: OpenlistMCPTool.catalog(allowsWrites: settings.mcpAllowsWrites),
-                    version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
+                    version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development",
+                    onInitialize: { [weak self] client in
+                        await MainActor.run { self?.adapter.clientName = client }
+                    }
                 ) { [weak self] name, arguments in
                     guard let self else { throw CancellationError() }
                     return try await handle(name, arguments: arguments, generation: current)

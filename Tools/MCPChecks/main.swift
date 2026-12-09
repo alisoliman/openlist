@@ -144,7 +144,7 @@ if phase == "prepare" {
         "priority": 3, "starred": true, "label_ids": [uuid(labelID)],
     ]), "task")
     let root = store.block(id: rootID)!
-    check(root.priority == .high && root.isStarred && root.labelIDs == [labelID], "metadata is applied through the app Store")
+    check(root.isFlagged && root.isStarred && root.labelIDs == [labelID], "metadata is applied through the app Store, a priority as the flag")
     check(!root.includesTime && MCPDates.day(root.dueDate!) == "2030-03-10", "date-only scheduling preserves local calendar day")
     let childID = id(try call(.createTask, ["title": "Child", "parent_id": uuid(rootID)]), "task")
     check(store.block(id: childID)!.listID == workID && store.block(id: childID)!.parentID == rootID, "parent-only capture inherits the parent's list")
@@ -569,6 +569,84 @@ if phase == "prepare" {
     let aliasedTasks = try call(.listTasks, ["list_id": uuid(chainedAlias.id)])["tasks"]!.arrayValue!
     check(aliasedTasks.contains { $0.objectValue?["id"] == uuid(aliasedCaptureID) }, "MCP task filtering resolves stale Inbox IDs before matching canonical tasks")
     check(store.persistenceError == nil, "MCP writes commit to the isolated disk store")
+
+    // Openlist 2030: deadline, Someday, Tonight, one flag, source, paused repeats.
+    let proposalID = id(try call(.createTask, [
+        "title": "Draft the excellence proposal", "list_id": uuid(workID), "due_date": "2030-04-01",
+        "deadline": "2030-04-03", "tonight": true, "flagged": true,
+    ]), "task")
+    let proposal = store.block(id: proposalID)!
+    check(proposal.isEvening && MCPDates.day(proposal.dueDate!) == "2030-04-01" && MCPDates.day(proposal.deadline!) == "2030-04-03" && proposal.isFlagged,
+          "create_task takes a deadline, tonight and the flag")
+    check(proposal.source?.kind == .agent && proposal.source?.agentName == "Agent", "an agent's task keeps it as its source")
+    let proposalValue = try call(.getTask, ["task_id": uuid(proposalID)])["task"]!.objectValue!
+    check(proposalValue["deadline"] == .string("2030-04-03") && proposalValue["tonight"] == .bool(true) && proposalValue["flagged"] == .bool(true)
+          && proposalValue["someday"] == .bool(false) && proposalValue["source"]?.objectValue?["kind"] == .string("agent"),
+          "get_task returns the deadline, tonight, flag and source")
+    _ = try call(.updateTask, ["task_id": uuid(proposalID), "someday": true, "deadline": .null, "priority": 0])
+    check(proposal.isSomeday && proposal.dueDate == nil && !proposal.isEvening && proposal.deadline == nil && !proposal.isFlagged,
+          "Someday clears the day and evening; null clears the deadline; priority 0 clears the flag")
+    let somedayTasks = try call(.listTasks, ["view": "someday"])["tasks"]!.arrayValue!
+    check(somedayTasks.map { $0.objectValue?["id"] } == [uuid(proposalID)], "list_tasks lists Someday's tasks")
+    try rejects(.updateTask, ["task_id": uuid(proposalID), "someday": true, "due_date": "2030-04-02"])
+    try rejects(.updateTask, ["task_id": uuid(proposalID), "flagged": true, "priority": 0])
+    _ = try call(.updateTask, ["task_id": uuid(proposalID), "priority": 2])
+    check(proposal.isFlagged && proposal.isStarred, "an older client's priority flags the task")
+    check(try call(.listTasks, ["view": "flagged"])["tasks"]!.arrayValue!.contains { $0.objectValue?["id"] == uuid(proposalID) },
+          "list_tasks lists flagged tasks")
+    _ = try call(.updateTask, ["task_id": uuid(proposalID), "someday": false, "tonight": true])
+    check(!proposal.isSomeday && proposal.isEvening && proposal.dueDate.map { Calendar.current.isDateInToday($0) } == true,
+          "tonight with no day is this evening")
+    _ = try call(.updateTask, ["task_id": uuid(proposalID), "repeat": ["frequency": "weekly", "paused": true]])
+    check(proposal.recurrence?.isPaused == true, "a repeat can be paused")
+    let repeatValue = try call(.getTask, ["task_id": uuid(proposalID)])["task"]!.objectValue!["recurrence"]!.objectValue!
+    check(repeatValue["paused"] == .bool(true), "get_task says a repeat is paused")
+    _ = try call(.updateTask, ["task_id": uuid(proposalID), "repeat": ["frequency": "weekly", "interval": 2]])
+    check(proposal.recurrence?.isPaused == true && proposal.recurrence?.interval == 2, "a new rule keeps the pause unless it says otherwise")
+
+    // The agent change log: Today's review of what an agent did, and its Undo.
+    let logURL = storeURL.deletingLastPathComponent().appendingPathComponent("AgentChanges-\(UUID().uuidString).json")
+    let log = AgentChangeLog(store: store, fileURL: logURL)
+    adapter.changeLog = log
+    adapter.clientName = "Claude"
+    let added = try ["Pick two pilot teams", "Book a room for the January kickoff", "Outline the proposal"].map { title in
+        id(try call(.createTask, ["title": .string(title), "list_id": uuid(workID), "due_date": "2030-05-06"]), "task")
+    }
+    check(store.block(id: added[0])?.source?.agentName == "Claude", "the connected client's name is the source")
+    let flights = store.appendBlock(kind: .task, text: "Book Lisbon flights", to: DocumentContext(listID: workID))
+    flights.dueDate = Calendar.current.startOfDay(for: .now)
+    store.save()
+    _ = try call(.updateTask, ["task_id": uuid(flights.id), "due_date": "2030-05-08"])
+    check(log.review?.summary == "Claude added 3 tasks and moved 1", "the review sums up what the agent did: \(log.review?.summary ?? "none")")
+    let moved = log.change(for: flights.id)!
+    check(moved.kind == .moved && moved.before?.when == .today() && MCPDates.day(moved.after!.dueDate!) == "2030-05-08",
+          "a re-dated task is a move, with its day before and after")
+    _ = try call(.updateTask, ["task_id": uuid(flights.id), "title": "Book Lisbon flights for May"])
+    check(log.change(for: flights.id)?.kind == .moved && log.changes.count == 4, "another change to the same task folds into its entry, the move")
+    _ = try call(.updateTask, ["task_id": uuid(added[2]), "due_date": "2030-05-09"])
+    check(log.change(for: added[2])?.kind == .added, "an added task stays added when the agent then moves it")
+    check(AgentChangeLog(store: store, fileURL: logURL).changes == log.changes, "the review is kept on this Mac across launches")
+    check(log.undo(log.change(for: flights.id)!.id), "one change can be undone")
+    check(flights.text == "Book Lisbon flights" && flights.dueDate == Calendar.current.startOfDay(for: .now) && log.changes.count == 3,
+          "undoing it puts back its title and day")
+    _ = try call(.setTaskCompleted, ["task_id": uuid(added[1]), "completed": true])
+    check(log.change(for: added[1])?.kind == .added, "completing an added task keeps it added")
+    let doneID = id(try call(.createTask, ["title": "Send the agenda", "list_id": uuid(workID)]), "task")
+    let trashedID = id(try call(.createTask, ["title": "Old idea", "list_id": uuid(workID)]), "task")
+    log.keep()
+    check(log.review == nil, "Keep ends the review")
+    _ = try call(.setTaskCompleted, ["task_id": uuid(doneID), "completed": true])
+    check(log.review?.summary == "Claude completed 1 task" && store.block(id: doneID)?.isCompleted == true, "a completion is reviewed")
+    _ = try call(.trashBlock, ["block_id": uuid(trashedID)])
+    check(log.change(for: trashedID)?.kind == .trashed && store.block(id: trashedID) == nil, "a task moved to Trash is reviewed")
+    _ = try call(.createTask, ["title": "Short-lived", "list_id": uuid(workID)])
+    check(log.undoAll() == 3 && log.review == nil, "Undo all takes back every change")
+    let shortLived = try store.context.fetchCount(FetchDescriptor<Block>(predicate: #Predicate { $0.text == "Short-lived" }))
+    check(store.block(id: doneID)?.isCompleted == false && store.block(id: trashedID) != nil && shortLived == 0,
+          "the completion is reopened, the trashed task restored and the added one gone")
+    check(!FileManager.default.fileExists(atPath: logURL.path), "a finished review leaves nothing on disk")
+    adapter.changeLog = nil
+    adapter.clientName = nil
 } else if phase == "reopen" {
     let all = try store.context.fetch(FetchDescriptor<Block>())
     check(all.contains { $0.text == "Created over MCP HTTP" }, "a separate process reopens HTTP-created data")
