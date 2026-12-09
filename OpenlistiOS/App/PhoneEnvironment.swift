@@ -111,6 +111,8 @@ final class PhoneEnvironment {
         navigator = PhoneNavigator()
         actions = PhoneActions(store: store, settings: settings, calendar: calendar, clock: clock)
         links = PhoneLinkRouter(store: store, navigator: navigator, libraryID: libraryID)
+        // The Say tasks control shows when a capture is listening.
+        VoiceCapture.listeningChanged = { SayTasksState.set(listening: $0) }
         widgetPublisher = WidgetSnapshotPublisher(store: store, sources: .live(
             calendar: calendar, settings: settings, libraryID: libraryID, isAppActive: platform.isAppActive))
         widgetCommands = WidgetCommandProcessor(store: store, calendar: calendar, publisher: widgetPublisher, actions: actions)
@@ -245,10 +247,11 @@ final class PhoneEnvironment {
     }
 
     /// Refreshes the widgets when something they show changes without a save:
-    /// the accent, serif titles, the first weekday and the calendars.
+    /// the appearance, which the snapshot carries for them, the first weekday
+    /// and the calendars.
     private func watchWidgetInputs() {
         withObservationTracking {
-            _ = (settings.accent, settings.serifTitles, settings.firstWeekday, calendar.externalCalendars.revision)
+            _ = (settings.appearance, settings.firstWeekday, calendar.externalCalendars.revision)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.widgetPublisher.scheduleRefresh()
@@ -471,6 +474,10 @@ final class PhoneEnvironment {
         commitDrafts()
         actions.settleAll()
         guard hasBootstrapped else { return }
+        // Openlist never listens in the background (Capture stops as the
+        // scene leaves the foreground), so the Say tasks control stops
+        // showing Listening, whatever was left behind.
+        if toBackground { SayTasksState.set(listening: false) }
         if toBackground {
             backgroundSaveCount += 1
             saveWithBackgroundTime()

@@ -140,9 +140,14 @@ OpenlistiOS openlist Views/CalendarOverlapLayout.swift
 OpenlistiOS openlist Views/TodaySchedule.swift
 OpenlistiOS openlist Openlist.icon
 OpenlistiOS openlist OpenlistDev.icon
+OpenlistiOSWidget OpenlistWidget Design/WidgetCanvas.swift
+OpenlistiOSWidget OpenlistWidget Design/WidgetParts.swift
+OpenlistiOSWidget OpenlistWidget Design/WidgetStyle.swift
 OpenlistiOSWidget OpenlistWidget Intents/ListWidgetIntent.swift
 OpenlistiOSWidget OpenlistWidget Model/ActivityGrid.swift
 OpenlistiOSWidget OpenlistWidget Model/AgendaLayout.swift
+OpenlistiOSWidget OpenlistWidget Model/CanvasSample.swift
+OpenlistiOSWidget OpenlistWidget Model/DayNext.swift
 OpenlistiOSWidget OpenlistWidget Model/SampleSnapshot.swift
 OpenlistiOSWidget OpenlistWidget Model/SnapshotEntry.swift
 OpenlistiOSWidget OpenlistWidget Model/UpNext.swift
@@ -150,4 +155,10 @@ OpenlistiOSWidget OpenlistWidget Model/WidgetFormat.swift
 OpenlistiOSWidget OpenlistWidget Model/WidgetState.swift
 OpenlistiOSWidget OpenlistWidget Timeline/Providers.swift
 OpenlistiOSWidget OpenlistWidget Timeline/TimelineSchedule.swift
+OpenlistiOSWidget OpenlistWidget Widgets/ActivityWidget.swift
+OpenlistiOSWidget OpenlistWidget Widgets/AgendaWidget.swift
+OpenlistiOSWidget OpenlistWidget Widgets/ListWidget.swift
+OpenlistiOSWidget OpenlistWidget Widgets/QuickAddWidget.swift
 OpenlistiOSWidget OpenlistWidget Widgets/SayTasksControl.swift
+OpenlistiOSWidget OpenlistWidget Widgets/TodayWidget.swift
+OpenlistiOSWidget OpenlistWidget Widgets/UpNextWidget.swift

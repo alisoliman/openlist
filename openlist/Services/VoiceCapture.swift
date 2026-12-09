@@ -23,7 +23,15 @@ final class VoiceCapture {
         case failed(VoiceCaptureFailure)
     }
 
-    let listener = VoiceListener()
+    let listener: VoiceListener = {
+        let listener = VoiceListener()
+        listener.onActiveChange = { VoiceCapture.listeningChanged?($0) }
+        return listener
+    }()
+    /// Told when a capture starts listening, at each step of it, and when it
+    /// stops: the apps tell the Say tasks control (`SayTasksState`), which
+    /// shows it.
+    static var listeningChanged: ((Bool) -> Void)?
     /// What Apple Intelligence could do when listening started.
     private(set) var intelligence = VoiceIntelligence.unsupported
     /// Whether Apple Intelligence read the last tasks heard.
