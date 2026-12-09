@@ -98,7 +98,12 @@ struct ListPageScreen: View {
                 }
             }
         } content: {
-            if isEmpty {
+            // Steps for a list just made, suggested on this iPhone (`PhoneDraft`).
+            let offersSteps = list.map { ListSuggestedSteps.offers($0, env: env, library: library) } ?? false
+            if let list, offersSteps {
+                ListSuggestedSteps(list: list)
+            }
+            if isEmpty && !offersSteps {
                 let archived = list?.isEffectivelyArchived == true
                 // Archived, it offers its way back; a list archived with its
                 // parent comes back with the parent, as on the Mac.
