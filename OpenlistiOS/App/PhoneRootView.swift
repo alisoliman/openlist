@@ -447,9 +447,10 @@ private struct KeyboardShortcuts: View {
         let usesSidebar = usesSidebar
         // As chosen, not only as last drawn: a page's own sheet, an alert or
         // a menu over the window keeps them from acting under it.
-        let free = { !PadWindowState.isPresenting(in: PadWindowState.keyWindow) && !PadWindowState.isMenuOpen(in: PadWindowState.keyWindow) }
+        let free = { !PadWindowState.isCovered(PadWindowState.keyWindow) }
         let shortcuts = PhoneShortcuts(
-            isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty,
+            isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty
+                && !navigator.windowIsCovered,
             newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
             find: { if free() { if usesSidebar { navigator.show(.find("")) } else { navigator.open(.find("")) } } },
             select: { if free() { navigator.select($0) } },

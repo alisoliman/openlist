@@ -460,23 +460,35 @@ enum PadWindowState {
     }
 
     /// A view controller is presented from anywhere in the window, a child
-    /// that defines its own presentation context included.
+    /// that defines its own presentation context included; or the window
+    /// isn't key (a system alert, another window has the keys), or isn't
+    /// known, which counts as covered rather than free.
     static func isPresenting(in window: UIWindow?) -> Bool {
+        guard let window, window.isKeyWindow else { return true }
         func presents(_ controller: UIViewController) -> Bool {
             controller.presentedViewController != nil || controller.children.contains(where: presents)
         }
-        return window?.rootViewController.map(presents) ?? false
+        return window.rootViewController.map(presents) ?? false
     }
 
     /// A context menu or a pull-down menu is open: UIKit draws it in a
-    /// container of its own near the top of a window of the scene.
+    /// container of its own near the top of a window of the scene. A
+    /// fallback beside `isPresenting` and `isFocusing`, which see most menus
+    /// too; unknown, it counts as open.
     static func isMenuOpen(in window: UIWindow?) -> Bool {
+        guard let window else { return true }
         func holdsMenu(_ view: UIView, depth: Int) -> Bool {
-            if !view.isHidden, view.alpha > 0, String(describing: type(of: view)).contains("ContextMenu") { return true }
+            guard !view.isHidden, view.alpha > 0 else { return false }
+            if String(describing: type(of: view)).contains("ContextMenu") { return true }
             return depth < 4 && view.subviews.contains { holdsMenu($0, depth: depth + 1) }
         }
-        let windows = window?.windowScene?.windows ?? []
-        return windows.contains { !$0.isHidden && holdsMenu($0, depth: 0) }
+        return (window.windowScene?.windows ?? [window]).contains { holdsMenu($0, depth: 0) }
+    }
+
+    /// Something the navigator doesn't own covers the window: a page's own
+    /// sheet, an alert, a menu.
+    static func isCovered(_ window: UIWindow?) -> Bool {
+        isPresenting(in: window) || isMenuOpen(in: window)
     }
 
     /// The focus system (Full Keyboard Access, Tab) has an item focused.
@@ -503,7 +515,8 @@ struct PadKeysHost: ViewModifier {
     func body(content: Content) -> some View {
         let navigator = env.navigator
         let available = PadKeyGate.isAvailable(sheetUp: navigator.sheet != nil, coverUp: navigator.cover != nil,
-                                               selecting: !navigator.dockHiders.isEmpty) && !keys.isEditingText
+                                               selecting: !navigator.dockHiders.isEmpty)
+            && !keys.isEditingText && !navigator.windowIsCovered
         let commands = PadTaskKeys(
             isAvailable: available,
             hasRow: keys.focusedRow != nil,
@@ -517,7 +530,7 @@ struct PadKeysHost: ViewModifier {
             .environment(\.padKeys, keys)
             .focusedSceneValue(\.padTaskKeys, commands)
             .background {
-                PadKeyCatcher(commands: commands, isActive: available)
+                PadKeyCatcher(commands: commands, isActive: available) { navigator.windowCovered($0) }
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
             }
@@ -569,41 +582,75 @@ struct PadKeysHost: ViewModifier {
 private struct PadKeyCatcher: UIViewRepresentable {
     let commands: PadTaskKeys
     let isActive: Bool
+    /// Whether something the navigator doesn't own covers the window, as it
+    /// changes: the shell's keys and the Task menu stand down for it too.
+    let covered: (Bool) -> Void
 
     func makeUIView(context: Context) -> CatcherView { CatcherView() }
 
     func updateUIView(_ view: CatcherView, context: Context) {
         view.commands = commands
+        view.covered = covered
         view.isActive = isActive
+        view.reevaluate()
     }
 
     final class CatcherView: UIView {
         var commands: PadTaskKeys?
-        var isActive = false {
-            didSet {
-                if isActive {
-                    claim()
-                } else if isFirstResponder {
-                    // Given up for whatever takes the keys now.
-                    resignFirstResponder()
-                }
+        var covered: ((Bool) -> Void)?
+        var isActive = false
+        /// The window was covered when last looked at.
+        private var wasCovered = false
+        /// Bumped as the window is looked at again, so only the latest look
+        /// schedules the next.
+        private var looks = 0
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            let center = NotificationCenter.default
+            for name in [UIAccessibility.voiceOverStatusDidChangeNotification, UIWindow.didBecomeKeyNotification,
+                         UIWindow.didResignKeyNotification, UIFocusSystem.didUpdateNotification] {
+                center.addObserver(self, selector: #selector(somethingChanged), name: name, object: nil)
             }
         }
+
+        required init?(coder: NSCoder) { nil }
 
         override var canBecomeFirstResponder: Bool { gate.isInCharge }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            claim()
+            reevaluate()
         }
 
-        /// Becomes first responder when the keys are the page's and nothing
-        /// else could want them, never behind a sheet, a menu or a field.
-        private func claim() {
-            guard isActive, window != nil, !isFirstResponder else { return }
+        @objc private func somethingChanged() { reevaluate() }
+
+        /// Takes first responder while the gate is in charge and gives it up
+        /// whenever it isn't, for whatever has the keys then. UIKit says
+        /// nothing as a sheet, an alert or a menu goes, so while one covers
+        /// the window it looks again every half second.
+        func reevaluate() {
+            looks += 1
+            let look = looks
             DispatchQueue.main.async { [weak self] in
-                guard let self, isActive, window != nil, !isFirstResponder, gate.isInCharge else { return }
-                becomeFirstResponder()
+                guard let self, look == looks, window != nil else { return }
+                let gate = gate
+                let isCovered = PadWindowState.isCovered(window)
+                if isCovered != wasCovered {
+                    wasCovered = isCovered
+                    covered?(isCovered)
+                }
+                if gate.isInCharge {
+                    if !isFirstResponder { becomeFirstResponder() }
+                } else if isFirstResponder {
+                    resignFirstResponder()
+                }
+                if isCovered || gate.isFocusing {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                        guard let self, look == looks else { return }
+                        reevaluate()
+                    }
+                }
             }
         }
 
@@ -621,6 +668,10 @@ private struct PadKeyCatcher: UIViewRepresentable {
                 command.wantsPriorityOverSystemBehavior = PadKeyGate.wantsPriority(key)
                 return command
             }
+            func hidden(_ command: UIKeyCommand) -> UIKeyCommand {
+                command.attributes = .hidden
+                return command
+            }
             return gate.keys.flatMap { key -> [UIKeyCommand] in
                 switch key {
                 case .down: [command(key, UIKeyCommand.inputDownArrow, [], "Next Task", #selector(moveDown))]
@@ -628,7 +679,10 @@ private struct PadKeyCatcher: UIViewRepresentable {
                 case .complete: [command(key, " ", [], "Complete", #selector(complete))]
                 case .open: [command(key, "\r", [], "Open", #selector(openRow))]
                 case .changeDate: [command(key, "d", [], "Change Date…", #selector(changeDate))]
-                case .trash: [command(key, UIKeyCommand.inputDelete, .command, "Move to Trash", #selector(trash))]
+                case .trash: [command(key, UIKeyCommand.inputDelete, .command, "Move to Trash", #selector(trash)),
+                              // ⌫ arrives as backspace or as delete, by keyboard.
+                              hidden(command(key, "\u{8}", .command, "Move to Trash", #selector(trash))),
+                              hidden(command(key, "\u{7F}", .command, "Move to Trash", #selector(trash)))]
                 case .clear: [command(key, UIKeyCommand.inputEscape, [], "Deselect", #selector(clear))]
                 }
             }

@@ -78,6 +78,10 @@ final class PhoneNavigator {
     private(set) var usesSidebar = false
     /// The window's layout has been set once (`layoutChanged`).
     @ObservationIgnored private var isLaidOut = false
+    /// Something the navigator doesn't own covers the window (a page's own
+    /// sheet, an alert, a menu), so the window's keys stand down. The iPad's
+    /// key catcher keeps it (`windowCovered`).
+    private(set) var windowIsCovered = false
     /// Whether the iPad's workspace is wide enough to set a task's page in a
     /// column beside the page it was opened from (`PadWorkspace`) rather than
     /// over it, in either orientation. The workspace keeps it current with
@@ -419,6 +423,11 @@ final class PhoneNavigator {
             path.removeLast()
             setPath(path, for: tab)
         }
+    }
+
+    /// Something the navigator doesn't own came over the window, or went.
+    func windowCovered(_ covered: Bool) {
+        if windowIsCovered != covered { windowIsCovered = covered }
     }
 
     func dismissSheet() { sheet = nil }

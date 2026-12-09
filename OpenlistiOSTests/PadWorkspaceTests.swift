@@ -6,6 +6,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import UIKit
 @testable import OpenlistiOS
 
 /// The iPad's workspace (`Pad`): which windows keep the sidebar, and the
@@ -161,4 +162,31 @@ struct PadWorkspaceTests {
         #expect(!PadDrop.drop([tap.id], on: .calendar, env: env))
         #expect(PadDrop.changing([tap, piranesi], to: .calendar, today: today, calendar: calendar).isEmpty)
     }
+
+    /// The window's own checks fail closed: an unknown window, or one that
+    /// isn't key, is covered; a menu counts only where it can be seen, not
+    /// under a hidden or clear view.
+    @Test func theWindowChecksFailClosed() {
+        #expect(PadWindowState.isPresenting(in: nil))
+        #expect(PadWindowState.isMenuOpen(in: nil))
+        #expect(PadWindowState.isCovered(nil))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        #expect(PadWindowState.isPresenting(in: window), "A window that isn't key is covered")
+
+        let hidden = UIView()
+        hidden.isHidden = true
+        hidden.addSubview(FakeContextMenuView())
+        window.addSubview(hidden)
+        #expect(!PadWindowState.isMenuOpen(in: window), "A menu under a hidden view isn't open")
+        let clear = UIView()
+        clear.alpha = 0
+        clear.addSubview(FakeContextMenuView())
+        window.addSubview(clear)
+        #expect(!PadWindowState.isMenuOpen(in: window), "Nor under a clear one")
+        window.addSubview(FakeContextMenuView())
+        #expect(PadWindowState.isMenuOpen(in: window))
+    }
 }
+
+/// Stands in for UIKit's menu container, by its name.
+private final class FakeContextMenuView: UIView {}
