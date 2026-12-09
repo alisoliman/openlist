@@ -183,7 +183,7 @@ final class CaptureTriageUITests: XCTestCase {
     func testSelectOnTheInboxFilesSeveral() {
         let app = launch(route: "inbox")
         app.waitForScreen("screen.inbox", timeout: 20)
-        app.buttons["inbox.select"].tap()
+        app.pickFromMenu("inbox.more", "Select tasks")
         app.waitForScreen("screen.select")
         let rows = app.buttons.matching(identifier: "select.row")
         rows.element(boundBy: 0).tap()

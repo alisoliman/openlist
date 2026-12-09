@@ -117,8 +117,8 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(open("activity", screen: "screen.activity"))
     }
 
-    func test06_work() {
-        snap(open("work", screen: "screen.work"))
+    func test06_calendar() {
+        snap(open("calendar", screen: "screen.calendar"))
     }
 
     func test07_working() {
@@ -160,18 +160,13 @@ final class CaptureGalleryUITests: XCTestCase {
     // MARK: Lists
 
     func test13_lists_cards() {
-        let app = open("lists", screen: "screen.lists")
-        let cards = app.buttons["lists.view.cards"]
-        if cards.exists, !cards.isSelected { cards.tap() }
-        snap(app)
+        snap(open("lists", screen: "screen.lists"))
     }
 
     func test14_lists_tasks() {
         let app = open("lists", screen: "screen.lists")
-        let tasks = app.buttons["lists.view.tasks"]
-        require(tasks.waitForExistence(timeout: 5), "Lists has no Tasks view switch")
-        tasks.tap()
-        require(tasks.wait(for: \.isSelected, toEqual: true, timeout: 5), "Lists didn't switch to its Tasks view")
+        app.showListsView(tasks: true)
+        require(app.buttons["lists.filter"].waitForExistence(timeout: 5), "Lists didn't switch to every task")
         snap(app)
     }
 
@@ -191,10 +186,7 @@ final class CaptureGalleryUITests: XCTestCase {
 
     func test17_select_mode() {
         let app = open("list:Weekend in Kyoto", screen: "screen.list")
-        let select = app.buttons["list.select"]
-        for _ in 0..<4 where !(select.exists && select.isHittable) { app.swipeDown() }
-        require(select.exists, "The list page has no Select button")
-        select.tap()
+        app.pickFromMenu("list.options", "Select tasks")
         expect(app.screen("screen.select"), "Select mode")
         let rows = app.descendants(matching: .any).matching(identifier: "select.row")
         var picked = 0
@@ -385,8 +377,6 @@ final class CaptureGalleryUITests: XCTestCase {
     /// the folds come to rest clear of the dock, at every text size.
     func test33_lists_end() {
         let app = open("lists", screen: "screen.lists")
-        let cards = app.buttons["lists.view.cards"]
-        if cards.exists, !cards.isSelected { cards.tap() }
         scrollToEnd(app)
         snap(app)
     }

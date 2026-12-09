@@ -49,8 +49,7 @@ final class ListDocumentUITests: XCTestCase {
         let disclosure = app.buttons["Subtasks of Book the ryokan"]
         reveal(disclosure, in: app)
         disclosure.tap()
-        reveal(app.buttons["list.select"], in: app)
-        app.buttons["list.select"].tap()
+        app.pickFromMenu("list.options", "Select tasks")
         app.waitForScreen("screen.select")
         app.buttons["select.all"].tap()
         XCTAssertTrue(app.staticTexts["5 selected"].waitForExistence(timeout: 5))
@@ -60,8 +59,7 @@ final class ListDocumentUITests: XCTestCase {
         app.waitForScreenToClose("screen.select")
         reveal(disclosure, in: app)
         disclosure.tap()
-        reveal(app.buttons["list.select"], in: app)
-        app.buttons["list.select"].tap()
+        app.pickFromMenu("list.options", "Select tasks")
         app.waitForScreen("screen.select")
         app.buttons["select.all"].tap()
         XCTAssertTrue(app.staticTexts["7 selected"].waitForExistence(timeout: 5))
@@ -180,8 +178,7 @@ final class ListDocumentUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Get passport photos"].exists)
         snapshot(app, "\(prefix)-subtasks-expanded")
 
-        reveal(app.buttons["list.select"], in: app)
-        app.buttons["list.select"].tap()
+        app.pickFromMenu("list.options", "Select tasks")
         app.waitForScreen("screen.select")
         app.buttons["select.all"].tap()
         XCTAssertTrue(app.staticTexts["3 selected"].waitForExistence(timeout: 5))
@@ -200,7 +197,10 @@ final class ListDocumentUITests: XCTestCase {
         let note = app.staticTexts["Keep the train confirmation here."]
         reveal(note, in: app)
         XCTAssertFalse(app.staticTexts["Nothing here yet"].exists, "Prose is document content even without tasks")
-        XCTAssertFalse(app.buttons["list.select"].isEnabled)
+        app.buttons["list.options"].tap()
+        XCTAssertTrue(app.buttons["Select tasks"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Select tasks"].isEnabled)
+        app.dismissMenu()
         snapshot(app, "\(prefix)-paragraph-only")
     }
 

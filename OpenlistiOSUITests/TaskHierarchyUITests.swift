@@ -8,7 +8,7 @@ final class TaskHierarchyUITests: XCTestCase {
         let app = XCUIApplication.reviewSession()
         app.launch()
         let today = app.waitForScreen("screen.today", timeout: 45)
-        XCTAssertEqual(app.screen("today.progress").value as? String, "2 of 13 done")
+        XCTAssertEqual(app.dock("today").value as? String, "15% done")
 
         let parent = today.buttons["Book the ryokan"]
         let undated = today.buttons["Email Kasuga about the tatami room"]

@@ -89,7 +89,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
         sidebar("lists", in: app).tap()
         app.waitForScreen("screen.lists")
-        app.buttons["lists.view.tasks"].tap()
+        app.showListsView(tasks: true)
         let filter = app.buttons["lists.filter"]
         for _ in 0..<5 where !filter.isHittable { app.swipeUp() }
         filter.tap()
@@ -126,8 +126,8 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.inbox")
         XCTAssertTrue(inbox.isSelected)
         XCTAssertFalse(sidebar("today", in: app).isSelected)
-        sidebar("work", in: app).tap()
-        app.waitForScreen("screen.work")
+        sidebar("calendar", in: app).tap()
+        app.waitForScreen("screen.calendar")
         sidebar("lists", in: app).tap()
         app.waitForScreen("screen.lists")
         sidebar("find", in: app).tap()

@@ -13,7 +13,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertFalse(app.buttons["capture.voiceDone"].exists)
         XCTAssertFalse(app.screen("screen.capture").buttons["Add"].isEnabled)
         app.screen("screen.capture").buttons["Cancel"].tap()
-        assertInboxCount("6 to triage", app: app)
+        assertInboxCount(6, app: app)
     }
 
     func testLongPressStartsListeningAndReleaseDoesNotTapOrStop() {
@@ -29,7 +29,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textViews["capture.field"].value as? String, "Water the ferns")
         app.discardCapture()
-        assertInboxCount("6 to triage", app: app)
+        assertInboxCount(6, app: app)
     }
 
     func testAutomaticSaveUsesNormalFeedbackAndUndo() {
@@ -37,7 +37,7 @@ final class VoiceCaptureUITests: XCTestCase {
         chooseAutomaticSave(app)
         app.buttons["settings.done"].tap()
         app.waitForScreenToClose("screen.settings")
-        assertInboxCount("6 to triage", app: app)
+        assertInboxCount(6, app: app)
         app.dock("capture").press(forDuration: 0.7)
         XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
         app.buttons["capture.voiceDone"].tap()
@@ -64,7 +64,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         // No delay: the outgoing toast must not catch the next dock tap.
-        assertInboxCount("6 to triage", app: app)
+        assertInboxCount(6, app: app)
         XCTAssertFalse(app.buttons["Water the ferns"].exists)
         XCTAssertFalse(app.buttons["Buy compost"].exists)
     }
@@ -78,7 +78,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
         app.buttons["capture.voiceDone"].tap()
         app.waitForScreenToClose("screen.capture")
-        assertInboxCount("7 to triage", app: app)
+        assertInboxCount(7, app: app)
         XCTAssertEqual(app.buttons.matching(identifier: "Water the ferns").count, 1)
         app.dock("capture").tap()
         XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
@@ -95,7 +95,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(app.screen("capture.heard").waitForExistence(timeout: 5))
         XCTAssertTrue(app.screen("screen.capture").buttons["Add 2"].isEnabled)
         app.discardCapture()
-        assertInboxCount("6 to triage", app: app)
+        assertInboxCount(6, app: app)
     }
 
     func testNoSpeechDoesNotSaveInAutomaticMode() {
@@ -109,7 +109,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.screen("screen.capture").buttons["Add"].isEnabled)
         app.screen("screen.capture").buttons["Cancel"].tap()
-        assertInboxCount("6 to triage", app: app)
+        assertInboxCount(6, app: app)
     }
 
     func testAutomaticSaveSettingDoesNotSaveATypedDraft() {
@@ -129,7 +129,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "Keep typing this task")
         app.discardCapture()
-        assertInboxCount("7 to triage", app: app)
+        assertInboxCount(7, app: app)
         XCTAssertTrue(app.buttons["Water the ferns"].exists)
         XCTAssertFalse(app.buttons["Keep typing this task"].exists)
     }
@@ -143,7 +143,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
         app.screen("screen.capture").buttons["Cancel"].tap()
         app.waitForScreenToClose("screen.capture")
-        assertInboxCount("6 to triage", app: app)
+        assertInboxCount(6, app: app)
     }
 
     func testVoicePreferenceSurvivesRelaunch() {
@@ -166,9 +166,11 @@ final class VoiceCaptureUITests: XCTestCase {
         app.buttons["Save automatically"].tap()
     }
 
-    private func assertInboxCount(_ count: String, app: XCUIApplication) {
-        app.dock("inbox").tap()
-        app.waitForScreen("screen.inbox")
-        XCTAssertTrue(app.staticTexts[count].waitForExistence(timeout: 5))
+    /// The Inbox's ink button names how many captures wait: "File 7 tasks".
+    private func assertInboxCount(_ count: Int, app: XCUIApplication) {
+        app.openInbox()
+        let file = app.buttons["inbox.triage"]
+        XCTAssertTrue(file.waitForExistence(timeout: 5))
+        XCTAssertEqual(file.label, count == 1 ? "File 1 task" : "File \(count) tasks")
     }
 }
