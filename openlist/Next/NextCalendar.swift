@@ -121,6 +121,9 @@ enum NXCal {
     /// A planned task's grey block, the ink at 14%.
     static let taskFill = NX.ink(0.14)
 
+    /// The "+N" list's height: its rows', scrolling past ten.
+    static func moreHeight(rows: Int) -> CGFloat { min(CGFloat(rows) * 32 + 14, 334) }
+
     /// Whether `title` wraps between its words on lines `width` wide: when
     /// a word is wider than that, the title keeps to one line, cut short,
     /// rather than breaking the word.
@@ -128,7 +131,8 @@ enum NXCal {
         guard width.isFinite else { return true }
         let font = NSFont.systemFont(ofSize: NXType.callout, weight: .semibold)
         return title.split(whereSeparator: \.isWhitespace).allSatisfy {
-            (String($0) as NSString).size(withAttributes: [.font: font]).width <= width
+            // A point to spare for glyphs rounding up as SwiftUI lays them out.
+            (String($0) as NSString).size(withAttributes: [.font: font]).width + 1 <= width
         }
     }
 }
@@ -204,6 +208,7 @@ private struct NXCalendarWeek: View {
     let dates: [Date]
     let now: Date
     @State private var meetings = NXCalendarMeetings()
+    @Environment(NXCalendarHidden.self) private var hidden
     /// The hour height when the pinch began.
     @State private var pinchBase: CGFloat?
 
@@ -219,7 +224,10 @@ private struct NXCalendarWeek: View {
         let blocksByDay = Dictionary(grouping: blocks) { calendar.startOfDay(for: $0.start) }
         let eventsByDay = Dictionary(grouping: events) { calendar.startOfDay(for: $0.start) }
         var seen = Set<UUID>()
-        let anchors = Set(blocks.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
+        // Where the page scrolls to for a task: its first block in view, not one in a "+N".
+        let pilled = Set(hidden.blocks.values.joined())
+        let anchors = Set(blocks.filter { !pilled.contains($0.id) }
+            .sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
             .filter { seen.insert($0.taskID).inserted }.map(\.id))
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -462,6 +470,7 @@ private struct NXDayColumn: View {
                 if hidden.blocks[date, default: []] != ids { hidden.blocks[date] = ids }
             }
         }
+        .onDisappear { hidden.blocks[date] = nil }
         .onDrop(of: [NXCalendarDrag.type], delegate: NXDayDrop(date: date, range: range, hourHeight: hourHeight, drag: drag,
                                                                workbench: env.workbench, session: env.navigator.blockDragSessionID,
                                                                calendar: calendar))
@@ -1422,8 +1431,7 @@ private struct NXCalendarMore: View {
                 }
                 .padding(8)
             }
-            // Its rows' height, scrolling past ten.
-            .frame(width: 280, height: min(CGFloat(entries.count) * 32 + 14, 334))
+            .frame(width: 280, height: NXCal.moreHeight(rows: entries.count))
         }
     }
 

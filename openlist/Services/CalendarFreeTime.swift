@@ -177,22 +177,46 @@ enum CalendarFreeTime {
             frames[item.id] = DayFrame(x: place.x, width: place.width, layer: layer[item.id] ?? 0)
         }
 
+        // A zero-length item still goes on for a point, so two at once don't
+        // share one column.
+        let reach = { (item: DayItem) in max(item.end, item.top + 1) }
+        // The columns in view, by their best item: past `keep`, the rest go
+        // in the pill.
+        func visible(_ columns: [[DayItem]], region: CGFloat) -> [Int] {
+            let fits = Int((region + sharedGap) / (sharedMinimumWidth + sharedGap))
+            guard region > 0, columns.count > max(1, fits) else { return Array(columns.indices) }
+            let keep = max(1, Int((region - min(overflowWidth, region)) / (sharedMinimumWidth + sharedGap)))
+            let best = { (index: Int) in columns[index].map(\.priority).min() ?? 2 }
+            return columns.indices.sorted { (best($0), $0) < (best($1), $1) }.prefix(keep).sorted()
+        }
         struct Bunch {
             let top: Double
             let depth: Int
             var columns: [[DayItem]]
-            func isGoing(at top: Double) -> Bool { columns.contains { $0.contains { $0.end > top } } }
+            /// Once its items have started together, the columns a later
+            /// item may take: only ones in view, never one the pill hides.
+            var open: [Int]?
         }
         var bunches: [Bunch] = []
         for item in visual where narrow(item) {
-            let going = bunches.indices.filter { bunches[$0].isGoing(at: item.top) }
+            let going = bunches.indices.filter { index in bunches[index].columns.contains { $0.contains { reach($0) > item.top } } }
             if let latest = going.last {
-                if let free = bunches[latest].columns.firstIndex(where: { ($0.last?.end ?? 0) <= item.top }) {
-                    bunches[latest].columns[free].append(item)
+                if item.top < bunches[latest].top + Double(cascadeTitleRoom) {
+                    if let free = bunches[latest].columns.firstIndex(where: { ($0.last.map(reach) ?? 0) <= item.top }) {
+                        bunches[latest].columns[free].append(item)
+                    } else {
+                        bunches[latest].columns.append([item])
+                    }
                     continue
                 }
-                if item.top < bunches[latest].top + Double(cascadeTitleRoom) {
-                    bunches[latest].columns.append([item])
+                // Its columns are settled: those in view at the narrowest
+                // its indent could leave it, which the pass below keeps.
+                if bunches[latest].open == nil {
+                    let region = max(0, width - 6 - cascadeIndent * CGFloat(bunches[latest].depth))
+                    bunches[latest].open = visible(bunches[latest].columns, region: region)
+                }
+                if let free = bunches[latest].open?.first(where: { (bunches[latest].columns[$0].last.map(reach) ?? 0) <= item.top }) {
+                    bunches[latest].columns[free].append(item)
                     continue
                 }
             }
@@ -206,15 +230,8 @@ enum CalendarFreeTime {
             let start = 3 + step * CGFloat(bunch.depth)
             let region = max(0, width - 3 - start)
             let count = bunch.columns.count
-            let fits = Int((region + sharedGap) / (sharedMinimumWidth + sharedGap))
-            var shown = Array(bunch.columns.indices)
-            var pill: CGFloat = 0
-            if region > 0, count > max(1, fits) {
-                pill = min(overflowWidth, region)
-                let keep = max(1, Int((region - pill) / (sharedMinimumWidth + sharedGap)))
-                let best = { (index: Int) in bunch.columns[index].map(\.priority).min() ?? 2 }
-                shown = bunch.columns.indices.sorted { (best($0), $0) < (best($1), $1) }.prefix(keep).sorted()
-            }
+            let shown = visible(bunch.columns, region: region)
+            let pill: CGFloat = shown.count < count ? min(overflowWidth, region) : 0
             let gaps = sharedGap * CGFloat(shown.count - 1) + (pill > 0 ? sharedGap : 0)
             let column = max(0, (region - pill - gaps) / CGFloat(shown.count))
             for (slot, index) in shown.enumerated() {
