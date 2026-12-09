@@ -90,8 +90,10 @@ struct CaptureScreen: View {
         Group {
             if showsDatePanel {
                 ScrollView {
+                    // Only while it's up: going, the field measures the sheet,
+                    // and two measures at once would chase each other.
                     datePanel(parse, snapshot: snapshot)
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if showsDatePanel { height = $0 } }
                 }
                 .frame(idealHeight: height)
                 .scrollBounceBehavior(.basedOnSize)
@@ -99,7 +101,7 @@ struct CaptureScreen: View {
             } else if scrolls {
                 ScrollView {
                     capture(parse, snapshot: snapshot)
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !showsDatePanel { height = $0 } }
                 }
                 // As tall as what it holds, as far as there's room.
                 .frame(idealHeight: height)

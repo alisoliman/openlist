@@ -93,11 +93,13 @@ struct NavigationTests {
         navigator.open(.capture(request))
         navigator.open(.capture(CaptureRequest(listens: true)))
         #expect(navigator.sheet == .capture(request))
+        #expect(navigator.captureListenRequestID == request.id, "Over a draft, its own Capture listens")
         navigator.dismissSheet()
+        // On its own, saying a task is voice's page (`PhoneVoice`).
         let voice = CaptureRequest(listens: true)
         navigator.open(.capture(voice))
-        navigator.open(.capture(CaptureRequest()))
-        #expect(navigator.sheet == .capture(voice))
+        #expect(navigator.voice == voice)
+        #expect(navigator.sheet == nil)
     }
 
     @Test func hoursReplaceCalendarsDaysInPlace() {

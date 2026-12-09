@@ -22,6 +22,11 @@ extension XCUIApplication {
                 return
             }
         }
+        // At the largest text sizes the sheet scrolls, and a drag can scroll
+        // it instead: Esc puts it away as a swipe would.
+        if screen("screen.capture").exists, !buttons["Discard"].exists {
+            typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        }
     }
 
     /// Cancels Capture holding a draft: swiping it away asks first, and
