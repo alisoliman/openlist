@@ -1012,6 +1012,9 @@ extension Workbench {
     func newTask() {
         if navigator.route == .today, !isTaskPageOpen, !captureOpen {
             composerFocusRequest += 1
+        } else if case .list = navigator.route, document != nil, !isTaskPageOpen, !captureOpen {
+            // A list's composer line, at the end of its document.
+            composerFocusRequest += 1
         } else {
             openCapture()
         }

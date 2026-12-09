@@ -267,7 +267,8 @@ final class AppEnvironment {
     /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
     /// "task:<title>" (its list with the task's details), "card:<title>" (its
     /// list with the task open into its card), "nested:<title>" (with a list
-    /// and an archived list made inside it), "search:<query>",
+    /// and an archived list made inside it), "compose:<title>|<typed>" (typed
+    /// into its composer line, "↵" at the end for Return), "search:<query>",
     /// "actions" (the palette), "new-task:<text>", "quick-add" ("quick-add:<text>" typed), "today-schedule"
     /// (Today with its schedule shown),
     /// "date:<title>" (Today, with the date panel open on that task's row,
@@ -304,6 +305,25 @@ final class AppEnvironment {
             archived.isArchived = true
             store.save()
             workbench.go(.list(parent.id))
+        case "compose":
+            // "compose:<list title>|<typed>": the list's composer line, typed
+            // into a key at a time; a final "↵" presses Return there.
+            let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
+            guard let list = store.allLists().first(where: { $0.displayTitle == pieces.first }) else { break }
+            workbench.go(.list(list.id))
+            let typed = pieces.count > 1 ? pieces[1] : ""
+            Self.later(1.2) { [workbench] in workbench.composerFocusRequest += 1 }
+            Self.later(1.8) {
+                let returns = typed.hasSuffix("↵")
+                func field() -> NSTextView? {
+                    (NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain })?.firstResponder as? NSTextView
+                }
+                for character in returns ? String(typed.dropLast()) : typed {
+                    field()?.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+                    try? await Task.sleep(for: .milliseconds(80))
+                }
+                if returns { field()?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+            }
         case "card":
             // The task's list, with the task open into its card (MacList).
             let kind = BlockKind.task.rawValue
@@ -366,10 +386,10 @@ final class AppEnvironment {
         }
     }
 
-    private static func later(_ seconds: Double, _ body: @escaping @MainActor () -> Void) {
+    private static func later(_ seconds: Double, _ body: @escaping @MainActor () async -> Void) {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
-            body()
+            await body()
         }
     }
     #endif

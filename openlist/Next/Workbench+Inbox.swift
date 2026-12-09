@@ -193,7 +193,11 @@ extension Workbench {
         let name = undoManager.undoActionName
         undoManager.registerUndo(withTarget: self) { workbench in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async { workbench.focusID = id }
+                // Once the capture is back in its row, which a restore from
+                // Trash takes a moment to bring.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    if workbench.inboxLeaving[id] == nil { workbench.focusID = id }
+                }
             }
         }
         undoManager.setActionName(name)

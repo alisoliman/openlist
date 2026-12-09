@@ -148,6 +148,13 @@ private struct NXDocumentLines: View {
             }
         }
         .onDisappear { if workbench.document === editor { workbench.document = nil } }
+        // N and ⌘N start the composer line, as a click on it does.
+        .onChange(of: workbench.composerFocusRequest) {
+            guard workbench.document === editor else { return }
+            composer.adding = true
+            editor.appendTask()
+            composer.adding = false
+        }
         .onChange(of: blocks.map(\.id)) { _, ids in contents.retain(Set(ids)) }
         // The line a search hit or link lands on lights up as the design's
         // fresh rows do, then fades, once search has stepped aside.
