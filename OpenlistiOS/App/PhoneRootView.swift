@@ -246,14 +246,10 @@ struct PhoneTabStack: View {
         }
     }
 
-    /// Calendar's seven days, or a day's hours pinched in from them. The two
-    /// cross-fade.
+    /// Calendar's seven days, or a day's hours pinched in from them
+    /// (`CalendarZoom`).
     private var calendar: some View {
-        Group {
-            if env.navigator.calendarMode == .hours { TimelineScreen() } else { CalendarScreen() }
-        }
-        .transition(.opacity)
-        .animation(style.fading(OLStyle.press), value: env.navigator.calendarMode)
+        CalendarZoom(navigator: env.navigator)
     }
 }
 
@@ -454,5 +450,73 @@ struct TrayHost: View {
         // dismissed it must not swallow a tap intended for the tab below.
         .allowsHitTesting(tray.message != nil)
         .animation(style.fading(OLStyle.progress), value: tray.message?.id)
+    }
+}
+
+/// Calendar's two depths, the seven days and a day's hours, as one zoom
+/// (PLAN.md, "Calendars: pinch zooms continuously between days and hours"):
+/// pinching out of the days grows them and brings the hours up through
+/// them as the fingers spread, pinching in on the hours does the reverse,
+/// and letting go settles on whichever is nearer. A tap on a day's name or
+/// the hours' "7 days" goes the same way at once. Reduce Motion cross-fades
+/// instead of scaling.
+private struct CalendarZoom: View {
+    let navigator: PhoneNavigator
+    @Environment(\.olStyle) private var style
+    /// How far a pinch under way has gone toward the other depth, 0…1. A
+    /// pinch that's cancelled springs back on its own.
+    @GestureState(resetTransaction: Transaction(animation: OLStyle.snappy)) private var pinch: Double?
+    /// Where the zoom is, 0 for the days and 1 for the hours.
+    @State private var depth: Double = 0
+    /// Just zoomed: the fingers lifting from the pinch don't tap the page
+    /// that came up under them.
+    @State private var settling = false
+
+    var body: some View {
+        let hours = navigator.calendarMode == .hours
+        let target: Double = hours ? 1 : 0
+        let shown = pinch.map { hours ? 1 - $0 : $0 } ?? target
+        ZStack {
+            if shown < 1 || depth < 1 {
+                CalendarScreen()
+                    .scaleEffect(style.reduceMotion ? 1 : 1 + 0.25 * shown, anchor: .top)
+                    .opacity(1 - shown)
+                    .allowsHitTesting(!hours && pinch == nil && !settling)
+                    .accessibilityHidden(hours)
+            }
+            if shown > 0 || depth > 0 {
+                TimelineScreen()
+                    .scaleEffect(style.reduceMotion ? 1 : 0.85 + 0.15 * shown, anchor: .top)
+                    .opacity(shown)
+                    .allowsHitTesting(hours && pinch == nil && !settling)
+                    .accessibilityHidden(!hours)
+            }
+        }
+        .simultaneousGesture(
+            MagnifyGesture()
+                .updating($pinch) { value, pinch, _ in
+                    pinch = Self.share(value.magnification, fromHours: hours)
+                }
+                .onEnded { value in
+                    guard Self.share(value.magnification, fromHours: hours) > 0.35 else { return }
+                    settling = true
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(400))
+                        settling = false
+                    }
+                    withAnimation(style.fading(OLStyle.snappy)) {
+                        if hours { navigator.showCalendarDays() } else { navigator.openTimeline(on: nil) }
+                    }
+                }
+        )
+        .onChange(of: target, initial: true) { _, new in
+            withAnimation(style.fading(OLStyle.snappy)) { depth = new }
+        }
+    }
+
+    /// Out of the days, in from the hours: how far toward the other depth.
+    static func share(_ magnification: CGFloat, fromHours: Bool) -> Double {
+        let share = fromHours ? (1 - magnification) / 0.5 : (magnification - 1) / 0.6
+        return min(1, max(0, share))
     }
 }

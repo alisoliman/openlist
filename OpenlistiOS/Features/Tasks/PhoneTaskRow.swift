@@ -77,7 +77,8 @@ struct PhoneTaskRow: View {
                       onToggle: { actions.toggle(task) },
                       onOpen: { env.navigator.open(.taskDetail(task.id)) },
                       dueControl: Self.dueMenu(for: task, trailing: trailing, closing: closing, style: .chip),
-                      isOpen: isOpen)
+                      isOpen: isOpen,
+                      dwell: closing ? actions.dwells[task.id] : nil)
             .background(isOpen ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)

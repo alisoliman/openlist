@@ -124,7 +124,7 @@ struct OLListShelfCard: View {
             .contentShape(.rect(cornerRadius: OLMetrics.cardRadius))
             .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
         }
-        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+        .buttonStyle(OLPressStyle(hover: .lift))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityValue(detail)

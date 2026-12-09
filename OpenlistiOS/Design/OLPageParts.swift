@@ -30,7 +30,7 @@ struct OLRoundButton: View {
 
     var body: some View {
         Button(action: action) { OLRoundGlyph(symbol: symbol) }
-            .buttonStyle(OLPressStyle(scale: 0.96))
+            .buttonStyle(OLPressStyle())
             .accessibilityLabel(label)
             .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
             .accessibilityHidden(covered)
@@ -156,6 +156,7 @@ struct OLEventLine: View {
 struct OLFilePill: View {
     let count: Int
     let action: () -> Void
+    @Environment(\.olStyle) private var style
 
     var body: some View {
         Button(action: action) {
@@ -178,7 +179,8 @@ struct OLFilePill: View {
             .background(OL.Tint.pill.color, in: .capsule)
             .contentShape(.capsule)
         }
-        .buttonStyle(OLPressStyle(scale: 0.98))
+        .buttonStyle(OLPressStyle())
+        .animation(style.fading(OLStyle.snappy), value: count)
         .accessibilityLabel(count == 1 ? "1 task to file" : "\(count) tasks to file")
         .accessibilityHint("Opens the Inbox")
         .accessibilityIdentifier("today.toFile")
@@ -243,7 +245,7 @@ struct OLUpNext: View {
                     .background(OL.Tint.wellStrong.color, in: .circle)
                     .contentShape(.circle)
             }
-            .buttonStyle(OLPressStyle(scale: 0.96))
+            .buttonStyle(OLPressStyle())
             .accessibilityLabel(playLabel)
             .accessibilityIdentifier("today.upNext.play")
         }
@@ -305,7 +307,7 @@ struct OLQuietFold<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(style.animation(OLStyle.fold)) { isExpanded.toggle() }
+                withAnimation(style.fading(OLStyle.fold)) { isExpanded.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "chevron.right")
@@ -324,8 +326,12 @@ struct OLQuietFold<Content: View>: View {
             .accessibilityLabel(title)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
-            if isExpanded { content }
+            if isExpanded {
+                content
+                    .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+            }
         }
+        .clipped()
     }
 }
 
@@ -333,7 +339,7 @@ struct OLQuietFold<Content: View>: View {
 
 /// Task rows straight on the page, as the canvas lays them out: Today's
 /// with a hairline above each (and above the first), a list's without.
-struct OLPageRows<Item: Identifiable, Row: View>: View {
+struct OLPageRows<Item: Identifiable, Row: View>: View where Item.ID: Equatable {
     let items: [Item]
     var lined = true
     var lazy = false
@@ -349,6 +355,8 @@ struct OLPageRows<Item: Identifiable, Row: View>: View {
         self.row = row
     }
 
+    @Environment(\.olStyle) private var style
+
     var body: some View {
         Group {
             if lazy {
@@ -358,11 +366,16 @@ struct OLPageRows<Item: Identifiable, Row: View>: View {
             }
         }
         .padding(.horizontal, OLMetrics.contentInset)
+        // Rows never jump: one added fades in where it goes, one done slides
+        // right as it fades and the rest close up (PLAN.md, "Finishing").
+        .animation(style.fading(OLStyle.snappy), value: items.map(\.id))
     }
 
     private var rows: some View {
         ForEach(items) { item in
             row(item, lined ? .inset(OLMetrics.taskIndent(depth(item))) : .none)
+                .transition(style.reduceMotion ? .opacity
+                    : .asymmetric(insertion: .opacity, removal: .offset(x: 70).combined(with: .opacity)))
         }
     }
 }
@@ -393,9 +406,11 @@ struct OLListRing: View {
     let hex: UInt32
     let progress: Double
     var size: CGFloat = 28
+    /// Fills from nothing the first time it shows (Lists' tiles).
+    var drawsIn = false
 
     var body: some View {
-        OLProgressGlyph(progress: progress)
+        OLProgressGlyph(progress: progress, drawsIn: drawsIn)
             .foregroundStyle(OLColorPair.color(hex))
             .frame(width: size, height: size)
     }
@@ -420,6 +435,7 @@ struct OLInboxMark: View {
 struct OLInboxCard: View {
     let count: Int
     let action: () -> Void
+    @Environment(\.olStyle) private var style
 
     var body: some View {
         Button(action: action) {
@@ -444,7 +460,8 @@ struct OLInboxCard: View {
             .background(OL.Tint.panel.color, in: .rect(cornerRadius: 24, style: .continuous))
             .contentShape(.rect(cornerRadius: 24, style: .continuous))
         }
-        .buttonStyle(OLPressStyle(scale: 0.98))
+        .buttonStyle(OLPressStyle())
+        .animation(style.fading(OLStyle.snappy), value: count)
         .accessibilityLabel("Inbox")
         .accessibilityValue(count == 0 ? "" : count == 1 ? "1 to file" : "\(count) to file")
         .accessibilityIdentifier("lists.inbox")
@@ -463,7 +480,7 @@ struct OLListTileCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 22) {
-                OLListRing(hex: hex, progress: progress)
+                OLListRing(hex: hex, progress: progress, drawsIn: true)
                 Text(title)
                     .font(OLFont.rowTitle.weight(.semibold))
                     .foregroundStyle(OL.ink)
@@ -476,7 +493,7 @@ struct OLListTileCard: View {
             .contentShape(.rect(cornerRadius: 24, style: .continuous))
             .contentShape(.hoverEffect, .rect(cornerRadius: 24, style: .continuous))
         }
-        .buttonStyle(OLPressStyle(scale: 0.98))
+        .buttonStyle(OLPressStyle())
         .accessibilityLabel(title)
         .accessibilityValue(value ?? "")
     }
@@ -504,6 +521,6 @@ struct OLChipLink: View {
             .padding(.vertical, 4)
             .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
     }
 }

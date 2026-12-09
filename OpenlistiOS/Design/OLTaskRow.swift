@@ -49,7 +49,7 @@ struct OLCheckbox: View {
                 .contentShape(.circle)
                 .contentShape(.hoverEffect, .circle)
         }
-        .buttonStyle(OLPressStyle(scale: 0.9))
+        .buttonStyle(OLPressStyle())
         .frame(width: size, height: size)
         .accessibilityLabel(state == .done ? "Reopen \(title)" : state == .selected ? "Deselect \(title)" : "Complete \(title)")
         .accessibilityValue(spokenValue)
@@ -88,7 +88,8 @@ struct OLCheckmark: View {
                 .opacity(state.isFilled ? 1 : 0)
         }
         .frame(width: size, height: size)
-        .animation(style.animation(OLStyle.checkbox), value: state)
+        // The tick draws in; under Reduce Motion it fades in as quickly.
+        .animation(style.fading(OLStyle.snappy), value: state)
         // A tick lands: the box gives under the finger and springs back a
         // little past full size as a ring of green goes out from it and
         // fades, the one reward a task list owes every finished task. Under

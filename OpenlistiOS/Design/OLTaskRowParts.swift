@@ -303,6 +303,10 @@ struct OLTaskChipRow<DueControl: View>: View {
     /// Its task is open beside the row (an iPad's task column): the row's
     /// button reads as selected.
     var isOpen = false
+    /// Ticked and dwelling until written (`PhoneComplete`'s step 3): the row
+    /// dims and its value gives way to the undo countdown, which takes the
+    /// tick back.
+    var dwell: ClosedRange<Date>?
 
     @State private var valueFrame: CGRect?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -319,6 +323,11 @@ struct OLTaskChipRow<DueControl: View>: View {
         HStack(alignment: .center, spacing: density.gap) {
             OLCheckbox(state, size: density.ring, title: title, action: onToggle)
             content
+                .opacity(dwell == nil ? 1 : 0.55)
+            if let dwell {
+                OLUndoCountdown(window: dwell, title: title, action: onToggle)
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            }
         }
         .padding(.leading, OLMetrics.taskIndent(depth))
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -349,7 +358,7 @@ struct OLTaskChipRow<DueControl: View>: View {
                 if under, let value { valueView(value) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !under, let value { valueView(value) }
+            if !under, dwell == nil, let value { valueView(value) }
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: density.rowHeight, alignment: .leading)
@@ -362,14 +371,25 @@ struct OLTaskChipRow<DueControl: View>: View {
                 .accessibilityValue(spokenMeta)
                 .accessibilityHint(openHint)
                 .accessibilityAddTraits(isOpen ? .isSelected : [])
-            if let dueControl, let valueFrame, value != nil {
+            if let dueControl, let valueFrame, value != nil, dwell == nil {
                 // Centred on the value it draws, at least the target's size.
                 let target = OLTaskRowMetrics.dueTarget
                 let height = max(target, valueFrame.height)
-                dueControl
-                    .frame(width: max(target, valueFrame.width), height: height)
-                    .offset(x: valueFrame.minX - max(0, target - valueFrame.width) / 2,
-                            y: valueFrame.midY - height / 2)
+                let width = max(target, valueFrame.width)
+                if under {
+                    dueControl
+                        .frame(width: width, height: height)
+                        .offset(x: valueFrame.minX - max(0, target - valueFrame.width) / 2,
+                                y: valueFrame.midY - height / 2)
+                } else {
+                    // At the row's trailing edge, centred, laid out with the
+                    // row rather than placed from a measure, so it moves
+                    // with it when the rows above change.
+                    dueControl
+                        .frame(width: width, height: height)
+                        .padding(.trailing, -(width - valueFrame.width) / 2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                }
             }
         }
         .coordinateSpace(.named(OLTaskChipSpace.name))
@@ -397,6 +417,42 @@ struct OLTaskChipRow<DueControl: View>: View {
     private var spokenMeta: String {
         [showsFlag ? "Flagged" : nil, subtitle, note, value.map { $0.accessibilityLabel ?? $0.text ?? "" }]
             .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// A dwelling tick's way back (`PhoneComplete`'s step 3): a 28 pt circle
+/// with ✕ in it and a ring that drains over the undo window, linearly, as
+/// a timer does. Tapping it takes the tick back.
+struct OLUndoCountdown: View {
+    let window: ClosedRange<Date>
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            TimelineView(.animation) { context in
+                let total = max(0.1, window.upperBound.timeIntervalSince(window.lowerBound))
+                let left = min(1, max(0, window.upperBound.timeIntervalSince(context.date) / total))
+                ZStack {
+                    Circle().fill(OL.card)
+                    Circle().stroke(OL.line, lineWidth: 2)
+                    Circle()
+                        .trim(from: 0, to: left)
+                        .stroke(OL.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(OL.ink)
+                }
+                .frame(width: 28, height: 28)
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(.circle)
+        }
+        .buttonStyle(OLPressStyle())
+        .padding(.vertical, -8)
+        .accessibilityLabel("Undo completing \(title)")
+        .accessibilityIdentifier("row.undo")
     }
 }
 

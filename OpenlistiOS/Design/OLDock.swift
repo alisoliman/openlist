@@ -32,7 +32,7 @@ struct OLDock: View {
             captureButton
         }
         .padding(.horizontal, OLMetrics.gutter)
-        .olFeedback(.selection, trigger: tab)
+        .olHaptic(.selection, trigger: tab)
     }
 
     private var tabBar: some View {
@@ -54,7 +54,9 @@ struct OLDock: View {
         let isOn = tab == item
         return Button {
             if isOn { reselect(item) } else {
-                withAnimation(style.animation(OLStyle.progress)) { tab = item }
+                // The well slides to the tab picked; under Reduce Motion it
+                // cross-fades there.
+                withAnimation(style.fading(OLStyle.snappy)) { tab = item }
             }
         } label: {
             icon(for: item)
@@ -62,15 +64,20 @@ struct OLDock: View {
                 .frame(width: 62, height: 48)
                 .background {
                     if isOn {
-                        Capsule(style: .continuous)
-                            .fill(OL.Tint.tabSelected.color)
-                            .matchedGeometryEffect(id: "tab", in: namespace)
+                        let well = Capsule(style: .continuous).fill(OL.Tint.tabSelected.color)
+                        // Slides between the tabs; under Reduce Motion the
+                        // old one fades out as the new one fades in.
+                        if style.reduceMotion {
+                            well.transition(.opacity)
+                        } else {
+                            well.matchedGeometryEffect(id: "tab", in: namespace)
+                        }
                     }
                 }
                 .contentShape(.capsule)
                 .contentShape(.hoverEffect, .capsule)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.title)
         .accessibilityValue(item == .today ? "\(Int((todayProgress * 100).rounded()))% done" : "")
@@ -118,29 +125,56 @@ struct OLDock: View {
 /// A ring with a pie inside it, how far the day (or a list) has gone, as
 /// the canvas draws Today's tab and each list: a ring 2 pt thick (2.4 on a
 /// list's 30 pt title) round a pie that fills clockwise from the top, 3 pt
-/// inside it. Takes its colour from the foreground style.
+/// inside it. The pie springs to a new share as tasks finish, and with
+/// `drawsIn` fills from nothing the first time it shows. Takes its colour
+/// from the foreground style.
 struct OLProgressGlyph: View {
     let progress: Double
+    var drawsIn = false
+    @Environment(\.olStyle) private var style
+    @State private var hasAppeared = false
 
     var body: some View {
-        Canvas { context, size in
-            let side = min(size.width, size.height)
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
             let line = side <= 28 ? 2 : side * 0.08
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
             let radius = side / 2 - line
-            let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
-                                              width: radius * 2, height: radius * 2))
-            context.stroke(ring, with: .foreground, lineWidth: line)
-            let share = min(1, max(0, progress))
-            guard share > 0 else { return }
-            var pie = Path()
-            pie.move(to: center)
-            pie.addArc(center: center, radius: radius - 3, startAngle: .degrees(-90),
-                       endAngle: .degrees(-90 + 360 * share), clockwise: false)
-            pie.closeSubpath()
-            context.fill(pie, with: .foreground)
+            ZStack {
+                Circle()
+                    .stroke(lineWidth: line)
+                    .frame(width: radius * 2, height: radius * 2)
+                OLPie(share: drawsIn && !hasAppeared ? 0 : min(1, max(0, progress)))
+                    .frame(width: max(0, radius - 3) * 2, height: max(0, radius - 3) * 2)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .animation(style.animation(OLStyle.snappy), value: progress)
+        .onAppear {
+            guard drawsIn, !hasAppeared else { return }
+            withAnimation(style.animation(OLStyle.smooth.delay(0.08))) { hasAppeared = true }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// A pie from the top, clockwise, its share animatable.
+nonisolated struct OLPie: Shape {
+    var share: Double
+
+    var animatableData: Double {
+        get { share }
+        set { share = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard share > 0 else { return Path() }
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+        path.move(to: center)
+        path.addArc(center: center, radius: min(rect.width, rect.height) / 2, startAngle: .degrees(-90),
+                    endAngle: .degrees(-90 + 360 * min(1, share)), clockwise: false)
+        path.closeSubpath()
+        return path
     }
 }
 

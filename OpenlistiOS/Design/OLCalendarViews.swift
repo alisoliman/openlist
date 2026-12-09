@@ -70,7 +70,7 @@ struct OLWeekStrip: View {
             .contentShape(.rect(cornerRadius: 16))
             .contentShape(.hoverEffect, .rect(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(OLPressStyle(scale: 0.95))
+        .buttonStyle(OLPressStyle())
         .accessibilityLabel(OLFormat.eyebrowDate(day, calendar: calendar) + (isToday ? ", Today" : ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

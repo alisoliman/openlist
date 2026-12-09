@@ -280,7 +280,7 @@ private struct TaskDetailPage: View {
                 .contentShape(.rect(cornerRadius: 14))
                 .contentShape(.hoverEffect, .rect(cornerRadius: 14))
         }
-        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+        .buttonStyle(OLPressStyle(hover: .lift))
     }
 
     /// Up to the parent, with how far through its subtasks it is, on a well.
@@ -300,7 +300,7 @@ private struct TaskDetailPage: View {
                     .background(OL.sunken, in: .capsule)
                     .contentShape(.hoverEffect, .capsule)
             }
-            .buttonStyle(OLPressStyle(scale: 0.98))
+            .buttonStyle(OLPressStyle())
             .accessibilityLabel("Subtask of \(parent.displayTitle), \(completed) of \(siblings.count) subtasks complete")
             .accessibilityHint("Opens the parent task.")
             .accessibilityIdentifier("detail.parent")
@@ -349,7 +349,7 @@ private struct TaskDetailPage: View {
             } label: {
                 OLPropertyCard("When", symbol: "calendar", tint: whenTint(now: now)) { when(now: now) }
             }
-            .buttonStyle(OLPressStyle(scale: 0.98, hover: .lift))
+            .buttonStyle(OLPressStyle(hover: .lift))
             .accessibilityIdentifier("detail.when")
             OLCardPair {
                 Menu {
@@ -376,7 +376,7 @@ private struct TaskDetailPage: View {
                         }
                     }
                 }
-                .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+                .buttonStyle(OLPressStyle(hover: .lift))
                 .accessibilityIdentifier("detail.priority")
             } trailing: {
                 Button { sheet = .labels } label: {
@@ -393,7 +393,7 @@ private struct TaskDetailPage: View {
                         }
                     }
                 }
-                .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+                .buttonStyle(OLPressStyle(hover: .lift))
                 .accessibilityIdentifier("detail.labels")
             }
         }
@@ -585,7 +585,7 @@ private struct TaskDetailPage: View {
                 .frame(minHeight: 44)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle(scale: 0.98))
+            .buttonStyle(OLPressStyle())
             .padding(.top, 12)
             .accessibilityIdentifier("detail.addSubtaskStart")
         }
@@ -616,7 +616,7 @@ private struct TaskDetailPage: View {
                         .contentShape(.circle)
                         .contentShape(.hoverEffect, .circle)
                 }
-                .buttonStyle(OLPressStyle(scale: 0.9))
+                .buttonStyle(OLPressStyle())
                 .accessibilityLabel("Add subtask")
                 .accessibilityIdentifier("detail.addSubtaskButton")
                 .transition(style.reduceMotion ? .opacity : .scale.combined(with: .opacity))
@@ -692,7 +692,7 @@ private struct TaskDetailPage: View {
             .olCard()
             .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.98, hover: .lift))
+        .buttonStyle(OLPressStyle(hover: .lift))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("detail.history")
     }

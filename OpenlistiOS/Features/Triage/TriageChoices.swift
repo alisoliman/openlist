@@ -89,7 +89,7 @@ struct TriageChoiceRow: View {
             .contentShape(.hoverEffect, .rect(cornerRadius: 12, style: .continuous))
             .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.98))
+        .buttonStyle(OLPressStyle())
         .olFeedback(.selection, trigger: isOn)
         .accessibilityValue(count.map { $0 == 1 ? "1 open" : "\($0) open" } ?? "")
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -178,7 +178,7 @@ private struct TriageDayTile: View {
             .contentShape(.hoverEffect, .rect(cornerRadius: 12, style: .continuous))
             .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .olFeedback(.selection, trigger: isOn)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)

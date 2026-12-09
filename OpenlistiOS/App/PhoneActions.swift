@@ -42,7 +42,16 @@ final class PhoneActions {
     @ObservationIgnored var onFutureReminderSaved: (() -> Void)?
 
     /// Tasks ticked and dwelling: drawn done where they are until written.
-    private(set) var closing: Set<UUID> = []
+    private(set) var closing: Set<UUID> = [] {
+        didSet {
+            let started = Date.now
+            for id in closing.subtracting(oldValue) { dwells[id] = started...started.addingTimeInterval(traySeconds) }
+            for id in oldValue.subtracting(closing) { dwells[id] = nil }
+        }
+    }
+    /// When each dwelling tick began and will be written, by the wall
+    /// clock, for its row's undo countdown (`PhoneComplete`'s step 3).
+    @ObservationIgnored private(set) var dwells: [UUID: ClosedRange<Date>] = [:]
     @ObservationIgnored private var batches: [CompletionBatch] = []
     /// The action writing completions now, whose manager takes their undo.
     @ObservationIgnored private var completionUndoTarget: UndoManager?
@@ -145,7 +154,8 @@ final class PhoneActions {
             self?.undo(batch)
         }.id
         offerToScene(text) { [weak self, batch] in self?.undo(batch) }
-        haptics.play(.success)
+        // A light tap as the tick lands (PLAN.md, "Haptics").
+        haptics.play(.impact)
         guard !batch.pending.isEmpty else { return }
         closing.formUnion(batch.pending)
         batches.append(batch)

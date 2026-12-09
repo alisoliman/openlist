@@ -56,10 +56,6 @@ private struct CalendarDaysPage: View {
             }
         }
         .environment(\.olRowDensity, .calendar)
-        // Pinching out opens today's hours, as the canvas's "pinch for hours".
-        .simultaneousGesture(MagnifyGesture().onEnded { value in
-            if value.magnification > 1.15 { navigator.openTimeline(on: nil) }
-        })
         .accessibilityAction(named: "Show today’s hours") { navigator.openTimeline(on: nil) }
     }
 

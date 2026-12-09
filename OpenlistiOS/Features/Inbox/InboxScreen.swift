@@ -157,7 +157,7 @@ struct InboxScreen: View {
                     } label: {
                         OLRoundGlyph(symbol: "ellipsis")
                     }
-                    .buttonStyle(OLPressStyle(scale: 0.96))
+                    .buttonStyle(OLPressStyle())
                     .accessibilityLabel("More")
                     .accessibilityIdentifier("inbox.more")
                 }
@@ -539,7 +539,7 @@ private struct InboxFileButton: View {
             .background { Capsule().fill(OL.accent).olShadow(.float) }
             .contentShape(.capsule)
         }
-        .buttonStyle(OLPressStyle(scale: 0.98))
+        .buttonStyle(OLPressStyle())
         .accessibilityHint("Files them one by one")
         .accessibilityIdentifier("inbox.triage")
     }

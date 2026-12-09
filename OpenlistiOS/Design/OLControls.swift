@@ -111,7 +111,7 @@ struct OLChipButton: View {
                 .padding(.vertical, slack)
                 .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .padding(.vertical, -slack)
         .olFeedback(.selection, trigger: chip.style == .on)
     }
@@ -472,7 +472,7 @@ struct OLViewToggle: View {
                 .padding(.vertical, 6)
                 .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.94))
+        .buttonStyle(OLPressStyle())
         .padding(.vertical, -6)
         .accessibilityLabel(label)
         .accessibilityAddTraits(mode == selection ? .isSelected : [])

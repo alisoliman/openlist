@@ -175,7 +175,7 @@ private struct TodayPage: View {
         } label: {
             OLRoundGlyph(symbol: "ellipsis")
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .accessibilityLabel("View options")
         .accessibilityIdentifier("today.options")
     }

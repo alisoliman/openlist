@@ -113,7 +113,7 @@ struct ListsScreen: View {
         } label: {
             OLRoundGlyph(symbol: "ellipsis")
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .accessibilityLabel("More")
         .accessibilityIdentifier("lists.more")
     }

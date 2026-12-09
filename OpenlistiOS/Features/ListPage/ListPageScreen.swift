@@ -287,7 +287,7 @@ struct ListPageScreen: View {
         } label: {
             label()
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .accessibilityLabel("List options")
         .accessibilityIdentifier("list.options")
     }
@@ -354,7 +354,7 @@ struct ListChildCard: View {
             .background(OL.Tint.pill.color, in: .rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
             .contentShape(.rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
         }
-        .buttonStyle(OLPressStyle(scale: 0.98))
+        .buttonStyle(OLPressStyle())
         .contextMenu { ListMenuItems(list: list) }
         .accessibilityLabel(list.displayTitle)
         .accessibilityValue(library.cardDetail(for: list))

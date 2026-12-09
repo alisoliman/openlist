@@ -113,10 +113,6 @@ private struct TimelinePage: View {
                           height: fills ? .fills : .fixed(min(560, max(240, height - 70))))
                 .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
         }
-        // Pinching out of the hours goes back to the seven days.
-        .simultaneousGesture(MagnifyGesture().onEnded { value in
-            if value.magnification < 0.85, padColumn != .companion { navigator.showCalendarDays() }
-        })
         .accessibilityAction(named: "Show the next 7 days") { navigator.showCalendarDays() }
     }
 
@@ -434,7 +430,7 @@ private struct PlanRow: View {
                 .padding(.vertical, 5)
                 .contentShape(.interaction, .rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .accessibilityLabel(label)
         .accessibilityHint(hint ?? "")
         .accessibilityIdentifier("plan.more")
@@ -450,7 +446,7 @@ private struct PlanRow: View {
                 .padding(.vertical, 5)
                 .contentShape(.interaction, .rect)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .onDrag {
             planning.lift(task, minutes: minutes)
             return PlanDrag.provider(for: task.id)
