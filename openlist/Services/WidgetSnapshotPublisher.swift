@@ -17,7 +17,7 @@ import WidgetKit
 @MainActor
 struct WidgetSnapshotSources {
     var libraryID: UUID?
-    var appearance: @MainActor () -> String = { "dark" }
+    var appearance: @MainActor () -> String = { "system" }
     var accentHex: @MainActor () -> UInt32 = { WidgetSnapshot.defaultAccentHex }
     var serifTitles: @MainActor () -> Bool = { false }
     /// The calendar the app uses for weeks, honouring its first-weekday setting.

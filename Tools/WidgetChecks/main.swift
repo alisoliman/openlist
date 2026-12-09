@@ -85,7 +85,7 @@ do {
     check(old.overdueCount == 2 && old.dueTodayCount == 3 && old.completedTodayCount == 1 && old.inboxCount == 4 && old.totalOpenCount == 9,
           "a version 1 file keeps its counters")
     check(old.todayItems.isEmpty && old.lists.isEmpty, "rows in the old shape fall back to empty instead of failing the file")
-    check(old.agenda.isEmpty && old.work == nil && old.accentHex == WidgetSnapshot.defaultAccentHex && old.appearance == "dark" && !old.serifTitles, "fields a version 1 file lacks take their defaults")
+    check(old.agenda.isEmpty && old.work == nil && old.accentHex == WidgetSnapshot.defaultAccentHex && old.appearance == "system" && !old.serifTitles, "fields a version 1 file lacks take their defaults, the system's appearance among them")
     check((try? WidgetSnapshotStore.decode(Data("not json".utf8))) == nil, "a corrupt file is rejected")
 
     var later = sample
@@ -581,9 +581,9 @@ do {
     func lightDesktopStyle() -> WidgetStyle {
         WidgetStyle(colorScheme: .light, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
     }
-    check(lightDesktopStyle().mode == .dark, "a new widget uses the dark canvas on a light desktop")
-    looks.appearance = "system"
-    check(lightDesktopStyle().mode == .light, "the System preference follows the desktop")
+    check(lightDesktopStyle().mode == .light, "a new widget follows the desktop: light on a light one, not #107's dark canvas")
+    looks.appearance = "dark"
+    check(lightDesktopStyle().mode == .dark, "the app set to Dark keeps its widgets dark")
     looks.appearance = "light"
     check(WidgetStyle(colorScheme: .dark, renderingMode: .accented, showsBackground: false, snapshot: looks).isVibrant,
           "desktop tinting takes precedence over the app appearance")

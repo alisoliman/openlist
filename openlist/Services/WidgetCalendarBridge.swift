@@ -68,7 +68,8 @@ extension WidgetSnapshotSources {
         let meetings = cache.busyTimes(in: interval, from: coordinator.externalCalendars).filter {
             $0.end > interval.start && $0.start < interval.end && !$0.isAllDayHold
         }.map {
-            WidgetSnapshot.AgendaEvent(id: $0.id, kind: .meeting, title: $0.title, start: $0.start, end: $0.end)
+            // A meeting carries its calendar's colour, the Agenda's tint for it.
+            WidgetSnapshot.AgendaEvent(id: $0.id, kind: .meeting, title: $0.title, start: $0.start, end: $0.end, accentHex: $0.colorHex)
         }
 
         var tasks: [UUID: Block] = [:]
