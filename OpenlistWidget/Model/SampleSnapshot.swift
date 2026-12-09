@@ -214,11 +214,11 @@ private nonisolated enum SampleData {
 
     static let lists = [
         List(key: "inbox", icon: "📥", name: "Inbox", hex: ListAccent.inboxHex),
-        List(key: "kyoto", icon: "🗻", name: "Weekend in Kyoto", hex: 0x7C4DF0),
-        List(key: "home", icon: "🏡", name: "Home", hex: 0x2F9E6E),
-        List(key: "reading", icon: "📚", name: "Reading", hex: 0x12807F),
-        List(key: "q3", icon: "💼", name: "Q3 planning", hex: 0x2F6FE0),
-        List(key: "hiring", icon: "🎯", name: "Hiring loop", hex: 0xB8479A),
+        List(key: "kyoto", icon: "🗻", name: "Weekend in Kyoto", hex: ListAccent.violet.hex),
+        List(key: "home", icon: "🏡", name: "Home", hex: ListAccent.green.hex),
+        List(key: "reading", icon: "📚", name: "Reading", hex: ListAccent.teal.hex),
+        List(key: "q3", icon: "💼", name: "Q3 planning", hex: ListAccent.blue.hex),
+        List(key: "hiring", icon: "🎯", name: "Hiring loop", hex: ListAccent.pink.hex),
     ]
 
     static let tasks = [

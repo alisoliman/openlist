@@ -219,7 +219,7 @@ check(snapshot.lists.map(\.title) == ["Inbox", "Weekend in Kyoto", "Home", "Q3 p
 check(!snapshot.lists.contains { $0.id == old.id }, "archived lists are left out")
 let inboxSummary = snapshot.lists[0]
 check(inboxSummary.isInbox && inboxSummary.path == "Inbox" && inboxSummary.icon == "📥", "Inbox is marked and has its own glyph")
-check(inboxSummary.accentHex == ListAccent.inboxHex && inboxSummary.openCount == 9, "Inbox uses the app's Inbox blue and counts its subtasks")
+check(inboxSummary.accentHex == ListAccent.inboxHex && inboxSummary.openCount == 9, "Inbox uses its neutral ink and counts its subtasks")
 check(snapshot.lists[4].path == "Q3 planning › Hiring loop" && snapshot.lists[4].accentHex == ListAccent.pink.hex, "nested lists carry their path")
 let kyotoSummary = snapshot.list(id: kyoto.id)!
 check(kyotoSummary.openCount == 17 && kyotoSummary.doneCount == 9, "list counts cover every row, not just the published ones")

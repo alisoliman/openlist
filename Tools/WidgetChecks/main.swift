@@ -475,7 +475,7 @@ do {
     check(WidgetFormat.listLine(icon: "folder", name: "Q3 planning") == "Q3 planning"
           && WidgetFormat.listLine(icon: "cart.fill", name: "") == "",
           "a list icon naming an SF Symbol is left out of a line of text, never printed as its name")
-    check(current.later.first == UpNext.Later(id: "block-p1", start: at(11, 30), title: "Write interview feedback for Priya", time: "11:30", accentHex: 0xB8479A, isMeeting: false),
+    check(current.later.first == UpNext.Later(id: "block-p1", start: at(11, 30), title: "Write interview feedback for Priya", time: "11:30", accentHex: ListAccent.pink.hex, isMeeting: false),
           "Later today lists the next block with its list colour")
     check(current.later[2].title == "Board prep" && current.later[2].isMeeting && current.later[2].accentHex == nil, "meetings have no colour of their own")
 
