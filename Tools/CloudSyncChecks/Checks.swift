@@ -327,7 +327,21 @@ private nonisolated struct Fixture: Codable {
 
     @MainActor private static func cleanupRetainedFixture(at root: URL) async throws {
         let root = try validatedRoot(root)
-        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: root.appendingPathComponent("Fixture.json")))
+        let fixtureURL = root.appendingPathComponent("Fixture.json")
+        if !FileManager.default.fileExists(atPath: fixtureURL.path) {
+            // Schema initialization has no seeded records to find in CloudKit.
+            // Only remove its isolated local store; refuse an unfamiliar directory.
+            let contents = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            let names = contents.map(\.lastPathComponent)
+            guard names.contains("Schema.store"),
+                  names.allSatisfy({ $0.hasPrefix("Schema.store") || [".Schema_SUPPORT", "Schema_ckAssets"].contains($0) }) else {
+                throw CheckFailure(message: "No sync fixture or schema-only store found (\(contents.map(\.lastPathComponent).sorted().joined(separator: ", "))); refusing cleanup.")
+            }
+            try FileManager.default.removeItem(at: root)
+            print("PASS: removed the isolated schema store; no synthetic records were created.")
+            return
+        }
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: fixtureURL))
         let database = CKContainer(identifier: ICloudConfiguration.containerIdentifier).privateCloudDatabase
         let matches = try await matchingRecords(fixture, in: database)
         for id in matches { _ = try await database.deleteRecord(withID: id) }

@@ -188,9 +188,9 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertEqual(app.buttons["pad.capture"].label, "New task in Weekend in Kyoto")
         app.buttons["pad.capture"].tap()
         let capture = app.waitForScreen("screen.capture")
-        let destination = capture.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Weekend in Kyoto")).firstMatch
+        let destination = capture.buttons["capture.list"]
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
-        XCTAssertTrue(destination.isSelected)
+        XCTAssertEqual(destination.value as? String, "Weekend in Kyoto")
         // No Cancel on the 2030 sheet: Esc puts it away.
         app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
         XCTAssertTrue(list.wait(for: \.isHittable, toEqual: true, timeout: 5))
@@ -371,8 +371,7 @@ final class IPadShellUITests: XCTestCase {
     }
 
     /// ⌘N from a task's page, which has the whole column in portrait and
-    /// puts the + away, still opens New task, and its Cancel gives the
-    /// keys back.
+    /// puts the + away, still opens New task, and Esc gives the keys back.
     func testNewTaskFromATaskPageInPortrait() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .portrait
@@ -382,8 +381,8 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.taskDetail", timeout: 20)
         XCTAssertFalse(app.buttons["pad.capture"].exists, "The task's page has the + away, out of reach")
         app.typeKey("n", modifierFlags: .command)
-        let capture = app.waitForScreen("screen.capture")
-        capture.buttons["Cancel"].tap()
+        app.waitForScreen("screen.capture")
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
         app.waitForScreenToClose("screen.capture")
         app.typeKey("1", modifierFlags: .command)
         app.waitForScreen("screen.today")
