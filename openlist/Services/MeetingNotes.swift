@@ -30,7 +30,8 @@ nonisolated struct MeetingNotes: Equatable, Sendable {
     /// "Meeting · 32 min · recorded on this Mac".
     func eyebrow(device: String) -> String {
         let minutes = max(1, Int((duration / 60).rounded()))
-        let length = minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
+        let length = minutes < 60 ? "\(minutes) min"
+            : minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
         return "Meeting · \(length) · recorded on this \(device)"
     }
 }
@@ -87,6 +88,8 @@ final class MeetingSummarizer {
         var summaries: [String] = []
         var items: [HeardActionItem] = []
         for part in Self.parts(of: transcript) {
+            // Thrown away while being summarised: stop asking the model.
+            if Task.isCancelled { return notes }
             guard let heard = await Self.respond(generating: HeardMeetingPart.self,
                                                  prompt: "Transcript part: \"\(part)\"",
                                                  instructions: Self.partInstructions) else { continue }
@@ -96,16 +99,22 @@ final class MeetingSummarizer {
         guard !summaries.isEmpty || !items.isEmpty else { return notes }
         notes.usedIntelligence = true
         notes.actionItems = Self.actionItems(items, reference: startedAt)
-        if summaries.count == 1, let only = summaries.first,
-           let titled = await Self.respond(generating: HeardMeetingSummary.self,
-                                           prompt: "Notes: \"\(only)\"", instructions: Self.summaryInstructions) {
-            if knownTitle == nil { notes.title = Self.cleanTitle(titled.title) ?? notes.title }
+        guard !summaries.isEmpty, !Task.isCancelled else { return notes }
+        if let only = summaries.first, summaries.count == 1 {
+            // One part's notes are the summary; the model is asked again
+            // only for a title, and not when the meeting already has one.
             notes.summary = only
+            if knownTitle == nil,
+               let titled = await Self.respond(generating: HeardMeetingSummary.self, prompt: "Notes: \"\(only)\"",
+                                               instructions: Self.summaryInstructions) {
+                notes.title = Self.cleanTitle(titled.title) ?? notes.title
+            }
         } else if let whole = await Self.respond(generating: HeardMeetingSummary.self,
                                                  prompt: "Notes on each part, in order: \"\(summaries.joined(separator: " "))\"",
                                                  instructions: Self.summaryInstructions) {
             if knownTitle == nil { notes.title = Self.cleanTitle(whole.title) ?? notes.title }
-            notes.summary = whole.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            let summary = whole.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            notes.summary = summary.isEmpty ? summaries.joined(separator: " ") : summary
         } else {
             notes.summary = summaries.joined(separator: " ")
         }
@@ -158,7 +167,9 @@ final class MeetingSummarizer {
             while let last = title.last, last == "." || last == ";" { title.removeLast() }
             guard !title.isEmpty, title.count <= 120 else { continue }
             title = title.prefix(1).uppercased() + title.dropFirst()
-            let key = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter(\.isLetter)
+            // Numbers count: "Review Q1 roadmap" and "Review Q2 roadmap" are two items.
+            let key = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                .filter { $0.isLetter || $0.isNumber }
             guard seen.insert(key).inserted else { continue }
             let day = item.when.flatMap { when -> Date? in
                 let parsed = DateParser.parse(when, reference: reference)
@@ -184,15 +195,9 @@ final class MeetingSummarizer {
     private static func respond<Content: Generable & Sendable>(generating type: Content.Type, prompt: String,
                                                     instructions: String) async -> Content? {
         let session = LanguageModelSession(instructions: instructions)
-        let work = Task { @MainActor in
+        return await OnDeviceModel.result(within: 30) {
             try await session.respond(to: prompt, generating: type, options: GenerationOptions(samplingMode: .greedy)).content
         }
-        let deadline = Task { @MainActor in
-            try await Task.sleep(for: .seconds(30))
-            work.cancel()
-        }
-        defer { deadline.cancel() }
-        return try? await work.value
     }
 
     private static let partInstructions = """
@@ -227,6 +232,10 @@ final class MeetingRecorder {
     @ObservationIgnored private var startedAt = Date.now
     @ObservationIgnored private var knownTitle: String?
     @ObservationIgnored private var watcher: Task<Void, Never>?
+    @ObservationIgnored private var summarising: Task<Void, Never>?
+    /// Which recording is current: a summary finishing for one that was
+    /// cancelled or replaced never lands.
+    @ObservationIgnored private var run = 0
 
     init(locale: Locale = .current) {
         summarizer = MeetingSummarizer(locale: locale)
@@ -249,6 +258,7 @@ final class MeetingRecorder {
     /// the calendar event happening now.
     func start(_ source: VoiceListener.Source = .microphone, title: String? = nil, contextualStrings: [String] = []) {
         guard !isRecording else { return }
+        run &+= 1
         startedAt = .now
         knownTitle = title
         state = .preparing
@@ -286,7 +296,10 @@ final class MeetingRecorder {
 
     /// Stops and forgets the recording.
     func cancel() {
+        run &+= 1
         watcher?.cancel()
+        summarising?.cancel()
+        summarising = nil
         listener.onStop = nil
         listener.cancel()
         state = .idle
@@ -301,10 +314,13 @@ final class MeetingRecorder {
         }
         state = .summarising
         let startedAt = listener.listeningSince ?? startedAt
-        Task {
+        let run = run, knownTitle = knownTitle, summarizer = summarizer
+        summarising = Task { [weak self] in
             let notes = await summarizer.notes(from: transcript, startedAt: startedAt, duration: duration,
                                                knownTitle: knownTitle)
+            guard let self, !Task.isCancelled, self.run == run else { return }
             state = .finished(notes)
+            summarising = nil
         }
     }
 }

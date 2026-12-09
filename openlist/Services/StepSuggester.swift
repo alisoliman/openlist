@@ -60,16 +60,10 @@ final class StepSuggester {
         var prompt = "Title: \"\(title.prefix(200))\""
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         if !note.isEmpty { prompt += "\nNote: \"\(note.prefix(600))\"" }
-        let work = Task { @MainActor in
+        guard let steps = await OnDeviceModel.result(within: 12, {
             try await session.respond(to: prompt, generating: SuggestedSteps.self,
                                       options: GenerationOptions(samplingMode: .greedy)).content.steps
-        }
-        let deadline = Task { @MainActor in
-            try await Task.sleep(for: .seconds(12))
-            work.cancel()
-        }
-        defer { deadline.cancel() }
-        guard let steps = try? await work.value else { return [] }
+        }) else { return [] }
         return Self.cleaned(steps, title: title, existing: existing)
     }
 

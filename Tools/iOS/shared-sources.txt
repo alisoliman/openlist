@@ -102,6 +102,7 @@ OpenlistiOS openlist Services/NextLibraryCore.swift
 OpenlistiOS openlist Services/NoteItemLink.swift
 OpenlistiOS openlist Services/NotificationDelegate.swift
 OpenlistiOS openlist Services/NotificationService.swift
+OpenlistiOS openlist Services/OnDeviceModel.swift
 OpenlistiOS openlist Services/QuickCaptureRequest.swift
 OpenlistiOS openlist Services/RecurrenceEngine.swift
 OpenlistiOS openlist Services/RegexCache.swift
@@ -115,6 +116,7 @@ OpenlistiOS openlist Services/SearchProjection.swift
 OpenlistiOS openlist Services/SearchSession.swift
 OpenlistiOS openlist Services/SelectionCommandPolicy.swift
 OpenlistiOS openlist Services/SpokenCapture.swift
+OpenlistiOS openlist Services/StepSuggester.swift
 OpenlistiOS openlist Services/StoreLocation.swift
 OpenlistiOS openlist Services/SyncedTextDraft.swift
 OpenlistiOS openlist Services/TaskIntents.swift

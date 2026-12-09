@@ -60,15 +60,9 @@ final class AskOpenlist {
         let tool = FindTasksTool(tasks: tasks, now: now)
         let today = now.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
         let session = LanguageModelSession(tools: [tool], instructions: Self.instructions + "\nToday is \(today).")
-        let work = Task { @MainActor in
-            try await session.respond(to: String(question.prefix(500))).content
-        }
-        let deadline = Task { @MainActor in
-            try await Task.sleep(for: .seconds(25))
-            work.cancel()
-        }
-        defer { deadline.cancel() }
-        guard let text = try? await work.value else { return nil }
+        let prompt = String(question.prefix(500))
+        guard let text = await OnDeviceModel.result(within: 25, { try await session.respond(to: prompt).content })
+        else { return nil }
         let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return answer.isEmpty ? nil : answer
     }
@@ -155,14 +149,21 @@ nonisolated struct FindTasksTool: Tool {
                 guard wanted.allSatisfy(text.contains) else { return false }
             }
             let planned = task.isDone ? day(task.completedAt) : day(task.when)
-            let due = day(task.deadline)
+            // A finished task is found by the day it was done, never by a
+            // deadline it no longer has to meet.
+            let due = task.isDone ? nil : day(task.deadline)
             func within(_ start: Date, _ end: Date) -> Bool {
                 [planned, due].contains { $0.map { $0 >= start && $0 < end } ?? false }
             }
             switch when {
             case .anyTime: return true
             case .today: return within(task.isDone ? today : .distantPast, tomorrow)
-            case .tonight: return task.isEvening && (planned.map { $0 <= today } ?? false)
+            case .tonight:
+                // As Today's Tonight: this evening's, or timed at 18:00 or later today.
+                guard planned == today else { return false }
+                if task.isEvening { return true }
+                guard !task.isDone, task.includesTime, let when = task.when else { return false }
+                return calendar.component(.hour, from: when) >= 18
             case .tomorrow: return within(tomorrow, calendar.date(byAdding: .day, value: 1, to: tomorrow)!)
             case .thisWeek: return within(task.isDone ? (calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? today) : .distantPast, weekEnd)
             case .nextWeek: return within(weekEnd, nextWeekEnd)

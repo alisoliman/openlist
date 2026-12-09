@@ -1,6 +1,7 @@
 // Checks the on-device intelligence's plumbing without asking a model:
 // `StepSuggester.cleaned` and `suggestsSteps(forTask:)`, `MeetingSummarizer`'s
-// parts, action items and titles, `MeetingNotes.eyebrow`, and a meeting
+// parts, action items and titles, `MeetingNotes.eyebrow`, `FindTasksTool`,
+// how `OnDeviceModel` gives up and cancels, and a meeting
 // recorded from a fixture by `MeetingRecorder`, in a language the model
 // doesn't speak so its notes are the transcript alone.
 
@@ -73,8 +74,11 @@ do {
         HeardActionItem(title: "Pick two pilot teams", when: "dec 14"),
         HeardActionItem(title: "Move demos to alternate Thursdays", when: nil),
         HeardActionItem(title: "  ", when: "monday"),
+        HeardActionItem(title: "Review the Q1 roadmap", when: nil),
+        HeardActionItem(title: "Review the Q2 roadmap", when: nil),
     ], reference: reference)
-    check(items.map(\.title) == ["Draft the excellence proposal", "Pick two pilot teams", "Move demos to alternate Thursdays"],
+    check(items.map(\.title) == ["Draft the excellence proposal", "Pick two pilot teams", "Move demos to alternate Thursdays",
+                                 "Review the Q1 roadmap", "Review the Q2 roadmap"],
           "action items are capitalised, trimmed and kept once: \(items.map(\.title))")
     check(items[0].day == calendar.date(from: DateComponents(year: 2026, month: 12, day: 11)),
           "'friday' from Saturday 5 December is Friday 11 December")
@@ -88,6 +92,8 @@ do {
     var long = notes
     long.duration = 95 * 60
     check(long.eyebrow(device: "Mac") == "Meeting · 1 h 35 min · recorded on this Mac", "an hour and more")
+    long.duration = 60 * 60
+    check(long.eyebrow(device: "Mac") == "Meeting · 1 h · recorded on this Mac", "a whole hour has no '0 min'")
     long.duration = 5
     check(long.eyebrow(device: "Mac") == "Meeting · 1 min · recorded on this Mac", "under a minute reads as one")
 }
@@ -120,6 +126,10 @@ do {
         AskableTask(title: "Learn Portuguese", list: "Learning", isSomeday: true),
         AskableTask(title: "Groceries at Albert Heijn", list: "Home", when: day(5), completedAt: day(5, 9)),
         AskableTask(title: "Fix clipboard history crash", list: "Side projects", completedAt: day(1, 11), note: "OpenRay"),
+        // Finished on Tuesday, though its deadline is today.
+        AskableTask(title: "Send the invoice", list: "Work", deadline: day(5), completedAt: day(1, 9)),
+        // Last night's evening task, still open: Today, but not tonight.
+        AskableTask(title: "Water the plants", list: "Home", when: day(2), isEvening: true),
     ]
     func titles(_ found: [AskableTask]) -> [String] { found.map(\.title) }
     func find(_ words: String? = nil, _ state: AskedState = .open, _ when: AskedWhen = .anyTime, list: String? = nil,
@@ -127,14 +137,19 @@ do {
         titles(FindTasksTool.find(in: tasks, words: words, state: state, when: when, list: list, flaggedOnly: flagged,
                                   now: now, calendar: calendar))
     }
-    check(find(nil, .open, .today) == ["Renew gym card", "Reply to Manar", "Book Lisbon flights", "Pack for Lisbon", "Pair the Zigbee sensor"],
+    check(find(nil, .open, .today) == ["Water the plants", "Renew gym card", "Reply to Manar", "Book Lisbon flights", "Pack for Lisbon",
+                                       "Pair the Zigbee sensor"],
           "today's open tasks include earlier days' and passed deadlines, by day: \(find(nil, .open, .today))")
-    check(find(nil, .open, .tonight) == ["Pack for Lisbon"], "tonight is the evening's tasks")
+    check(find(nil, .open, .tonight) == ["Pack for Lisbon", "Pair the Zigbee sensor"],
+          "tonight is today's evening tasks and today's from 18:00, as Today's Tonight: \(find(nil, .open, .tonight))")
     check(find(nil, .open, .overdue) == ["Renew gym card"], "overdue is a passed deadline, not an earlier plan")
     check(find(nil, .open, .nextWeek) == ["Call the notary"], "next week starts on Monday 7: \(find(nil, .open, .nextWeek))")
     check(find(nil, .open, .someday) == ["Learn Portuguese"], "someday")
-    check(find(nil, .done, .today) == ["Groceries at Albert Heijn"], "done today")
-    check(find(nil, .done, .thisWeek) == ["Groceries at Albert Heijn", "Fix clipboard history crash"], "done this week, newest first")
+    check(find(nil, .done, .today) == ["Groceries at Albert Heijn"],
+          "done today is what was finished today, not a finished task whose deadline is today: \(find(nil, .done, .today))")
+    check(find(nil, .done, .thisWeek) == ["Groceries at Albert Heijn", "Fix clipboard history crash", "Send the invoice"],
+          "done this week, newest first")
+    check(!find(nil, .any, .overdue).contains("Send the invoice"), "a finished task is never overdue")
     check(find("lisbon") == ["Book Lisbon flights", "Pack for Lisbon"], "words match titles")
     check(find("openray", .any) == ["Fix clipboard history crash"], "and notes")
     check(find(nil, .open, .anyTime, list: "travel") == ["Book Lisbon flights", "Pack for Lisbon"], "a list by name")
@@ -149,6 +164,36 @@ do {
     let many = Array(repeating: tasks[0], count: 30)
     check(FindTasksTool.describe(many, now: now, calendar: calendar).hasSuffix("…and 5 more."), "a long answer is cut at 25")
 }
+
+// MARK: Waiting on the model
+
+@MainActor
+func waitingOnTheModel() async {
+    let quick = await OnDeviceModel.result(within: 5) { 42 }
+    check(quick == 42, "an answer in time comes back")
+    var started = ContinuousClock.now
+    let slow = await OnDeviceModel.result(within: 0.1) { () async throws -> Int in
+        try await Task.sleep(for: .seconds(5))
+        return 1
+    }
+    check(slow == nil && ContinuousClock.now - started < .seconds(1), "an answer that takes too long is given up on")
+    let failing = await OnDeviceModel.result(within: 5) { () async throws -> Int in throw CancellationError() }
+    check(failing == nil, "a failed answer is none")
+    started = ContinuousClock.now
+    let waiting = Task { @MainActor in
+        await OnDeviceModel.result(within: 10) { () async throws -> Int in
+            try await Task.sleep(for: .seconds(5))
+            return 1
+        }
+    }
+    try? await Task.sleep(for: .milliseconds(50))
+    waiting.cancel()
+    let cancelled = await waiting.value
+    check(cancelled == nil && ContinuousClock.now - started < .seconds(1),
+          "when the person moves on, the model's work stops at once")
+}
+
+await waitingOnTheModel()
 
 // MARK: Recording
 
@@ -202,6 +247,25 @@ func recordFixture() async {
     for _ in 0..<50 where empty.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
     empty.stop()
     check(empty.state == .failed(.nothingHeard), "a meeting where nothing was said fails as nothing heard")
+
+    // Thrown away while its notes are being made: the notes never land,
+    // not on the idle recorder and not on the next recording.
+    let thrown = MeetingRecorder(locale: Locale(identifier: "zz"))
+    thrown.start(.fixture("We agreed to ship on Friday."))
+    for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    thrown.stop()
+    check(thrown.state == .summarising, "stopping makes the notes: \(thrown.state)")
+    thrown.cancel()
+    try? await Task.sleep(for: .milliseconds(200))
+    check(thrown.state == .idle, "a recording thrown away while summarising stays thrown away: \(thrown.state)")
+    thrown.start(.fixture("Next meeting."))
+    thrown.stop()
+    thrown.cancel()
+    thrown.start(.fixture("Third meeting."))
+    for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    try? await Task.sleep(for: .milliseconds(200))
+    check(thrown.state == .recording, "an earlier recording's notes never replace the one recording now: \(thrown.state)")
+    thrown.cancel()
 }
 
 await recordFixture()

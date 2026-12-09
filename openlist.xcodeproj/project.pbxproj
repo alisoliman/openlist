@@ -193,6 +193,7 @@
 				Services/NoteItemLink.swift,
 				Services/NotificationDelegate.swift,
 				Services/NotificationService.swift,
+				Services/OnDeviceModel.swift,
 				Services/QuickCaptureRequest.swift,
 				Services/RecurrenceEngine.swift,
 				Services/RegexCache.swift,
