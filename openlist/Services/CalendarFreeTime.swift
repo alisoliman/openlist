@@ -75,23 +75,23 @@ enum CalendarFreeTime {
 
     /// The least of a cascading item that stays in view, beside its indent.
     static let cascadeMinimumWidth: CGFloat = 56
-    /// Items in a cascade starting within this of one another start
-    /// together: side by side, rather than one over the other's title.
+    /// Items starting within this of the first of them start together: side
+    /// by side, rather than one over the other's title.
     static let cascadeTitleRoom: CGFloat = 18
-    /// The narrowest an item sharing the width with others that start with
-    /// it gets; past that, the rest are a "+N" tile.
+    /// The narrowest a column of items starting together gets; past that,
+    /// the rest are a "+N" pill.
     static let sharedMinimumWidth: CGFloat = 40
-    /// The "+N" tile's width.
+    /// The "+N" pill's size.
     static let overflowWidth: CGFloat = 28
-    /// The gap between items side by side.
+    static let overflowHeight: CGFloat = 20
+    /// The gap between columns.
     static let sharedGap: CGFloat = 2
 
     /// Where an item in `lane` of `count` overlapping lanes sits in a day
     /// column `width` wide, inside the column's 3pt sides: side by side while
-    /// each lane keeps `narrowestLane`, else cascading as Calendar's week
-    /// view does, the first at full width and each later one indented over
-    /// it, the step shrinking with many lanes so the last keeps
-    /// `cascadeMinimumWidth`.
+    /// each lane keeps `narrowestLane`, else cascading, each later lane
+    /// indented over the one before, the step shrinking with many lanes so
+    /// the last keeps `cascadeMinimumWidth`.
     static func lane(_ lane: Int, of count: Int, in width: CGFloat) -> (x: CGFloat, width: CGFloat, cascades: Bool) {
         guard count > 1 else { return (3, max(0, width - 6), false) }
         if width / CGFloat(count) >= narrowestLane {
@@ -108,83 +108,135 @@ enum CalendarFreeTime {
         let id: String
         let top: Double
         let height: Double
+        /// Where its time ends: an item starting there doesn't overlap it.
+        let end: Double
         let lane: Int
         let laneCount: Int
+        /// Which stays in view first when not all fit: 0 for work going on or
+        /// paused and the task with the keyboard, 1 for meetings, 2 for the
+        /// other tasks.
+        let priority: Int
+
+        init(id: String, top: Double, height: Double, end: Double? = nil, lane: Int, laneCount: Int, priority: Int = 2) {
+            self.id = id
+            self.top = top
+            self.height = height
+            self.end = end ?? top + height
+            self.lane = lane
+            self.laneCount = laneCount
+            self.priority = priority
+        }
     }
 
-    /// Where an item is drawn: `over` when it sits over an earlier lane,
-    /// `shared` when it shares the width with items that start with it.
+    /// Where an item is drawn: `over` when it cascades over items still
+    /// going on, `shared` when it's in a column beside others; `layer`, its
+    /// place in the stack, a later start over an earlier one; `reading`,
+    /// its place top to bottom and left to right, as VoiceOver reads.
     struct DayFrame: Equatable {
-        let x: CGFloat
-        let width: CGFloat
-        let over: Bool
-        let shared: Bool
+        var x: CGFloat
+        var width: CGFloat
+        var over = false
+        var shared = false
+        var layer = 0
+        var reading = 0
     }
 
-    /// The "+N" tile for items that start together past what fits side by
-    /// side: all of them in lane order, and the ones it stands for.
+    /// The "+N" pill at the top of items that start together, for the
+    /// columns past what fits: all of them, and the ones it stands for, in
+    /// time order.
     struct DayOverflow: Equatable {
-        let ids: [String]
-        let hidden: [String]
-        let x: CGFloat
-        let width: CGFloat
-        let top: Double
-        let height: Double
+        var ids: [String]
+        var hidden: [String]
+        var x: CGFloat
+        var width: CGFloat
+        var top: Double
+        var height: Double
+        var layer = 0
+        var reading = 0
     }
 
-    /// Where a day column `width` wide draws its items. With room, the lanes
-    /// sit side by side; in a narrow day they cascade, each later lane
-    /// indented over the one before, except items starting within
-    /// `cascadeTitleRoom` of one another, which share the width from the
-    /// first one's lane evenly, side by side, as Calendar's week view does,
-    /// so no title is covered. Past `sharedMinimumWidth` each, the rest are
-    /// a "+N" tile, and have no frame. A later lane of a cascade starts that
-    /// far below every earlier one it covers, so it never lands on a title.
+    /// Where a day column `width` wide draws its items. With room, the
+    /// overlap layout's lanes sit side by side. In a narrow day, items are
+    /// packed into columns as they start: items starting within
+    /// `cascadeTitleRoom` of the first of them share the width evenly,
+    /// side by side, and a later item takes a column whose item has ended;
+    /// one starting later while every column is busy cascades, indented
+    /// past what's still going on, so it never starts on a title. Past
+    /// `sharedMinimumWidth` each, the columns with the work going on, the
+    /// task with the keyboard and meetings stay, and the rest are a "+N"
+    /// pill; theirs have no frame.
     static func day(_ items: [DayItem], width: CGFloat) -> (frames: [String: DayFrame], overflows: [DayOverflow]) {
+        let byTime = { (a: DayItem, b: DayItem) in (a.top, a.lane, a.id) < (b.top, b.lane, b.id) }
+        let visual = items.sorted(by: byTime)
+        let layer = Dictionary(visual.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         var frames: [String: DayFrame] = [:]
         var overflows: [DayOverflow] = []
-        let cascades = { (item: DayItem) in item.laneCount > 1 && width / CGFloat(item.laneCount) < narrowestLane }
-        for item in items where !cascades(item) {
+        let narrow = { (item: DayItem) in item.laneCount > 1 && width / CGFloat(item.laneCount) < narrowestLane }
+        for item in visual where !narrow(item) {
             let place = lane(item.lane, of: item.laneCount, in: width)
-            frames[item.id] = DayFrame(x: place.x, width: place.width, over: false, shared: false)
+            frames[item.id] = DayFrame(x: place.x, width: place.width, layer: layer[item.id] ?? 0)
         }
-        // Items start together while each starts within the room of the one
-        // before and over at least one of them.
-        var bunches: [[DayItem]] = []
-        for item in items.filter(cascades).sorted(by: { ($0.top, $0.lane) < ($1.top, $1.lane) }) {
-            if let last = bunches.last, let latest = last.last, item.top < latest.top + Double(cascadeTitleRoom),
-               last.contains(where: { item.top < $0.top + $0.height }) {
-                bunches[bunches.count - 1].append(item)
-            } else {
-                bunches.append([item])
+
+        struct Bunch {
+            let top: Double
+            let depth: Int
+            var columns: [[DayItem]]
+            func isGoing(at top: Double) -> Bool { columns.contains { $0.contains { $0.end > top } } }
+        }
+        var bunches: [Bunch] = []
+        for item in visual where narrow(item) {
+            let going = bunches.indices.filter { bunches[$0].isGoing(at: item.top) }
+            if let latest = going.last {
+                if let free = bunches[latest].columns.firstIndex(where: { ($0.last?.end ?? 0) <= item.top }) {
+                    bunches[latest].columns[free].append(item)
+                    continue
+                }
+                if item.top < bunches[latest].top + Double(cascadeTitleRoom) {
+                    bunches[latest].columns.append([item])
+                    continue
+                }
             }
+            let depth = going.map { bunches[$0].depth + 1 }.max() ?? 0
+            bunches.append(Bunch(top: item.top, depth: depth, columns: [[item]]))
         }
+
+        let deepest = bunches.map(\.depth).max() ?? 0
+        let step = deepest > 0 ? min(cascadeIndent, max(0, width - 6 - cascadeMinimumWidth) / CGFloat(deepest)) : 0
         for bunch in bunches {
-            let members = bunch.sorted { $0.lane < $1.lane }
-            let first = members[0]
-            let start = lane(first.lane, of: members.map(\.laneCount).max() ?? first.laneCount, in: width)
-            guard members.count > 1 else {
-                frames[first.id] = DayFrame(x: start.x, width: start.width, over: first.lane > 0, shared: false)
-                continue
-            }
-            let region = max(0, width - 3 - start.x)
+            let start = 3 + step * CGFloat(bunch.depth)
+            let region = max(0, width - 3 - start)
+            let count = bunch.columns.count
             let fits = Int((region + sharedGap) / (sharedMinimumWidth + sharedGap))
-            let shown = members.count <= fits ? members.count
-                : max(1, Int((region - overflowWidth) / (sharedMinimumWidth + sharedGap)))
-            let tile = shown < members.count ? overflowWidth + sharedGap : 0
-            let column = max(0, (region - tile - sharedGap * CGFloat(shown - 1)) / CGFloat(shown))
-            for (index, item) in members.prefix(shown).enumerated() {
-                frames[item.id] = DayFrame(x: start.x + CGFloat(index) * (column + sharedGap), width: column,
-                                           over: first.lane > 0, shared: true)
+            var shown = Array(bunch.columns.indices)
+            var pill: CGFloat = 0
+            if region > 0, count > max(1, fits) {
+                pill = min(overflowWidth, region)
+                let keep = max(1, Int((region - pill) / (sharedMinimumWidth + sharedGap)))
+                let best = { (index: Int) in bunch.columns[index].map(\.priority).min() ?? 2 }
+                shown = bunch.columns.indices.sorted { (best($0), $0) < (best($1), $1) }.prefix(keep).sorted()
             }
-            if shown < members.count {
-                let hidden = Array(members.dropFirst(shown))
-                let top = hidden.map(\.top).min() ?? first.top
-                let bottom = hidden.map { $0.top + $0.height }.max() ?? top
-                overflows.append(DayOverflow(ids: members.map(\.id), hidden: hidden.map(\.id),
-                                             x: start.x + region - overflowWidth, width: min(overflowWidth, region),
-                                             top: top, height: max(18, bottom - top)))
+            let gaps = sharedGap * CGFloat(shown.count - 1) + (pill > 0 ? sharedGap : 0)
+            let column = max(0, (region - pill - gaps) / CGFloat(shown.count))
+            for (slot, index) in shown.enumerated() {
+                for item in bunch.columns[index] {
+                    frames[item.id] = DayFrame(x: start + CGFloat(slot) * (column + sharedGap), width: column,
+                                               over: bunch.depth > 0, shared: count > 1, layer: layer[item.id] ?? 0)
+                }
             }
+            let hidden = bunch.columns.indices.filter { !shown.contains($0) }.flatMap { bunch.columns[$0] }.sorted(by: byTime)
+            if !hidden.isEmpty {
+                overflows.append(DayOverflow(ids: bunch.columns.joined().sorted(by: byTime).map(\.id), hidden: hidden.map(\.id),
+                                             x: start + region - pill, width: pill, top: bunch.top,
+                                             height: Double(overflowHeight), layer: items.count + overflows.count))
+            }
+        }
+
+        // VoiceOver's order: top to bottom, then left to right.
+        let tops = Dictionary(items.map { ($0.id, $0.top) }, uniquingKeysWith: { first, _ in first })
+        var stops: [(top: Double, x: CGFloat, id: String, pill: Int?)] = frames.map { (tops[$0.key] ?? 0, $0.value.x, $0.key, nil) }
+        stops += overflows.indices.map { (overflows[$0].top, overflows[$0].x, "", $0) }
+        for (index, stop) in stops.sorted(by: { ($0.top, $0.x, $0.id) < ($1.top, $1.x, $1.id) }).enumerated() {
+            if let pill = stop.pill { overflows[pill].reading = index } else { frames[stop.id]?.reading = index }
         }
         return (frames, overflows)
     }

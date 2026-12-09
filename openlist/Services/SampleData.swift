@@ -327,6 +327,21 @@ enum SampleData {
         return meetings(now: now, calendar: calendar) + more
     }
 
+    /// The week above with three meetings at 14:00 on Thursday, for a review
+    /// of a narrow day's "+N" (`OpenlistReviewMeetings` = "crowded").
+    static func crowdedWeekMeetings(now: Date, calendar: Calendar = .current) -> [FixedBusyTime] {
+        var week = calendar
+        week.firstWeekday = firstWeekday
+        guard let monday = week.dateInterval(of: .weekOfYear, for: now)?.start,
+              let thursday = calendar.date(byAdding: .day, value: 3, to: monday),
+              let start = calendar.date(bySettingHour: 14, minute: 0, second: 0, of: thursday) else { return weekMeetings(now: now, calendar: calendar) }
+        let crowd = [("design-review", "Design review", 60), ("vendor", "Vendor call", 30), ("hiring", "Hiring sync", 45)].map { id, title, minutes in
+            FixedBusyTime(id: "sample-crowd-\(id)", title: title, start: start, end: start.addingTimeInterval(TimeInterval(minutes * 60)),
+                          calendarTitle: "Work", colorHex: workCalendarHex)
+        }
+        return weekMeetings(now: now, calendar: calendar) + crowd
+    }
+
     /// The review calendar's colour, the 2030 artboards' orange.
     static let workCalendarHex: UInt32 = 0xF07A3A
 

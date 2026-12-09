@@ -251,6 +251,8 @@ final class AppEnvironment {
             return ExternalCalendarSource(fixtureBusyTimes: SampleData.longDayMeetings(now: .now))
         case let value as String where value == "week":
             return ExternalCalendarSource(fixtureBusyTimes: SampleData.weekMeetings(now: .now))
+        case let value as String where value == "crowded":
+            return ExternalCalendarSource(fixtureBusyTimes: SampleData.crowdedWeekMeetings(now: .now))
         default: return ExternalCalendarSource(fixtureBusyTimes: SampleData.meetings(now: .now))
         }
     }
