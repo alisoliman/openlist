@@ -68,7 +68,10 @@ struct OLPageBar<Leading: View, Trailing: View>: View {
         HStack(spacing: 8) {
             leading
             Spacer(minLength: 0)
+            // Under the compact bar, which carries them, VoiceOver (and a
+            // test) finds them there, once.
             HStack(spacing: 8) { trailing }
+                .accessibilityHidden(covered)
         }
         .frame(minHeight: 44)
         .preference(key: OLScreenTrailingKey.self,

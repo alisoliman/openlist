@@ -16,7 +16,7 @@ final class ListDocumentUITests: XCTestCase {
         let child = app.buttons["Email Kasuga about the tatami room"]
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: child)
         XCTAssertEqual(XCTWaiter().wait(for: [hidden], timeout: 5), .completed)
-        XCTAssertTrue(app.staticTexts["7 open"].exists, "Folding changes visibility, not the document's open count")
+        XCTAssertTrue(app.staticTexts["7 open · 2 of 9 done"].exists, "Folding changes visibility, not the document's open count")
 
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
