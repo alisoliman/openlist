@@ -163,7 +163,7 @@ private struct PadTrayHost: View {
         let navigator = env.navigator
         let column = navigator.showsTaskColumn
         let screenBar = (column ? !navigator.dockHiders.isEmpty : navigator.showsScreenBar) && !isKeyboardUp
-        TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
+        TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil)
             .frame(maxWidth: OLMetrics.paperWidth)
             .frame(maxWidth: .infinity)
             .padding(.trailing, column ? navigator.taskColumnWidth + 1

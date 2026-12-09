@@ -27,7 +27,7 @@ struct PhoneDateSheet: View {
                   current: labels.count == 1 ? labels.first ?? "No date" : "Different days",
                   when: labels.count == 1 ? first?.when : nil,
                   deadline: tasks.count == 1 ? first?.deadline : nil,
-                  busy: busy(now: now, calendar: calendar),
+                  busy: Self.busy(env: env, meetings: meetings, now: now, calendar: calendar),
                   now: now, calendar: calendar,
                   repeatTask: tasks.count == 1 ? first : nil,
                   apply: { change in apply(change, to: tasks) })
@@ -35,8 +35,10 @@ struct PhoneDateSheet: View {
     }
 
     /// What's on each of the next two weeks: open tasks planned for it and
-    /// its meetings (`Store.busyCounts`).
-    private func busy(now: Date, calendar: Calendar) -> [Int] {
+    /// its meetings (`Store.busyCounts`), for the date sheet and Capture's
+    /// date panel alike.
+    static func busy(env: PhoneEnvironment, meetings: WidgetSnapshotSources.MeetingCache,
+                     now: Date, calendar: Calendar) -> [Int] {
         let start = calendar.startOfDay(for: now)
         let end = calendar.date(byAdding: .day, value: 14, to: start) ?? start.addingTimeInterval(14 * 86_400)
         let events = meetings.busyTimes(in: DateInterval(start: start, end: end), from: env.calendar.externalCalendars)
@@ -79,6 +81,9 @@ private struct DateSheetPresentation: ViewModifier {
             content.onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
             .scrollBounceBehavior(.basedOnSize)
+            // Its repeat and reminder change the task with the sheet still
+            // up: their toast and Undo show on it, not behind it.
+            .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, 8) }
             .presentationDetents([.height(height)])
             .presentationCornerRadius(38)
             .presentationBackground(OL.card)
@@ -327,7 +332,15 @@ struct DatePanel: View {
         .accessibilityIdentifier("dateSheet.deadline")
     }
 
-    /// The deadline's day picker: a month, and No deadline when it has one.
+    /// A day tapped in the month on show: the same month and year, another
+    /// day. The month and year wheel moves those and keeps the day.
+    static func isDayTap(from old: Date, to new: Date, calendar: Calendar) -> Bool {
+        let a = calendar.dateComponents([.year, .month, .day], from: old)
+        let b = calendar.dateComponents([.year, .month, .day], from: new)
+        return a.year == b.year && a.month == b.month && a.day != b.day
+    }
+
+    /// The deadline's day picker: a month, Set, and No deadline when it has one.
     private var deadlinePage: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 8) {
@@ -347,17 +360,31 @@ struct DatePanel: View {
                 }
             }
             DatePicker("Deadline", selection: Binding(get: { deadlineDay }, set: { day in
+                let tapped = Self.isDayTap(from: deadlineDay, to: day, calendar: calendar)
                 deadlineDay = day
-                press("deadline") { apply(.deadline(calendar.startOfDay(for: day))) }
+                // A day tapped sets it; turning the month or year doesn't.
+                if tapped { press("deadline") { apply(.deadline(calendar.startOfDay(for: day))) } }
             }), displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .tint(OL.accent)
                 .accessibilityIdentifier("dateSheet.deadlineDay")
-            if deadline != nil {
-                Button("No deadline") { press("deadline") { apply(.deadline(nil)) } }
-                    .buttonStyle(.olLink())
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("dateSheet.clearDeadline")
+            HStack(spacing: 16) {
+                if deadline != nil {
+                    Button("No deadline") { press("deadline") { apply(.deadline(nil)) } }
+                        .buttonStyle(.olLink())
+                        .accessibilityIdentifier("dateSheet.clearDeadline")
+                }
+                Spacer(minLength: 0)
+                // The day already chosen, which a tap wouldn't change.
+                Button("Set") { press("deadline") { apply(.deadline(calendar.startOfDay(for: deadlineDay))) } }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(OL.onAccent)
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 44)
+                    .background(OL.accent, in: Capsule(style: .continuous))
+                    .buttonStyle(OLPressStyle())
+                    .accessibilityLabel("Set deadline")
+                    .accessibilityIdentifier("dateSheet.setDeadline")
             }
         }
     }
