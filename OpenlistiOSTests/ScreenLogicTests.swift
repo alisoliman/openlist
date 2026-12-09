@@ -322,7 +322,9 @@ struct ScreenLogicTests {
         #expect(try trailing("Ask Mika to water the planters", .today)?.symbol == "repeat")
         #expect(try trailing("Ask Mika to water the planters", .today)?.text == nil)
         #expect(try trailing("Ask Mika to water the planters", .list)?.text == "Today")
-        #expect(try trailing("Book the ryokan", .list) == .star)
+        // A deadline is the value, ahead of the flag, which the row marks itself.
+        #expect(try trailing("Book the ryokan", .list)?.symbol == "flag")
+        #expect(try trailing("Book the ryokan", .list)?.tone == .muted)
         #expect(try trailing("Renew passports", .list)?.text == "Sat")
         #expect(try trailing("Reply to Kasuga about the tatami room", .list) == .text("08:28"))
         #expect(try trailing("Compare Gion vs Arashiyama", .list) == .text("Yesterday", tone: .done))
@@ -528,13 +530,12 @@ struct ScreenLogicTests {
         let phone = try TestPhone(seeded: true)
         let lib = try library(phone)
         let queue = lib.undatedQueue(blocks: try blocks(phone), kept: [], closing: [])
-        #expect(queue.map(\.displayTitle) == ["Book the ryokan", "Finish The Overstory", "Start Piranesi",
-                                              "Share the OKR draft with leads"])
-        #expect(lib.undatedCount(kept: [], closing: []) == 4)
+        #expect(queue.map(\.displayTitle) == ["Finish The Overstory", "Start Piranesi", "Share the OKR draft with leads"])
+        #expect(lib.undatedCount(kept: [], closing: []) == 3)
         #expect(phone.env.triage(for: .undated) === phone.env.undatedTriage)
         #expect(phone.env.triage(for: .inbox) === phone.env.triage)
         // The card names where each one is.
-        #expect(ListsTaskOverview.source(of: try #require(queue.first), in: lib) == "Weekend in Kyoto")
+        #expect(ListsTaskOverview.source(of: try #require(queue.first), in: lib) == "Reading")
     }
 
     /// A day from a No date card dates it in one step, which takes it off the
@@ -547,36 +548,36 @@ struct ScreenLogicTests {
             try library(phone).undatedQueue(blocks: try blocks(phone), triage: session, closing: phone.env.actions.closing, now: phone.env.now)
         }
         session.begin()
-        let ryokan = try #require(phone.task("Book the ryokan"))
-        let kyoto = ryokan.listID
+        let overstory = try #require(phone.task("Finish The Overstory"))
+        let reading = overstory.listID
         let tomorrow = PhoneDay.tomorrow.date(now: phone.env.now, calendar: phone.env.settings.calendar)
-        #expect(phone.env.actions.file(ryokan, to: nil, due: tomorrow))
-        session.finish(ryokan.id)
-        #expect(phone.env.tray.message?.text == "“Book the ryokan” due tomorrow")
-        #expect(ryokan.listID == kyoto && ryokan.dueDate.map { CompactText.dayOffset(from: phone.env.now, to: $0) } == 1)
-        #expect(try queue().first?.displayTitle == "Finish The Overstory")
+        #expect(phone.env.actions.file(overstory, to: nil, due: tomorrow))
+        session.finish(overstory.id)
+        #expect(phone.env.tray.message?.text == "“Finish The Overstory” due tomorrow")
+        #expect(overstory.listID == reading && overstory.dueDate.map { CompactText.dayOffset(from: phone.env.now, to: $0) } == 1)
+        #expect(try queue().first?.displayTitle == "Start Piranesi")
         #expect(session.reviewed(queue: try queue()) == 1)
         // Undo: no date again, so back on the pass and out of the count.
         phone.env.tray.performAction()
-        #expect(ryokan.dueDate == nil)
-        #expect(try queue().first?.displayTitle == "Book the ryokan")
+        #expect(overstory.dueDate == nil)
+        #expect(try queue().first?.displayTitle == "Finish The Overstory")
         #expect(session.reviewed(queue: try queue()) == 0)
         // Later: aside for this session, in No date's pass only.
-        session.keep(ryokan.id)
-        #expect(try queue().first?.displayTitle == "Finish The Overstory")
-        #expect(try library(phone).undatedCount(triage: session, closing: [], now: phone.env.now) == 3)
+        session.keep(overstory.id)
+        #expect(try queue().first?.displayTitle == "Start Piranesi")
+        #expect(try library(phone).undatedCount(triage: session, closing: [], now: phone.env.now) == 2)
         #expect(phone.env.triage.kept { _ in nil }.isEmpty)
         // Done: off the pass while it dwells, and once it's written.
-        let overstory = try #require(phone.task("Finish The Overstory"))
-        phone.env.actions.complete([overstory])
-        session.finish(overstory.id)
-        #expect(try queue().first?.displayTitle == "Start Piranesi")
+        let piranesi = try #require(phone.task("Start Piranesi"))
+        phone.env.actions.complete([piranesi])
+        session.finish(piranesi.id)
+        #expect(try queue().first?.displayTitle == "Share the OKR draft with leads")
         phone.env.actions.settleAll()
-        #expect(overstory.isCompleted)
-        #expect(try queue().map(\.displayTitle) == ["Start Piranesi", "Share the OKR draft with leads"])
+        #expect(piranesi.isCompleted)
+        #expect(try queue().map(\.displayTitle) == ["Share the OKR draft with leads"])
         #expect(session.reviewed(queue: try queue()) == 2)
         session.reviewKept()
-        #expect(try queue().first?.displayTitle == "Book the ryokan")
+        #expect(try queue().first?.displayTitle == "Finish The Overstory")
     }
 
     // MARK: Capture
@@ -748,8 +749,8 @@ struct ScreenLogicTests {
         let language = lib.findQuery
         let travel = FindScreen.results(for: "#travel ", language: language, library: lib, blocks: try blocks(phone),
                                         now: phone.env.now, calendar: phone.env.settings.calendar)
-        #expect(travel.map(\.displayTitle) == ["Reserve the Nishiki market tour", "Renew passports",
-                                               "Pick up JR passes at Kyoto Station", "Book the ryokan"])
+        #expect(travel.map(\.displayTitle) == ["Reserve the Nishiki market tour", "Book the ryokan", "Renew passports",
+                                               "Pick up JR passes at Kyoto Station"])
         let withDone = FindScreen.results(for: "#travel done", language: language, library: lib, blocks: try blocks(phone),
                                           now: phone.env.now, calendar: phone.env.settings.calendar)
         #expect(withDone.count == 5)
