@@ -135,21 +135,23 @@ struct NXAgentRow: View {
             NXStrikeText(text: task?.displayTitle ?? change.title, struck: done || task == nil, closing: false,
                          dimmed: done || task == nil, size: NXType.row, dimmedColor: NX.textSecondary, strikeColor: NX.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 4) {
-                if let before = words.before {
-                    Text(before).strikethrough()
-                    if words.after != nil {
-                        Image(systemName: "arrow.right").font(.system(size: NXGlyph.check, weight: .semibold))
+            if words.before != nil || words.after != nil {
+                HStack(spacing: 4) {
+                    if let before = words.before {
+                        Text(before).strikethrough()
+                        if words.after != nil {
+                            Image(systemName: "arrow.right").font(.system(size: NXGlyph.check, weight: .semibold))
+                        }
                     }
+                    if let after = words.after { Text(after) }
                 }
-                if let after = words.after { Text(after) }
+                .font(.system(size: NXType.body))
+                .foregroundStyle(NX.textSecondary)
+                .lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(words.before.map { before in words.after.map { "Moved from \(before) to \($0)" } ?? "Moved from \(before)" }
+                                    ?? words.after ?? "")
             }
-            .font(.system(size: NXType.body))
-            .foregroundStyle(NX.textSecondary)
-            .lineLimit(1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(words.before.map { before in words.after.map { "Moved from \(before) to \($0)" } ?? "Moved from \(before)" }
-                                ?? words.after ?? "")
             HStack(spacing: 4) {
                 Image(systemName: "sparkle").font(.system(size: NXGlyph.check, weight: .semibold))
                 Text(change.agent.isEmpty ? "Agent" : change.agent)

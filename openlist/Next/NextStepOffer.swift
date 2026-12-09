@@ -103,8 +103,9 @@ final class NXStepOffer {
         finishIfDone()
     }
 
-    /// ×: the step goes.
+    /// ×: the step goes; one already kept stays for its beat.
     func dismiss(_ id: UUID) {
+        guard !settling.contains(id), steps.first(where: { $0.id == id })?.kept != true else { return }
         steps.removeAll { $0.id == id }
         finishIfDone()
     }
@@ -189,7 +190,8 @@ struct NXStepOfferCard: View {
                     }
                 }
                 .clipped()
-                if !offer.steps.isEmpty {
+                // Only while something's left to decide, so neither cuts a kept step's beat short.
+                if offer.steps.contains(where: { !$0.kept }) {
                     HStack(spacing: 8) {
                         Button {
                             withAnimation(NXMotion.state(style)) { offer.keepAll(add: add) }
