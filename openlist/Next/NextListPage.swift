@@ -387,6 +387,7 @@ struct NXListTaskRow<Title: View>: View {
                 Button { workbench.star([task.id]) } label: {
                     Image(systemName: task.isFlagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
                         .contentTransition(.symbolEffect(.replace))
+                        .symbolEffectsRemoved(!style.slides)
                 }
                 .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: task.isFlagged ? NX.deadline : NX.icon))
                 .help(task.isFlagged ? "Unflag  F" : "Flag  F")
@@ -428,7 +429,7 @@ struct NXListTaskRow<Title: View>: View {
                     .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textSecondary)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                     .animation(NXMotion.state(style), value: when.label(now: now))
             }
             if task.isFlagged {
@@ -443,6 +444,7 @@ struct NXListTaskRow<Title: View>: View {
 /// click opens the date panel from it.
 private struct NXListDateChip: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     let task: Block
     let now: Date
 
@@ -454,7 +456,7 @@ private struct NXListDateChip: View {
         Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.chip(task.id)) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "calendar").font(.system(size: NXGlyph.chip))
-                Text(label).monospacedDigit().contentTransition(.numericText())
+                Text(label).monospacedDigit().contentTransition(NXMotion.number(style))
             }
             .font(.system(size: NXType.body))
             .foregroundStyle(open ? NX.onPrimary : NX.ink)

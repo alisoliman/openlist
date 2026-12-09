@@ -314,6 +314,19 @@ final class NextKeyHandler {
         // edit has changed more than its text, Undo takes the whole edit back.
         if flags == .command, chars == "z", isEditingText { workbench.document?.prepareForUndo() }
 
+        // Esc puts Today's answer card away wherever the keyboard is, once
+        // nothing above Today (the date panel, capture, search, a task's
+        // page), a G chord or an input method has a use for it, and no field
+        // is being edited. Its own selected text is read-only, so it counts
+        // as not editing; the composer's field dismisses it itself.
+        if key == Key.escape, flags.isEmpty, !isComposing, workbench.composerAsk.isShown,
+           navigator.route == .today || { if case .list = navigator.route { true } else { false } }(), !workbench.isTaskPageOpen, workbench.datePanel == nil, !workbench.captureOpen,
+           !navigator.isSearchOpen, !navigator.isCommandPaletteOpen,
+           !isEditingText || (responder as? NSTextView)?.isEditable == false {
+            workbench.composerAsk.dismiss()
+            return true
+        }
+
         // Every other text field and the document editor keep their keys.
         if isEditingText { return false }
         // So do controls and views outside the shell's own hosting view, such
@@ -585,10 +598,8 @@ final class NextKeyHandler {
             }
             return !NSApp.isFullKeyboardAccessEnabled
         case Key.escape:
-            // Openlist's answer goes first, then a list page's open card.
-            if workbench.asker.isShowing {
-                withAnimation(NXMotion.state(workbench.style)) { workbench.asker.dismiss() }
-            } else if workbench.expandedTaskID != nil {
+            // A list page's open card closes first.
+            if workbench.expandedTaskID != nil {
                 withAnimation(NXMotion.state(workbench.style)) { workbench.expandedTaskID = nil }
             }
             // The page goes back beside the screen first; the next Esc closes it.
@@ -703,7 +714,7 @@ final class NextKeyHandler {
         case (_, "d"):
             guard let open else { return true }
             workbench.pressInboxKey("D")
-            workbench.openDatePanel([open.id], anchor: NXDatePanelAnchor.row(open.id), byKey: true)
+            workbench.openDatePanel([open.id], anchor: NXDatePanelAnchor.row(open.id), byKey: true, hangsFromRow: false)
             return true
         case (Key.delete, _), (Key.forwardDelete, _):
             guard let open else { return true }

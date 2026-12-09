@@ -635,7 +635,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 Image(systemName: "calendar").font(.system(size: NXType.callout))
                 Text(when.hasDay || when.isSomeday ? when.label() : "No date")
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                     .animation(NXMotion.snappy, value: when.label())
             }
             .accessibilityElement(children: .combine)

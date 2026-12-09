@@ -45,7 +45,8 @@ struct NXDatePanelSeed: Equatable {
 extension Workbench {
     /// Opens the date panel on `ids`, hanging from `anchor`.
     func openDatePanel(_ ids: [UUID], anchor: String, byKey: Bool = false, hangsFromRow: Bool = true) {
-        let ids = tasks(ids).filter(\.isTask).map(\.id)
+        // A done task has no date to change, and no deadline.
+        let ids = tasks(ids).filter { $0.isTask && !$0.isCompleted }.map(\.id)
         guard !ids.isEmpty else { return }
         NXDocumentEditing.end()
         datePanelAnchor = nil
@@ -68,8 +69,10 @@ extension Workbench {
     /// lands on Tomorrow.
     func moveDatePanelHighlight(by step: Int) {
         guard let request = datePanel else { return }
-        let start = datePanelHighlight ?? request.ids.first.flatMap { store.block(id: $0) }?.dueDate
-            .map { NXFormat.dayOffset($0) }.flatMap { (0...13).contains($0) ? $0 : nil } ?? 0
+        // From the day the panel is choosing: the deadline while its row is on.
+        let task = request.ids.first.flatMap { store.block(id: $0) }
+        let day = request.picksDeadline ? task?.deadline : task?.dueDate
+        let start = datePanelHighlight ?? day.map { NXFormat.dayOffset($0) }.flatMap { (0...13).contains($0) ? $0 : nil } ?? 0
         let next = min(13, max(0, start + step))
         withAnimation(NXMotion.state(style)) { datePanelHighlight = next }
     }
@@ -86,6 +89,8 @@ extension Workbench {
     /// exactly what was typed.
     func applyDatePanel(_ when: TaskWhen, keepsTime: Bool = false) {
         guard let request = datePanel else { return }
+        // A deadline is a day: Someday or no date sets none, and the panel stays.
+        if request.picksDeadline, when.date == nil { return }
         closeDatePanel()
         // On the next turn, apart from the panel's closing transaction, so
         // the toast's own animated arrival isn't folded into it and lost.
@@ -229,7 +234,8 @@ private struct NXDatePanel: View {
         let parsed = DateParser.parseWhen(typed, reference: now)
         VStack(alignment: .leading, spacing: 10) {
             field
-            if let parsed {
+            // While the Deadline row is on, only a day can be one.
+            if let parsed, !request.picksDeadline || parsed.hasDay {
                 // The understood line cross-fades as you type.
                 preview(parsed, now: now).padding(.top, -4)
                     .transition(.opacity)
@@ -309,11 +315,14 @@ private struct NXDatePanel: View {
         }
         .buttonStyle(NXPressable(.dim))
         .help("Set (↩)")
-        .accessibilityLabel("Set to \(when.description(now: now))")
+        .accessibilityLabel(request.picksDeadline
+                            ? "Set the deadline: \(when.date.map { TaskDeadline.label($0, now: now) } ?? "")"
+                            : "Set to \(when.description(now: now))")
     }
 
     private func applyTyped() {
         guard let when = DateParser.parseWhen(typed, reference: .now) else { return }
+        if request.picksDeadline, !when.hasDay { return }
         env.workbench.applyDatePanel(when)
     }
 
@@ -417,10 +426,15 @@ private struct NXDatePanel: View {
             .frame(maxWidth: .infinity)
             .frame(height: 42)
             .background(on ? NX.ink : .clear, in: Capsule())
-            // The keyboard's day: a well that slides from day to day.
+            // The keyboard's day: a well that slides from day to day, or with
+            // Reduce Motion fades out of one and into the next in place.
             .background {
                 if highlighted {
-                    Capsule().fill(NX.ink(0.1)).matchedGeometryEffect(id: "nx.date.highlight", in: highlight)
+                    if style.slides {
+                        Capsule().fill(NX.ink(0.1)).matchedGeometryEffect(id: "nx.date.highlight", in: highlight)
+                    } else {
+                        Capsule().fill(NX.ink(0.1)).transition(.opacity)
+                    }
                 }
             }
             .overlay {
@@ -456,7 +470,7 @@ private struct NXDatePanel: View {
                     Spacer()
                     Text(value)
                         .foregroundStyle(picking ? NX.textSecondary : urgent ? NX.deadline : NX.textSecondary)
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                 }
                 .font(.system(size: NXType.body))
                 .frame(height: 36)

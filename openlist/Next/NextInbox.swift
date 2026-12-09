@@ -131,7 +131,7 @@ private struct NXInboxHeader: View {
                 .font(.system(size: NXType.row))
                 .foregroundStyle(NX.textSecondary)
                 .monospacedDigit()
-                .contentTransition(.numericText())
+                .contentTransition(NXMotion.number(style))
                 .animation(NXMotion.snappy, value: count)
                 .padding(.top, 8)
                 .padding(.bottom, -NextInboxScreen.titleOffset)
@@ -277,7 +277,7 @@ private struct NXInboxCapture: View {
                         HStack(spacing: 8) {
                             Image(systemName: "sparkle").font(.system(size: NXGlyph.sparkle, weight: .semibold))
                             Text(label).font(.system(size: NXType.subhead, weight: .semibold))
-                                .contentTransition(.numericText())
+                                .contentTransition(NXMotion.number(style))
                                 .animation(NXMotion.snappy, value: label)
                             NXCap("↵", onInk: true)
                         }

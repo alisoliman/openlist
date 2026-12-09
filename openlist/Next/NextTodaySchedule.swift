@@ -366,7 +366,7 @@ private struct NXTodaySchedule: View {
             Text(ids.count == 1 ? "1 task for today has no time yet" : "\(ids.count) tasks for today have no time yet")
                 .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
-                .contentTransition(.numericText())
+                .contentTransition(NXMotion.number(style))
             Spacer(minLength: 4)
             Button { env.workbench.fit(ids) } label: {
                 Image(systemName: "sparkles").font(.system(size: NXType.caption)).frame(height: 13)

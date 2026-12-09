@@ -100,11 +100,12 @@ private struct NXDocumentLines: View {
                 }
             }
             // Openlist's answer to a question typed into the composer, above it.
-            if workbench.asker.place == Self.askPlace(list.id), let asked = workbench.asker.asked {
+            // The answer belongs to the page it was asked on; going elsewhere puts it away.
+            if let asked = workbench.composerAsk.asked {
                 NXAnswerCard(asked: asked, addInstead: {
-                    workbench.asker.dismiss()
+                    workbench.composerAsk.dismiss()
                     addAsTask(asked.question)
-                }, dismiss: { workbench.asker.dismiss() })
+                }, dismiss: { workbench.composerAsk.dismiss() })
                     .padding(.top, 10)
                     .padding(.horizontal, 6)
                     .transition(NXMotion.transition(.opacity.combined(with: .offset(y: 6)), style))
@@ -121,7 +122,7 @@ private struct NXDocumentLines: View {
             NXDocumentHints(tasksOnly: tasksOnly, shown: rows.isEmpty || editor.focus.blockID != nil)
         }
         .padding(.top, 24)
-        .animation(NXMotion.state(style), value: workbench.asker.place == Self.askPlace(list.id))
+        .animation(NXMotion.state(style), value: workbench.composerAsk.isShown)
         // The open task's card: one raised white shape behind its lines.
         .backgroundPreferenceValue(NXListCardKey.self) { anchors in
             NXListCardBackground(anchors: anchors, depth: card.depth)
@@ -167,8 +168,6 @@ private struct NXDocumentLines: View {
             withAnimation(NX.ease(700)) { litRevealID = nil }
         }
     }
-
-    static func askPlace(_ listID: UUID) -> String { "list:\(listID)" }
 
     /// "Add as task instead": the question, as a task at the list's end.
     private func addAsTask(_ text: String) {
@@ -235,9 +234,10 @@ private struct NXDocumentLines: View {
         hooks.editNote = { workbench.writeNote($0) }
         // Return on a question in the composer asks Openlist instead of adding
         // it, with Apple Intelligence here; the line gives way to the answer.
-        hooks.willReturn = { [composer, editor, library, list] id, text in
-            guard composer.ids.contains(id), store.block(id: id)?.isTask == true, NXAsker.asks(text) else { return false }
-            workbench.asker.ask(text.trimmingCharacters(in: .whitespacesAndNewlines), library: library, place: Self.askPlace(list.id))
+        hooks.willReturn = { [composer, editor, library] id, text in
+            guard composer.ids.contains(id), store.block(id: id)?.isTask == true,
+                  NXComposerAsk.route(text, available: AskOpenlist.isAvailable()) == .ask else { return false }
+            workbench.composerAsk.ask(text.trimmingCharacters(in: .whitespacesAndNewlines), tasks: NXComposerAsk.askable(library))
             DispatchQueue.main.async { editor.deleteLine(id) }
             return true
         }

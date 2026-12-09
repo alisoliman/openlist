@@ -382,7 +382,7 @@ private struct NXTodayFilePill: View {
                         .font(.system(size: NXType.subhead, weight: .medium))
                         .foregroundStyle(NX.ink)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                         .animation(NXMotion.state(style), value: count)
                     Image(systemName: "chevron.right").font(.system(size: NXGlyph.chip, weight: .semibold))
                         .foregroundStyle(NX.textSecondary)
@@ -415,6 +415,7 @@ extension NX {
 private struct NXTodayUpNext: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nextStyle) private var style
     let schedule: TodaySchedule
     let now: Date
 
@@ -489,6 +490,7 @@ private struct NXTodayUpNext: View {
                         Image(systemName: env.calendar.activeSession == nil ? "play.fill" : "pause.fill")
                             .font(.system(size: NXGlyph.chip))
                             .contentTransition(.symbolEffect(.replace))
+                            .symbolEffectsRemoved(!style.slides)
                     }
                     .buttonStyle(NXIconButtonStyle(foreground: NX.ink))
                     .help(env.calendar.activeSession == nil ? "Resume" : "Pause")
@@ -695,16 +697,21 @@ struct NXTodayRow: View {
                 if selected { NXSelectionMark() }
                 if tools {
                     Group {
-                    Button { openDatePanel() } label: {
-                        Image(systemName: "calendar").font(.system(size: NXGlyph.row))
+                    // A done task's date stays as it was done.
+                    if !task.isCompleted {
+                        Button { openDatePanel() } label: {
+                            Image(systemName: "calendar").font(.system(size: NXGlyph.row))
+                        }
+                        .buttonStyle(NXIconButtonStyle())
+                        .help("Change date  D")
+                        .accessibilityLabel("Change date")
                     }
-                    .buttonStyle(NXIconButtonStyle())
-                    .help("Change date  D")
-                    .accessibilityLabel("Change date")
                     Button { workbench.star([task.id]) } label: {
                         Image(systemName: task.isFlagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
                             .contentTransition(.symbolEffect(.replace))
                             .symbolEffect(.bounce, value: task.isFlagged)
+                            // With Reduce Motion the flag changes in place.
+                            .symbolEffectsRemoved(!style.slides)
                     }
                     .buttonStyle(NXIconButtonStyle(foreground: task.isFlagged ? NX.deadline : NX.icon))
                     .help(task.isFlagged ? "Unflag  F" : "Flag  F")
@@ -736,7 +743,7 @@ struct NXTodayRow: View {
             // The deadline: red when it's today or past, the only red in a row.
             HStack(spacing: 4) {
                 Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
-                Text(TaskDeadline.label(deadline, now: now)).contentTransition(.numericText())
+                Text(TaskDeadline.label(deadline, now: now)).contentTransition(NXMotion.number(style))
             }
             .font(.system(size: NXType.body))
             .foregroundStyle(TaskDeadline.isUrgent(deadline, now: now) ? NX.deadline : NX.textSecondary)
@@ -752,7 +759,7 @@ struct NXTodayRow: View {
                     .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textSecondary)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                     .animation(NXMotion.state(style), value: words)
                     .padding(.trailing, 4)
                     .accessibilityLabel(offset == 0 ? "At \(words)" : words)
@@ -788,7 +795,7 @@ struct NXDateChip: View {
             HStack(spacing: 6) {
                 Image(systemName: "calendar").font(.system(size: NXGlyph.chip, weight: .semibold))
                 Text(label).font(.system(size: NXType.body, weight: .semibold)).monospacedDigit().lineLimit(1)
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                     .animation(NXMotion.state(style), value: label)
             }
             .foregroundStyle(open ? NX.onPrimary : NX.ink)
@@ -810,6 +817,57 @@ struct NXDateChip: View {
 /// "New task, or ask Openlist…": typed and Return adds a task for today,
 /// reading its date, list and labels as capture does. The mic dictates
 /// (voice capture); the ink + (⌘N) adds what's typed or takes the keyboard.
+/// A question asked in Today's composer, and Openlist's answer: asked of
+/// the on-device model (`AskOpenlist`) once Return is pressed, cancelled
+/// when the person types on, asks another or presses Esc.
+@Observable @MainActor
+final class NXComposerAsk {
+    struct Asked: Equatable {
+        let question: String
+        var answer: String?
+        var failed = false
+    }
+
+    /// What Return does with what's typed.
+    enum Route: Equatable { case ask, add, nothing }
+
+    private(set) var asked: Asked?
+    @ObservationIgnored private var asking: Task<Void, Never>?
+    /// How a question is answered: the on-device model, or a stand-in in the checks.
+    @ObservationIgnored var answerer: @MainActor (String, [AskableTask]) async -> String? = { question, tasks in
+        await AskOpenlist().answer(question, tasks: tasks)
+    }
+
+    var isShown: Bool { asked != nil }
+
+    /// A question where Apple Intelligence can answer it; anything else is a task.
+    static func route(_ text: String, available: Bool) -> Route {
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return .nothing }
+        return available && AskOpenlist.isQuestion(typed) ? .ask : .add
+    }
+
+    func ask(_ question: String, tasks: [AskableTask]) {
+        asking?.cancel()
+        asked = Asked(question: question)
+        let answerer = answerer
+        asking = Task { @MainActor [weak self] in
+            let answer = await answerer(question, tasks)
+            guard let self, !Task.isCancelled, self.asked?.question == question else { return }
+            self.asked?.answer = answer ?? "Openlist couldn’t answer that just now. Try asking another way."
+            self.asked?.failed = answer == nil
+            self.asking = nil
+        }
+    }
+
+    /// Puts the answer away, and stops the model if it's still thinking.
+    func dismiss() {
+        asking?.cancel()
+        asking = nil
+        asked = nil
+    }
+}
+
 private struct NXTodayComposer: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
@@ -819,36 +877,36 @@ private struct NXTodayComposer: View {
     /// first keys from the rows (J, K, D…) as the window opens.
     @State private var editing = false
     @FocusState private var focused: Bool
-    /// A question asked of Openlist, and its answer once it's in.
-    @State private var asked: NXAsked?
-    @State private var asking: Task<Void, Never>?
-    @State private var asker = AskOpenlist()
 
     var body: some View {
         let workbench = env.workbench
+        let ask = workbench.composerAsk
         VStack(spacing: 10) {
-            if let asked {
-                NXAnswerCard(asked: asked, addInstead: { addInstead(asked.question) }, dismiss: dismissAnswer)
+            if let asked = ask.asked {
+                NXAnswerCard(asked: asked, addInstead: { addInstead(asked.question) }, dismiss: ask.dismiss)
                     .transition(NXMotion.transition(.offset(y: 8).combined(with: .opacity), style))
             }
             field(workbench)
         }
-        .animation(NXMotion.state(style), value: asked)
+        .animation(NXMotion.state(style), value: ask.asked)
     }
 
     private func field(_ workbench: Workbench) -> some View {
-        HStack(spacing: 6) {
+        // Without Apple Intelligence, nothing is asked: the field says only what it does.
+        let placeholder = AskOpenlist.isAvailable() ? "New task, or ask Openlist…" : "New task…"
+        let ask = workbench.composerAsk
+        return HStack(spacing: 6) {
             Group {
                 if editing || !text.isEmpty {
-                    TextField("New task, or ask Openlist…", text: $text)
+                    TextField(placeholder, text: $text)
                         .textFieldStyle(.plain)
                         .focused($focused)
                         .onSubmit(submit)
-                        .onExitCommand { if asked != nil { dismissAnswer() } else { focused = false } }
+                        .onExitCommand { if ask.isShown { ask.dismiss() } else { focused = false } }
                         .onAppear { DispatchQueue.main.async { focused = true } }
                         .onChange(of: focused) { _, isFocused in if !isFocused, text.isEmpty { editing = false } }
                 } else {
-                    Text("New task, or ask Openlist…")
+                    Text(placeholder)
                         .foregroundStyle(NX.textQuaternary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -860,7 +918,7 @@ private struct NXTodayComposer: View {
             }
             .font(.system(size: NXType.row))
             .foregroundStyle(NX.ink)
-            .accessibilityLabel("New task, or ask Openlist")
+            .accessibilityLabel(placeholder.replacingOccurrences(of: "…", with: ""))
             Button { workbench.openCapture(forToday: true, listens: true) } label: {
                 Image(systemName: "mic").font(.system(size: NXGlyph.bar))
             }
@@ -886,9 +944,9 @@ private struct NXTodayComposer: View {
         .onChange(of: workbench.composerFocusRequest) { begin() }
         // Typing on moves on from the question: its answer, or the wait, goes.
         .onChange(of: text) { _, typed in
-            if let asked, typed != asked.question { dismissAnswer() }
+            if let asked = ask.asked, typed != asked.question { ask.dismiss() }
         }
-        .onDisappear { asking?.cancel() }
+        .onDisappear { ask.dismiss() }
     }
 
     private func begin() {
@@ -898,37 +956,16 @@ private struct NXTodayComposer: View {
     /// Return: a question is asked of Openlist, on this Mac, where Apple
     /// Intelligence can answer; anything else is a task for today.
     private func submit() {
-        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !typed.isEmpty else { return }
-        guard AskOpenlist.isQuestion(typed), AskOpenlist.isAvailable() else { return add() }
-        ask(typed)
-    }
-
-    private func add() {
-        if env.workbench.addFromComposer(text) { text = "" }
-    }
-
-    private func ask(_ question: String) {
-        asking?.cancel()
-        asked = NXAsked(question: question)
-        let tasks = askable()
-        asking = Task { @MainActor in
-            let answer = await asker.answer(question, tasks: tasks)
-            guard !Task.isCancelled, asked?.question == question else { return }
-            asked?.answer = answer ?? "Openlist couldn’t answer that just now. Try asking another way."
-            asked?.failed = answer == nil
+        switch NXComposerAsk.route(text, available: AskOpenlist.isAvailable()) {
+        case .ask: env.workbench.composerAsk.ask(text.trimmingCharacters(in: .whitespacesAndNewlines), tasks: askable())
+        case .add: if env.workbench.addFromComposer(text) { text = "" }
+        case .nothing: break
         }
-    }
-
-    private func dismissAnswer() {
-        asking?.cancel()
-        asking = nil
-        asked = nil
     }
 
     /// The question's words, added as a task after all.
     private func addInstead(_ question: String) {
-        dismissAnswer()
+        env.workbench.composerAsk.dismiss()
         if env.workbench.addFromComposer(question) { text = "" }
     }
 
@@ -945,18 +982,11 @@ private struct NXTodayComposer: View {
     }
 }
 
-/// A question asked in the composer, and Openlist's answer once it's in.
-struct NXAsked: Equatable {
-    let question: String
-    var answer: String?
-    var failed = false
-}
-
 /// The answer, in a quiet card over the composer: ✦ Openlist, the answer
 /// (a quiet wait until it comes, then cross-faded in), "Add as task
 /// instead", and esc to put it away. Everything stays on this Mac.
 struct NXAnswerCard: View {
-    let asked: NXAsked
+    let asked: NXComposerAsk.Asked
     let addInstead: () -> Void
     let dismiss: () -> Void
 

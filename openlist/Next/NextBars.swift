@@ -8,6 +8,7 @@ import SwiftUI
 /// The dark floating bar that acts on a multi-selection.
 struct NXSelectionBar: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
 
     /// How much of each button fits, e.g. beside the inspector in a narrow window.
     private enum Fit { case titles, icons }
@@ -41,7 +42,7 @@ struct NXSelectionBar: View {
             Text("\(count)")
                 .font(.system(size: NXType.callout, weight: .bold))
                 .monospacedDigit()
-                .contentTransition(.numericText())
+                .contentTransition(NXMotion.number(style))
                 .frame(minWidth: 22, minHeight: 22)
                 .padding(.horizontal, count > 9 ? 6 : 0)
                 .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))

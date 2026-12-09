@@ -109,6 +109,9 @@ final class Workbench {
     var todayHidesDone = false
     /// Asks Today's composer to take the keyboard (⌘N on Today).
     var composerFocusRequest = 0
+    /// A question asked in Today's composer and its answer, which Esc puts
+    /// away wherever the keyboard is.
+    let composerAsk = NXComposerAsk()
     #if DEBUG
     /// The row a review script's pointer rests on, which Today's rows take
     /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
@@ -225,8 +228,7 @@ final class Workbench {
     /// The task a list page has opened into its white card (MacList), with
     /// its note and steps; nil with every row closed.
     var expandedTaskID: UUID?
-    /// Ask Openlist's question and answer, over a composer.
-    let asker = NXAsker()
+
     var activityDay: Date?
 
     // MARK: Files
@@ -555,6 +557,8 @@ final class Workbench {
         tasksQueryFocused = false
         isTaskPageOpen = false
         endGoChord()
+        // Today's answer belongs to Today, and so does the model's work on it.
+        composerAsk.dismiss()
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         if let openID = navigator.openTaskID,
@@ -828,6 +832,7 @@ final class Workbench {
     func resetLibrary() -> Bool {
         document?.commitLine()
         guard store.permanentlyResetLibrary() else { return false }
+        composerAsk.dismiss()
         for completion in completions { completion.settleTask?.cancel() }
         completions = []
         for trash in trashes { trash.task?.cancel() }

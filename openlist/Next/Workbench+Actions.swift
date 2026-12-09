@@ -239,13 +239,21 @@ extension Workbench {
     /// Fri 11 · 15:00" and its Undo for four seconds. A task moved off today
     /// leaves Today: its selection for today goes too (`Store.applyWhen`).
     func setWhen(_ ids: [UUID], to when: TaskWhen, keepsTime: Bool = false) {
-        let tasks = tasks(ids).filter { $0.isTask && !$0.isCompleted }
-        guard !tasks.isEmpty else { return }
         let now = Date.now
         func target(_ task: Block) -> TaskWhen {
             guard keepsTime, let day = when.date, !when.includesTime, !when.isEvening else { return when }
             return task.when.moved(to: day)
         }
+        // Only open tasks the move changes: their when, or their place on
+        // today, which a move off today takes back. Nothing to change, no
+        // Undo step and no toast.
+        let start = Calendar.current.startOfDay(for: now)
+        let tasks = tasks(ids).filter { task in
+            guard task.isTask, !task.isCompleted else { return false }
+            let staysToday = target(task).day().map { $0 <= start } ?? false
+            return task.when != target(task) || (!staysToday && task.isPlanned(on: now))
+        }
+        guard !tasks.isEmpty else { return }
         let words = (tasks.count == 1 ? target(tasks[0]) : when).label(now: now)
         let cleared = !when.hasDay && !when.isSomeday
         let label = cleared ? "Cleared date on \(describe(tasks))" : "\(describe(tasks)) → \(words)"
@@ -259,9 +267,10 @@ extension Workbench {
     /// The date panel's Deadline: a day apart from when the task is planned,
     /// the only red in a row, or none.
     func setDeadline(_ ids: [UUID], to day: Date?) {
-        let tasks = tasks(ids).filter(\.isTask)
-        guard !tasks.isEmpty else { return }
         let deadline = day.map { Calendar.current.startOfDay(for: $0) }
+        // Open tasks whose deadline this changes; a done task has none to set.
+        let tasks = tasks(ids).filter { $0.isTask && !$0.isCompleted && $0.deadline != deadline }
+        guard !tasks.isEmpty else { return }
         let words = deadline.map { TaskDeadline.label($0) } ?? "No deadline"
         edit(tasks, label: "\(describe(tasks)) → \(words)", icon: "flag", tone: .red,
              trayText: deadline == nil ? "Deadline cleared" : words, dwell: NXMotion.toastDwell) { task in
@@ -291,9 +300,12 @@ extension Workbench {
     /// Unflagging clears an old priority with the star, so a task with a
     /// priority can be unflagged too.
     func star(_ ids: [UUID]) {
-        let tasks = tasks(ids).filter(\.isTask)
+        let targets = tasks(ids).filter(\.isTask)
+        guard !targets.isEmpty else { return }
+        let on = !targets.allSatisfy(\.isFlagged)
+        // Only those the flag changes, so a no-op makes no Undo step.
+        let tasks = targets.filter { $0.isFlagged != on }
         guard !tasks.isEmpty else { return }
-        let on = !tasks.allSatisfy(\.isFlagged)
         edit(tasks, label: (on ? "Flagged " : "Unflagged ") + describe(tasks), icon: "flag", tone: .red) { task in
             guard task.isFlagged != on else { return }
             task.isFlagged = on

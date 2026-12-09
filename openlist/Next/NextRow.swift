@@ -843,6 +843,7 @@ extension NXGroup {
 
 struct NXGroupView: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     let group: NXGroup
     var options = NXRowOptions()
 
@@ -920,7 +921,7 @@ struct NXGroupView: View {
                         .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                 }
                 if group.collapsible {
                     Image(systemName: "chevron.right")
