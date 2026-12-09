@@ -469,46 +469,10 @@ private struct BackupsPage: View {
 // MARK: - Spotlight and Siri
 
 /// Settings › Spotlight and Siri on the iPhone: the open tasks, indexed on
-/// this device only (Core Spotlight keeps its index here), so Spotlight
-/// finds them and Siri can suggest them. Off, the index is emptied. Tapping
-/// a result opens the task.
-@MainActor
-final class PhoneSpotlight {
-    static let shared = PhoneSpotlight()
-    static let domain = "solimanali.openlist.tasks"
-    static let settingKey = "settings.spotlight"
-
-    var isOn: Bool { ReviewSession.defaults.object(forKey: Self.settingKey) as? Bool ?? true }
-
-    /// Brings the index in step: the open tasks while on, none while off.
-    /// A review session leaves the system's index alone. Through the async
-    /// calls: a completion handler made here would be the main actor's, and
-    /// Core Spotlight calls it on a queue of its own.
-    func apply(on: Bool? = nil, store: Store) {
-        guard ReviewSession.identifier == nil else { return }
-        let index = CSSearchableIndex.default()
-        guard on ?? isOn else {
-            Task { try? await index.deleteSearchableItems(withDomainIdentifiers: [Self.domain]) }
-            return
-        }
-        let lists = Dictionary(store.allLists(includeArchived: false).map { ($0.id, $0.displayTitle) },
-                               uniquingKeysWith: { first, _ in first })
-        let items = store.tasksInOutlineOrder().filter { !$0.isCompleted }.prefix(2000).map { task in
-            let attributes = CSSearchableItemAttributeSet(contentType: .text)
-            attributes.title = task.displayTitle
-            attributes.contentDescription = [task.listID.flatMap { lists[$0] }, task.note.isEmpty ? nil : task.note]
-                .compactMap(\.self).joined(separator: " · ")
-            return CSSearchableItem(uniqueIdentifier: task.id.uuidString, domainIdentifier: Self.domain,
-                                    attributeSet: attributes)
-        }
-        // In turn, so the fresh items land after the old ones go.
-        let fresh = Array(items)
-        Task {
-            try? await index.deleteSearchableItems(withDomainIdentifiers: [Self.domain])
-            try? await index.indexSearchableItems(fresh)
-        }
-    }
-
+/// this device only by the Mac's `SpotlightIndex` (`PhoneEnvironment.spotlight`),
+/// so Spotlight finds them and Siri can suggest them. Tapping a result opens
+/// the task.
+enum PhoneSpotlight {
     /// The task a Spotlight result names, from the activity it opened with.
     static func taskID(in activity: NSUserActivity) -> UUID? {
         (activity.userInfo?[CSSearchableItemActivityIdentifier] as? String).flatMap(UUID.init(uuidString:))

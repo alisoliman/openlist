@@ -22,7 +22,6 @@ struct SettingsScreen: View {
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
     @Query(filter: #Predicate<Block> { $0.trashID != nil }) private var trashedBlocks: [Block]
     @Query(filter: #Predicate<TaskList> { $0.trashID != nil }) private var trashedLists: [TaskList]
-    @AppStorage(PhoneSpotlight.settingKey, store: ReviewSession.defaults) private var indexesInSpotlight = true
     @AppStorage(PhoneBadge.settingKey, store: ReviewSession.defaults) private var badge = PhoneBadge.Kind.inbox
     @State private var exporting: ShareItem?
 
@@ -70,7 +69,7 @@ struct SettingsScreen: View {
                 SettingsLine("iCloud", symbol: "cloud", value: sync.short, valueTint: sync.tint,
                              identifier: "settings.sync") { navigator.open(.settingsPage(.sync)) }
                 SettingsSwitchLine("Spotlight and Siri", symbol: "magnifyingglass", first: false, identifier: "settings.spotlight",
-                                   isOn: $indexesInSpotlight)
+                                   isOn: $settings.indexesTasksInSpotlight)
                     .accessibilityHint("Open tasks show in Spotlight and Siri’s suggestions, on this iPhone only.")
                 SettingsLine("Export as Markdown", symbol: "square.and.arrow.up", first: false, identifier: "settings.export",
                              action: export)
@@ -91,7 +90,6 @@ struct SettingsScreen: View {
                 .padding(.top, 18)
         }
         .sheet(item: $exporting) { ShareSheet(item: $0) }
-        .onChange(of: indexesInSpotlight) { _, on in PhoneSpotlight.shared.apply(on: on, store: env.store) }
         .task {
             env.store.refreshAllReminders()
             NotificationService.shared.reminders.refresh()
@@ -135,11 +133,18 @@ struct SettingsScreen: View {
         .accessibilityIdentifier("settings.about")
     }
 
-    /// Every list as Markdown, one after another, to share or save.
     private func export() {
-        let lists = env.store.allLists(includeArchived: true).filter { $0.trashID == nil }
-        let text = lists.compactMap { try? MarkdownExporter.markdown(for: $0, store: env.store) }.joined(separator: "\n\n")
-        exporting = ShareItem(text: text.isEmpty ? "# Openlist\n" : text)
+        exporting = ShareItem(text: Self.markdown(store: env.store))
+    }
+
+    /// Every list as Markdown, one after another, to share or save: each
+    /// top-level list with those nested in it, archived lists and meetings'
+    /// notes still waiting in the Inbox too, as the Mac's Export every list.
+    static func markdown(store: Store) -> String {
+        let text = MarkdownExporter.everyList(store: store)
+            .compactMap { try? MarkdownExporter.markdown(for: $0.list, store: store) }
+            .joined(separator: "\n\n")
+        return text.isEmpty ? "# Openlist\n" : text
     }
 
     /// "Version 2.0 (214)".

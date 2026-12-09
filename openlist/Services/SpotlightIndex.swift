@@ -5,10 +5,13 @@
 //  Settings › General › Show tasks in Spotlight and Siri: the open tasks,
 //  indexed on this Mac only (Core Spotlight keeps its index on the device),
 //  so Spotlight finds them and Siri can suggest them. Turned off, the index
-//  is emptied.
+//  is emptied. The iPhone's Settings › Spotlight and Siri indexes the same
+//  way, on the iPhone.
 //
 
+#if os(macOS)
 import AppKit
+#endif
 import CoreSpotlight
 import Foundation
 import SwiftData
@@ -32,7 +35,7 @@ nonisolated protocol SpotlightIndexing: Sendable {
 
 @MainActor
 final class SpotlightIndex {
-    static let domain = "solimanali.openlist.tasks"
+    nonisolated static let domain = "solimanali.openlist.tasks"
     typealias Entry = SpotlightEntry
 
     private let store: Store
@@ -55,16 +58,19 @@ final class SpotlightIndex {
     var isPending: Bool { pending != nil }
 
     /// Follows saves and the setting from now on, and flushes what's
-    /// pending as Openlist quits.
+    /// pending as Openlist quits (on the iPhone, its environment calls
+    /// `flushed()` as the app goes to the background).
     func start() {
         guard observers.isEmpty else { return }
         observers.append(NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshSoon() }
         })
+        #if os(macOS)
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
                                                                 queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.flush() }
         })
+        #endif
         watchSetting()
         refreshSoon(after: 0)
     }
@@ -100,6 +106,17 @@ final class SpotlightIndex {
             refresh()
         }
         return worker.drain(timeout: timeout)
+    }
+
+    /// A refresh now, whether or not a save has asked for one yet, then
+    /// everything sent to the index waited for, without holding up the main
+    /// actor: what the iPhone does with the background time it's given as it
+    /// leaves the screen, once its last save has landed.
+    func flushed() async {
+        pending?.cancel()
+        pending = nil
+        refresh()
+        await withCheckedContinuation { landed in worker.whenDrained { landed.resume() } }
     }
 
     /// The open tasks Spotlight lists, with their list and the start of
@@ -183,6 +200,11 @@ nonisolated final class SpotlightWorker: @unchecked Sendable {
         }
     }
 
+    /// Calls `done` once everything sent so far has landed, on the queue.
+    func whenDrained(_ done: @escaping @Sendable () -> Void) {
+        queue.async(execute: done)
+    }
+
     /// Waits for everything sent so far, up to `timeout` seconds.
     func drain(timeout: Double) -> Bool {
         let drained = DispatchSemaphore(value: 0)
@@ -198,7 +220,7 @@ nonisolated final class SpotlightWorker: @unchecked Sendable {
     }
 }
 
-/// Core Spotlight's own index for Openlist, on this Mac.
+/// Core Spotlight's own index for Openlist, on this device.
 nonisolated private final class CoreSpotlightIndex: SpotlightIndexing, @unchecked Sendable {
     private let index = CSSearchableIndex(name: "Openlist")
 

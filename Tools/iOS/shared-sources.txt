@@ -120,6 +120,7 @@ OpenlistiOS openlist Services/SearchProjection.swift
 OpenlistiOS openlist Services/SearchSession.swift
 OpenlistiOS openlist Services/SelectionCommandPolicy.swift
 OpenlistiOS openlist Services/SpokenCapture.swift
+OpenlistiOS openlist Services/SpotlightIndex.swift
 OpenlistiOS openlist Services/StepSuggester.swift
 OpenlistiOS openlist Services/StoreLocation.swift
 OpenlistiOS openlist Services/SyncedTextDraft.swift

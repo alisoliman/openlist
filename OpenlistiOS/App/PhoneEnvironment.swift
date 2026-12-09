@@ -78,6 +78,11 @@ final class PhoneEnvironment {
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     /// The work Live Activity, for the app's own environment only.
     @ObservationIgnored private var liveActivity: PhoneLiveActivity?
+    /// Spotlight and Siri's open tasks, on this iPhone (Settings › Spotlight
+    /// and Siri), as the Mac indexes them: after saves pause, at launch, and
+    /// as the app goes to the background. None for a review session or a
+    /// test, which leave the system's index alone.
+    @ObservationIgnored private(set) var spotlight: SpotlightIndex?
 
     /// - Parameters:
     ///   - seedsReviewFixture: whether an empty review-session library gets the
@@ -308,6 +313,10 @@ final class PhoneEnvironment {
         widgetCommands.drainQueue(now: clock.now)
         takeSharedCaptures()
         liveActivity?.sync()
+        if platform.installsProcessHooks, ReviewSession.identifier == nil {
+            spotlight = SpotlightIndex(store: store, settings: settings)
+            spotlight?.start()
+        }
         #if DEBUG
         openLaunchRoute()
         #endif
@@ -516,6 +525,8 @@ final class PhoneEnvironment {
             } catch {
                 store.persistenceError = "Couldn’t save your latest changes. \(error.localizedDescription)"
             }
+            // In the same background time: Spotlight brought up to what was saved.
+            await spotlight?.flushed()
         }
     }
 

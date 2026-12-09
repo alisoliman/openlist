@@ -210,6 +210,7 @@
 				Services/SearchSession.swift,
 				Services/SelectionCommandPolicy.swift,
 				Services/SpokenCapture.swift,
+				Services/SpotlightIndex.swift,
 				Services/StepSuggester.swift,
 				"Services/Store+Activity.swift",
 				"Services/Store+Blocks.swift",

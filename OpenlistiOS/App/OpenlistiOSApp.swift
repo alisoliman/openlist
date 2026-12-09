@@ -65,8 +65,6 @@ struct OpenlistiOSApp: App {
             case .inactive: env?.sceneWillResignActive(toBackground: false)
             case .background:
                 env?.sceneWillResignActive(toBackground: true)
-                // Spotlight and Siri's open tasks, brought in step as the app goes.
-                if let env { PhoneSpotlight.shared.apply(store: env.store) }
             @unknown default: break
             }
         }
