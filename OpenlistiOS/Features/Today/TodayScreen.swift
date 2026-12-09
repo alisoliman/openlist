@@ -94,8 +94,9 @@ private struct TodayPage: View {
         let additional = agenda.additionalCompletions(in: historyDay)
         let completedCount = rows.doneToday.count + additional.count
         let historyWindow = HistoryWindow(today: day, calendar: calendar, weeks: 12)
-        // Nothing left on the page: no rows, no Tonight, nothing up next.
-        let clear = open.isEmpty && tonight.isEmpty && next == nil && work.task == nil
+        // Nothing left on the page: no rows, no Tonight, nothing up next, and
+        // no leftovers waiting on the morning card.
+        let clear = open.isEmpty && waiting.isEmpty && tonight.isEmpty && next == nil && work.task == nil
         let first = library.tasks.isEmpty
         let loading = clear && env.awaitsFirstImport(library)
         OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: !loading) {
@@ -185,6 +186,7 @@ private struct TodayPage: View {
             // Once the page has drawn as it is, so only the card moves.
             guard !leftovers.isEmpty, !morningDropped else { return }
             try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
             withAnimation(style.fading(OLStyle.smooth)) { morningDropped = true }
         }
         .onDisappear { if !leftovers.isEmpty, morningDropped { morningSettled = dayKey } }
@@ -203,7 +205,9 @@ private struct TodayPage: View {
     private func moveLeftovers(_ count: Int, dayKey: String) {
         let store = env.store
         let now = now
-        movingFromMorning = Set(store.leftoverTasks(now: now, calendar: env.settings.calendar).map(\.id))
+        // Not one just ticked off on its way out of the day.
+        let closing = env.actions.closing
+        movingFromMorning = Set(store.leftoverTasks(now: now, calendar: env.settings.calendar).map(\.id)).subtracting(closing)
         Task {
             try? await Task.sleep(for: .seconds(1))
             movingFromMorning = []
@@ -212,7 +216,7 @@ private struct TodayPage: View {
             morningSettled = dayKey
             env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today", icon: "sun.max",
                                 tone: .accent) { changes in
-                store.moveLeftoversToToday(now: now, undoManager: changes) > 0
+                store.moveLeftoversToToday(now: now, excluding: closing, undoManager: changes) > 0
             }
         }
     }

@@ -110,23 +110,44 @@ struct MorningCard: View {
 
 /// One by one: each leftover in turn with the date sheet (iPhone milestone
 /// 2's date sheet takes this place once it lands), its title in the sheet's
-/// title, "1 of 3". Cancelling one leaves it as it was and goes on.
+/// title, "1 of 3". Cancelling one leaves it as it was and goes on. A task
+/// done or deleted meanwhile is passed over, and a repeating one moved to
+/// another day asks how first (`PhoneRepeatMove`): the walk waits for the
+/// answer before the next.
 struct MorningWalk: ViewModifier {
     @Binding var queue: [UUID]
     @Binding var total: Int
     @Environment(PhoneEnvironment.self) private var env
 
+    /// The next of `queue` still to walk: an open task, not done or deleted.
+    static func next(in queue: [UUID], store: Store) -> UUID? {
+        queue.first { id in store.block(id: id).map { $0.isTask && !$0.isCompleted && $0.trashID == nil } ?? false }
+    }
+
+    /// `queue` once the step on show has gone: it, and any passed over before it.
+    static func advanced(_ queue: [UUID], store: Store) -> [UUID] {
+        guard let shown = next(in: queue, store: store), let index = queue.firstIndex(of: shown) else { return [] }
+        return Array(queue.dropFirst(index + 1))
+    }
+
     func body(content: Content) -> some View {
-        content.sheet(item: Binding(get: { queue.first.map(WalkStep.init) }, set: { step in
-            if step == nil, !queue.isEmpty { queue.removeFirst() }
+        let actions = env.actions
+        let paused = actions.asksRepeatMove || actions.pendingRepeatMove != nil
+        content.sheet(item: Binding(get: { paused ? nil : Self.next(in: queue, store: env.store).map(WalkStep.init) },
+                                    set: { step in
+            if step == nil { queue = Self.advanced(queue, store: env.store) }
         })) { step in
             if let task = env.store.block(id: step.id) {
-                DuePickerSheet(title: "\(total - queue.count + 1) of \(total) · \(task.displayTitle)", date: task.dueDate,
+                // Those passed over still count toward where the walk is.
+                let position = total - queue.count + 1 + (queue.firstIndex(of: step.id) ?? 0)
+                DuePickerSheet(title: "\(position) of \(total) · \(task.displayTitle)", date: task.dueDate,
                                includesTime: task.includesTime, now: env.now,
                                onTonight: { env.actions.scheduleTonight([task]) }) { date, timed in
                     env.actions.schedule([task], on: date, includesTime: timed)
                 }
                 .environment(env)
+                // However it went (picked, cancelled, or put away for a repeat's question).
+                .onDisappear { queue.removeAll { $0 == step.id } }
             }
         }
     }
