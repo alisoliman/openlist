@@ -318,9 +318,10 @@ final class QuickCaptureDraft: NXCaptureDraft {
     /// gives way to this one's, unless the person took it off; one the
     /// Share sheet gave stays. Over a browser the page attaches by default.
     func opens(over app: NSRunningApplication?) {
-        if app?.processIdentifier != frontApp?.processIdentifier, attachedSource?.kind == .browser {
-            attachedSource = nil
+        if app?.processIdentifier != frontApp?.processIdentifier {
+            // The last app's page, attached or still being asked for, isn't this one's.
             pageGeneration += 1
+            if attachedSource?.kind == .browser { attachedSource = nil }
         }
         frontApp = app
         if FrontBrowser.isBrowser(app) { attachFrontPage(automatically: true) }

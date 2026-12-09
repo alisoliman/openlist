@@ -220,7 +220,11 @@ private struct NXDocumentLines: View {
         // What a line saved as it was written, the new task before it had
         // text, its title as typed, and the line itself if it went, is the
         // one entry the design logs for it, or none.
-        hooks.didEndLine = { ids in workbench.noteLineWrites(ids) }
+        hooks.didEndLine = { [composer] ids in
+            workbench.noteLineWrites(ids)
+            // Once written, a composer's line is a line like any other.
+            composer.ids.subtract(ids)
+        }
         hooks.didAddLine = { [composer] id in
             // A line started from the composer is the composer's.
             if composer.adding { composer.ids.insert(id) }
@@ -233,11 +237,15 @@ private struct NXDocumentLines: View {
         // Return on a question in the composer asks Openlist instead of adding
         // it, with Apple Intelligence here; the line gives way to the answer.
         hooks.willReturn = { [composer, editor, library] id, text in
-            guard composer.ids.contains(id), store.block(id: id)?.isTask == true,
+            guard composer.ids.contains(id), editor.isWritingNewLine(id), store.block(id: id)?.isTask == true,
                   NXComposerAsk.route(text, available: AskOpenlist.isAvailable()) == .ask else { return false }
             workbench.composerAsk.ask(text.trimmingCharacters(in: .whitespacesAndNewlines), tasks: NXComposerAsk.askable(library))
-            // The line was only ever the question: it goes as if never typed.
-            DispatchQueue.main.async { editor.discardNewLine(id) }
+            // The line was only ever the question: it goes as if never typed,
+            // and the focus with it.
+            DispatchQueue.main.async {
+                if editor.discardNewLine(id), workbench.focusID == id { workbench.focusID = nil }
+                composer.ids.remove(id)
+            }
             return true
         }
         return hooks

@@ -1055,6 +1055,10 @@ final class OutlineEditor {
     /// Whether a line is being written, whose typing the stack holds on top.
     var isWritingLine: Bool { line != nil }
 
+    /// Whether `id` is a line just added and being written for the first
+    /// time, not yet committed: what the host's composer may take back.
+    func isWritingNewLine(_ id: UUID) -> Bool { line.map { $0.blockID == id && $0.isNew } ?? false }
+
     /// The step the stack held under the line being written as the caret
     /// arrived, which Undo takes back when finishing the line registers none.
     var stepUnderLine: String? { line?.stepBelow }

@@ -2859,9 +2859,15 @@ check(!nextEditor.discardNewLine(book.id) && store.block(id: book.id) != nil, "A
 let plainText = NSAttributedString(string: "Buy stamps")
 nextEditor.appendTask()
 let plainLine = store.block(id: addedLines.last!)!
+check(nextEditor.isWritingNewLine(plainLine.id), "a line just added is the new line being written")
 nextActions(plainLine).onChange(plainText)
 check(nextActions(plainLine).onReturn(plainText.length, plainText) && addedLines.count == linesBeforeQuestion + 3,
     "Return on anything else adds the next line as before")
+nextEditor.commitLine()
+check(!nextEditor.isWritingNewLine(plainLine.id), "once written, it's a line like any other")
+nextActions(plainLine).onFocus()
+check(nextEditor.isWritingLine && !nextEditor.isWritingNewLine(plainLine.id) && !nextEditor.discardNewLine(plainLine.id),
+    "clicked back into later, it's never the composer's new line again, nor taken back")
 nextEditor.commitLine()
 nextEditor.hooks.willReturn = { _, _ in false }
 
