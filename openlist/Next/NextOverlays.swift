@@ -1448,7 +1448,6 @@ enum NXPalette {
         let workbench = env.workbench
         let hasTarget = anyTarget || !workbench.targetTasks.isEmpty
         let query = workbench.paletteQuery.trimmingCharacters(in: .whitespaces).lowercased()
-        if let card = filedCard(env) { return filing(card, query: query, workbench: workbench, library: library) }
         func act(_ body: @escaping @MainActor ([UUID]) -> Void) -> @MainActor () -> Void {
             {
                 let ids = workbench.targetTasks.map(\.id)
@@ -1557,33 +1556,6 @@ enum NXPalette {
         }.map(\.element)
     }
 
-    /// The triage card L opened the palette to file, while it's still there to file.
-    @MainActor
-    static func filedCard(_ env: AppEnvironment) -> Block? {
-        env.workbench.paletteFilesTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.trashID == nil ? $0 : nil }
-    }
-
-    /// Every list the card can go to, a nested one by its path, those whose
-    /// names hold the query, the ones it starts first.
-    @MainActor
-    private static func filing(_ card: Block, query: String, workbench: Workbench, library: NextLibrary) -> [NXCommand] {
-        let commands = library.destinations.filter { $0.id != card.listID }.map { list in
-            NXCommand(id: "file-\(list.id)", icon: "arrow.turn.down.right", label: library.hierarchy.path(for: list.id)) {
-                workbench.triage(card, action: .left, listID: list.id)
-            }
-        }
-        guard !query.isEmpty else { return commands }
-        // Where in each name the query starts; names without it drop out.
-        var ranked: [(order: Int, at: Int, command: NXCommand)] = []
-        for (order, command) in commands.enumerated() {
-            let name = command.label.lowercased()
-            guard let found = name.range(of: query) else { continue }
-            ranked.append((order, name.distance(from: name.startIndex, to: found.lowerBound), command))
-        }
-        ranked.sort { $0.at == $1.at ? $0.order < $1.order : $0.at < $1.at }
-        return ranked.map(\.command)
-    }
-
     /// Closes the palette, then runs the command once the card is gone.
     @MainActor
     static func run(_ command: NXCommand, env: AppEnvironment, overlays: NXOverlayState) {
@@ -1604,13 +1576,11 @@ private struct NXPaletteCard: View {
         @Bindable var workbench = env.workbench
         let commands = NXPalette.commands(env: env, library: library)
         let index = min(workbench.paletteIndex, max(0, commands.count - 1))
-        // Filing the triage card, the card is what it acts on.
-        let card = NXPalette.filedCard(env)
-        let targets = card.map { [$0] } ?? workbench.targetTasks
+        let targets = workbench.targetTasks
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: card == nil ? "bolt" : "arrow.turn.down.right").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
-                TextField(card == nil ? "Type an action or a place…" : "Move to a list…", text: $workbench.paletteQuery)
+                Image(systemName: "bolt").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
+                TextField("Type an action or a place…", text: $workbench.paletteQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: NXType.headline))
                     .foregroundStyle(NX.ink)
@@ -1648,8 +1618,7 @@ private struct NXPaletteCard: View {
                     // of them is what the query names, say so rather than
                     // show an empty card.
                     let needsTask = targets.isEmpty && !NXPalette.commands(env: env, library: library, anyTarget: true).isEmpty
-                    Text(card != nil ? "No list matches “\(NXFormat.short(workbench.paletteQuery))”."
-                         : needsTask ? "“\(NXFormat.short(workbench.paletteQuery))” acts on a task. Focus or select one first."
+                    Text(needsTask ? "“\(NXFormat.short(workbench.paletteQuery))” acts on a task. Focus or select one first."
                          : "No actions match “\(NXFormat.short(workbench.paletteQuery))”.")
                         .font(.system(size: NXType.body))
                         .foregroundStyle(NX.textTertiary)
@@ -1663,8 +1632,6 @@ private struct NXPaletteCard: View {
         .modifier(NXAnnounceHighlight(id: commands.indices.contains(index) ? commands[index].id : nil,
                                       spoken: commands.indices.contains(index) ? commands[index].label : nil,
                                       pointed: $pointedID))
-        // Filing ends with the palette, however it closes; ⌘K opens it plain.
-        .onDisappear { workbench.paletteFilesTaskID = nil }
     }
 }
 
