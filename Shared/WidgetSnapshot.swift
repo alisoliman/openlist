@@ -154,13 +154,6 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         var timerOrigin: Date? {
             segmentStartedAt.map { $0.addingTimeInterval(-priorSeconds) }
         }
-
-        /// Focus's pomodoro at `now`, from the time recorded and the break:
-        /// the one reading the widgets and the Mac's Focus share.
-        func pomodoro(at now: Date) -> Pomodoro {
-            Pomodoro.at(recorded: elapsed(at: now), running: state == .working,
-                        breakSince: state == .paused ? breakSince : nil, now: now)
-        }
     }
 
     /// When an open task is due: it turns late at the midnight after that day.

@@ -129,3 +129,13 @@ nonisolated extension Pomodoro {
         return ends
     }
 }
+
+nonisolated extension WidgetSnapshot.Work {
+    /// Focus's pomodoro at `now`, from the time recorded and the break: the
+    /// one reading the widgets and the Mac's Focus share. Here rather than
+    /// beside the snapshot, which some check suites build without Pomodoro.
+    func pomodoro(at now: Date) -> Pomodoro {
+        Pomodoro.at(recorded: elapsed(at: now), running: state == .working,
+                    breakSince: state == .paused ? breakSince : nil, now: now)
+    }
+}
