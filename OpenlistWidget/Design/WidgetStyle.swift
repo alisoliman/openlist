@@ -56,6 +56,9 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
     let nowLine: Color
 
     var isVibrant: Bool { mode == .vibrant }
+    /// The open checkbox's ring: 1.5 as the artboard draws it, 2 where the
+    /// system strips colour, so it holds on tinted and clear Home Screens.
+    var ringWidth: CGFloat { isVibrant ? 2 : 1.5 }
     var isDark: Bool { mode != .light }
 
     init(mode: Mode, showsBackground: Bool = true, increasedContrast: Bool = false) {
@@ -94,7 +97,8 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
             bg = Self.rgb(0xFFFFFF, 0.18)
             ink = Self.rgb(high ? 0xFFFFFF : 0xF7F7F7)
             sub = Self.rgb(high ? 0xE0E0E0 : 0xBDBDBD)
-            faint = Self.rgb(high ? 0xD0D0D0 : 0xB4B4B4)
+            // Bright enough that an open ring holds on clear glass.
+            faint = Self.rgb(high ? 0xE6E6E6 : 0xD2D2D2)
             line = Self.rgb(0xFFFFFF, 0.2)
             well = Self.rgb(0xFFFFFF, 0.14)
             wellStrong = Self.rgb(0xFFFFFF, 0.24)
@@ -186,10 +190,16 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
 
     /// The hue at the lightness the artboard sets its words on a light wash:
     /// #F07A3A → #8A3D12, #1FA38A → #0E5E4F.
+    /// A grey calendar stays a grey: its hue means nothing, and lifting its
+    /// saturation would turn it red.
     static func deepened(_ hex: UInt32) -> UInt32 {
         let (hue, saturation, lightness) = hsl(hex)
-        return fromHSL(hue, max(0.72, saturation * 0.95), min(0.31, lightness * 0.56))
+        let colourful = saturation >= neutralSaturation
+        return fromHSL(hue, colourful ? max(0.72, saturation * 0.95) : saturation, min(0.31, lightness * 0.56))
     }
+
+    /// Below this, a calendar colour reads as grey.
+    static let neutralSaturation = 0.2
 
     /// The hue lifted for a dark surface, light enough for small words.
     static func lifted(_ hex: UInt32) -> UInt32 {
@@ -235,4 +245,83 @@ extension EnvironmentValues {
     /// Set by `WidgetCanvas`, so shared parts pick up the widget's style
     /// without every call site passing it along.
     @Entry var widgetStyle: WidgetStyle = .light
+}
+
+// MARK: - The ring
+
+/// The day's and a list's ring as the artboard draws it: at 44 a ring of
+/// r 19 and stroke 3 round a pie of r 15; at 36, r 15 round 11; at 18, r 7,
+/// stroke 2, round 4. The stroke's centre sits a stroke in from the edge,
+/// the pie stops a gap short of its inner edge.
+nonisolated struct RingGeometry: Equatable, Sendable {
+    let stroke: CGFloat
+    /// The ring's centre line.
+    let radius: CGFloat
+    /// The pie's diameter.
+    let pie: CGFloat
+
+    init(size: CGFloat, lineWidth: CGFloat? = nil) {
+        stroke = lineWidth ?? (size >= 30 ? 3 : 2)
+        let gap: CGFloat = stroke >= 3 ? stroke * 5 / 6 : 2
+        radius = size / 2 - stroke
+        pie = max(0, 2 * (radius - stroke / 2 - gap))
+    }
+}
+
+// MARK: - Dynamic Type
+
+/// The artboard sets widget type in fixed sizes at the default text size;
+/// these scale them with the reader's, as body text scales (17 at Large).
+/// Widgets clamp the size where their layout is tight
+/// (`WidgetType.largest`), so the artboard holds at the default and words
+/// grow up to that.
+nonisolated enum WidgetType {
+    /// The largest size a widget's layout holds.
+    static let largest = DynamicTypeSize.xLarge
+
+    /// How much bigger body text is at `size` than at Large.
+    static func scale(_ size: DynamicTypeSize) -> CGFloat {
+        let body: CGFloat = switch size {
+        case .xSmall: 14
+        case .small: 15
+        case .medium: 16
+        case .large: 17
+        case .xLarge: 19
+        case .xxLarge: 21
+        case .xxxLarge: 23
+        case .accessibility1: 28
+        case .accessibility2: 33
+        case .accessibility3: 40
+        case .accessibility4: 47
+        case .accessibility5: 53
+        @unknown default: 17
+        }
+        return body / 17
+    }
+
+    /// SF at the artboard's `size` scaled for `typeSize`; `digits` sets
+    /// tabular figures.
+    static func font(_ size: CGFloat, _ weight: Font.Weight = .regular, digits: Bool = false,
+                     typeSize: DynamicTypeSize) -> Font {
+        let font = Font.system(size: (size * scale(typeSize)).rounded(), weight: weight)
+        return digits ? font.monospacedDigit() : font
+    }
+}
+
+extension View {
+    /// The artboard's `size` and `weight`, scaled with the text size.
+    func widgetFont(_ size: CGFloat, _ weight: Font.Weight = .regular, digits: Bool = false) -> some View {
+        modifier(WidgetFontModifier(size: size, weight: weight, digits: digits))
+    }
+}
+
+private struct WidgetFontModifier: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    let digits: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        content.font(WidgetType.font(size, weight, digits: digits, typeSize: typeSize))
+    }
 }

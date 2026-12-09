@@ -27,6 +27,7 @@ struct ActivityWidget: Widget {
 }
 
 struct ActivityWidgetView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entry: SnapshotEntry
     let family: WidgetFamily
     let style: WidgetStyle
@@ -40,18 +41,18 @@ struct ActivityWidgetView: View {
             Heatmap(cells: cells, columns: columns)
             HStack(alignment: .firstTextBaseline) {
                 Text(streak(stats.streak))
-                    .font(style.digits(13, weight: .semibold))
-                    .contentTransition(.numericText(value: Double(stats.streak)))
+                    .widgetFont(13, .semibold, digits: true)
+                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(stats.streak)))
                 if family != .systemSmall {
                     Spacer(minLength: 8)
                     Text(stats.today == 0 ? "None done today" : "\(stats.today) done today")
-                        .font(style.digits(13, weight: .regular))
+                        .widgetFont(13, .regular, digits: true)
                         .foregroundStyle(style.sub)
-                        .contentTransition(.numericText(value: Double(stats.today)))
+                        .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(stats.today)))
                 }
             }
             .lineLimit(1)
-            .animation(.smooth, value: [stats.streak, stats.today])
+            .animation(.widgetList(reduceMotion: reduceMotion), value: [stats.streak, stats.today])
             .accessibilityElement(children: .combine)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -65,6 +66,7 @@ struct ActivityWidgetView: View {
 /// The cells, four points apart, radius 4, filled down each column so the
 /// newest day sits bottom right. A day's ink deepens with what was done.
 private struct Heatmap: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let cells: [ActivityCell]
     let columns: Int
     @Environment(\.widgetStyle) private var style
@@ -87,7 +89,7 @@ private struct Heatmap: View {
                 }
             }
         }
-        .animation(.smooth, value: cells.map(\.band))
+        .animation(.widgetList(reduceMotion: reduceMotion), value: cells.map(\.band))
         .accessibilityElement()
         .accessibilityLabel("Last \(cells.count) days")
         .accessibilityValue("\(cells.reduce(0) { $0 + ($1.count ?? 0) }) done, \(cells.count { ($0.count ?? 0) > 0 }) days with something done")

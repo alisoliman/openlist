@@ -30,13 +30,12 @@ struct DayRing: View {
     var lineWidth: CGFloat?
 
     var body: some View {
-        let stroke: CGFloat = lineWidth ?? (size >= 30 ? 3 : 2)
-        let gap: CGFloat = stroke >= 3 ? stroke * 5 / 6 : 2
-        let pie = size - stroke * 4 - gap * 2
+        let ring = RingGeometry(size: size, lineWidth: lineWidth)
+        let stroke = ring.stroke, pie = ring.pie
         let value = min(1, max(0, fraction.isFinite ? fraction : 0))
         ZStack {
             Circle()
-                .inset(by: stroke / 2)
+                .inset(by: stroke)
                 .stroke(lineWidth: stroke)
             PieShape(fraction: value)
                 .frame(width: pie, height: pie)
@@ -44,10 +43,11 @@ struct DayRing: View {
         .foregroundStyle(color ?? style.ink)
         .frame(width: size, height: size)
         .widgetAccentable()
-        .animation(.smooth(duration: 0.6), value: value)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.6), value: value)
         .accessibilityHidden(true)
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.widgetStyle) private var style
 }
 
@@ -86,6 +86,7 @@ struct TaskCheckbox: View {
     let item: WidgetSnapshot.Item
     let check: TaskCheck
     @Environment(\.widgetStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(item: WidgetSnapshot.Item, state: WidgetState) {
         self.item = item
@@ -96,13 +97,15 @@ struct TaskCheckbox: View {
         Toggle(isOn: check != .open, intent: ToggleTaskIntent(taskID: item.id, occurrenceID: item.occurrenceID, completed: check == .open)) {
             Text(check == .open ? "Complete \(item.title)" : "Reopen \(item.title)")
         }
-        .toggleStyle(CheckRingStyle(style: style))
+        .toggleStyle(CheckRingStyle(style: style, reduceMotion: reduceMotion))
     }
 }
 
-/// The ring while open; ticked, the ink disc with its tick springs in.
+/// The ring while open; ticked, the ink disc with its tick springs in, or
+/// fades in with Reduce Motion.
 private struct CheckRingStyle: ToggleStyle {
     let style: WidgetStyle
+    let reduceMotion: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         ZStack {
@@ -113,13 +116,13 @@ private struct CheckRingStyle: ToggleStyle {
                 Image(systemName: "checkmark")
                     .font(.system(size: 8.5, weight: .bold))
                     .foregroundStyle(style.onInk)
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
             } else {
-                Circle().strokeBorder(style.faint, lineWidth: 1.5)
+                Circle().strokeBorder(style.faint, lineWidth: style.ringWidth)
             }
         }
         .frame(width: 18, height: 18)
-        .animation(.bouncy(duration: 0.35), value: configuration.isOn)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .bouncy(duration: 0.35), value: configuration.isOn)
         // A 28-point target round the 18-point ring, without moving the title.
         .contentShape(Rectangle().inset(by: -5))
     }
@@ -138,6 +141,12 @@ struct TaskLine: View {
     /// title keeps the room.
     var compactTrailing = false
     @Environment(\.widgetStyle) private var style
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// 30 points at the default text size, as the artboard's rows.
+    static func height(_ typeSize: DynamicTypeSize) -> CGFloat {
+        (30 * WidgetType.scale(typeSize)).rounded()
+    }
 
     var body: some View {
         let check = state.check(for: item)
@@ -156,7 +165,7 @@ struct TaskLine: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
         }
-        .frame(height: 30)
+        .frame(height: Self.height(typeSize))
         // A tick queued for the app has no intent running, so the row dims
         // itself until the app applies it.
         .opacity(check == .closing ? 0.45 : 1)
@@ -165,7 +174,7 @@ struct TaskLine: View {
     private func details(_ check: TaskCheck) -> some View {
         HStack(spacing: 8) {
             Text(item.title)
-                .font(.system(size: 14))
+                .widgetFont(14)
                 .foregroundStyle(check == .open ? style.ink : style.sub)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -173,13 +182,13 @@ struct TaskLine: View {
                 HStack(spacing: 4) {
                     if trailing.isDeadline {
                         Image(systemName: "flag")
-                            .font(.system(size: 10, weight: .medium))
+                            .widgetFont(10, .medium)
                     }
                     if !(compactTrailing && trailing.isDeadline) {
                         Text(trailing.text)
                     }
                 }
-                .font(style.digits(12, weight: .regular))
+                .widgetFont(12, .regular, digits: true)
                 .foregroundStyle(trailing.isDeadline ? style.deadline : style.sub)
                 .lineLimit(1)
                 .fixedSize()
@@ -200,10 +209,18 @@ struct TaskLine: View {
 }
 
 /// Rows that leave move right and fade, as a finished task slides away on
-/// Today; new ones fade in. Applied between timeline entries.
+/// Today; new ones fade in. With Reduce Motion both only fade. Applied
+/// between timeline entries.
 extension AnyTransition {
-    static var widgetRow: AnyTransition {
-        .asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity))
+    static func widgetRow(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity))
+    }
+}
+
+extension Animation {
+    /// Lists between entries: a spring, or a short fade with Reduce Motion.
+    static func widgetList(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .smooth
     }
 }
 
@@ -212,6 +229,7 @@ extension AnyTransition {
 /// "Next · 14:00" over the task's title in bold: the Today and Up next
 /// widgets' block. A recording adds its clock to the eyebrow, live.
 struct NextBlock: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let next: DayNext
     var titleSize: CGFloat = 15
     var titleLines = 3
@@ -220,11 +238,11 @@ struct NextBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             eyebrow
-                .font(style.digits(12, weight: .semibold))
+                .widgetFont(12, .semibold, digits: true)
                 .foregroundStyle(style.ink)
                 .lineLimit(1)
             Text(next.title)
-                .font(.system(size: titleSize, weight: .semibold))
+                .widgetFont(titleSize, .semibold)
                 .lineSpacing(titleSize * 0.25 - 3)
                 .foregroundStyle(next.phase == .clear ? style.sub : style.ink)
                 .lineLimit(titleLines)
@@ -248,7 +266,7 @@ struct NextBlock: View {
             }
         } else {
             Text(next.eyebrow)
-                .contentTransition(.numericText())
+                .contentTransition(reduceMotion ? .opacity : .numericText())
         }
     }
 }
@@ -281,7 +299,7 @@ struct PlayButton: View {
 
     private func glyph(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.3, weight: .semibold))
+            .widgetFont(size * 0.3, .semibold)
             .foregroundStyle(style.ink)
             .contentTransition(.symbolEffect(.replace))
             .frame(width: size, height: size)
@@ -311,6 +329,7 @@ struct TodayRing: View {
 /// Next shows, `limit` rows at most. `showsTonight` sets Tonight's apart
 /// under the moon, as Today ends; otherwise they follow the rest.
 struct DayRows: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: WidgetState
     let excluding: UUID?
     let limit: Int
@@ -329,20 +348,20 @@ struct DayRows: View {
         VStack(alignment: .leading, spacing: 0) {
             if rows.isEmpty {
                 Text(state.snapshot.completedTodayCount > 0 ? "Nothing else today" : "Nothing else planned")
-                    .font(.system(size: 14))
+                    .widgetFont(14)
                     .foregroundStyle(style.sub)
                     .frame(height: 30)
             }
             ForEach(dayShown, id: \.occurrenceID) { item in
                 TaskLine(item: item, state: state, linksTitle: linksTitles, compactTrailing: compactTrailing)
-                    .transition(.widgetRow)
+                    .transition(.widgetRow(reduceMotion: reduceMotion))
             }
             if !tonightShown.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "moon")
-                        .font(.system(size: 11, weight: .medium))
+                        .widgetFont(11, .medium)
                     Text("Tonight")
-                        .font(.system(size: 12, weight: .semibold))
+                        .widgetFont(12, .semibold)
                 }
                 .foregroundStyle(style.sub)
                 .frame(height: 26, alignment: .bottom)
@@ -350,13 +369,13 @@ struct DayRows: View {
                 .accessibilityAddTraits(.isHeader)
                 ForEach(tonightShown, id: \.occurrenceID) { item in
                     TaskLine(item: item, state: state, linksTitle: linksTitles, compactTrailing: compactTrailing)
-                        .transition(.widgetRow)
+                        .transition(.widgetRow(reduceMotion: reduceMotion))
                 }
             }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(.smooth, value: rows.map(\.occurrenceID))
+        .animation(.widgetList(reduceMotion: reduceMotion), value: rows.map(\.occurrenceID))
     }
 }
 
@@ -441,9 +460,9 @@ struct OpenAppPrompt: View {
             DayRing(fraction: 0, size: 36)
             Spacer(minLength: 0)
             Text("Open Openlist")
-                .font(.system(size: 15, weight: .semibold))
+                .widgetFont(15, .semibold)
             Text(isOutdated ? "to bring today up to date" : "to see your day here")
-                .font(.system(size: 13))
+                .widgetFont(13)
                 .foregroundStyle(style.sub)
                 .lineLimit(2)
         }

@@ -50,30 +50,33 @@ struct AgendaWidgetView: View {
 // MARK: - Day
 
 private struct AgendaDayView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: WidgetState
     @Environment(\.widgetStyle) private var style
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let plan = AgendaDayPlan(state: state)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(WidgetFormat.weekdayName(state.now, calendar: state.calendar))
-                    .font(.system(size: 17, weight: .bold))
+                    .widgetFont(17, .bold)
                 Spacer(minLength: 8)
                 Text(dayMonth)
-                    .font(.system(size: 13))
+                    .widgetFont(13)
                     .foregroundStyle(style.sub)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             GeometryReader { proxy in
                 let untimedRows = plan.blocks.isEmpty ? min(plan.untimed.count, 8) : min(plan.untimed.count, 2)
-                let bottom: CGFloat = untimedRows == 0 ? 0 : 8 + 16 + 8 + 30 * CGFloat(untimedRows)
+                let scale = WidgetType.scale(typeSize)
+                let bottom: CGFloat = untimedRows == 0 ? 0 : 8 + 16 * scale + 8 + TaskLine.height(typeSize) * CGFloat(untimedRows)
                 let fit = plan.fitting(height: max(0, proxy.size.height - bottom), spacing: 8, lineHeight: 18)
                 VStack(alignment: .leading, spacing: 8) {
                     if plan.blocks.isEmpty {
                         Text(plan.untimed.isEmpty ? "Nothing planned today" : "No meetings today")
-                            .font(.system(size: 13))
+                            .widgetFont(13)
                             .foregroundStyle(style.sub)
                     }
                     ForEach(Array(fit.blocks.enumerated()), id: \.element.id) { index, block in
@@ -85,19 +88,19 @@ private struct AgendaDayView: View {
                     Spacer(minLength: 0)
                     if untimedRows > 0 {
                         Text("No time yet")
-                            .font(.system(size: 12, weight: .semibold))
+                            .widgetFont(12, .semibold)
                             .foregroundStyle(style.sub)
                             .accessibilityAddTraits(.isHeader)
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(plan.untimed.prefix(untimedRows), id: \.occurrenceID) { item in
                                 TaskLine(item: item, state: state, showsTrailing: false)
-                                    .transition(.widgetRow)
+                                    .transition(.widgetRow(reduceMotion: reduceMotion))
                             }
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .animation(.smooth, value: fit.blocks.map(\.id) + plan.untimed.map(\.id.uuidString))
+                .animation(.widgetList(reduceMotion: reduceMotion), value: fit.blocks.map(\.id) + plan.untimed.map(\.id.uuidString))
             }
         }
     }
@@ -114,10 +117,11 @@ private struct AgendaBlock: View {
     let block: AgendaDayPlan.Block
     var titleSize: CGFloat = 12
     @Environment(\.widgetStyle) private var style
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let title = Text(block.title).font(.system(size: titleSize, weight: .semibold))
-        let time = Text(" · \(block.time)").font(style.digits(titleSize, weight: .medium))
+        let title = Text(block.title).font(WidgetType.font(titleSize, .semibold, typeSize: typeSize))
+        let time = Text(" · \(block.time)").font(WidgetType.font(titleSize, .medium, digits: true, typeSize: typeSize))
         Text("\(title)\(time.foregroundStyle(style.eventText(block.calendarHex).opacity(0.8)))")
             .foregroundStyle(style.eventText(block.calendarHex))
             .strikethrough(block.isDone)
@@ -164,15 +168,15 @@ private struct AgendaWeek: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("This week")
-                    .font(.system(size: 17, weight: .bold))
+                    .widgetFont(17, .bold)
                 Spacer()
                 if let first = days.first?.date {
                     Text(WidgetFormat.weekRange(from: first, calendar: state.calendar))
-                        .font(.system(size: 13))
+                        .widgetFont(13)
                         .foregroundStyle(style.sub)
                 }
             }
-            HStack(alignment: .top, spacing: 6) {
+            HStack(alignment: .top, spacing: 4) {
                 ForEach(days) { day in
                     WeekColumn(day: day, state: state)
                 }
@@ -186,34 +190,81 @@ private struct WeekColumn: View {
     let state: WidgetState
     @Environment(\.widgetStyle) private var style
 
+    /// Blocks a column holds before "N more".
+    private static let shown = 5
+
     var body: some View {
         let events = day.events.sorted { $0.start < $1.start }
-        VStack(alignment: .leading, spacing: 4) {
+        let visible = Array(events.prefix(Self.shown))
+        // Today's now line goes before the first block still to start.
+        let now = day.isToday ? (visible.firstIndex { $0.start > state.now } ?? visible.count) : nil
+        VStack(alignment: .leading, spacing: 3) {
             Text(day.label)
-                .font(style.digits(12, weight: day.isToday ? .bold : .semibold))
+                .widgetFont(12, day.isToday ? .bold : .semibold, digits: true)
                 .foregroundStyle(day.isToday ? style.ink : style.sub)
                 .padding(.bottom, 2)
-            ForEach(events.prefix(6)) { event in
-                let block = AgendaDayPlan.Block(
-                    id: event.id, title: event.title, time: WidgetFormat.clock(event.start, calendar: state.calendar),
-                    height: 34, calendarHex: event.kind == .task ? nil : event.accentHex, start: event.start, end: event.end,
-                    taskID: event.taskID, isDone: event.isCompleted, isActive: event.isActive)
-                AgendaBlock(block: block, titleSize: 10.5)
+            ForEach(Array(visible.enumerated()), id: \.element.id) { index, event in
+                if index == now { WeekNowLine() }
+                WeekBlock(event: event, calendar: state.calendar)
             }
-            if events.count > 6 {
-                Text("\(events.count - 6) more")
-                    .font(style.digits(10.5))
+            if now == visible.count, !visible.isEmpty { WeekNowLine() }
+            if events.count > Self.shown {
+                Text("\(events.count - Self.shown) more")
+                    .widgetFont(10.5, .medium, digits: true)
                     .foregroundStyle(style.sub)
             }
             Spacer(minLength: 0)
         }
-        .padding(6)
+        .padding(4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            if day.isToday { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(style.well) }
+            if day.isToday { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(style.well) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(AgendaLayout.summary(for: day))
+    }
+}
+
+/// A day's block in the week: its time over its title in two lines, tinted
+/// as the day's blocks are, with little padding so the narrow column keeps
+/// the words.
+private struct WeekBlock: View {
+    let event: WidgetSnapshot.AgendaEvent
+    let calendar: Calendar
+    @Environment(\.widgetStyle) private var style
+
+    var body: some View {
+        let hex = event.kind == .task ? nil : event.accentHex
+        VStack(alignment: .leading, spacing: 1) {
+            Text(WidgetFormat.clock(event.start, calendar: calendar))
+                .widgetFont(9.5, .medium, digits: true)
+                .opacity(0.8)
+            Text(event.title)
+                .widgetFont(10.5, .semibold)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(style.eventText(hex))
+        .strikethrough(event.isCompleted)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(style.eventFill(hex)))
+        .opacity(event.isCompleted ? 0.5 : 1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The now line in today's column.
+private struct WeekNowLine: View {
+    @Environment(\.widgetStyle) private var style
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 1)
+            .fill(style.nowLine)
+            .frame(height: 1.5)
+            .padding(.vertical, 1)
+            .accessibilityLabel("Now")
     }
 }
 

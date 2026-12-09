@@ -96,6 +96,17 @@ func canvasChecks() {
     check((try? WidgetSnapshotStore.decode(Data(unsaid.utf8)))?.appearance == "system",
           "a snapshot that doesn't say its appearance follows the system")
 
+    // The ring's proportions, the artboard's.
+    check([44, 36, 18].map { RingGeometry(size: $0) } .map { [$0.radius, $0.pie] } == [[19, 30], [15, 22], [7, 8]],
+          "the ring sits at r 19, 15 and 7 round pies of 30, 22 and 8, as the artboard's 44, 36 and 18")
+
+    // A grey calendar's words stay grey.
+    for grey: UInt32 in [0x8E8E93, 0x6E6A73, 0x8A8A8A] {
+        let (_, saturation, _) = WidgetStyle.hsl(WidgetStyle.deepened(grey))
+        check(saturation < WidgetStyle.neutralSaturation, "a grey calendar (\(String(grey, radix: 16))) is deepened to a grey, not a red")
+    }
+    check(WidgetStyle.hsl(WidgetStyle.deepened(0xF07A3A)).1 >= 0.72, "a colourful one keeps its hue, saturated")
+
     // Today's timeline starts the next round where the last ends.
     let focusSnapshot = WidgetSnapshot.canvas(now: now, work: .working, calendar: calendar)
     let focusRound = Pomodoro.at(recorded: focusSnapshot.work!.elapsed(at: now), running: true, breakSince: nil, now: now)

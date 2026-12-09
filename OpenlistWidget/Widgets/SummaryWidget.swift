@@ -54,6 +54,7 @@ struct SummaryWidgetView: View {
 /// The ring, then two rows of two counts: 20 semibold tabular figures over
 /// 12-point words.
 private struct SummaryCounts: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: WidgetState
     @Environment(\.widgetStyle) private var style
 
@@ -80,11 +81,11 @@ private struct SummaryCounts: View {
     private func count(_ value: Int, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value, format: .number)
-                .font(style.digits(20, weight: .semibold))
-                .contentTransition(.numericText(value: Double(value)))
-                .animation(.smooth, value: value)
+                .widgetFont(20, .semibold, digits: true)
+                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(value)))
+                .animation(.widgetList(reduceMotion: reduceMotion), value: value)
             Text(label)
-                .font(.system(size: 12))
+                .widgetFont(12)
                 .foregroundStyle(style.sub)
         }
         .lineLimit(1)
@@ -97,6 +98,7 @@ private struct SummaryCounts: View {
 
 /// This week, a bar a day in the ink, today's labelled in the ink.
 private struct SummaryWeekBars: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: WidgetState
     @Environment(\.widgetStyle) private var style
 
@@ -108,12 +110,12 @@ private struct SummaryWeekBars: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("This week")
-                        .font(.system(size: 12, weight: .semibold))
+                        .widgetFont(12, .semibold)
                         .foregroundStyle(style.sub)
                     Spacer(minLength: 0)
                     Text("\(total) done")
-                        .font(style.digits(12, weight: .semibold))
-                        .contentTransition(.numericText(value: Double(total)))
+                        .widgetFont(12, .semibold, digits: true)
+                        .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(total)))
                 }
                 GeometryReader { proxy in
                     let tallest = max(4, proxy.size.height - 18)
@@ -125,14 +127,14 @@ private struct SummaryWeekBars: View {
                                     .frame(height: max(4, tallest * CGFloat(day.count ?? 0) / CGFloat(best)))
                                     .widgetAccentable(day.isToday)
                                 Text(day.letter)
-                                    .font(.system(size: 11, weight: day.isToday ? .bold : .medium))
+                                    .widgetFont(11, day.isToday ? .bold : .medium)
                                     .foregroundStyle(day.isToday ? style.ink : style.faint)
                             }
                             .frame(maxWidth: .infinity)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .animation(.smooth, value: days.map(\.count))
+                    .animation(.widgetList(reduceMotion: reduceMotion), value: days.map(\.count))
                 }
             }
             .accessibilityElement(children: .ignore)

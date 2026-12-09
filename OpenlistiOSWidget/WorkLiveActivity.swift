@@ -32,15 +32,18 @@ struct WorkLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     FocusTimer(clock: clock, size: 30)
+                        .dynamicTypeSize(...WidgetType.largest)
                         .padding(.trailing, 4)
                         .frame(maxHeight: .infinity)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     FocusHeadline(state: context.state, clock: clock)
+                        .dynamicTypeSize(...WidgetType.largest)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     FocusExpandedBottom(state: context.state, taskID: taskID, occurrenceID: occurrenceID)
+                        .dynamicTypeSize(...WidgetType.largest)
                         .padding(.horizontal, 4)
                         .padding(.top, 6)
                 }
@@ -48,6 +51,7 @@ struct WorkLiveActivity: Widget {
                 FocusCompactRing(state: context.state)
             } compactTrailing: {
                 FocusCompactTimer(state: context.state)
+                    .dynamicTypeSize(...WidgetType.largest)
             } minimal: {
                 FocusCompactRing(state: context.state)
             }

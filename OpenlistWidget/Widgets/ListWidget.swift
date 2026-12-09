@@ -27,9 +27,11 @@ struct ListWidget: Widget {
 }
 
 struct ListWidgetView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entry: SnapshotEntry
     let family: WidgetFamily
     let style: WidgetStyle
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if entry.isPlaceholder {
@@ -43,7 +45,7 @@ struct ListWidgetView: View {
                     .padding(.bottom, 10)
                 if open.isEmpty, done.isEmpty {
                     Text(list.doneCount > 0 ? "All done" : "Nothing here yet")
-                        .font(.system(size: 14))
+                        .widgetFont(14)
                         .foregroundStyle(style.sub)
                         .frame(height: 30)
                 } else {
@@ -59,12 +61,14 @@ struct ListWidgetView: View {
                             rows(Array(shown.dropFirst(split)), state: state, links: true)
                         }
                     default:
-                        let shown = Array((open + done).prefix(9))
+                        // Larger text takes a row's room.
+                        let fits = typeSize > .large ? 8 : 9
+                        let shown = Array((open + done).prefix(fits))
                         rows(shown, state: state, links: true)
-                        let hidden = list.openCount - open.prefix(9).count
+                        let hidden = list.openCount - open.prefix(fits).count
                         if hidden > 0 {
                             Text("\(hidden) more")
-                                .font(style.digits(12, weight: .medium))
+                                .widgetFont(12, .medium, digits: true)
                                 .foregroundStyle(style.sub)
                                 .padding(.leading, 28)
                                 .padding(.top, 4)
@@ -78,9 +82,9 @@ struct ListWidgetView: View {
                 DayRing(fraction: 0, size: 18, color: style.faint)
                 Spacer(minLength: 0)
                 Text("No lists yet")
-                    .font(.system(size: 14, weight: .bold))
+                    .widgetFont(14, .bold)
                 Text("Make one in Openlist")
-                    .font(.system(size: 13))
+                    .widgetFont(13)
                     .foregroundStyle(style.sub)
             }
         }
@@ -90,17 +94,18 @@ struct ListWidgetView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(items, id: \.occurrenceID) { item in
                 TaskLine(item: item, state: state, showsTrailing: family == .systemLarge, linksTitle: links)
-                    .transition(.widgetRow)
+                    .transition(.widgetRow(reduceMotion: reduceMotion))
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(.smooth, value: items.map(\.occurrenceID))
+        .animation(.widgetList(reduceMotion: reduceMotion), value: items.map(\.occurrenceID))
     }
 }
 
 /// The list's ring, filled as its tasks are done, in the list's colour (the
 /// only colour a widget draws besides red), and its name in 14 bold.
 private struct ListHeader: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let list: WidgetSnapshot.ListSummary
     let showsCount: Bool
     @Environment(\.widgetStyle) private var style
@@ -110,22 +115,22 @@ private struct ListHeader: View {
         HStack(spacing: 8) {
             if list.isInbox {
                 Image(systemName: "tray")
-                    .font(.system(size: 13, weight: .medium))
+                    .widgetFont(13, .medium)
                     .frame(width: 18, height: 18)
             } else {
                 DayRing(fraction: total == 0 ? 0 : Double(list.doneCount) / Double(total), size: 18,
                         color: style.listColor(list.accentHex))
             }
             Text(list.title)
-                .font(.system(size: 14, weight: .bold))
+                .widgetFont(14, .bold)
                 .lineLimit(1)
             if showsCount {
                 Spacer(minLength: 8)
                 Text(list.openCount == 0 ? "Done" : "\(list.openCount) open")
-                    .font(style.digits(12, weight: .regular))
+                    .widgetFont(12, .regular, digits: true)
                     .foregroundStyle(style.sub)
-                    .contentTransition(.numericText(value: Double(list.openCount)))
-                    .animation(.smooth, value: list.openCount)
+                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(list.openCount)))
+                    .animation(.widgetList(reduceMotion: reduceMotion), value: list.openCount)
             }
         }
         .frame(height: 18)

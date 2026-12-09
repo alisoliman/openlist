@@ -59,7 +59,7 @@ private struct QuickAddButtons: View {
             // only its own URL, so a link would open New task for both.
             Button(intent: OpenURLIntent(WidgetLink.capture(listID: nil).url)) {
                 Image(systemName: "plus")
-                    .font(.system(size: 26, weight: .semibold))
+                    .widgetFont(26, .semibold)
                     .foregroundStyle(style.ink)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(style.well))
@@ -69,7 +69,7 @@ private struct QuickAddButtons: View {
             .accessibilityLabel("New task")
             Button(intent: OpenURLIntent(WidgetLink.captureVoice.url)) {
                 Image(systemName: "mic")
-                    .font(.system(size: 18, weight: .medium))
+                    .widgetFont(18, .medium)
                     .foregroundStyle(style.isVibrant ? style.ink : style.onInk)
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
@@ -93,6 +93,7 @@ private struct QuickAddButtons: View {
 
 /// The Inbox beside the buttons: "3 to file" and its newest captures.
 private struct InboxColumn: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entry: SnapshotEntry
     @Environment(\.widgetStyle) private var style
 
@@ -102,35 +103,35 @@ private struct InboxColumn: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
                     Image(systemName: "tray")
-                        .font(.system(size: 13, weight: .medium))
+                        .widgetFont(13, .medium)
                     Text(count(snapshot.inboxCount))
-                        .font(style.digits(14, weight: .bold))
-                        .contentTransition(.numericText(value: Double(snapshot.inboxCount)))
-                        .animation(.smooth, value: snapshot.inboxCount)
+                        .widgetFont(14, .bold, digits: true)
+                        .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(snapshot.inboxCount)))
+                        .animation(.widgetList(reduceMotion: reduceMotion), value: snapshot.inboxCount)
                 }
                 .frame(height: 22)
                 .padding(.bottom, 4)
                 if entry.isPlaceholder {
                     Text("Open Openlist to see your Inbox")
-                        .font(.system(size: 13))
+                        .widgetFont(13)
                         .foregroundStyle(style.sub)
                 } else if snapshot.inboxItems.isEmpty {
                     Text("Everything’s filed")
-                        .font(.system(size: 13))
+                        .widgetFont(13)
                         .foregroundStyle(style.sub)
                 } else {
                     ForEach(snapshot.inboxItems.prefix(3)) { capture in
                         HStack(spacing: 8) {
                             Text(capture.title)
-                                .font(.system(size: 14))
+                                .widgetFont(14)
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text(WidgetFormat.age(of: capture.createdAt, now: entry.date))
-                                .font(style.digits(12, weight: .regular))
+                                .widgetFont(12, .regular, digits: true)
                                 .foregroundStyle(style.sub)
                         }
                         .frame(height: 30)
-                        .transition(.widgetRow)
+                        .transition(.widgetRow(reduceMotion: reduceMotion))
                     }
                 }
                 Spacer(minLength: 0)

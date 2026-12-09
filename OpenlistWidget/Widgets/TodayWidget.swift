@@ -97,9 +97,11 @@ private struct TodayMedium: View {
 /// Today in full: the ring and the date, Next with its ▶, the day's open
 /// tasks, Tonight's under the moon, and the count done.
 private struct TodayLarge: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: WidgetState
     let next: DayNext
     @Environment(\.widgetStyle) private var style
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let progress = state.dayProgress
@@ -109,9 +111,9 @@ private struct TodayLarge: View {
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(WidgetFormat.weekdayName(state.now, calendar: state.calendar))
-                        .font(.system(size: 17, weight: .bold))
+                        .widgetFont(17, .bold)
                     Text(dayMonth)
-                        .font(.system(size: 13))
+                        .widgetFont(13)
                         .foregroundStyle(style.sub)
                 }
                 .accessibilityElement(children: .combine)
@@ -125,12 +127,13 @@ private struct TodayLarge: View {
             Rectangle().fill(style.line).frame(height: 1)
                 .padding(.top, 12)
                 .padding(.bottom, 6)
-            DayRows(state: state, excluding: next.taskID, limit: 6, showsTonight: true)
+            // Larger text takes a row's room.
+            DayRows(state: state, excluding: next.taskID, limit: typeSize > .large ? 5 : 6, showsTonight: true)
             Text(progress.done == 0 ? "Nothing done yet" : "\(progress.done) done today")
-                .font(style.digits(12, weight: .medium))
+                .widgetFont(12, .medium, digits: true)
                 .foregroundStyle(style.sub)
-                .contentTransition(.numericText(value: Double(progress.done)))
-                .animation(.smooth, value: progress.done)
+                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(progress.done)))
+                .animation(.widgetList(reduceMotion: reduceMotion), value: progress.done)
                 .padding(.top, 6)
         }
     }

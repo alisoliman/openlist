@@ -70,6 +70,8 @@ struct WidgetCanvas<Content: View>: View {
             .padding(WidgetMetrics.insets(for: family))
             .foregroundStyle(style.ink)
             .environment(\.widgetStyle, style)
+            // Words grow with the text size up to what the layouts hold.
+            .dynamicTypeSize(...WidgetType.largest)
     }
 }
 

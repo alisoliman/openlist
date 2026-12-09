@@ -90,6 +90,7 @@ struct Desktop: View {
                 renderCase.draw(renderCase.entry, family, style)
                     .frame(width: size.width, height: size.height)
                     .environment(\.widgetStyle, style)
+                    .dynamicTypeSize(...WidgetType.largest)
             } else {
                 WidgetCanvas(family: family, style: style) {
                     renderCase.draw(renderCase.entry, family, style)
@@ -169,10 +170,15 @@ for canvas in canvases {
         // The Live Activity has one size.
         if renderCase.size != nil, canvas == .measured { continue }
         LiveClock.renderNow = renderCase.entry.date
-        for mode in RenderMode.allCases {
+        // Every mode at the default text size, and light at an accessibility
+        // size, which the widgets clamp to the largest their layouts hold.
+        let passes = RenderMode.allCases.map { ($0, DynamicTypeSize.large) } + [(RenderMode.light, .accessibility3)]
+        for (mode, typeSize) in passes {
             let name = renderCase.name(canvas: canvas)
-            let file = output.appendingPathComponent("\(name)-\(mode.rawValue).png")
+            let suffix = typeSize == .large ? mode.rawValue : "ax-\(mode.rawValue)"
+            let file = output.appendingPathComponent("\(name)-\(suffix).png")
             let desktop = Desktop(renderCase: renderCase, mode: mode, size: renderCase.size ?? canvas.size(for: renderCase.family))
+                .environment(\.dynamicTypeSize, typeSize)
             let renderer = ImageRenderer(content: desktop)
             renderer.scale = 2
             if let image = renderer.cgImage, write(image, to: file) {

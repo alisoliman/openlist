@@ -41,22 +41,25 @@ struct FocusLockScreenView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 22)
         .foregroundStyle(FocusInk.text)
+        // Words grow with the text size up to what the card holds.
+        .dynamicTypeSize(...WidgetType.largest)
     }
 }
 
 /// "Pomodoro 2 of 4" in 13 at .65 over the task in 15 semibold.
 struct FocusHeadline: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: FocusActivityState
     let clock: Pomodoro
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(clock.label)
-                .font(.system(size: 13).monospacedDigit())
+                .widgetFont(13, digits: true)
                 .foregroundStyle(FocusInk.secondary)
-                .contentTransition(.numericText())
+                .contentTransition(reduceMotion ? .opacity : .numericText())
             Text(state.title)
-                .font(.system(size: 15, weight: .semibold))
+                .widgetFont(15, .semibold)
                 .foregroundStyle(FocusInk.text)
                 // A task's name on the Lock Screen: hidden while the phone
                 // is locked if the person keeps Live Activity data private.
@@ -70,11 +73,14 @@ struct FocusHeadline: View {
 /// The round's time left, counting down on the activity's own clock, or
 /// held while paused: "18:42" in light tabular figures, −.03 em.
 struct FocusTimer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let clock: Pomodoro
     var size: CGFloat = 30
     var weight: Font.Weight = .light
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let scaled = size * WidgetType.scale(typeSize)
         Group {
             if clock.isPaused || clock.end <= LiveClock.now {
                 Text(Pomodoro.clock(clock.remaining(at: LiveClock.now)))
@@ -82,15 +88,16 @@ struct FocusTimer: View {
                 LiveClock.countdown(to: clock.end, from: clock.start)
             }
         }
-        .font(.system(size: size, weight: weight).monospacedDigit())
-        .tracking(-0.03 * size)
+        .widgetFont(size, weight, digits: true)
+        .tracking(-0.03 * scaled)
         .foregroundStyle(FocusInk.text)
         .multilineTextAlignment(.trailing)
         .lineLimit(1)
-        .contentTransition(.numericText(countsDown: true))
+        .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
         // A timer's text takes all the width it can; this holds it to "25:00".
-        .frame(width: size * 2.8, alignment: .trailing)
-        .accessibilityLabel(clock.phase == .rest ? "Break left" : "Time left")
+        .frame(width: scaled * 2.8, alignment: .trailing)
+        // The time itself is what VoiceOver reads, after the headline.
+        .accessibilityHint(clock.phase == .rest ? "Left of the break" : "Left of the round")
     }
 }
 
@@ -104,18 +111,21 @@ struct FocusRingButton: View {
     var size: CGFloat = 52
 
     var body: some View {
+        // Paused, or on a break, ▶ resumes the work (a break ends early);
+        // running, Pause stops it.
+        let resumes = clock.isPaused || clock.phase == .rest
         let ring = FocusRing(clock: clock, size: size, lineWidth: size >= 40 ? 4 : 2)
             .overlay {
-                Image(systemName: clock.isPaused ? "play.fill" : "pause")
+                Image(systemName: resumes ? "play.fill" : "pause")
                     .font(.system(size: size * 0.26, weight: .heavy))
                     .foregroundStyle(FocusInk.text)
                     .contentTransition(.symbolEffect(.replace))
             }
-        if let taskID, let occurrenceID, clock.phase == .focus {
+        if let taskID, let occurrenceID {
             Group {
-                if clock.isPaused {
+                if resumes {
                     Button(intent: ResumeWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { ring }
-                        .accessibilityLabel("Resume")
+                        .accessibilityLabel(clock.phase == .rest ? "End the break and resume" : "Resume")
                 } else {
                     Button(intent: PauseWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { ring }
                         .accessibilityLabel("Pause")
@@ -193,11 +203,12 @@ struct FocusCompactRing: View {
 struct FocusCompactTimer: View {
     let state: FocusActivityState
     var now = Date.now
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         FocusTimer(clock: state.clock(at: now), size: 14, weight: .semibold)
             .tracking(0)
-            .frame(width: 44, alignment: .trailing)
+            .frame(width: 44 * WidgetType.scale(typeSize), alignment: .trailing)
     }
 }
 
@@ -211,7 +222,7 @@ struct FocusExpandedBottom: View {
         if let taskID, let occurrenceID {
             Button(intent: FinishWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) {
                 Label("Done", systemImage: "checkmark")
-                    .font(.system(size: 15, weight: .semibold))
+                    .widgetFont(15, .semibold)
                     .foregroundStyle(FocusInk.text)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(Capsule().fill(FocusInk.well))
@@ -282,12 +293,12 @@ enum FocusActivityRender {
                        size: CGSize(width: 76, height: 104)) { _, _, _ in
                 VStack(spacing: 8) {
                     Image(systemName: listening ? "waveform" : "mic")
-                        .font(.system(size: 26, weight: .medium))
+                        .widgetFont(26, .medium)
                         .foregroundStyle(WidgetStyle.light.ink)
                         .frame(width: 76, height: 76)
                         .background(Circle().fill(WidgetStyle.rgb(0xFFFFFF, 0.82)))
                     Text(listening ? "Listening" : "Say tasks")
-                        .font(.system(size: 12, weight: .medium))
+                        .widgetFont(12, .medium)
                         .foregroundStyle(WidgetStyle.light.ink)
                 }
             }

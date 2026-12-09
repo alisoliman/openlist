@@ -40,16 +40,19 @@ struct UpNextLockView: View {
         Group {
             if inline {
                 Text(line.title.isEmpty ? line.eyebrow : "\(line.eyebrow) \(line.title)")
+                    // A task's name beside the clock: hidden while the phone is
+                    // locked if widget data is private.
+                    .privacySensitive()
             } else {
                 HStack(alignment: .top, spacing: 8) {
                     DayRing(fraction: entry.isPlaceholder ? 0 : entry.state.dayFraction, size: 20, color: .white)
                         .padding(.top, 1)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(line.eyebrow)
-                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .widgetFont(13, .semibold, digits: true)
                             .widgetAccentable()
                         Text(line.title)
-                            .font(.system(size: 15, weight: .semibold))
+                            .widgetFont(15, .semibold)
                             .lineLimit(2)
                             .minimumScaleFactor(0.85)
                             // A task's name on the Lock Screen: hidden while
