@@ -13,7 +13,8 @@ struct TodayCompletedSection: View {
     var body: some View {
         let visibleIDs = Set(rows.lazy.map(\.id))
         let items = rows.map(Item.task) + additional.map(Item.savedCompletion)
-        OLQuietFold("Done today", identifier: "today.done", isExpanded: $isExpanded) {
+        // Its count rolls as a finished row slides into it (`PhoneComplete`).
+        OLQuietFold("Done today", identifier: "today.done", count: items.count, isExpanded: $isExpanded) {
             OLPageRows(items, depth: \.depth) { item, separator in
                 switch item {
                 case let .task(row):
