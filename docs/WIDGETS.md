@@ -103,9 +103,15 @@ Control Center, the menu bar, the Lock Screen and the Action button.
   and is updated only when the task, the phase, the round or the pause
   changes, when a round it showed has run out (once a round, so its stale
   date moves on), or when its clock is a minute off. On a break its ring shows ▶, which ends the break and resumes the work.
-  The Mac's Focus (`NXFocus`) counts its own rounds from the moment it opens,
-  not from the recorded time, so the two agree only when Focus opens as the
-  work starts.
+  The Mac's Focus (`NXFocus`) reads the same pomodoro from the same work
+  (`WidgetSnapshot.Work.pomodoro(at:)`), so Focus opened ten minutes into
+  the work has 15:00 of round one left, as the widgets do. Its breaks are
+  pauses for one: a round's end or Skip to break pauses the work with
+  "Break", and the break running out, Skip break or Play sets it going
+  again. A break taken before round one's end counts as one (round 0,
+  "Break · then 1 of 4"), and the round it cut short goes on after it.
+  After the fourth round the Mac pauses the work and Focus shows the
+  fourth run, as `Pomodoro` does.
 - **Say tasks.** The control opens capture listening. While a capture takes
   words in (preparing or listening, not while it confirms the last ones), the
   app records it in the App Group (`SayTasksState`), fresh at every step, and
