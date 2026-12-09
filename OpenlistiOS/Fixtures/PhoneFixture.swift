@@ -44,10 +44,10 @@ enum PhoneFixture {
             FixedBusyTime(id: "fixture-team-standup", title: "Team standup", start: standup,
                           end: standup.addingTimeInterval(15 * 60),
                           location: links ? "https://us02web.zoom.us/j/81234567890?pwd=Q2F0Y2hVcA" : "Video call",
-                          calendarTitle: "Work"),
+                          calendarTitle: "Work", colorHex: 0xF07A3A),
             FixedBusyTime(id: "fixture-design-sync", title: "Design sync", start: sync, end: sync.addingTimeInterval(3600),
                           location: links ? "https://teams.microsoft.com/meet/38291045672?p=Xk2Lm9QwRt" : "Studio, 3rd floor",
-                          calendarTitle: "Work"),
+                          calendarTitle: "Work", colorHex: 0xF07A3A),
         ]
     }
 

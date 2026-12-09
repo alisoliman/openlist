@@ -122,6 +122,9 @@ struct FixedBusyTime: Identifiable, Sendable {
     var location: String? = nil
     /// The name of the calendar it comes from.
     var calendarTitle: String? = nil
+    /// Its calendar's colour as sRGB 0xRRGGBB, which a meeting's line wears
+    /// as a bar down its edge; nil where the calendar has none.
+    var colorHex: UInt32? = nil
 
     /// Busy time of 20 hours or more, like Out of office or a holiday: no
     /// meeting to draw, but Plan keeps clear of it, so the Calendar names it
