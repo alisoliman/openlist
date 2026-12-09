@@ -242,24 +242,72 @@ enum PhoneBadge {
 
     /// Sets the icon's badge; nothing shows unless notifications may badge it.
     static func set(_ count: Int) {
-        guard ReviewSession.identifier == nil else { return }
-        // The async call: a completion handler made here would be the main
-        // actor's, called on the notification center's own queue.
-        Task { try? await UNUserNotificationCenter.current().setBadgeCount(max(0, count)) }
+        PhoneBadgeWriter.shared.set(count)
     }
 }
 
-/// Keeps the app icon's badge in step with the library and the setting.
+/// Writes the icon's badge one count at a time, each waited for, so an
+/// older count never lands after a newer one; only the newest waiting is
+/// written, and a count already on the badge isn't written again.
+@MainActor
+final class PhoneBadgeWriter {
+    static let shared = PhoneBadgeWriter { count in
+        guard ReviewSession.identifier == nil else { return }
+        // The async call: a completion handler made here would be the main
+        // actor's, called on the notification center's own queue.
+        try? await UNUserNotificationCenter.current().setBadgeCount(count)
+    }
+
+    private let write: @MainActor (Int) async -> Void
+    private var wanted: Int?
+    private var written: Int?
+    private var writing: Task<Void, Never>?
+
+    init(write: @escaping @MainActor (Int) async -> Void) {
+        self.write = write
+    }
+
+    func set(_ count: Int) {
+        wanted = max(0, count)
+        guard writing == nil else { return }
+        writing = Task {
+            while let next = wanted, next != written {
+                await write(next)
+                written = next
+            }
+            writing = nil
+        }
+    }
+
+    /// Returns once what's waiting is written (tests).
+    func settled() async {
+        while let writing { await writing.value }
+    }
+}
+
+/// Keeps the app icon's badge in step with the library and the setting,
+/// and with the day: at midnight (Today's count starts over) and as the
+/// app goes to the background, when the count is read again at that moment.
 struct PhoneBadgeKeeper: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @AppStorage(PhoneBadge.settingKey, store: ReviewSession.defaults) private var kind = PhoneBadge.Kind.inbox
+    /// Bumped at a new day or a change of clock, which the library doesn't see.
+    @State private var dayChanges = 0
 
     var body: some View {
         let count = PhoneBadge.count(kind, env: env, library: library)
         Color.clear
             .accessibilityHidden(true)
             .onChange(of: count, initial: true) { _, count in PhoneBadge.set(count) }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in dayChanges += 1 }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                dayChanges += 1
+            }
+            .onChange(of: dayChanges) { PhoneBadge.set(PhoneBadge.count(kind, env: env, library: library)) }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                PhoneBadge.set(PhoneBadge.count(kind, env: env, library: library))
+            }
     }
 }
 
