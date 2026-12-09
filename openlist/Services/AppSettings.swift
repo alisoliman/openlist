@@ -85,6 +85,10 @@ final class AppSettings {
     var showsDockBadge: Bool {
         didSet { defaults.set(showsDockBadge, forKey: Key.dockBadge) }
     }
+    /// Open tasks in Spotlight and Siri's suggestions, indexed on this Mac only.
+    var indexesTasksInSpotlight: Bool {
+        didSet { defaults.set(indexesTasksInSpotlight, forKey: Key.spotlight) }
+    }
     var confirmsBeforeDeletingLists: Bool {
         didSet { defaults.set(confirmsBeforeDeletingLists, forKey: Key.confirmDelete) }
     }
@@ -158,6 +162,7 @@ final class AppSettings {
             Key.menuBarExtra: true,
             Key.quickCaptureHotKey: defaultQuickCaptureHotKey,
             Key.dockBadge: true,
+            Key.spotlight: true,
             Key.confirmDelete: true,
             Key.firstWeekday: 0,
             Key.mcpEnabled: false,
@@ -181,6 +186,7 @@ final class AppSettings {
         voiceCaptureShortcut = defaults.data(forKey: Key.voiceCaptureShortcut)
             .flatMap { try? JSONDecoder().decode(CaptureShortcut.self, from: $0) } ?? .defaultVoice
         showsDockBadge = defaults.bool(forKey: Key.dockBadge)
+        indexesTasksInSpotlight = defaults.bool(forKey: Key.spotlight)
         confirmsBeforeDeletingLists = defaults.bool(forKey: Key.confirmDelete)
         firstWeekday = defaults.integer(forKey: Key.firstWeekday)
         hasSeededSampleData = defaults.bool(forKey: Key.seeded)
@@ -228,6 +234,7 @@ final class AppSettings {
         static let voiceCaptureHotKey = "settings.voiceCaptureHotKey"
         static let voiceCaptureShortcut = "settings.voiceCaptureShortcut"
         static let dockBadge = "settings.dockBadge"
+        static let spotlight = "settings.spotlight"
         static let confirmDelete = "settings.confirmDelete"
         static let firstWeekday = "settings.firstWeekday"
         static let seeded = "settings.hasSeededSampleData"

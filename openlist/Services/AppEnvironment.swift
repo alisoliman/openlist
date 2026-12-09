@@ -28,6 +28,8 @@ final class AppEnvironment {
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
     let mcp: MCPIntegration
+    /// Open tasks in Spotlight and Siri, while Settings says so.
+    @ObservationIgnored private(set) lazy var spotlight = SpotlightIndex(store: store, settings: settings)
     let workbench: Workbench
     let libraryMaintenance: LibraryMaintenance?
     /// Takes widget clicks to their screen once the library and window are ready.
@@ -472,6 +474,8 @@ final class AppEnvironment {
             if store.persistenceError == nil { settings.hasSeededSampleData = true }
         }
         store.refreshAllReminders()
+        // Review fixtures never reach the Mac's own Spotlight.
+        if ReviewSession.identifier == nil { spotlight.start() }
         navigator.inboxListID = store.inboxList()?.id
         // Where this Mac left the window, as far as the library still has
         // it, before the links that launched the app go on from there, so

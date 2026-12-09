@@ -232,6 +232,8 @@ final class Workbench {
     var tasksMenu: NXTasksMenu?
     /// The hours a list's menu asked to edit, which Settings opens in view.
     var settingsHours: AvailabilityCategory?
+    /// A pane asked of the Settings window, which it opens on.
+    var settingsPane: NXSettingsTab?
     var captureOpen = false
     var captureText = ""
     /// What a capture closed by a click away held, all it was aimed at, the

@@ -41,6 +41,9 @@ enum ReviewScript {
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
                         predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
                     env.workbench.reviewHoverID = tasks.first(where: { $0.trashID == nil })?.id
+                case "pane":
+                    // The Settings window's pane, as its sidebar picks it.
+                    env.workbench.settingsPane = NXSettingsTab(rawValue: argument)
                 case "zoom":
                     // The Calendar's hours to this height, frame by frame, as a pinch moves them.
                     guard let target = Double(argument) else { continue }

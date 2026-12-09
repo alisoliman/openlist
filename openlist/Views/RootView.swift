@@ -3,6 +3,7 @@
 //  openlist
 //
 
+import CoreSpotlight
 import SwiftData
 import SwiftUI
 
@@ -39,6 +40,12 @@ struct RootView: View {
                 NSApp.activate()
                 openSettings()
             }
+        }
+        // A task found in Spotlight opens where it is.
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let id = (activity.userInfo?[CSSearchableItemActivityIdentifier] as? String).flatMap(UUID.init(uuidString:)),
+                  let url = try? env.localLinks.link(to: .task(id)) else { return }
+            _ = env.openLink(url)
         }
         .sheet(item: $sheets.templateCopyRequest) { request in
             TemplateCopySheet(request: request)
