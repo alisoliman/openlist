@@ -79,7 +79,8 @@ private struct TodayPage: View {
         let additional = agenda.additionalCompletions(in: historyDay)
         let completedCount = rows.doneToday.count + additional.count
         let historyWindow = HistoryWindow(today: day, calendar: calendar, weeks: 12)
-        let clear = agenda.isClear && work.task == nil
+        // Nothing left on the page: no rows, no Tonight, nothing up next.
+        let clear = open.isEmpty && tonight.isEmpty && next == nil && work.task == nil
         let first = library.tasks.isEmpty
         let loading = clear && env.awaitsFirstImport(library)
         OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: !loading) {
