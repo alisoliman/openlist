@@ -136,10 +136,14 @@ final class NextKeyHandler {
             return true
         }
 
-        // Focus over the window takes the keys: Space presses Pause, Esc
-        // shrinks it to the menu bar, and the rows' keys wait behind it.
+        // Focus over the window: Space presses Pause, unless one of its
+        // controls has the keyboard and takes Space itself; Esc shrinks it to
+        // the menu bar; Tab, Return and the arrows reach its controls; the
+        // rows' single keys wait behind it.
         if let focus = workbench.focus, !focus.shrunk, !flags.contains(.command) {
+            if key == Key.tab || isEnter || [Key.left, Key.right, Key.up, Key.down].contains(key) { return false }
             if key == Key.space && flags.isEmpty {
+                guard !workbench.focusControlHasKeyboard else { return false }
                 if !event.isARepeat {
                     workbench.focusSpacePressed = true
                     workbench.toggleFocusPause()

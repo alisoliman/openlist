@@ -147,9 +147,16 @@ final class Workbench {
     var calendarHourHeight: CGFloat = NXCal.hourHeight
     /// The pomodoro under way (MacFocus), shown full window or, shrunk, in
     /// the menu bar.
-    var focus: NXFocus?
+    var focus: NXFocus? {
+        // Kept across launches, and gone once it ends.
+        didSet { if focus != oldValue { NXFocus.Saved.write(focus, to: defaults) } }
+    }
     /// Space pressing Focus's Pause, drawn as a click's press.
     var focusSpacePressed = false
+    /// One of Focus's controls has the keyboard, so Space presses it.
+    @ObservationIgnored var focusControlHasKeyboard = false
+    /// Focus as Openlist last kept it, for `restoreFocus`.
+    var savedFocus: NXFocus.Saved? { NXFocus.Saved.read(defaults) }
     /// The steps Apple Intelligence suggests for a new list or a task.
     let stepOffer = NXStepOffer()
     /// A meeting being recorded on this Mac, and its notes being made.

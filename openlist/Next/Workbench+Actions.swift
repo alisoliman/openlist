@@ -1628,6 +1628,8 @@ extension Workbench {
         }
         let last = workWatch
         workWatch = (seen.taskID, seen.notice, seen.grant, seen.conflict, seen.moved)
+        // Focus's clock stops and goes on with the work, wherever it was paused.
+        syncFocusWithWork()
         pruneWorkUndos()
         if let running = seen.taskID, let previous = last.taskID, running != previous {
             announceSwitch(from: previous, to: running)

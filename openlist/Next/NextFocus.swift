@@ -13,8 +13,8 @@ import SwiftUI
 
 /// A pomodoro under way: which round, focus or break, and its clock. The
 /// work session records the time; this only counts the rounds.
-struct NXFocus: Equatable {
-    enum Phase: Equatable { case focus, rest }
+struct NXFocus: Equatable, Codable {
+    enum Phase: String, Equatable, Codable { case focus, rest }
 
     static let focusLength: TimeInterval = 25 * 60
     static let restLength: TimeInterval = 5 * 60
@@ -29,8 +29,10 @@ struct NXFocus: Equatable {
     var banked: TimeInterval = 0
     /// In the menu bar rather than over the window.
     var shrunk = false
-    /// Where the page grows from and shrinks to, in the window.
+    /// Where the page grows from, in the window; not kept across launches.
     var origin = UnitPoint.center
+
+    private enum CodingKeys: String, CodingKey { case taskID, round, phase, runningSince, banked, shrunk }
 
     var length: TimeInterval { phase == .focus ? Self.focusLength : Self.restLength }
     var isPaused: Bool { runningSince == nil }
@@ -49,6 +51,23 @@ struct NXFocus: Equatable {
         switch phase {
         case .focus: round < Self.rounds ? "then a 5-min break" : "last round"
         case .rest: "break · then round \(round + 1) of \(Self.rounds)"
+        }
+    }
+
+    /// Focus as kept across launches, with when it was kept.
+    struct Saved: Codable, Equatable {
+        var focus: NXFocus
+        var savedAt: Date
+
+        static let key = "focus.session"
+
+        static func read(_ defaults: UserDefaults?) -> Saved? {
+            defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
+        }
+
+        static func write(_ focus: NXFocus?, to defaults: UserDefaults?, at now: Date = .now) {
+            guard let focus else { return defaults?.removeObject(forKey: key) ?? () }
+            defaults?.set(try? JSONEncoder().encode(Saved(focus: focus, savedAt: now)), forKey: key)
         }
     }
 
@@ -73,10 +92,14 @@ extension Workbench {
     /// Opens Focus on `id`: work starts on it, if it isn't already under way,
     /// and the first round's clock runs. The page grows from where the click was.
     func openFocus(on id: UUID) {
+        guard let task = store.block(id: id), task.isTask, !task.isCompleted, task.trashID == nil else { return }
+        // Already Focus's task: it comes back to the window as it is.
+        if focus?.taskID == id { return expandFocus() }
         if calendar.activeSession?.taskID != id {
             startWork(id)
-            // Work that couldn't start says why in the window's notices.
-            guard calendar.activeSession?.taskID == id || workTask?.id == id else { return }
+            // Work that couldn't start says why in the window's notices, and
+            // Focus doesn't open without it.
+            guard calendar.activeSession?.taskID == id else { return }
         }
         let origin = Self.pointerOrigin()
         withAnimation(NXMotion.panel(style)) {
@@ -154,6 +177,36 @@ extension Workbench {
         withAnimation(NXMotion.panel(style)) { focus?.shrunk = false }
     }
 
+    /// Keeps the clock with the work: a pause made elsewhere (the notch, the
+    /// menu bar, the Mac sleeping or locking) stops it, and work going on
+    /// again on the task starts it. Breaks keep their own clock.
+    func syncFocusWithWork(now: Date = .now) {
+        guard var current = focus, current.phase == .focus else { return }
+        let working = calendar.activeSession?.taskID == current.taskID
+        if !working, !current.isPaused {
+            current.banked = current.elapsed(at: now)
+            current.runningSince = nil
+        } else if working, current.isPaused {
+            current.runningSince = now
+        } else {
+            return
+        }
+        focus = current
+        scheduleFocusPhaseEnd()
+    }
+
+    /// Focus as it was when Openlist last quit: its round, phase and time
+    /// run, held paused in the menu bar until it's opened again.
+    func restoreFocus(from saved: NXFocus.Saved?) {
+        guard focus == nil, let saved, let task = store.block(id: saved.focus.taskID), task.isTask,
+              !task.isCompleted, task.trashID == nil else { return }
+        var restored = saved.focus
+        restored.banked = restored.elapsed(at: saved.savedAt)
+        restored.runningSince = nil
+        restored.shrunk = true
+        focus = restored
+    }
+
     /// Closes Focus when its task is done, gone or no longer the work.
     func checkFocus() {
         guard let current = focus else { return }
@@ -198,13 +251,21 @@ struct NXFocusLayer: View {
         let focus = env.workbench.focus
         ZStack {
             if let focus, !focus.shrunk {
+                // Grows from what opened it, and shrinks away toward the
+                // menu bar; with Reduce Motion it fades.
                 NextFocusPage(focus: focus)
+                    .transition(NXMotion.transition(.asymmetric(
+                        insertion: .scale(scale: 0.86, anchor: focus.origin).combined(with: .opacity),
+                        removal: .scale(scale: 0.12, anchor: .topTrailing).combined(with: .opacity)), style))
             }
         }
         .animation(NXMotion.panel(style), value: focus?.shrunk)
         .animation(NXMotion.panel(style), value: focus == nil)
         // Shrunk, its clock runs on in the menu bar.
-        .onAppear { NXFocusStatusItem.shared.watch(env.workbench) }
+        .onAppear {
+            NXFocusStatusItem.shared.openMainWindow = env.openMainWindow
+            NXFocusStatusItem.shared.watch(env.workbench)
+        }
     }
 }
 
@@ -215,6 +276,8 @@ struct NXFocusLayer: View {
 final class NXFocusStatusItem: NSObject {
     static let shared = NXFocusStatusItem()
     private weak var workbench: Workbench?
+    /// Opens the main window when it was closed (`AppEnvironment.openMainWindow`).
+    var openMainWindow: () -> Void = {}
     private var item: NSStatusItem?
     private var ticker: Timer?
 
@@ -271,19 +334,33 @@ final class NXFocusStatusItem: NSObject {
         button.setAccessibilityLabel(focus.spoken(at: .now))
     }
 
+    /// Brings the window back, out of the Dock or opened again if it was
+    /// closed, and Focus into it.
     @objc private func open() {
-        workbench?.expandFocus()
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        if let window = NSApp.windows.first(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openMainWindow()
+        }
+        workbench?.expandFocus()
     }
 }
 
 /// Focus over the whole window: the ring and its controls, and the task's
 /// list, title and steps. Dark whatever the appearance, as the design's.
+/// Focus's controls, which keep the keyboard as Tab reaches them.
+enum NXFocusControl: Hashable {
+    case stop, pause, skip, shrink
+    case step(UUID)
+}
+
 struct NextFocusPage: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let focus: NXFocus
+    @FocusState private var control: NXFocusControl?
 
     var body: some View {
         let workbench = env.workbench
@@ -293,9 +370,9 @@ struct NextFocusPage: View {
             HStack(alignment: .center, spacing: 96) {
                 VStack(spacing: 36) {
                     NXFocusRing360(focus: focus)
-                    NXFocusControls(focus: focus)
+                    NXFocusControls(focus: focus, control: $control)
                 }
-                if let task { NXFocusTask(task: task, list: task.listID.flatMap { env.store.list(id: $0) }) }
+                if let task { NXFocusTask(task: task, list: task.listID.flatMap { env.store.list(id: $0) }, control: $control) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Button { workbench.shrinkFocus() } label: {
@@ -306,12 +383,16 @@ struct NextFocusPage: View {
                     .contentShape(Circle())
             }
             .buttonStyle(NXPressable(.dim))
+            .focused($control, equals: .shrink)
             .help("Shrink to menu bar  esc")
             .accessibilityLabel("Shrink to menu bar")
             .padding(.top, 14)
             .padding(.trailing, 20)
         }
         .environment(\.colorScheme, .dark)
+        // Space goes to a control with the keyboard rather than to Pause.
+        .onChange(of: control) { _, now in workbench.focusControlHasKeyboard = now != nil }
+        .onDisappear { workbench.focusControlHasKeyboard = false }
         .onChange(of: task?.isCompleted) { workbench.checkFocus() }
         .onChange(of: workbench.workTask?.id) { workbench.checkFocus() }
         .accessibilityElement(children: .contain)
@@ -349,7 +430,8 @@ private struct NXFocusRing360: View {
                     .stroke(NXFocusInk.text, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     // Linear, as timers are: it drains on between the seconds.
-                    .animation(focus.isPaused ? NXMotion.fade : .linear(duration: 1), value: fraction)
+                    // With Reduce Motion it steps each second instead.
+                    .animation(focus.isPaused ? NXMotion.fade : style.slides ? .linear(duration: 1) : nil, value: fraction)
                 VStack(spacing: 0) {
                     Text(NXFocus.clock(left))
                         .font(.system(size: NXType.focusTimer, weight: .light))
@@ -400,12 +482,13 @@ private struct NXFocusControls: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let focus: NXFocus
+    var control: FocusState<NXFocusControl?>.Binding
 
     var body: some View {
         let workbench = env.workbench
         let paused = focus.isPaused
         HStack(spacing: 20) {
-            round("stop.fill", label: "End session", size: 52) { workbench.endFocus() }
+            round("stop.fill", label: "End session", size: 52, id: .stop) { workbench.endFocus() }
             Button { workbench.toggleFocusPause() } label: {
                 Image(systemName: paused ? "play.fill" : "pause.fill")
                     .font(.system(size: NXGlyph.tile, weight: .semibold))
@@ -419,15 +502,17 @@ private struct NXFocusControls: View {
                     .nxPress(workbench.focusSpacePressed)
             }
             .buttonStyle(NXPressable(.dim))
+            .focused(control, equals: .pause)
             .help(paused ? "Resume  Space" : "Pause  Space")
             .accessibilityLabel(paused ? "Resume" : "Pause")
-            round("forward.end.fill", label: focus.phase == .focus ? "Skip to break" : "Skip break", size: 52) {
+            round("forward.end.fill", label: focus.phase == .focus ? "Skip to break" : "Skip break", size: 52, id: .skip) {
                 workbench.skipFocusPhase()
             }
         }
     }
 
-    private func round(_ symbol: String, label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+    private func round(_ symbol: String, label: String, size: CGFloat, id: NXFocusControl,
+                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: NXGlyph.row, weight: .semibold))
                 .foregroundStyle(NXFocusInk.text)
@@ -436,6 +521,7 @@ private struct NXFocusControls: View {
                 .contentShape(Circle())
         }
         .buttonStyle(NXPressable(.dim))
+        .focused(control, equals: id)
         .help(label)
         .accessibilityLabel(label)
     }
@@ -448,6 +534,7 @@ private struct NXFocusTask: View {
     @Environment(\.nextStyle) private var style
     let task: Block
     let list: TaskList?
+    var control: FocusState<NXFocusControl?>.Binding
 
     var body: some View {
         let steps = task.listID.map { env.store.children(of: task.id, listID: $0).filter(\.isTask) } ?? []
@@ -470,6 +557,7 @@ private struct NXFocusTask: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(steps) { step in
                         NXFocusStep(step: step, isCurrent: step.id == current)
+                            .focused(control, equals: .step(step.id))
                     }
                 }
                 .padding(.top, 26)

@@ -289,7 +289,7 @@ final class AppEnvironment {
         if let route = screens[parts[0]] { return workbench.go(route) }
         switch parts[0] {
         case "list":
-            if let list = store.allLists(includeArchived: true).first(where: { $0.displayTitle == name }) {
+            if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {
                 workbench.go(.list(list.id))
             }
         case "nested":
@@ -570,7 +570,7 @@ final class AppEnvironment {
             store.prepareForSync()
         } else if libraryMaintenance?.isLocalRestore != true,
                   ReviewSession.identifier != nil, !settings.hasSeededSampleData,
-                  store.allLists(includeArchived: true).allSatisfy(\.isSystemInbox),
+                  store.allLists(includeArchived: true, includeWaitingMeetings: true).allSatisfy(\.isSystemInbox),
                   (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0 {
             settings.firstWeekday = SampleData.firstWeekday
             SampleData.seed(into: store)
@@ -579,6 +579,8 @@ final class AppEnvironment {
         store.refreshAllReminders()
         // Review fixtures never reach the Mac's own Spotlight.
         if ReviewSession.identifier == nil { spotlight.start() }
+        // Focus as it was when Openlist last quit, paused in the menu bar.
+        workbench.restoreFocus(from: workbench.savedFocus)
         navigator.inboxListID = store.inboxList()?.id
         // Where this Mac left the window, as far as the library still has
         // it, before the links that launched the app go on from there, so
@@ -599,7 +601,7 @@ final class AppEnvironment {
         reminderNavigation.storeReady { [weak store] id in
             guard let store, let task = store.block(id: id), task.isTask,
                   let list = store.list(id: task.listID) else { throw ContentReveal.Unavailable.deleted }
-            return try ContentReveal.resolve(.block(id), blocks: store.blocks(inList: list.id), lists: store.allLists(includeArchived: true))
+            return try ContentReveal.resolve(.block(id), blocks: store.blocks(inList: list.id), lists: store.allLists(includeArchived: true, includeWaitingMeetings: true))
         }
         sync.checkAccount()
         if sync.state.isEnabled { NSApplication.shared.registerForRemoteNotifications() }
