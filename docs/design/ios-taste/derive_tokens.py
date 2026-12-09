@@ -138,43 +138,57 @@ def derive():
     put("sunken", B["lightWell"], B["darkWell"], note="A well: chips, fields, quiet buttons (opaque, over the ground)")
     put("accentSoft", B["lightWell"], B["darkWell"], note="A quiet button's well")
 
-    # Where words sit: the page and cards. Wells carry the ink (chips,
-    # fields), which reads on them at 12:1 and more.
+    # Where words sit: the page, cards and wells (chips, fields, quiet
+    # buttons). The red sits on the page, cards and its own wash only
+    # (`dangerSoft`), never on a neutral well.
     light_bgs = [tokens[n][0] for n in ("ground", "card", "surface")]
     dark_bgs = [tokens[n][1] for n in ("ground", "card", "surface")]
+    light_wells = light_bgs + [tokens["sunken"][0]]
+    dark_wells = dark_bgs + [tokens["sunken"][1]]
 
-    def text(name, light, dark, note=""):
+    def text(name, light, dark, on_wells=True, note=""):
         """The canvas's own value where it reads at 4.5:1, else walked to it."""
-        light = readable(light, True, light_bgs, TEXT)
-        dark = readable(dark, False, dark_bgs, TEXT)
-        put(name, light, dark, readable(light, True, light_bgs, TEXT_IC),
-            readable(dark, False, dark_bgs, TEXT_IC), note)
+        lights, darks = (light_wells, dark_wells) if on_wells else (light_bgs, dark_bgs)
+        light = readable(light, True, lights, TEXT)
+        dark = readable(dark, False, darks, TEXT)
+        put(name, light, dark, readable(light, True, lights, TEXT_IC),
+            readable(dark, False, darks, TEXT_IC), note)
 
     def quiet(name, light, dark, note=""):
         """A graphic the canvas draws quieter than 3:1, as it has it; 4.5:1 with Increase Contrast."""
-        put(name, light, dark, readable(light, True, light_bgs, GRAPHIC_IC),
-            readable(dark, False, dark_bgs, GRAPHIC_IC), note)
+        put(name, light, dark, readable(light, True, light_wells, GRAPHIC_IC),
+            readable(dark, False, dark_wells, GRAPHIC_IC), note)
 
-    def fill(name, light_src, dark_src, words_light, words_dark, ratio=TEXT, ratio_ic=TEXT_IC, note=""):
-        """A fill its words read on."""
-        light_darker = luminance(words_light) > luminance(light_src)
-        dark_darker = luminance(words_dark) > luminance(dark_src)
-        light = under(light_src, light_darker, words_light, ratio)
-        dark = under(dark_src, dark_darker, words_dark, ratio)
-        put(name, light, dark, under(light, light_darker, words_light, ratio_ic),
-            under(dark, dark_darker, words_dark, ratio_ic), note)
+    def fill(name, light_src, dark_src, words, ratio=TEXT, ratio_ic=TEXT_IC, note=""):
+        """A fill its words read on: `words` is the words' four values (light,
+        dark, and each with Increase Contrast), or one colour for all four.
+        Increase Contrast measures the fill against the words' own Increase
+        Contrast values, which have already moved away from it."""
+        wl, wd, wil, wid = words if isinstance(words, tuple) else (words,) * 4
+        light_darker = luminance(wl) > luminance(light_src)
+        dark_darker = luminance(wd) > luminance(dark_src)
+        light = under(light_src, light_darker, wl, ratio)
+        dark = under(dark_src, dark_darker, wd, ratio)
+        put(name, light, dark, under(light, light_darker, wil, ratio_ic),
+            under(dark, dark_darker, wid, ratio_ic), note)
 
-    put("line", B["lightHairline"], B["darkHairline"],
+    # Opaque, for what can't draw the translucent one (widgets): in light
+    # over the ground, which leaves it darker than every card; in dark over
+    # the raised card, so it's lighter than every dark card and the ground,
+    # rather than a groove darker than the cards it divides.
+    dark_line = over(WHITE, 0.07, B["darkCard"])
+    put("line", B["lightHairline"], dark_line,
         # Increase Contrast walks a neutral grey of the same lightness, so
         # the darker line doesn't turn the ground's warmth into a brown.
-        readable(0xE0E0E0, True, [B["lightPanel"]], HAIRLINE_IC),
-        readable(B["darkHairline"], False, [B["darkPanel"]], HAIRLINE_IC), "A hairline (opaque, over the ground)")
+        readable(0xE0E0E0, True, [B["lightPanel"], B["lightCard"]], HAIRLINE_IC),
+        readable(dark_line, False, [B["darkPanel"], B["darkCard"]], HAIRLINE_IC),
+        "A hairline (opaque: over the ground in light, the card in dark)")
     quiet("lineStrong", B["lightRing"], B["darkRing"], "The open checkbox's ring, tertiary grey")
     put("ink", B["lightTextPrimary"], B["darkTextPrimary"], BLACK, WHITE, "Primary text")
     ink = tokens["ink"]
-    text("muted", B["lightTextSecondary"], B["darkTextSecondary"], "Secondary text")
-    text("mutedStrong", B["lightSecondaryStrong"], B["darkIcon"], "Strong secondary text: a list's summary, a note")
-    text("icon", B["lightIcon"], B["darkIcon"], "Icons in bars and on quiet buttons")
+    text("muted", B["lightTextSecondary"], B["darkTextSecondary"], note="Secondary text")
+    text("mutedStrong", B["lightSecondaryStrong"], B["darkIcon"], note="Strong secondary text: a list's summary, a note")
+    text("icon", B["lightIcon"], B["darkIcon"], note="Icons in bars and on quiet buttons")
     put("raised", B["lightCard"], 0x3A3B3F, note="The picked segment on a well")
     put("accent", *ink, note="The ink as a fill: primary buttons, the +, selected chips")
     put("onAccent", WHITE, INK, note="On the ink's fill")
@@ -183,25 +197,24 @@ def derive():
     # A native switch's white knob on the ink's track: the ink in light;
     # in dark the near-white ink walked down until the knob reads at 3:1.
     # (from a neutral near-white, as walking the ink's faint blue would make it lilac).
-    fill("controlTint", INK, 0xF4F4F4, WHITE, WHITE, GRAPHIC, GRAPHIC_IC, "A switch's track under its white knob")
+    fill("controlTint", INK, 0xF4F4F4, WHITE, GRAPHIC, GRAPHIC_IC, note="A switch's track under its white knob")
     put("starText", *ink, note="The ink: the flag's words")
     put("highlight", *ink, note="A badge: the ink")
     put("onHighlight", WHITE, INK, note="On a badge")
     put("info", *tokens["muted"], note="Informational text: the secondary grey")
-    text("danger", B["lightDeadline"], B["darkDeadline"], "Deadlines and destructive actions")
+    text("danger", B["lightDeadline"], B["darkDeadline"], on_wells=False, note="Deadlines and destructive actions")
     # The red's wash over the ground, lightened until the red's words read
     # on it at 4.5:1 (7:1).
     fill("dangerSoft", over(B["lightDeadline"], 0.08, B["lightGround"]), over(B["darkDeadline"], 0.14, B["darkGround"]),
-         tokens["danger"][0], tokens["danger"][1], note="The red's wash, its words on it")
-    fill("onDanger", WHITE, BLACK, tokens["danger"][0], tokens["danger"][1], note="On the red's fill")
+         tokens["danger"], note="The red's wash, its words on it")
+    fill("onDanger", WHITE, BLACK, tokens["danger"], note="On the red's fill")
     put("success", *ink, note="A done checkbox: the ink's fill")
     put("onSuccess", WHITE, INK, note="The tick on a done checkbox")
     put("successText", *tokens["muted"], note="When a task was done")
-    fill("successSoft", B["lightWell"], B["darkWell"], tokens["successText"][0], tokens["successText"][1],
-         note="A done label's well")
-    text("synced", B["lightSynced"], B["darkSynced"], "Synced")
+    fill("successSoft", B["lightWell"], B["darkWell"], tokens["successText"], note="A done label's well")
+    text("synced", B["lightSynced"], B["darkSynced"], on_wells=False, note="Synced")
     put("amber", *tokens["muted"], note="Retired: the secondary grey")
-    fill("tray", INK, 0x2A2B2F, WHITE, WHITE, note="The toast: the ink's pill in light, a raised grey in dark")
+    fill("tray", INK, 0x2A2B2F, WHITE, note="The toast: the ink's pill in light, a raised grey in dark")
     put("onTray", WHITE, WHITE, note="Words on the toast")
     put("floatingBar", *tokens["tray"], note="Select's bar, as the toast")
     put("dock", over(WHITE, 0.72, B["lightGround"]), over(B["darkDock"], 0.92, B["darkGround"]),
@@ -209,7 +222,7 @@ def derive():
     put("warmShadow", 0x1E1E3C, BLACK, note="Shadows: rgb(30,30,60) in light, as the canvas casts them")
     put("heatEmpty", *tokens["sunken"], note="An empty activity square")
     for i, (light, dark) in enumerate(zip(COLLECTION_LIGHT, COLLECTION_DARK)):
-        fill(f"item{i}", light, dark, ink[0], ink[1], note=f"Neutral collection swatch {i}")
+        fill(f"item{i}", light, dark, ink, note=f"Neutral collection swatch {i}")
         put(f"item{i}Text", *ink, note="Collection label")
     put("selection", over(INK, 0.13, tokens["dock"][0]), over(WHITE, 0.18, tokens["dock"][1]),
         note="The tab on show, a selected row (opaque, over the dock)")

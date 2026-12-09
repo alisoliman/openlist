@@ -194,18 +194,18 @@ nonisolated enum OL {
         static let sunken = OLColorPair(light: 0xE3E1DE, dark: 0x1A1B1E)
         /// A quiet button's well
         static let accentSoft = OLColorPair(light: 0xE3E1DE, dark: 0x1A1B1E)
-        /// A hairline (opaque, over the ground)
-        static let line = OLColorPair(light: 0xE1DFDC, dark: 0x121212, increasedLight: 0x8E8E8E, increasedDark: 0x626262)
+        /// A hairline (opaque: over the ground in light, the card in dark)
+        static let line = OLColorPair(light: 0xE1DFDC, dark: 0x2C2D30, increasedLight: 0x8E8E8E, increasedDark: 0x65686F)
         /// The open checkbox's ring, tertiary grey
-        static let lineStrong = OLColorPair(light: 0x9A9CA2, dark: 0x6B6E76, increasedLight: 0x696B72, increasedDark: 0x82858D)
+        static let lineStrong = OLColorPair(light: 0x9A9CA2, dark: 0x6B6E76, increasedLight: 0x62646A, increasedDark: 0x82858D)
         /// Primary text
         static let ink = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// Secondary text
-        static let muted = OLColorPair(light: 0x63656B, dark: 0xA1A3AA, increasedLight: 0x4D4E53, increasedDark: 0xA5A7AE)
+        static let muted = OLColorPair(light: 0x62646A, dark: 0xA1A3AA, increasedLight: 0x46474C, increasedDark: 0xA5A7AE)
         /// Strong secondary text: a list's summary, a note
         static let mutedStrong = OLColorPair(light: 0x3A3C42, dark: 0xC9CBD1)
         /// Icons in bars and on quiet buttons
-        static let icon = OLColorPair(light: 0x4A4C52, dark: 0xC9CBD1)
+        static let icon = OLColorPair(light: 0x4A4C52, dark: 0xC9CBD1, increasedLight: 0x46484E, increasedDark: 0xC9CBD1)
         /// The picked segment on a well
         static let raised = OLColorPair(light: 0xFFFFFF, dark: 0x3A3B3F)
         /// The ink as a fill: primary buttons, the +, selected chips
@@ -225,11 +225,11 @@ nonisolated enum OL {
         /// On a badge
         static let onHighlight = OLColorPair(light: 0xFFFFFF, dark: 0x111214)
         /// Informational text: the secondary grey
-        static let info = OLColorPair(light: 0x63656B, dark: 0xA1A3AA, increasedLight: 0x4D4E53, increasedDark: 0xA5A7AE)
+        static let info = OLColorPair(light: 0x62646A, dark: 0xA1A3AA, increasedLight: 0x46474C, increasedDark: 0xA5A7AE)
         /// Deadlines and destructive actions
         static let danger = OLColorPair(light: 0xC2362F, dark: 0xFF8A80, increasedLight: 0x912823, increasedDark: 0xFF8A80)
         /// The red's wash, its words on it
-        static let dangerSoft = OLColorPair(light: 0xF1E9E7, dark: 0x241312, increasedLight: 0xFFFFFF, increasedDark: 0x241312)
+        static let dangerSoft = OLColorPair(light: 0xF1E9E7, dark: 0x241312, increasedLight: 0xF3ECEA, increasedDark: 0x241312)
         /// On the red's fill
         static let onDanger = OLColorPair(light: 0xFFFFFF, dark: 0x000000)
         /// A done checkbox: the ink's fill
@@ -237,13 +237,13 @@ nonisolated enum OL {
         /// The tick on a done checkbox
         static let onSuccess = OLColorPair(light: 0xFFFFFF, dark: 0x111214)
         /// When a task was done
-        static let successText = OLColorPair(light: 0x63656B, dark: 0xA1A3AA, increasedLight: 0x4D4E53, increasedDark: 0xA5A7AE)
+        static let successText = OLColorPair(light: 0x62646A, dark: 0xA1A3AA, increasedLight: 0x46474C, increasedDark: 0xA5A7AE)
         /// A done label's well
-        static let successSoft = OLColorPair(light: 0xE4E2DF, dark: 0x1A1B1E, increasedLight: 0xFFFFFF, increasedDark: 0x16171A)
+        static let successSoft = OLColorPair(light: 0xE3E1DE, dark: 0x1A1B1E)
         /// Synced
         static let synced = OLColorPair(light: 0x1A7859, dark: 0x3DBF94, increasedLight: 0x135942, increasedDark: 0x3DBF94)
         /// Retired: the secondary grey
-        static let amber = OLColorPair(light: 0x63656B, dark: 0xA1A3AA, increasedLight: 0x4D4E53, increasedDark: 0xA5A7AE)
+        static let amber = OLColorPair(light: 0x62646A, dark: 0xA1A3AA, increasedLight: 0x46474C, increasedDark: 0xA5A7AE)
         /// The toast: the ink's pill in light, a raised grey in dark
         static let tray = OLColorPair(light: 0x111214, dark: 0x2A2B2F)
         /// Words on the toast

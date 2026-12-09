@@ -144,12 +144,12 @@ near-white track.
 | `surface` | `F7F6F5` | `131416` | `F7F6F5` | `131416` | A card on the ground |
 | `sunken` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | A well: chips, fields, quiet buttons (opaque, over the ground) |
 | `accentSoft` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | A quiet button's well |
-| `line` | `E1DFDC` | `121212` | `8E8E8E` | `626262` | A hairline (opaque, over the ground) |
-| `lineStrong` | `9A9CA2` | `6B6E76` | `696B72` | `82858D` | The open checkbox's ring, tertiary grey |
+| `line` | `E1DFDC` | `2C2D30` | `8E8E8E` | `65686F` | A hairline (opaque: over the ground in light, the card in dark) |
+| `lineStrong` | `9A9CA2` | `6B6E76` | `62646A` | `82858D` | The open checkbox's ring, tertiary grey |
 | `ink` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Primary text |
-| `muted` | `63656B` | `A1A3AA` | `4D4E53` | `A5A7AE` | Secondary text |
+| `muted` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Secondary text |
 | `mutedStrong` | `3A3C42` | `C9CBD1` | `3A3C42` | `C9CBD1` | Strong secondary text: a list's summary, a note |
-| `icon` | `4A4C52` | `C9CBD1` | `4A4C52` | `C9CBD1` | Icons in bars and on quiet buttons |
+| `icon` | `4A4C52` | `C9CBD1` | `46484E` | `C9CBD1` | Icons in bars and on quiet buttons |
 | `raised` | `FFFFFF` | `3A3B3F` | `FFFFFF` | `3A3B3F` | The picked segment on a well |
 | `accent` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink as a fill: primary buttons, the +, selected chips |
 | `onAccent` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | On the ink's fill |
@@ -159,16 +159,16 @@ near-white track.
 | `starText` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: the flag's words |
 | `highlight` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | A badge: the ink |
 | `onHighlight` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | On a badge |
-| `info` | `63656B` | `A1A3AA` | `4D4E53` | `A5A7AE` | Informational text: the secondary grey |
+| `info` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Informational text: the secondary grey |
 | `danger` | `C2362F` | `FF8A80` | `912823` | `FF8A80` | Deadlines and destructive actions |
-| `dangerSoft` | `F1E9E7` | `241312` | `FFFFFF` | `241312` | The red's wash, its words on it |
+| `dangerSoft` | `F1E9E7` | `241312` | `F3ECEA` | `241312` | The red's wash, its words on it |
 | `onDanger` | `FFFFFF` | `000000` | `FFFFFF` | `000000` | On the red's fill |
 | `success` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | A done checkbox: the ink's fill |
 | `onSuccess` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | The tick on a done checkbox |
-| `successText` | `63656B` | `A1A3AA` | `4D4E53` | `A5A7AE` | When a task was done |
-| `successSoft` | `E4E2DF` | `1A1B1E` | `FFFFFF` | `16171A` | A done label's well |
+| `successText` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | When a task was done |
+| `successSoft` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | A done label's well |
 | `synced` | `1A7859` | `3DBF94` | `135942` | `3DBF94` | Synced |
-| `amber` | `63656B` | `A1A3AA` | `4D4E53` | `A5A7AE` | Retired: the secondary grey |
+| `amber` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Retired: the secondary grey |
 | `tray` | `111214` | `2A2B2F` | `111214` | `2A2B2F` | The toast: the ink's pill in light, a raised grey in dark |
 | `onTray` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | Words on the toast |
 | `floatingBar` | `111214` | `2A2B2F` | `111214` | `2A2B2F` | Select's bar, as the toast |
