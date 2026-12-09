@@ -59,7 +59,7 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "S  ⇧S", action: "In the Inbox, snooze until tomorrow, next week"),
             Shortcut(keys: "D", action: "Change the date: type, or 1–7 for the next days, arrows and ↩, ⌫ clears, D or Esc closes"),
             Shortcut(keys: "⌫", action: "Move to Trash"),
-            Shortcut(keys: "Space", action: "Show or hide the note, in a list"),
+            Shortcut(keys: "Space", action: "Open or close the task's card, in a list"),
             Shortcut(keys: "⇥  ⇧⇥", action: "Nest or lift the rows, in a list"),
             Shortcut(keys: "←  →", action: "Fold or unfold a task's subtasks, in a list"),
             Shortcut(keys: "Esc", action: "Collapse or close details, clear selection or focus, leave Settings"),

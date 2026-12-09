@@ -16,7 +16,7 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor \
   openlist/Services/BlockTree.swift openlist/Services/BlockTree+ListPage.swift openlist/Editor/OutlinePolicy.swift openlist/Services/RichTextCodec.swift \
   openlist/Services/MediaStore.swift openlist/Services/EditorUndo.swift \
   openlist/Services/DateParser.swift openlist/Services/RegexCache.swift openlist/Services/RecurrenceEngine.swift \
-  openlist/Services/AppSettings.swift openlist/Services/CaptureDraft.swift openlist/Services/SpokenCapture.swift openlist/Services/NextLibraryCore.swift \
+  openlist/Services/AppSettings.swift openlist/Services/CaptureDraft.swift openlist/Services/SpokenCapture.swift openlist/Services/NextLibraryCore.swift openlist/Services/InboxFiling.swift \
   openlist/Services/TaskQuery.swift openlist/Services/TodayAgenda.swift openlist/Next/NextFormat.swift \
   openlist/Services/Store+When.swift openlist/Next/Workbench+TaskFields.swift SharediOS/SharedCaptures.swift Shared/AppGroup.swift Shared/WidgetSnapshot.swift \
   Tools/EditorChecks/Support.swift Tools/SharedLogicChecks/main.swift
