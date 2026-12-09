@@ -122,9 +122,7 @@ extension WidgetSnapshotSources {
         // block from another day would read as a time today, so whichever
         // is shown must be today's: the interrupted slot, or failing that
         // the next block, or none.
-        let last = store.workSessions(taskID: task.id)
-            .filter { $0.occurrenceID == task.occurrenceID && $0.endedAt != nil }
-            .max { $0.startedAt < $1.startedAt }
+        let last = store.workSessions(taskID: task.id).filter { $0.occurrenceID == task.occurrenceID }.lastPause
         let interrupted = last
             .flatMap { session in session.plannedIntervals.first { $0.start <= session.startedAt && session.startedAt < $0.end } }
             .map { (start: $0.start, end: $0.end) }

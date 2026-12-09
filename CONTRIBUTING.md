@@ -123,7 +123,8 @@ variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calenda
 `task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`,
 `today-schedule`, `date:<task title>[|<typed>]` for the date panel open on a
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
-the Calendar with no work under way, `focus:<task title>` for Focus,
+the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
+(6:18 into round two) or to `<m:ss>`,
 `agent-review` for an agent's changes on Today, `steps:<task title>` and
 `new-list:<name>` for suggested steps, `meeting[:inbox]` for a meeting's notes
 or the Inbox card, and `meeting-recording` or `meeting-summarising` for the

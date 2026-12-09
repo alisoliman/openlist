@@ -191,7 +191,7 @@ struct NXMeetingIndicator: View {
             case let .recording(since):
                 NXRecordingDot(pulsing: true)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text("Recording · " + NXFocus.clock(max(0, context.now.timeIntervalSince(since)).rounded(.down)))
+                    Text("Recording · " + Pomodoro.clock(max(0, context.now.timeIntervalSince(since)).rounded(.down)))
                         .font(.system(size: NXType.body, weight: .semibold).monospacedDigit())
                         .contentTransition(NXMotion.number(style))
                         .animation(NXMotion.state(style), value: Int(context.now.timeIntervalSince(since)))

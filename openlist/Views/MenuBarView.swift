@@ -65,7 +65,8 @@ struct MenuBarView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.ink).lineLimit(1)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text("\(NXFocus.clock(focus.remaining(at: context.now))) · \(focus.phase == .focus ? "round \(focus.round) of \(NXFocus.rounds)" : "break")")
+                    let clock = focus.clock(at: context.now)
+                    Text("\(Pomodoro.clock(clock.remaining(at: context.now))) · \(clock.phase == .focus ? "round \(clock.round) of \(Pomodoro.rounds)" : "break")")
                         .font(.system(size: NXType.callout).monospacedDigit())
                         .foregroundStyle(NX.textSecondary)
                         .contentTransition(NXMotion.number(workbench.style))
@@ -73,12 +74,12 @@ struct MenuBarView: View {
             }
             Spacer(minLength: 4)
             Button { workbench.toggleFocusPause() } label: {
-                Image(systemName: focus.isPaused ? "play.fill" : "pause.fill").font(.system(size: NXGlyph.chip))
+                Image(systemName: focus.isRunning ? "pause.fill" : "play.fill").font(.system(size: NXGlyph.chip))
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(NXIconButtonStyle(size: 28, radius: 8))
-            .help(focus.isPaused ? "Resume" : "Pause")
-            .accessibilityLabel(focus.isPaused ? "Resume" : "Pause")
+            .help(focus.isRunning ? "Pause" : "Resume")
+            .accessibilityLabel(focus.isRunning ? "Pause" : "Resume")
             Button {
                 workbench.expandFocus()
                 openWindow(id: WindowID.main)
@@ -108,7 +109,7 @@ struct MenuBarView: View {
                     .frame(width: 15)
                 if case let .recording(since) = meeting.phase {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text("Stop recording · " + NXFocus.clock(max(0, context.now.timeIntervalSince(since)).rounded(.down)))
+                        Text("Stop recording · " + Pomodoro.clock(max(0, context.now.timeIntervalSince(since)).rounded(.down)))
                             .font(.system(size: NXType.body).monospacedDigit())
                     }
                 } else {

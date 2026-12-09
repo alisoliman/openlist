@@ -20,6 +20,24 @@ func focusChecks() {
           && rest.label == "Break · then 3 of 4", "a pause for a break is the break's five minutes, running")
     check(Pomodoro.at(recorded: 50 * 60, running: false, breakSince: now.addingTimeInterval(-400), now: now).phase == .focus,
           "a break over is the next round, held")
+    // Skip to break on the Mac before round one is done.
+    let early = Pomodoro.at(recorded: 12 * 60, running: false, breakSince: now.addingTimeInterval(-60), now: now)
+    check(early.phase == .rest && early.round == 0 && early.remaining(at: now) == 240 && early.label == "Break · then 1 of 4",
+          "a break taken before round one's end is a break too")
+    let resumed = Pomodoro.at(recorded: 12 * 60, running: false, breakSince: now.addingTimeInterval(-60), now: now.addingTimeInterval(300))
+    check(resumed.phase == .focus && resumed.round == 1 && resumed.pausedRemaining == 13 * 60,
+          "and round one goes on after it from where it stopped")
+    let afterEarly = early.advanced(to: early.end)
+    check(afterEarly.round == 1 && afterEarly.phase == .focus && afterEarly.pausedRemaining == 13 * 60
+          && afterEarly.end == early.end.addingTimeInterval(13 * 60) && afterEarly.start == early.end.addingTimeInterval(-12 * 60),
+          "the activity's own clock goes on to round one at 13:00, as `at` does, not at 25:00")
+    let earlyActivity = FocusActivityState(phase: .paused, title: "Draft", listLine: "", endsAt: early.end, startedAt: early.start,
+                                           pomodoro: early)
+    check(earlyActivity.clock(at: early.end.addingTimeInterval(30)).pausedRemaining == 13 * 60,
+          "so the Live Activity shows 13:00 once the break is over, with no update to correct it")
+    let decoded = try? JSONDecoder().decode(Pomodoro.self, from: Data(#"{"round":2,"phase":"rest","start":0,"end":300}"#.utf8))
+    check(decoded?.afterRestRemaining == nil && decoded?.advanced(to: Date(timeIntervalSinceReferenceDate: 300)).pausedRemaining == 25 * 60,
+          "a break kept before the round's remainder was, decodes, and the round after it holds at 25:00")
     check(Pomodoro.at(recorded: 120 * 60, running: true, breakSince: nil, now: now).round == 4
           && Pomodoro.at(recorded: 120 * 60, running: true, breakSince: nil, now: now).remaining(at: now) == 0,
           "past four rounds it stays on the fourth, done")

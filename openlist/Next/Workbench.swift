@@ -149,7 +149,15 @@ final class Workbench {
     /// the menu bar.
     var focus: NXFocus? {
         // Kept across launches, and gone once it ends.
-        didSet { if focus != oldValue { NXFocus.Saved.write(focus, to: defaults) } }
+        didSet {
+            guard focus?.taskID != oldValue?.taskID else { return }
+            NXFocus.Saved.write(focus, to: defaults)
+            // Closed: no phase left to end, nothing to read again.
+            if focus == nil {
+                cancelAfter(key: "focusPhase")
+                cancelAfter(key: "focusSync")
+            }
+        }
     }
     /// Space pressing Focus's Pause, drawn as a click's press.
     var focusSpacePressed = false
@@ -159,8 +167,8 @@ final class Workbench {
     /// Focus as Openlist last kept it, for `restoreFocus`.
     var savedFocus: NXFocus.Saved? { NXFocus.Saved.read(defaults) }
 
-    /// Keeps Focus as it is at `now`, so a relaunch knows how far the round
-    /// got: as Openlist quits, when only the phase's start was kept before.
+    /// Keeps Focus as it is at `now`, as Openlist quits. Its round and time
+    /// are the work's, which the calendar pauses as Openlist quits.
     func keepFocus(at now: Date = .now) {
         NXFocus.Saved.write(focus, to: defaults, at: now)
     }
@@ -509,7 +517,7 @@ final class Workbench {
             collapsedGroups = Set((defaults?.stringArray(forKey: Self.sidebarFoldsKey) ?? []).filter(Self.isSidebarGroup))
         }
         watchWork()
-        // As Openlist quits, Focus is kept with how far the round got.
+        // As Openlist quits, Focus is kept, to come back in the menu bar.
         focusQuitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
                                                                    queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.keepFocus() }

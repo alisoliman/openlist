@@ -2,61 +2,50 @@
 //  NextFocus.swift
 //  openlist
 //
-//  Focus (MacFocus): a pomodoro over the work session, full window and
-//  dark. The ring drains as the round runs, then a 5-minute break, four
-//  rounds; beside it the task's list, title and steps. Shrunk, it keeps
+//  Focus (MacFocus): the work session's pomodoro, full window and dark.
+//  The ring drains as the round runs, then a 5-minute break, four rounds,
+//  counted from the time the work recorded as the widgets and the iPhone
+//  count them; beside it the task's list, title and steps. Shrunk, it keeps
 //  running in the menu bar.
 //
 
 import AppKit
 import SwiftUI
 
-/// A pomodoro under way: which round, focus or break, and its clock. The
-/// work session records the time; this only counts the rounds.
-struct NXFocus: Equatable, Codable {
-    enum Phase: String, Equatable, Codable { case focus, rest }
-
-    static let focusLength: TimeInterval = 25 * 60
-    static let restLength: TimeInterval = 5 * 60
-    static let rounds = 4
-
+/// Focus on a task: the work session's pomodoro, over the window or in the
+/// menu bar. Its round, phase and time left are the work's, read as the
+/// widgets and the iPhone read them (`Pomodoro`); this keeps only which task,
+/// whether it's shrunk and where its page grows from.
+struct NXFocus: Equatable {
     var taskID: UUID
-    var round = 1
-    var phase = Phase.focus
-    /// When the phase's clock last started; nil while paused.
-    var runningSince: Date?
-    /// The phase's time run before `runningSince`.
-    var banked: TimeInterval = 0
+    /// The work's pomodoro as last read from its session (`Workbench
+    /// .syncFocusWithWork`), at each change to the work and each phase's
+    /// end, and drawn on from there as the Live Activity is.
+    var pomodoro: Pomodoro
     /// In the menu bar rather than over the window.
     var shrunk = false
     /// Where the page grows from, in the window; not kept across launches.
     var origin = UnitPoint.center
 
-    private enum CodingKeys: String, CodingKey { case taskID, round, phase, runningSince, banked, shrunk }
+    /// The pomodoro at `now`.
+    func clock(at now: Date) -> Pomodoro { pomodoro.advanced(to: now) }
 
-    var length: TimeInterval { phase == .focus ? Self.focusLength : Self.restLength }
-    var isPaused: Bool { runningSince == nil }
+    /// The work records, so Pause rather than Play. Paused, or on a break,
+    /// Play sets it going again.
+    var isRunning: Bool { pomodoro.phase == .focus && !pomodoro.isPaused }
 
-    func elapsed(at now: Date) -> TimeInterval {
-        min(length, banked + (runningSince.map { max(0, now.timeIntervalSince($0)) } ?? 0))
+    /// Skip has somewhere to go: a running round to its break, or a break
+    /// to the round after it. Not while paused, nor once all four have run.
+    func canSkip(at now: Date) -> Bool {
+        let clock = clock(at: now)
+        return clock.phase == .rest || (isRunning && !clock.isFinished(at: now))
     }
 
-    func remaining(at now: Date) -> TimeInterval { max(0, length - elapsed(at: now)) }
-
-    /// When the phase ends, while it runs.
-    var end: Date? { runningSince.map { $0.addingTimeInterval(length - banked) } }
-
-    /// Under the timer: what comes after this phase.
-    var next: String {
-        switch phase {
-        case .focus: round < Self.rounds ? "then a 5-min break" : "last round"
-        case .rest: "break · then round \(round + 1) of \(Self.rounds)"
-        }
-    }
-
-    /// Focus as kept across launches, with when it was kept.
+    /// Focus as kept across launches: its task, and when it was kept. Its
+    /// round and time are the work session's, so a relaunch reads them there.
+    /// Focus kept by earlier versions doesn't read, and is forgotten.
     struct Saved: Codable, Equatable {
-        var focus: NXFocus
+        var taskID: UUID
         var savedAt: Date
 
         static let key = "focus.session"
@@ -67,18 +56,24 @@ struct NXFocus: Equatable, Codable {
 
         static func write(_ focus: NXFocus?, to defaults: UserDefaults?, at now: Date = .now) {
             guard let focus else { return defaults?.removeObject(forKey: key) ?? () }
-            defaults?.set(try? JSONEncoder().encode(Saved(focus: focus, savedAt: now)), forKey: key)
+            defaults?.set(try? JSONEncoder().encode(Saved(taskID: focus.taskID, savedAt: now)), forKey: key)
         }
     }
+}
 
-    /// "18:42" for what's left, rounded up so 0:00 is the end.
-    static func clock(_ seconds: TimeInterval) -> String {
-        let whole = Int(seconds.rounded(.up))
-        return String(format: "%d:%02d", whole / 60, whole % 60)
+extension Pomodoro {
+    /// Under Focus's timer: what comes after this phase.
+    func next(at now: Date) -> String {
+        switch phase {
+        case .rest: "break · then round \(min(Self.rounds, round + 1)) of \(Self.rounds)"
+        case .focus where isFinished(at: now): "all \(Self.rounds) rounds done"
+        case .focus: round < Self.rounds ? "then a 5-min break" : "last round"
+        }
     }
 
     /// "18 minutes 42 seconds left of a 25-minute pomodoro".
     func spoken(at now: Date) -> String {
+        if isFinished(at: now) { return "All \(Self.rounds) pomodoros done" }
         let whole = Int(remaining(at: now).rounded(.up))
         let minutes = whole / 60, seconds = whole % 60
         let left = "\(minutes) minute\(minutes == 1 ? "" : "s") \(seconds) second\(seconds == 1 ? "" : "s") left"
@@ -89,9 +84,17 @@ struct NXFocus: Equatable, Codable {
 // MARK: - Workbench
 
 extension Workbench {
+    /// Focus's pomodoro for `taskID` while it's the work (running, paused or
+    /// on a break): the reading the widgets publish (`WidgetSnapshotSources.work`).
+    func workPomodoro(for taskID: UUID, at now: Date = .now) -> Pomodoro? {
+        guard let work = WidgetSnapshotSources.work(at: now, coordinator: calendar), work.taskID == taskID else { return nil }
+        return work.pomodoro(at: now)
+    }
+
     /// Opens Focus on `id`: work starts on it, if it isn't already under way,
-    /// and the first round's clock runs. The page grows from where the click was.
-    func openFocus(on id: UUID) {
+    /// and Focus shows its round where the recorded time has it. The page
+    /// grows from where the click was.
+    func openFocus(on id: UUID, now: Date = .now) {
         guard let task = store.block(id: id), task.isTask, !task.isCompleted, task.trashID == nil else { return }
         // Already Focus's task: it comes back to the window as it is.
         if focus?.taskID == id { return expandFocus() }
@@ -101,61 +104,84 @@ extension Workbench {
             // Focus doesn't open without it.
             guard calendar.activeSession?.taskID == id else { return }
         }
+        guard let pomodoro = workPomodoro(for: id, at: now) else { return }
         let origin = Self.pointerOrigin()
         withAnimation(NXMotion.panel(style)) {
-            focus = NXFocus(taskID: id, runningSince: .now, origin: origin)
+            focus = NXFocus(taskID: id, pomodoro: pomodoro, origin: origin)
         }
         scheduleFocusPhaseEnd()
     }
 
-    /// Space and the ring's Pause: the clock and the work stop together,
-    /// and go on together.
+    /// Space and the ring's Pause: the work stops, and Play sets it going
+    /// again, which also ends a break early.
     func toggleFocusPause(now: Date = .now) {
-        guard var current = focus else { return }
-        if current.isPaused {
-            if current.phase == .focus, calendar.activeSession == nil, let task = store.block(id: current.taskID) {
-                guard calendar.start(task: task) else { return reportFailure(calendar.notice ?? "Work could not be started.") }
-            }
-            current.runningSince = now
+        guard let current = focus else { return }
+        if calendar.activeSession?.taskID == current.taskID {
+            calendar.pause(reason: "Paused", now: now)
+            reportFocusPauseFailure()
         } else {
-            current.banked = current.elapsed(at: now)
-            current.runningSince = nil
-            if current.phase == .focus, calendar.activeSession != nil { calendar.pause(reason: "Paused") }
+            guard resumeFocusWork(current, now: now) else { return }
         }
-        focus = current
-        scheduleFocusPhaseEnd()
+        syncFocusWithWork(now: now)
     }
 
-    /// Skip to break, or past the break to the next round.
+    /// Skip to break, which pauses the work for one, or past the break, which
+    /// sets it going again.
     func skipFocusPhase(now: Date = .now) {
-        guard focus != nil else { return }
-        advanceFocus(now: now)
+        guard let current = focus, current.canSkip(at: now) else { return }
+        if current.clock(at: now).phase == .rest {
+            guard resumeFocusWork(current, now: now) else { return }
+        } else {
+            takeFocusBreak(now: now)
+        }
+        syncFocusWithWork(now: now)
     }
 
-    /// The phase's end: a round gives way to its break (the work pauses),
-    /// a break to the next round (the work goes on), and the last round ends Focus.
-    func advanceFocus(now: Date = .now) {
-        guard var current = focus else { return }
-        switch current.phase {
-        case .focus:
-            if calendar.activeSession != nil { calendar.pause(reason: "Break") }
-            guard current.round < NXFocus.rounds else {
-                withAnimation(NXMotion.panel(style)) { focus = nil }
-                showTray("Focus done · \(NXFocus.rounds) rounds", icon: "checkmark.circle", tone: .accent)
-                return
+    /// A running round's end, `ended` as it was read: the work pauses for its
+    /// break, or after the fourth, for good, and Focus shows all four run.
+    /// An end that went by a while before anyone was here (the Mac asleep)
+    /// is the calendar's to settle, which knows how long the Mac was away:
+    /// Focus only reads the work again.
+    func focusRoundEnded(_ ended: Pomodoro, now: Date = .now) {
+        guard let current = focus, calendar.activeSession?.taskID == current.taskID,
+              now.timeIntervalSince(ended.end) < 60 else { return syncFocusWithWork(now: now) }
+        // At least the whole round recorded, should the clock fire a hair
+        // early, so the pause reads as the round's end.
+        let end = max(now, ended.end)
+        if ended.round < Pomodoro.rounds {
+            takeFocusBreak(now: end)
+        } else {
+            calendar.pause(reason: "Paused", now: end)
+            reportFocusPauseFailure()
+            // Only once the work has paused: a failure says so in the tray instead.
+            if calendar.activeSession == nil {
+                showTray("Focus done · \(Pomodoro.rounds) rounds", icon: "checkmark.circle", tone: .accent)
             }
-            current.phase = .rest
-        case .rest:
-            if calendar.activeSession == nil, let task = store.block(id: current.taskID), !task.isCompleted {
-                guard calendar.start(task: task) else { return reportFailure(calendar.notice ?? "Work could not be started.") }
-            }
-            current.round += 1
-            current.phase = .focus
         }
-        current.banked = 0
-        current.runningSince = now
-        withAnimation(NXMotion.state(style)) { focus = current }
-        scheduleFocusPhaseEnd()
+        syncFocusWithWork(now: end)
+    }
+
+    /// A break's end: the work goes on, into the next round. Not when the
+    /// break ran out a while before anyone was here (the Mac asleep), nor
+    /// when work was recorded since, here or on another device: that round
+    /// is then held, as the widgets show it, until Play.
+    func focusBreakEnded(_ ended: Pomodoro, now: Date = .now) {
+        guard let current = focus else { return }
+        if now.timeIntervalSince(ended.end) < 60, calendar.activeSession == nil, isStillOnBreak(ended, taskID: current.taskID) {
+            _ = resumeFocusWork(current, now: now)
+        }
+        syncFocusWithWork(now: now)
+    }
+
+    /// Whether `rest` is still the work's last pause: the task is still the
+    /// work to resume (not stopped, switched, done or archived), no session
+    /// is open on any device, and none closed since the break began.
+    private func isStillOnBreak(_ rest: Pomodoro, taskID: UUID) -> Bool {
+        guard let task = calendar.resumableTask, task.id == taskID else { return false }
+        let sessions = store.workSessions(taskID: taskID).filter { $0.occurrenceID == task.occurrenceID }
+        guard !sessions.contains(where: { $0.endedAt == nil }), let last = sessions.lastPause, let ended = last.endedAt
+        else { return false }
+        return last.pauseReason == Pomodoro.breakReason && abs(ended.timeIntervalSince(rest.start)) < 1
     }
 
     /// Stop: the work ends, with what was recorded in the tray, and Focus closes.
@@ -177,40 +203,40 @@ extension Workbench {
         withAnimation(NXMotion.panel(style)) { focus?.shrunk = false }
     }
 
-    /// Keeps the clock with the work: a pause made elsewhere (the notch, the
-    /// menu bar, the Mac sleeping or locking) stops it, and work going on
-    /// again on the task starts it. Breaks keep their own clock.
+    /// Reads Focus again once the change under way has settled: the calendar
+    /// reports the work or the plan changed, which also covers sessions it
+    /// doesn't run itself (another device's, a correction). One read for a
+    /// burst of reports.
+    func scheduleFocusSync() {
+        guard focus != nil else { return }
+        after(0, key: "focusSync") { $0.syncFocusWithWork() }
+    }
+
+    /// Reads Focus's pomodoro from the work again, wherever the work changed:
+    /// Focus's own controls, the notch, the menu bar, the Mac sleeping or
+    /// locking, another device. Work that's no longer Focus's task closes it.
     func syncFocusWithWork(now: Date = .now) {
-        guard var current = focus, current.phase == .focus else { return }
-        let working = calendar.activeSession?.taskID == current.taskID
-        if !working, !current.isPaused {
-            current.banked = current.elapsed(at: now)
-            current.runningSince = nil
-        } else if working, current.isPaused {
-            current.runningSince = now
-        } else {
-            return
-        }
-        focus = current
+        guard var current = focus else { return }
+        guard let pomodoro = workPomodoro(for: current.taskID, at: now) else { return checkFocus() }
+        current.pomodoro = pomodoro
+        if current != focus { withAnimation(NXMotion.state(style)) { focus = current } }
         scheduleFocusPhaseEnd()
     }
 
-    /// Focus as it was when Openlist last quit: its round, phase and time
-    /// run, held paused in the menu bar until it's opened again.
-    /// After the calendar has started, which knows the work the last run
-    /// left. Kept Focus that no longer applies (its task done, gone, in an
-    /// archived list, or no longer the work) is forgotten.
-    func restoreFocus(from saved: NXFocus.Saved?) {
-        guard focus == nil, let saved else { return }
-        guard let task = store.block(id: saved.focus.taskID),
-              calendar.validWorkTask(WorkTaskReference(task)) != nil, workTask?.id == task.id else {
+    /// Focus as it was when Openlist last quit, in the menu bar, on the
+    /// round and time the work recorded. After the calendar has started,
+    /// which knows the work the last run left. Kept Focus that no longer
+    /// applies (its task done, gone, in an archived list, or no longer the
+    /// work), or that an earlier version kept, is forgotten.
+    func restoreFocus(from saved: NXFocus.Saved?, now: Date = .now) {
+        guard focus == nil else { return }
+        guard let saved, let task = store.block(id: saved.taskID),
+              calendar.validWorkTask(WorkTaskReference(task)) != nil, workTask?.id == task.id,
+              let pomodoro = workPomodoro(for: task.id, at: now) else {
             return forgetSavedFocus()
         }
-        var restored = saved.focus
-        restored.banked = restored.elapsed(at: saved.savedAt)
-        restored.runningSince = nil
-        restored.shrunk = true
-        focus = restored
+        focus = NXFocus(taskID: task.id, pomodoro: pomodoro, shrunk: true)
+        scheduleFocusPhaseEnd()
     }
 
     /// Closes Focus when its task is done, gone or no longer the work.
@@ -222,16 +248,43 @@ extension Workbench {
         }
     }
 
-    private func scheduleFocusPhaseEnd() {
-        guard let current = focus, let end = current.end else {
-            cancelAfter(key: "focusPhase")
-            return
+    /// A break: the work pauses for it (`Pomodoro.breakReason`), which the
+    /// widgets and the iPhone read as the break's five minutes from now.
+    private func takeFocusBreak(now: Date) {
+        calendar.pause(reason: Pomodoro.breakReason, now: now)
+        reportFocusPauseFailure()
+    }
+
+    /// Sets Focus's work going again. False, with why in the tray, when it can't.
+    private func resumeFocusWork(_ focus: NXFocus, now: Date) -> Bool {
+        guard let task = store.block(id: focus.taskID) else { return false }
+        guard calendar.start(task: task, now: now) else {
+            reportFailure(calendar.notice ?? "Work could not be started.")
+            calendar.notice = nil
+            return false
         }
-        after(max(0, end.timeIntervalSince(.now)) * 1000, key: "focusPhase") { workbench in
+        return true
+    }
+
+    private func reportFocusPauseFailure() {
+        guard calendar.activeSession != nil else { return }
+        reportFailure(calendar.notice ?? "Work could not be paused. Try again.")
+        calendar.notice = nil
+    }
+
+    /// Sets the end of the phase under way: a running round's, or a break's.
+    /// Nothing while paused, or once all four rounds have run.
+    private func scheduleFocusPhaseEnd() {
+        let now = Date.now
+        guard let current = focus, !current.pomodoro.isPaused, !current.pomodoro.isFinished(at: now) else {
+            return cancelAfter(key: "focusPhase")
+        }
+        let phase = current.pomodoro
+        after((max(0, phase.end.timeIntervalSince(now)) * 1000).rounded(.up), key: "focusPhase") { workbench in
             // Only the phase this was set for.
-            guard let now = workbench.focus, now.round == current.round, now.phase == current.phase,
-                  now.runningSince == current.runningSince else { return }
-            workbench.advanceFocus()
+            guard let focus = workbench.focus, focus.taskID == current.taskID, focus.pomodoro.round == phase.round,
+                  focus.pomodoro.phase == phase.phase, !focus.pomodoro.isPaused else { return }
+            if phase.phase == .rest { workbench.focusBreakEnded(phase) } else { workbench.focusRoundEnded(phase) }
         }
     }
 
@@ -342,12 +395,14 @@ final class NXFocusStatusItem: NSObject {
 
     private func draw(_ focus: NXFocus) {
         guard let button = item?.button else { return }
-        let symbol = focus.isPaused ? "pause.circle" : focus.phase == .focus ? "timer" : "cup.and.saucer"
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: focus.phase == .focus ? "Focus" : "Break")
-        button.attributedTitle = NSAttributedString(string: " " + NXFocus.clock(focus.remaining(at: .now)), attributes: [
+        let now = Date.now
+        let clock = focus.clock(at: now)
+        let symbol = clock.isPaused ? "pause.circle" : clock.phase == .focus ? "timer" : "cup.and.saucer"
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: clock.phase == .focus ? "Focus" : "Break")
+        button.attributedTitle = NSAttributedString(string: " " + Pomodoro.clock(clock.remaining(at: now)), attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
         ])
-        button.setAccessibilityLabel(focus.spoken(at: .now))
+        button.setAccessibilityLabel(clock.spoken(at: now))
     }
 
     /// Brings the window back, out of the Dock or opened again if it was
@@ -437,8 +492,9 @@ private struct NXFocusRing360: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let now = context.now
-            let left = focus.remaining(at: now)
-            let fraction = focus.length > 0 ? left / focus.length : 0
+            let clock = focus.clock(at: now)
+            let left = clock.remaining(at: now)
+            let fraction = clock.remainingFraction(at: now)
             ZStack {
                 Circle().stroke(NXFocusInk.track, lineWidth: 6)
                 Circle()
@@ -447,28 +503,28 @@ private struct NXFocusRing360: View {
                     .rotationEffect(.degrees(-90))
                     // Linear, as timers are: it drains on between the seconds.
                     // With Reduce Motion it steps each second instead.
-                    .animation(focus.isPaused ? NXMotion.fade : style.slides ? .linear(duration: 1) : nil, value: fraction)
+                    .animation(clock.isPaused ? NXMotion.fade : style.slides ? .linear(duration: 1) : nil, value: fraction)
                 VStack(spacing: 0) {
-                    Text(NXFocus.clock(left))
+                    Text(Pomodoro.clock(left))
                         .font(.system(size: NXType.focusTimer, weight: .light))
                         .kerning(-NXType.focusTimer * 0.045)
                         .monospacedDigit()
                         .foregroundStyle(NXFocusInk.text)
                         .contentTransition(style.slides ? .numericText(countsDown: true) : .opacity)
                         .animation(NXMotion.state(style), value: Int(left.rounded(.up)))
-                    Text(focus.next)
+                    Text(clock.next(at: now))
                         .font(.system(size: NXType.subhead))
                         .foregroundStyle(NXFocusInk.secondary)
                         .contentTransition(.opacity)
-                    NXPomodoroDots(focus: focus)
+                    NXPomodoroDots(clock: clock, finished: clock.isFinished(at: now))
                         .padding(.top, 14)
                 }
             }
             .frame(width: 320, height: 320)
             .frame(width: 360, height: 360)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(focus.spoken(at: now))
-            .accessibilityValue("Pomodoro \(focus.round) of \(NXFocus.rounds)" + (focus.isPaused ? ", paused" : ""))
+            .accessibilityLabel(clock.spoken(at: now))
+            .accessibilityValue(clock.phase == .rest ? "Break" : "Pomodoro \(clock.round) of \(Pomodoro.rounds)" + (clock.isPaused ? ", paused" : ""))
         }
     }
 }
@@ -476,19 +532,21 @@ private struct NXFocusRing360: View {
 /// Four dots: rounds done filled, the one under way long, the rest faint.
 private struct NXPomodoroDots: View {
     @Environment(\.nextStyle) private var style
-    let focus: NXFocus
+    let clock: Pomodoro
+    /// All four rounds run.
+    let finished: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(1...NXFocus.rounds, id: \.self) { round in
-                let current = round == focus.round && focus.phase == .focus
-                let done = round < focus.round || (round == focus.round && focus.phase == .rest)
+            ForEach(1...Pomodoro.rounds, id: \.self) { round in
+                let current = round == clock.round && clock.phase == .focus && !finished
+                let done = round < clock.round || (round == clock.round && (clock.phase == .rest || finished))
                 Capsule()
                     .fill(done || current ? NXFocusInk.text : NXFocusInk.dot)
                     .frame(width: current ? 18 : 8, height: 8)
             }
         }
-        .animation(NXMotion.tick(style), value: [focus.round, focus.phase == .focus ? 0 : 1])
+        .animation(NXMotion.tick(style), value: [clock.round, clock.phase == .focus ? 0 : 1, finished ? 1 : 0])
         .accessibilityHidden(true)
     }
 }
@@ -502,7 +560,8 @@ private struct NXFocusControls: View {
 
     var body: some View {
         let workbench = env.workbench
-        let paused = focus.isPaused
+        // Paused, or on a break: Play sets the work going again.
+        let paused = !focus.isRunning
         HStack(spacing: 20) {
             round("stop.fill", label: "End session", size: 52, id: .stop) { workbench.endFocus() }
             Button { workbench.toggleFocusPause() } label: {
@@ -521,13 +580,14 @@ private struct NXFocusControls: View {
             .focused(control, equals: .pause)
             .help(paused ? "Resume  Space" : "Pause  Space")
             .accessibilityLabel(paused ? "Resume" : "Pause")
-            round("forward.end.fill", label: focus.phase == .focus ? "Skip to break" : "Skip break", size: 52, id: .skip) {
+            round("forward.end.fill", label: focus.pomodoro.phase == .focus ? "Skip to break" : "Skip break", size: 52, id: .skip,
+                  enabled: focus.canSkip(at: .now)) {
                 workbench.skipFocusPhase()
             }
         }
     }
 
-    private func round(_ symbol: String, label: String, size: CGFloat, id: NXFocusControl,
+    private func round(_ symbol: String, label: String, size: CGFloat, id: NXFocusControl, enabled: Bool = true,
                        action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: NXGlyph.row, weight: .semibold))
@@ -537,6 +597,8 @@ private struct NXFocusControls: View {
                 .contentShape(Circle())
         }
         .buttonStyle(NXPressable(.dim))
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
         .focused(control, equals: id)
         .help(label)
         .accessibilityLabel(label)

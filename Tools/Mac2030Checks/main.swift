@@ -110,92 +110,246 @@ _ = task("Pick three pillars", parent: essay)
 store.toggleCompletion(first)
 store.save()
 
-check(NXFocus.clock(18 * 60 + 42) == "18:42" && NXFocus.clock(0.2) == "0:01" && NXFocus.clock(0) == "0:00",
+check(Pomodoro.clock(18 * 60 + 42) == "18:42" && Pomodoro.clock(0.2) == "0:01" && Pomodoro.clock(0) == "0:00",
       "the timer's words, rounded up so 0:00 is the end")
-var sample = NXFocus(taskID: essay.id, round: 2, runningSince: nil, banked: 6 * 60 + 18)
-check(sample.remaining(at: .now) == 18 * 60 + 42 && sample.isPaused, "paused, the clock holds what's left")
-check(sample.spoken(at: .now) == "18 minutes 42 seconds left of a 25-minute pomodoro", "the ring's label, as the design's")
-check(sample.next == "then a 5-min break", "a round says what follows it")
-sample.round = 4
-check(sample.next == "last round", "the fourth is the last")
-sample.phase = .rest
-check(sample.length == NXFocus.restLength, "a break is five minutes")
+let artboardRound = Pomodoro.at(recorded: 31 * 60 + 18, running: false, breakSince: nil, now: .now)
+check(artboardRound.spoken(at: .now) == "18 minutes 42 seconds left of a 25-minute pomodoro", "the ring's label, as the design's")
+check(artboardRound.next(at: .now) == "then a 5-min break", "a round says what follows it")
+check(Pomodoro.at(recorded: 80 * 60, running: true, breakSince: nil, now: .now).next(at: .now) == "last round", "the fourth is the last")
+let allRun = Pomodoro.at(recorded: 100 * 60, running: true, breakSince: nil, now: .now)
+check(allRun.next(at: .now) == "all 4 rounds done" && allRun.spoken(at: .now) == "All 4 pomodoros done",
+      "and once it has run, it says so")
 
-workbench.openFocus(on: essay.id)
-check(workbench.focus?.taskID == essay.id && workbench.focus?.round == 1 && workbench.focus?.phase == .focus,
-      "Focus opens on the task, round one")
-check(coordinator.activeSession?.taskID == essay.id, "and work starts on it")
-let opened = Date.now
-workbench.toggleFocusPause(now: opened.addingTimeInterval(60))
-check(workbench.focus?.isPaused == true && coordinator.activeSession == nil, "Pause stops the clock and the work together")
-check(abs((workbench.focus?.remaining(at: .now.addingTimeInterval(600)) ?? 0) - (NXFocus.focusLength - 60)) < 2,
-      "paused, the time left doesn't move")
-workbench.toggleFocusPause()
-check(workbench.focus?.isPaused == false && coordinator.activeSession?.taskID == essay.id, "and Play goes on with both")
-workbench.skipFocusPhase()
-check(workbench.focus?.phase == .rest && workbench.focus?.round == 1 && coordinator.activeSession == nil,
-      "Skip to break: the round gives way to its break, and the work pauses")
+/// The round, the phase and the time left, as words to compare.
+func shown(_ clock: Pomodoro?, at moment: Date) -> String? {
+    clock.map { clock in
+        (clock.phase == .rest ? "break after \(clock.round)" : "round \(clock.round)") + (clock.isPaused ? " paused" : "")
+            + " " + Pomodoro.clock(clock.remaining(at: moment))
+    }
+}
+/// What Focus shows at `moment`.
+func focusShows(at moment: Date) -> String? { shown(workbench.focus?.clock(at: moment), at: moment) }
+/// What the widgets (and, through the synced work, the iPhone) show at
+/// `moment`, from the snapshot the Mac publishes.
+let publisher = WidgetSnapshotPublisher(store: store, sources: WidgetSnapshotSources.live(
+    calendar: coordinator, settings: workbench.settings, libraryID: nil, isAppActive: { true }))
+func widgetsShow(at moment: Date) -> String? { shown(publisher.buildSnapshot(now: moment).work?.pomodoro(at: moment), at: moment) }
+func lastPauseReason(_ task: Block) -> String? {
+    store.workSessions(taskID: task.id).lastPause?.pauseReason
+}
+
+// The work's own times, three hours back, so nothing this sets runs out
+// while the checks run: Focus reads the work at the moment each step names.
+let focusBase = Date.now.addingTimeInterval(-3 * 3600)
+func minute(_ minutes: Double) -> Date { focusBase.addingTimeInterval(minutes * 60) }
+
+check(coordinator.start(task: essay, now: minute(0)), "(work on the essay since minute 0)")
+workbench.openFocus(on: essay.id, now: minute(10))
+check(workbench.focus?.taskID == essay.id && coordinator.activeSession?.taskID == essay.id && workbench.focus?.shrunk == false,
+      "Focus opens on the work's task, over the window")
+check(focusShows(at: minute(10)) == "round 1 15:00", "opened ten minutes into the work, Focus has 15:00 left of round one")
+check(widgetsShow(at: minute(10)) == "round 1 15:00", "as the widgets do, from the same work")
+check(focusShows(at: minute(11)) == "round 1 14:00", "and it runs on with the work")
+workbench.toggleFocusPause(now: minute(11))
+check(workbench.focus?.isRunning == false && coordinator.activeSession == nil && lastPauseReason(essay) == "Paused",
+      "Pause stops the work, and the clock with it")
+check(focusShows(at: minute(20)) == "round 1 paused 14:00" && widgetsShow(at: minute(20)) == focusShows(at: minute(20)),
+      "paused, the time left doesn't move, here or on the widgets")
+check(workbench.focus?.canSkip(at: minute(20)) == false, "and there's no break to skip to while it's paused")
+workbench.toggleFocusPause(now: minute(20))
+check(workbench.focus?.isRunning == true && coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(20)) == "round 1 14:00",
+      "Play sets the work going again from where it stopped")
+
+// Skip to break, and back.
+workbench.skipFocusPhase(now: minute(21))
+check(coordinator.activeSession == nil && lastPauseReason(essay) == Pomodoro.breakReason,
+      "Skip to break pauses the work for a break")
+check(publisher.buildSnapshot(now: minute(21)).work?.breakSince == minute(21), "which the widget snapshot carries as breakSince")
+check(focusShows(at: minute(21)) == "break after 0 5:00" && widgetsShow(at: minute(21)) == "break after 0 5:00",
+      "a five-minute break, here and on the widgets, though round one isn't done")
+check(workbench.focus?.clock(at: minute(21)).next(at: minute(21)) == "break · then round 1 of 4", "after it, round one goes on")
+check(focusShows(at: minute(23)) == "break after 0 3:00" && workbench.focus?.isRunning == false, "the break counts down")
+check(focusShows(at: minute(27)) == "round 1 paused 13:00" && widgetsShow(at: minute(27)) == "round 1 paused 13:00",
+      "and Focus's own clock has round one held at 13:00 after it, as the widgets read it, not at 25:00")
 workbench.checkFocus()
-check(workbench.focus?.phase == .rest, "a break's paused work keeps Focus open")
-workbench.skipFocusPhase()
-check(workbench.focus?.phase == .focus && workbench.focus?.round == 2 && coordinator.activeSession?.taskID == essay.id,
-      "past the break, round two, and the work goes on")
+check(workbench.focus != nil, "a break's paused work keeps Focus open")
+workbench.skipFocusPhase(now: minute(23))
+check(coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(23)) == "round 1 13:00"
+      && widgetsShow(at: minute(23)) == "round 1 13:00", "Skip break sets the work going, on the round the break cut short")
+workbench.skipFocusPhase(now: minute(24))
+workbench.toggleFocusPause(now: minute(25))
+check(coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(25)) == "round 1 12:00",
+      "Play on a break ends it early too")
+
+// A round's end: its break, then the round after it.
+let firstRound = workbench.focus!.pomodoro
+check(firstRound.end == minute(37), "round one ends 25 minutes of work in")
+workbench.focusRoundEnded(firstRound, now: firstRound.end.addingTimeInterval(-0.0004))
+check(lastPauseReason(essay) == Pomodoro.breakReason && focusShows(at: minute(37)) == "break after 1 5:00"
+      && widgetsShow(at: minute(37)) == "break after 1 5:00", "a round's end is its break, even a hair early")
+let firstBreak = workbench.focus!.pomodoro
+check(workbench.focus?.clock(at: minute(37)).next(at: minute(37)) == "break · then round 2 of 4", "then round two")
+workbench.focusBreakEnded(firstBreak, now: firstBreak.end)
+let afterBreak = firstBreak.advanced(to: firstBreak.end)
+check(coordinator.activeSession?.taskID == essay.id && workbench.focus?.isRunning == true,
+      "the break running out sets the work going again")
+check(workbench.focus.map { $0.pomodoro.round == afterBreak.round && $0.pomodoro.phase == afterBreak.phase
+          && $0.pomodoro.remaining(at: minute(42)) == afterBreak.remaining(at: minute(42)) } == true
+      && focusShows(at: minute(42)) == "round 2 25:00" && widgetsShow(at: minute(42)) == "round 2 25:00",
+      "into the round Pomodoro.advanced has after it, at 25:00")
+
+// Round two to its break; one that runs out with nobody here waits.
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(67))
+let secondBreak = workbench.focus!.pomodoro
+check(secondBreak.phase == .rest && secondBreak.round == 2, "round two's end is its break")
+workbench.focusBreakEnded(secondBreak, now: minute(82))
+check(coordinator.activeSession == nil && focusShows(at: minute(82)) == "round 3 paused 25:00"
+      && widgetsShow(at: minute(82)) == "round 3 paused 25:00",
+      "a break that ran out while the Mac slept leaves round three held, as the widgets show it")
+workbench.toggleFocusPause(now: minute(82))
+check(focusShows(at: minute(82)) == "round 3 25:00", "until Play")
+
+// Past the fourth round.
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(107))
+workbench.focusBreakEnded(workbench.focus!.pomodoro, now: minute(112))
+check(focusShows(at: minute(112)) == "round 4 25:00" && workbench.focus?.clock(at: minute(112)).next(at: minute(112)) == "last round",
+      "the fourth round, the last")
+let lastRound = workbench.focus!.pomodoro
+workbench.focusRoundEnded(lastRound, now: lastRound.end)
+check(workbench.focus != nil && coordinator.activeSession == nil && workbench.tray?.text == "Focus done · 4 rounds",
+      "after the fourth round the work pauses, and Focus says it's done")
+check(focusShows(at: minute(140)) == "round 4 paused 0:00" && widgetsShow(at: minute(140)) == "round 4 paused 0:00"
+      && workbench.focus?.clock(at: minute(140)).isFinished(at: minute(140)) == true,
+      "and shows what Pomodoro does: the fourth round, run")
+check(workbench.focus?.canSkip(at: minute(140)) == false, "with nothing to skip to")
+workbench.toggleFocusPause(now: minute(140))
+check(coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(141)) == "round 4 0:00"
+      && widgetsShow(at: minute(141)) == "round 4 0:00", "Play records on past it, still the fourth, run")
+workbench.endFocus()
+check(workbench.focus == nil && coordinator.activeSession == nil && workbench.workTask == nil, "Stop ends the work and Focus")
+let overtime = task("Review the onboarding guide")
+check(coordinator.start(task: overtime, now: minute(0)), "(work on the guide since minute 0)")
+workbench.openFocus(on: overtime.id, now: minute(110))
+check(focusShows(at: minute(110)) == "round 4 0:00" && workbench.focus?.clock(at: minute(110)).next(at: minute(110)) == "all 4 rounds done",
+      "Focus opened on work past four rounds shows them run")
+workbench.endFocus()
+
+// Another device's work during a break: its end leaves the work be.
+let launch = task("Sketch the launch plan")
+check(coordinator.start(task: launch, now: minute(0)), "(work on the launch plan since minute 0)")
+workbench.openFocus(on: launch.id, now: minute(10))
+workbench.skipFocusPhase(now: minute(12))
+let launchBreak = workbench.focus!.pomodoro
+check(launchBreak.phase == .rest && launchBreak.end == minute(17), "(a break from minute 12)")
+let phone = WorkSession(task: launch, deviceID: "iPhone", startedAt: minute(13))
+phone.endedAt = minute(15)
+phone.lastHeartbeatAt = minute(15)
+phone.pauseReason = "Paused"
+store.context.insert(phone)
+store.save()
+workbench.scheduleFocusSync()
+spin(0.1)
+check(focusShows(at: minute(16)) == "round 1 paused 11:00" && widgetsShow(at: minute(16)) == "round 1 paused 11:00",
+      "two minutes the iPhone recorded and paused reach Focus: the break is over, round one held")
+workbench.focusBreakEnded(launchBreak, now: minute(17))
+check(coordinator.activeSession == nil && focusShows(at: minute(17)) == "round 1 paused 11:00",
+      "and the break's end, as it was set, doesn't start the work again")
+let laterPause = WorkSession(task: launch, deviceID: "iPhone", startedAt: minute(14))
+laterPause.endedAt = minute(15)
+check([phone, laterPause].lastPause === laterPause && [laterPause, phone].lastPause === laterPause,
+      "of two pauses that ended together, the later start's stands")
+laterPause.endedAt = minute(14.5)
+check([phone, laterPause].lastPause === phone, "otherwise the one that ended last, whenever it started")
+workbench.endFocus()
+
+// Work stopped during a break: the break's end doesn't start it again.
+let stopped = task("Draft the hiring rubric")
+check(coordinator.start(task: stopped, now: minute(0)), "(work on the rubric since minute 0)")
+workbench.openFocus(on: stopped.id, now: minute(10))
+workbench.skipFocusPhase(now: minute(12))
+let stoppedBreak = workbench.focus!.pomodoro
+coordinator.dismissResume()
+workbench.focusBreakEnded(stoppedBreak, now: minute(17))
+check(coordinator.activeSession == nil, "work stopped during its break stays stopped when the break ends")
+workbench.endFocus()
+
+// A round's end the Mac slept through is the calendar's to settle.
+let review = task("Outline the design review")
+check(coordinator.start(task: review, now: minute(0)), "(work on the design review since minute 0)")
+workbench.openFocus(on: review.id, now: minute(5))
+let sleptRound = workbench.focus!.pomodoro
+check(sleptRound.end == minute(25), "(round one ends at minute 25)")
+workbench.focusRoundEnded(sleptRound, now: minute(27))
+check(coordinator.activeSession?.taskID == review.id && lastPauseReason(review) == nil,
+      "a round's end that went by two minutes ago doesn't pause the work as a break")
+check(focusShows(at: minute(27)) == "round 2 23:00" && widgetsShow(at: minute(27)) == "round 2 23:00",
+      "Focus reads the work again instead, as the widgets do")
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(50.5))
+check(lastPauseReason(review) == Pomodoro.breakReason, "one that's only just gone by is still its break")
+workbench.endFocus()
+
+// Shrunk to the menu bar and back; opened again on its task, as it was.
+let offsite = task("Plan the team offsite")
+check(coordinator.start(task: offsite, now: minute(150)), "(work on the offsite)")
+workbench.openFocus(on: offsite.id, now: minute(150))
 workbench.shrinkFocus()
 check(workbench.focus?.shrunk == true, "Shrink to menu bar keeps it running out of the window")
 workbench.expandFocus()
 check(workbench.focus?.shrunk == false, "and the menu bar brings it back")
-workbench.focus?.round = NXFocus.rounds
-workbench.advanceFocus()
-check(workbench.focus == nil && coordinator.activeSession == nil, "the last round ends Focus and pauses the work")
-
-// Opening Focus on its own task brings it back as it is, round and all.
-workbench.openFocus(on: essay.id)
-workbench.focus?.round = 3
 workbench.shrinkFocus()
-workbench.openFocus(on: essay.id)
-check(workbench.focus?.round == 3 && workbench.focus?.shrunk == false, "Focus on the same task again comes back as it was")
+let shrunkClock = workbench.focus?.pomodoro
+workbench.openFocus(on: offsite.id, now: minute(151))
+check(workbench.focus?.shrunk == false && workbench.focus?.pomodoro == shrunkClock, "Focus on the same task again comes back as it was")
 // A pause made elsewhere (the notch, the menu bar, the Mac sleeping) stops the clock, and work going on starts it.
-coordinator.pause(reason: "Away from the Mac")
-workbench.syncFocusWithWork()
-check(workbench.focus?.isPaused == true, "work paused elsewhere pauses Focus's clock")
-let heldLeft = workbench.focus?.remaining(at: .now) ?? 0
-spin(0.2)
-check(abs((workbench.focus?.remaining(at: .now) ?? 0) - heldLeft) < 0.01, "and it holds while the work does")
-_ = coordinator.start(task: essay)
-workbench.syncFocusWithWork()
-check(workbench.focus?.isPaused == false, "work going on starts it again")
+coordinator.pause(reason: "Mac slept", now: minute(152))
+workbench.syncFocusWithWork(now: minute(152))
+check(workbench.focus?.isRunning == false && focusShows(at: minute(152)) == "round 1 paused 23:00",
+      "work paused elsewhere pauses Focus's clock")
+check(focusShows(at: minute(170)) == "round 1 paused 23:00" && widgetsShow(at: minute(170)) == "round 1 paused 23:00",
+      "and it holds while the work does")
+check(coordinator.start(task: offsite, now: minute(170)), "(the work goes on)")
+workbench.syncFocusWithWork(now: minute(170))
+check(workbench.focus?.isRunning == true && focusShows(at: minute(170)) == "round 1 23:00", "work going on starts it again")
 // Kept across launches.
-check(workbench.savedFocus?.focus.taskID == essay.id && workbench.savedFocus?.focus.round == 3, "Focus is kept as it runs")
-let kept = NXFocus.Saved(focus: NXFocus(taskID: essay.id, round: 2, phase: .focus, runningSince: Date.now.addingTimeInterval(-300),
-                                        banked: 60), savedAt: Date.now.addingTimeInterval(-120))
+check(workbench.savedFocus?.taskID == offsite.id, "Focus is kept as it runs")
 workbench.stopWork()
-workbench.checkFocus()
-check(workbench.focus == nil && workbench.savedFocus == nil, "and forgotten once it ends")
-// A relaunch finds the work kept, paused.
-_ = coordinator.start(task: essay)
-coordinator.pause(reason: "Openlist quit")
-workbench.restoreFocus(from: kept)
-check(workbench.focus?.round == 2 && workbench.focus?.isPaused == true && workbench.focus?.shrunk == true
-      && abs((workbench.focus?.banked ?? 0) - 240) < 1, "a relaunch brings back its round and time, paused in the menu bar")
+workbench.syncFocusWithWork(now: minute(171))
+check(workbench.focus == nil && workbench.savedFocus == nil, "and forgotten once the work stops")
+// A relaunch finds the work kept, paused: Focus comes back on its round and time.
+let hiringPlan = task("Draft the hiring plan")
+check(coordinator.start(task: hiringPlan, now: minute(180)), "(six minutes of work on the hiring plan)")
+coordinator.pause(reason: "Openlist closed", now: minute(186))
+workbench.restoreFocus(from: NXFocus.Saved(taskID: hiringPlan.id, savedAt: minute(186)), now: minute(200))
+check(workbench.focus?.shrunk == true && workbench.focus?.isRunning == false && focusShows(at: minute(200)) == "round 1 paused 19:00"
+      && widgetsShow(at: minute(200)) == "round 1 paused 19:00", "a relaunch brings back its round and time from the work, paused in the menu bar")
 workbench.endFocus()
+// Focus kept by an earlier version, with a clock of its own, is forgotten.
+check(coordinator.start(task: essay, now: minute(210)), "(work on the essay)")
+defaults.set(Data(#"{"focus":{"taskID":"\#(essay.id.uuidString)","round":2,"phase":"focus","banked":60,"shrunk":true},"savedAt":0}"#.utf8),
+             forKey: NXFocus.Saved.key)
+check(workbench.savedFocus == nil, "Focus an earlier version kept doesn't read")
+workbench.restoreFocus(from: workbench.savedFocus)
+check(workbench.focus == nil && defaults.data(forKey: NXFocus.Saved.key) == nil, "and is forgotten, not restored")
+workbench.stopWork()
 let shelved = store.createList(title: "Shelved", icon: "📦", accent: .brown, in: store.defaultSection())
 shelved.isArchived = true
 let shelvedTask = task("In an archived list", in: shelved)
 workbench.openFocus(on: shelvedTask.id)
 check(workbench.focus == nil, "work that can't start opens no Focus")
+workbench.restoreFocus(from: NXFocus.Saved(taskID: shelvedTask.id, savedAt: .now))
+check(workbench.focus == nil, "nor comes back on a task in an archived list")
 
 workbench.openFocus(on: essay.id)
+workbench.shrinkFocus()
 workbench.stopWork()
 workbench.checkFocus()
 check(workbench.focus == nil, "work stopped from the notch ends Focus, shrunk or not")
-workbench.openFocus(on: essay.id)
-workbench.endFocus()
-check(workbench.focus == nil && coordinator.activeSession == nil && workbench.workTask == nil, "Stop ends the work and Focus")
 let done = task("Already done")
 store.toggleCompletion(done)
 store.save()
 workbench.openFocus(on: done.id)
 check(workbench.focus == nil, "a done task opens no Focus")
+spin(0.2)
 
 // MARK: - Agent changes on Today
 
@@ -739,26 +893,26 @@ check(!beat.shows(.task(lisbon.id)), "then it settles and the offer ends")
 
 // MARK: - Quitting
 
-workbench.openFocus(on: essay.id)
-let started = workbench.focus!.runningSince!
-// Twenty minutes into the round, and kept last when it started: a change
-// to `focus` keeps it too, so the stale copy is written after.
-workbench.focus?.runningSince = started.addingTimeInterval(-1200)
-NXFocus.Saved.write(workbench.focus, to: defaults, at: started.addingTimeInterval(-1200))
-check(workbench.savedFocus.map { abs($0.savedAt.timeIntervalSince(started) + 1200) < 1 } == true,
-      "(the copy kept is twenty minutes old before quitting)")
+let memo = task("Write the quarterly memo")
+check(coordinator.start(task: memo, now: Date.now.addingTimeInterval(-1200)), "(twenty minutes of work on the memo)")
+workbench.openFocus(on: memo.id)
+NXFocus.Saved.write(nil, to: defaults)
 let meetingBeforeQuit = workbench.meeting
 meetingBeforeQuit.review(.recording(since: .now))
 NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
 spin(0.2)
+// The calendar pauses the work as Openlist quits (its monitor, off here).
+coordinator.pause(reason: "Openlist closed")
 let keptAtQuit = workbench.savedFocus
-check(keptAtQuit.map { abs($0.savedAt.timeIntervalSinceNow) < 2 } == true, "quitting keeps Focus with the time it quit")
+check(keptAtQuit.map { $0.taskID == memo.id && abs($0.savedAt.timeIntervalSinceNow) < 2 } == true, "quitting keeps Focus")
 check(meetingBeforeQuit.phase == .idle, "and stops a recording")
 workbench.focus = nil
 workbench.restoreFocus(from: keptAtQuit)
-check(workbench.focus.map { abs($0.banked - 1200) < 3 } == true, "so a relaunch picks up twenty minutes in, not at 25:00")
+check(workbench.focus.map { $0.shrunk && !$0.isRunning && $0.pomodoro.round == 1
+          && abs($0.pomodoro.remaining(at: .now) - 300) < 3 } == true,
+      "so a relaunch picks up twenty minutes in, with 5:00 left, not at 25:00")
 workbench.focus = nil
-NXFocus.Saved.write(NXFocus(taskID: lisbon.id, runningSince: .now), to: defaults)
+NXFocus.Saved.write(NXFocus(taskID: lisbon.id, pomodoro: allRun), to: defaults)
 workbench.restoreFocus(from: workbench.savedFocus)
 check(workbench.focus == nil && workbench.savedFocus == nil, "kept Focus on a task that isn't the work is forgotten")
 
