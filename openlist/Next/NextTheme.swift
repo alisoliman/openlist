@@ -220,6 +220,10 @@ enum NXType {
     static let subhead: CGFloat = 14
     /// A 2030 Today row's title, and the composer's field.
     static let row: CGFloat = 15
+    /// A list's summary and the Inbox's "Everything's filed".
+    static let lead: CGFloat = 16
+    /// The 2030 ⌘K and Quick capture fields.
+    static let field: CGFloat = 20
     /// Card titles, and the capture, search and command fields.
     static let headline: CGFloat = 18
     /// A calendar day's number and other larger single words.
@@ -259,6 +263,10 @@ enum NXGlyph {
     static let row: CGFloat = 14
     /// The design's 13–14px icons in a chip, a field or a pill.
     static let chip: CGFloat = 12
+    /// The ✦ of a suggestion, before its words.
+    static let sparkle: CGFloat = 11
+    /// A symbol in a 38pt well: the Inbox's tray, ⌘K's magnifier.
+    static let well: CGFloat = 17
 }
 
 // MARK: - Hairlines

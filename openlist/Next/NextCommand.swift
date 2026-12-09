@@ -206,13 +206,13 @@ private struct NXCommandCard: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: workbench.commandPicksList ? "folder" : "magnifyingglass")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: NXGlyph.well, weight: .medium))
                     .foregroundStyle(NX.icon)
                     .frame(width: 20)
                 TextField(workbench.commandPicksList ? "Move to list…" : "Search or run a command",
                           text: $workbench.searchQuery)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 20))
+                    .font(.system(size: NXType.field))
                     .foregroundStyle(NX.ink)
                     .focused($focused)
                     .onChange(of: workbench.searchQuery) { _, _ in workbench.searchIndex = 0 }
@@ -406,14 +406,14 @@ private struct NXCommandRow: View {
                 Circle().strokeBorder(NX.openRing, lineWidth: 1.5)
             }
         case .note:
-            Image(systemName: "doc.text").font(.system(size: 15)).foregroundStyle(NX.icon)
+            Image(systemName: "doc.text").font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case let .list(hit):
             if case let .list(id) = hit.id, let list = library.list(id) { NXListIcon(list: list) }
-            else { Image(systemName: "square.2.layers.3d").font(.system(size: 14)).foregroundStyle(NX.icon) }
+            else { Image(systemName: "square.2.layers.3d").font(.system(size: NXGlyph.row)).foregroundStyle(NX.icon) }
         case let .moveTo(id, _):
             if let list = library.list(id) { NXListIcon(list: list) }
         case let .action(action):
-            Image(systemName: action.symbol).font(.system(size: 15)).foregroundStyle(NX.icon)
+            Image(systemName: action.symbol).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         }
     }
 

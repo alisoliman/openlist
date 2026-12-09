@@ -510,7 +510,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             ZStack(alignment: .leading) {
                 TextField("", text: $draft.captureText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 20))
+                    .font(.system(size: NXType.field))
                     .kerning(-0.2)
                     .foregroundStyle(.clear)
                     .modifier(NXAutofocus(refocus: refocus, caretAtEnd: voice?.filledField == true || returnsFromRows))
@@ -524,7 +524,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                         }
                     }
                 styled(parse)
-                    .font(.system(size: 20))
+                    .font(.system(size: NXType.field))
                     .kerning(-0.2)
                     .lineLimit(1)
                     .fixedSize()

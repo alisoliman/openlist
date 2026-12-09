@@ -97,7 +97,7 @@ private struct NXInboxHeader: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
                 Image(systemName: "tray")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: NXGlyph.well, weight: .medium))
                     .foregroundStyle(NX.ink)
                     .frame(width: 38, height: 38)
                     .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -111,7 +111,7 @@ private struct NXInboxHeader: View {
                 if count > 0 {
                     Button { workbench.fileAllCapturesAsSuggested(library: library) } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: "sparkle").font(.system(size: 12, weight: .semibold))
+                            Image(systemName: "sparkle").font(.system(size: NXGlyph.chip, weight: .semibold))
                             Text("File all as suggested").font(.system(size: NXType.body, weight: .semibold))
                         }
                         .foregroundStyle(NX.ink)
@@ -211,7 +211,7 @@ private struct NXInboxCapture: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !open, let label {
                     HStack(spacing: 6) {
-                        Image(systemName: "sparkle").font(.system(size: 10, weight: .semibold))
+                        Image(systemName: "sparkle").font(.system(size: NXGlyph.sparkle, weight: .semibold))
                             .foregroundStyle(NX.textTertiary)
                         Text(label).font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary)
                     }
@@ -275,7 +275,7 @@ private struct NXInboxCapture: View {
                 if let suggestion, let label {
                     Button { workbench.fileCapture(id, into: suggestion.listID, when: suggestion.when, library: library) } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: "sparkle").font(.system(size: 11, weight: .semibold))
+                            Image(systemName: "sparkle").font(.system(size: NXGlyph.sparkle, weight: .semibold))
                             Text(label).font(.system(size: NXType.subhead, weight: .semibold))
                                 .contentTransition(.numericText())
                                 .animation(NXMotion.snappy, value: label)
@@ -347,13 +347,13 @@ private struct NXInboxEmpty: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: "checkmark")
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: NXGlyph.bar, weight: .bold))
                 .foregroundStyle(NX.onPrimary)
                 .frame(width: 36, height: 36)
                 .background(NX.ink, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Everything’s filed").font(.system(size: 16, weight: .semibold)).foregroundStyle(NX.ink)
+                Text("Everything’s filed").font(.system(size: NXType.lead, weight: .semibold)).foregroundStyle(NX.ink)
                 Text("New captures land here.").font(.system(size: NXType.body)).foregroundStyle(NX.textSecondary)
             }
         }
