@@ -338,6 +338,22 @@ final class AppEnvironment {
                 }
                 store.save()
             }
+        case "steps":
+            // A task's details with steps suggested for it, as PhoneDraft on the
+            // Mac, from a stand-in for the model.
+            workbench.stepOffer.assumesAvailable = true
+            workbench.stepOffer.suggest = { _, _ in
+                try? await Task.sleep(for: .milliseconds(600))
+                return ["Pull last quarter's numbers", "Outline the three objectives", "Draft the slides",
+                        "Ask Priya for a read", "Rehearse the update"]
+            }
+            let kind = BlockKind.task.rawValue
+            let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
+                predicate: #Predicate { $0.kindRaw == kind && $0.text == name }))) ?? []
+            if let task = tasks.first(where: { $0.trashID == nil }), let list = store.list(id: task.listID) {
+                workbench.go(.list(list.id))
+                navigator.openTask(task.id)
+            }
         case "calendar-free":
             // The Calendar with no work under way, so its card offers the free time.
             workbench.go(.calendar)

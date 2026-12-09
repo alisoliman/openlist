@@ -164,6 +164,8 @@ final class Workbench {
     var focus: NXFocus?
     /// Space pressing Focus's Pause, drawn as a click's press.
     var focusSpacePressed = false
+    /// The steps Apple Intelligence suggests for a new list or a task.
+    let stepOffer = NXStepOffer()
 
     // MARK: Tray & log
 

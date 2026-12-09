@@ -180,4 +180,53 @@ check(log.review?.summary == "Claude added 1 task", "and the banner's count goes
 log.keep()
 check(log.review == nil && store.block(id: added.id) != nil, "Keep ends the review and keeps what was added")
 
+// MARK: - Suggested steps
+
+let offer = NXStepOffer()
+offer.assumesAvailable = true
+var asked: [String] = []
+offer.suggest = { title, _ in
+    asked.append(title)
+    try? await Task.sleep(for: .milliseconds(80))
+    return ["Book flights", "Find a place in Alfama", "Pack"]
+}
+let trip = task("Lisbon trip")
+offer.ask(.task(trip.id), title: "Lisbon tr", after: 0.05)
+offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
+spin(0.5)
+check(asked == ["Lisbon trip"], "typing on asks again, and the half-typed title is never asked")
+check(offer.shows(.task(trip.id)) && offer.steps.map(\.text) == ["Book flights", "Find a place in Alfama", "Pack"],
+      "the steps arrive for the task")
+var keptSteps: [String] = []
+offer.keep(offer.steps[0].id) { keptSteps.append($0) }
+check(keptSteps == ["Book flights"] && offer.steps[0].kept, "✓ adds the step and turns its ring solid")
+offer.settle(offer.steps[0].id)
+check(offer.steps.count == 2, "then it leaves the offer, a task of its own")
+offer.dismiss(offer.steps[0].id)
+check(offer.steps.map(\.text) == ["Pack"], "× takes a step away")
+offer.keepAll { keptSteps.append($0) }
+check(keptSteps == ["Book flights", "Pack"] && !offer.shows(.task(trip.id)), "Keep all adds the rest and ends the offer")
+offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
+spin(0.3)
+offer.dismissAll()
+offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
+spin(0.3)
+check(!offer.shows(.task(trip.id)), "Dismiss doesn't offer the same title again")
+offer.ask(.list(home.id), title: "Garden", after: 0.05)
+offer.cancel(.list(home.id))
+spin(0.3)
+check(!offer.shows(.list(home.id)) && !asked.contains("Garden"), "leaving stops the request before the model is asked")
+offer.assumesAvailable = false
+if !StepSuggester.isAvailable() {
+    offer.ask(.task(trip.id), title: "Plan the move", after: 0.05)
+    spin(0.2)
+    check(!offer.shows(.task(trip.id)), "without Apple Intelligence nothing is offered")
+}
+workbench.addSuggestedStep("Book flights", to: .task(trip.id))
+check(store.children(of: trip.id, listID: home.id).map(\.text) == ["Book flights"], "a kept step becomes the task's step")
+workbench.addSuggestedStep("Water the herbs", to: .list(home.id))
+check(store.children(of: nil, listID: home.id).last?.text == "Water the herbs", "and a list's, a task at its end")
+check(StepSuggester.suggestsSteps(forTask: "Plan the Lisbon trip") && !StepSuggester.suggestsSteps(forTask: "Call the notary"),
+      "a title that reads like a project gets steps; a single action doesn't")
+
 print("✅ \(checks) Mac 2030 checks passed")
