@@ -154,4 +154,40 @@ func canvasChecks() {
     check(plannedReopened.dayProgress == (5, 12) && plannedReopened.snapshot.plannedTodayCount == 1
           && plannedReopened.snapshot.todayPlan.last?.isCompleted == false,
           "reopened, it's open and planned again, the total still holding")
+
+    // Entries at Focus's round ends land on the next round, whatever the
+    // fractions: a real clock and time recorded in earlier segments.
+    var fractional = WidgetSnapshot.canvas(now: now, work: .working, calendar: calendar)
+    let fractionalNow = now.addingTimeInterval(0.123_456_789)
+    fractional.work?.priorSeconds = 437.123_456
+    fractional.work?.segmentStartedAt = fractionalNow.addingTimeInterval(-33.987_654_321)
+    let roundEnds = TimelineSchedule.focusEnds(of: fractional, after: fractionalNow, calendar: calendar)
+    check(roundEnds.count == 4, "four round ends ahead")
+    for (index, end) in roundEnds.enumerated() {
+        let next = DayNext(state: WidgetState(snapshot: fractional, now: end, calendar: calendar))
+        let round = next.pomodoro
+        check(round.map { $0.round == min(Pomodoro.rounds, index + 2) || index == 3 } == true
+              && (index == 3 || (round?.remaining(at: end) ?? 0) > Pomodoro.focusLength - 1),
+              "at round end \(index + 1) Next shows the next round from its start, not the last at 0:00")
+    }
+
+    // A Start from a widget on a task in Today's plan alone.
+    var planOnly = canvas
+    var onlyPlanned = canvas.todayPlan[0]
+    onlyPlanned.id = UUID()
+    onlyPlanned.occurrenceID = UUID()
+    onlyPlanned.title = "Sketch the offsite"
+    planOnly.todayPlan.append(onlyPlanned)
+    let started = WidgetState(snapshot: planOnly, pending: [WidgetCommand(action: .startWork, taskID: onlyPlanned.id,
+                                                                          occurrenceID: onlyPlanned.occurrenceID,
+                                                                          issuedAt: now.addingTimeInterval(-2))],
+                              now: now, calendar: calendar)
+    check(started.snapshot.work?.taskID == onlyPlanned.id && started.snapshot.work?.title == "Sketch the offsite",
+          "Start finds a task that's only in Today's plan")
+
+    // Work in a snapshot written before `breakSince`.
+    let legacyWork = #"{"state":"paused","taskID":"\#(UUID().uuidString)","occurrenceID":"\#(UUID().uuidString)","title":"Draft","listName":"Work","listIcon":"","accentHex":1118740,"priorSeconds":600,"estimateMinutes":30}"#
+    let work = try? JSONDecoder().decode(WidgetSnapshot.Work.self, from: Data(legacyWork.utf8))
+    check(work != nil && work?.breakSince == nil && work?.priorSeconds == 600,
+          "a work session written before breakSince decodes, as no break")
 }

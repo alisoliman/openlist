@@ -310,7 +310,8 @@ nonisolated struct WidgetState: Equatable, Sendable {
         // would be wrong in the header; its length is still the best estimate.
         let slot = todayBlocks.first { $0.start <= date && date < $0.end }
         let block = slot ?? todayBlocks.first { $0.start > date } ?? todayBlocks.last
-        let row = (snapshot.todayItems + snapshot.lists.flatMap(\.openItems)).first { $0.id == taskID && $0.occurrenceID == occurrence }
+        let row = (snapshot.todayItems + snapshot.todayPlan + snapshot.lists.flatMap(\.openItems))
+            .first { $0.id == taskID && $0.occurrenceID == occurrence }
         guard let title = block?.title ?? row?.title else { return }
         snapshot.work = WidgetSnapshot.Work(
             state: .working,

@@ -35,23 +35,13 @@ nonisolated enum TimelineSchedule {
             + focusEnds(of: snapshot, after: now, calendar: calendar), now: now)
     }
 
-    /// Up Next: a minute at a time for the next 90 minutes while a block
-    /// counts down or work is recording, plus every start and end today and
-    /// each moment a pending tap stops being drawn.
+    /// Up next: every start and end still ahead today, each of Focus's rounds
+    /// ending while the work records (or its break ending), and each moment
+    /// a pending tap stops being drawn. Its clocks are live
+    /// (`Text(timerInterval:)`), so nothing needs a step a minute.
     static func upNextDates(for snapshot: WidgetSnapshot, pending: [WidgetCommand] = [], now: Date, calendar: Calendar = .current) -> [Date] {
-        let boundaries = boundaries(of: snapshot, after: now, calendar: calendar) + expiries(of: pending, after: now, calendar: calendar)
-            + focusEnds(of: snapshot, after: now, calendar: calendar)
-        let hasBlocksLeft = snapshot.agenda.contains {
-            $0.kind == .task && !$0.isCompleted && $0.end > now && calendar.isDate($0.start, inSameDayAs: now)
-        }
-        // Recording work fills its bar and, without work, a block under way or
-        // ahead counts down. Paused work holds still, and so does a clear day:
-        // only the boundaries change what the widget shows.
-        let movesEachMinute = snapshot.work.map { $0.state == .working } ?? hasBlocksLeft
-        guard movesEachMinute else { return tidy([now] + boundaries, now: now) }
-        let horizon = now.addingTimeInterval(90 * 60)
-        let minutes = steps(from: now, every: 60, until: horizon, calendar: calendar)
-        return tidy([now] + minutes + boundaries.filter { $0 <= horizon }, now: now)
+        tidy([now] + boundaries(of: snapshot, after: now, calendar: calendar) + expiries(of: pending, after: now, calendar: calendar)
+            + focusEnds(of: snapshot, after: now, calendar: calendar), now: now)
     }
 
     /// When Up Next's timeline runs out: its last entry, or tomorrow when the

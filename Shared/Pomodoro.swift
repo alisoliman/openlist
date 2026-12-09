@@ -56,7 +56,10 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
     /// focus on its occurrence, `running` or not; `breakSince` is when it
     /// paused for a break, if that's why it's paused.
     static func at(recorded: TimeInterval, running: Bool, breakSince: Date?, now: Date) -> Pomodoro {
-        let recorded = max(0, recorded)
+        // To the millisecond: a timeline entry at a round's end reads the
+        // time recorded a hair short of it in floating point, which would
+        // leave the round just run on show at 0:00 for the next 25 minutes.
+        let recorded = (max(0, recorded) * 1000).rounded() / 1000
         let done = min(rounds, Int(recorded / focusLength))
         if !running, let breakSince, done >= 1, done < rounds, now < breakSince.addingTimeInterval(breakLength) {
             return Pomodoro(round: done, phase: .rest, start: breakSince, end: breakSince.addingTimeInterval(breakLength))

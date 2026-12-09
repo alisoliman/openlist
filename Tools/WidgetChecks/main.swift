@@ -821,14 +821,20 @@ do {
           "and on the agenda")
 
     let upNext = TimelineSchedule.upNextDates(for: sample, now: now, calendar: calendar)
-    check(upNext.first == now && upNext[1] == at(10, 41) && upNext.last == at(12, 10) && upNext.count == 91, "Up Next steps a minute at a time for 90 minutes")
+    check(upNext.first == now && !upNext.contains(at(10, 41)) && upNext.count < 20,
+          "the 2030 Up next's clocks are live, so it takes no minute steps")
     check(upNext.contains(at(11, 30)) && upNext.contains(at(11, 50)) && upNext == upNext.sorted(), "block boundaries are included, in order")
-    check(TimelineSchedule.upNextReload(after: upNext, now: now, calendar: calendar) == at(12, 10), "Up Next reloads when its steps run out")
+    check(TimelineSchedule.upNextReload(after: upNext, now: now, calendar: calendar) == upNext.last && upNext.last == at(18, 15),
+          "Up Next reloads after the day's last boundary")
     let evening = TimelineSchedule.upNextDates(for: sample, now: at(18, 20), calendar: calendar)
     check(evening == [at(18, 20)] && TimelineSchedule.upNextReload(after: evening, now: at(18, 20), calendar: calendar) == at(0, 1, day: 1),
           "with the plan over, Up Next waits for tomorrow")
     let recording = WidgetSnapshot.sample(now: now, work: .working, calendar: calendar)
-    check(TimelineSchedule.upNextDates(for: recording, now: at(23), calendar: calendar).count == 91, "running work fills its bar a minute at a time")
+    let recordingDates = TimelineSchedule.upNextDates(for: recording, now: now, calendar: calendar)
+    let firstRoundEnd = recording.work!.segmentStartedAt!.addingTimeInterval(Pomodoro.focusLength)
+    check(recordingDates.contains(firstRoundEnd) && recordingDates.contains(firstRoundEnd.addingTimeInterval(3 * Pomodoro.focusLength))
+          && !recordingDates.contains(at(10, 41)),
+          "running work has an entry as each of Focus's rounds ends, not a step a minute")
     let holding = WidgetSnapshot.sample(now: now, work: .paused, calendar: calendar)
     let overnight = TimelineSchedule.upNextDates(for: holding, now: at(23), calendar: calendar)
     check(overnight == [at(23)] && TimelineSchedule.upNextReload(after: overnight, now: at(23), calendar: calendar) == at(0, 1, day: 1),
