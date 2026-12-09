@@ -99,6 +99,18 @@ final class PhoneActions {
 
     private(set) var latest: LatestChange?
 
+    /// A repeating task's day change waiting for `PhoneRepeatMove`'s answer:
+    /// just this time, from now on, or not at all (`RepeatMoveSheet`).
+    var pendingRepeatMove: RepeatMoveRequest?
+
+    /// Asks once whatever chose the day (a sheet, a menu) has gone.
+    private func askRepeatMove(_ question: RepeatMoveRequest) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            self?.pendingRepeatMove = question
+        }
+    }
+
     /// Takes back the newest step, as its tray's Undo would.
     func undoLatest() {
         guard let latest else { return }
@@ -793,6 +805,11 @@ final class PhoneActions {
         let open = tasks.filter { $0.isTask && !$0.isCompleted }
         guard !open.isEmpty else { return }
         let now = clock.now
+        // One repeating task moved to another day asks first (`PhoneRepeatMove`).
+        if open.count == 1, let date,
+           let question = RepeatMoveRequest(task: open[0], to: date, calendar: settings.calendar) {
+            return askRepeatMove(question)
+        }
         let calendar = settings.calendar
         let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
         let text = label ?? date.map { "\(what) due \(CompactText.day($0, now: now, calendar: calendar).lowercasedDay)" }
