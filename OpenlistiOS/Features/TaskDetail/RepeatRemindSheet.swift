@@ -37,7 +37,7 @@ struct RepeatRemindSheet: View {
                 .transition(.opacity)
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 20)
+            .padding(.bottom, 8)
             .animation(style.fading(OLStyle.snappy), value: part)
         }
         .accessibilityElement(children: .contain)
@@ -184,6 +184,10 @@ struct RepeatRemindSheet: View {
         case .weekdays: .weekdaysOnly
         case .weekly: .weekly
         case .monthly: .monthly
+        }
+        // Every week starts on the task's own weekday, dotted below.
+        if kind == .weekly {
+            rule?.weekdays = [calendar.component(.weekday, from: task.dueDate ?? env.now)]
         }
         // A rule changed keeps where its next one counts from, and a pause.
         if let current, rule != nil {

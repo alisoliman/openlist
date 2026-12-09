@@ -41,7 +41,7 @@ struct FlagLabelsSheet: View {
                     .padding(.top, 16)
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 20)
+            .padding(.bottom, 8)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Flag and labels")
@@ -57,7 +57,7 @@ struct FlagLabelsSheet: View {
         let binding = Binding(get: { task.isFlagged }, set: { env.actions.setFlagged($0, for: [task]) })
         return Button { binding.wrappedValue.toggle() } label: {
             HStack(spacing: 12) {
-                Image(systemName: flagged ? "flag.fill" : "flag")
+                Image(systemName: "flag")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(OL.danger)
                     .symbolEffect(.bounce, value: flagged)

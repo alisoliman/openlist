@@ -99,7 +99,9 @@ struct MorningCard: View {
     static var isOffered: Bool {
         #if DEBUG
         if ReviewSession.identifier != nil {
-            return ProcessInfo.processInfo.environment["OpenlistMorning"] == "1"
+            // The launch environment, or a launch argument (`-OpenlistMorning 1`).
+            return (ProcessInfo.processInfo.environment["OpenlistMorning"]
+                ?? UserDefaults.standard.string(forKey: "OpenlistMorning")) == "1"
         }
         #endif
         return true

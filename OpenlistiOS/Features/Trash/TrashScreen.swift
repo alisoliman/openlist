@@ -240,7 +240,9 @@ private struct TrashRowSwipe: ViewModifier {
                 .accessibilityHidden(true)
             }
             content
-                .background(surfaceMode.card)
+                // The page's own ground: the row sits straight on the page,
+                // covering the erase button under it as it slides.
+                .background(OL.ground)
                 .offset(x: offset)
                 // A tap on the slid row closes it rather than restoring.
                 .overlay {

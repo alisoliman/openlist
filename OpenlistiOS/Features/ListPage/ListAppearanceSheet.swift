@@ -46,7 +46,7 @@ struct ListAppearanceSheet: View {
                     .padding(.top, 18)
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 20)
+            .padding(.bottom, 8)
         }
         .accessibilityIdentifier("appearance.scroll")
         .photosPicker(isPresented: $choosesPhoto, selection: $photo, matching: .images)
@@ -150,46 +150,58 @@ struct ListAppearanceSheet: View {
     /// The eleven colours, six to a row: the picked one ringed in its colour
     /// inside a white gap, the ring sliding to the next pick.
     private var swatches: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 6), spacing: 10) {
-            ForEach(ListAccent.allCases) { accent in
-                let isOn = list.accent == accent
-                Button {
-                    withAnimation(style.fading(OLStyle.snappy)) { env.actions.setAppearance(accent: accent, for: list) }
-                } label: {
-                    ZStack {
-                        if isOn {
-                            Circle()
-                                .strokeBorder(OLColorPair.color(accent.hex), lineWidth: 2)
-                                .frame(width: 40, height: 40)
-                                .matchedGeometryEffect(id: "ring", in: picks)
-                        }
-                        Circle()
-                            .fill(OLColorPair.color(accent.hex))
-                            .frame(width: 36, height: 36)
-                            .overlay {
-                                Circle().strokeBorder(OL.card, lineWidth: 3).opacity(isOn ? 1 : 0)
-                            }
-                            .overlay {
-                                if isOn, differentiatesWithoutColor {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                            }
+        // Six to a row, the first and last on the sheet's edges and the rest
+        // spread evenly between, as the canvas lays them out; the second
+        // row's five in the first row's columns.
+        let all = ListAccent.allCases
+        return VStack(spacing: 10) {
+            ForEach([Array(all.prefix(6)), Array(all.dropFirst(6))], id: \.self) { row in
+                HStack(spacing: 0) {
+                    ForEach(0..<6, id: \.self) { index in
+                        if index > 0 { Spacer(minLength: 0) }
+                        if index < row.count { swatch(row[index]) } else { Color.clear.frame(width: 44, height: 44) }
                     }
-                    .frame(width: 44, height: 44)
-                    .contentShape(.circle)
-                    .contentShape(.hoverEffect, .circle)
                 }
-                .buttonStyle(OLPressStyle())
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel(accent.title)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-                .accessibilityIdentifier("appearance.colour.\(accent.rawValue)")
             }
         }
         .padding(.horizontal, -4)
         .olHaptic(.selection, trigger: list.accent)
+    }
+
+    private func swatch(_ accent: ListAccent) -> some View {
+        let isOn = list.accent == accent
+        return Button {
+            withAnimation(style.fading(OLStyle.snappy)) { env.actions.setAppearance(accent: accent, for: list) }
+        } label: {
+            ZStack {
+                if isOn {
+                    Circle()
+                        .strokeBorder(OLColorPair.color(accent.hex), lineWidth: 2)
+                        .frame(width: 40, height: 40)
+                        .matchedGeometryEffect(id: "ring", in: picks)
+                }
+                Circle()
+                    .fill(OLColorPair.color(accent.hex))
+                    .frame(width: 36, height: 36)
+                    .overlay {
+                        Circle().strokeBorder(OL.card, lineWidth: 3).opacity(isOn ? 1 : 0)
+                    }
+                    .overlay {
+                        if isOn, differentiatesWithoutColor {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(.circle)
+            .contentShape(.hoverEffect, .circle)
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel(accent.title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier("appearance.colour.\(accent.rawValue)")
     }
 
     // MARK: Symbols

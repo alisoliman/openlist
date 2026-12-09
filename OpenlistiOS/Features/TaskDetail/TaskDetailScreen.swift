@@ -223,7 +223,7 @@ struct TaskDetailPage: View {
     private var noteField: some View {
         TextField("Note", text: $note.value, prompt: Text("Add a note").foregroundStyle(OL.muted), axis: .vertical)
             .font(.callout)
-            .lineSpacing(7)
+            .lineSpacing(4)
             .foregroundStyle(OL.mutedStrong)
             .focused($focus, equals: .note)
             .accessibilityIdentifier("detail.note")

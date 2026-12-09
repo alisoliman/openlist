@@ -38,8 +38,7 @@ struct RepeatMoveRequest: Identifiable, Hashable {
         let offset = TaskWhen.dayOffset(from: now, to: to, calendar: calendar)
         switch offset {
         case 0: return "today"
-        case 1: return "tomorrow"
-        case 2...6:
+        case 1...6:
             return calendar.weekdaySymbols[calendar.component(.weekday, from: to) - 1]
         default:
             return TaskWhen.longDay(to, offset: offset, now: now, calendar: calendar)
@@ -99,7 +98,7 @@ struct RepeatMoveSheet: View {
                 .padding(.top, 22)
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 20)
+            .padding(.bottom, 8)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Move a repeating task")

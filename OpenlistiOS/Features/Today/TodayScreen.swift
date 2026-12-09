@@ -59,6 +59,8 @@ private struct TodayPage: View {
     /// drop once Today shows, and One by one's walk.
     @AppStorage(MorningCard.settledKey, store: ReviewSession.defaults) private var morningSettled = ""
     @State private var morningDropped = false
+    /// The leftovers on their way from the morning card into the rows.
+    @State private var movingFromMorning: Set<UUID> = []
     @Environment(\.olStyle) private var style
     @State private var walk: [UUID] = []
     @State private var walkTotal = 0
@@ -199,6 +201,11 @@ private struct TodayPage: View {
     private func moveLeftovers(_ count: Int, dayKey: String) {
         let store = env.store
         let now = now
+        movingFromMorning = Set(store.leftoverTasks(now: now, calendar: env.settings.calendar).map(\.id))
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            movingFromMorning = []
+        }
         withAnimation(style.fading(OLStyle.smooth)) {
             morningSettled = dayKey
             env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today", icon: "sun.max",
@@ -265,7 +272,7 @@ private struct TodayPage: View {
                          separator: !linesFirst && row.id == firstID ? .none : separator,
                          slot: slots[task.id], agendaDay: day)
                 // A leftover moved from the morning card travels here from its title.
-                .matchedGeometryEffect(id: task.id, in: morningTitles, properties: .position, anchor: .leading)
+                .modifier(MorningTravel(id: task.id, namespace: morningTitles, isOn: movingFromMorning.contains(task.id)))
         }
         // Moved as one when the page shifts, so the due menus drawn over
         // the rows move with them.
@@ -348,5 +355,18 @@ struct TodayUpNext {
         eyebrow = "Next · \(CompactText.clock(item.start, calendar: calendar)) · \(minutes) min"
         playLabel = "Start focus, \(minutes) minutes"
         isWorking = false
+    }
+}
+
+/// A leftover's row while it travels in from the morning card: matched to
+/// its title there, so it moves from it; any other row is left alone.
+private struct MorningTravel: ViewModifier {
+    let id: UUID
+    let namespace: Namespace.ID
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        content.matchedGeometryEffect(id: isOn ? AnyHashable(id) : AnyHashable("row-\(id)"), in: namespace,
+                                      properties: .position, anchor: .leading, isSource: isOn)
     }
 }

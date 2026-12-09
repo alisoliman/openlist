@@ -37,9 +37,12 @@ enum StepSuggestions {
     /// for the simulator, which has no Apple Intelligence. Debug only.
     private static var canned: [String]? {
         #if DEBUG
+        // The launch environment, or a launch argument (`-OpenlistStepSuggestions …`).
         guard ReviewSession.identifier != nil,
-              let value = ProcessInfo.processInfo.environment["OpenlistStepSuggestions"], !value.isEmpty else { return nil }
-        return value.split(separator: "|").map(String.init)
+              let value = ProcessInfo.processInfo.environment["OpenlistStepSuggestions"]
+                ?? UserDefaults.standard.string(forKey: "OpenlistStepSuggestions"), !value.isEmpty else { return nil }
+        // "_" stands for a space, for launchers that split arguments at spaces.
+        return value.replacingOccurrences(of: "_", with: " ").split(separator: "|").map(String.init)
         #else
         return nil
         #endif
@@ -137,7 +140,7 @@ struct SuggestedStepsOffer: View {
     @State private var steps: [String]?
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
             if let steps, !steps.isEmpty {
                 SuggestedStepsCard(steps: steps, keep: { kept in
                     StepOffers.shared.settle(id)
@@ -145,8 +148,13 @@ struct SuggestedStepsOffer: View {
                 }, dismiss: {
                     withAnimation(style.fading(OLStyle.snappy)) { StepOffers.shared.settle(id) }
                 })
+            } else {
+                // While the model thinks: the offer's line, its ✦ pulsing.
+                SuggestedStepsHeader(waiting: true)
+                    .transition(.opacity)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: title) {
             withAnimation(style.fading(OLStyle.snappy)) { steps = nil }
             let suggested = await StepSuggestions.suggest(title: title, note: note)
@@ -173,16 +181,7 @@ struct SuggestedStepsCard: View {
     var body: some View {
         let left = steps.filter { !dropped.contains($0) }
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkle")
-                    .font(.system(size: 12, weight: .semibold))
-                    .symbolEffect(.appear, isActive: shown == 0)
-                Text("Suggested from the title · on this iPhone")
-            }
-            .font(OLFont.meta.weight(.semibold))
-            .foregroundStyle(OL.muted)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("draft.header")
+            SuggestedStepsHeader(waiting: false)
             VStack(spacing: 0) {
                 ForEach(Array(left.enumerated()), id: \.element) { index, step in
                     if index < shown {
@@ -296,5 +295,26 @@ struct SuggestedStepsCard: View {
     private func settle(all: Bool) {
         let left = steps.filter { !dropped.contains($0) }
         if all, !left.isEmpty { keep(left) } else { dismiss() }
+    }
+}
+
+/// "✦ Suggested from the title · on this iPhone", its ✦ pulsing while the
+/// steps are on their way.
+struct SuggestedStepsHeader: View {
+    let waiting: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkle")
+                .font(.system(size: 12, weight: .semibold))
+                .symbolEffect(.pulse, isActive: waiting)
+            Text("Suggested from the title · on this iPhone")
+        }
+        .font(OLFont.meta.weight(.semibold))
+        .foregroundStyle(OL.muted)
+        .frame(minHeight: 20)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(waiting ? "Suggesting steps from the title, on this iPhone" : "Suggested from the title, on this iPhone")
+        .accessibilityIdentifier("draft.header")
     }
 }

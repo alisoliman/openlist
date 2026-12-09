@@ -193,6 +193,7 @@ private struct FocusPage: View {
                     .font(.system(size: 28, weight: .bold))
                     .foregroundStyle(FocusInk.glyphOnText)
                     .contentTransition(.symbolEffect(.replace))
+                    .animation(style.fading(OLStyle.snappy), value: running)
                     .frame(width: 84, height: 84)
                     .background(FocusInk.text, in: .circle)
                     .contentShape(.circle)
