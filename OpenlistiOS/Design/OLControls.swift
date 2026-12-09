@@ -22,8 +22,9 @@ struct OLChip: View {
     var symbol: String?
     /// One of the mockups' own glyphs, in place of `symbol`.
     var icon: OLIcon?
-    /// A leading emoji, a list's glyph: "🗻 Weekend in Kyoto". The Inbox
-    /// takes `symbol: "tray"` instead, the glyph the dock and sidebar draw.
+    /// A list's icon: drawn when it's one of the symbols, not when it's an
+    /// emoji (`OLListSymbol.drawn`). The Inbox takes `symbol: "tray"`
+    /// instead, the glyph the dock and sidebar draw.
     var glyph: String?
     var style: Style = .plain
     var small = false
@@ -54,7 +55,9 @@ struct OLChip: View {
         // The glyph's sizes at the default text size, scaled as the words are.
         HStack(spacing: 6) {
             if let dot { OLLabelDot(color: dot) }
-            if let glyph { Text(glyph).font(.system(size: (small ? 14 : 17) * scale)) }
+            if let glyph = OLListSymbol.drawn(glyph) {
+                Image(systemName: glyph).font(.system(size: (small ? 13 : 15) * scale, weight: .medium))
+            }
             if let icon { OLIconView(icon: icon, size: (small ? 16 : 18) * scale) }
             else if let symbol { Image(systemName: symbol).font(.system(size: (small ? 14 : 17) * scale, weight: .medium)) }
             if !label.isEmpty { Text(label) }

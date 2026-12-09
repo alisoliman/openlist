@@ -132,7 +132,7 @@ struct ComponentGallery: View {
         OLGroup("Chips · segmented · toggle · stepper · field") {
             OLFlowLayout {
                 OLChip("Inbox", symbol: "tray", style: .on)
-                OLChip("Weekend in Kyoto", glyph: "🗻")
+                OLChip("Weekend in Kyoto", glyph: "bolt")
                 OLChip("Fri 25, 18:00", small: true, tint: OL.accentText)
                 OLChip("travel", small: true, dot: ListAccent.blue.color)
                 OLChip("Later", style: .ink)
@@ -336,7 +336,7 @@ struct ComponentGallery: View {
     private var poster: some View {
         OLGroup("Entity poster") {
             VStack(spacing: 14) {
-                OLGlassMonogram("🗻", accent: ListAccent.violet.hex)
+                OLGlassMonogram(symbol: "bolt", accent: ListAccent.violet.hex)
                 OLTitle("Weekend in Kyoto")
                 HStack(spacing: 24) {
                     OLGlassAction("Add", symbol: "plus") {}

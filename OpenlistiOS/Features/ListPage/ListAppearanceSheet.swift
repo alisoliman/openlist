@@ -78,7 +78,8 @@ struct ListAppearanceSheet: View {
             .accessibilityIdentifier("appearance.scroll")
         }
         .padding(.horizontal, 24)
-        .presentationDetents([.large])
+        // Half the screen holds it; larger text takes the whole.
+        .presentationDetents([.medium, .large])
         .olSheet()
     }
 

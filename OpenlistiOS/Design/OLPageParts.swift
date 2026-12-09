@@ -456,6 +456,16 @@ enum OLListSymbol: String, CaseIterable, Identifiable {
     }
 }
 
+extension OLListSymbol {
+    /// The SF Symbol a list's icon draws as beside its name, in a chip or a
+    /// line of words, or nil: an emoji, from older versions or other
+    /// devices, isn't drawn (PLAN.md, "List icons").
+    nonisolated static func drawn(_ icon: String?) -> String? {
+        guard let icon, ListIcon.isSymbolName(icon) else { return nil }
+        return icon
+    }
+}
+
 /// A list's mark: its symbol in its colour, else its progress ring.
 struct OLListMark: View {
     let symbol: OLListSymbol?

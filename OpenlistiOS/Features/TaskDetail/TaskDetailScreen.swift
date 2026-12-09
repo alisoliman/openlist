@@ -170,9 +170,9 @@ private struct TaskDetailPage: View {
     /// From the page's edge to the title's words: the checkbox and its gap.
     private static let titleInset: CGFloat = 36
 
-    /// The line under the title, the Mac inspector's: the list's emoji (the
-    /// Inbox's tray) and its name, a menu that moves the task to another
-    /// list. Its words in the secondary grey, its emoji in its own colours;
+    /// The line under the title, the Mac inspector's: the list's mark (its
+    /// symbol or ring in its colour; the Inbox's tray) and its name, a menu
+    /// that moves the task to another list. Its words in the secondary grey;
     /// 44 pt tall, the whole line its target.
     private func metadataLine(_ list: TaskList?) -> some View {
         let name = list?.displayTitle ?? "Inbox"
@@ -181,8 +181,8 @@ private struct TaskDetailPage: View {
             HStack(spacing: 6) {
                 if inbox {
                     Image(systemName: "tray").imageScale(.small)
-                } else if let icon = list?.icon {
-                    Text(icon)
+                } else if let list {
+                    OLListGlyph(icon: list.icon, accent: list.accent.color, size: 14)
                 }
                 Text(name)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
@@ -271,7 +271,8 @@ private struct TaskDetailPage: View {
                     if destination.isSystemInbox {
                         Label(destination.displayTitle, systemImage: "tray")
                     } else {
-                        Text("\(destination.icon) \(destination.displayTitle)")
+                        Label(destination.displayTitle,
+                              systemImage: OLListSymbol(icon: destination.icon)?.systemName ?? "circle")
                     }
                 }
                 .disabled(destination.id == task.listID)
