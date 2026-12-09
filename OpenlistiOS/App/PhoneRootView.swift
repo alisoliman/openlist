@@ -502,7 +502,8 @@ private struct CalendarZoom: View {
         // A pinch let go short of the other depth springs back, or with
         // Reduce Motion fades back.
         .animation(pinch == nil ? style.fading(OLStyle.snappy) : nil, value: pinch == nil)
-        .simultaneousGesture(
+        // Ahead of the rows' own: two fingers on a row pinch, never tap it.
+        .highPriorityGesture(
             MagnifyGesture()
                 .updating($pinch) { value, pinch, _ in
                     pinch = Self.share(value.magnification, fromHours: hours)
