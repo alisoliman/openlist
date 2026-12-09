@@ -12,6 +12,7 @@ xcrun swiftc -wmo \
     -swift-version 6 -O \
     -o "$OUT/logic-checks" \
     openlist/Model/Recurrence.swift \
+    openlist/Model/TaskWhen.swift \
     openlist/Services/RegexCache.swift \
     openlist/Services/DateParser.swift \
     openlist/Services/DurationText.swift \

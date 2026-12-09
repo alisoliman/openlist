@@ -638,6 +638,115 @@ do {
     check(NoteMarkdown.spans(in: "go openlist://v1/A/task/B now").contains { $0.kind == .url }, "an item link in a sentence is a link")
 }
 
+// MARK: - Openlist 2030 dates
+
+print("── 2030 dates ──")
+
+// The design's own moment: Saturday 5 December 2026, 13:42, as the date
+// panel and capture artboards are drawn. A fixed English calendar keeps the
+// words the same wherever the checks run.
+let designCalendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.locale = Locale(identifier: "en_GB")
+    calendar.timeZone = Calendar.current.timeZone
+    return calendar
+}()
+let saturday = designCalendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 13, minute: 42))!
+@MainActor func on(_ day: Int, _ hour: Int? = nil, _ minute: Int = 0) -> Date {
+    designCalendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour ?? 0, minute: hour == nil ? 0 : minute))!
+}
+
+do {
+    // Everything the date panel's script parses.
+    func typed(_ text: String) -> TaskWhen? { DateParser.parseWhen(text, reference: saturday, calendar: designCalendar) }
+    check(typed("fri 3pm") == TaskWhen(date: on(11, 15), includesTime: true), "fri 3pm is Friday 11 at 15:00", "\(String(describing: typed("fri 3pm")))")
+    check(typed("3pm") == TaskWhen(date: on(5, 15), includesTime: true), "3pm alone is today at 15:00")
+    check(typed("12pm") == TaskWhen(date: on(5, 12), includesTime: true), "12pm is noon")
+    check(typed("9am") == TaskWhen(date: on(5, 9), includesTime: true), "9am alone is today, even after nine")
+    check(typed("12am") == TaskWhen(date: on(5, 0), includesTime: true), "12am is midnight")
+    check(typed("15:00") == TaskWhen(date: on(5, 15), includesTime: true), "15:00 is today at 15:00")
+    check(typed("at 18:30") == TaskWhen(date: on(5, 18, 30), includesTime: true), "at 18:30 keeps its minutes")
+    check(typed("tomorrow") == .day(on(6), calendar: designCalendar), "tomorrow")
+    check(typed("tom") == .day(on(6), calendar: designCalendar) && typed("tomo") == typed("tom"), "tom and tomo are tomorrow while typing")
+    check(typed("tomorrow 9am") == TaskWhen(date: on(6, 9), includesTime: true), "tomorrow 9am")
+    check(typed("tod") == .day(on(5), calendar: designCalendar) && typed("today") == typed("tod"), "today, typed or partly")
+    check(typed("tonight") == .evening(of: on(5), calendar: designCalendar) && typed("toni") == typed("tonight"), "tonight is this evening")
+    check(typed("evening") == typed("tonight") && typed("eve") == typed("tonight"), "evening is tonight")
+    check(typed("tonight 9pm") == TaskWhen(date: on(5, 21), includesTime: true, isEvening: true), "tonight 9pm keeps the time and the evening")
+    check(typed("tomorrow evening") == .evening(of: on(6), calendar: designCalendar), "tomorrow evening")
+    check(typed("someday") == .someday && typed("some") == .someday && typed("someday 3pm") == .someday, "someday, with no day or time")
+    check(typed("next week") == .day(on(7), calendar: designCalendar) && typed("next w") == typed("next week"),
+          "next week is the coming Monday, as capture reads it")
+    check(typed("mon") == .day(on(7), calendar: designCalendar) && typed("monday") == typed("mon") && typed("thurs") == .day(on(10), calendar: designCalendar),
+          "weekday names, whole or from three letters")
+    check(typed("sat") == .day(on(5), calendar: designCalendar), "today's weekday is today, as capture reads it")
+    check(typed("next fri") == .day(on(11), calendar: designCalendar) && typed("next sat") == .day(on(12), calendar: designCalendar),
+          "next <weekday> is the coming one, never today")
+    check(typed("25 dec") == .day(on(25), calendar: designCalendar) && typed("dec 25") == typed("25 dec"), "a day and month")
+    check(typed("dec 25 3pm") == TaskWhen(date: on(25, 15), includesTime: true), "a day and month with a time")
+    check(typed("in 3 days") == .day(on(8), calendar: designCalendar), "any whole phrase capture reads")
+    for nonsense in ["", "  ", "fr", "xyz", "fri banana", "every monday", "25:00", "13pm", "call mum"] {
+        check(typed(nonsense) == nil, "\"\(nonsense)\" isn't understood")
+    }
+}
+
+do {
+    // The words the panel and rows show.
+    func describe(_ when: TaskWhen) -> String { when.description(now: saturday, calendar: designCalendar) }
+    func label(_ when: TaskWhen) -> String { when.label(now: saturday, calendar: designCalendar) }
+    check(describe(TaskWhen(date: on(11, 15), includesTime: true)) == "Friday 11 December, 15:00", "the preview line's full day and time",
+          describe(TaskWhen(date: on(11, 15), includesTime: true)))
+    check(describe(TaskWhen(date: on(7, 9), includesTime: true)) == "Monday 7 December, 09:00", "capture's understood line")
+    check(describe(.day(on(5), calendar: designCalendar)) == "Today" && describe(.day(on(6), calendar: designCalendar)) == "Tomorrow",
+          "today and tomorrow by name")
+    check(describe(TaskWhen(date: on(5, 15), includesTime: true)) == "Today, 15:00", "today with a time")
+    check(describe(.tonight(now: saturday, calendar: designCalendar)) == "Tonight" && describe(.someday) == "Someday", "tonight and someday")
+    check(describe(.evening(of: on(6), calendar: designCalendar)) == "Tomorrow evening", "tomorrow's evening")
+    check(describe(.day(on(5).addingTimeInterval(86_400 * 40), calendar: designCalendar)) == "Thursday 14 January 2027",
+          "another year's day carries its year")
+    check(label(.day(on(5), calendar: designCalendar)) == "Today" && label(.day(on(6), calendar: designCalendar)) == "Tomorrow"
+          && label(.day(on(4), calendar: designCalendar)) == "Yesterday", "chip labels for nearby days")
+    check(label(TaskWhen(date: on(11, 15), includesTime: true)) == "Fri 11 · 15:00", "a chip's day and time", label(TaskWhen(date: on(11, 15), includesTime: true)))
+    check(label(.day(on(14), calendar: designCalendar)) == "Mon 14", "a day in the two-week grid")
+    check(label(.someday) == "Someday" && label(.tonight(now: saturday, calendar: designCalendar)) == "Tonight" && label(.unscheduled) == "No date",
+          "someday, tonight and no date")
+    check(label(.day(on(31), calendar: designCalendar)) == "31 Dec", "a day past the grid by its date")
+    check(TaskDeadline.label(on(5), now: saturday, calendar: designCalendar) == "Due today"
+          && TaskDeadline.label(on(7), now: saturday, calendar: designCalendar) == "Due Mon"
+          && TaskDeadline.label(on(18), now: saturday, calendar: designCalendar) == "Due 18 Dec", "deadline labels")
+    check(TaskDeadline.isUrgent(on(5), now: saturday, calendar: designCalendar) && TaskDeadline.isUrgent(on(1), now: saturday, calendar: designCalendar)
+          && !TaskDeadline.isUrgent(on(6), now: saturday, calendar: designCalendar), "a deadline is red today and after, not before")
+}
+
+do {
+    // The model's invariants, which the initialiser enforces.
+    check(TaskWhen(date: on(5), includesTime: true, isEvening: true, isSomeday: true) == .someday, "someday has no day, time or evening")
+    check(TaskWhen(date: nil, includesTime: true, isEvening: true) == .unscheduled, "no day has no time or evening")
+    let timed = TaskWhen(date: on(7, 9, 30), includesTime: true)
+    check(timed.moved(to: on(10), calendar: designCalendar) == TaskWhen(date: on(10, 9, 30), includesTime: true), "a day tapped keeps the time")
+    check(TaskWhen.tonight(now: saturday, calendar: designCalendar).moved(to: on(6), calendar: designCalendar) == .day(on(6), calendar: designCalendar),
+          "a day tapped for tonight's task is that day, not its evening")
+    check(TaskWhen.someday.at(hour: 14, now: saturday, calendar: designCalendar) == TaskWhen(date: on(5, 14), includesTime: true),
+          "a time for a Someday task plans it today")
+    check(timed.withoutTime(calendar: designCalendar) == .day(on(7), calendar: designCalendar), "Any time drops the time")
+    check(TaskWhen.nextWeek(now: on(7, 9), calendar: designCalendar) == .day(on(14), calendar: designCalendar), "next week from a Monday is the next Monday")
+}
+
+do {
+    // Inline capture tokens: someday and tonight.
+    let someday = DateParser.parse("learn the cello someday", reference: saturday)
+    check(someday.isSomeday && someday.date == nil && !someday.isEmpty && someday.when == .someday, "someday plans a task for Someday")
+    check(consumed(someday, in: "learn the cello someday") == ["someday"] && someday.consumedParts == [.day], "someday is consumed as a day")
+    let tonight = DateParser.parse("dinner tonight", reference: saturday)
+    check(tonight.isEvening && tonight.when?.isEvening == true && tonight.when?.date == designCalendar.startOfDay(for: saturday), "tonight is this evening")
+    let timed = DateParser.parse("dinner tonight at 7pm", reference: saturday)
+    check(timed.isEvening && timed.includesTime && timed.when == TaskWhen(date: on(5, 19), includesTime: true, isEvening: true), "tonight at 7pm")
+    check(!DateParser.parse("call mum tomorrow", reference: saturday).isEvening, "other days aren't evenings")
+    let monday = DateParser.parse("Call notary about papers mon 9am", reference: saturday)
+    check(monday.when == TaskWhen(date: on(7, 9), includesTime: true), "mon 9am is Monday at 09:00")
+    check(DateParser.parse("call tom about the deck", reference: saturday).isEmpty, "a name like Tom is never tomorrow in a title")
+}
+
 // MARK: - Summary
 
 print("")
