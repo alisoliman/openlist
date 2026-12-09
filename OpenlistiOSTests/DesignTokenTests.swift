@@ -362,7 +362,7 @@ struct DesignTokenTests {
             }
             let readable = OLColorPair.readable(accent.hex)
             for scheme in Self.schemes {
-                for (_, surface) in Self.surfaces.dropLast() {
+                for (_, surface) in Self.surfaces {
                     #expect(Self.contrast(readable.hex(for: scheme), surface.hex(for: scheme)) >= 4.5, "\(accent) \(scheme)")
                 }
             }

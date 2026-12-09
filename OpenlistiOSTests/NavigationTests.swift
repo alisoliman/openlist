@@ -457,6 +457,13 @@ struct NavigationTests {
         #expect(work.listsPath == [.list(Self.id)])
         #expect(work.triageMode == .undated)
 
+        // Work at its root, over an older Today stack: Today's root, not that stack.
+        let workRoot = try restored("""
+        {"tab":"work","today":[{"activity":{}}],"inbox":[],"lists":[],
+         "work":[{"work":{}}],"showsTimeline":false,"settingsPath":[],"coverPath":[],"triageMode":"inbox"}
+        """)
+        #expect(workRoot.tab == .today && workRoot.todayPath.isEmpty)
+
         // Only a tab, as the leanest place the old dock wrote.
         let bare = try restored(#"{"tab":"lists"}"#)
         #expect(bare.tab == .lists && bare.listsPath.isEmpty && bare.calendarMode == .days)
