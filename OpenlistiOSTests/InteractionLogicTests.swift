@@ -75,6 +75,47 @@ struct InteractionLogicTests {
         #expect(!phone.env.actions.setWhen([task], to: .someday), "Nothing to change, no toast")
     }
 
+    /// A repeating task moved by the date sheet, a lift tile or the select
+    /// bar asks how first (`PhoneRepeatMove`); Someday and Clear don't.
+    @Test func aRepeatingTaskMovedToAnotherDayAsksFirst() throws {
+        let phone = try TestPhone(seeded: true)
+        let task = try #require(phone.task("Start Piranesi"))
+        let calendar = TestClock.calendar, now = phone.env.now
+        phone.store.applyWhen(.today(now: now, calendar: calendar), to: task, now: now)
+        phone.store.setRecurrence(.daily, for: task)
+        let due = task.dueDate
+        #expect(phone.env.actions.setWhen([task], to: .tomorrow(now: now, calendar: calendar), keepsTime: true))
+        #expect(phone.env.actions.asksRepeatMove, "It asks before moving")
+        #expect(task.dueDate == due)
+        #expect(phone.env.tray.message == nil, "No “Moved to” until it's answered")
+        // Tonight is today: no other day, so it moves at once.
+        #expect(phone.env.actions.setWhen([task], to: .tonight(now: now, calendar: calendar)))
+        #expect(task.isEvening)
+        // From tomorrow, Tonight is another day: it asks.
+        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: now))
+        phone.store.applyWhen(.day(tomorrow, calendar: calendar), to: task, now: now)
+        let asked = phone.env.tray.message
+        #expect(phone.env.actions.setWhen([task], to: .tonight(now: now, calendar: calendar)))
+        #expect(!task.isEvening && phone.env.tray.message?.id == asked?.id)
+
+        // Someday has no day to ask about.
+        #expect(phone.env.actions.setWhen([task], to: .someday))
+        #expect(task.isSomeday)
+    }
+
+    /// Several tasks, one repeating, move together without the question.
+    @Test func movingSeveralTasksDoesntAsk() throws {
+        let phone = try TestPhone(seeded: true)
+        let task = try #require(phone.task("Start Piranesi"))
+        let other = try #require(phone.task("Fix the dripping bathroom tap"))
+        let calendar = TestClock.calendar, now = phone.env.now
+        phone.store.applyWhen(.today(now: now, calendar: calendar), to: task, now: now)
+        phone.store.setRecurrence(.daily, for: task)
+        #expect(phone.env.actions.setWhen([task, other], to: .tomorrow(now: now, calendar: calendar)))
+        #expect(!phone.env.actions.asksRepeatMove)
+        #expect(phone.env.tray.message?.text == "Moved to Tomorrow")
+    }
+
     @Test func theDeadlineRowSetsAndClearsWithUndo() throws {
         let phone = try TestPhone(seeded: true)
         let task = try #require(phone.task("Start Piranesi"))
@@ -208,6 +249,82 @@ struct InteractionLogicTests {
         #expect(SpokenOutline.addTitle(tasks: 1, steps: 0, notes: 1) == "Add task and note")
         #expect(SpokenOutline.addTitle(tasks: 1, steps: 0, notes: 0) == "Add task")
         #expect(SpokenOutline.addTitle(tasks: 3, steps: 0, notes: 0) == "Add 3 tasks")
+    }
+
+    /// The interpreter split what was said into three tasks; the page had
+    /// shown one task with steps and a note. Add saves what was shown, with
+    /// a step taken out and the list picked, and Undo takes it all back.
+    @Test func voiceSavesTheOutlineAsPreviewedWhenTheInterpreterSplitsIt() throws {
+        let phone = try TestPhone(seeded: true)
+        let said = "Plan the Lisbon trip: book flights, find a place in Alfama, check my passport. And note that Manar wants a window seat."
+        let heard = ["Plan the Lisbon trip", "Book flights", "Find a place in Alfama"].flatMap {
+            SpokenCapture.fallback($0, vocabulary: .init(), reference: phone.env.now)
+        }
+        #expect(heard.count == 3)
+        let reading = try #require(phone.list("Reading"))
+        var preview = VoicePreview()
+        preview.removedSteps.insert("Check my passport")
+        preview.pickedLists[VoicePreview.outlineID] = reading.id
+        let cards = preview.cards(transcript: said, heard: heard, lists: [])
+        #expect(cards.count == 1, "One task, as previewed")
+        #expect(cards.first?.steps == ["Book flights", "Find a place in Alfama"])
+        #expect(cards.first?.note == "Manar wants a window seat")
+        #expect(cards.first?.listID == reading.id)
+        #expect(VoicePreview.addTitle(cards) == "Add task, 2 steps and note")
+
+        let saved = VoicePreview.save(cards, into: phone.store, destinationID: nil, undatedDay: nil)
+        #expect(saved.error == nil)
+        #expect(saved.tasks.count == 1 && saved.steps == 2)
+        let task = try #require(saved.tasks.first)
+        #expect(task.displayTitle == "Plan the Lisbon trip")
+        #expect(task.listID == reading.id)
+        #expect(task.note == "Manar wants a window seat")
+        #expect(phone.task("Book flights")?.parentID == task.id)
+        #expect(phone.task("Check my passport") == nil, "A step taken out isn't added")
+
+        phone.env.actions.reportCapture(saved.made, text: "Added a task and 2 steps to Reading")
+        phone.env.tray.performAction()
+        #expect(phone.task("Plan the Lisbon trip") == nil, "Undo takes the task back")
+        #expect(phone.task("Book flights") == nil, "and its steps")
+    }
+
+    /// The note taken out, or the task: what's left is what's added.
+    @Test func voiceRemovalsAndSeveralTasks() throws {
+        let phone = try TestPhone(seeded: true)
+        let said = "Plan the Lisbon trip: book flights. And note that Manar wants a window seat."
+        let heard = SpokenCapture.fallback("Plan the Lisbon trip", vocabulary: .init(), reference: phone.env.now)
+        var preview = VoicePreview()
+        preview.removedNote = true
+        #expect(preview.cards(transcript: said, heard: heard, lists: []).first?.note == nil)
+        preview.removedTasks.insert(try #require(heard.first).id)
+        #expect(preview.cards(transcript: said, heard: heard, lists: []).isEmpty)
+
+        // No outline in the words: each task heard, a list picked on one.
+        let two = ["Call the bank", "Water the plants"].flatMap {
+            SpokenCapture.fallback($0, vocabulary: .init(), reference: phone.env.now)
+        }
+        var several = VoicePreview()
+        let reading = try #require(phone.list("Reading"))
+        several.pickedLists[try #require(two.last).id.uuidString] = reading.id
+        let cards = several.cards(transcript: "Call the bank. Water the plants.", heard: two, lists: [])
+        #expect(cards.map(\.title) == ["Call the bank", "Water the plants"])
+        #expect(cards.map(\.listID) == [nil, reading.id])
+    }
+
+    /// Add adds once: a second press, or the reading finishing after it,
+    /// adds nothing more; listening again starts over.
+    @Test func voiceAddsOnce() {
+        var preview = VoicePreview()
+        preview.addsWhenRead = true
+        let first = preview.beginAdding()
+        let second = preview.beginAdding()
+        #expect(first)
+        #expect(!second, "A double tap adds once")
+        preview.addingFailed()
+        let retry = preview.beginAdding()
+        #expect(retry, "A failed save can be tried again")
+        preview.restart()
+        #expect(!preview.hasAdded && !preview.addsWhenRead, "Listening again forgets an Add pressed before")
     }
 
     // MARK: Search (`PhoneSearch`)

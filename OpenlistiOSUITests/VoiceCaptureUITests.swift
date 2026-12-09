@@ -29,7 +29,8 @@ final class VoiceCaptureUITests: XCTestCase {
         let add = voice.buttons["voice.add"]
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         XCTAssertEqual(add.label, "Add task")
-        add.tap()
+        // Pressed twice in a hurry, it adds once.
+        add.doubleTap()
         app.waitForScreenToClose("screen.voice")
         XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
         assertInboxCount(7, app: app)

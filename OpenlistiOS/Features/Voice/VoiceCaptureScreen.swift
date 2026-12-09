@@ -24,24 +24,18 @@ struct VoiceCaptureScreen: View {
     @State private var voice = VoiceCapture()
     /// What was read once listening stopped.
     @State private var heard: [SpokenTask]?
-    /// What's been taken out of the preview.
-    @State private var removedSteps: Set<String> = []
-    @State private var removedNote = false
-    @State private var removedTasks: Set<UUID> = []
-    /// The list picked for the task, over the one said or the capture's.
-    @State private var pickedList: UUID?
-    @State private var picksList = false
+    /// What's been taken out, the lists picked, and whether Add has gone.
+    @State private var preview = VoicePreview()
+    /// The card whose list is being picked.
+    @State private var picksListFor: String?
     @State private var levels: [Double] = Array(repeating: 0, count: Self.bars)
     @State private var started = false
-    /// Add was pressed while still listening or reading: add once read.
-    @State private var addsWhenRead = false
     @State private var saveError: String?
 
     static let bars = 34
 
     var body: some View {
-        let outline = SpokenOutline.read(voice.listener.transcript)
-        let cards = cards(outline: outline)
+        let cards = cards()
         VStack(spacing: 0) {
             HStack {
                 OLRoundButton("xmark", label: "Cancel", identifier: "voice.cancel") { close(added: false) }
@@ -61,7 +55,7 @@ struct VoiceCaptureScreen: View {
                         ForEach(cards) { card in
                             taskCard(card)
                                 .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
-                            if let note = card.note, !removedNote {
+                            if let note = card.note {
                                 noteCard(note)
                                     .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
                             }
@@ -104,8 +98,10 @@ struct VoiceCaptureScreen: View {
         }
         .task(id: voice.phase == .listening) { await sampleLevels() }
         .olHaptic(.selection, trigger: voice.phase == .listening) { _, listening in listening }
-        .sheet(isPresented: $picksList) {
-            ListPickerSheet(title: "Add to", excluding: []) { pickedList = $0.id }
+        .sheet(isPresented: Binding(get: { picksListFor != nil }, set: { if !$0 { picksListFor = nil } })) {
+            ListPickerSheet(title: "Add to", excluding: []) { list in
+                if let card = picksListFor { preview.pickedLists[card] = list.id }
+            }
         }
     }
 
@@ -187,46 +183,11 @@ struct VoiceCaptureScreen: View {
 
     // MARK: The preview
 
-    /// A task the voice will make.
-    struct Card: Identifiable {
-        let id: String
-        var title: String
-        var listID: UUID?
-        var steps: [String]
-        var note: String?
-        /// The heard task it is, once read.
-        var task: SpokenTask?
-        /// What changes its layout, for the preview's animation.
-        var shape: String { "\(id)|\(steps.count)|\(note != nil)" }
-    }
+    typealias Card = VoicePreview.Card
 
-    /// The preview: while listening, the outline read from the words so far
-    /// (or the words as one task); once read, each task heard, the outline's
-    /// steps and note on it when there's one.
-    private func cards(outline: SpokenOutline?, heard: [SpokenTask]? = nil) -> [Card] {
-        if let heard = heard ?? self.heard {
-            let kept = heard.filter { !removedTasks.contains($0.id) }
-            if kept.count == 1, let task = kept.first, let outline {
-                let title = CaptureParse(outline.title, lists: lists).title
-                return [Card(id: "outline", title: title.isEmpty ? task.snapshot.title : title,
-                             listID: pickedList ?? task.listID ?? CaptureParse(outline.title, lists: lists).listID,
-                             steps: outline.steps.filter { !removedSteps.contains($0) }, note: outline.note, task: task)]
-            }
-            return kept.map { task in
-                Card(id: task.id.uuidString, title: task.snapshot.title,
-                     listID: kept.count == 1 ? pickedList ?? task.listID : task.listID, steps: [], task: task)
-            }
-        }
-        let words = voice.listener.transcript
-        if let outline {
-            let parse = CaptureParse(outline.title, lists: lists)
-            return [Card(id: "outline", title: parse.title, listID: pickedList ?? parse.listID,
-                         steps: outline.steps.filter { !removedSteps.contains($0) }, note: outline.note)]
-        }
-        guard !words.isEmpty else { return [] }
-        let parse = CaptureParse(words, lists: lists)
-        return [Card(id: "outline", title: SpokenOutline.sentenceCase(parse.title), listID: pickedList ?? parse.listID,
-                     steps: [])]
+    /// The preview of what's been said, or of `heard` once read.
+    private func cards(heard: [SpokenTask]? = nil) -> [Card] {
+        preview.cards(transcript: voice.listener.transcript, heard: heard ?? self.heard, lists: lists)
     }
 
     private var lists: [(id: UUID, name: String)] {
@@ -248,10 +209,10 @@ struct VoiceCaptureScreen: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentTransition(.opacity)
                 removeButton("Remove “\(card.title)”") {
-                    if let task = card.task { removedTasks.insert(task.id) } else { voice.cancel(); close(added: false) }
+                    if let task = card.task { preview.removedTasks.insert(task.id) } else { voice.cancel(); close(added: false) }
                 }
             }
-            Button { picksList = true } label: {
+            Button { picksListFor = card.id } label: {
                 HStack(spacing: 6) {
                     if let list {
                         OLListRing(hex: list.isSystemInbox ? ListAccent.graphite.hex : list.accent.hex, progress: 0, size: 12)
@@ -281,7 +242,7 @@ struct VoiceCaptureScreen: View {
                                 .font(.subheadline)
                                 .foregroundStyle(OL.mutedStrong)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            removeButton("Remove step “\(step)”", small: true) { removedSteps.insert(step) }
+                            removeButton("Remove step “\(step)”", small: true) { preview.removedSteps.insert(step) }
                         }
                         .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
                         .accessibilityIdentifier("voice.step")
@@ -312,7 +273,7 @@ struct VoiceCaptureScreen: View {
             Text("\(Text(note).foregroundStyle(OL.mutedStrong)) \(Text("· note on the task").foregroundStyle(OL.muted))")
                 .font(.subheadline)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            removeButton("Remove the note") { removedNote = true }
+            removeButton("Remove the note") { preview.removedNote = true }
         }
         .padding(.leading, 16)
         .padding(.trailing, 12)
@@ -342,9 +303,7 @@ struct VoiceCaptureScreen: View {
 
     private func controls(cards: [Card]) -> some View {
         let listening = voice.phase == .listening || voice.phase == .understanding
-        let steps = cards.reduce(0) { $0 + $1.steps.count }
-        let notes = cards.contains { $0.note != nil } && !removedNote ? 1 : 0
-        let title = SpokenOutline.addTitle(tasks: cards.count, steps: steps, notes: notes)
+        let title = VoicePreview.addTitle(cards)
         return HStack(spacing: 12) {
             Button {
                 if listening { voice.stop() } else { listen() }
@@ -374,7 +333,8 @@ struct VoiceCaptureScreen: View {
                     .contentShape(Capsule(style: .continuous))
             }
             .buttonStyle(OLPressStyle())
-            .disabled(cards.isEmpty)
+            // Once Add has gone, it's gone: the page is on its way out.
+            .disabled(cards.isEmpty || preview.hasAdded)
             .animation(style.fading(OLStyle.snappy), value: title)
             .accessibilityIdentifier("voice.add")
         }
@@ -391,60 +351,43 @@ struct VoiceCaptureScreen: View {
 
     private func listen() {
         heard = nil
-        removedTasks = []
-        removedSteps = []
-        removedNote = false
+        preview.restart()
         saveError = nil
         voice.onHeard = { tasks in
             heard = tasks
-            if voice.completionMode == .saveAutomatically || addsWhenRead { add(tasks) }
+            if voice.completionMode == .saveAutomatically || preview.addsWhenRead { add(tasks) }
         }
         voice.start(vocabulary: SpokenCapture.Vocabulary(lists: library.lists, labels: library.labels),
                     afterCapture: env.settings.afterVoiceCapture, now: { env.now })
         env.haptics.play(.impact)
     }
 
-    /// Adds what was heard (`read`, just now): stops listening first, and
-    /// adds once it's read.
+    /// Adds what was heard (`read`, just now), as the preview shows it:
+    /// stops listening first, and adds once it's read. Once only.
     private func add(_ read: [SpokenTask]? = nil) {
+        guard !preview.hasAdded else { return }
         guard let heard = read ?? heard else {
-            addsWhenRead = true
+            preview.addsWhenRead = true
             if voice.phase == .listening { voice.stop() } else if voice.phase == .understanding { voice.skipReading() }
             return
         }
-        let outline = SpokenOutline.read(voice.listener.transcript)
-        let cards = cards(outline: outline, heard: heard)
-        let tasks = cards.compactMap { card -> SpokenTask? in
-            guard var task = card.task else { return nil }
-            task.listID = card.listID
-            if card.id == "outline" { task.snapshot.title = card.title }
-            return task
-        }
-        guard !tasks.isEmpty else { return close(added: false) }
-        let day = request.defaultDay(now: env.now)
-        let result = env.store.saveSpokenTasks(tasks, destinationID: destination?.id, undatedDay: day)
-        guard result.error == nil else {
-            saveError = "Couldn’t add “\(result.unsaved.first?.snapshot.title ?? "it")”. Try again."
+        let cards = cards(heard: heard)
+        guard cards.contains(where: { $0.task != nil }) else { return close(added: false) }
+        guard preview.beginAdding() else { return }
+        let saved = VoicePreview.save(cards, into: env.store, destinationID: destination?.id,
+                                      undatedDay: request.defaultDay(now: env.now))
+        guard saved.error == nil else {
+            preview.addingFailed()
+            saveError = "Couldn’t add “\(saved.unsavedTitle ?? "it")”. Try again."
             env.haptics.play(.error)
             return
         }
-        var made = result.saved
-        if let card = cards.first, card.id == "outline", let task = result.saved.first {
-            for step in card.steps {
-                made.append(env.store.insertChild(text: step, of: task, at: .last))
-            }
-            if let note = card.note, !removedNote {
-                task.note = note
-                task.touch()
-            }
-            env.store.save()
-        }
-        let steps = made.count - result.saved.count
-        let place = library.list(result.saved.first?.listID)?.displayTitle ?? "Inbox"
-        let text = result.saved.count == 1
+        let steps = saved.steps
+        let place = library.list(saved.tasks.first?.listID)?.displayTitle ?? "Inbox"
+        let text = saved.tasks.count == 1
             ? (steps > 0 ? "Added a task and \(steps) \(steps == 1 ? "step" : "steps") to \(place)" : "Added to \(place)")
-            : "Added \(result.saved.count) tasks"
-        env.actions.reportCapture(made, text: text)
+            : "Added \(saved.tasks.count) tasks"
+        env.actions.reportCapture(saved.made, text: text)
         close(added: true)
     }
 
