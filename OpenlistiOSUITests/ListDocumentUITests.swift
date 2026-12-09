@@ -30,9 +30,10 @@ final class ListDocumentUITests: XCTestCase {
         let task = app.descendants(matching: .any).matching(identifier: "task.swipe.Book the ryokan").firstMatch
         let start = task.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: task.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-        XCTAssertTrue(app.buttons["dateSheet.tomorrow"].waitForExistence(timeout: 5))
-        app.buttons["dateSheet.tomorrow"].tap()
-        XCTAssertTrue(app.staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
+        // It's planned for tomorrow already; today moves it.
+        XCTAssertTrue(app.buttons["dateSheet.today"].waitForExistence(timeout: 5))
+        app.buttons["dateSheet.today"].tap()
+        XCTAssertTrue(app.staticTexts["Moved to Today"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         XCTAssertEqual(disclosure.value as? String, "Expanded, 1 of 3 done")
 
