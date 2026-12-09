@@ -103,14 +103,18 @@ struct OLRoundBackButton: View {
 }
 
 /// A page's large title as the canvas sets it: 34 pt bold, 4 pt in from the
-/// gutter, 4 pt under the bar.
+/// gutter, 4 pt under the bar; 40 pt in the iPad's main column (`Pad`).
 struct OLPageTitle: View {
     let text: String
+    @Environment(\.olPadMetrics) private var pad
 
     init(_ text: String) { self.text = text }
 
+    /// `Pad`'s title.
+    static let padSize: CGFloat = 40
+
     var body: some View {
-        OLTitle(text)
+        OLTitle(text, size: pad ? Self.padSize : OLMetrics.titleSize)
             .padding(.horizontal, OLMetrics.contentInset)
             .padding(.top, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -161,6 +165,9 @@ struct OLFilePill: View {
     let count: Int
     let action: () -> Void
     @Environment(\.olStyle) private var style
+    /// On an iPad's page the pill fits its words (`Pad`), on a phone it
+    /// runs the page's width.
+    @Environment(\.olPadMetrics) private var pad
 
     var body: some View {
         Button(action: action) {
@@ -171,7 +178,7 @@ struct OLFilePill: View {
                 Text("\(count) to file")
                     .font(OLFont.note)
                     .foregroundStyle(OL.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: pad ? nil : .infinity, alignment: .leading)
                     .contentTransition(.numericText(value: Double(count)))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
@@ -182,8 +189,10 @@ struct OLFilePill: View {
             .frame(minHeight: 44)
             .background(OL.Tint.pill.color, in: .capsule)
             .contentShape(.capsule)
+            .contentShape(.hoverEffect, .capsule)
         }
         .buttonStyle(OLPressStyle())
+        .frame(maxWidth: .infinity, alignment: .leading)
         .animation(style.fading(OLStyle.snappy), value: count)
         .accessibilityLabel(count == 1 ? "1 task to file" : "\(count) tasks to file")
         .accessibilityHint("Opens the Inbox")
@@ -221,16 +230,22 @@ struct OLUpNext: View {
     var playLabel = "Start focus"
     let open: () -> Void
     let play: () -> Void
+    /// `Pad` sets it larger: a 14 pt eyebrow, an 18 pt title and ▶ in a
+    /// 48 pt well.
+    @Environment(\.olPadMetrics) private var pad
+    @ScaledMetric(relativeTo: .subheadline) private var padEyebrow: CGFloat = 14
+    @ScaledMetric(relativeTo: .body) private var padTitle: CGFloat = 18
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: pad ? 14 : 12) {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(eyebrow)
-                        .font(OLFont.meta.weight(.semibold).monospacedDigit())
+                        .font((pad ? .system(size: padEyebrow, weight: .semibold) : OLFont.meta.weight(.semibold))
+                            .monospacedDigit())
                         .foregroundStyle(OL.ink)
                     Text(title)
-                        .font(OLFont.rowTitle.weight(.semibold))
+                        .font(pad ? .system(size: padTitle, weight: .semibold) : OLFont.rowTitle.weight(.semibold))
                         .foregroundStyle(OL.ink)
                         .lineSpacing(2)
                         .multilineTextAlignment(.leading)
@@ -243,11 +258,12 @@ struct OLUpNext: View {
             .accessibilityHint("Opens the task")
             Button(action: play) {
                 Image(systemName: "play.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: pad ? 16 : 14, weight: .semibold))
                     .foregroundStyle(OL.ink)
-                    .frame(width: 44, height: 44)
+                    .frame(width: pad ? 48 : 44, height: pad ? 48 : 44)
                     .background(OL.Tint.wellStrong.color, in: .circle)
                     .contentShape(.circle)
+                    .contentShape(.hoverEffect, .circle)
             }
             .buttonStyle(OLPressStyle())
             .accessibilityLabel(playLabel)
@@ -267,6 +283,9 @@ struct OLUpNext: View {
 struct OLQuietHeader: View {
     let title: String
     var symbol: String?
+    /// 14 pt in the iPad's main column (`Pad`'s "Tonight").
+    @Environment(\.olPadMetrics) private var pad
+    @ScaledMetric(relativeTo: .subheadline) private var padSize: CGFloat = 14
 
     init(_ title: String, symbol: String? = nil) {
         self.title = title
@@ -282,7 +301,7 @@ struct OLQuietHeader: View {
             }
             Text(title)
         }
-        .font(OLFont.meta.weight(.semibold))
+        .font(pad ? Font.system(size: padSize, weight: .semibold) : OLFont.meta.weight(.semibold))
         .foregroundStyle(OL.muted)
         .padding(.horizontal, OLMetrics.contentInset)
         .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)

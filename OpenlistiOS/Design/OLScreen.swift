@@ -19,8 +19,9 @@ import SwiftUI
 /// top bar would go under it, and the page's title inline once its serif
 /// title is more than half under it, on the system's bar material, so
 /// nothing smears under the status bar. At rest the page is as
-/// drawn. The iPad workspace uses the system bar instead, for its sidebar
-/// toggle and its +.
+/// drawn. In the iPad's main column (`olPadPages`) the page takes the
+/// `Pad` artboard's measure: its gutters, a wider column and room under its
+/// last row for the + over it.
 /// Swiping back uses `Platform/SwipeBack.swift`. VoiceOver's escape gesture
 /// goes back or closes the sheet or cover unless the screen supplies its own
 /// `escape` action.
@@ -36,7 +37,8 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.olDockRoom) private var dockRoom
     @Environment(\.olScrollToTop) private var scrollToTop
     @Environment(\.olStyle) private var style
-    @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
+    @Environment(\.olPadPages) private var padPages
+    @Environment(\.olPadPlusRoom) private var plusRoom
     @Environment(\.olSidebarTopBar) private var sidebarTopBar
     @Environment(\.olCloseColumn) private var closeColumn
     @Environment(\.isPresented) private var isPresented
@@ -88,8 +90,12 @@ struct OLScreen<TopBar: View, Content: View>: View {
             }
         }
         // The dock's room and 16 pt: the last card comes to rest 56 pt above
-        // the dock, clear of the fade below.
-        .safeAreaPadding(.bottom, dockRoom > 0 ? dockRoom + 16 : 0)
+        // the dock, clear of the fade below. In the iPad's main column, clear
+        // of the + over the page.
+        .safeAreaPadding(.bottom, dockRoom > 0 ? dockRoom + 16 : isPadPage ? plusRoom : 0)
+        // In the iPad's main column the page starts under the sidebar's top
+        // (`PadLayout.mainTop`), and scrolls up under the status bar.
+        .safeAreaPadding(.top, isPadPage ? PadLayout.mainTop : 0)
         // Rows going under the dock fade into the page over the 48 pt above
         // its top, so none rests half legible under its glass or peeks
         // between the bar and the +.
@@ -98,7 +104,8 @@ struct OLScreen<TopBar: View, Content: View>: View {
         }
         .overlayPreferenceValue(OLScreenTrailingKey.self, alignment: .top) { trailing in
             if barPhase != .rest {
-                OLCompactBar(title: barPhase == .title ? titleMark?.text : nil, back: back, trailing: trailing?.view)
+                OLCompactBar(title: barPhase == .title ? titleMark?.text : nil, back: back, trailing: trailing?.view,
+                             isPadPage: isPadPage)
                     .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
                     .transition(.opacity)
             }
@@ -107,7 +114,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
         .animation(style.fading(OLStyle.press), value: barPhase)
         .background { if zoom == nil { OLGround().ignoresSafeArea() } }
         .environment(\.olSurfaceMode, mode)
-        .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar, .bottomBar)
         .modifier(ScreenIdentifier(identifier: identifier))
         .accessibilityAction(.escape) {
             if let escape { escape() } else if let closeColumn = ownTopBar?.closesColumn == true ? closeColumn : nil {
@@ -124,10 +131,13 @@ struct OLScreen<TopBar: View, Content: View>: View {
 
     private static var top: String { "OLScreen.top" }
 
+    /// This screen is a page of the iPad's main column, not a sheet's.
+    private var isPadPage: Bool { identifier.map(padPages.contains) ?? false }
+
     /// The compact bar's phase on show: a phone's page that scrolls, with a
     /// title or a way back to pin.
     private var barPhase: OLCompactBar.Phase {
-        scrolls && !showsWorkspaceToolbar && (titleMark != nil || back != nil) ? bar : .rest
+        scrolls && (titleMark != nil || back != nil) ? bar : .rest
     }
 
     /// How far the page scrolls before the compact bar comes up: until the
@@ -171,9 +181,14 @@ struct OLScreen<TopBar: View, Content: View>: View {
         }
         .foregroundStyle(OL.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, OLMetrics.gutter)
-        .frame(maxWidth: OLMetrics.paperWidth)
+        .padding(.leading, isPadPage ? PadLayout.pageLeading : OLMetrics.gutter)
+        .padding(.trailing, isPadPage ? PadLayout.pageTrailing : OLMetrics.gutter)
+        .frame(maxWidth: isPadPage ? PadLayout.paperWidth : OLMetrics.paperWidth)
         .frame(maxWidth: .infinity)
+        // The parts drawn at the iPad's measure (its title, Up next, rows);
+        // a screen inside this one decides its own.
+        .environment(\.olPadMetrics, isPadPage)
+        .transformEnvironment(\.olRowDensity) { if isPadPage, $0 == .today { $0 = .padToday } }
         .padding(.top, OLMetrics.screenTop)
         .padding(.bottom, OLMetrics.screenBottom)
         // Where the title and the way back are, measured from the scroll's
@@ -300,6 +315,8 @@ struct OLCompactBar: View {
     let title: String?
     let back: OLScreenBack?
     var trailing: AnyView?
+    /// In the iPad's main column: its gutters and column.
+    var isPadPage = false
     @Environment(\.displayScale) private var displayScale
     /// The trailing buttons' width, which the title clears on both sides
     /// so it stays centred.
@@ -348,8 +365,9 @@ struct OLCompactBar: View {
         }
         .foregroundStyle(OL.ink)
         .frame(minHeight: Self.height)
-        .padding(.horizontal, OLMetrics.gutter - 10)
-        .frame(maxWidth: OLMetrics.paperWidth)
+        .padding(.leading, (isPadPage ? PadLayout.pageLeading : OLMetrics.gutter) - 10)
+        .padding(.trailing, (isPadPage ? PadLayout.pageTrailing : OLMetrics.gutter) - 10)
+        .frame(maxWidth: isPadPage ? PadLayout.paperWidth : OLMetrics.paperWidth)
         .frame(maxWidth: .infinity)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background {

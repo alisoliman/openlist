@@ -1,0 +1,397 @@
+import SwiftUI
+
+/// The iPad's sidebar (`Pad`, the Mac's `Main` without its traffic lights):
+/// a white card inset on the ground with Search on top; Today, its ring
+/// filling as the day's tasks finish, and Calendar; "Lists", the Inbox with
+/// its count to file, then each list as a ring in its colour, section by
+/// section. The place on show sits on the ink's well, which slides from
+/// row to row (`PadSelectionWell`); under the pointer a row takes the
+/// Mac's faint hover well.
+struct PadSidebar: View {
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+    @Environment(\.olStyle) private var style
+    /// The Inbox's count: 14 pt semibold, as drawn.
+    @ScaledMetric(relativeTo: .subheadline) private var countSize: CGFloat = 14
+    /// The rows' glyphs: 20 pt, growing with the text to 30.
+    @ScaledMetric(relativeTo: .callout) private var scaledGlyph: CGFloat = 20
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var glyph: CGFloat { min(30, scaledGlyph) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PadSearchField(isOn: selection == .search) { env.navigator.show(.find("")) }
+                .padding(.bottom, 10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    todayRow
+                    placeRow(.calendar, title: "Calendar") {
+                        OLCalendarGlyph().frame(width: glyph, height: glyph)
+                    }
+                    listsHeader
+                    inboxRow
+                    listRows
+                }
+                .modifier(PadSelectionWell())
+                .padding(.bottom, 12)
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .padding(.top, 16)
+        .padding(.horizontal, 12)
+        .frame(width: PadLayout.sidebarWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(OL.Tint.panel.color, in: RoundedRectangle(cornerRadius: PadLayout.sidebarRadius, style: .continuous))
+        .overlay { PadSidebarEdge() }
+        .environment(\.padSidebarSelection, selection)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Lists")
+        .accessibilityIdentifier("ipad.sidebar")
+    }
+
+    // MARK: Places
+
+    /// Today with the day's ring. The ring opens Activity (PLAN.md,
+    /// "Activity opens from the Today ring"), the row Today; it moves on at
+    /// midnight with the app's clock.
+    private var todayRow: some View {
+        let clock = env.clock
+        return TimelineView(.periodic(from: .now, by: 20)) { _ in
+            let progress = TodayAgenda(tasks: library.tasks, closing: env.actions.closing, now: clock.now,
+                                       calendar: env.settings.calendar).progress
+            let fraction = progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0
+            let on = selection == .place(.today)
+            placeRow(.today, title: "Today", value: "\(Int((fraction * 100).rounded()))% done") {
+                OLProgressGlyph(progress: fraction)
+                    .foregroundStyle(on ? OL.ink : OL.muted)
+                    .frame(width: glyph, height: glyph)
+                    .padding(8)
+                    .contentShape(.circle)
+                    .highPriorityGesture(TapGesture().onEnded { env.navigator.show(.activity) })
+                    .padding(-8)
+            }
+            .accessibilityAction(named: "Show Activity") { env.navigator.show(.activity) }
+        }
+    }
+
+    private func placeRow<Icon: View>(_ tab: PhoneTab, title: String, value: String = "",
+                                      @ViewBuilder icon: () -> Icon) -> some View {
+        let icon = icon()
+        let on = selection == .place(tab)
+        return PadSidebarRow(item: .place(tab), title: title, value: value, identifier: "sidebar.\(tab.rawValue)") {
+            icon
+                .foregroundStyle(on && tab == .today ? OL.ink : OL.muted)
+                .frame(width: glyph)
+            Text(title)
+                .font(PadSidebarItem.titleFont(on: on))
+                .foregroundStyle(OL.ink)
+            Spacer(minLength: 4)
+        } action: {
+            open(tab)
+        }
+    }
+
+    /// The place on show tapped again goes back to its root, and at its
+    /// root to the page's top, as the dock's tabs do.
+    private func open(_ tab: PhoneTab) {
+        let navigator = env.navigator
+        if navigator.tab == tab {
+            navigator.select(tab)
+        } else {
+            navigator.open(tab == .calendar ? .calendar : tab == .lists ? .lists : .today)
+        }
+    }
+
+    // MARK: Lists
+
+    /// "Lists", which opens Lists' page of tiles: the header the canvas
+    /// draws, its words low in a 44 pt target so they head the lists under
+    /// them, as drawn (18 pt above, 6 below).
+    private var listsHeader: some View {
+        PadSidebarRow(item: .place(.lists), title: "Lists", identifier: "sidebar.lists", alignment: .bottomLeading) {
+            Text("Lists")
+                .font(.footnote.weight(selection == .place(.lists) ? .bold : .semibold))
+                .foregroundStyle(selection == .place(.lists) ? OL.ink : OL.muted)
+                .padding(.bottom, 8)
+            Spacer(minLength: 4)
+        } action: {
+            open(.lists)
+        }
+        .padding(.top, 6)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// The Inbox, first of the lists: its tray in the secondary ink and
+    /// what waits to be filed.
+    private var inboxRow: some View {
+        let count = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: env.now).count
+        return PadSidebarRow(item: .inbox, title: "Inbox", value: count > 0 ? "\(count) to file" : "",
+                             identifier: "sidebar.inbox") {
+            Image(systemName: "tray")
+                .font(.system(size: glyph * 0.85, weight: .medium))
+                .foregroundStyle(OL.muted)
+                .frame(width: glyph)
+            Text("Inbox")
+                .font(PadSidebarItem.titleFont(on: selection == .inbox))
+                .foregroundStyle(OL.ink)
+            Spacer(minLength: 4)
+            if count > 0 {
+                Text("\(count)")
+                    .font(.system(size: countSize, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(OL.ink)
+                    .contentTransition(.numericText(value: Double(count)))
+                    .animation(style.fading(OLStyle.snappy), value: count)
+            }
+        } action: {
+            env.navigator.show(.inbox)
+        }
+    }
+
+    /// Each section's lists, the first under "Lists" with the Inbox and the
+    /// rest under their own quiet headers, nested lists after their parent.
+    @ViewBuilder private var listRows: some View {
+        ForEach(Array(library.sections.enumerated()), id: \.element.id) { index, section in
+            let lists = library.lists(in: section)
+            if !lists.isEmpty {
+                if index > 0 { sectionHeader(section.displayTitle) }
+                listOutline(lists)
+            }
+        }
+        if !library.unsectioned.isEmpty {
+            if !library.sections.isEmpty { sectionHeader("Other lists") }
+            listOutline(library.unsectioned)
+        }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(OL.muted)
+            .padding(.horizontal, 12)
+            .padding(.top, 18)
+            .padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func listOutline(_ lists: [TaskList]) -> some View {
+        ForEach(library.outline(lists)) { row in
+            let list = row.list
+            let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
+            let open = library.openCount(in: list.id)
+            PadSidebarRow(item: .list(list.id), title: list.displayTitle,
+                          value: "\(open) open \(open == 1 ? "task" : "tasks")",
+                          identifier: "sidebar.list.\(list.id.uuidString)") {
+                OLListMark(list: list, progress: figures.total > 0
+                    ? Double(figures.total - figures.open) / Double(figures.total) : 0, size: glyph)
+                    .frame(width: glyph)
+                Text(list.displayTitle)
+                    .font(PadSidebarItem.titleFont(on: selection == .list(list.id)))
+                    .foregroundStyle(OL.ink)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                Spacer(minLength: 4)
+            } action: {
+                env.navigator.show(.list(list.id))
+            }
+            .padding(.leading, CGFloat(min(row.depth, 3)) * 14)
+            .contextMenu { ListMenuItems(list: list) }
+        }
+    }
+
+    // MARK: Selection
+
+    /// What's on show, as the sidebar lights it: the deepest of its places
+    /// in the stack on show (a list, the Inbox, Search), else the stack's
+    /// place. Activity opens from Today's ring, so Today stays lit over it.
+    private var selection: PadSidebarItem? {
+        let navigator = env.navigator
+        for route in navigator.path(for: navigator.tab).reversed() {
+            switch route {
+            case .find: return .search
+            case .inbox, .triage: return .inbox
+            case let .list(id):
+                if let list = library.list(id), !list.isEffectivelyArchived {
+                    return list.isSystemInbox ? .inbox : .list(id)
+                }
+            default: break
+            }
+        }
+        return .place(navigator.tab)
+    }
+}
+
+/// A row of the sidebar, by what it shows.
+enum PadSidebarItem: Hashable {
+    case search
+    case place(PhoneTab)
+    case inbox
+    case list(UUID)
+
+    /// A row's name: 16 pt, semibold on show.
+    static func titleFont(on: Bool) -> Font { Font.callout.weight(on ? .semibold : .regular) }
+}
+
+extension EnvironmentValues {
+    /// The sidebar's row on show, for its rows to light themselves.
+    @Entry var padSidebarSelection: PadSidebarItem?
+}
+
+// MARK: - Rows
+
+/// A sidebar row as the canvas draws it: 44 pt, 12 pt in, its glyph 12 pt
+/// from its name in 16 pt (semibold on show), on the sliding well while on
+/// show and a faint well under the pointer. To VoiceOver it's one button
+/// named `title`, selected while on show.
+struct PadSidebarRow<Content: View>: View {
+    let item: PadSidebarItem
+    let title: String
+    var value = ""
+    var identifier: String
+    var alignment: Alignment = .leading
+    @ViewBuilder var content: () -> Content
+    var action: () -> Void
+    @Environment(\.padSidebarSelection) private var selection
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var hovering = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(item: PadSidebarItem, title: String, value: String = "", identifier: String, alignment: Alignment = .leading,
+         @ViewBuilder content: @escaping () -> Content, action: @escaping () -> Void) {
+        self.item = item
+        self.title = title
+        self.value = value
+        self.identifier = identifier
+        self.alignment = alignment
+        self.content = content
+        self.action = action
+    }
+
+    var body: some View {
+        let on = selection == item
+        Button(action: action) {
+            HStack(spacing: 12) { content() }
+                .padding(.horizontal, 12)
+                .padding(.vertical, typeSize.isAccessibilitySize ? 6 : 0)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: alignment)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    shape.fill(hovering && !on ? OL.Tint.hairline.color : .clear)
+                        .anchorPreference(key: PadSelectionKey.self, value: .bounds) { on ? $0 : nil }
+                        .overlay {
+                            if on && contrast == .increased { shape.strokeBorder(OL.ink.opacity(0.3), lineWidth: 1) }
+                        }
+                }
+                .contentShape(.rect)
+        }
+        .buttonStyle(PadSidebarPressStyle())
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// A sidebar row's press: 0.96 for 100 ms, as every press; under the
+/// pointer, the row's own hover well rather than the system's highlight.
+private struct PadSidebarPressStyle: ButtonStyle {
+    @Environment(\.olStyle) private var style
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(style.animation(OLStyle.press), value: configuration.isPressed)
+            .hoverEffectDisabled()
+    }
+}
+
+/// The search field on top (`Pad`'s "Search"): a 40 pt well that opens
+/// Search in the main column, its field focused, as the Mac's opens ⌘K.
+/// Lit while Search is on show.
+private struct PadSearchField: View {
+    let isOn: Bool
+    let action: () -> Void
+    @State private var hovering = false
+    /// The magnifier, growing with the text.
+    @ScaledMetric(relativeTo: .subheadline) private var glyph: CGFloat = 15
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: min(glyph, 26), weight: .semibold))
+                Text("Search")
+                    .font(.subheadline)
+                Spacer(minLength: 4)
+            }
+            .foregroundStyle(isOn ? OL.ink : OL.muted)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .background((isOn || hovering ? OL.Tint.wellStrong : OL.Tint.well).color,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // The drawn field is 40 pt; its target is 44.
+            .padding(.vertical, 2)
+            .contentShape(.rect)
+        }
+        .buttonStyle(PadSidebarPressStyle())
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .accessibilityLabel("Search")
+        .accessibilityHint("Opens Search")
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("sidebar.find")
+    }
+}
+
+/// Increase Contrast edges the sidebar card.
+private struct PadSidebarEdge: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if contrast == .increased {
+            RoundedRectangle(cornerRadius: PadLayout.sidebarRadius, style: .continuous)
+                .strokeBorder(OL.line, lineWidth: 1)
+        }
+    }
+}
+
+// MARK: - The sliding well
+
+/// Where the row on show is, for the one well that slides between rows.
+private struct PadSelectionKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// The selection well: one rounded well (the ink at .12) under the row on
+/// show, which slides to the next one (`OLStyle.snappy`), or with Reduce
+/// Motion fades out of one row and into the next.
+private struct PadSelectionWell: ViewModifier {
+    @Environment(\.olStyle) private var style
+
+    func body(content: Content) -> some View {
+        content.backgroundPreferenceValue(PadSelectionKey.self) { anchor in
+            GeometryReader { geo in
+                if let anchor {
+                    let rect = geo[anchor]
+                    let well = RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(OL.Tint.tabSelected.color)
+                        .frame(width: rect.width, height: rect.height)
+                        .offset(x: rect.minX, y: rect.minY)
+                    if style.reduceMotion {
+                        ZStack(alignment: .topLeading) {
+                            well.id(rect.minY).transition(.opacity)
+                        }
+                        .animation(OLStyle.crossFade, value: rect)
+                    } else {
+                        well.animation(OLStyle.snappy, value: rect)
+                    }
+                }
+            }
+        }
+    }
+}

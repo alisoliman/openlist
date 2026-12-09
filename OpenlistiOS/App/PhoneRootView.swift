@@ -31,6 +31,9 @@ private struct PhoneShell: View {
     /// Where the phone was, for the system to put back if it ends the app in
     /// the background.
     @SceneStorage("phone.place") private var savedPlace: Data?
+    /// The window's width, for the sidebar's least (`PadLayout.leastWidth`);
+    /// until measured, wide enough.
+    @State private var windowWidth: CGFloat = .infinity
 
     var body: some View {
         @Bindable var navigator = env.navigator
@@ -41,6 +44,7 @@ private struct PhoneShell: View {
                 dockWorkspace
             }
         }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
         .environment(\.olActionDockHeight, screenBars.report)
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts(usesSidebar: usesSidebar) }
@@ -126,13 +130,14 @@ private struct PhoneShell: View {
                        set: { navigator.cover = $0 })
     }
 
-    /// The sidebar whenever the window is regular width, whatever the
-    /// device: the layout follows the space it has (Layout › Size classes:
-    /// "Determine layout based on size classes, not device type or
-    /// orientation"), so a wide iPad window, an iPad's Split View at its
-    /// larger size and iPhone Duo's inner display all get it.
+    /// The sidebar whenever the window is regular width and holds a phone's
+    /// measure beside it, whatever the device: the layout follows the space
+    /// it has (Layout › Size classes: "Determine layout based on size
+    /// classes, not device type or orientation"), so a wide iPad window in
+    /// either orientation and an iPad's Split View at its larger size get
+    /// it, and Slide Over and a narrow Split View the dock.
     private var usesSidebar: Bool {
-        widthClass == .regular
+        widthClass == .regular && windowWidth >= PadLayout.leastWidth
     }
 
     private var dockWorkspace: some View {
@@ -215,12 +220,9 @@ struct PhoneTabStack: View {
             .environment(env)
             .environment(\.showsWorkspaceToolbar, showsWorkspaceToolbar)
             .environment(\.olSidebarTopBar, sidebarTopBar(for: route, in: path))
-            .navigationBarBackButtonHidden(showsWorkspaceToolbar)
-            .toolbar {
-                if showsWorkspaceToolbar {
-                    PadWorkspaceToolbar(navigator: env.navigator)
-                }
-            }
+            // Beside the iPad's sidebar, the page takes the main column's
+            // measure (`PadLayout`); a sheet's screen from it doesn't.
+            .environment(\.olPadPages, showsWorkspaceToolbar ? Self.padPages(route ?? env.navigator.root(of: tab)) : [])
             // Beside the iPad's sidebar, the task opened from the page on
             // top sits in a column beside it (`PadTaskColumnHost`), its row lit.
             .modifier(PadTaskColumnHost(tab: tab, page: route, isWorkspace: showsWorkspaceToolbar))
@@ -241,11 +243,17 @@ struct PhoneTabStack: View {
 
     @ViewBuilder private var root: some View {
         switch tab {
-        case .today:
-            // A wide iPad window sets the day's tasks and hours side by side.
-            if showsWorkspaceToolbar { PadToday { TodayScreen() } } else { TodayScreen() }
+        case .today: TodayScreen()
         case .lists: ListsScreen()
         case .calendar: calendar
+        }
+    }
+
+    /// The screens `route`'s page shows: Calendar's root holds both depths.
+    static func padPages(_ route: PhoneRoute) -> Set<String> {
+        switch route {
+        case .calendar, .timeline: [PhoneRoute.calendar.screenIdentifier, PhoneRoute.timeline.screenIdentifier]
+        default: [route.screenIdentifier]
         }
     }
 
@@ -378,10 +386,11 @@ private struct KeyboardShortcuts: View {
             newTask: { navigator.open(.capture(navigator.captureRequest)) },
             find: { if usesSidebar { navigator.show(.find("")) } else { navigator.open(.find("")) } },
             select: { navigator.select($0) },
-            settings: { navigator.open(.settings) })
+            settings: { navigator.open(.settings) },
+            places: usesSidebar ? [.today, .calendar, .lists] : PhoneTab.allCases)
         ZStack {
             if !Self.menuBarHasThem {
-                ForEach(Array(PhoneTab.allCases.enumerated()), id: \.element) { index, tab in
+                ForEach(Array(shortcuts.places.enumerated()), id: \.element) { index, tab in
                     Button(tab.title) { shortcuts.select(tab) }
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                 }
