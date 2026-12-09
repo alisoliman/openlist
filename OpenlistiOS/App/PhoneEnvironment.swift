@@ -83,6 +83,8 @@ final class PhoneEnvironment {
     /// as the app goes to the background. None for a review session or a
     /// test, which leave the system's index alone.
     @ObservationIgnored private(set) var spotlight: SpotlightIndex?
+    /// Focus's pomodoro, running its rounds and breaks while Focus is on.
+    let focus: PhoneFocus
 
     /// - Parameters:
     ///   - seedsReviewFixture: whether an empty review-session library gets the
@@ -115,6 +117,10 @@ final class PhoneEnvironment {
                                                                     adoptsOpenSession: { [presence] session in presence.adopts(session) }))
         navigator = PhoneNavigator()
         actions = PhoneActions(store: store, settings: settings, calendar: calendar, clock: clock)
+        focus = PhoneFocus(calendar: calendar, clock: clock, defaults: calendarDefaults) { [actions] text, failed in
+            actions.tray.show(text, icon: failed ? "exclamationmark.circle" : "checkmark.circle",
+                              tone: failed ? .danger : .accent, seconds: 5)
+        }
         links = PhoneLinkRouter(store: store, navigator: navigator, libraryID: libraryID)
         // The Say tasks control shows when a capture is listening.
         VoiceCapture.listeningChanged = { SayTasksState.set(listening: $0) }
@@ -301,6 +307,8 @@ final class PhoneEnvironment {
         // Only now is the work in hand known: a sync before would end the
         // activity of work still running.
         liveActivity?.isReady = true
+        // Focus as the last run left it, once the work it was on is known.
+        focus.restore()
         // After the calendar, so the first snapshot has the day's plan.
         widgetPublisher.refreshNow(now: clock.now)
         links.storeReady()
@@ -437,6 +445,8 @@ final class PhoneEnvironment {
         takeSharedCaptures()
         widgetPublisher.refreshNow(now: clock.now)
         liveActivity?.sync()
+        // A phase that ended while the app was away is only read again.
+        focus.sync()
         notify(.becameActive)
     }
 

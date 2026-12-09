@@ -14,8 +14,10 @@ import SwiftUI
 ///
 /// The rounds are 25 minutes of focus and 5 of break, four of them, read
 /// with the shared `Pomodoro` from what the work session recorded, as the
-/// Live Activity and the widgets read them: a break is a pause with
-/// `Pomodoro.breakReason`. Dark in both appearances.
+/// Live Activity, the widgets and the Mac read them: a break is a pause with
+/// `Pomodoro.breakReason`. `PhoneFocus` runs them: a round's end pauses the
+/// work for its break, the break's end sets it going again. Focus goes once
+/// its task is done or no longer the work. Dark in both appearances.
 struct FocusScreen: View {
     @Environment(PhoneEnvironment.self) private var env
 
@@ -47,9 +49,12 @@ private struct FocusPage: View {
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var timerSize: CGFloat = 72
+    /// The task was just ticked off here: Focus goes once the tick lands.
+    @State private var finishing = false
 
     var body: some View {
         let work = PhoneWork(env: env, now: now)
+        let focus = env.focus
         VStack(spacing: 0) {
             HStack {
                 circleButton("chevron.down", label: "Minimise", size: 44, glyph: 17) { env.navigator.dismissCover() }
@@ -79,11 +84,21 @@ private struct FocusPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .modifier(ScreenRoot())
+        // Work on a task here is Focus's: its rounds and breaks run from now on.
+        .onChange(of: work.state == .planned ? nil : work.task?.id, initial: true) { _, id in
+            if let id { focus.open(id) }
+        }
+        // Its task done, switched or stopped elsewhere: Focus goes.
+        .onChange(of: focus.taskID) { old, new in
+            if old != nil, new == nil, !finishing { env.navigator.dismissCover() }
+        }
     }
 
     // MARK: The session
 
+    /// The work's pomodoro, read as the widgets and the Mac read it.
     private func pomodoro(_ task: Block, work: PhoneWork) -> Pomodoro {
+        if let reading = env.focus.pomodoro(for: task.id, at: now) { return reading }
         let breakSince = work.state == .paused ? PhoneLiveActivity.breakStart(of: task, store: env.store) : nil
         return Pomodoro.at(recorded: work.workedMinutes * 60, running: work.state == .working, breakSince: breakSince, now: now)
     }
@@ -140,8 +155,9 @@ private struct FocusPage: View {
                 .stroke(FocusInk.text, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .padding(6)
-                // Linear over each second, so it drains without steps.
-                .animation(round.isPaused ? nil : .linear(duration: 1), value: fraction)
+                // Linear over each second, so it drains without steps; in a
+                // step a second with Reduce Motion.
+                .animation(round.isPaused || style.reduceMotion ? nil : .linear(duration: 1), value: fraction)
             VStack(spacing: 2) {
                 Text(Pomodoro.clock(left))
                     .font(.system(size: min(timerSize, 96), weight: .light).monospacedDigit())
@@ -149,17 +165,18 @@ private struct FocusPage: View {
                     .foregroundStyle(FocusInk.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .contentTransition(.numericText(countsDown: true))
+                    .contentTransition(style.reduceMotion ? .identity : .numericText(countsDown: true))
                     .animation(style.fading(OLStyle.snappy), value: Int(left.rounded(.up)))
-                    .accessibilityIdentifier("focus.timer")
                 Text(resting ? "Break · \(after)" : round.isPaused ? "Paused · \(after)" : after)
                     .font(OLFont.meta)
                     .foregroundStyle(FocusInk.text.opacity(0.6))
+                    .multilineTextAlignment(.center)
                     .contentTransition(.opacity)
             }
             .padding(.horizontal, 28)
         }
         .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("focus.timer")
         .accessibilityLabel(resting ? "Break" : round.isPaused ? "Paused" : "Focus")
         .accessibilityValue("\(Pomodoro.clock(left)) left, \(after)")
     }
@@ -192,7 +209,7 @@ private struct FocusPage: View {
                 Image(systemName: running ? "pause.fill" : "play.fill")
                     .font(.system(size: 28, weight: .bold))
                     .foregroundStyle(FocusInk.glyphOnText)
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(style.reduceMotion ? .identity : .symbolEffect(.replace))
                     .animation(style.fading(OLStyle.snappy), value: running)
                     .frame(width: 84, height: 84)
                     .background(FocusInk.text, in: .circle)
@@ -201,9 +218,9 @@ private struct FocusPage: View {
             .buttonStyle(OLPressStyle())
             .accessibilityLabel(running ? "Pause" : "Resume")
             .accessibilityIdentifier("working.pause")
-            circleButton(resting ? "forward.end" : "forward.end", label: resting ? "Skip break" : "Skip to break",
-                         size: 56, glyph: 20) {
+            circleButton("forward.end", label: resting ? "Skip break" : "Skip to break", size: 56, glyph: 20) {
                 if resting { env.actions.startWork(task) } else { skipToBreak() }
+                env.focus.sync()
             }
             .disabled(!resting && (!running || round.round >= Pomodoro.rounds && round.remaining(at: now) <= 0))
             .accessibilityIdentifier("focus.skip")
@@ -220,13 +237,17 @@ private struct FocusPage: View {
         let closing = env.actions.isClosing(item.id)
         return HStack(spacing: 12) {
             OLCheckbox(closing || item.isCompleted ? .done : .open, size: 20, title: item.displayTitle) {
+                // The task itself ticked off (a repeating one moves on to its
+                // next day rather than closing): Focus goes once the tick lands.
+                let finishes = open == nil && !closing && !task.isCompleted
+                if finishes { finishing = true }
                 env.actions.toggle(item)
-                // The task itself done: Focus goes once the tick has landed.
-                if open == nil, env.actions.isClosing(task.id) {
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 250 : 650))
-                        env.navigator.dismissCover()
-                    }
+                guard finishes else { return }
+                let focus = env.focus, navigator = env.navigator
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 250 : 650))
+                    focus.close()
+                    navigator.dismissCover()
                 }
             }
             .accessibilityIdentifier(open == nil ? "working.done" : "focus.step")
@@ -300,6 +321,7 @@ private struct FocusPage: View {
         } else {
             env.actions.startWork(task)
         }
+        env.focus.sync()
     }
 
     /// The round's break now: the work pauses with `Pomodoro.breakReason`,
@@ -312,6 +334,7 @@ private struct FocusPage: View {
     /// it up again.
     private func stop(_ task: Block) {
         let minutes = Int(env.calendar.trackedMinutes(for: task, now: env.now).rounded())
+        env.focus.close()
         env.calendar.stopWorking(now: env.now)
         env.calendar.dismissResume()
         let env = env
