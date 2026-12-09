@@ -171,6 +171,9 @@ let kept = NXFocus.Saved(focus: NXFocus(taskID: essay.id, round: 2, phase: .focu
 workbench.stopWork()
 workbench.checkFocus()
 check(workbench.focus == nil && workbench.savedFocus == nil, "and forgotten once it ends")
+// A relaunch finds the work kept, paused.
+_ = coordinator.start(task: essay)
+coordinator.pause(reason: "Openlist quit")
 workbench.restoreFocus(from: kept)
 check(workbench.focus?.round == 2 && workbench.focus?.isPaused == true && workbench.focus?.shrunk == true
       && abs((workbench.focus?.banked ?? 0) - 240) < 1, "a relaunch brings back its round and time, paused in the menu bar")
@@ -324,6 +327,18 @@ check(cascade0.cascades && cascade0.x == 3 && cascade0.width == 102 && cascade1.
 let sideBySide = CalendarFreeTime.lane(1, of: 2, in: 200)
 check(!sideBySide.cascades && sideBySide.x == 102 && sideBySide.width == 96, "with room, they sit side by side")
 check(CalendarFreeTime.lane(0, of: 1, in: 108) == (x: 3, width: 102, cascades: false), "alone, an item takes the day")
+let crowded = (0..<8).map { CalendarFreeTime.lane($0, of: 8, in: 108) }
+check(crowded.allSatisfy { $0.width >= CalendarFreeTime.cascadeMinimumWidth && $0.x + $0.width <= 105.01 }
+      && crowded[7].x > crowded[6].x,
+      "eight at once: the step shrinks so the last still shows 56pt, inside the day")
+check(CalendarFreeTime.cascadeOffset(top: 100, earlierTops: [100], height: 60) == CalendarFreeTime.cascadeTitleRoom,
+      "a later lane starting with an earlier one sits below its title")
+check(CalendarFreeTime.cascadeOffset(top: 100, earlierTops: [40], height: 60) == 0
+      && CalendarFreeTime.cascadeOffset(top: 100, earlierTops: [100], height: 30) == 0,
+      "but not when they start apart, nor when it's too short to give the room")
+let besideFirst = CalendarFreeTime.beside(1, in: 108), besideSecond = CalendarFreeTime.beside(2, in: 108)
+check(besideFirst.x == 54 && besideFirst.width == 51 && besideSecond.x > besideFirst.x && besideSecond.x + besideSecond.width == 105,
+      "too short to start lower, it moves over to the day's right half, beside the earlier title")
 check(CalendarFreeTime.titleLines(height: 60, padding: 6, line: 15) == 3 && CalendarFreeTime.titleLines(height: 20, padding: 6, line: 15) == 1,
       "a block's title takes the lines its height holds")
 check(CalendarFreeTime.workingHours(AvailabilityProfile(weekly: [2: [AvailabilityWindow(startMinute: 9 * 60, endMinute: 1440)]])) == "09:00–24:00",
@@ -339,15 +354,33 @@ check(store.meetingsWaitingInInbox().contains { $0.id == waitingNotes.id }, "whi
 
 // MARK: - Spotlight
 
-@MainActor final class RecordedIndex: SpotlightIndexing {
-    var domainDeletes = 0
-    var deleted: [String] = []
-    var indexed: [String] = []
-    func deleteDomain(_ domain: String, done: @escaping @Sendable () -> Void) { domainDeletes += 1; indexed = []; done() }
-    func delete(_ ids: [String], done: @escaping @Sendable () -> Void) { deleted += ids; indexed.removeAll { ids.contains($0) }; done() }
-    func index(_ entries: [SpotlightIndex.Entry], domain: String, done: @escaping @Sendable () -> Void) {
-        indexed += entries.map(\.id.uuidString).filter { !indexed.contains($0) }
-        done()
+/// Core Spotlight's stand-in: answers on a background queue, as the real
+/// index does, so a flush that waited on the main actor would stall.
+nonisolated final class RecordedIndex: SpotlightIndexing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var state = (domainDeletes: 0, deleted: [String](), indexed: [String]())
+    var domainDeletes: Int { lock.withLock { state.domainDeletes } }
+    var deleted: [String] { lock.withLock { state.deleted } }
+    var indexed: [String] { lock.withLock { state.indexed } }
+
+    private func later(_ change: @escaping @Sendable (RecordedIndex) -> Void, _ done: @escaping @Sendable () -> Void) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) {
+            change(self)
+            done()
+        }
+    }
+
+    func deleteDomain(_ domain: String, done: @escaping @Sendable () -> Void) {
+        later({ index in index.lock.withLock { index.state.domainDeletes += 1; index.state.indexed = [] } }, done)
+    }
+
+    func delete(_ ids: [String], done: @escaping @Sendable () -> Void) {
+        later({ index in index.lock.withLock { index.state.deleted += ids; index.state.indexed.removeAll { ids.contains($0) } } }, done)
+    }
+
+    func index(_ entries: [SpotlightEntry], domain: String, done: @escaping @Sendable () -> Void) {
+        let ids = entries.map(\.id.uuidString)
+        later({ index in index.lock.withLock { index.state.indexed += ids.filter { !index.state.indexed.contains($0) } } }, done)
     }
 }
 let spotlightSettings = AppSettings(defaults: defaults)
@@ -355,8 +388,11 @@ spotlightSettings.indexesTasksInSpotlight = true
 let recorded = RecordedIndex()
 let spotlight = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
 let findable = task("Water the herbs on the balcony")
-spotlight.refresh()
-spin(0.2)
+// Quitting just after launch: the first rebuild, flushed, lands without stalling.
+spotlight.refreshSoon(after: 30)
+let flushStarted = Date()
+check(spotlight.flush() && Date().timeIntervalSince(flushStarted) < 0.4 && !spotlight.isPending,
+      "a flush as Openlist quits lands the first launch's rebuild at once, with nothing left pending")
 check(recorded.domainDeletes == 1 && recorded.indexed.contains(findable.id.uuidString), "a launch's first refresh rebuilds the domain")
 check(!recorded.indexed.contains(first.id.uuidString), "done tasks aren't indexed")
 check(!recorded.indexed.contains(shelvedTask.id.uuidString), "nor those in an archived list")
@@ -367,15 +403,39 @@ check(SpotlightIndex.entries([findable], lists: [home.id: "Home"]) == [Spotlight
 store.toggleCompletion(findable)
 store.save()
 spotlight.refresh()
-check(recorded.deleted.contains(findable.id.uuidString), "a task done since leaves the index")
+spotlight.flush()
+check(recorded.deleted.contains(findable.id.uuidString) && !recorded.indexed.contains(findable.id.uuidString),
+      "a task done since leaves the index, waited for before a quit goes on")
+// Two refreshes in quick succession: the newer one wins, the older never lands over it.
+let briefly = task("Here a moment")
+spotlight.refresh()
+_ = store.trashBlocks([briefly])
+spotlight.refresh()
+spotlight.flush()
+check(!recorded.indexed.contains(briefly.id.uuidString), "a refresh overtaken by a newer one doesn't put back what the newer one took away")
 let relaunched = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
 relaunched.refresh()
-spin(0.2)
+relaunched.flush()
 check(recorded.domainDeletes == 2, "the next launch reconciles by rebuilding, whatever changed while Openlist was closed")
 spotlightSettings.indexesTasksInSpotlight = false
 relaunched.refresh()
 relaunched.refresh()
+relaunched.flush()
 check(recorded.domainDeletes == 3 && recorded.indexed.isEmpty, "turned off, the domain is emptied, once")
+
+// MARK: - Widgets leave waiting meetings out
+
+let beforeMeeting = WidgetSnapshotPublisher(store: store).buildSnapshot()
+let dueToday = MeetingNotes(title: "Ops sync", summary: "", actionItems: [.init(title: "Send the ops notes today", day: .now)],
+                            transcript: "Send the ops notes today.", startedAt: .now, duration: 600, usedIntelligence: true)
+let opsNotes = store.createMeeting(from: dueToday, deviceID: nil)!
+let withMeeting = WidgetSnapshotPublisher(store: store).buildSnapshot()
+check(!withMeeting.todayItems.contains { $0.title == "Send the ops notes today" } && withMeeting.dueTodayCount == beforeMeeting.dueTodayCount
+      && withMeeting.totalOpenCount == beforeMeeting.totalOpenCount && !withMeeting.lists.contains { $0.title == "Ops sync" },
+      "a waiting meeting's action items stay out of the widgets until it's filed")
+_ = store.fileMeeting(opsNotes, under: home)
+check(WidgetSnapshotPublisher(store: store).buildSnapshot().todayItems.contains { $0.title == "Send the ops notes today" },
+      "and come in once it is")
 
 // MARK: - Meeting notes kept
 
@@ -434,5 +494,43 @@ for moved in [movedA, movedB] {
     agentLog.record(.moved, taskID: moved.id, title: moved.text, agent: "Claude", before: before, after: AgentTaskState(moved))
 }
 check(agentLog.undoAll() == 2 && agentLog.review == nil && movedA.dueDate == nil && movedB.dueDate == nil, "Undo all puts every change back")
+
+// MARK: - A kept step's beat
+
+let beat = NXStepOffer()
+beat.assumesAvailable = true
+beat.suggest = { _, _ in ["Book flights", "Pack"] }
+let lisbon = task("Plan the Lisbon trip")
+beat.ask(.task(lisbon.id), title: "Plan the Lisbon trip", after: 0)
+spin(0.2)
+beat.keep(beat.steps[0].id) { _ in }
+check(beat.shows(.task(lisbon.id)) && beat.steps.first?.kept == true, "a kept step stays while its ring goes solid")
+beat.dismissAll()
+check(beat.shows(.task(lisbon.id)) && beat.steps.map(\.text) == ["Book flights"], "Dismiss doesn't cut its beat short")
+beat.settle(beat.steps[0].id)
+check(!beat.shows(.task(lisbon.id)), "then it settles and the offer ends")
+
+// MARK: - Quitting
+
+workbench.openFocus(on: essay.id)
+let started = workbench.focus!.runningSince!
+// As kept when the round started, twenty minutes ago.
+NXFocus.Saved.write(NXFocus(taskID: essay.id, round: 1, runningSince: started.addingTimeInterval(-1200)), to: defaults,
+                    at: started.addingTimeInterval(-1200))
+workbench.focus?.runningSince = started.addingTimeInterval(-1200)
+let meetingBeforeQuit = workbench.meeting
+meetingBeforeQuit.review(.recording(since: .now))
+NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+spin(0.2)
+let keptAtQuit = workbench.savedFocus
+check(keptAtQuit.map { abs($0.savedAt.timeIntervalSinceNow) < 2 } == true, "quitting keeps Focus with the time it quit")
+check(meetingBeforeQuit.phase == .idle, "and stops a recording")
+workbench.focus = nil
+workbench.restoreFocus(from: keptAtQuit)
+check(workbench.focus.map { abs($0.banked - 1200) < 3 } == true, "so a relaunch picks up twenty minutes in, not at 25:00")
+workbench.focus = nil
+NXFocus.Saved.write(NXFocus(taskID: lisbon.id, runningSince: .now), to: defaults)
+workbench.restoreFocus(from: workbench.savedFocus)
+check(workbench.focus == nil && workbench.savedFocus == nil, "kept Focus on a task that isn't the work is forgotten")
 
 print("✅ \(checks) Mac 2030 checks passed")
