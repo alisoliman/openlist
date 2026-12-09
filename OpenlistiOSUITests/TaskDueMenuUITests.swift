@@ -67,6 +67,27 @@ final class TaskDueMenuUITests: XCTestCase {
         snapshot(app, "date-sheet-deadline")
         app.buttons["Back"].tap()
         XCTAssertTrue(app.buttons["dateSheet.tonight"].waitForExistence(timeout: 5))
+
+        // Repeat changes the task with the sheet still up: its toast and
+        // Undo are on the sheet, within reach.
+        app.buttons["dateSheet.repeat"].tap()
+        let daily = app.buttons["Every day"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 5))
+        daily.tap()
+        let undo = app.buttons["tray.action"]
+        XCTAssertTrue(app.staticTexts["Repeats every day"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("dateSheet").exists, "The sheet stays up")
+        XCTAssertTrue(undo.isHittable, "Its Undo is on the sheet, not behind it")
+        undo.tap()
+
+        // Set takes the day already shown.
+        app.buttons["dateSheet.deadline"].tap()
+        let set = app.buttons["dateSheet.setDeadline"]
+        XCTAssertTrue(set.waitForExistence(timeout: 5))
+        set.tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
+        let toast = app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Due '")).firstMatch
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
     }
 
     /// Tonight dates a task this evening, from the row's long-press menu,

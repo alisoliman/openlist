@@ -922,16 +922,27 @@ struct CaptureScreen: View {
     /// The first task added goes where the + was dropped: after the row it
     /// was let go under, or above the first, in that row's list.
     private func place(_ block: Block) {
-        guard !placed, let anchorID = request.placeAfter ?? request.placeBefore,
-              let anchor = env.store.block(id: anchorID), let listID = block.listID, anchor.listID == listID else { return }
+        guard !placed, request.placeAfter ?? request.placeBefore != nil else { return }
         placed = true
-        let siblings = env.store.children(of: anchor.parentID, listID: listID).filter { $0.id != block.id }
-        let above: Block? = if request.placeAfter != nil {
+        Self.place(block, after: request.placeAfter, before: request.placeBefore, in: env.store)
+    }
+
+    /// Moves `block` beside the row the + was let go by: after `after`, or
+    /// above `before`, as that row's sibling. Nothing when that row is gone
+    /// or in another list.
+    @discardableResult
+    static func place(_ block: Block, after: UUID?, before: UUID?, in store: Store) -> Bool {
+        guard let anchorID = after ?? before, let anchor = store.block(id: anchorID),
+              let listID = block.listID, anchor.listID == listID else { return false }
+        let siblings = store.children(of: anchor.parentID, listID: listID).filter { $0.id != block.id }
+        let above: Block? = if after != nil {
             siblings.firstIndex { $0.id == anchor.id }.flatMap { $0 + 1 < siblings.count ? siblings[$0 + 1] : nil }
         } else {
             anchor
         }
-        if env.store.move(block, toParent: anchor.parentID, above: above, in: listID) { env.store.save() }
+        guard store.move(block, toParent: anchor.parentID, above: above, in: listID) else { return false }
+        store.save()
+        return true
     }
 
     /// The heading typed, where the + was dropped, with Undo.

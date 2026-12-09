@@ -141,6 +141,7 @@ final class TaskSwipeUITests: XCTestCase {
             XCTAssertTrue(app.buttons[item].exists, "The menu offers \(item)")
         }
         XCTAssertFalse(app.screen("screen.taskDetail").exists, "The finger lifting doesn't open the task")
+        XCTAssertEqual(app.buttons["lift.more"].label, "More dates")
         snapshot(app, "long-press-menu")
         app.buttons["lift.Flag"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Flagged “\(title)”"].waitForExistence(timeout: 5))
@@ -149,6 +150,51 @@ final class TaskSwipeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["lift.more"].waitForExistence(timeout: 5))
         app.buttons["lift.more"].tap()
         XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5), "More opens the date sheet")
+    }
+
+    /// The lifted row's menu does what it says, each with Undo where it
+    /// changes the task: a tile, Copy link, Move to list…, Move to Trash,
+    /// and Start focus.
+    @MainActor
+    func testTheLiftedRowsMenuActs() {
+        let app = launch("list:Reading")
+        let title = "Start Piranesi"
+        func hold() {
+            app.buttons[title].press(forDuration: 1)
+            XCTAssertTrue(app.screen("lift").waitForExistence(timeout: 5))
+        }
+        hold()
+        app.buttons["lift.tmrw"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(app.buttons["task.due.\(title)"].waitForNonExistence(timeout: 5), "Undo takes the day back off")
+
+        hold()
+        if app.buttons["lift.Copy link"].exists {
+            app.buttons["lift.Copy link"].tap()
+            XCTAssertTrue(app.screen("tray").staticTexts["Copied a link to “\(title)”"].waitForExistence(timeout: 5))
+            hold()
+        }
+        app.buttons["lift.Move to list…"].tap()
+        let picker = app.waitForScreen("screen.listPicker")
+        let kyoto = picker.buttons["Weekend in Kyoto"]
+        XCTAssertTrue(kyoto.waitForExistence(timeout: 5))
+        kyoto.tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “\(title)” to Weekend in Kyoto"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 5))
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5), "Undo brings it back")
+
+        hold()
+        app.buttons["lift.Move to Trash"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “\(title)” to Trash"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 5))
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
+
+        hold()
+        app.buttons["lift.Start focus"].tap()
+        app.waitForScreen("screen.working", timeout: 20)
     }
 
     @MainActor

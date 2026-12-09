@@ -320,6 +320,63 @@ struct InteractionLogicTests {
         #expect(page.last?.request.listID == list && page.last?.request.makesHeading == true)
     }
 
+    // MARK: Capture
+
+    /// A task let go between rows goes between them: after the row above,
+    /// or above the first.
+    @Test func captureAddsWhereThePlusWasLetGo() throws {
+        let phone = try TestPhone(seeded: true)
+        let kyoto = try #require(phone.list("Weekend in Kyoto"))
+        let top = phone.store.children(of: nil, listID: kyoto.id)
+        #expect(top.count >= 2)
+        let added = try phone.store.saveCapture(.init(title: "Buy yen"), destinationID: kyoto.id)
+        #expect(CaptureScreen.place(added, after: top[0].id, before: nil, in: phone.store))
+        var order = phone.store.children(of: nil, listID: kyoto.id).map(\.id)
+        #expect(order.firstIndex(of: added.id) == 1, "Right after the first row")
+
+        let first = try phone.store.saveCapture(.init(title: "Check the forecast"), destinationID: kyoto.id)
+        #expect(CaptureScreen.place(first, after: nil, before: top[0].id, in: phone.store))
+        order = phone.store.children(of: nil, listID: kyoto.id).map(\.id)
+        #expect(order.first == first.id, "Above the first")
+
+        let elsewhere = try phone.store.saveCapture(.init(title: "Elsewhere"), destinationID: nil)
+        #expect(!CaptureScreen.place(elsewhere, after: top[0].id, before: nil, in: phone.store),
+                "A row in another list isn't a place for it")
+    }
+
+    /// A heading made from the + comes with Undo, which takes it out.
+    @Test func aHeadingFromThePlusCanBeUndone() throws {
+        let phone = try TestPhone(seeded: true)
+        let kyoto = try #require(phone.list("Weekend in Kyoto"))
+        let heading = phone.store.appendBlock(kind: .heading2, text: "Food", to: DocumentContext(listID: kyoto.id))
+        phone.env.actions.reportHeading(heading)
+        #expect(phone.env.tray.message?.text == "Added heading “Food”")
+        phone.env.tray.performAction()
+        #expect(phone.store.block(id: heading.id) == nil)
+    }
+
+    /// Words kept as text stay words: no date, no list, and the title keeps them.
+    @Test func captureKeepsWordsAsText() {
+        let now = TestClock.mockupNow
+        let parse = CaptureParse("Read Tomorrow and Tomorrow", parsesDates: true, reference: now)
+        #expect(parse.first(.date) != nil)
+        let kept = CaptureParse("Read Tomorrow and Tomorrow", parsesDates: true, reference: now,
+                                literals: [CaptureParse.literal("Tomorrow")])
+        #expect(kept.first(.date) == nil)
+        #expect(kept.title.contains("Tomorrow"))
+    }
+
+    /// The date sheet's typed box in Capture: "next week 9am" is that day
+    /// at nine.
+    @Test func captureReadsATypedDate() throws {
+        let calendar = TestClock.calendar, now = TestClock.mockupNow
+        let when = try #require(DateParser.parseWhen("next week 9am", reference: now, calendar: calendar))
+        let due = CaptureDueDate(when, calendar: calendar)
+        let snapshot = due.snapshot(CaptureParse("Book a haircut", reference: now), defaultDay: nil, calendar: calendar)
+        #expect(snapshot.includesTime)
+        #expect(snapshot.date.map { calendar.component(.hour, from: $0) } == 9)
+    }
+
     // MARK: Voice (`PhoneVoice`)
 
     @Test func voiceReadsATaskItsStepsAndANote() throws {
