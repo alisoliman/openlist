@@ -147,14 +147,10 @@ extension Store {
         save()
     }
 
-    /// "Next week": the coming Monday, whichever day the week starts on here.
-    /// When that Monday is tomorrow it's the one after, so it never repeats Tomorrow.
+    /// "Next week": the coming Monday, or the one after when that's tomorrow
+    /// (`TaskWhen.nextWeekDay`, which the date panel shares).
     static func nextWeekDay(from now: Date = .now, calendar: Calendar = .current) -> Date {
-        let today = calendar.startOfDay(for: now)
-        guard let monday = calendar.nextDate(after: today, matching: DateComponents(weekday: 2), matchingPolicy: .nextTime)
-        else { return calendar.date(byAdding: .day, value: 7, to: today) ?? today }
-        guard calendar.dateComponents([.day], from: today, to: monday).day == 1 else { return monday }
-        return calendar.date(byAdding: .day, value: 7, to: monday) ?? monday
+        TaskWhen.nextWeekDay(from: now, calendar: calendar)
     }
 
     func setReminder(_ date: Date?, for block: Block) {
@@ -167,6 +163,8 @@ extension Store {
         // A repeating task needs a date to repeat from.
         if rule != nil, block.dueDate == nil {
             block.dueDate = Calendar.current.startOfDay(for: .now)
+            // It has a day now, so it's no longer Someday.
+            block.somedayChosen = false
         }
         block.recurrence = rule?.anchored(to: block.dueDate)
         block.touch()

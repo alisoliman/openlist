@@ -113,10 +113,11 @@ do {
 }
 
 do {
-    // "next monday" skips ahead rather than picking the nearest one.
+    // "next monday" is the Monday after the coming one, as the owner's date
+    // panel reads it (OneClickDate's parse()).
     let parsed = DateParser.parse("review next monday", reference: reference)
     let d = day(parsed.date)
-    check(d?.day == 8, "next monday", describe(parsed.date))
+    check(d?.day == 15, "next monday", describe(parsed.date))
 }
 
 do {
@@ -679,9 +680,31 @@ do {
           "next week is the coming Monday, as capture reads it")
     check(typed("mon") == .day(on(7), calendar: designCalendar) && typed("monday") == typed("mon") && typed("thurs") == .day(on(10), calendar: designCalendar),
           "weekday names, whole or from three letters")
-    check(typed("sat") == .day(on(5), calendar: designCalendar), "today's weekday is today, as capture reads it")
-    check(typed("next fri") == .day(on(11), calendar: designCalendar) && typed("next sat") == .day(on(12), calendar: designCalendar),
-          "next <weekday> is the coming one, never today")
+    // The owner's prototype on Saturday 5: "fri" is Fri 11, "next fri" a week
+    // after (Fri 18), and today's weekday a week on, never today.
+    check(typed("fri") == .day(on(11), calendar: designCalendar), "fri is the coming Friday")
+    check(typed("sat") == .day(on(12), calendar: designCalendar), "today's weekday is a week on, never today")
+    check(typed("next fri") == .day(on(18), calendar: designCalendar) && typed("next sat") == .day(on(12), calendar: designCalendar)
+          && typed("next sun") == .day(on(13), calendar: designCalendar), "next <weekday> is a week after the coming one")
+    check(typed("next we") == nil, "next we may still become next wednesday")
+    check(typed("next wed") == .day(on(16), calendar: designCalendar) && typed("next wednesday") == typed("next wed"),
+          "next wed is Wednesday a week after the coming one")
+    check(typed("next wee") == .day(on(7), calendar: designCalendar) && typed("next w") == typed("next week"),
+          "next w and next wee are next week")
+    // Capture reads weekdays the same way as the panel.
+    check(DateParser.parse("call mum fri", reference: saturday, calendar: designCalendar).date == on(11)
+          && DateParser.parse("call mum next fri", reference: saturday, calendar: designCalendar).date == on(18)
+          && DateParser.parse("call mum sat", reference: saturday, calendar: designCalendar).date == on(12)
+          && DateParser.parse("call mum this sat", reference: saturday, calendar: designCalendar).date == on(5),
+          "capture's weekdays match the panel's; \"this sat\" on a Saturday is today")
+    // The panel's calendar is the one every phrase is read in.
+    var farEast = Calendar(identifier: .gregorian)
+    farEast.timeZone = TimeZone(identifier: "Pacific/Kiritimati")!
+    let farDay = farEast.date(from: DateComponents(year: 2026, month: 12, day: 25))!
+    check(DateParser.parseWhen("25 dec", reference: saturday, calendar: farEast) == .day(farDay, calendar: farEast)
+          && DateParser.parseWhen("in 3 days", reference: saturday, calendar: farEast)?.date.map(farEast.startOfDay(for:))
+              == DateParser.parseWhen("in 3 days", reference: saturday, calendar: farEast)?.date,
+          "the panel reads every phrase in the calendar it's given")
     check(typed("25 dec") == .day(on(25), calendar: designCalendar) && typed("dec 25") == typed("25 dec"), "a day and month")
     check(typed("dec 25 3pm") == TaskWhen(date: on(25, 15), includesTime: true), "a day and month with a time")
     check(typed("in 3 days") == .day(on(8), calendar: designCalendar), "any whole phrase capture reads")
@@ -730,6 +753,13 @@ do {
           "a time for a Someday task plans it today")
     check(timed.withoutTime(calendar: designCalendar) == .day(on(7), calendar: designCalendar), "Any time drops the time")
     check(TaskWhen.nextWeek(now: on(7, 9), calendar: designCalendar) == .day(on(14), calendar: designCalendar), "next week from a Monday is the next Monday")
+    check(TaskWhen.nextWeek(now: on(6, 9), calendar: designCalendar) == .day(on(14), calendar: designCalendar)
+          && DateParser.parseWhen("next week", reference: on(6, 9), calendar: designCalendar) == .day(on(14), calendar: designCalendar),
+          "next week from a Sunday skips tomorrow's Monday, so it never repeats Tomorrow")
+    check(TaskWhen(date: on(5, 20), includesTime: true, isEvening: true).label(now: saturday, calendar: designCalendar) == "Tonight · 20:00"
+          && TaskWhen(date: on(6, 20), includesTime: true, isEvening: true).label(now: saturday, calendar: designCalendar)
+              == "Tomorrow · Evening · 20:00",
+          "an evening keeps its time in the chip")
 }
 
 do {
@@ -778,6 +808,17 @@ do {
     check(Recurrence.daily.movingSchedule(from: on(7), to: thursday, calendar: designCalendar) == nil
           && Recurrence.daily.moveFromNowOnTitle(from: on(7), to: thursday, calendar: designCalendar) == nil, "a daily rule has no day to move")
     check(Recurrence.weekdaysOnly.movingSchedule(from: on(7), to: thursday, calendar: designCalendar) == nil, "a rule on several days only moves this time")
+    // A rule with no day of its own, moved to the same weekday or day of the month, isn't changed.
+    check(Recurrence.weekly.movingSchedule(from: on(7), to: on(14), calendar: designCalendar) == nil
+          && Recurrence.weekly.moveFromNowOnTitle(from: on(7), to: on(14), calendar: designCalendar) == nil,
+          "an every-week rule moved Monday to Monday asks nothing")
+    check(Recurrence.weekly.movingSchedule(from: on(7), to: thursday, calendar: designCalendar)?.weekdays == [5],
+          "an every-week rule moved to Thursday repeats on Thursdays")
+    let unpinned = Recurrence.monthly
+    let nextMonth = designCalendar.date(from: DateComponents(year: 2027, month: 1, day: 5))!
+    check(unpinned.movingSchedule(from: on(5), to: nextMonth, calendar: designCalendar) == nil
+          && unpinned.moveFromNowOnTitle(from: on(5), to: nextMonth, calendar: designCalendar) == nil,
+          "a monthly rule moved to the same day of the month asks nothing")
     let monthly = Recurrence.monthly.anchored(to: on(5), calendar: designCalendar)
     check(monthly.movingSchedule(from: on(5), to: on(12), calendar: designCalendar)?.dayOfMonth == 12
           && monthly.moveFromNowOnTitle(from: on(5), to: on(12), calendar: designCalendar) == "Repeat on the 12th from now on",

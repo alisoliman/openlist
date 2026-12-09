@@ -112,15 +112,20 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
         var copy = self
         switch frequency {
         case .weekly:
-            let old = calendar.component(.weekday, from: originalDue)
-            guard weekdays.isEmpty || weekdays == [old] else { return nil }
-            copy.weekdays = [calendar.component(.weekday, from: newDay)]
+            // A rule with no days of its own repeats on the occurrence's weekday.
+            let old = weekdays.isEmpty ? [calendar.component(.weekday, from: originalDue)] : weekdays
+            let new = calendar.component(.weekday, from: newDay)
+            guard old.count == 1, old != [new] else { return nil }
+            copy.weekdays = [new]
         case .monthly:
-            copy.dayOfMonth = calendar.component(.day, from: newDay)
+            // A rule with no day of its own repeats on the occurrence's day.
+            let new = calendar.component(.day, from: newDay)
+            guard (dayOfMonth ?? calendar.component(.day, from: originalDue)) != new else { return nil }
+            copy.dayOfMonth = new
         case .daily, .yearly:
             return nil
         }
-        return copy == self ? nil : copy
+        return copy
     }
 
     /// PhoneRepeatMove's second choice for moving an occurrence due

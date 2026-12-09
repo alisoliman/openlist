@@ -145,12 +145,14 @@ extension Store {
     }
 
     /// "Move all to today": every leftover to today, each keeping its time,
-    /// an evening one to tonight, as one Undo step. Returns how many moved.
+    /// an evening one to tonight (with its time too), as one Undo step.
+    /// Returns how many moved.
     @discardableResult
     func moveLeftoversToToday(now: Date = .now, undoManager: UndoManager? = nil) -> Int {
         let today = Calendar.current.startOfDay(for: now)
         return changeFields(of: leftoverTasks(now: now), undoManager: undoManager, actionName: "Move to Today") { task in
-            applyWhen(task.isEvening ? .evening(of: today) : task.when.moved(to: today), to: task, now: now)
+            let moved = task.when.moved(to: today)
+            applyWhen(TaskWhen(date: moved.date, includesTime: moved.includesTime, isEvening: task.isEvening), to: task, now: now)
         }.count
     }
 

@@ -67,12 +67,21 @@ nonisolated struct TaskWhen: Hashable, Sendable {
         TaskWhen(date: calendar.startOfDay(for: day), isEvening: true)
     }
 
-    /// "Next week": the coming Monday, never today, as typed capture reads it.
+    /// "Next week" (`nextWeekDay`), as the panel's tile, Snooze and typed
+    /// dates all read it.
     static func nextWeek(now: Date = .now, calendar: Calendar = .current) -> TaskWhen {
+        .day(nextWeekDay(from: now, calendar: calendar), calendar: calendar)
+    }
+
+    /// "Next week": the coming Monday, whichever day the week starts on here.
+    /// When that Monday is tomorrow it's the one after, so it never repeats
+    /// Tomorrow.
+    static func nextWeekDay(from now: Date = .now, calendar: Calendar = .current) -> Date {
         let today = calendar.startOfDay(for: now)
-        let weekday = calendar.component(.weekday, from: today)
-        let delta = (2 - weekday + 7) % 7
-        return .day(calendar.date(byAdding: .day, value: delta == 0 ? 7 : delta, to: today) ?? today, calendar: calendar)
+        guard let monday = calendar.nextDate(after: today, matching: DateComponents(weekday: 2), matchingPolicy: .nextTime)
+        else { return calendar.date(byAdding: .day, value: 7, to: today) ?? today }
+        guard calendar.dateComponents([.day], from: today, to: monday).day == 1 else { return monday }
+        return calendar.date(byAdding: .day, value: 7, to: monday) ?? monday
     }
 
     // MARK: Changing it, as the date panel does
@@ -112,14 +121,17 @@ nonisolated struct TaskWhen: Hashable, Sendable {
 
     /// The short words a row's date chip shows, as the design's `label()`:
     /// "Today", "Tomorrow", "Yesterday", "Fri 11 · 15:00", "Tonight",
-    /// "Someday", "No date"; a day past the next two weeks is "8 Jan".
+    /// "Tonight · 20:00", "Someday", "No date"; a day past the next two
+    /// weeks is "8 Jan".
     func label(now: Date = .now, calendar: Calendar = .current) -> String {
         if isSomeday { return "Someday" }
         guard let date else { return "No date" }
         let offset = Self.dayOffset(from: now, to: date, calendar: calendar)
-        if isEvening { return offset == 0 ? "Tonight" : "\(Self.shortDay(date, offset: offset, now: now, calendar: calendar)) · Evening" }
-        let day = Self.shortDay(date, offset: offset, now: now, calendar: calendar)
-        return includesTime ? "\(day) · \(Self.clock(date, calendar: calendar))" : day
+        let time = includesTime ? " · \(Self.clock(date, calendar: calendar))" : ""
+        if isEvening {
+            return (offset == 0 ? "Tonight" : "\(Self.shortDay(date, offset: offset, now: now, calendar: calendar)) · Evening") + time
+        }
+        return Self.shortDay(date, offset: offset, now: now, calendar: calendar) + time
     }
 
     /// The full words the date panel's preview line and capture's understood
