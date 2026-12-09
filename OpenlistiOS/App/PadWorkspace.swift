@@ -42,18 +42,16 @@ struct PadWorkspace: View {
         }
         .overlay(alignment: .bottomTrailing) {
             // At the page's corner: beside a task column, the page the task
-            // came from; gone while a task's page has the whole column, or
-            // Select's bar has its place, as the dock goes on a phone.
-            if navigator.showsTaskColumn || navigator.showsDock {
-                PadPlus()
-                    .padding(.trailing, PadLayout.plusTrailing
-                        + (navigator.showsTaskColumn ? navigator.taskColumnWidth + 1 - PadLayout.margin : 0))
-                    .padding(.bottom, PadLayout.plusBottom)
-                    .ignoresSafeArea(.container, edges: .bottom)
-                    .transition(style.reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
-            }
+            // came from; away while a task's page has the whole column, or
+            // Select's bar has its place, as the dock goes on a phone. It
+            // stays in the window, out of sight, as Capture's popover hangs
+            // from it however Capture was asked for (⌘N, a link).
+            PadPlus(isShown: PadPlus.isShown(navigator))
+                .padding(.trailing, PadLayout.plusTrailing
+                    + (navigator.showsTaskColumn ? navigator.taskColumnWidth + 1 - PadLayout.margin : 0))
+                .padding(.bottom, PadLayout.plusBottom)
+                .ignoresSafeArea(.container, edges: .bottom)
         }
-        .animation(style.fading(OLStyle.smooth), value: navigator.showsTaskColumn || navigator.showsDock)
         .overlay(alignment: .bottom) {
             PadTrayHost(screenBars: screenBars)
                 .padding(.leading, PadLayout.mainLeading)
@@ -163,12 +161,28 @@ private struct PadTrayHost: View {
 /// +; held, it listens. It presses to 0.96 as the dock's does, and lifts
 /// under the pointer.
 private struct PadPlus: View {
+    let isShown: Bool
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
     @State private var pressed = false
 
+    /// On show beside a task column or wherever the dock would be, and not
+    /// while Select's bar has its place.
+    static func isShown(_ navigator: PhoneNavigator) -> Bool {
+        (navigator.showsTaskColumn || navigator.showsDock) && navigator.dockHiders.isEmpty
+    }
+
     var body: some View {
         let navigator = env.navigator
+        plus(navigator)
+            .scaleEffect(isShown || style.reduceMotion ? 1 : 0.8)
+            .opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown)
+            .animation(style.fading(OLStyle.smooth), value: isShown)
+            .modifier(PadCapturePopover())
+    }
+
+    private func plus(_ navigator: PhoneNavigator) -> some View {
         ZStack {
             Image(systemName: "plus")
                 .font(.system(size: 22, weight: .semibold))
@@ -182,6 +196,8 @@ private struct PadPlus: View {
                 navigator.open(.capture(navigator.captureRequest))
             })
             .accessibilityIdentifier("pad.capture")
+            // Here, not round the +, where it would undo its glyph's hiding.
+            .accessibilityHidden(!isShown)
         }
         .frame(width: PadLayout.plusSize, height: PadLayout.plusSize)
         .background { Circle().fill(OL.accent).olShadow(.fab) }
@@ -190,8 +206,6 @@ private struct PadPlus: View {
         .scaleEffect(pressed && !style.reduceMotion ? OLStyle.pressScale : 1)
         .opacity(pressed ? 0.9 : 1)
         .animation(style.animation(OLStyle.press), value: pressed)
-        .disabled(!navigator.dockHiders.isEmpty)
-        .modifier(PadCapturePopover())
     }
 
     private var captureLabel: String {
