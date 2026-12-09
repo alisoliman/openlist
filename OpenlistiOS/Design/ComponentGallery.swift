@@ -142,11 +142,11 @@ struct ComponentGallery: View {
             OLSegmented([(0, "System"), (1, "Monday"), (2, "Sunday")], selection: $segment)
             VStack(spacing: 0) {
                 OLSettingsRow("Show done in lists", tile: .symbol("checkmark")) {
-                    OLPillToggle("Show done in lists", isOn: $pill)
+                    OLSwitch("Show done in lists", isOn: $pill)
                 }
                 // Set and locked: still readable, an outline where it's raised.
                 OLSettingsRow("Plan for today", tile: .symbol("sun.max"), separator: .settings) {
-                    OLPillToggle("Plan for today", isOn: .constant(true)).disabled(true)
+                    OLSwitch("Plan for today", isOn: .constant(true)).disabled(true)
                 }
                 OLSettingsRow("At a time", tile: .symbol("clock"), separator: .settings) {
                     Toggle("At a time", isOn: $toggle).labelsHidden().olToggle()

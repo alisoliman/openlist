@@ -468,11 +468,10 @@ private struct TaskDetailPage: View {
                     .foregroundStyle(OL.muted)
                     .accessibilityHidden(true)
             }
-            OLPillToggle("Plan for today", isOn: Binding(get: { onToday }, set: { plan in
+            OLSwitch("Plan for today", isOn: Binding(get: { onToday }, set: { plan in
                 guard !onTodayByDate else { return }
                 TaskDetailContext.setPlanned(plan, for: task, in: env)
             }))
-            .olPillActivation(isOn: onToday)
             .disabled(blocked || onTodayByDate)
             .accessibilityHint(caption)
             .accessibilityIdentifier("detail.plan")
