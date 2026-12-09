@@ -4,40 +4,52 @@ import SwiftUI
 
 enum Palette {
 
-    /// Cards and sheets in light appearance
-    static let lightSurface = Color(.sRGB, red: 1.0000, green: 1.0000, blue: 1.0000)  // #ffffff
-    /// Light canvas
-    static let lightGrouped = Color(.sRGB, red: 0.9490, green: 0.9490, blue: 0.9608)  // #f2f2f5
-    /// Light control well
-    static let lightSecondary = Color(.sRGB, red: 0.8941, green: 0.8980, blue: 0.9176)  // #e4e5ea
-    /// Light hairline
-    static let lightRule = Color(.sRGB, red: 0.8471, green: 0.8510, blue: 0.8745)  // #d8d9df
-    /// Light control outline
-    static let lightBorder = Color(.sRGB, red: 0.4588, green: 0.4706, blue: 0.5020)  // #757880
-    /// Light primary text
-    static let lightTextPrimary = Color(.sRGB, red: 0.0902, green: 0.0941, blue: 0.1098)  // #17181c
-    /// Muted grey
-    static let lightTextSecondary = Color(.sRGB, red: 0.3843, green: 0.4000, blue: 0.4275)  // #62666d
-    /// Lavender primary
-    static let lightPrimary = Color(.sRGB, red: 0.3686, green: 0.4157, blue: 0.8235)  // #5e6ad2
-    /// Near-black canvas
-    static let surface = Color(.sRGB, red: 0.0314, green: 0.0353, blue: 0.0392)  // #08090a
-    /// Charcoal panel
-    static let cardBackground = Color(.sRGB, red: 0.0588, green: 0.0627, blue: 0.0667)  // #0f1011
-    /// Charcoal card or sheet
-    static let elevated = Color(.sRGB, red: 0.0588, green: 0.0627, blue: 0.0667)  // #0f1011
-    /// Inset control well
-    static let secondary = Color(.sRGB, red: 0.1059, green: 0.1098, blue: 0.1255)  // #1b1c20
-    /// Charcoal hairline
-    static let rule = Color(.sRGB, red: 0.1373, green: 0.1451, blue: 0.1647)  // #23252a
-    /// Control outline
-    static let border = Color(.sRGB, red: 0.3843, green: 0.4000, blue: 0.4275)  // #62666d
-    /// Selected segment
-    static let raised = Color(.sRGB, red: 0.2039, green: 0.2118, blue: 0.2353)  // #34363c
-    /// Primary text
-    static let textPrimary = Color(.sRGB, red: 0.9686, green: 0.9725, blue: 0.9725)  // #f7f8f8
-    /// Muted grey before text contrast adjustment
-    static let textSecondary = Color(.sRGB, red: 0.3843, green: 0.4000, blue: 0.4275)  // #62666d
-    /// Lavender primary
-    static let primary = Color(.sRGB, red: 0.3686, green: 0.4157, blue: 0.8235)  // #5e6ad2
+    /// The page: a warm grey (its faint white lights are drawn over it)
+    static let lightGround = Color(.sRGB, red: 0.9333, green: 0.9255, blue: 0.9137)  // #eeece9
+    /// White: sheets, an open card, the picked segment
+    static let lightCard = Color(.sRGB, red: 1.0000, green: 1.0000, blue: 1.0000)  // #ffffff
+    /// A card on the ground: white at .55 over it
+    static let lightPanel = Color(.sRGB, red: 0.9686, green: 0.9647, blue: 0.9608)  // #f7f6f5
+    /// A well: the ink at .05 over the ground
+    static let lightWell = Color(.sRGB, red: 0.8902, green: 0.8824, blue: 0.8706)  // #e3e1de
+    /// A hairline: the ink at .06 over the ground
+    static let lightHairline = Color(.sRGB, red: 0.8824, green: 0.8745, blue: 0.8627)  // #e1dfdc
+    /// Tertiary grey: the open checkbox's ring
+    static let lightRing = Color(.sRGB, red: 0.6039, green: 0.6118, blue: 0.6353)  // #9a9ca2
+    /// Icons in bars
+    static let lightIcon = Color(.sRGB, red: 0.2902, green: 0.2980, blue: 0.3216)  // #4a4c52
+    /// Strong secondary text: a list's summary, a note
+    static let lightSecondaryStrong = Color(.sRGB, red: 0.2275, green: 0.2353, blue: 0.2588)  // #3a3c42
+    /// The ink: words, primary buttons, selected chips, ticks
+    static let lightTextPrimary = Color(.sRGB, red: 0.0667, green: 0.0706, blue: 0.0784)  // #111214
+    /// Secondary grey
+    static let lightTextSecondary = Color(.sRGB, red: 0.3882, green: 0.3961, blue: 0.4196)  // #63656b
+    /// Deadlines and destructive actions, the only red
+    static let lightDeadline = Color(.sRGB, red: 0.7608, green: 0.2118, blue: 0.1843)  // #c2362f
+    /// Synced
+    static let lightSynced = Color(.sRGB, red: 0.1216, green: 0.5608, blue: 0.4157)  // #1f8f6a
+    /// The dark page
+    static let darkGround = Color(.sRGB, red: 0.0000, green: 0.0000, blue: 0.0000)  // #000000
+    /// A card on the dark ground: white at about .07 over it
+    static let darkPanel = Color(.sRGB, red: 0.0745, green: 0.0784, blue: 0.0863)  // #131416
+    /// Sheets and raised panels in dark
+    static let darkCard = Color(.sRGB, red: 0.1098, green: 0.1137, blue: 0.1255)  // #1c1d20
+    /// A dark well, a step above a card
+    static let darkWell = Color(.sRGB, red: 0.1020, green: 0.1059, blue: 0.1176)  // #1a1b1e
+    /// A dark hairline: white at .07 over the ground
+    static let darkHairline = Color(.sRGB, red: 0.0706, green: 0.0706, blue: 0.0706)  // #121212
+    /// Dark tertiary grey: the open checkbox's ring
+    static let darkRing = Color(.sRGB, red: 0.4196, green: 0.4314, blue: 0.4627)  // #6b6e76
+    /// Dark icons in bars
+    static let darkIcon = Color(.sRGB, red: 0.7882, green: 0.7961, blue: 0.8196)  // #c9cbd1
+    /// Dark ink
+    static let darkTextPrimary = Color(.sRGB, red: 0.9569, green: 0.9569, blue: 0.9647)  // #f4f4f6
+    /// Dark secondary grey
+    static let darkTextSecondary = Color(.sRGB, red: 0.6314, green: 0.6392, blue: 0.6667)  // #a1a3aa
+    /// Dark deadline red
+    static let darkDeadline = Color(.sRGB, red: 1.0000, green: 0.5412, blue: 0.5020)  // #ff8a80
+    /// Dark synced green
+    static let darkSynced = Color(.sRGB, red: 0.2392, green: 0.7490, blue: 0.5804)  // #3dbf94
+    /// The dark dock's glass
+    static let darkDock = Color(.sRGB, red: 0.1098, green: 0.1098, blue: 0.1176)  // #1c1c1e
 }
