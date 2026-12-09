@@ -57,7 +57,7 @@ extension Workbench {
         guard inboxLeaving[id] == nil, !isFilingAllCaptures, let list = store.list(id: listID) else { return }
         let words = InboxSuggestion(listID: listID, listTitle: list.displayTitle, when: when).label()
         leave(id, as: .file, library: library) { workbench in
-            workbench.commitFiling([(id, listID, when)], label: nil, trayText: "Filed to \(words)")
+            workbench.commitFiling([NXFiling(id: id, listID: listID, when: when)], trayText: { _ in "Filed to \(words)" })
         }
     }
 
@@ -66,12 +66,12 @@ extension Workbench {
         guard inboxLeaving[id] == nil, !isFilingAllCaptures, let task = store.block(id: id), !task.isCompleted else { return }
         let tomorrow = Store.snoozeDays(from: .now, calendar: NXFormat.calendar)[0].day
         leave(id, as: .snooze, library: library) { workbench in
-            guard let task = workbench.store.block(id: id) else { return }
+            guard let task = workbench.store.block(id: id), !task.isCompleted else { return }
+            workbench.inboxReturning = [id]
             workbench.edit([task], label: "Snoozed \(workbench.describe([task])) until tomorrow", icon: "moon.zzz", tone: .accent,
                            chip: false, trayText: "Snoozed until tomorrow", dwell: NXMotion.toastDwell) { task in
                 workbench.store.snooze(task, until: tomorrow)
             }
-            workbench.selectOnUndo(id)
         }
     }
 
@@ -83,39 +83,48 @@ extension Workbench {
             workbench.document?.commitLine()
             workbench.separateUndoStep()
             let label = "Moved \(workbench.describe([task])) to Trash"
+            // A refusal says why itself, and leaves no Undo or toast.
             guard workbench.store.trashBlocks([task], undoManager: workbench.undoManager) else { return }
             workbench.undoManager?.setActionName(label)
-            workbench.selectOnUndo(id)
+            workbench.inboxReturning = [id]
             workbench.snap(label, icon: "trash", tone: .red, ids: [id], trayText: "Moved to Trash", dwell: NXMotion.toastDwell)
         }
     }
 
     /// "File all as suggested": every capture with a suggestion leaves for
     /// its list one after another, then all are filed as one step, which
-    /// one Undo brings back.
+    /// one Undo brings back. Keys and clicks on the Inbox wait for it.
     func fileAllCapturesAsSuggested(library: NextLibrary) {
         guard !isFilingAllCaptures, inboxLeaving.isEmpty else { return }
-        let plan: [(id: UUID, listID: UUID, when: TaskWhen?)] = inboxCaptures(library).compactMap { task in
-            library.inboxSuggestion(for: task).map { (task.id, $0.listID, $0.when) }
+        let plan: [NXFiling] = inboxCaptures(library).compactMap { task in
+            library.inboxSuggestion(for: task).map { NXFiling(id: task.id, listID: $0.listID, when: $0.when) }
         }
         guard !plan.isEmpty else { return }
         isFilingAllCaptures = true
-        let selected = focusID
         let step = style.slides ? Self.inboxFileAllStep : 0.04
-        Task { @MainActor [weak self] in
+        inboxWork.append(Task { @MainActor [weak self] in
             for (index, entry) in plan.enumerated() {
-                guard let self else { return }
                 if index > 0 { try? await Task.sleep(for: .seconds(step)) }
+                guard let self, !Task.isCancelled else { return }
                 withAnimation(NXMotion.state(self.style)) { self.inboxLeaving[entry.id] = .file }
             }
             try? await Task.sleep(for: .seconds(Self.inboxExitDuration))
-            guard let self else { return }
-            let count = plan.count
-            self.commitFiling(plan, label: "Filed \(count == 1 ? "1 capture" : "\(count) captures") as suggested",
-                              trayText: "Filed \(count) as suggested", reselect: selected)
+            guard let self, !Task.isCancelled else { return }
+            self.commitFiling(plan, label: { count in "Filed \(count == 1 ? "1 capture" : "\(count) captures") as suggested" },
+                              trayText: { count in "Filed \(count) as suggested" })
             for entry in plan { self.inboxLeaving[entry.id] = nil }
             self.isFilingAllCaptures = false
-        }
+        })
+    }
+
+    /// Stops every capture on its way out and every File all, as the
+    /// library they act on goes (`resetLibrary`).
+    func cancelInboxWork() {
+        inboxWork.forEach { $0.cancel() }
+        inboxWork = []
+        inboxLeaving = [:]
+        inboxReturning = []
+        isFilingAllCaptures = false
     }
 
     // MARK: Steps
@@ -131,39 +140,44 @@ extension Workbench {
         }
         selection.remove(id)
         let delay = style.slides ? Self.inboxExitDuration : 0.15
-        Task { @MainActor [weak self] in
+        inboxWork.removeAll { $0.isCancelled }
+        inboxWork.append(Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
             change(self)
             self.inboxLeaving[id] = nil
-        }
+        })
     }
 
-    /// Moves each capture to its list and plans the day it was filed for,
-    /// as one Undo step that also brings the selection back to `reselect`
-    /// (or the one capture filed).
-    private func commitFiling(_ plan: [(id: UUID, listID: UUID, when: TaskWhen?)], label: String?, trayText: String,
-                              reselect: UUID? = nil) {
+    /// Moves each capture to its list and plans the day it was filed for, as
+    /// one Undo step: the moves are made under a step of their own, which
+    /// that step's Undo and Redo play. Only what moved is planned, counted
+    /// and said; a move refused says why, and with nothing moved there's no
+    /// step and no toast. `label` and `trayText` are given the count moved.
+    private func commitFiling(_ plan: [NXFiling], label: ((Int) -> String)? = nil,
+                              trayText: @escaping (Int) -> String) {
         document?.commitLine()
         let tasks = plan.compactMap { store.block(id: $0.id) }.filter(\.isTask)
-        guard !tasks.isEmpty else {
-            for entry in plan { inboxLeaving[entry.id] = nil }
-            return
-        }
-        separateUndoStep()
+        guard !tasks.isEmpty, let undoManager else { return }
         let before = tasks.map(TaskFields.init)
-        // One move per list, each its own entry in this step's group.
+        let moves = UndoManager()
+        moves.groupsByEvent = false
+        moves.beginUndoGrouping()
+        var moved: [NXFiling] = []
         for (listID, entries) in Dictionary(grouping: plan, by: \.listID) {
             let ids = entries.map(\.id).filter { id in tasks.contains { $0.id == id && $0.listID != listID } }
             guard !ids.isEmpty else { continue }
             do {
-                _ = try store.moveSelection(ids, to: listID, undoManager: undoManager)
+                _ = try store.moveSelection(ids, to: listID, undoManager: moves)
+                moved += entries.filter { ids.contains($0.id) }
             } catch {
                 if error is BulkActionError { store.refuse(error.localizedDescription) }
                 else { store.actionError = error.localizedDescription }
             }
         }
-        let planned = plan.filter { $0.when != nil }
+        moves.endUndoGrouping()
+        guard !moved.isEmpty else { return }
+        let planned = moved.filter { $0.when != nil }
         if !planned.isEmpty {
             store.batch {
                 for entry in planned {
@@ -172,39 +186,54 @@ extension Workbench {
                 }
             }
         }
-        let ids = tasks.map(\.id)
+        let movedTasks = tasks.filter { task in moved.contains { $0.id == task.id } }
+        let ids = movedTasks.map(\.id)
+        let fieldsBefore = before.filter { ids.contains($0.id) }
         let after = ids.compactMap { store.block(id: $0) }.map(TaskFields.init)
-        let name = label ?? "Filed \(describe(tasks)) to \(plan.first.flatMap { store.list(id: $0.listID) }?.displayTitle ?? "a list")"
-        let selected = reselect ?? ids.first
+        let name = label?(ids.count)
+            ?? "Filed \(describe(movedTasks)) to \(moved.first.flatMap { store.list(id: $0.listID) }?.displayTitle ?? "a list")"
+        // The fields, the moves and the log's entry, as one step.
+        separateUndoStep()
+        undoManager.beginUndoGrouping()
         registerUndo(name, undo: { workbench in
-            workbench.restore(before, over: after)
-            if let selected { workbench.focusID = selected }
+            workbench.restore(fieldsBefore, over: after)
+            if moves.canUndo { moves.undo() }
+            workbench.inboxReturning = Set(ids)
         }, redo: { workbench in
-            workbench.restore(after, over: before)
+            if moves.canRedo { moves.redo() }
+            workbench.restore(after, over: fieldsBefore)
         })
-        snap(name, icon: "tray.and.arrow.up", tone: .accent, ids: ids, trayText: trayText, dwell: NXMotion.toastDwell)
-        for listID in Set(plan.map(\.listID)) { pulse(list: listID) }
-    }
-
-    /// Adds to the step just registered that its Undo selects `id` again,
-    /// once the capture is back in its row.
-    private func selectOnUndo(_ id: UUID) {
-        guard let undoManager else { return }
-        let name = undoManager.undoActionName
-        undoManager.registerUndo(withTarget: self) { workbench in
-            MainActor.assumeIsolated {
-                // Once the capture is back in its row, which a restore from
-                // Trash takes a moment to bring.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    if workbench.inboxLeaving[id] == nil { workbench.focusID = id }
-                }
-            }
-        }
-        undoManager.setActionName(name)
+        snap(name, icon: "tray.and.arrow.up", tone: .accent, ids: ids, trayText: trayText(ids.count), dwell: NXMotion.toastDwell)
+        undoManager.endUndoGrouping()
+        for listID in Set(moved.map(\.listID)) { pulse(list: listID) }
     }
 }
 
+/// A capture to file: where, and for when.
+struct NXFiling: Equatable {
+    var id: UUID
+    var listID: UUID
+    var when: TaskWhen?
+}
+
 extension Workbench {
+    /// A list composer's text as a task at the end of `listID`, read as
+    /// capture reads it, with the Undo and log entry Today's composer's
+    /// `addFromComposer` gives its own.
+    @discardableResult
+    func addFromComposer(_ text: String, toList listID: UUID) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !captureOpen else { return false }
+        captureText = trimmed
+        captureListID = listID
+        captureForToday = false
+        captureLabelID = nil
+        spokenTasks = []
+        captureNote = ""
+        captureAssist = CaptureAssist()
+        return createFromCapture(keepOpen: true) != nil
+    }
+
     /// Opens a list page's task into its card (MacList), or closes it.
     func toggleExpanded(_ id: UUID) {
         focusID = id

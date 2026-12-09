@@ -930,6 +930,20 @@ final class OutlineEditor {
         }
     }
 
+    /// Takes back the line being written, a new one, as if nothing had been
+    /// typed: its words go, and the line with them, recording nothing in
+    /// Undo or the log. The host's composer does this when Return asks
+    /// Openlist a question rather than adds it. Any other line is left be.
+    /// Returns whether it went.
+    @discardableResult
+    func discardNewLine(_ id: UUID) -> Bool {
+        guard let edit = line, edit.blockID == id, edit.isNew, let block = env.store.block(id: id), block.isTask else { return false }
+        textStorage(editing: id)?.setAttributedString(NSAttributedString())
+        writeInLine(block) { env.store.setContent(block, attributed: NSAttributedString()) }
+        commitLine(removingEmpty: true, leaving: true)
+        return env.store.block(id: id) == nil
+    }
+
     /// Deletes a line, keeping what's under it where it shows, in a step of its own.
     func deleteLine(_ id: UUID) {
         guard let block = env.store.block(id: id), block.listID == document.listID else { return }

@@ -539,7 +539,7 @@ final class NextKeyHandler {
         // changes its date, S snoozes it and ⌫ trashes it. Shift doesn't
         // stop them. The Inbox shown as its document has none.
         if navigator.route == .inbox, !navigator.documentOwnsEditorCommands, workbench.selection.isEmpty,
-           let handled = handleInboxKey(key: key, chars: chars) {
+           let handled = handleInboxKey(key: key, chars: chars, shift: shift) {
             return handled
         }
 
@@ -682,11 +682,23 @@ final class NextKeyHandler {
     }
 
     /// A key on the 2030 Inbox, or nil to let it go on as on any screen.
-    private func handleInboxKey(key: UInt16, chars: String) -> Bool? {
+    private func handleInboxKey(key: UInt16, chars: String, shift: Bool) -> Bool? {
         let workbench = env.workbench
+        // File all is filing them: the Inbox's keys wait for it.
+        if workbench.isFilingAllCaptures { return true }
         let captures = workbench.inboxCaptures(library).filter { workbench.inboxLeaving[$0.id] == nil }
         let open = workbench.focusID.flatMap { id in captures.first { $0.id == id } }
         switch (key, chars) {
+        // ⇧↑ and ⇧↓ select a run of captures, as rows elsewhere; the
+        // selection's keys take it from there.
+        case (Key.down, _) where shift, (Key.up, _) where shift:
+            workbench.moveFocus(by: key == Key.down ? 1 : -1, extending: true)
+            announceFocus()
+            return true
+        // ⇧↩ writes the open capture's note, as on any row.
+        case (Key.enter, _) where shift, (Key.keypadEnter, _) where shift:
+            if let open { workbench.writeNote(open.id) }
+            return true
         case (Key.down, _), (Key.up, _), (_, "j"), (_, "k"):
             guard !captures.isEmpty else { return true }
             let down = key == Key.down || chars == "j"

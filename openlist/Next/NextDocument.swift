@@ -114,7 +114,7 @@ private struct NXDocumentLines: View {
             // anything and a question asks Openlist.
             NXDocumentAddRow(text: rows.isEmpty && !tasksOnly
                              ? "Start typing — # for a heading, / to turn a line into anything"
-                             : "New task, or ask Openlist…") {
+                             : AskOpenlist.isAvailable() ? "New task, or ask Openlist…" : "New task…") {
                 composer.adding = true
                 editor.appendTask()
                 composer.adding = false
@@ -169,12 +169,10 @@ private struct NXDocumentLines: View {
         }
     }
 
-    /// "Add as task instead": the question, as a task at the list's end.
+    /// "Add as task instead": the question, as a task at the list's end,
+    /// added as the composer adds one, with its Undo and log entry.
     private func addAsTask(_ text: String) {
-        let block = env.store.appendBlock(kind: .task, text: text, to: DocumentContext(listID: list.id))
-        env.store.save()
-        env.workbench.flash(\.fresh, [block.id], for: 1100)
-        env.workbench.focusID = block.id
+        env.workbench.addFromComposer(text, toList: list.id)
     }
 
     /// The open task's card: its head and every line under it, each with
@@ -238,7 +236,8 @@ private struct NXDocumentLines: View {
             guard composer.ids.contains(id), store.block(id: id)?.isTask == true,
                   NXComposerAsk.route(text, available: AskOpenlist.isAvailable()) == .ask else { return false }
             workbench.composerAsk.ask(text.trimmingCharacters(in: .whitespacesAndNewlines), tasks: NXComposerAsk.askable(library))
-            DispatchQueue.main.async { editor.deleteLine(id) }
+            // The line was only ever the question: it goes as if never typed.
+            DispatchQueue.main.async { editor.discardNewLine(id) }
             return true
         }
         return hooks
@@ -1269,7 +1268,7 @@ private struct NXPopIn: ViewModifier {
         content
             .scaleEffect(settled ? 1 : 0.86, anchor: fromBelow ? .bottomLeading : .topLeading)
             .opacity(shown ? 1 : 0)
-            .onAppear { withAnimation(style.slides ? NXMotion.snappy : NXMotion.fade) { shown = true } }
+            .onAppear { withAnimation(NXMotion.state(style)) { shown = true } }
     }
 }
 

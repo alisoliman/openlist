@@ -89,10 +89,14 @@ enum NXCommandPanel {
         if !tasks.isEmpty { sections.append(NXCommandSection(title: "Tasks", items: tasks.prefix(6).map { .task($0) })) }
         if !notes.isEmpty { sections.append(NXCommandSection(title: "Notes", items: notes.prefix(4).map { .note($0) })) }
         if !lists.isEmpty { sections.append(NXCommandSection(title: "Lists", items: lists.prefix(3).map { .list($0) })) }
+        // What can be done with the selected task: all of it with nothing
+        // typed, and with words typed only what they name, so a search that
+        // finds nothing says so rather than offer an unrelated command.
         let selected = selectedTasks(env)
-        if !selected.isEmpty {
+        let actions = NXCommandAction.allCases.filter { needle.isEmpty || $0.title.localizedStandardContains(needle) }
+        if !selected.isEmpty, !actions.isEmpty {
             sections.append(NXCommandSection(title: selected.count == 1 ? "With the selected task" : "With the \(selected.count) selected tasks",
-                                             items: NXCommandAction.allCases.map { .action($0) }))
+                                             items: actions.map { .action($0) }))
         }
         return sections
     }
@@ -119,8 +123,9 @@ enum NXCommandPanel {
                 env.navigator.isSearchOpen = false
                 // Once the panel has gone, so the date panel grows from the row.
                 DispatchQueue.main.async {
+                    // On the Inbox it hangs under the open capture's card.
                     workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? first),
-                                            byKey: true)
+                                            byKey: true, hangsFromRow: env.navigator.route != .inbox)
                 }
             case .planToday:
                 env.navigator.isSearchOpen = false
@@ -216,7 +221,7 @@ private struct NXCommandCard: View {
                     .foregroundStyle(NX.ink)
                     .focused($focused)
                     .onChange(of: workbench.searchQuery) { _, _ in workbench.searchIndex = 0 }
-                    .accessibilityLabel("Search")
+                    .accessibilityLabel(workbench.commandPicksList ? "Move to list" : "Search")
                 NXCap("esc", height: 20)
             }
             .frame(height: 56)
@@ -238,9 +243,17 @@ private struct NXCommandCard: View {
                                 NXCommandRow(item: item, needle: needle, on: item.id == highlighted)
                                     .background {
                                         if item.id == highlighted {
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .fill(NX.ink(0.1))
-                                                .matchedGeometryEffect(id: "well", in: well)
+                                            // The well slides between rows; with Reduce Motion it
+                                            // fades in place, as the sidebar's does.
+                                            if style.slides {
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .fill(NX.ink(0.1))
+                                                    .matchedGeometryEffect(id: "well", in: well)
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .fill(NX.ink(0.1))
+                                                    .transition(.opacity)
+                                            }
                                         }
                                     }
                                     .id(item.id)
@@ -378,6 +391,14 @@ private struct NXCommandRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(NXCommandPanel.spoken(item))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        // The ring the row hides from VoiceOver, as an action of its own.
+        .accessibilityActions {
+            if case .task = item, let block {
+                Button(block.isCompleted || env.workbench.closing[block.id] != nil ? "Reopen" : "Mark as done") {
+                    env.workbench.toggle(block.id)
+                }
+            }
+        }
     }
 
     private var isDone: Bool {

@@ -160,6 +160,11 @@ final class Workbench {
     var isFilingAllCaptures = false
     /// The Inbox's last key, which its legend presses.
     var inboxKeyPress: NXInboxKeyPress?
+    /// The captures the latest Inbox action took away, which its Undo
+    /// brings back: the Inbox selects one again as it returns, on show.
+    var inboxReturning: Set<UUID> = []
+    /// Captures on their way out, and File all, until each is done.
+    @ObservationIgnored var inboxWork: [Task<Void, Never>] = []
     /// Inbox tasks set aside, which the Inbox's queue leaves out.
     var kept: Set<UUID> = []
 
@@ -850,7 +855,7 @@ final class Workbench {
         log.removeAll()
         clearedBatch = batchCounter
         kept = []
-        inboxLeaving = [:]
+        cancelInboxWork()
         selection = []
         focusID = nil
         // Nothing the inspector or the history showed is left, but the Inbox.

@@ -156,7 +156,7 @@ struct NXListChildCards: View {
                     }
                     .buttonStyle(NXPressable(.dim))
                     .contextMenu { NXListMenu(list: child, surface: .childRow) }
-                    .accessibilityLabel("\(child.displayTitle), \(count) tasks")
+                    .accessibilityLabel("\(child.displayTitle), \(count) \(count == 1 ? "task" : "tasks")")
                 }
             }
             .padding(.top, 10)
@@ -212,6 +212,10 @@ struct NXListArchivedFold: View {
                         .padding(.leading, 32)
                         .contentShape(Rectangle())
                         .onTapGesture { env.workbench.go(.list(archived.id)) }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Opens \(archived.displayTitle)")
+                        .accessibilityAction { env.workbench.go(.list(archived.id)) }
                     }
                 }
                 .transition(NXMotion.transition(.opacity.combined(with: .offset(y: -6)), style))
@@ -259,6 +263,8 @@ enum NXListRowMetrics {
     static let cardSide: CGFloat = 14
     static let cardBottom: CGFloat = 14
     static var line: CGFloat { NXEditor.lineHeight(for: .task) }
+    /// The open card's deadline chip, which the date panel hangs from.
+    static func deadlineAnchor(_ id: UUID) -> String { "deadline:\(id)" }
 
     /// How far right of a plain row of the same depth a card row starts.
     static func shift(_ role: NXListRowRole) -> CGFloat {
@@ -354,6 +360,9 @@ struct NXListTaskRow<Title: View>: View {
                 .padding(.top, 8)
                 .contentShape(Rectangle())
                 .onTapGesture { env.workbench.writeNote(task.id) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Edits the note")
+                .accessibilityAction { env.workbench.writeNote(task.id) }
                 .help("Edit the note (⇧↩)")
                 .transition(.opacity)
         }
@@ -366,16 +375,30 @@ struct NXListTaskRow<Title: View>: View {
                 NXListDateChip(task: task, now: now)
                 if let deadline = task.deadline, !task.isCompleted {
                     let urgent = TaskDeadline.isUrgent(deadline, now: now)
-                    HStack(spacing: 6) {
-                        Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
-                        Text(TaskDeadline.label(deadline, now: now))
+                    let anchor = NXListRowMetrics.deadlineAnchor(task.id)
+                    let open = workbench.datePanel?.anchor == anchor
+                    // The date panel, its Deadline row on, from the chip.
+                    Button {
+                        workbench.openDatePanel([task.id], anchor: anchor)
+                        workbench.datePanel?.picksDeadline = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
+                            Text(TaskDeadline.label(deadline, now: now))
+                        }
+                        .font(.system(size: NXType.body))
+                        .foregroundStyle(open ? NX.onPrimary : urgent ? NX.deadline : NX.textSecondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(open ? NX.ink : urgent ? NX.deadlineWash : NX.well, in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .font(.system(size: NXType.body))
-                    .foregroundStyle(urgent ? NX.deadline : NX.textSecondary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(urgent ? NX.deadlineWash : NX.well, in: Capsule())
+                    .buttonStyle(NXPressable(.dim))
+                    .fixedSize()
+                    .modifier(NXDatePanelAnchorReport(anchor: anchor))
+                    .help("Change the deadline")
                     .accessibilityLabel(TaskDeadline.label(deadline, now: now))
+                    .accessibilityHint("Changes the deadline")
                 }
             } else if tools {
                 Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id)) } label: {

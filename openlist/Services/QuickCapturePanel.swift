@@ -130,10 +130,11 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         self.draft = draft
         draft.beginPresentation()
         keptUntil = nil
-        // The app in front, whose page ⌥ attaches: by default when it's a browser.
+        // The app in front, whose page ⌥ attaches: by default when it's a
+        // browser. From the menu bar, whose popover made Openlist active,
+        // it's the app that was in front before (`returnTo`, its `cameFrom`).
         let front = NSWorkspace.shared.frontmostApplication
-        draft.frontApp = front?.processIdentifier == NSRunningApplication.current.processIdentifier ? nil : front
-        if FrontBrowser.isBrowser(draft.frontApp) || FrontBrowser.reviewPage != nil { draft.attachFrontPage(automatically: true) }
+        draft.opens(over: Self.isOpenlist(front) ? returnTo : front)
         // Motion is the card's own, from the Next style, which follows Reduce Motion.
         let host = NSHostingView(rootView: QuickCaptureView(draft: draft, animatesPresentation: request?.listens != true,
                                                           close: { [weak self] in self?.close($0) })

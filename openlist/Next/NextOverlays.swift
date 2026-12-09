@@ -321,6 +321,8 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     /// their wash, the page attached from the browser, and a footer with the
     /// list, the day and ↵ add / ⇧↵ add and open.
     var quick = false
+    /// Quick capture's ring: Today's progress, as the sidebar's ring.
+    var ringProgress: Double = 0
     /// The browser page the task will keep as its source ("From Safari").
     var attachment: TaskSource?
     /// The attachment's ×.
@@ -506,7 +508,8 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     /// for an @ word under it, as in the window's.
     @ViewBuilder private func quickTyping(_ parse: CaptureParse) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            NXProgressRing(progress: 0.3, color: NX.ink, size: 20)
+            NXProgressRing(progress: ringProgress, color: NX.ink, size: 20)
+                .accessibilityHidden(true)
             ZStack(alignment: .leading) {
                 TextField("", text: $draft.captureText)
                     .textFieldStyle(.plain)
@@ -636,7 +639,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 Text(when.hasDay || when.isSomeday ? when.label() : "No date")
                     .monospacedDigit()
                     .contentTransition(NXMotion.number(style))
-                    .animation(NXMotion.snappy, value: when.label())
+                    .animation(NXMotion.state(style), value: when.label())
             }
             .accessibilityElement(children: .combine)
             if snapshot.isFlagged || snapshot.priority != .none {

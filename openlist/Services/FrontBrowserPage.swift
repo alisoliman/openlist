@@ -68,7 +68,9 @@ enum FrontBrowser {
         let result = apple.executeAndReturnError(&error)
         guard error == nil, result.numberOfItems >= 2 else { return nil }
         let title = result.atIndex(1)?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Only a web page's address; a browser's own pages keep their title.
         let url = result.atIndex(2)?.stringValue.flatMap(URL.init(string:))
+            .flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
         guard title?.isEmpty == false || url != nil else { return nil }
         return BrowserPage(appName: name, title: title?.isEmpty == true ? nil : title, url: url)
     }

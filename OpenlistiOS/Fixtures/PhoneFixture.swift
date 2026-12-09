@@ -172,10 +172,18 @@ enum PhoneFixture {
             task("Order new water filters", in: home, due: at(16, 30), timed: true, estimate: 10)
             task("Book the boiler service", in: home, due: day(9))
             task("Try the new ramen place", in: home)
+            // Done long ago (below): a capture about the dentist or a desk
+            // is suggested Home.
+            task("Book the dentist checkup", in: home)
+            task("Pay the dentist", in: home)
+            task("Assemble the standing desk", in: home)
 
             // Reading: 2 open.
             task("Finish The Overstory", in: reading, starred: true)
             task("Start Piranesi", in: reading)
+            // Done long ago, as the Home ones below: what the Inbox's
+            // suggestions read, so a capture about the library points here.
+            task("Return the overdue library book", in: reading)
 
             // Q3 planning: 4 open.
             let okrs = task("Draft Q3 OKRs", in: q3, labels: [focus], estimate: 90)
@@ -213,6 +221,11 @@ enum PhoneFixture {
         }
 
         // Done: yesterday's subtask, and today's two ("2 done today").
+        // Done five months ago, before the activity's twelve weeks, so they
+        // count only as what the Inbox suggests from.
+        for title in ["Return the overdue library book", "Book the dentist checkup", "Pay the dentist", "Assemble the standing desk"] {
+            complete(tasks[title], at: at(10, 0, dayOffset: -150), in: store)
+        }
         complete(tasks["Compare Gion vs Arashiyama"], at: at(19, 10, dayOffset: -1), in: store)
         complete(tasks["Reply to Kasuga about the tatami room"], at: at(8, 28), in: store)
         complete(tasks["Standup notes"], at: at(9, 46), in: store,

@@ -66,9 +66,18 @@ struct NextInboxScreen: View {
         .modifier(NXPageEntrance())
         // The first capture is open, as the page opens and as captures arrive
         // with none selected.
-        .onAppear { selectFirst(staying) }
+        .onAppear {
+            // An Undo made elsewhere doesn't choose what's selected here.
+            workbench.inboxReturning = []
+            selectFirst(staying)
+        }
         .onChange(of: staying) { old, new in
-            if let focus = workbench.focusID, !new.contains(focus), old.contains(focus) {
+            // A capture Undo brought back is selected again, as the
+            // prototype's undo puts back its selection.
+            if let back = new.first(where: { workbench.inboxReturning.contains($0) && !old.contains($0) }) {
+                workbench.inboxReturning = []
+                workbench.focusID = back
+            } else if let focus = workbench.focusID, !new.contains(focus), old.contains(focus) {
                 workbench.focusID = Workbench.neighbour(of: focus, leaving: [focus], in: old)
             } else if old.isEmpty {
                 selectFirst(new)
@@ -132,7 +141,7 @@ private struct NXInboxHeader: View {
                 .foregroundStyle(NX.textSecondary)
                 .monospacedDigit()
                 .contentTransition(NXMotion.number(style))
-                .animation(NXMotion.snappy, value: count)
+                .animation(NXMotion.state(style), value: count)
                 .padding(.top, 8)
                 .padding(.bottom, -NextInboxScreen.titleOffset)
         }
@@ -278,7 +287,7 @@ private struct NXInboxCapture: View {
                             Image(systemName: "sparkle").font(.system(size: NXGlyph.sparkle, weight: .semibold))
                             Text(label).font(.system(size: NXType.subhead, weight: .semibold))
                                 .contentTransition(NXMotion.number(style))
-                                .animation(NXMotion.snappy, value: label)
+                                .animation(NXMotion.state(style), value: label)
                             NXCap("↵", onInk: true)
                         }
                         .foregroundStyle(NX.onPrimary)

@@ -11,6 +11,8 @@ struct QuickCaptureView: View {
     @Query(filter: TaskList.availablePredicate) private var allLists: [TaskList]
     @Query(filter: #Predicate<SidebarSection> { $0.mergedIntoID == nil }) private var sections: [SidebarSection]
     @Query private var labels: [TaskLabel]
+    /// For the card's ring, Today's progress, as the sidebar draws it.
+    @Query(filter: #Predicate<Block> { $0.trashID == nil && $0.kindRaw == "task" }) private var tasks: [Block]
     @State private var draft: QuickCaptureDraft
     @State private var shown = false
     let animatesPresentation: Bool
@@ -36,7 +38,8 @@ struct QuickCaptureView: View {
                               guard let draft, let workbench else { return }
                               draft.complete(outcome, workbench: workbench, keepOpen: false, automatically: true, close: close)
                           }, undoCapture: undo, add: { add(opening: $0) },
-                          quick: true, attachment: draft.attachedSource, detach: { draft.detachPage() })
+                          quick: true, ringProgress: todayProgress, attachment: draft.attachedSource,
+                          detach: { draft.detachPage() })
                 .padding(8)
                 .frame(width: 680)
                 .nxQuickCaptureCard()
@@ -72,6 +75,12 @@ struct QuickCaptureView: View {
             .onChange(of: draft.voice.isActive) {
                 if draft.voice.isActive { draft.beginPresentation() }
             }
+    }
+
+    /// What's done today of everything Today holds, the ring's fill.
+    private var todayProgress: Double {
+        let progress = NXTodayProgress.of(tasks.filter { $0.modelContext != nil && !$0.isDeleted }, workbench: env.workbench, now: .now)
+        return progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
     }
 
     /// Whether the card took the key; one it didn't goes on to the field.
@@ -293,21 +302,39 @@ final class QuickCaptureDraft: NXCaptureDraft {
     func detachPage() {
         attachedSource = nil
         pageDeclined = true
+        pageGeneration += 1
     }
 
     /// The app in front when the card opened, whose page ⌥ attaches.
-    @ObservationIgnored weak var frontApp: NSRunningApplication?
+    @ObservationIgnored private(set) weak var frontApp: NSRunningApplication?
     /// The page was taken off, so it doesn't come back by itself.
     @ObservationIgnored private var pageDeclined = false
+    /// Moves on whenever the page asked for is no longer wanted (taken off,
+    /// the card closed, another asked for), so a browser's late answer
+    /// attaches nothing.
+    @ObservationIgnored private var pageGeneration = 0
+
+    /// The card opens over `app`. A page attached from another browser
+    /// gives way to this one's, unless the person took it off; one the
+    /// Share sheet gave stays. Over a browser the page attaches by default.
+    func opens(over app: NSRunningApplication?) {
+        if app?.processIdentifier != frontApp?.processIdentifier, attachedSource?.kind == .browser {
+            attachedSource = nil
+            pageGeneration += 1
+        }
+        frontApp = app
+        if FrontBrowser.isBrowser(app) { attachFrontPage(automatically: true) }
+    }
 
     /// Attaches the front browser's page, by default when the card opens
     /// over a browser, unless it was taken off this time.
     func attachFrontPage(automatically: Bool) {
         if automatically, pageDeclined || attachedSource != nil { return }
+        pageGeneration += 1
+        let generation = pageGeneration
         let app = frontApp
         Task { @MainActor [weak self] in
-            guard let page = await FrontBrowser.page(of: app), let self else { return }
-            if automatically, self.pageDeclined { return }
+            guard let page = await FrontBrowser.page(of: app), let self, self.pageGeneration == generation else { return }
             self.pageDeclined = false
             self.attachedSource = page.source
         }
@@ -344,6 +371,8 @@ final class QuickCaptureDraft: NXCaptureDraft {
 
     func endPresentation() {
         invalidateFeedback()
+        // A page the browser hasn't answered with yet isn't wanted now.
+        pageGeneration += 1
         // A page attached to a draft that was added, or emptied, goes with it.
         if !hasCaptureDraft { attachedSource = nil }
         voice.preserveForReview()
