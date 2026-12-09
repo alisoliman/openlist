@@ -215,6 +215,9 @@ private struct FindPage: View {
                         }
                     }
                     .accessibilityIdentifier("find.results")
+                    // The iPad's keys reach rows not drawn yet, the open and
+                    // the done in one order.
+                    .padRowOrder((open + done).map { PadRowEntry(task: $0.id, scrollID: $0.id) })
                 }
             }
         }
@@ -236,8 +239,6 @@ private struct FindPage: View {
             PhoneTaskRow(task: task, context: .list, subtitle: namesList ? library.list(task.listID)?.displayTitle : nil,
                          separator: separator, highlight: words)
         }
-        // The iPad's keys reach rows not drawn yet.
-        .padRowOrder(tasks.map { PadRowEntry(task: $0.id, scrollID: $0.id) })
     }
 
     // MARK: Start
