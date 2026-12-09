@@ -577,14 +577,15 @@ final class PhoneEnvironment {
         case let .taskDetail(id): store.block(id: id)?.displayTitle ?? "Task"
         case .taskHistory: "History"
         case .inbox: "Inbox"
-        case .triage: "Triage"
+        case .triage: "Inbox"
         case .lists: "Lists"
         case let .list(id): store.list(id: id)?.displayTitle ?? "List"
         case .find: "Find"
         case .settings: "Settings"
         case .trash: "Trash"
-        case .planHours: "Plan hours"
-        case .working: "Working"
+        case .planHours: "Working hours"
+        case let .settingsPage(page): page.title
+        case .working: "Focus"
         case .capture: "New task"
         }
     }
