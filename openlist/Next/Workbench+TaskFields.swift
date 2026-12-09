@@ -13,6 +13,9 @@ struct TaskFields {
     var reminderAt: Date?
     var isStarred: Bool
     var priorityRaw: Int
+    var deadline: Date?
+    var somedayChosen: Bool
+    var eveningChosen: Bool
     var recurrenceData: Data?
     var labelIDs: [UUID]
     var selectedForDay: Date?
@@ -26,6 +29,9 @@ struct TaskFields {
         reminderAt = block.reminderAt
         isStarred = block.isStarred
         priorityRaw = block.priorityRaw
+        deadline = block.deadline
+        somedayChosen = block.somedayChosen
+        eveningChosen = block.eveningChosen
         recurrenceData = block.recurrenceData
         labelIDs = block.labelIDs
         selectedForDay = block.selectedForDay
@@ -45,6 +51,9 @@ struct TaskFields {
         put(\.reminderAt) { block.reminderAt = $0 }
         put(\.isStarred) { block.isStarred = $0 }
         put(\.priorityRaw) { block.priorityRaw = $0 }
+        put(\.deadline) { block.deadline = $0 }
+        put(\.somedayChosen) { block.somedayChosen = $0 }
+        put(\.eveningChosen) { block.eveningChosen = $0 }
         put(\.recurrenceData) { block.recurrenceData = $0 }
         put(\.labelIDs) { block.labelIDs = $0 }
         put(\.selectedForDay) { block.selectedForDay = $0 }

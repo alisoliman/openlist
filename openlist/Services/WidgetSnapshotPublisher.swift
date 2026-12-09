@@ -539,7 +539,9 @@ final class WidgetSnapshotPublisher {
             isStarred: task.isStarred,
             hasRepeat: task.recurrenceData != nil,
             priority: task.priorityRaw,
-            createdAt: task.createdAt
+            createdAt: task.createdAt,
+            deadline: task.deadline,
+            isEvening: task.isEvening
         )
     }
 

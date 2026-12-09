@@ -51,7 +51,8 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
         self.mode = mode
         self.serifTitles = serifTitles
         self.showsBackground = showsBackground
-        let neutral = accentHex == WidgetSnapshot.neutralAccentHex
+        // Ink, the default, is each appearance's own ink.
+        let neutral = accentHex == WidgetSnapshot.neutralAccentHex || accentHex == WidgetSnapshot.defaultAccentHex
         switch mode {
         case .light, .dark:
             let dark = mode == .dark
@@ -73,9 +74,8 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
             let fill = neutral ? foreground : accentHex
             acc = Self.rgb(fill)
             onAcc = Self.rgb(neutral ? background : Self.labelHex(on: fill))
-            if accentHex == WidgetSnapshot.defaultAccentHex {
-                accentText = Self.rgb(dark ? (increasedContrast ? 0xCED2FF : 0xA6AEFA)
-                                           : (increasedContrast ? 0x353E93 : 0x505BB8))
+            if neutral {
+                accentText = ink
             } else {
                 // Pick the chosen hue only if small type is readable on a chip.
                 let textHex = dark && !neutral ? Self.darkAccent(fill) : fill
@@ -134,14 +134,14 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
     /// are saturated enough to read on both backgrounds, so only vibrant
     /// rendering changes them.
     func listColor(_ hex: UInt32) -> Color {
-        isVibrant ? Self.rgb(0xFFFFFF, 0.92) : Self.rgb(hex)
+        isVibrant ? Self.rgb(0xFFFFFF, 0.92) : Self.rgb(ListAccent.resolved(hex, dark: mode == .dark))
     }
 
     /// The soft fill behind a list's glyph and its agenda blocks.
     func listTint(_ hex: UInt32) -> Color {
         switch mode {
         case .light: Self.rgb(hex, 0.14)
-        case .dark: Self.rgb(hex, 0.24)
+        case .dark: Self.rgb(ListAccent.resolved(hex, dark: true), 0.24)
         case .vibrant: Self.rgb(0xFFFFFF, 0.16)
         }
     }

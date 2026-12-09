@@ -236,12 +236,16 @@ enum MarkdownExporter {
     private static func metadataSuffix(for block: Block, labelsByID: [UUID: TaskLabel]) -> String {
         var parts: [String] = []
         if let dueDate = block.dueDate {
-            parts.append("📅 \(Store.absoluteDateText(dueDate, includesTime: block.includesTime))")
+            parts.append("📅 \(Store.absoluteDateText(dueDate, includesTime: block.includesTime))\(block.isEvening ? ", evening" : "")")
+        } else if block.isSomeday {
+            parts.append("📅 Someday")
         }
+        if let deadline = block.deadline { parts.append("⚑ Deadline \(Store.absoluteDateText(deadline, includesTime: false))") }
         if let recurrence = block.recurrence { parts.append("🔁 \(recurrence.displayText)") }
-        if block.isStarred { parts.append("⭐️") }
-        if block.priority != .none { parts.append("Priority: \(block.priority.title)") }
+        // One flag: a star or an older priority.
+        if block.isFlagged { parts.append("🚩") }
         parts.append(contentsOf: block.labelIDs.compactMap { labelsByID[$0] }.map { "#\($0.name)" })
+        if let source = block.source { parts.append("From \(source.label)") }
         return parts.isEmpty ? "" : "  " + parts.map(InlineMarkdown.escape).joined(separator: " ")
     }
 

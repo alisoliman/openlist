@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-// Version 5 explicitly lists every persisted field. Adding a model field requires
+// Version 6 explicitly lists every persisted field. Adding a model field requires
 // updating this contract and the schema-coverage regression before shipping.
 // Computed presentation state and SwiftData implementation details are excluded.
 
@@ -114,6 +114,12 @@ nonisolated struct BackupBlock: Codable, Equatable, Sendable {
     var reminderAt: Date?
     var isStarred: Bool
     var priorityRaw: Int
+    /// Version 6: deadline, Someday, Tonight and source. Absent from older
+    /// backups, which decode them as none.
+    var deadline: Date?
+    var somedayChosen: Bool
+    var eveningChosen: Bool
+    var sourceData: Data?
     var recurrenceData: Data?
     var labelIDs: [UUID]
     var note: String
@@ -150,6 +156,10 @@ nonisolated struct BackupBlock: Codable, Equatable, Sendable {
         reminderAt = value.reminderAt
         isStarred = value.isStarred
         priorityRaw = value.priorityRaw
+        deadline = value.deadline
+        somedayChosen = value.somedayChosen
+        eveningChosen = value.eveningChosen
+        sourceData = value.sourceData
         recurrenceData = value.recurrenceData
         labelIDs = value.labelIDs
         note = value.note
@@ -188,6 +198,10 @@ nonisolated struct BackupBlock: Codable, Equatable, Sendable {
         value.reminderAt = reminderAt
         value.isStarred = isStarred
         value.priorityRaw = priorityRaw
+        value.deadline = deadline
+        value.somedayChosen = somedayChosen
+        value.eveningChosen = eveningChosen
+        value.sourceData = sourceData
         value.recurrenceData = recurrenceData
         value.labelIDs = labelIDs
         value.note = note
@@ -205,6 +219,56 @@ nonisolated struct BackupBlock: Codable, Equatable, Sendable {
         value.mediaCaption = mediaCaption
         return value
     }
+}
+
+nonisolated extension BackupBlock {
+    /// Every field a version 5 backup has is required as before; the version
+    /// 6 fields are optional, so an older backup reads as no deadline, not
+    /// Someday, not Tonight and no source.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        trashID = try container.decodeIfPresent(UUID.self, forKey: .trashID)
+        trashMetadataData = try container.decodeIfPresent(Data.self, forKey: .trashMetadataData)
+        kindRaw = try container.decode(String.self, forKey: .kindRaw)
+        text = try container.decode(String.self, forKey: .text)
+        richData = try container.decodeIfPresent(Data.self, forKey: .richData)
+        sortIndex = try container.decode(Double.self, forKey: .sortIndex)
+        listID = try container.decodeIfPresent(UUID.self, forKey: .listID)
+        parentID = try container.decodeIfPresent(UUID.self, forKey: .parentID)
+        isCollapsed = try container.decode(Bool.self, forKey: .isCollapsed)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        isCompleted = try container.decode(Bool.self, forKey: .isCompleted)
+        completedAt = try container.decodeIfPresent(Date.self, forKey: .completedAt)
+        dueDate = try container.decodeIfPresent(Date.self, forKey: .dueDate)
+        includesTime = try container.decode(Bool.self, forKey: .includesTime)
+        reminderAt = try container.decodeIfPresent(Date.self, forKey: .reminderAt)
+        isStarred = try container.decode(Bool.self, forKey: .isStarred)
+        priorityRaw = try container.decode(Int.self, forKey: .priorityRaw)
+        deadline = try container.decodeIfPresent(Date.self, forKey: .deadline)
+        somedayChosen = try container.decodeIfPresent(Bool.self, forKey: .somedayChosen) ?? false
+        eveningChosen = try container.decodeIfPresent(Bool.self, forKey: .eveningChosen) ?? false
+        sourceData = try container.decodeIfPresent(Data.self, forKey: .sourceData)
+        recurrenceData = try container.decodeIfPresent(Data.self, forKey: .recurrenceData)
+        labelIDs = try container.decode([UUID].self, forKey: .labelIDs)
+        note = try container.decode(String.self, forKey: .note)
+        inboxMembershipData = try container.decodeIfPresent(Data.self, forKey: .inboxMembershipData)
+        schedulingEstimateMinutes = try container.decode(Int.self, forKey: .schedulingEstimateMinutes)
+        selectedForDay = try container.decodeIfPresent(Date.self, forKey: .selectedForDay)
+        deferredUntil = try container.decodeIfPresent(Date.self, forKey: .deferredUntil)
+        keepsSessionsTogether = try container.decode(Bool.self, forKey: .keepsSessionsTogether)
+        tracksAwayFromMac = try container.decode(Bool.self, forKey: .tracksAwayFromMac)
+        calendarOccurrenceID = try container.decodeIfPresent(UUID.self, forKey: .calendarOccurrenceID)
+        mediaFilename = try container.decodeIfPresent(String.self, forKey: .mediaFilename)
+        mediaData = try container.decodeIfPresent(Data.self, forKey: .mediaData)
+        mediaWidth = try container.decode(Double.self, forKey: .mediaWidth)
+        mediaHeight = try container.decode(Double.self, forKey: .mediaHeight)
+        mediaCaption = try container.decode(String.self, forKey: .mediaCaption)
+    }
+
+    /// Whether any version 6 field holds a value, which an older backup can't.
+    var hasVersion6Fields: Bool { deadline != nil || somedayChosen || eveningChosen || sourceData != nil }
 }
 
 nonisolated struct BackupSidebarSection: Codable, Equatable, Sendable {

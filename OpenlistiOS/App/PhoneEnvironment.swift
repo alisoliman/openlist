@@ -445,6 +445,10 @@ final class PhoneEnvironment {
                                      reference: clock.now, lists: lists)
             var snapshot = parse.snapshot()
             if !words.isEmpty { snapshot.note = capture.note }
+            // An older share has its link only as the note.
+            let link = capture.url ?? URL(string: capture.note.trimmingCharacters(in: .whitespacesAndNewlines))
+                .flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+            snapshot.source = .shareSheet(title: capture.pageTitle, url: link)
             guard !snapshot.title.isEmpty else { continue }
             do {
                 saved.append(try store.saveCapture(snapshot, destinationID: parse.listID ?? store.inboxList()?.id))

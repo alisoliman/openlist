@@ -150,7 +150,8 @@ coordinator.replan(now: date(23, 9, 55))
 let plain = WidgetSnapshotPublisher(store: store)
 let bare = plain.buildSnapshot(now: now)
 check(bare.work == nil && bare.agenda.isEmpty && bare.libraryID == nil, "empty sources publish no calendar, work or library")
-check(bare.accentHex == NextAccent.lavender.hex && bare.appearance == "dark" && !bare.serifTitles, "empty sources publish the app's default appearance")
+check(bare.accentHex == WidgetSnapshot.defaultAccentHex && bare.accentHex == 0x111214 && bare.appearance == "dark" && !bare.serifTitles,
+      "empty sources publish the default appearance, with ink as the accent")
 
 let publisher = WidgetSnapshotPublisher(store: store,
     sources: .live(calendar: coordinator, settings: settings, libraryID: libraryID))
@@ -219,7 +220,7 @@ check(snapshot.lists.map(\.title) == ["Inbox", "Weekend in Kyoto", "Home", "Q3 p
 check(!snapshot.lists.contains { $0.id == old.id }, "archived lists are left out")
 let inboxSummary = snapshot.lists[0]
 check(inboxSummary.isInbox && inboxSummary.path == "Inbox" && inboxSummary.icon == "📥", "Inbox is marked and has its own glyph")
-check(inboxSummary.accentHex == ListAccent.inboxHex && inboxSummary.openCount == 9, "Inbox uses the app's Inbox blue and counts its subtasks")
+check(inboxSummary.accentHex == ListAccent.inboxHex && inboxSummary.openCount == 9, "Inbox uses its neutral ink and counts its subtasks")
 check(snapshot.lists[4].path == "Q3 planning › Hiring loop" && snapshot.lists[4].accentHex == ListAccent.pink.hex, "nested lists carry their path")
 let kyotoSummary = snapshot.list(id: kyoto.id)!
 check(kyotoSummary.openCount == 17 && kyotoSummary.doneCount == 9, "list counts cover every row, not just the published ones")
@@ -639,6 +640,32 @@ check(runMainLoop(until: { overnightReloads.count > 1 }) && overnightReloads == 
       "a day change rewrites and reloads an unchanged snapshot")
 check(WidgetSnapshotStore.read().map { abs($0.generatedAt.timeIntervalSince(dayChangedAt)) < 2 } == true,
       "so the file is stamped with the new day")
+
+// MARK: - Openlist 2030 fields
+
+okrs.deadline = Calendar.current.startOfDay(for: date(23))
+okrs.priority = .medium
+let eveningTask = task("Read a chapter", in: q3, index: 9)
+eveningTask.when = .tonight(now: now)
+store.save()
+let with2030 = publisher.buildSnapshot(now: now)
+let okrsItem = with2030.list(id: q3.id)?.openItems.first { $0.id == okrs.id }
+check(okrsItem?.deadline == okrs.deadline && okrsItem?.isFlagged == true && okrsItem?.isDeadlineUrgent(at: now) == true,
+      "a row carries its deadline, red today, and a priority as the flag")
+check(with2030.list(id: q3.id)?.openItems.first { $0.id == eveningTask.id }?.isEvening == true, "a row says it's for tonight")
+check(with2030.todayPlan.contains { $0.id == eveningTask.id && $0.isEvening }, "tonight's task is on Today's plan")
+let encodedItem = try JSONSerialization.jsonObject(with: WidgetSnapshotStore.encode(with2030)) as! [String: Any]
+var olderItems = (encodedItem["lists"] as! [[String: Any]]).flatMap { $0["openItems"] as! [[String: Any]] }
+olderItems = olderItems.map { $0.filter { !["deadline", "isEvening"].contains($0.key) } }
+var olderSnapshot = encodedItem
+olderSnapshot["todayItems"] = olderItems
+olderSnapshot["lists"] = []
+let decodedOlder = try WidgetSnapshotStore.decode(JSONSerialization.data(withJSONObject: olderSnapshot))
+check(decodedOlder.todayItems.count == olderItems.count && decodedOlder.todayItems.allSatisfy { $0.deadline == nil && !$0.isEvening },
+      "an item written before deadlines and evenings still decodes")
+okrs.deadline = nil
+okrs.priority = .none
+store.save()
 
 // MARK: - Timing
 
