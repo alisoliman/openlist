@@ -1,0 +1,150 @@
+// Checks the on-device intelligence's plumbing without asking a model:
+// `StepSuggester.cleaned` and `suggestsSteps(forTask:)`, `MeetingSummarizer`'s
+// parts, action items and titles, `MeetingNotes.eyebrow`, and a meeting
+// recorded from a fixture by `MeetingRecorder`, in a language the model
+// doesn't speak so its notes are the transcript alone.
+
+import Foundation
+
+var checks = 0
+func check(_ condition: @autoclosure () -> Bool, _ message: String) {
+    precondition(condition(), message)
+    checks += 1
+}
+
+// MARK: Suggested steps
+
+do {
+    let steps = StepSuggester.cleaned(
+        ["1. Book flights.", "- book flights", "Step 2: Find a place in Alfama", "  check passport validity ",
+         "", "Lisbon trip", "Plan day trip to Sintra;", "Pack", "Buy a guidebook", "Exchange money",
+         String(repeating: "x", count: 81)],
+        title: "Lisbon trip", existing: ["Pack"])
+    check(steps == ["Book flights", "Find a place in Alfama", "Check passport validity", "Plan day trip to Sintra",
+                    "Buy a guidebook", "Exchange money"],
+          "steps lose numbering, bullets and full stops, repeats, the title, existing steps and overlong ones: \(steps)")
+    let many = StepSuggester.cleaned((1...10).map { "Do thing \($0)" }, title: "Things")
+    check(many.count == StepSuggester.most, "at most \(StepSuggester.most) steps are offered")
+    check(StepSuggester.cleaned(["éclairs for the party"], title: "Party").first == "Éclairs for the party",
+          "a step starts with a capital, accents kept")
+    check(StepSuggester.cleaned(["Book flights", "BOOK FLIGHTS!"], title: "Trip") == ["Book flights"],
+          "repeats differing in case and punctuation are kept once")
+}
+
+do {
+    check(StepSuggester.suggestsSteps(forTask: "Plan the Lisbon trip"), "a trip has steps")
+    check(StepSuggester.suggestsSteps(forTask: "Prepare the release notes for OpenRay"), "a release has steps")
+    check(StepSuggester.suggestsSteps(forTask: "Garden"), "one project word is enough")
+    check(!StepSuggester.suggestsSteps(forTask: "Call the notary about the apartment papers"), "a call has no steps")
+    check(!StepSuggester.suggestsSteps(forTask: "Buy milk"), "an errand has no steps")
+    check(!StepSuggester.suggestsSteps(forTask: ""), "nothing has no steps")
+}
+
+// MARK: Meeting notes
+
+do {
+    let sentence = "We agreed to pilot the scorecard in two teams."
+    let transcript = Array(repeating: sentence, count: 400).joined(separator: " ")
+    let parts = MeetingSummarizer.parts(of: transcript)
+    let words = transcript.split(whereSeparator: \.isWhitespace).count
+    check(parts.count == Int((Double(words) / Double(MeetingSummarizer.partWords)).rounded(.up)),
+          "a long transcript is cut into parts of about \(MeetingSummarizer.partWords) words: \(parts.count)")
+    check(parts.allSatisfy { $0.split(whereSeparator: \.isWhitespace).count <= MeetingSummarizer.partWords },
+          "no part is over the limit")
+    check(parts.allSatisfy { $0.hasSuffix(".") }, "parts end at the end of a sentence")
+    check(parts.joined(separator: " ") == transcript, "the parts together are the whole transcript, in order")
+
+    let runOn = Array(repeating: "word", count: 2_500).joined(separator: " ")
+    let cut = MeetingSummarizer.parts(of: runOn)
+    check(cut.count == 3 && cut.allSatisfy { $0.split(separator: " ").count <= MeetingSummarizer.partWords },
+          "a run-on longer than a part is cut by words")
+    check(MeetingSummarizer.parts(of: "Short meeting.") == ["Short meeting."], "a short transcript is one part")
+    check(MeetingSummarizer.parts(of: "").isEmpty, "an empty transcript has no parts")
+}
+
+do {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    // Saturday 5 December 2026, 10:00.
+    let reference = calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 10))!
+    let items = MeetingSummarizer.actionItems([
+        HeardActionItem(title: "draft the excellence proposal.", when: "friday"),
+        HeardActionItem(title: "Draft the excellence proposal", when: nil),
+        HeardActionItem(title: "Pick two pilot teams", when: "dec 14"),
+        HeardActionItem(title: "Move demos to alternate Thursdays", when: nil),
+        HeardActionItem(title: "  ", when: "monday"),
+    ], reference: reference)
+    check(items.map(\.title) == ["Draft the excellence proposal", "Pick two pilot teams", "Move demos to alternate Thursdays"],
+          "action items are capitalised, trimmed and kept once: \(items.map(\.title))")
+    check(items[0].day == calendar.date(from: DateComponents(year: 2026, month: 12, day: 11)),
+          "'friday' from Saturday 5 December is Friday 11 December")
+    check(items[1].day == calendar.date(from: DateComponents(year: 2026, month: 12, day: 14)), "'dec 14' is 14 December")
+    check(items[2].day == nil, "an item with no day said has none")
+    check(MeetingSummarizer.fallbackTitle(startedAt: reference).hasPrefix("Meeting, "), "the fallback title names it a meeting")
+
+    let notes = MeetingNotes(title: "SE community sync", summary: "", actionItems: [], transcript: "x",
+                             startedAt: reference, duration: 32 * 60 + 10, usedIntelligence: true)
+    check(notes.eyebrow(device: "Mac") == "Meeting · 32 min · recorded on this Mac", "the eyebrow: \(notes.eyebrow(device: "Mac"))")
+    var long = notes
+    long.duration = 95 * 60
+    check(long.eyebrow(device: "Mac") == "Meeting · 1 h 35 min · recorded on this Mac", "an hour and more")
+    long.duration = 5
+    check(long.eyebrow(device: "Mac") == "Meeting · 1 min · recorded on this Mac", "under a minute reads as one")
+}
+
+// MARK: Recording
+
+@MainActor
+func recordFixture() async {
+    let listener = VoiceListener()
+    var heard: String?
+    listener.onStop = { heard = $0 }
+    listener.start(.fixture("We agreed to ship on Friday."), length: .meeting)
+    check(listener.length == .meeting && listener.state == .listening && listener.listeningSince != nil,
+          "a meeting listens until stopped, from a known start")
+    listener.stop()
+    check(heard == "We agreed to ship on Friday.", "stopping a meeting hands back what was said")
+    listener.start(.fixture("Buy milk"))
+    check(listener.length == .capture, "a spoken capture still ends at a pause")
+    listener.cancel()
+
+    // A language the on-device model doesn't speak: the notes are the transcript.
+    let recorder = MeetingRecorder(locale: Locale(identifier: "zz"))
+    recorder.start(.fixture("Ali will draft the proposal before the holidays."))
+    for _ in 0..<50 where recorder.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    check(recorder.state == .recording && recorder.isRecording, "the recorder records once the listener listens")
+    recorder.stop()
+    for _ in 0..<100 {
+        if case .finished = recorder.state { break }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    guard case let .finished(notes) = recorder.state else {
+        preconditionFailure("the recording becomes notes: \(recorder.state)")
+    }
+    check(notes.transcript == "Ali will draft the proposal before the holidays." && !notes.usedIntelligence
+              && notes.actionItems.isEmpty && notes.title.hasPrefix("Meeting, "),
+          "without the model the notes are the transcript under a dated title")
+
+    let titled = MeetingRecorder(locale: Locale(identifier: "zz"))
+    titled.start(.fixture("We agreed to pilot the scorecard."), title: "  SE community sync. ")
+    for _ in 0..<50 where titled.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    titled.stop()
+    for _ in 0..<100 {
+        if case .finished = titled.state { break }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    if case let .finished(notes) = titled.state {
+        check(notes.title == "SE community sync", "a known title, such as the calendar event's, names the meeting: \(notes.title)")
+    } else {
+        preconditionFailure("the titled recording becomes notes: \(titled.state)")
+    }
+
+    let empty = MeetingRecorder(locale: Locale(identifier: "zz"))
+    empty.start(.fixture(""))
+    for _ in 0..<50 where empty.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    empty.stop()
+    check(empty.state == .failed(.nothingHeard), "a meeting where nothing was said fails as nothing heard")
+}
+
+await recordFixture()
+print("\(checks) on-device checks passed")

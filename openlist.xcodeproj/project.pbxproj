@@ -206,6 +206,7 @@
 				Services/SearchSession.swift,
 				Services/SelectionCommandPolicy.swift,
 				Services/SpokenCapture.swift,
+				Services/StepSuggester.swift,
 				"Services/Store+Activity.swift",
 				"Services/Store+Blocks.swift",
 				"Services/Store+BulkActions.swift",
