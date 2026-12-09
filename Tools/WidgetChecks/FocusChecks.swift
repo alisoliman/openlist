@@ -20,6 +20,13 @@ func focusChecks() {
           && rest.label == "Break · then 3 of 4", "a pause for a break is the break's five minutes, running")
     check(Pomodoro.at(recorded: 50 * 60, running: false, breakSince: now.addingTimeInterval(-400), now: now).phase == .focus,
           "a break over is the next round, held")
+    // Skip to break on the Mac before round one is done.
+    let early = Pomodoro.at(recorded: 12 * 60, running: false, breakSince: now.addingTimeInterval(-60), now: now)
+    check(early.phase == .rest && early.round == 0 && early.remaining(at: now) == 240 && early.label == "Break · then 1 of 4",
+          "a break taken before round one's end is a break too")
+    let resumed = Pomodoro.at(recorded: 12 * 60, running: false, breakSince: now.addingTimeInterval(-60), now: now.addingTimeInterval(300))
+    check(resumed.phase == .focus && resumed.round == 1 && resumed.pausedRemaining == 13 * 60,
+          "and round one goes on after it from where it stopped")
     check(Pomodoro.at(recorded: 120 * 60, running: true, breakSince: nil, now: now).round == 4
           && Pomodoro.at(recorded: 120 * 60, running: true, breakSince: nil, now: now).remaining(at: now) == 0,
           "past four rounds it stays on the fourth, done")

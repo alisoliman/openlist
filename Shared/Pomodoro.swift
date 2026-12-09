@@ -26,7 +26,8 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
         case rest
     }
 
-    /// 1 to `rounds`.
+    /// 1 to `rounds`; for a break, the rounds done before it, 0 for a break
+    /// taken before the first round's end.
     var round: Int
     var phase: Phase
     /// Where the phase's clock started, as if it had run without a pause:
@@ -54,14 +55,16 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
 
     /// The pomodoro at `now` for work that has recorded `recorded` seconds of
     /// focus on its occurrence, `running` or not; `breakSince` is when it
-    /// paused for a break, if that's why it's paused.
+    /// paused for a break, if that's why it's paused. A break taken partway
+    /// through a round (Skip to break) is the break after the rounds done,
+    /// and the round it cut short goes on after it from where it stopped.
     static func at(recorded: TimeInterval, running: Bool, breakSince: Date?, now: Date) -> Pomodoro {
         // To the millisecond: a timeline entry at a round's end reads the
         // time recorded a hair short of it in floating point, which would
         // leave the round just run on show at 0:00 for the next 25 minutes.
         let recorded = (max(0, recorded) * 1000).rounded() / 1000
         let done = min(rounds, Int(recorded / focusLength))
-        if !running, let breakSince, done >= 1, done < rounds, now < breakSince.addingTimeInterval(breakLength) {
+        if !running, let breakSince, done < rounds, now < breakSince.addingTimeInterval(breakLength) {
             return Pomodoro(round: done, phase: .rest, start: breakSince, end: breakSince.addingTimeInterval(breakLength))
         }
         let round = min(rounds, done + 1)
