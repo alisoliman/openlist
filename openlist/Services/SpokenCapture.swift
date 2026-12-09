@@ -163,7 +163,11 @@ enum SpokenCapture {
             recurrence: schedule?.recurrence,
             labels: labels,
             priority: cues.priority ?? parse.priority ?? .none,
-            estimateMinutes: cues.estimateMinutes ?? parse.estimateMinutes ?? 0)
+            estimateMinutes: cues.estimateMinutes ?? parse.estimateMinutes ?? 0,
+            isSomeday: schedule?.isSomeday ?? false,
+            isEvening: schedule?.isEvening ?? false,
+            isFlagged: cues.priority != nil || parse.isFlagged,
+            source: .voice)
         return SpokenTask(snapshot: snapshot, listID: cues.listID,
                           whenText: whenWords.isEmpty ? nil : whenWords.joined(separator: " "))
     }

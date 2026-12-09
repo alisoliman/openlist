@@ -50,13 +50,13 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app)
     }
 
-    /// A tick, with Undo in the tray while it dwells.
+    /// A tick, dwelling on its row with the undo countdown (`PhoneComplete`).
     func test02_today_undo_tray() {
         let app = open(nil, screen: "screen.today")
         let tick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Complete '")).firstMatch
         require(tick.waitForExistence(timeout: 10), "Today has no open task to tick")
         tick.tap()
-        require(app.buttons["tray.action"].waitForExistence(timeout: 5), "Ticking a task showed no tray with Undo")
+        require(app.buttons["row.undo"].waitForExistence(timeout: 5), "Ticking a task showed no countdown with Undo")
         snap(app, settle: 0.6)
     }
 
@@ -117,8 +117,8 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(open("activity", screen: "screen.activity"))
     }
 
-    func test06_work() {
-        snap(open("work", screen: "screen.work"))
+    func test06_calendar() {
+        snap(open("calendar", screen: "screen.calendar"))
     }
 
     func test07_working() {
@@ -160,18 +160,13 @@ final class CaptureGalleryUITests: XCTestCase {
     // MARK: Lists
 
     func test13_lists_cards() {
-        let app = open("lists", screen: "screen.lists")
-        let cards = app.buttons["lists.view.cards"]
-        if cards.exists, !cards.isSelected { cards.tap() }
-        snap(app)
+        snap(open("lists", screen: "screen.lists"))
     }
 
     func test14_lists_tasks() {
         let app = open("lists", screen: "screen.lists")
-        let tasks = app.buttons["lists.view.tasks"]
-        require(tasks.waitForExistence(timeout: 5), "Lists has no Tasks view switch")
-        tasks.tap()
-        require(tasks.wait(for: \.isSelected, toEqual: true, timeout: 5), "Lists didn't switch to its Tasks view")
+        app.showListsView(tasks: true)
+        require(app.buttons["lists.filter"].waitForExistence(timeout: 5), "Lists didn't switch to every task")
         snap(app)
     }
 
@@ -191,18 +186,11 @@ final class CaptureGalleryUITests: XCTestCase {
 
     func test17_select_mode() {
         let app = open("list:Weekend in Kyoto", screen: "screen.list")
-        let select = app.buttons["list.select"]
-        for _ in 0..<4 where !(select.exists && select.isHittable) { app.swipeDown() }
-        require(select.exists, "The list page has no Select button")
-        select.tap()
-        expect(app.screen("screen.select"), "Select mode")
-        let rows = app.descendants(matching: .any).matching(identifier: "select.row")
-        var picked = 0
-        for index in 0..<rows.count where picked < 3 {
-            let row = rows.element(boundBy: index)
-            guard row.isHittable else { continue }
-            row.tap()
-            picked += 1
+        app.pickFromMenu("list.options", "Select tasks")
+        expect(app.screen("select.bar"), "Select mode")
+        for title in ["Renew passports", "Reserve the Nishiki market tour", "Pick up JR passes at Kyoto Station"] {
+            let row = app.buttons[title]
+            if row.exists, row.isHittable { row.tap() }
         }
         snap(app)
     }
@@ -215,15 +203,11 @@ final class CaptureGalleryUITests: XCTestCase {
 
     func test19_task_history() {
         let app = open("task:Write interview feedback for Priya", screen: "screen.taskDetail")
-        let history = app.buttons["detail.history"]
-        // Clear of Trash and Start working, which stand over the page's
-        // foot; swiped on the page, which on iPad is the task's column.
-        let page = app.screen("screen.taskDetail")
-        let trash = app.buttons["detail.trash"]
-        for _ in 0..<6 where !(history.exists && history.isHittable && history.frame.maxY <= trash.frame.minY) {
-            page.swipeUp()
-        }
-        require(history.exists, "Task detail has no History button")
+        let more = app.buttons["detail.more"]
+        expect(more, "Task detail's ⋯ menu")
+        more.tap()
+        let history = app.buttons["Task history"]
+        expect(history, "the ⋯ menu's Task history")
         history.tap()
         expect(app.screen("screen.taskHistory"), "the task's History")
         snap(app)
@@ -245,52 +229,37 @@ final class CaptureGalleryUITests: XCTestCase {
 
     // MARK: Triage states
 
-    /// A pass through the Inbox, one of each decision, finished: the ring
-    /// and what each decision took.
+    /// A pass through the Inbox filed: snoozed, filed as suggested, and
+    /// the rest filed all at once, then Everything's filed.
     func test23_triage_finished() {
         let app = open("triage", screen: "screen.triage")
-        let position = app.staticTexts["triage.position"]
+        let position = app.descendants(matching: .any)["triage.position"]
         func card(_ index: Int) {
             let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "\(index) of 6"), object: position)
-            require(XCTWaiter().wait(for: [shown], timeout: 10) == .completed, "Triage never dealt card \(index)")
-            // Each card is dealt at the top of the page, where the last
-            // decision's Undo can sit over its choices at the largest text
-            // sizes: put it away, as a person would, before choosing.
-            if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
-                app.dismissTray()
-            }
+            require(XCTWaiter().wait(for: [shown], timeout: 10) == .completed, "Filing never dealt card \(index)")
         }
         card(1)
-        app.buttons["triage.later"].tap()
+        app.buttons["triage.snooze"].tap()
         card(2)
-        app.buttons["Tomorrow"].tap()
         app.buttons["triage.next"].tap()
         card(3)
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Home'")).firstMatch.tap()
-        app.buttons["triage.next"].tap()
-        card(4)
-        app.buttons["triage.done"].tap()
-        card(5)
-        app.buttons["triage.delete"].tap()
-        card(6)
-        app.buttons["triage.snooze"].tap()
-        let tomorrow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tomorrow'")).firstMatch
-        require(tomorrow.waitForExistence(timeout: 5), "Snooze offered no Tomorrow")
-        tomorrow.tap()
-        require(app.staticTexts["Inbox triaged"].waitForExistence(timeout: 10), "Triage didn't finish")
+        app.buttons["triage.fileAll"].tap()
+        require(app.staticTexts["Everything’s filed"].waitForExistence(timeout: 15), "Filing didn't finish")
         if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
             app.dismissTray()
         }
         snap(app, settle: 1.5)
     }
 
-    /// A list picked on the card: the card takes the list's colour.
+    /// The card's list changed: the chip cross-fades to it.
     func test24_triage_picked() {
         let app = open("triage", screen: "screen.triage")
-        let home = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Home'")).firstMatch
-        require(home.waitForExistence(timeout: 10), "Move to has no Home")
+        let list = app.buttons["triage.list"]
+        require(list.waitForExistence(timeout: 10), "The card has no list chip")
+        list.tap()
+        let home = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Home'")).firstMatch
+        require(home.waitForExistence(timeout: 5), "The list picker has no Home")
         home.tap()
-        require(app.buttons["triage.next"].waitForExistence(timeout: 5), "Picking a list didn't offer Next")
         snap(app)
     }
 
@@ -327,13 +296,14 @@ final class CaptureGalleryUITests: XCTestCase {
 
     // MARK: Session D
 
-    /// A task's History once it has a change on its timeline: starred on its
-    /// page first, then History from the ⋯ menu.
+    /// A task's History once it has a change on its timeline: flagged from
+    /// its page's + first, then History from the ⋯ menu.
     func test29_task_history_changes() {
         let app = open("task:Write interview feedback for Priya", screen: "screen.taskDetail")
-        let star = app.buttons["detail.star"]
-        expect(star, "Task detail's star")
-        star.tap()
+        let add = app.buttons["detail.add"]
+        expect(add, "Task detail's +")
+        add.tap()
+        app.buttons["Flag"].tap()
         let more = app.buttons["detail.more"]
         expect(more, "Task detail's ⋯ menu")
         more.tap()
@@ -356,20 +326,14 @@ final class CaptureGalleryUITests: XCTestCase {
 
     // MARK: Session D, round 4
 
-    /// Task detail scrolled to its end: History, its last card, clear of
-    /// Trash and Start working at every text size, on the iPhone and in the
-    /// iPad's task column.
+    /// Task detail scrolled to its end: Add a step, its last line, clear of
+    /// Trash and ▶ at every text size, on the iPhone and in the iPad's task
+    /// column.
     func test31_task_detail_end() {
         let app = open("task:Write interview feedback for Priya", screen: "screen.taskDetail")
         let page = app.screen("screen.taskDetail")
-        let history = app.buttons["detail.history"]
-        for _ in 0..<6 {
-            page.swipeUp()
-            if history.exists, history.isHittable { break }
-        }
-        // Once more, to the end of the scroll, and let it come to rest.
-        page.swipeUp()
-        expect(history, "Task detail's History")
+        for _ in 0..<6 { page.swipeUp() }
+        expect(app.buttons["detail.addSubtaskStart"], "Task detail's Add a step")
         snap(app, settle: 1.5)
     }
 
@@ -385,8 +349,6 @@ final class CaptureGalleryUITests: XCTestCase {
     /// the folds come to rest clear of the dock, at every text size.
     func test33_lists_end() {
         let app = open("lists", screen: "screen.lists")
-        let cards = app.buttons["lists.view.cards"]
-        if cards.exists, !cards.isSelected { cards.tap() }
         scrollToEnd(app)
         snap(app)
     }
@@ -407,13 +369,13 @@ final class CaptureGalleryUITests: XCTestCase {
 
     // MARK: Session D
 
-    /// The fuller task's page (32's) scrolled to its end: History at rest
-    /// clear of "Open timer" and Trash, at every text size.
+    /// The fuller task's page (32's) scrolled to its end: Add a step at rest
+    /// clear of ▶ and Trash, at every text size.
     func test36_task_detail_priority_end() {
         let app = open("task:Draft Q3 OKRs", screen: "screen.taskDetail")
         let page = app.screen("screen.taskDetail")
         for _ in 0..<6 { page.swipeUp() }
-        expect(app.buttons["detail.history"], "Task detail's History")
+        expect(app.buttons["detail.addSubtaskStart"], "Task detail's Add a step")
         snap(app, settle: 1.5)
     }
 

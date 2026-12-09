@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -o "$OUT/link-checks" \
-    openlist/Model/Block.swift openlist/Model/BlockKind.swift openlist/Model/Recurrence.swift openlist/Model/TrashMetadata.swift \
+    openlist/Model/Block.swift openlist/Model/TaskWhen.swift openlist/Model/TaskSource.swift openlist/Model/BlockKind.swift openlist/Model/Recurrence.swift openlist/Model/TrashMetadata.swift \
     openlist/Model/CalendarTypes.swift openlist/Model/TaskList.swift openlist/Model/ListHierarchy.swift openlist/Model/ListCover.swift openlist/Model/SidebarSection.swift \
     openlist/Model/SearchOptions.swift openlist/Model/SearchHit.swift openlist/Model/ContentReveal.swift \
     openlist/Model/LocalLink.swift openlist/Model/BlockSelection.swift Shared/ListAccent.swift openlist/Services/LibraryIdentity.swift openlist/Services/NoteItemLink.swift \

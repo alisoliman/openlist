@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Openlist iPhone, moving a repeating task</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#111214}a:hover{color:#111214}
+button{font-family:inherit;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ib:hover{background:rgba(17,18,20,.06)!important}
+
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:#111214;position:relative;overflow:hidden;padding:62px 20px 0;border-radius:44px;background:#EEECE9;background-image:radial-gradient(380px 320px at 100% 0%,rgba(255,255,255,.2),transparent 70%),radial-gradient(320px 280px at 0% 100%,rgba(255,255,255,.18),transparent 70%)">
+
+  <div aria-hidden="true" style="opacity:.3"><h1 style="margin:48px 4px 0;font-size:34px;font-weight:700;letter-spacing:-.025em">Today</h1>
+    <div style="margin:26px 4px 0;font-size:16px">Water the plants</div></div>
+  <div aria-hidden="true" style="position:absolute;inset:0;background:rgba(17,18,20,.22)"></div>
+  <section role="dialog" aria-label="Move a repeating task" style="position:absolute;left:8px;right:8px;bottom:8px;border-radius:38px;padding:12px 24px 28px;background:#fff;box-shadow:0 -10px 40px rgba(17,18,20,.14)">
+    <div aria-hidden="true" style="width:36px;height:5px;border-radius:3px;background:rgba(17,18,20,.15);margin:0 auto"></div>
+    <div style="margin-top:18px;display:flex;align-items:center;gap:8px;font-size:13px;color:#63656B"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#63656B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></svg>Repeats every Monday</div>
+    <h2 style="margin:6px 0 0;font-size:22px;font-weight:700;letter-spacing:-.015em;line-height:1.25">Move “Water the plants” to Thursday?</h2>
+    <div style="margin-top:22px;display:flex;flex-direction:column;gap:10px">
+      <button style="height:54px;border-radius:27px;border:0;background:#111214;color:#fff;font-size:16px;font-weight:600">Just this time</button>
+      <button style="height:54px;border-radius:27px;border:0;background:rgba(17,18,20,.06);font-size:16px;font-weight:600">Repeat on Thursdays from now on</button>
+      <button style="height:44px;border:0;background:transparent;font-size:15px;color:#63656B">Cancel</button>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

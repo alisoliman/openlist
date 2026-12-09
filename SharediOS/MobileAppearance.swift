@@ -9,9 +9,9 @@ nonisolated enum MobileAppearance {
     /// A nil scheme follows the host when the person selects System.
     static var preferredScheme: ColorScheme? {
         switch defaults?.string(forKey: key) {
-        case "system": nil
         case "light": .light
-        default: .dark
+        case "dark": .dark
+        default: nil
         }
     }
 

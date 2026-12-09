@@ -11,7 +11,7 @@ for model in openlist/Model/*.swift; do
     esac
 done
 xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -parse-as-library -o "$OUT/pre-trash" \
-  "${MODELS[@]}" Tools/InboxChecks/LegacyInboxMembership.swift Tools/TrashChecks/PreTrashBlock.swift Tools/InboxChecks/LegacyTaskList.swift \
+  "${MODELS[@]}" Tools/InboxChecks/LegacyInboxMembership.swift Tools/TrashChecks/PreTrashBlock.swift Tools/LibraryBackupChecks/Pre2030Compatibility.swift Tools/InboxChecks/LegacyTaskList.swift \
   Tools/TrashChecks/PreTrashCompatibility.swift Shared/ListAccent.swift Tools/InboxChecks/ReviewSession.swift \
   openlist/Services/MediaStore.swift openlist/Services/BlockTree.swift Tools/InboxChecks/LegacyFixture.swift
 # Reuse the full cold restore/Return matrix, asserting retained queue payloads.

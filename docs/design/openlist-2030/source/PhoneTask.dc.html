@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Openlist iPhone, task</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#111214}a:hover{color:#111214}
+button{font-family:inherit;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ib:hover{background:rgba(17,18,20,.06)!important}
+
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:#111214;position:relative;overflow:hidden;padding:62px 20px 0;border-radius:44px;background:#EEECE9;background-image:radial-gradient(380px 320px at 100% 0%,rgba(255,255,255,.2),transparent 70%),radial-gradient(320px 280px at 0% 100%,rgba(255,255,255,.18),transparent 70%)">
+
+  <div style="display:flex;align-items:center;gap:8px"><button aria-label="Close" style="width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.7);backdrop-filter:blur(20px);display:flex;align-items:center;justify-content:center;color:#111214"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><span style="flex:1"></span><button aria-label="More" style="width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.7);backdrop-filter:blur(20px);display:flex;align-items:center;justify-content:center;color:#111214"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>
+  <div style="margin:22px 4px 0;display:flex;gap:14px;align-items:flex-start">
+    <span style="margin-top:6px"><button aria-label="Complete" style="width:26px;height:26px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button></span>
+    <h1 style="margin:0;font-size:28px;line-height:1.18;font-weight:700;letter-spacing:-.022em">Ship OpenRay 0.9 release notes</h1>
+  </div>
+  <div style="margin:18px 4px 0;display:flex;flex-wrap:wrap;gap:8px">
+    <button style="height:36px;padding:0 14px;border-radius:18px;border:0;background:rgba(17,18,20,.12);color:#111214;font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Today</button>
+    <button style="height:36px;padding:0 14px;border-radius:18px;border:0;background:rgba(17,18,20,.05);color:#111214;font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7.0" cy="7.0" r="5.0" fill="none" stroke="#1FA38A" stroke-width="2"/><circle cx="7.0" cy="7.0" r="1.00" fill="none" stroke="#1FA38A" stroke-width="2.00" stroke-dasharray="3.14 6.28" transform="rotate(-90 7.0 7.0)"/></svg>Side projects</button>
+    <button style="height:36px;padding:0 14px;border-radius:18px;border:0;background:rgba(17,18,20,.05);color:#111214;font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/></svg>release</button>
+    <button style="height:36px;padding:0 14px;border-radius:18px;border:0;background:rgba(17,18,20,.05);color:#111214;font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Linear · OPS-142</button>
+    <button style="height:36px;padding:0 14px;border-radius:18px;border:0;background:rgba(17,18,20,.05);color:#111214;font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#C2362F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>Flagged</button>
+    <button aria-label="Add a property" style="width:36px;height:36px;border-radius:18px;border:0;background:transparent;color:#63656B;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+
+  <p style="margin:18px 4px 0;font-size:16px;line-height:1.55;color:#3A3C42">Lead with the clipboard history fix. Keep it to five bullets, link the changelog at the end.</p>
+  <ul style="list-style:none;margin:20px 4px 0;padding:0;border-top:1px solid rgba(17,18,20,.07)">
+    <li style="display:flex;align-items:center;gap:12px;min-height:44px"><span style="width:20px;height:20px;border-radius:50%;background:#111214;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span><span style="flex:1;font-size:16px;color:#63656B;text-decoration:line-through">Draft the five bullets</span></li>
+    <li style="display:flex;align-items:center;gap:12px;min-height:44px"><button aria-label="Complete" style="width:20px;height:20px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button><span style="flex:1;font-size:16px;">Record the demo GIF</span></li>
+    <li style="display:flex;align-items:center;gap:12px;min-height:44px"><button aria-label="Complete" style="width:20px;height:20px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button><span style="flex:1;font-size:16px;">Post to the forum</span></li>
+    <li style="display:flex;align-items:center;gap:12px;min-height:44px;color:#63656B"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#63656B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span style="font-size:16px">Add a step</span></li>
+  </ul>
+  <div style="position:absolute;left:20px;right:20px;bottom:34px;display:flex;align-items:center;gap:10px">
+    <span style="flex:1;font-size:13px;color:#63656B;padding-left:6px">Created Tuesday</span>
+    <button aria-label="Move to Trash" title="Move to Trash" style="width:52px;height:52px;border-radius:26px;border:0;background:rgba(17,18,20,.05);color:#4A4C52;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+    <button aria-label="Start focus" style="width:52px;height:52px;border-radius:26px;border:0;background:rgba(17,18,20,.12);color:#111214;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg></button>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

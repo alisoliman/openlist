@@ -107,7 +107,7 @@ enum MarkdownExporter {
     @MainActor
     static func everyList(store: Store) -> [(list: TaskList, documents: Int)] {
         let hierarchy = store.listHierarchy()
-        return store.allLists(includeArchived: true).filter { hierarchy.parent(of: $0.id) == nil }
+        return store.allLists(includeArchived: true, includeWaitingMeetings: true).filter { hierarchy.parent(of: $0.id) == nil }
             .map { ($0, hierarchy.subtree(of: $0.id).count) }
     }
 
@@ -166,7 +166,14 @@ enum MarkdownExporter {
         if let filename = list.coverFilename {
             output += "![\(InlineMarkdown.escape(list.displayTitle + " cover"))](\(InlineMarkdown.destination(mediaPath(filename))))\n\n"
         }
-        if !list.summary.isEmpty { output += InlineMarkdown.escape(list.summary) + "\n\n" }
+        // A meeting's notes say what they're from, and whether they still wait in the Inbox.
+        if let meeting = list.meeting {
+            let when = meeting.startedAt.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute())
+            output += "_" + InlineMarkdown.escape("Meeting · \(when) · \(meeting.length)" + (list.waitsInInbox ? " · in Inbox" : "")) + "_\n\n"
+        }
+        if !list.summary.isEmpty {
+            output += (list.meeting != nil ? "## Summary\n\n" : "") + InlineMarkdown.escape(list.summary) + "\n\n"
+        }
 
         let rows = BlockTree.flatten(store.blocks(inList: list.id), root: nil, respectCollapse: false)
         let labelsByID = Dictionary(store.allLabels().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -236,12 +243,16 @@ enum MarkdownExporter {
     private static func metadataSuffix(for block: Block, labelsByID: [UUID: TaskLabel]) -> String {
         var parts: [String] = []
         if let dueDate = block.dueDate {
-            parts.append("📅 \(Store.absoluteDateText(dueDate, includesTime: block.includesTime))")
+            parts.append("📅 \(Store.absoluteDateText(dueDate, includesTime: block.includesTime))\(block.isEvening ? ", evening" : "")")
+        } else if block.isSomeday {
+            parts.append("📅 Someday")
         }
+        if let deadline = block.deadline { parts.append("⚑ Deadline \(Store.absoluteDateText(deadline, includesTime: false))") }
         if let recurrence = block.recurrence { parts.append("🔁 \(recurrence.displayText)") }
-        if block.isStarred { parts.append("⭐️") }
-        if block.priority != .none { parts.append("Priority: \(block.priority.title)") }
+        // One flag: a star or an older priority.
+        if block.isFlagged { parts.append("🚩") }
         parts.append(contentsOf: block.labelIDs.compactMap { labelsByID[$0] }.map { "#\($0.name)" })
+        if let source = block.source { parts.append("From \(source.label)") }
         return parts.isEmpty ? "" : "  " + parts.map(InlineMarkdown.escape).joined(separator: " ")
     }
 

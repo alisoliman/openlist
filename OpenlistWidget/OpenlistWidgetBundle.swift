@@ -6,24 +6,18 @@
 import SwiftUI
 import WidgetKit
 
+/// The Mac's widgets: the 2030 `Widgets` artboard's, and Summary.
 @main
 struct OpenlistWidgetBundle: WidgetBundle {
-    init() {
-        // Titles and big numbers are set in Instrument Serif. The Info.plist
-        // declares it too; registering here covers hosts that load the
-        // extension without reading that key.
-        WidgetFonts.register()
-    }
-
     /// In the order the widget gallery lists them.
     var body: some Widget {
         TodayWidget()
         UpNextWidget()
         QuickAddWidget()
+        ActivityWidget()
         ListWidget()
         AgendaWidget()
         SummaryWidget()
-        ActivityWidget()
         SayTasksControl()
     }
 }

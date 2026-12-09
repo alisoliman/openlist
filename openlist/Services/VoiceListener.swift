@@ -69,7 +69,11 @@ final class VoiceListener {
         /// simulator, UI tests and screenshots can say tasks.
         static var capture: Source {
             #if DEBUG
-            if ReviewSession.identifier != nil, let text = ProcessInfo.processInfo.environment["OpenlistVoiceFixture"] {
+            // From the launch environment (UI tests), or a review copy's
+            // Info.plist (a review build installed by hand).
+            if ReviewSession.identifier != nil,
+               let text = ProcessInfo.processInfo.environment["OpenlistVoiceFixture"]
+                ?? Bundle.main.object(forInfoDictionaryKey: "OpenlistVoiceFixture") as? String {
                 return .fixture(text)
             }
             if ReviewSession.identifier != nil, let path = ProcessInfo.processInfo.environment["OpenlistVoiceRecording"] {
@@ -80,7 +84,34 @@ final class VoiceListener {
         }
     }
 
-    private(set) var state: State = .idle
+    private(set) var state: State = .idle {
+        didSet {
+            // Every step while it listens (preparing, listening) says so
+            // again, which keeps the Say tasks control's listening fresh;
+            // stopping, the words are only being confirmed, so it says once
+            // that listening is over.
+            let listening = isListening
+            if listening || listening != wasListening { onActiveChange?(listening) }
+            wasListening = listening
+        }
+    }
+    @ObservationIgnored private var wasListening = false
+    /// Told as listening starts (preparing included) and at each step of it,
+    /// and once when it stops.
+    @ObservationIgnored var onActiveChange: ((Bool) -> Void)?
+
+    /// Preparing or listening: taking words in, not yet stopping.
+    var isListening: Bool { Self.takesWordsIn(state) }
+
+    /// Whether `state` is taking words in, as the Say tasks control shows
+    /// listening: stopping only confirms the last words, and a capture
+    /// stopped as the iPhone goes to the background can sit there.
+    nonisolated static func takesWordsIn(_ state: State) -> Bool {
+        switch state {
+        case .preparing, .listening: true
+        case .idle, .stopping, .stopped, .failed: false
+        }
+    }
     /// Words the speech model has settled on.
     private(set) var confirmed = ""
     /// Words it's still making out, which may change.
@@ -109,6 +140,24 @@ final class VoiceListener {
     static let silenceBeforeGivingUp: TimeInterval = 10
     static let longest: TimeInterval = 90
 
+    /// How a run of listening ends.
+    enum Length: Equatable {
+        /// A spoken capture: at a pause, after a silence with nothing said,
+        /// or at `longest`.
+        case capture
+        /// A meeting: only when `stop()` is called, or at `meetingLongest`;
+        /// pauses and silence don't end it.
+        case meeting
+    }
+
+    /// The longest meeting recorded in one run.
+    static let meetingLongest: TimeInterval = 3 * 60 * 60
+
+    /// How the current run ends.
+    private(set) var length: Length = .capture
+    /// When the current run started listening, for an elapsed-time display.
+    private(set) var listeningSince: Date?
+
     @ObservationIgnored private var analyzer: SpeechAnalyzer?
     @ObservationIgnored private var capture: CaptureInputSequenceProvider?
     @ObservationIgnored private var input: AsyncStream<AnalyzerInput>.Continuation?
@@ -123,10 +172,13 @@ final class VoiceListener {
 
     /// Starts listening. `contextualStrings` are names worth recognising,
     /// such as the library's lists and labels.
-    func start(_ source: Source = .microphone, contextualStrings: [String] = [], locale: Locale = .current) {
+    func start(_ source: Source = .microphone, contextualStrings: [String] = [], locale: Locale = .current,
+               length: Length = .capture) {
         guard !isActive else { return }
         run += 1
         let run = run
+        self.length = length
+        listeningSince = nil
         confirmed = ""
         tentative = ""
         level = 0
@@ -136,6 +188,7 @@ final class VoiceListener {
         case let .fixture(text, preparing):
             confirmed = text
             state = preparing ? .preparing(progress: nil) : .listening
+            if !preparing { listeningSince = .now }
             return
         case let .fixtureFailure(failure):
             state = .failed(failure)
@@ -238,6 +291,7 @@ final class VoiceListener {
             guard self.run == run else { return }
             startedAt = .now
             lastHeard = .now
+            listeningSince = startedAt
             state = .listening
             watcher = Task { await watch(run: run) }
         } catch {
@@ -274,6 +328,10 @@ final class VoiceListener {
                 level = level * 0.6 + loudness * 0.4
             }
             let now = Date.now
+            if length == .meeting {
+                if now.timeIntervalSince(startedAt) > Self.meetingLongest { stop() }
+                continue
+            }
             let quiet = now.timeIntervalSince(lastHeard)
             if transcript.isEmpty {
                 if now.timeIntervalSince(startedAt) > Self.silenceBeforeGivingUp { stop() }

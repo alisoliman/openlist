@@ -1,3 +1,4 @@
+import CoreGraphics
 import EventKit
 import Foundation
 import Observation
@@ -158,9 +159,22 @@ final class ExternalCalendarSource {
                   !(event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false),
                   let start = event.startDate, let end = event.endDate, end > start else { return nil }
             let location = event.location?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = event.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return FixedBusyTime(id: "\(event.calendarItemIdentifier)-\(start.timeIntervalSinceReferenceDate)",
-                                 title: event.title ?? "Busy", start: start, end: end,
-                                 location: location?.isEmpty == false ? location : nil, calendarTitle: event.calendar?.title)
+                                 title: title.isEmpty ? "Busy" : title, start: start, end: end,
+                                 location: location?.isEmpty == false ? location : nil, calendarTitle: event.calendar?.title,
+                                 colorHex: event.calendar?.cgColor.flatMap(Self.hex),
+                                 // A free/busy calendar shares no title, or only "Busy".
+                                 isBusyOnly: title.isEmpty || title.caseInsensitiveCompare("Busy") == .orderedSame)
         }.sorted { $0.start < $1.start }
+    }
+
+    /// A calendar's colour as 0xRRGGBB in sRGB.
+    private nonisolated static func hex(_ color: CGColor) -> UInt32? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let parts = color.converted(to: space, intent: .defaultIntent, options: nil)?.components, parts.count >= 3
+        else { return nil }
+        func byte(_ value: CGFloat) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
+        return byte(parts[0]) << 16 | byte(parts[1]) << 8 | byte(parts[2])
     }
 }

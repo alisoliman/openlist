@@ -133,3 +133,16 @@ private nonisolated struct ActivityDays {
         counts.reduce(0) { include($1.key) ? $0 + $1.value : $0 }
     }
 }
+
+extension ActivityGrid {
+    /// The last `count` days, oldest first and ending today: the 2030
+    /// heatmap, laid down its columns five days at a time.
+    static func days(_ count: Int, activity: WidgetSnapshot.Activity, now: Date, calendar: Calendar = .current) -> [ActivityCell] {
+        let counts = ActivityDays(activity, calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        return (0..<max(0, count)).compactMap { index in
+            calendar.date(byAdding: .day, value: index - (count - 1), to: today)
+                .map { ActivityCell(date: $0, count: counts[$0], isToday: $0 == today) }
+        }
+    }
+}

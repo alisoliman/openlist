@@ -60,6 +60,15 @@ final class TaskList {
     var updatedAt: Date = Date.now
     var lastOpenedAt: Date?
 
+    /// A recorded meeting's notes waiting in the Inbox to be filed
+    /// (MacMeeting): when they arrived; nil once filed, and for every other
+    /// list. The system Inbox can't own lists, so this, not a parent, puts
+    /// the document there.
+    var inboxWaitingSince: Date?
+    /// A recorded meeting's details (`MeetingInfo` as JSON): when it started,
+    /// how long it ran and which Mac recorded it; nil for every other list.
+    var meetingData: Data?
+
     init(
         title: String = "",
         icon: String = "📋",
@@ -163,6 +172,39 @@ extension TaskList {
     var displayAccentHex: UInt32 { isSystemInbox ? ListAccent.inboxHex : accent.hex }
 
     func touch() { updatedAt = .now }
+
+    /// The meeting this document's notes are from, if it is a meeting's.
+    var meeting: MeetingInfo? { MeetingInfo.decode(meetingData) }
+    /// Waiting in the Inbox to be filed.
+    var waitsInInbox: Bool { inboxWaitingSince != nil && !isSystemInbox }
+}
+
+/// A recorded meeting, as its notes' document keeps it: when it started,
+/// how long it ran and the Mac that recorded it, for "Meeting · 32 min ·
+/// recorded on this Mac".
+nonisolated struct MeetingInfo: Codable, Equatable, Sendable {
+    var startedAt: Date
+    var duration: TimeInterval
+    /// The recording Mac's calendar device identity, which says "this Mac".
+    var deviceID: String?
+
+    var jsonData: Data? { try? JSONEncoder().encode(self) }
+
+    static func decode(_ data: Data?) -> MeetingInfo? {
+        data.flatMap { try? JSONDecoder().decode(MeetingInfo.self, from: $0) }
+    }
+
+    /// "32 min", "1 h", "1 h 5 min".
+    var length: String {
+        let minutes = max(1, Int((duration / 60).rounded()))
+        return minutes < 60 ? "\(minutes) min" : minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+    }
+
+    /// "Meeting · 32 min · recorded on this Mac · in Inbox".
+    func eyebrow(thisDevice: String?, waitsInInbox: Bool) -> String {
+        let place = deviceID != nil && deviceID == thisDevice ? "recorded on this Mac" : "recorded on another Mac"
+        return (["Meeting", length, place] + (waitsInInbox ? ["in Inbox"] : [])).joined(separator: " · ")
+    }
 }
 
 /// How tasks are ordered in a document's contiguous runs or its task-only queue.

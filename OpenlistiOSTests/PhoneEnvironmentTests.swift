@@ -43,6 +43,8 @@ struct PhoneEnvironmentTests {
         phone.env.takeSharedCaptures(container: container)
         let guide = try #require(phone.task("Read the ryokan guide"))
         #expect(guide.listID == inbox.id && guide.note == "https://example.com/ryokan")
+        #expect(guide.source?.kind == .shareSheet && guide.source?.url?.absoluteString == "https://example.com/ryokan",
+                "A share keeps where it came from, its link read from an older share's note")
         let pass = try #require(phone.task("Pack the rail pass"))
         #expect(pass.listID == phone.list("Weekend in Kyoto")?.id && phone.store.labels(for: pass).map(\.name) == ["travel"])
         #expect(phone.task("https://example.com/onsen")?.listID == inbox.id, "A link alone goes by its address")

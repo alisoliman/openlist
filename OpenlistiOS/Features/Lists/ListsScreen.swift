@@ -5,14 +5,11 @@
 
 import SwiftUI
 
-/// Lists (mockup 09): browse the list cards or one task queue across lists.
-/// Labels open Find and archived lists remain folded away under the cards.
-///
-/// 0.5 s (docs/design/ios-taste/C.md): a shelf of cards in full rows, each
-/// headed as its list's page is (its emoji on a neutral tile under a faint
-/// wash of its colour), a large open count in ink and a bar of how far
-/// through it is; the labels as a card in the last row's free slots. The Tasks view is a queue of rows; both are on the utility canvas,
-/// so the switch between them leaves the page as it is.
+/// Lists as the 2030 canvas draws them (`PhoneLists`): the Inbox first, its
+/// captures to file, then each list as a tile of its progress ring in its
+/// colour over its name, two to a row, and under them Someday and Done.
+/// ⋯ holds the rest: every task across the lists, labels, archived
+/// lists and Settings; + makes a list.
 struct ListsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -22,82 +19,57 @@ struct ListsScreen: View {
     @AppStorage("phone.lists.view", store: ReviewSession.defaults) private var mode: ListsViewMode = .cards
     @State private var selectedLists: Set<UUID> = []
     /// An iPad's sidebar, which has Settings in it.
-    @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let navigator = env.navigator
         let lists = library.lists.filter { !$0.isSystemInbox && library.hierarchy.parent(of: $0.id) == nil }
         let archived = library.archivedRoots
-        // Every open task the Tasks view queues, the Inbox's too, less one
-        // ticked that's still on its way out, as the queue counts them.
-        let open = library.open.filter { !env.actions.isClosing($0.id) }
-        // One page under both views: switching Cards and Tasks changes what's
-        // on the page, not the page itself.
+        let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: env.now).count
         OLScreen(identifier: PhoneRoute.lists.screenIdentifier, mode: .utility) {
-            // The title in the bar, Settings at its end, as the Inbox has
-            // them; an iPad's sidebar has Settings already.
-            OLTopBar {
-                OLTitle("Lists").padding(.leading, 10)
-            } trailing: {
-                if !showsWorkspaceToolbar {
-                    OLIconButton("gearshape", label: "Settings", kind: .bare, iconSize: 22) { navigator.open(.settings) }
-                        .accessibilityIdentifier("lists.settings")
+            OLPageBar {
+                options(archived: archived)
+                OLRoundButton("plus", label: "New list", identifier: "lists.new") {
+                    newName = ""
+                    namesList = true
                 }
             }
-            .padding(.top, 4)
+            OLPageTitle("Lists")
         } content: {
-            if let summary = Self.summary(open: open.count, inbox: open.count(where: library.isInbox),
-                                          hasLists: !lists.isEmpty) {
-                Text(Self.unbroken(summary))
-                    .font(OLFont.meta)
-                    .foregroundStyle(OL.muted)
-                    .contentTransition(.numericText())
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            OLSearchLink { navigator.open(.find("")) }
-                .padding(.top, OLMetrics.headerGap)
-                .accessibilityIdentifier("lists.find")
-            ListsViewPicker(selection: $mode)
-                .padding(.top, 16)
             if mode == .tasks {
                 ListsTasksView(selectedLists: $selectedLists)
             } else if env.awaitsFirstImport(library) {
                 OLLoadingState("Getting your lists from iCloud…")
                     .padding(.top, 60)
             } else {
-                // Rows as full as the width allows, and the labels as a card
-                // in whatever slots the last row leaves (fix 25).
-                OLListShelf {
-                    ForEach(lists) { list in
-                        card(list)
-                    }
-                    OLNewListCard {
-                        newName = ""
-                        namesList = true
-                    }
-                    .accessibilityIdentifier("lists.new")
-                    if !library.labels.isEmpty {
-                        let query = library.findQuery
-                        OLLabelsShelfCard {
-                            ForEach(library.labels) { label in
-                                let key = query.key(for: label)
-                                OLChipButton(OLChip(key, dot: label.accent.color)) { navigator.open(.find(key)) }
-                            }
-                        }
-                        .accessibilityIdentifier("lists.labels")
-                        .olShelfFiller()
+                let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
+                                    count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
+                VStack(spacing: 12) {
+                    OLInboxCard(count: toFile) { navigator.open(.inbox) }
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(lists) { list in card(list) }
                     }
                 }
-                .padding(.top, 16)
-                if !archived.isEmpty {
-                    OLFold("archived", count: archived.count, isExpanded: $showsArchived) {
-                        OLListShelf {
-                            ForEach(archived) { list in card(list) }
-                        }
+                .padding(.top, 20)
+                HStack(spacing: 8) {
+                    OLChipLink(title: "Someday", symbol: "moon") { navigator.open(.find(Self.somedayQuery)) }
+                        .accessibilityIdentifier("lists.someday")
+                    OLChipLink(title: "Done", symbol: "checkmark") { navigator.open(.find("done")) }
+                        .accessibilityIdentifier("lists.done")
+                }
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 14)
+                if !archived.isEmpty, showsArchived {
+                    OLQuietHeader("Archived")
+                        .padding(.top, 20)
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(archived) { list in card(list) }
                     }
+                    .padding(.top, 8)
                 }
             }
         }
+        .olPullToSearch { navigator.openSearch() }
         .alert("New list", isPresented: $namesList) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -110,9 +82,49 @@ struct ListsScreen: View {
         .onChange(of: env.navigator.arrivals) { namesList = false }
     }
 
+    /// Someday's tasks: Find's "someday" (`Block.isSomeday`).
+    static let somedayQuery = "someday"
+
+    /// Lists' ⋯: the view, labels, archived lists and Settings. Pulling the
+    /// page down searches (`PhoneSearch`).
+    private func options(archived: [TaskList]) -> some View {
+        let navigator = env.navigator
+        return Menu {
+            Button("Search", systemImage: "magnifyingglass") { navigator.openSearch() }
+                .accessibilityIdentifier("lists.search")
+            Picker("View", selection: $mode) {
+                Label("Lists", systemImage: "square.grid.2x2").tag(ListsViewMode.cards)
+                Label("All tasks", systemImage: "checklist").tag(ListsViewMode.tasks)
+            }
+            if !library.labels.isEmpty {
+                let query = library.findQuery
+                Menu("Labels", systemImage: "tag") {
+                    ForEach(library.labels) { label in
+                        let key = query.key(for: label)
+                        Button(key) { navigator.open(.find(key)) }
+                    }
+                }
+            }
+            if !archived.isEmpty {
+                Toggle("Show archived", systemImage: "archivebox", isOn: $showsArchived)
+            }
+            Divider()
+            Button("Settings", systemImage: "gearshape") { navigator.open(.settings) }
+        } label: {
+            OLRoundGlyph(symbol: "ellipsis")
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("lists.more")
+    }
+
     private func card(_ list: TaskList) -> some View {
-        ListShelfCard(list: list) { env.navigator.open(.list(list.id)) }
+        let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
+        return OLListTileCard(title: list.displayTitle, hex: list.accent.hex, symbol: OLListSymbol(icon: list.icon),
+                              progress: figures.total > 0 ? Double(figures.total - figures.open) / Double(figures.total) : 0,
+                              value: library.cardDetail(for: list)) { env.navigator.open(.list(list.id)) }
             .contextMenu { ListMenuItems(list: list) }
+            .accessibilityIdentifier("lists.list.\(list.id.uuidString)")
     }
 
     /// The summary with each "·" part kept whole, so a large text size
@@ -132,23 +144,6 @@ struct ListsScreen: View {
         if inbox == 0 { return "\(open) open" }
         if inbox == open { return "\(open) open, all in Inbox" }
         return "\(open) open · \(open - inbox) in lists · \(inbox) in Inbox"
-    }
-}
-
-/// A list's card on the shelf (Lists, and a list's page for the lists inside
-/// it), with its figures from the library.
-struct ListShelfCard: View {
-    let list: TaskList
-    var shadow: OLShadow?
-    let action: () -> Void
-    @Environment(PhoneEnvironment.self) private var env
-    @Environment(\.phoneLibrary) private var library
-
-    var body: some View {
-        let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
-        OLListShelfCard(title: list.displayTitle, icon: list.icon, hex: list.isSystemInbox ? ListAccent.inboxHex : list.accent.hex,
-                        open: figures.open, total: figures.total, detail: library.cardDetail(for: list),
-                        note: figures.note(now: env.now, calendar: env.settings.calendar), shadow: shadow, action: action)
     }
 }
 

@@ -97,7 +97,7 @@ final class PhoneLinkRouter {
         case .today:
             navigator.show(.today)
         case .calendar:
-            navigator.show(.timeline)
+            navigator.show(.calendar)
         case .activity:
             navigator.show(.activity)
         case .working:

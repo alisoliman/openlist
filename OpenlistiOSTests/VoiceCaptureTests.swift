@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 import UIKit
@@ -37,15 +38,43 @@ struct VoiceCaptureTests {
         #expect(actions == [.typed, .typed, .voice])
     }
 
-    @Test func holdReleaseCannotTapOrStop() {
+    /// Held, the + lifts; let go in place, it listens, and the lift's own
+    /// touch-up doesn't type a task as well.
+    @Test func aHoldLetGoInPlaceSaysTasks() {
         var press = CapturePress()
         press.begin()
-        #expect(press.recognizeHold() == .voice)
-        #expect(press.recognizeHold() == nil)
-        #expect(press.end(inside: true) == nil)
-        #expect(!press.isPressed)
+        let lifted = press.recognizeHold(at: CGPoint(x: 10, y: 10))
+        #expect(lifted)
+        let again = press.recognizeHold(at: CGPoint(x: 10, y: 10))
+        #expect(!again, "It lifts once")
+        let tap = press.end(inside: true)
+        #expect(tap == nil, "The touch-up is the hold's")
+        let trembled = press.move(to: CGPoint(x: 14, y: 12))
+        #expect(!trembled, "A finger's tremble isn't a drag")
+        let ended = press.endHold()
+        #expect(ended == .voice)
+        #expect(!press.isPressed && !press.isLifted)
         press.begin()
-        #expect(press.end(inside: true) == .typed)
+        let typed = press.end(inside: true)
+        #expect(typed == .typed)
+    }
+
+    /// Held and moved, it's dragged (`PhoneMagicPlus`): letting go drops it,
+    /// and neither listens nor types.
+    @Test func aHoldMovedIsADrag() {
+        var press = CapturePress()
+        press.begin()
+        let lifted = press.recognizeHold(at: CGPoint(x: 400, y: 900))
+        #expect(lifted)
+        let dragging = press.move(to: CGPoint(x: 400, y: 880))
+        #expect(dragging)
+        #expect(press.isDragging)
+        press.cancel()
+        #expect(press.isLifted, "Dragged off the control, the hold goes on")
+        let ended = press.endHold()
+        #expect(ended == nil)
+        let tap = press.end(inside: true)
+        #expect(tap == nil)
     }
 
     /// A lift that beat the hold's timer, after the hold's time with the
@@ -53,12 +82,18 @@ struct VoiceCaptureTests {
     @Test func aLateHoldStillSaysTasks() {
         var press = CapturePress()
         press.begin()
-        #expect(press.end(inside: true, heldLongEnough: true) == .voice)
+        let late = press.end(inside: true, heldLongEnough: true)
+        #expect(late == .voice)
         press.begin()
-        #expect(press.recognizeHold() == .voice)
-        #expect(press.end(inside: true, heldLongEnough: true) == nil)
+        let lifted = press.recognizeHold()
+        #expect(lifted)
+        let tap = press.end(inside: true, heldLongEnough: true)
+        #expect(tap == nil)
+        let ended = press.endHold()
+        #expect(ended == .voice)
         press.begin()
-        #expect(press.end(inside: false, heldLongEnough: true) == nil)
+        let outside = press.end(inside: false, heldLongEnough: true)
+        #expect(outside == nil)
     }
 
     @Test func cancelPreventsLateVoiceDelivery() async {

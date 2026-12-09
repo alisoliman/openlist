@@ -419,7 +419,6 @@ struct NXHoverButtonStyle: ButtonStyle {
     }
 
     private struct HoverBody: View {
-        @Environment(\.nextStyle) private var nextStyle
         let configuration: Configuration
         let style: NXHoverButtonStyle
         @State private var hovering = false
@@ -437,7 +436,7 @@ struct NXHoverButtonStyle: ButtonStyle {
                 // as it lets go, so a click always feels heard. Only the
                 // scale animates: a label the action changes changes at once.
                 // Reduce Motion keeps the fill alone.
-                .animation(NX.ease(100)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+                .nxPress(pressed)
                 .onHover { hovering = $0 }
         }
     }
@@ -451,13 +450,10 @@ struct NXPressStyle: ButtonStyle {
     }
 
     private struct PressBody: View {
-        @Environment(\.nextStyle) private var nextStyle
         let configuration: Configuration
 
         var body: some View {
-            let pressed = configuration.isPressed
-            configuration.label
-                .animation(NX.ease(100)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+            configuration.label.nxPress(configuration.isPressed)
         }
     }
 }
@@ -529,7 +525,7 @@ struct NXScreenHeader<Trailing: View>: View {
                         .font(.system(size: NXType.callout, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                         .padding(.vertical, (NXType.callout * 1.2 - NX.lineHeight(NXType.callout)) / 2)
                 }
             }
@@ -749,7 +745,7 @@ struct NXProgress: View {
                     .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                     .fixedSize()
                 bar
             }
@@ -798,7 +794,7 @@ struct NXDayProgress: View {
                         .font(NX.figure(NXType.largeTitle))
                         .foregroundStyle(style.accentText)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                     Text("of \(total)")
                         .font(.system(size: NXType.micro, weight: .semibold))
                         .kerning(0.4)
@@ -814,7 +810,7 @@ struct NXDayProgress: View {
                     .font(.system(size: NXType.headline, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                 if overdue > 0 {
                     Label("\(overdue) overdue", systemImage: "exclamationmark.circle.fill")
                         .labelStyle(NXTightLabel())

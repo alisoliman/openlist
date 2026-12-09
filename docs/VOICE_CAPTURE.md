@@ -52,7 +52,7 @@ new global voice capture; the card's mic can still add speech for review.
 
 Use at least two modifiers (Control, Option, Shift or Command) with a letter,
 number, punctuation key, Space, or function key. Bare typing keys and single
-modifiers are rejected. **Shift-Option-Space (⇧⌥Space)** remains typed Quick Add,
+modifiers are rejected. **Control-Space (⌃Space)** remains typed Quick Add,
 and **Option-Command-R (⌥⌘R)** remains the in-app voice control; both are reserved.
 An invalid combination gets feedback without replacing your saved shortcut.
 Enabled macOS symbolic hotkeys (read through `CopySymbolicHotKeys`) and

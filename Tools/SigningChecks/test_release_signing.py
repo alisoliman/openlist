@@ -39,6 +39,8 @@ def source_fixture():
         "com.apple.security.files.user-selected.read-write": True,
         "com.apple.security.network.client": True,
         "com.apple.security.network.server": True,
+        "com.apple.security.automation.apple-events": True,
+        "com.apple.security.temporary-exception.apple-events": ["com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.google.Chrome", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser.Browser", "com.vivaldi.Vivaldi"],
         "com.apple.security.application-groups": [GROUP],
         "com.apple.developer.icloud-container-identifiers": [CONTAINER],
         "com.apple.developer.icloud-services": ["CloudKit"],

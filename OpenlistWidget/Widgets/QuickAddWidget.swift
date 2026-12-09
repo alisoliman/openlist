@@ -3,11 +3,13 @@
 //  OpenlistWidget
 //
 
-import Foundation
+import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// One click to capture, and what is waiting in Inbox.
+/// Quick add (`Widgets` artboard, small): a + in a quiet well over an ink
+/// mic button. The + opens New task, the mic opens it listening. Medium sets
+/// the Inbox's captures beside them, with "3 to file".
 struct QuickAddWidget: Widget {
     static let kind = WidgetKind.quickAdd
 
@@ -16,229 +18,144 @@ struct QuickAddWidget: Widget {
             WidgetEntryView(entry: entry) { family, style in
                 QuickAddWidgetView(entry: entry, family: family, style: style)
             }
-            // Widgets cannot hold a text field; the whole widget opens Quick Add.
+            // Widgets can't hold a text field: anywhere else opens New task.
             .widgetURL(WidgetLink.capture(listID: nil).url)
         }
-        .configurationDisplayName("Quick Add")
-        .description("One click to capture. Shows what’s waiting in Inbox.")
+        .configurationDisplayName("Quick add")
+        .description("Add a task, or say it. Shows what’s waiting in Inbox.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
 }
 
-/// Small is the capture button alone, a single tap target. Medium puts the
-/// Inbox beside it, with its own links to Inbox, triage and each capture.
 struct QuickAddWidgetView: View {
     let entry: SnapshotEntry
     let family: WidgetFamily
     let style: WidgetStyle
 
-    /// Rows the medium family fits under the Inbox header.
-    private static let inboxRows = 4
-    private static let hint: LocalizedStringKey = "Type it, Openlist sorts dates and labels"
-
     var body: some View {
-        switch family {
-        case .systemSmall:
-            CapturePanel(detail: smallDetail, detailLines: 2)
-                .accessibilityElement(children: .combine)
-        default:
-            HStack(alignment: .top, spacing: 14) {
-                AppLink(.capture(listID: nil)) {
-                    // SF sets the hint wider than the design's face, so it may
-                    // need a third line in the narrow column.
-                    CapturePanel(detail: Text(Self.hint), detailLines: 3)
-                        .contentShape(Rectangle())
-                }
-                .frame(width: 118)
-                .accessibilityLabel("New task")
-                .accessibilityHint("Opens Quick Add")
-                HStack(spacing: 0) {
-                    Hairline(.vertical)
-                    inbox.padding(.leading, 14)
-                }
+        if family == .systemSmall {
+            // The artboard pads this one 14, not 16.
+            QuickAddButtons()
+                .padding(-2)
+        } else {
+            HStack(spacing: 16) {
+                QuickAddButtons()
+                    .frame(width: 128)
+                    .padding(.vertical, -2)
+                InboxColumn(entry: entry)
             }
         }
     }
-
-    /// What is waiting in Inbox, or the hint when there is no snapshot to count.
-    private var smallDetail: Text {
-        let count = entry.state.snapshot.inboxCount
-        if entry.isPlaceholder { return Text(Self.hint) }
-        return count == 0 ? Text("Inbox zero") : Text("\(count) waiting in Inbox")
-    }
-
-    @ViewBuilder
-    private var inbox: some View {
-        let snapshot = entry.state.snapshot
-        VStack(alignment: .leading, spacing: 9) {
-            InboxHeader(count: entry.isPlaceholder ? 0 : snapshot.inboxCount)
-            if entry.isPlaceholder {
-                OpenAppPrompt()
-            } else if snapshot.inboxCount == 0 {
-                WidgetEmptyState(systemImage: "checkmark.circle.fill", title: "Inbox zero", message: "Nothing waiting to triage")
-            } else {
-                ForEach(snapshot.inboxItems.prefix(Self.inboxRows)) { item in
-                    InboxRow(item: item, state: entry.state)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
 }
 
-/// The accent "+" tile over "New task" and a line of detail: the whole small
-/// widget, and the medium one's left column.
-private struct CapturePanel: View {
-    let detail: Text
-    let detailLines: Int
+/// The + well and the mic bar, ten points apart.
+private struct QuickAddButtons: View {
     @Environment(\.widgetStyle) private var style
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CaptureTile()
-            Spacer(minLength: 0)
-            Text("New task")
-                .foregroundStyle(style.ink)
-                .lineLimit(1)
-                .textStyle(14, .semibold, lineHeight: 1.2)
-            detail
-                .foregroundStyle(style.sub)
-                .contentTransition(.numericText())
-                .lineLimit(detailLines)
-                .fixedSize(horizontal: false, vertical: true)
-                .textStyle(11, .medium, lineHeight: 1.35)
-                .padding(.top, 3)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-}
-
-/// The 46-point capture action.
-private struct CaptureTile: View {
-    @Environment(\.widgetStyle) private var style
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(style.acc)
-            // Only the tile is accentable: a tinted "+" would vanish into it.
-            .widgetAccentable()
-            .overlay {
+        VStack(spacing: 10) {
+            // Buttons that open a link, not `Link`s: a small widget opens
+            // only its own URL, so a link would open New task for both.
+            Button(intent: OpenURLIntent(WidgetLink.capture(listID: nil).url)) {
                 Image(systemName: "plus")
-                    .font(.system(size: 17.5, weight: .semibold))
-                    .foregroundStyle(style.onAcc)
+                    .widgetFont(26, .semibold)
+                    .foregroundStyle(style.ink)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(style.well))
+                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .frame(width: 46, height: 46)
-            .accessibilityHidden(true)
+            .buttonStyle(.plain)
+            .accessibilityLabel("New task")
+            Button(intent: OpenURLIntent(WidgetLink.captureVoice.url)) {
+                Image(systemName: "mic")
+                    .widgetFont(18, .medium)
+                    .foregroundStyle(style.isVibrant ? style.ink : style.onInk)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background {
+                        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        if style.isVibrant {
+                            // Tinted and clear Home Screens draw every shape
+                            // in one colour: an outline keeps the mic legible.
+                            shape.strokeBorder(style.ink, lineWidth: 1.5).widgetAccentable()
+                        } else {
+                            shape.fill(style.ink)
+                        }
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Say tasks")
+        }
     }
 }
 
-/// The tray, "Inbox" and its count, which open the Inbox, and the Triage chip.
-private struct InboxHeader: View {
-    let count: Int
+/// The Inbox beside the buttons: "3 to file" and its newest captures.
+private struct InboxColumn: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let entry: SnapshotEntry
     @Environment(\.widgetStyle) private var style
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 6) {
-            AppLink(.inbox) {
+        let snapshot = entry.state.snapshot
+        AppLink(.inbox) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
-                    Image(systemName: "tray.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(style.accentText)
-                        .frame(width: 13, height: 13)
-                    Text("Inbox")
-                        .foregroundStyle(style.ink)
-                        .lineLimit(1)
-                        .textStyle(12, .bold, lineHeight: 1)
-                    if count > 0 {
-                        Text(count, format: .number)
-                            .foregroundStyle(style.sub)
-                            .contentTransition(.numericText())
-                            .textStyle(11, .medium, lineHeight: 1)
+                    Image(systemName: "tray")
+                        .widgetFont(13, .medium)
+                    Text(count(snapshot.inboxCount))
+                        .widgetFont(14, .bold, digits: true)
+                        .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(snapshot.inboxCount)))
+                        .animation(.widgetList(reduceMotion: reduceMotion), value: snapshot.inboxCount)
+                }
+                .frame(height: 22)
+                .padding(.bottom, 4)
+                if entry.isPlaceholder {
+                    Text("Open Openlist to see your Inbox")
+                        .widgetFont(13)
+                        .foregroundStyle(style.sub)
+                } else if snapshot.inboxItems.isEmpty {
+                    Text("Everything’s filed")
+                        .widgetFont(13)
+                        .foregroundStyle(style.sub)
+                } else {
+                    ForEach(snapshot.inboxItems.prefix(3)) { capture in
+                        HStack(spacing: 8) {
+                            Text(capture.title)
+                                .widgetFont(14)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(WidgetFormat.age(of: capture.createdAt, now: entry.date))
+                                .widgetFont(12, .regular, digits: true)
+                                .foregroundStyle(style.sub)
+                        }
+                        .frame(height: TaskLine.height(typeSize))
+                        .transition(.widgetRow(reduceMotion: reduceMotion))
                     }
                 }
+                Spacer(minLength: 0)
             }
-            .accessibilityLabel(count > 0 ? Text("Inbox, \(count) waiting") : Text("Inbox"))
-            Spacer(minLength: 0)
-            // Nothing to triage, so no way into it.
-            if count > 0 {
-                AppLink(.triage) {
-                    Text("Triage")
-                        .foregroundStyle(style.accentText)
-                        .lineLimit(1)
-                        .textStyle(10.5, .semibold, lineHeight: 1)
-                        .padding(.vertical, 5)
-                        .padding(.horizontal, 8)
-                        .background(style.chip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                }
-                .accessibilityLabel("Triage Inbox")
-            }
-        }
-        // The chip's height, so the rows below never move when it hides.
-        .frame(minHeight: 20.5)
-    }
-}
-
-/// One capture: a quiet dot, the title and how long it has waited. Opens the
-/// capture in the Inbox.
-private struct InboxRow: View {
-    let item: WidgetSnapshot.InboxItem
-    let state: WidgetState
-    @Environment(\.widgetStyle) private var style
-
-    var body: some View {
-        AppLink(.task(item.id)) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(style.faint)
-                    .frame(width: 5, height: 5)
-                Text(item.title)
-                    .foregroundStyle(style.ink)
-                    .lineLimit(1)
-                    .textStyle(11.5, .medium, lineHeight: 1.3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(WidgetFormat.age(of: item.createdAt, now: state.now))
-                    .foregroundStyle(style.faint)
-                    .fixedSize()
-                    .textStyle(10, .medium, lineHeight: 1)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("\(item.title), captured \(spokenAge)")
+        .accessibilityLabel("Inbox, \(count(snapshot.inboxCount))")
     }
 
-    /// "2 hours ago": the row's "2h" is too terse to read aloud.
-    private var spokenAge: String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.calendar = state.calendar
-        formatter.locale = state.calendar.locale ?? .current
-        formatter.unitsStyle = .full
-        formatter.dateTimeStyle = .named
-        return formatter.localizedString(for: item.createdAt, relativeTo: state.now)
+    private func count(_ value: Int) -> String {
+        value == 0 ? "Inbox" : "\(value) to file"
     }
 }
 
 #if RENDER_QUICKADD
 extension QuickAddWidget {
     static var renderCases: [RenderCase] {
-        let empty: SnapshotEntry = {
-            let full = SnapshotEntry.mockup()
-            var snapshot = full.snapshot
-            snapshot.inboxItems = []
-            snapshot.inboxCount = 0
-            return SnapshotEntry(date: full.date, snapshot: snapshot, calendar: full.state.calendar)
-        }()
-        let placeholder = SnapshotEntry(date: SnapshotEntry.mockup().date, snapshot: WidgetSnapshot(), isPlaceholder: true,
-                                        calendar: RenderCalendar.current)
-        return RenderCase.families("capture", [.systemSmall, .systemMedium]) { entry, family, style in
+        let view = { (entry: SnapshotEntry, family: WidgetFamily, style: WidgetStyle) in
             QuickAddWidgetView(entry: entry, family: family, style: style)
         }
-        + RenderCase.families("capture", [.systemSmall, .systemMedium], state: "empty", entry: empty) { entry, family, style in
-            QuickAddWidgetView(entry: entry, family: family, style: style)
-        }
-        + RenderCase.families("capture", [.systemSmall, .systemMedium], state: "placeholder", entry: placeholder) { entry, family, style in
-            QuickAddWidgetView(entry: entry, family: family, style: style)
-        }
+        return RenderCase.families("quickadd", [.systemSmall, .systemMedium], view: view)
+            + [RenderCase("quickadd", .systemMedium, state: "filed", entry: .artboard(clear: true), view: view)]
     }
 }
 #endif

@@ -2,87 +2,173 @@
 //  NextSettingsScreen.swift
 //  openlist
 //
-//  Preferences: the Settings window's panes, each the design's groups,
-//  then everything else this Mac keeps.
+//  Settings (MacSettings): its own window, a sidebar of panes beside the
+//  pane's title and rows. General has the design's six rows; the other
+//  panes keep everything else this Mac keeps, in the same language.
 //
 
 import AppKit
 import SwiftUI
 
-/// Settings' panes, the Settings window's toolbar tabs.
+/// Settings' panes, the window's sidebar.
 enum NXSettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance, calendar, labels, library, agents
+    case general, hours, notifications, labels, agents, data
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .general: "General"
-        case .appearance: "Appearance"
-        case .calendar: "Calendar"
+        case .hours: "Hours"
+        case .notifications: "Notifications"
         case .labels: "Labels"
-        case .library: "Library"
         case .agents: "Agents"
+        case .data: "Data and sync"
         }
     }
 
     var symbol: String {
         switch self {
         case .general: "gearshape"
-        case .appearance: "paintbrush"
-        case .calendar: "calendar"
+        case .hours: "clock"
+        case .notifications: "bell"
         case .labels: "tag"
-        case .library: "externaldrive"
-        case .agents: "point.3.connected.trianglepath.dotted"
+        case .agents: "bolt"
+        case .data: "cloud"
         }
     }
 }
 
 /// Openlist ▸ Settings… (⌘,), and the sidebar's gear: the Mac's own
-/// Settings window, its panes as toolbar tabs, beside the main window
-/// rather than in place of the page you were on.
+/// Settings window, 960 by 640, its panes in a sidebar beside the page you
+/// were on rather than in place of it.
 struct NextSettingsWindow: View {
     @Environment(AppEnvironment.self) private var env
     /// The pane last shown, which the window opens on again.
     @AppStorage("settings.pane", store: ReviewSession.defaults) private var tab: NXSettingsTab = .general
+    @Namespace private var well
 
     var body: some View {
         let style = env.workbench.style
-        TabView(selection: $tab) {
-            ForEach(NXSettingsTab.allCases) { tab in
-                NextSettingsPane(tab: tab)
-                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
-                    .tag(tab)
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                // The traffic lights' row.
+                Color.clear.frame(height: 30)
+                ForEach(NXSettingsTab.allCases) { pane in
+                    paneRow(pane, style: style)
+                }
+                Spacer(minLength: 0)
             }
+            .padding(.top, 16)
+            .padding(.horizontal, 10)
+            .frame(width: 220)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Settings")
+            NXHairline(NX.ink(0.06), axis: .vertical)
+            NextSettingsPane(tab: tab)
+                .id(tab)
+                // Sections change without jumping: the pane cross-fades.
+                .transition(.opacity)
         }
-        .frame(width: 700, height: 600)
-        .background(NX.paper)
+        .animation(NXMotion.fade, value: tab)
+        .frame(width: 960, height: 640)
+        .background(NX.settingsWindow)
+        .ignoresSafeArea()
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .background { NXSettingsWindowChrome() }
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
         // A list's Edit Hours in Settings… opens on its hours; the snapshot
         // notice's Show in Settings on the backups.
         .onChange(of: env.workbench.settingsHours, initial: true) { _, category in
-            if category != nil { tab = .calendar }
+            if category != nil { tab = .hours }
         }
         .onChange(of: env.libraryMaintenance?.revealsSnapshotSetting, initial: true) { _, reveals in
-            if reveals == true { tab = .library }
+            if reveals == true { tab = .data }
+        }
+        .onChange(of: env.workbench.settingsPane, initial: true) { _, pane in
+            guard let pane else { return }
+            tab = pane
+            env.workbench.settingsPane = nil
+        }
+    }
+
+    /// A pane in the sidebar: 34pt, its symbol and name, the one chosen on
+    /// the ink's 12% well, which slides from row to row.
+    private func paneRow(_ pane: NXSettingsTab, style: NextStyle) -> some View {
+        let on = pane == tab
+        return Button { tab = pane } label: {
+            HStack(spacing: 10) {
+                Image(systemName: pane.symbol).font(.system(size: NXGlyph.row))
+                    .foregroundStyle(on ? NX.ink : NX.textSecondary)
+                    .frame(width: 18)
+                Text(pane.title).font(.system(size: NXType.body, weight: on ? .semibold : .regular)).foregroundStyle(NX.ink)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 34)
+            .padding(.horizontal, 10)
+            .background {
+                if on {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(NX.chosenFill)
+                        .matchedGeometryEffect(id: "pane", in: well)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NXPressable(.well(9)))
+        .animation(NXMotion.state(style), value: tab)
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+    }
+}
+
+/// The window without its title bar: its traffic lights sit over the
+/// sidebar, as the design draws them.
+private struct NXSettingsWindowChrome: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.styleMask.insert(.fullSizeContentView)
+            window.toolbar = nil
+            window.isMovableByWindowBackground = true
         }
     }
 }
 
-/// One of Settings' panes: its groups, scrolling in the pane.
+extension NX {
+    /// The Settings window: white at 70% over the ground, as the design's
+    /// glass window; the panels' #0E0F12 in dark mode.
+    static let settingsWindow = dynamic(light: 0xFAF9F8, dark: 0x0E0F12, increasedLight: 0xFFFFFF, increasedDark: 0x16171B)
+}
+
+/// One of Settings' panes: its title and rows, scrolling in the pane.
 struct NextSettingsPane: View {
     let tab: NXSettingsTab
 
     var body: some View {
         ScrollView {
-            NXSettingsGroups(tabs: [tab])
-                .frame(maxWidth: 620, alignment: .leading)
-                .padding(.horizontal, 28)
-                .padding(.vertical, 24)
-                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tab.title)
+                    .font(.system(size: NXType.display, weight: .bold))
+                    .kerning(-NXType.display * 0.02)
+                    .foregroundStyle(NX.ink)
+                    .accessibilityAddTraits(.isHeader)
+                NXSettingsGroups(tabs: [tab])
+                    .padding(.top, 20)
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(.horizontal, 40)
+            .padding(.top, 28)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(NX.paper)
+        .scrollIndicators(.automatic)
         .modifier(NXSettingsReveal())
     }
 }
@@ -94,7 +180,7 @@ struct NextSettingsScreen: View {
         NXPage {
             NXScreenHeader(tile: .icon("gearshape.fill"), title: "Settings", subtitle: "Preferences for this Mac")
             NXSettingsGroups(tabs: NXSettingsTab.allCases)
-                .frame(maxWidth: 620, alignment: .leading)
+                .frame(maxWidth: 640, alignment: .leading)
                 .padding(.top, 20)
         }
         .modifier(NXSettingsReveal())
@@ -111,94 +197,76 @@ private struct NXSettingsGroups: View {
 
     var body: some View {
         @Bindable var settings = env.settings
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 0) {
             if tabs.contains(.general) {
-                NXSettingsGroup(title: "Tasks") {
-                    NXSettingToggle(label: "Show completed tasks", hint: "Lists and Today expand their Completed section by default",
-                                    isOn: $settings.showsCompletedTasks)
-                    NXSettingMenu(label: "Week starts on", hint: "Used by Calendar and Activity", value: weekStartTitle,
-                                  entries: nxChoices([0, 1, 2, 7], selection: $settings.firstWeekday) { weekday in
-                                      switch weekday {
-                                      case 1: "Sunday"
-                                      case 2: "Monday"
-                                      case 7: "Saturday"
-                                      default: "System default"
-                                      }
-                                  })
-                    NXSettingToggle(label: "Confirm before deleting a list", hint: "Asks before a list and everything in it is deleted",
-                                    isOn: $settings.confirmsBeforeDeletingLists)
+                // The design's General: nothing that only mirrors the system.
+                NXSettingsGroup(title: tabs.count > 1 ? "General" : "") {
+                    NXSettingRow(label: "Appearance", hint: "") {
+                        NXAppearanceSegments(selection: $settings.appearance)
+                    }
+                    NXQuickCaptureSetting()
+                    NXVoiceShortcutSetting()
+                    NXSettingToggle(label: "Save spoken tasks without review", hint: "",
+                                    isOn: Binding(get: { settings.afterVoiceCapture == .saveAutomatically },
+                                                  set: { settings.afterVoiceCapture = $0 ? .saveAutomatically : .reviewBeforeSaving }))
+                        .accessibilityIdentifier("settings.afterVoiceCapture")
+                    NXSettingToggle(label: "Show in menu bar", hint: "", isOn: $settings.showsMenuBarExtra)
+                    NXSettingToggle(label: "Show tasks in Spotlight and Siri",
+                                    hint: "Indexed on this Mac only. Turn off to keep tasks out of system search",
+                                    isOn: $settings.indexesTasksInSpotlight)
                 }
-                NXSettingsGroup(title: "Capture") {
+                NXSettingsGroup(title: "Tasks") {
                     NXSettingMenu(label: "New tasks go to", hint: "Today makes an undated capture due today",
                                   value: settings.defaultDestination.title,
                                   entries: nxChoices(AppSettings.DefaultDestination.allCases, selection: $settings.defaultDestination,
                                                      title: \.title))
                     NXSettingToggle(label: "Read dates from what you type",
-                                    hint: "“call mum tomorrow at 6pm” sets a due date and trims the phrase from the task",
+                                    hint: "“call mum tomorrow at 6pm” sets the day and trims the phrase from the task",
                                     isOn: $settings.parsesNaturalLanguageDates)
-                    // On but not registered, it says why rather than promise the key.
-                    let hotKeyFailure = settings.quickCaptureHotKeyEnabled ? QuickCaptureHotKey.shared.failure : nil
-                    NXSettingToggle(label: "Quick Add from anywhere", hint: Self.quickAddHint(hotKeyFailure),
-                                    isError: hotKeyFailure != nil, isOn: $settings.quickCaptureHotKeyEnabled)
-                        .onChange(of: settings.quickCaptureHotKeyEnabled) { _, enabled in
-                            if enabled {
-                                QuickCaptureHotKey.shared.register()
-                            } else {
-                                QuickCaptureHotKey.shared.unregister()
-                            }
-                        }
-                    NXVoiceShortcutSetting()
-                    NXSettingMenu(label: "After voice capture", hint: "On this Mac only. Existing drafts always stay for review.",
-                                  value: settings.afterVoiceCapture.title,
-                                  entries: nxChoices(AppSettings.AfterVoiceCapture.allCases, selection: $settings.afterVoiceCapture) { $0.title })
-                        .accessibilityIdentifier("settings.afterVoiceCapture")
+                    NXSettingToggle(label: "Show completed tasks", hint: "Lists and Today show what's done in place",
+                                    isOn: $settings.showsCompletedTasks)
+                    NXSettingToggle(label: "Confirm before deleting a list", hint: "Asks before a list and everything in it is deleted",
+                                    isOn: $settings.confirmsBeforeDeletingLists)
+                    NXSettingToggle(label: "Dock badge", hint: "Today's count on the Dock icon", isOn: $settings.showsDockBadge)
                 }
-                NXSettingsGroup(title: "General") {
-                    NXSettingToggle(label: "Show in the menu bar", hint: "Capture a task and see what’s due from the menu bar",
-                                    isOn: $settings.showsMenuBarExtra)
-                    NXSettingToggle(label: "Dock badge", hint: "Shows Today’s count on the Dock icon",
-                                    isOn: $settings.showsDockBadge)
-                }
-            }
-            if tabs.contains(.appearance) {
-                NXSettingsGroup(title: "Appearance") {
-                    NXSettingMenu(label: "Appearance", hint: "System follows the Mac’s appearance", value: settings.appearance.title,
-                                  entries: nxChoices(AppSettings.Appearance.allCases, selection: $settings.appearance, title: \.title))
-                    NXSettingMenu(label: "Accent", hint: "The caret, focus, main buttons and progress", value: settings.accent.title,
-                                  swatch: settings.accent.color,
-                                  entries: nxChoices(NextAccent.allCases, selection: $settings.accent, title: \.title))
+                NXSettingsGroup(title: "Display") {
                     NXSettingMenu(label: "Density", hint: "Row spacing in lists", value: settings.density.title,
                                   entries: nxChoices(NextDensity.allCases, selection: $settings.density, title: \.title))
-                    NXSettingToggle(label: "Serif titles", hint: "Screen titles in Instrument Serif", isOn: $settings.serifTitles)
+                    NXSettingToggle(label: "Serif titles", hint: "Older screens' titles in Instrument Serif", isOn: $settings.serifTitles)
                     NXSettingMenu(label: "Tasks filter", hint: "Type a query, or build a sentence from pills",
                                   value: settings.tasksFilterStyle.title,
                                   entries: nxChoices(TasksFilterStyle.allCases, selection: $settings.tasksFilterStyle, title: \.title))
-                }
-                NXSettingsGroup(title: "Motion & feedback") {
-                    NXSettingMenu(label: "Motion", hint: "How lively completions, triage and transitions feel",
+                    NXSettingMenu(label: "Motion", hint: "How lively completions, filing and transitions feel",
                                   value: settings.motion.title,
                                   entries: nxChoices(NextMotion.allCases, selection: $settings.motion, title: \.title))
-                    NXSettingToggle(label: "Reduce motion", hint: "Keeps state changes, drops the bounce, ring and slides",
-                                    isOn: $settings.reducesMotion)
                     NXSettingMenu(label: "Undo window", hint: "How long a finished task stays in place",
                                   value: "\(settings.undoDwellSeconds) s",
                                   entries: nxChoices([2, 3, 5, 8], selection: $settings.undoDwellSeconds) { "\($0) seconds" })
                 }
             }
-            if tabs.contains(.calendar) {
+            if tabs.contains(.hours) {
                 // A list's Edit Hours in Settings… lands on its hours, open and in view.
                 ScrollViewReader { proxy in
-                    NXSettingsGroup(title: "Calendar") {
+                    NXSettingsGroup(title: tabs.count > 1 ? "Hours" : "") {
                         let preferences = env.calendar.preferences
                         ForEach(AvailabilityCategory.allCases) { category in
                             let detail = NXSettingsDetail.hours(category)
                             NXSettingValue(label: "\(category.title) hours",
-                                           hint: "Find a Slot plans \(category.title.lowercased()) tasks inside these hours",
+                                           hint: "Plan places \(category.title.lowercased()) tasks inside these hours",
                                            value: NXHours.summary(preferences.profile(for: category), calendar: settings.calendar),
                                            isExpanded: expanded == detail) { toggle(detail) }
                                 .id(detail)
                             if expanded == detail { NXHoursEditor(category: category) }
                         }
+                        NXSettingMenu(label: "Week starts on", hint: "Calendar and Activity", value: weekStartTitle,
+                                      entries: nxChoices([0, 1, 2, 7], selection: $settings.firstWeekday) { weekday in
+                                          switch weekday {
+                                          case 1: "Sunday"
+                                          case 2: "Monday"
+                                          case 7: "Saturday"
+                                          default: "As the Mac's region"
+                                          }
+                                      })
                         NXSettingMenu(label: "Default estimate", hint: "For tasks without their own",
                                       value: Self.estimate(env.workbench.defaultEstimate),
                                       entries: nxChoices(nxPresets([15, 30, 45, 60, 90], including: env.workbench.defaultEstimate),
@@ -211,18 +279,23 @@ private struct NXSettingsGroups: View {
                         expanded = .hours(category)
                         // Once the hours have laid out under their row.
                         DispatchQueue.main.async {
-                            withAnimation(style.ease(240)) { proxy.scrollTo(NXSettingsDetail.hours(category), anchor: .top) }
+                            withAnimation(NXMotion.panel(style)) { proxy.scrollTo(NXSettingsDetail.hours(category), anchor: .top) }
                         }
                     }
                 }
                 NXPlanningSettings()
+            }
+            if tabs.contains(.notifications) {
                 NXNotificationSettings()
             }
             if tabs.contains(.labels) {
                 NXLabelSettings()
             }
-            if tabs.contains(.library) {
-                NXSettingsGroup(title: "Library") {
+            if tabs.contains(.agents) {
+                NXAgentSettings()
+            }
+            if tabs.contains(.data) {
+                NXSettingsGroup(title: "iCloud and backups") {
                     let sync = env.sync.state
                     // "Last synced …" keeps up while the page stays open, as Trash's times do.
                     TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -231,8 +304,6 @@ private struct NXSettingsGroups: View {
                     }
                     if expanded == .iCloud { NXICloudDetails() }
                     if let maintenance = env.libraryMaintenance {
-                        // The design's snapshot row: a backup or restore made
-                        // by hand, and what it reports, are Data's.
                         let daily = settings.takesDailySnapshots
                         NXSettingMenu(label: "Back up library",
                                       hint: maintenance.snapshotError
@@ -256,14 +327,12 @@ private struct NXSettingsGroups: View {
                 .id(NXSettingsReveal.library)
                 NXDataSettings()
             }
-            if tabs.contains(.agents) {
-                NXAgentSettings()
-            }
         }
+        .animation(NXMotion.state(style), value: expanded)
     }
 
     private func toggle(_ detail: NXSettingsDetail) {
-        withAnimation(style.ease(200)) { expanded = expanded == detail ? nil : detail }
+        expanded = expanded == detail ? nil : detail
     }
 
     /// Planning's estimate for tasks without their own.
@@ -293,23 +362,12 @@ private struct NXSettingsGroups: View {
         return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
     }
 
-    /// The design's hint, or why ⇧⌥Space does nothing: turning the switch
-    /// off and on tries it again.
-    private static func quickAddHint(_ failure: QuickCaptureHotKey.Failure?) -> String {
-        switch failure {
-        case nil: "⇧⌥Space opens capture over any app"
-        case .taken: "⇧⌥Space is in use by another app. Free it there, then turn this off and on again."
-        case .failed: "⇧⌥Space could not be turned on. Turn this off and on again to retry."
-        case let .invalid(reason): reason.message
-        }
-    }
-
     private var weekStartTitle: String {
         switch env.settings.firstWeekday {
         case 1: "Sunday"
         case 2: "Monday"
         case 7: "Saturday"
-        default: "System (\(Calendar.current.weekdaySymbols[Calendar.current.firstWeekday - 1]))"
+        default: "As the Mac's region (\(Calendar.current.weekdaySymbols[Calendar.current.firstWeekday - 1]))"
         }
     }
 
@@ -326,6 +384,105 @@ private struct NXSettingsGroups: View {
         guard state.isEnabled, case .available = state.account, !state.hasProblem else { return state.title }
         let last = [state.lastUpload, state.lastDownload].compactMap { $0 }.max()
         return last.map { "Last synced \(NXFormat.relative($0, now: now))" } ?? "Syncs privately through your Apple Account"
+    }
+}
+
+/// Light, Dark and Auto, the design's segments: the one chosen on white
+/// with a shadow, sliding to the next.
+private struct NXAppearanceSegments: View {
+    @Environment(\.nextStyle) private var style
+    @Binding var selection: AppSettings.Appearance
+    @Namespace private var thumb
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach([AppSettings.Appearance.light, .dark, .system], id: \.self) { option in
+                let on = option == selection
+                Button { selection = option } label: {
+                    Text(option == .system ? "Auto" : option.title)
+                        .font(.system(size: NXType.callout, weight: on ? .semibold : .medium))
+                        .foregroundStyle(NX.ink)
+                        .frame(height: 26)
+                        .padding(.horizontal, 12)
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(NX.segmentThumb)
+                                    .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+                                    .matchedGeometryEffect(id: "thumb", in: thumb)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(NXPressable())
+                .accessibilityAddTraits(on ? [.isSelected] : [])
+            }
+        }
+        .padding(3)
+        .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .animation(NXMotion.state(style), value: selection)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Appearance")
+    }
+}
+
+extension NX {
+    /// A segmented control's chosen segment: white, a raised grey in dark mode.
+    static let segmentThumb = dynamic(light: 0xFFFFFF, dark: 0x3A3B41, increasedLight: 0xFFFFFF, increasedDark: 0x4A4B51)
+}
+
+/// A shortcut as the design's key cap: 28pt on a well, 600 13.
+struct NXKeyCap: View {
+    let text: String
+    var dimmed = false
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: NXType.body, weight: .semibold))
+            .foregroundStyle(dimmed ? NX.textSecondary : NX.ink)
+            .lineLimit(1)
+            .frame(height: 28)
+            .padding(.horizontal, 10)
+            .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// Quick capture "From any app": its key cap, which turns the shortcut on
+/// and off; on but not registered, it says why.
+private struct NXQuickCaptureSetting: View {
+    @Environment(AppEnvironment.self) private var env
+
+    var body: some View {
+        @Bindable var settings = env.settings
+        let failure = settings.quickCaptureHotKeyEnabled ? QuickCaptureHotKey.shared.failure : nil
+        let key = CaptureShortcut.typedQuickAdd.display
+        NXSettingRow(label: "Quick capture", hint: Self.hint(failure), hintColor: failure != nil ? NX.redText : NX.textSecondary) {
+            Menu {
+                Toggle("On", isOn: $settings.quickCaptureHotKeyEnabled)
+            } label: {
+                NXKeyCap(text: settings.quickCaptureHotKeyEnabled ? key : "Off", dimmed: !settings.quickCaptureHotKeyEnabled)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(NXPressable(.dim))
+            .fixedSize()
+            .help(settings.quickCaptureHotKeyEnabled ? "\(key) opens capture over any app" : "Off")
+            .accessibilityLabel("Quick capture shortcut")
+            .accessibilityValue(settings.quickCaptureHotKeyEnabled ? key : "Off")
+        }
+        .onChange(of: settings.quickCaptureHotKeyEnabled) { _, enabled in
+            if enabled { QuickCaptureHotKey.shared.register() } else { QuickCaptureHotKey.shared.unregister() }
+        }
+    }
+
+    /// The design's "From any app", or why the key does nothing.
+    private static func hint(_ failure: QuickCaptureHotKey.Failure?) -> String {
+        let key = CaptureShortcut.typedQuickAdd.display
+        switch failure {
+        case nil: return "From any app"
+        case .taken: return "\(key) is in use by another app. Free it there, then turn this off and on again."
+        case .failed: return "\(key) could not be turned on. Turn this off and on again to retry."
+        case let .invalid(reason): return reason.message
+        }
     }
 }
 
@@ -411,67 +568,58 @@ func nxPresets(_ presets: [Int], including value: Int) -> [Int] {
 
 // MARK: - Groups and rows
 
-/// The design's settings card: a caps title over rows on a white card. Its
-/// buttons are value pills unless they choose their own style. A hairline
-/// parts each row from the one above; the first has the card's edge.
+/// A group of settings rows (MacSettings): an optional 600 12 label, then
+/// rows parted by hairlines, the first under one too, straight on the window.
 struct NXSettingsGroup<Content: View>: View {
     let title: String
-    /// A note under the card, in the rows' hint type.
+    /// A note under the rows, in the hints' type.
     var footer: String?
     @ViewBuilder var content: Content
-    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NXCapsTitle(text: title).padding(.horizontal, 4).padding(.bottom, 8)
+            if !title.isEmpty {
+                Text(title)
+                    .font(.system(size: NXType.callout, weight: .semibold))
+                    .foregroundStyle(NX.textSecondary)
+                    .padding(.top, 26)
+                    .padding(.bottom, 8)
+                    .accessibilityAddTraits(.isHeader)
+            }
             VStack(spacing: 0) {
                 Group(subviews: content) { rows in
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        row.environment(\.nxSettingLineDivides, index > 0)
-                    }
+                    ForEach(rows) { row in row }
                 }
             }
-                .buttonStyle(NXSettingButtonStyle())
-                .background(NX.card)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(NX.ink(0.12), lineWidth: 1 / displayScale))
+            .buttonStyle(NXSettingButtonStyle())
             if let footer {
                 let leading = NXSettingType.hintLeading
                 Text(footer)
                     .font(.system(size: NXType.callout))
                     .lineSpacing(leading)
-                    .foregroundStyle(NX.textTertiary)
+                    .foregroundStyle(NX.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, leading / 2)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 8)
+                    .padding(.top, 10)
             }
         }
     }
 }
 
-/// One line of a settings card: the design's padding, top hairline and hover.
-/// The hairline is one device pixel, as AppKit draws its separators: half a
-/// point rounds to nothing on some rows of a 1x display and not on others.
+/// One line of settings: at least 52pt, a hairline above it.
 struct NXSettingLine<Content: View>: View {
     @ViewBuilder var content: Content
-    @Environment(\.nxSettingLineDivides) private var divides
     @Environment(\.displayScale) private var displayScale
-    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 12) { content }
+        HStack(spacing: 16) { content }
             .environment(\.nxSettingLineTints, true)
-            .padding(.vertical, 12)
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovering ? NX.ink(0.02) : .clear)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .overlay(alignment: .top) {
-                if divides { Rectangle().fill(NX.ink(0.06)).frame(height: 1 / displayScale) }
+                Rectangle().fill(NX.ink(0.06)).frame(height: 1 / displayScale)
             }
             .contentShape(Rectangle())
-            .onHover { hovering = $0 }
     }
 }
 
@@ -499,11 +647,11 @@ extension EnvironmentValues {
     }
 }
 
-/// The settings type, a 500 13/1.25 label over a 400 12/1.35 hint, over
-/// SwiftUI's 16pt and 15pt lines: the extra leading goes between
-/// lines and, halved, above the first and below the last, as CSS places it.
+/// The settings type, a 400 14 label over a 400 12/1.35 hint, over
+/// SwiftUI's lines: the extra leading goes between lines and, halved,
+/// above the first and below the last, as CSS places it.
 private enum NXSettingType {
-    static let labelLeading = max(0, NXType.body * 1.25 - NX.lineHeight(NXType.body))
+    static let labelLeading = max(0, NXType.subhead * 1.25 - NX.lineHeight(NXType.subhead))
     static let hintLeading = max(0, NXType.callout * 1.35 - NX.lineHeight(NXType.callout))
 }
 
@@ -511,7 +659,7 @@ private enum NXSettingType {
 struct NXSettingRow<Accessory: View>: View {
     let label: String
     let hint: String
-    var hintColor = NX.textTertiary
+    var hintColor = NX.textSecondary
     /// Lets the hint be selected and copied, for errors and addresses.
     var selectable = false
     @ViewBuilder var accessory: Accessory
@@ -519,8 +667,8 @@ struct NXSettingRow<Accessory: View>: View {
     var body: some View {
         NXSettingLine {
             NXSettingRowLayout {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(label).font(.system(size: NXType.body, weight: .medium)).lineSpacing(NXSettingType.labelLeading).foregroundStyle(NX.ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).font(.system(size: NXType.subhead)).lineSpacing(NXSettingType.labelLeading).foregroundStyle(NX.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, NXSettingType.labelLeading / 2)
                     if !hint.isEmpty {
@@ -585,7 +733,7 @@ private struct NXSettingRowLayout: Layout {
 }
 
 extension NXSettingRow where Accessory == EmptyView {
-    init(label: String, hint: String, hintColor: Color = NX.textTertiary, selectable: Bool = false) {
+    init(label: String, hint: String, hintColor: Color = NX.textSecondary, selectable: Bool = false) {
         self.init(label: label, hint: hint, hintColor: hintColor, selectable: selectable) { EmptyView() }
     }
 }
@@ -599,13 +747,15 @@ struct NXSettingToggle: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        NXSettingRow(label: label, hint: hint, hintColor: isError ? NX.redText : NX.textTertiary) {
+        // The system's switch, in the ink (PLAN.md: Toggles).
+        NXSettingRow(label: label, hint: hint, hintColor: isError ? NX.redText : NX.textSecondary) {
             Toggle(label, isOn: $isOn)
-                .toggleStyle(NXSwitchToggleStyle())
+                .toggleStyle(.switch)
+                .tint(NX.ink)
                 .labelsHidden()
         }
         .opacity(isEnabled ? 1 : 0.45)
-        .onTapGesture { if isEnabled { isOn.toggle() } }
+        .accessibilityElement(children: .ignore)
         .accessibilityRepresentation { Toggle(label, isOn: $isOn).accessibilityHint(hint) }
     }
 }

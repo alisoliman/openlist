@@ -7,154 +7,339 @@ import SwiftUI
 
 // MARK: - C20 Dock
 
-/// The floating dock: Today, Inbox, Lists and Work in a 64 pt capsule, and the
-/// accent + beside it (`.dock`, `.tabbar`, `.fab`), in Liquid Glass. Each tab
-/// shows its symbol over a one-word label, filled while it's on show. One
-/// accent, whichever tab: the tab on show in the accent's words
-/// (`OL.accentText`) on the shell's one selection wash (`OL.selectionWash`),
-/// the rest in the secondary ink, as a system tab bar keeps one tint, and
-/// the Inbox's count in the accent with white digits, as the iPad's and the
-/// Mac's sidebars draw it (HIG Tab bars › Best practices: "Include tab
-/// labels to help with navigation", "Prefer filled symbols"). VoiceOver
-/// reads each as a tab ("Inbox, 6 to triage") and the + as "New task", or
-/// "New task in Weekend in Kyoto" on that list's page.
+/// The floating dock (`PhoneToday`'s `nav`): one 60 pt glass capsule with
+/// the three places as icons alone (Today as the day's progress ring,
+/// Lists, Calendar), the place on show on a well, and beside it the 60 pt
+/// ink + that adds a task where you are, or listens while held. VoiceOver
+/// reads each tab by name ("Today, 44% done") and the + as "Add here. Hold
+/// to speak", or "New task in Weekend in Kyoto" on that list's page.
 struct OLDock: View {
     @Binding var tab: PhoneTab
-    var inboxCount: Int
+    /// Today's progress, 0…1, which its tab's ring draws.
+    var todayProgress: Double
     var captureLabel = "New task"
     /// Tapping the tab on show: back to its root.
     var reselect: (PhoneTab) -> Void = { _ in }
     var captureByVoice: (() -> Void)?
+    /// A long press on Today's ring: Activity (PLAN.md, "Activity opens from
+    /// the Today ring").
+    var holdToday: (() -> Void)?
     let capture: () -> Void
+    /// The + held and dragged (`PhoneMagicPlus`).
+    var plus = OLDockPlus()
     @Namespace private var namespace
     @Environment(\.olStyle) private var style
     @State private var capturePressed = false
 
     var body: some View {
         HStack(spacing: 12) {
-            tabBar
+            if plus.dragging {
+                inboxZone
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
+                Spacer(minLength: 0)
+            } else {
+                tabBar
+                    .transition(.opacity)
+            }
             captureButton
+                // The + itself follows the finger meanwhile.
+                .opacity(plus.dragging ? 0 : 1)
         }
         .padding(.horizontal, OLMetrics.gutter)
-        .olFeedback(.selection, trigger: tab)
+        .overlay(alignment: .top) {
+            if plus.dragging {
+                Text("Let go between tasks to add one there · on a list’s left edge for a heading")
+                    .font(.footnote)
+                    .foregroundStyle(OL.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, OLMetrics.gutter + 4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Standing on the dock's top, 16 pt over it.
+                    .frame(height: 0, alignment: .bottom)
+                    .offset(y: -16)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("dock.dragHint")
+            }
+        }
+        .animation(style.fading(OLStyle.snappy), value: plus.dragging)
+        .olHaptic(.selection, trigger: tab)
+        .olHaptic(.selection, trigger: plus.inboxTargeted) { _, on in on }
+    }
+
+    /// "Drop for Inbox", in the tabs' place while the + is dragged: a dashed
+    /// capsule that fills as the + comes over it.
+    private var inboxZone: some View {
+        HStack(spacing: 10) {
+            OLTrayGlyph().frame(width: 20, height: 20)
+            Text("Drop for Inbox").font(.subheadline.weight(.medium))
+        }
+        .foregroundStyle(OL.ink)
+        .padding(.horizontal, 20)
+        .frame(height: OLMetrics.dockHeight)
+        .background {
+            Capsule(style: .continuous)
+                .fill(OL.Tint.glass.color.opacity(plus.inboxTargeted ? 1 : 0.85))
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(plus.inboxTargeted ? OL.ink : OL.lineStrong.opacity(0.8),
+                                      style: StrokeStyle(lineWidth: 1.5, dash: plus.inboxTargeted ? [] : [4, 4]))
+                }
+        }
+        .scaleEffect(plus.inboxTargeted && !style.reduceMotion ? 1.04 : 1, anchor: .leading)
+        .animation(style.fading(OLStyle.snappy), value: plus.inboxTargeted)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { plus.reportInbox($0) }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dock.dropInbox")
     }
 
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(PhoneTab.allCases) { item in
                 tabButton(item)
+                    .frame(maxWidth: .infinity)
             }
         }
-        .padding(6)
+        .padding(.horizontal, 6)
         .frame(height: OLMetrics.dockHeight)
-        .background { Capsule().fill(OL.surface).olShadow(.float) }
-        .overlay { Capsule().strokeBorder(OL.line, lineWidth: 1).allowsHitTesting(false) }
+        .background { OLGlassCapsule(fill: OL.Tint.dock, rim: OL.Tint.dockRim) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
-        .accessibilityLabel("Tabs")
+        .accessibilityLabel("Main")
+        // A tab changed from elsewhere (a link, the Inbox from Today) moves
+        // the well too, not only a tap on it.
+        .animation(style.fading(OLStyle.snappy), value: tab)
     }
 
     private func tabButton(_ item: PhoneTab) -> some View {
         let isOn = tab == item
-        let showsBadge = item == .inbox && inboxCount > 0
         return Button {
             if isOn { reselect(item) } else {
-                withAnimation(style.animation(OLStyle.progress)) { tab = item }
+                // The well slides to the tab picked; under Reduce Motion it
+                // cross-fades there.
+                withAnimation(style.fading(OLStyle.snappy)) { tab = item }
             }
         } label: {
-            // The symbol over its one-word label, as a system tab bar draws a
-            // compact tab: 17 pt symbols, filled on the tab on show, and the
-            // words at caption 2, 11 pt at the default size. The words grow
-            // with the text size up to AX1 (20 pt), the largest at which the
-            // four still fit the 64 pt bar on the narrowest iPhone; past it
-            // the Large Content Viewer below shows each tab large.
-            VStack(spacing: 2) {
-                Image(systemName: item.symbol)
-                    .font(.system(size: 17, weight: .medium))
-                    .symbolVariant(isOn ? .fill : .none)
-                    .frame(height: 22)
-                    .overlay(alignment: .topTrailing) {
-                        if showsBadge { badge }
+            icon(for: item)
+                .foregroundStyle(isOn ? OL.ink : OL.icon)
+                .frame(width: 62, height: 48)
+                .background {
+                    if isOn {
+                        let well = Capsule(style: .continuous).fill(OL.Tint.tabSelected.color)
+                        // Slides between the tabs; under Reduce Motion the
+                        // old one fades out as the new one fades in.
+                        if style.reduceMotion {
+                            well.transition(.opacity)
+                        } else {
+                            well.matchedGeometryEffect(id: "tab", in: namespace)
+                        }
                     }
-                Text(item.title)
-                    .font(Self.label)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .dynamicTypeSize(...Self.largestLabel)
-            }
-            .foregroundStyle(isOn ? OL.accentText : OL.muted)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background {
-                if isOn {
-                    Capsule(style: .continuous)
-                        .fill(OL.selectionWash)
-                        .matchedGeometryEffect(id: "tab", in: namespace)
                 }
-            }
-            .contentShape(.capsule)
-            .contentShape(.hoverEffect, .capsule)
+                .contentShape(.capsule)
+                .contentShape(.hoverEffect, .capsule)
         }
-        .buttonStyle(OLPressStyle(scale: 0.96))
+        .buttonStyle(OLPressStyle())
         .accessibilityElement(children: .ignore)
-        // The design's labels: the count on the other tabs' dock, where the
-        // Inbox's own screen doesn't say it.
-        .accessibilityLabel(showsBadge && !isOn ? "Inbox, \(inboxCount) to triage" : item.title)
+        .accessibilityLabel(item.title)
+        .accessibilityValue(item == .today ? "\(Int((todayProgress * 100).rounded()))% done" : "")
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : [.isButton])
         .accessibilityIdentifier("dock.\(item.rawValue)")
-        // The dock keeps its size at every text size, its words to AX1; a
-        // long press shows the tab large, as the system tab bar does.
+        .modifier(TodayRingHold(isToday: item == .today, hold: holdToday))
+        // The dock keeps its size at every text size; a long press shows
+        // the tab large, as the system tab bar does.
         .accessibilityShowsLargeContentViewer {
-            Label(showsBadge ? "Inbox, \(inboxCount)" : item.title, systemImage: item.symbol)
+            Label(item.title, systemImage: item.symbol)
         }
     }
 
-    /// A tab's word: semibold caption 2, which scales with the text size.
-    private static let label = Font.caption2.weight(.semibold)
-    /// The largest text size the tabs' words take (`label` at 20 pt): the
-    /// symbol, the 2 pt gap and the word's line fill the 52 pt tab, and
-    /// "Today" fits a quarter of the bar beside the + on a 375 pt iPhone.
-    static let largestLabel = DynamicTypeSize.accessibility1
-
-    /// `.badge`: beside the symbol's top right, its left edge 2 pt past the
-    /// symbol's right and its middle by the symbol's top, so it never
-    /// covers the symbol at any text size (the symbol keeps its 17 pt, the
-    /// count stops at extra large) and grows rightward into the tab's room.
-    /// In the accent with white digits (4.9:1 in light, 7:1 in dark and with
-    /// Increase Contrast), the app's one accent, as the + beside it.
-    private var badge: some View {
-        Text(inboxCount > 99 ? "99+" : "\(inboxCount)")
-            .font(OLFont.badge)
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .foregroundStyle(OL.onAccent)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 18, minHeight: 18)
-            .background(OL.accent, in: .capsule)
-            .fixedSize()
-            .contentTransition(.numericText())
-            // Hung from a point at the symbol's top right: a frame with no
-            // size there, the count running out of it to the right.
-            .frame(width: 0, height: 0, alignment: .leading)
-            .offset(x: 2, y: 2)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    @ViewBuilder private func icon(for item: PhoneTab) -> some View {
+        switch item {
+        case .today:
+            OLProgressGlyph(progress: todayProgress)
+                .frame(width: 22, height: 22)
+        case .lists:
+            Image(systemName: "list.bullet")
+                .font(.system(size: 19, weight: .semibold))
+        case .calendar:
+            OLCalendarGlyph()
+                .frame(width: 22, height: 22)
+        }
     }
 
     private var captureButton: some View {
         ZStack {
-            // The design's 26 pt plus at a 2.2 stroke draws 16 pt across.
             Image(systemName: "plus")
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(OL.onAccent)
                 .frame(width: OLMetrics.dockHeight, height: OLMetrics.dockHeight)
                 .contentShape(.circle)
                 .accessibilityHidden(true)
-            OLCaptureButton(label: captureLabel, isPressed: $capturePressed, sayTasks: captureByVoice, typeTask: capture)
+            OLCaptureButton(label: captureLabel, isPressed: $capturePressed, sayTasks: captureByVoice,
+                            drag: plus.handlers, actions: plus.actions, typeTask: capture)
         }
         .frame(width: OLMetrics.dockHeight, height: OLMetrics.dockHeight)
-        .background { Circle().fill(OL.accent).olShadow(.fab) }
-        .scaleEffect(capturePressed && !style.reduceMotion ? 0.96 : 1)
-        .opacity(capturePressed ? 0.9 : 1)
+        .background {
+            Circle().fill(OL.accent).olShadow(.fab)
+                // Held, it lifts: 1.08 and the lifted shadow.
+                .shadow(color: OL.Pair.ink.color.opacity(plus.lifted ? 0.35 : 0), radius: 20, y: 22)
+        }
+        .scaleEffect(plus.lifted && !style.reduceMotion ? 1.08 : capturePressed && !style.reduceMotion ? 0.96 : 1)
+        .opacity(capturePressed && !plus.lifted ? 0.9 : 1)
         .animation(style.animation(OLStyle.press), value: capturePressed)
+        .animation(style.fading(OLStyle.bouncy), value: plus.lifted)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { plus.reportHome($0) }
+    }
+}
+
+/// The + as the dock draws it while it's held and dragged (`PhoneMagicPlus`).
+struct OLDockPlus {
+    var lifted = false
+    var dragging = false
+    /// Over "Drop for Inbox".
+    var inboxTargeted = false
+    var handlers: OLPlusDragHandlers?
+    /// VoiceOver's way to what dragging does.
+    var actions: [OLPlusAction] = []
+    var reportHome: (CGRect) -> Void = { _ in }
+    var reportInbox: (CGRect) -> Void = { _ in }
+}
+
+/// The + following the finger (`PhoneMagicPlus`): 64 pt of ink at 1.08,
+/// with the lifted shadow; settling as it springs home.
+struct OLFloatingPlus: View {
+    var returning = false
+    @Environment(\.olStyle) private var style
+
+    var body: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 24, weight: .semibold))
+            .foregroundStyle(OL.onAccent)
+            .frame(width: 64, height: 64)
+            .background {
+                Circle().fill(OL.accent)
+                    .shadow(color: OL.Pair.ink.color.opacity(0.35), radius: 20, y: 22)
+            }
+            .scaleEffect(returning || style.reduceMotion ? 60.0 / 64 : 1.08)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Today's tab held: Activity, with a tick, ahead of the tab's tap.
+private struct TodayRingHold: ViewModifier {
+    let isToday: Bool
+    let hold: (() -> Void)?
+    @State private var held = 0
+
+    func body(content: Content) -> some View {
+        if isToday, let hold {
+            content
+                .highPriorityGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    held += 1
+                    hold()
+                })
+                .olHaptic(.selection, trigger: held)
+                .accessibilityAction(named: "Activity", hold)
+        } else {
+            content
+        }
+    }
+}
+
+/// A ring with a pie inside it, how far the day (or a list) has gone, as
+/// the canvas draws Today's tab and each list: a ring 2 pt thick (2.4 on a
+/// list's 30 pt title) round a pie that fills clockwise from the top, 3 pt
+/// inside it. The pie springs to a new share as tasks finish, and with
+/// `drawsIn` fills from nothing the first time it shows. Takes its colour
+/// from the foreground style.
+struct OLProgressGlyph: View {
+    let progress: Double
+    var drawsIn = false
+    @Environment(\.olStyle) private var style
+    @State private var hasAppeared = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            let line = side <= 28 ? 2 : side * 0.08
+            let radius = side / 2 - line
+            ZStack {
+                Circle()
+                    .stroke(lineWidth: line)
+                    .frame(width: radius * 2, height: radius * 2)
+                OLPie(share: drawsIn && !hasAppeared ? 0 : min(1, max(0, progress)))
+                    .frame(width: max(0, radius - 3) * 2, height: max(0, radius - 3) * 2)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .animation(style.animation(OLStyle.snappy), value: progress)
+        .onAppear {
+            guard drawsIn, !hasAppeared else { return }
+            withAnimation(style.animation(OLStyle.smooth.delay(0.08))) { hasAppeared = true }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A pie from the top, clockwise, its share animatable.
+nonisolated struct OLPie: Shape {
+    var share: Double
+
+    var animatableData: Double {
+        get { share }
+        set { share = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard share > 0 else { return Path() }
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+        path.move(to: center)
+        path.addArc(center: center, radius: min(rect.width, rect.height) / 2, startAngle: .degrees(-90),
+                    endAngle: .degrees(-90 + 360 * min(1, share)), clockwise: false)
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The canvas's calendar: a rounded page, its top rule and two rings, 2 pt
+/// strokes on a 24-unit square.
+struct OLCalendarGlyph: View {
+    var body: some View {
+        Canvas { context, size in
+            let scale = min(size.width, size.height) / 24
+            var path = Path(roundedRect: CGRect(x: 3 * scale, y: 4 * scale, width: 18 * scale, height: 17 * scale),
+                            cornerRadius: 3 * scale)
+            for (from, to) in [((3.0, 9.0), (21.0, 9.0)), ((8.0, 2.0), (8.0, 6.0)), ((16.0, 2.0), (16.0, 6.0))] {
+                path.move(to: CGPoint(x: from.0 * scale, y: from.1 * scale))
+                path.addLine(to: CGPoint(x: to.0 * scale, y: to.1 * scale))
+            }
+            context.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The canvas's glass for what floats: a translucent fill over the system's
+/// blur, a 1 pt rim, and the float shadow, in a capsule (the dock) or a
+/// circle (a page's round buttons).
+struct OLGlassCapsule: View {
+    var fill: OLTint = OL.Tint.glass
+    var rim: OLTint = OL.Tint.glassRim
+    var shadow: OLShadow? = .float
+
+    var body: some View {
+        Capsule(style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay { Capsule(style: .continuous).fill(fill.color) }
+            .overlay { Capsule(style: .continuous).strokeBorder(rim.color, lineWidth: 1) }
+            .modifier(OptionalShadow(shadow: shadow))
+    }
+
+    private struct OptionalShadow: ViewModifier {
+        let shadow: OLShadow?
+
+        func body(content: Content) -> some View {
+            if let shadow { content.olShadow(shadow) } else { content }
+        }
     }
 }
 
@@ -269,22 +454,25 @@ struct OLSheetHeader: View {
 }
 
 extension View {
-    /// The design's sheet: the mode's card (`surface`, or `card` over a
-    /// dashboard), 22 pt corners, and the grabber when it can be dragged to
-    /// another height. A sheet of one height goes
-    /// without: a grabber says it resizes (Sheets › iOS, iPadOS: "Include a
-    /// grabber in a resizable sheet").
+    /// The design's sheet: white (`OL.card`), 30 pt corners, and the
+    /// grabber when it can be dragged to another height. A sheet of one
+    /// height goes without: a grabber says it resizes (Sheets › iOS,
+    /// iPadOS: "Include a grabber in a resizable sheet").
     func olSheet(grabber: Bool = true, mode: OLSurfaceMode = .utility) -> some View {
-        presentationBackground(mode.card)
-            .presentationCornerRadius(22)
+        presentationBackground(OL.card)
+            .presentationCornerRadius(30)
             .presentationDragIndicator(grabber ? .visible : .hidden)
     }
 }
 
 // MARK: - C24 Tray
 
-/// A short-lived status panel with a labeled action and a countdown. At
-/// accessibility sizes the action sits below the message.
+/// The toast (`OneClickDate`'s, PLAN.md's "toast"): the ink pill, its words
+/// in white, and Undo as a round button of white at .14 with the undo
+/// arrow; another action ("Open") as a capsule with its word. It rises 12
+/// pt and fades in on a spring and leaves fading down (`TrayHost`). At the
+/// accessibility sizes the button sits under the words, the pill a
+/// rounded card.
 struct OLTrayView: View {
     let message: TrayMessage
     let action: () -> Void
@@ -293,7 +481,6 @@ struct OLTrayView: View {
     var announces = true
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var drained = false
     /// How far it's being swiped down, which it follows; let go short of
     /// dismissing, it settles back.
     @GestureState(resetTransaction: Transaction()) private var pull: CGFloat = 0
@@ -302,7 +489,7 @@ struct OLTrayView: View {
     private var stacks: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: stacks ? OLMetrics.cardRadius : 24, style: .continuous)
         Group {
             if stacks {
                 VStack(alignment: .leading, spacing: 12) {
@@ -311,32 +498,19 @@ struct OLTrayView: View {
                 }
                 .padding(16)
             } else {
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     words
                     if let title = message.actionTitle { button(title, fills: false) }
                 }
-                .padding(.leading, 16)
-                .padding(.trailing, 10)
-                .padding(.vertical, 10)
-                .frame(minHeight: 56)
+                .padding(.leading, 18)
+                .padding(.trailing, message.actionTitle == nil ? 18 : 6)
+                .padding(.vertical, 6)
+                .frame(minHeight: 48)
             }
         }
-        .background(OL.tray)
-        .overlay(alignment: .bottomLeading) {
-            if !style.reduceMotion {
-                GeometryReader { proxy in
-                    Rectangle()
-                        .fill(OL.accent)
-                        .frame(width: proxy.size.width * remaining, height: 2)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                }
-                .accessibilityHidden(true)
-            }
-        }
-        .clipShape(shape)
-        // A hairline to hold its edge: the tray's own appearance's line.
-        .overlay { shape.strokeBorder(OL.line, lineWidth: 1) }
-        .background { shape.fill(OL.tray).olShadow(.float) }
+        .background { shape.fill(OL.tray).shadow(color: .black.opacity(0.25), radius: 20, y: 18) }
+        // A hairline to hold its edge on the dark ground.
+        .overlay { shape.strokeBorder(OL.onTray.opacity(0.06), lineWidth: 1) }
         // It goes down with the finger, a little up against it, and a flick
         // down sends it off however short.
         .offset(y: pull > 0 ? pull : pull / 4)
@@ -351,9 +525,6 @@ struct OLTrayView: View {
         .accessibilityIdentifier("tray")
         .onAppear {
             if announces { AccessibilityNotification.Announcement(message.text).post() }
-            guard !message.stays, !style.reduceMotion else { return }
-            let left = max(0, message.seconds - Date.now.timeIntervalSince(message.shownAt))
-            withAnimation(.linear(duration: left)) { drained = true }
         }
     }
 
@@ -386,33 +557,38 @@ struct OLTrayView: View {
         }
         .font(OLFont.note)
         .foregroundStyle(OL.onTray)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // The pill hugs its words; stacked, it takes the width.
+        .frame(maxWidth: stacks ? .infinity : nil, alignment: .leading)
     }
 
-    /// Undo, or the message's action: beside the words, or the tray's
-    /// width under them.
-    private func button(_ title: String, fills: Bool) -> some View {
+    /// Undo as the round button with its arrow, or the message's action
+    /// as a capsule with its word: beside the words, or the tray's width
+    /// under them.
+    @ViewBuilder private func button(_ title: String, fills: Bool) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(OLFont.buttonSmall)
-                .foregroundStyle(OL.onTray)
-                .padding(.horizontal, 14)
-                .frame(maxWidth: fills ? .infinity : nil, minHeight: fills ? 44 : 36)
-                .background(OL.onTray.opacity(0.12), in: .capsule)
-                .contentShape(.hoverEffect, .capsule)
-                // A 44 pt target around the 36 pt capsule.
-                .padding(.vertical, fills ? 0 : 4)
-                .contentShape(.rect)
+            Group {
+                if title == "Undo" && !fills {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 36, height: 36)
+                        .background(OL.onTray.opacity(0.14), in: .circle)
+                } else {
+                    Text(title)
+                        .font(OLFont.buttonSmall)
+                        .padding(.horizontal, 14)
+                        .frame(maxWidth: fills ? .infinity : nil, minHeight: fills ? 44 : 36)
+                        .background(OL.onTray.opacity(0.14), in: .capsule)
+                }
+            }
+            .foregroundStyle(OL.onTray)
+            .contentShape(.hoverEffect, .capsule)
+            // A 44 pt target round the 36 pt button.
+            .padding(fills ? 0 : 4)
+            .contentShape(.rect)
         }
         .buttonStyle(OLPressStyle())
-        .padding(.vertical, fills ? 0 : -4)
+        .padding(fills ? 0 : -4)
+        .accessibilityLabel(title)
         .accessibilityIdentifier("tray.action")
-    }
-
-    private var remaining: CGFloat {
-        guard !message.stays else { return 1 }
-        guard !drained else { return 0 }
-        let elapsed = Date.now.timeIntervalSince(message.shownAt)
-        return CGFloat(max(0, 1 - elapsed / max(0.1, message.seconds)))
     }
 }

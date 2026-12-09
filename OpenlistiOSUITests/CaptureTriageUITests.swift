@@ -42,7 +42,8 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Buy yen"].exists)
         XCTAssertFalse(app.staticTexts["Print the tickets"].exists, "A done item is left out")
         snap(app, "capture-pasted-rows")
-        app.screen("screen.capture").buttons["Add 2"].tap()
+        XCTAssertEqual(app.buttons["capture.add"].label, "Add 2 tasks")
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
         XCTAssertTrue(app.buttons["Pack the adapter"].waitForExistence(timeout: 5), "A row naming no list goes to the Inbox")
         XCTAssertFalse(app.buttons["Buy yen"].exists, "A row naming a list goes there")
@@ -73,14 +74,14 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: second, object: added)], timeout: 5), .completed,
                        "The next task goes to the same list")
         snap(app, "capture-added-another")
-        app.screen("screen.capture").buttons["Done"].tap()
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
-        XCTAssertTrue(app.staticTexts["6 to triage"].waitForExistence(timeout: 5), "Both went to Home, not the Inbox")
+        XCTAssertTrue(app.waitForInboxToFile(6), "Both went to Home, not the Inbox")
         XCTAssertFalse(app.buttons["Order a doormat"].exists)
     }
 
     /// A weekday's short name read as a date goes back to being words from
-    /// the date chip's menu; a note saves with the task.
+    /// the understood line; a note saves with the task.
     @MainActor
     func testKeepAsTextAndNote() {
         let app = launch(route: "inbox")
@@ -91,7 +92,7 @@ final class CaptureTriageUITests: XCTestCase {
         app.type("Buy sun cream", into: field)
         let due = app.buttons["capture.dueDate"]
         XCTAssertEqual(due.value as? String, "Sun 27", "Sun reads as Sunday")
-        due.tap()
+        app.buttons["capture.understood"].tap()
         let keep = app.buttons["Keep “sun” as text"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         keep.tap()
@@ -101,7 +102,7 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertTrue(note.waitForExistence(timeout: 5))
         app.type("SPF 50, the blue tube", into: note)
         snap(app, "capture-kept-and-note")
-        app.screen("screen.capture").buttons["Add"].tap()
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
         let task = app.buttons["Buy sun cream"]
         XCTAssertTrue(task.waitForExistence(timeout: 5), "The words stay in the title")
@@ -113,23 +114,23 @@ final class CaptureTriageUITests: XCTestCase {
 
     // MARK: Triage
 
-    /// Snooze takes the card off the pass until its day; the Inbox keeps it
-    /// at the end, with the day it's back.
+    /// Snooze takes the card off the pass until tomorrow; the Inbox keeps
+    /// it at the end, with the day it's back.
     @MainActor
     func testSnoozeFromTriage() {
         let app = launch(route: "triage")
         app.waitForScreen("screen.triage", timeout: 20)
-        XCTAssertTrue(app.staticTexts["Gift ideas for Mika’s birthday"].waitForExistence(timeout: 5))
+        let title = app.buttons["triage.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.label, "Gift ideas for Mika’s birthday")
+        snap(app, "triage-snooze")
         app.buttons["triage.snooze"].tap()
-        let tomorrow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tomorrow'")).firstMatch
-        XCTAssertTrue(tomorrow.waitForExistence(timeout: 5))
-        snap(app, "triage-snooze-menu")
-        tomorrow.tap()
-        XCTAssertTrue(app.staticTexts["Return the library books"].waitForExistence(timeout: 5), "The next card comes")
-        XCTAssertEqual(app.staticTexts["triage.position"].label, "2 of 6")
+        let next = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Return the library books'"), object: title)
+        XCTAssertEqual(XCTWaiter().wait(for: [next], timeout: 5), .completed, "The next card comes")
+        XCTAssertEqual(app.descendants(matching: .any)["triage.position"].label, "2 of 6")
         app.buttons["triage.close"].tap()
         app.waitForScreen("screen.inbox")
-        XCTAssertTrue(app.staticTexts["5 to triage"].waitForExistence(timeout: 5), "A snoozed task isn't one to triage")
+        XCTAssertTrue(app.waitForInboxToFile(5), "A snoozed task isn't one to file")
         app.screen("screen.inbox").swipeUp()
         let snoozed = app.screen("inbox.snoozed")
         XCTAssertTrue(snoozed.waitForExistence(timeout: 5))
@@ -137,42 +138,39 @@ final class CaptureTriageUITests: XCTestCase {
         snap(app, "inbox-snoozed")
     }
 
-    /// A tap on the title edits it: a new title and tokens; the day and the
-    /// list it names are picked for Next, which files it in one step.
+    /// The list chip changes where it's filed: File then files it there.
     @MainActor
-    func testEditLineThenNext() {
+    func testChangeTheListThenFile() {
+        let app = launch(route: "triage")
+        app.waitForScreen("screen.triage", timeout: 20)
+        let list = app.buttons["triage.list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        list.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Home'")).firstMatch.tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'List, Home'"), object: list)
+        XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 5), .completed, "The card shows the list picked")
+        snap(app, "triage-changed")
+        app.buttons["triage.next"].tap()
+        let moved = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
+                                                         "Moved “Gift ideas for Mika’s birthday” to Home")).firstMatch
+        XCTAssertTrue(moved.waitForExistence(timeout: 5))
+        let next = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Return the library books'"),
+                                             object: app.buttons["triage.title"])
+        XCTAssertEqual(XCTWaiter().wait(for: [next], timeout: 5), .completed)
+    }
+
+    /// The card's title opens its task over filing; Back returns to the card.
+    @MainActor
+    func testDetailsFromTheCard() {
         let app = launch(route: "triage")
         app.waitForScreen("screen.triage", timeout: 20)
         let title = app.buttons["triage.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap()
-        let edit = app.textFields["triage.edit"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 5))
-        app.type(" #travel @Home fri", into: edit)
-        snap(app, "triage-edit-line")
-        app.buttons["triage.editDone"].tap()
-        XCTAssertTrue(app.staticTexts["Gift ideas for Mika’s birthday"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Date, Fri 25"].waitForExistence(timeout: 5), "The day it named is picked")
-        XCTAssertTrue(app.buttons["triage.next"].exists, "Next files what's picked")
-        app.buttons["triage.next"].tap()
-        let moved = app.staticTexts.matching(NSPredicate(format: "label == %@",
-                                                         "Moved “Gift ideas for Mika’s birthday” to Home, due Fri")).firstMatch
-        XCTAssertTrue(moved.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Return the library books"].waitForExistence(timeout: 5))
-    }
-
-    /// Details opens the card's task over triage; Back returns to the card.
-    @MainActor
-    func testDetailsFromTheCard() {
-        let app = launch(route: "triage")
-        app.waitForScreen("screen.triage", timeout: 20)
-        let details = app.buttons["triage.details"]
-        XCTAssertTrue(details.waitForExistence(timeout: 5))
-        details.tap()
         app.waitForScreen("screen.taskDetail")
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Gift ideas for Mika’s birthday")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back'")).firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Gift ideas for Mika’s birthday"].waitForExistence(timeout: 5))
+        app.buttons["Back to Inbox"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["triage.title"].waitForExistence(timeout: 5))
     }
 
     // MARK: Inbox
@@ -183,12 +181,12 @@ final class CaptureTriageUITests: XCTestCase {
     func testSelectOnTheInboxFilesSeveral() {
         let app = launch(route: "inbox")
         app.waitForScreen("screen.inbox", timeout: 20)
-        app.buttons["inbox.select"].tap()
-        app.waitForScreen("screen.select")
-        let rows = app.buttons.matching(identifier: "select.row")
-        rows.element(boundBy: 0).tap()
-        rows.element(boundBy: 1).tap()
-        app.buttons["Move to another list"].tap()
+        app.pickFromMenu("inbox.more", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "The page itself selects")
+        app.buttons["Send Jun the photos from Nara"].tap()
+        app.buttons["Return the library books"].tap()
+        XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5))
+        app.buttons["select.Move to list"].tap()
         let picker = app.waitForScreen("screen.listPicker")
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
@@ -200,7 +198,7 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertFalse(picker.buttons["Home"].exists, "Typing narrows the lists")
         reading.tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Moved 2 tasks to Reading"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["4 to triage"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.waitForInboxToFile(4))
     }
 
     // MARK: Helpers

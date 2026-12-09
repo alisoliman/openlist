@@ -267,6 +267,7 @@ private struct NXWorkColumns: Layout {
 /// across both. A chart, not a control: nothing on the rail is round enough
 /// to read as a knob. A slot opens its task.
 private struct NXWorkDay: View {
+    @Environment(\.nextStyle) private var style
     let sessions: [WorkSession]
     let blocks: [PlannedBlock]
     let minutes: Int
@@ -296,7 +297,7 @@ private struct NXWorkDay: View {
                     .font(.system(size: NXType.callout, weight: .semibold))
                     .foregroundStyle(minutes > 0 ? NX.textSecondary : NX.textTertiary)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                     .lineLimit(1)
             }
             .frame(height: 16)
@@ -464,7 +465,7 @@ private struct NXWorkDayGrid: View {
             if let nowY {
                 Text(NXFormat.clock(now))
                     .font(.system(size: NXType.micro, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(NX.onPrimary)
                     .padding(.vertical, 2)
                     .padding(.horizontal, 4)
                     .background(NX.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))

@@ -143,7 +143,7 @@ final class WidgetLinkRouter {
     private func reveal(_ destination: SearchDestination) {
         let request: ContentReveal
         do {
-            let lists = store.allLists(includeArchived: true)
+            let lists = store.allLists(includeArchived: true, includeWaitingMeetings: true)
             var blocks: [Block] = []
             if case let .block(id) = destination, let listID = store.block(id: id)?.listID {
                 blocks = store.blocks(inList: listID)

@@ -25,7 +25,7 @@ struct AppCommands: Commands {
         let single = singleTask(among: targets)
         let tasks = targets.count == 1 ? (single.map { [$0] } ?? []) : fetchTasks(targets)
         let reopens = !tasks.isEmpty && tasks.allSatisfy(env.workbench.isDoneOrClosing)
-        let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isStarred)
+        let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
         let plans = env.workbench.canPlan(tasks)
         // What acts on the window stands down over an open capture, as the
         // design's keys do, rather than close it and drop the draft or change
@@ -81,6 +81,12 @@ struct AppCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .option])
                 .disabled(env.mainWindowHasSheet)
 
+            // A meeting recorded on this Mac, made into notes in the Inbox (MacMeeting).
+            Button(env.workbench.meeting.isActive ? "Stop Recording Meeting" : "Record Meeting") {
+                let meeting = env.workbench.meeting
+                if meeting.isActive { meeting.stop() } else { meeting.start() }
+            }
+
             Button("New List") { besideCapture(newList) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(waits)
@@ -91,12 +97,12 @@ struct AppCommands: Commands {
 
             Divider()
 
-            // Held by another app, ⇧⌥Space opens that app's feature even over
+            // Held by another app, ⌃Space opens that app's feature even over
             // Openlist, so the menu doesn't promise it, as the menu bar's key
             // cap doesn't. Off, it still opens Quick Add from here.
             Button("Quick Add…") { QuickCapturePanel.shared.show() }
                 .keyboardShortcut(QuickCaptureHotKey.shared.failure == .taken
-                    ? nil : KeyboardShortcut(.space, modifiers: [.shift, .option]))
+                    ? nil : KeyboardShortcut(.space, modifiers: [.control]))
         }
 
         // The list on show, only while the main window is key, as Task and
@@ -116,13 +122,14 @@ struct AppCommands: Commands {
         // Edit ▸ find.
         CommandGroup(after: .textEditing) {
             Divider()
+            // ⌘K, as the sidebar's Search field says; ⌘F still finds too.
             Button("Search") { besideCapture { env.navigator.isSearchOpen = true } }
-                .keyboardShortcut("f", modifiers: .command)
+                .keyboardShortcut("k", modifiers: .command)
                 .disabled(waits)
 
             // The palette, named as the toolbar names it.
             Button("Actions…") { inMainWindow { env.navigator.isCommandPaletteOpen = true } }
-                .keyboardShortcut("k", modifiers: .command)
+                .keyboardShortcut("k", modifiers: [.command, .shift])
                 .disabled(env.mainWindowHasSheet)
         }
 
@@ -207,7 +214,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("t", modifiers: [.command, .shift])
                 .disabled(targets.isEmpty)
             Button("Due Tonight") { act { env.workbench.scheduleTonight($0) } }
-                .disabled(targets.isEmpty || Tonight.time(now: .now) == nil)
+                .disabled(targets.isEmpty)
             Button("Due Tomorrow") { act { env.workbench.schedule($0, offset: 1) } }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
                 .disabled(targets.isEmpty)
@@ -225,7 +232,7 @@ struct AppCommands: Commands {
                 .disabled(!plans)
             Button("Find a Slot") { act { env.workbench.fit($0) } }
                 .disabled(!plans)
-            Button("Start Working") { act { env.workbench.startWork($0[0]) } }
+            Button("Start Focus") { act { env.workbench.openFocus(on: $0[0]) } }
                 .disabled(workTask(single) == nil)
             // As the row menu's, for the inspected task too, whose row may be
             // on no screen: the keyboard's way to them with no pointer.
@@ -244,9 +251,9 @@ struct AppCommands: Commands {
             Button("Clear Labels") { env.send(.clearLabels) }
                 .keyboardShortcut("l", modifiers: [.command, .option, .shift])
                 .disabled(targets.isEmpty)
-            // F stars a row; there is no menu key, as ⇧⌘S is the system's
-            // Save As (Keyboards › Standard keyboard shortcuts).
-            Button(unstars ? "Unstar" : "Star") { env.send(.toggleStar) }
+            // F flags a row, the one flag; there is no menu key, as ⇧⌘S is
+            // the system's Save As (Keyboards › Standard keyboard shortcuts).
+            Button(unstars ? "Unflag" : "Flag") { env.send(.toggleStar) }
                 .disabled(targets.isEmpty)
             Menu("Move To") {
                 // The lists the window last drew, only while there is something to move.
@@ -331,7 +338,17 @@ struct AppCommands: Commands {
             Divider()
 
             Button(env.workbench.showsSidebar ? "Hide Sidebar" : "Show Sidebar") { besideCapture { env.workbench.toggleSidebar() } }
-                .keyboardShortcut("s", modifiers: [.control, .command])
+                .keyboardShortcut("\\", modifiers: .command)
+                .disabled(waits)
+            // Today's schedule slides in from the right, and out again.
+            Button(env.workbench.showsTodaySchedule ? "Hide Schedule" : "Show Schedule") {
+                besideCapture {
+                    if env.navigator.route != .today { env.workbench.go(.today) }
+                    // Today's page slides its rail in on its own spring.
+                    env.workbench.showsTodaySchedule.toggle()
+                }
+            }
+                .keyboardShortcut("s", modifiers: [.option, .command])
                 .disabled(waits)
             // The details beside the screen, on the key the system gives an
             // inspector (Keyboards › Standard keyboard shortcuts). Closed,
@@ -355,6 +372,13 @@ struct AppCommands: Commands {
                 .disabled(!onCalendar)
             Button("Jump to Today") { besideCapture { env.workbench.calendarAnchor = nil } }
                 .disabled(!onCalendar || env.workbench.calendarShows(.now))
+            // The Calendar's hours, as a pinch zooms them.
+            Button("Zoom In") { env.workbench.zoomCalendar(by: 1) }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(!onCalendar || env.workbench.calendarHourHeight >= NXCal.hourHeights.upperBound)
+            Button("Zoom Out") { env.workbench.zoomCalendar(by: -1) }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(!onCalendar || env.workbench.calendarHourHeight <= NXCal.hourHeights.lowerBound)
 
             Divider()
 

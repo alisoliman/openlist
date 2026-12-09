@@ -50,6 +50,8 @@ OpenlistiOS openlist Model/SidebarSection.swift
 OpenlistiOS openlist Model/TaskActivityChange.swift
 OpenlistiOS openlist Model/TaskLabel.swift
 OpenlistiOS openlist Model/TaskList.swift
+OpenlistiOS openlist Model/TaskSource.swift
+OpenlistiOS openlist Model/TaskWhen.swift
 OpenlistiOS openlist Model/TemplateCopyRequest.swift
 OpenlistiOS openlist Model/TodaySorting.swift
 OpenlistiOS openlist Model/TrashMetadata.swift
@@ -73,6 +75,7 @@ OpenlistiOS openlist Services/Store+Sidebar.swift
 OpenlistiOS openlist Services/Store+Sync.swift
 OpenlistiOS openlist Services/Store+Tasks.swift
 OpenlistiOS openlist Services/Store+Trash.swift
+OpenlistiOS openlist Services/Store+When.swift
 OpenlistiOS openlist Services/ActiveTaskPolicy.swift
 OpenlistiOS openlist Services/AdaptiveScheduler.swift
 OpenlistiOS openlist Services/AppSettings.swift
@@ -91,6 +94,7 @@ OpenlistiOS openlist Services/ICloudConfiguration.swift
 OpenlistiOS openlist Services/ICloudError.swift
 OpenlistiOS openlist Services/ICloudSyncMonitor.swift
 OpenlistiOS openlist Services/ICloudSyncState.swift
+OpenlistiOS openlist Services/InboxFiling.swift
 OpenlistiOS openlist Services/InlineMarkdown.swift
 OpenlistiOS openlist Services/LibraryIdentity.swift
 OpenlistiOS openlist Services/LocalLinkNavigation.swift
@@ -102,6 +106,7 @@ OpenlistiOS openlist Services/NextLibraryCore.swift
 OpenlistiOS openlist Services/NoteItemLink.swift
 OpenlistiOS openlist Services/NotificationDelegate.swift
 OpenlistiOS openlist Services/NotificationService.swift
+OpenlistiOS openlist Services/OnDeviceModel.swift
 OpenlistiOS openlist Services/QuickCaptureRequest.swift
 OpenlistiOS openlist Services/RecurrenceEngine.swift
 OpenlistiOS openlist Services/RegexCache.swift
@@ -115,6 +120,8 @@ OpenlistiOS openlist Services/SearchProjection.swift
 OpenlistiOS openlist Services/SearchSession.swift
 OpenlistiOS openlist Services/SelectionCommandPolicy.swift
 OpenlistiOS openlist Services/SpokenCapture.swift
+OpenlistiOS openlist Services/SpotlightIndex.swift
+OpenlistiOS openlist Services/StepSuggester.swift
 OpenlistiOS openlist Services/StoreLocation.swift
 OpenlistiOS openlist Services/SyncedTextDraft.swift
 OpenlistiOS openlist Services/TaskIntents.swift
@@ -135,9 +142,14 @@ OpenlistiOS openlist Views/CalendarOverlapLayout.swift
 OpenlistiOS openlist Views/TodaySchedule.swift
 OpenlistiOS openlist Openlist.icon
 OpenlistiOS openlist OpenlistDev.icon
+OpenlistiOSWidget OpenlistWidget Design/WidgetCanvas.swift
+OpenlistiOSWidget OpenlistWidget Design/WidgetParts.swift
+OpenlistiOSWidget OpenlistWidget Design/WidgetStyle.swift
 OpenlistiOSWidget OpenlistWidget Intents/ListWidgetIntent.swift
 OpenlistiOSWidget OpenlistWidget Model/ActivityGrid.swift
 OpenlistiOSWidget OpenlistWidget Model/AgendaLayout.swift
+OpenlistiOSWidget OpenlistWidget Model/CanvasSample.swift
+OpenlistiOSWidget OpenlistWidget Model/DayNext.swift
 OpenlistiOSWidget OpenlistWidget Model/SampleSnapshot.swift
 OpenlistiOSWidget OpenlistWidget Model/SnapshotEntry.swift
 OpenlistiOSWidget OpenlistWidget Model/UpNext.swift
@@ -145,4 +157,10 @@ OpenlistiOSWidget OpenlistWidget Model/WidgetFormat.swift
 OpenlistiOSWidget OpenlistWidget Model/WidgetState.swift
 OpenlistiOSWidget OpenlistWidget Timeline/Providers.swift
 OpenlistiOSWidget OpenlistWidget Timeline/TimelineSchedule.swift
+OpenlistiOSWidget OpenlistWidget Widgets/ActivityWidget.swift
+OpenlistiOSWidget OpenlistWidget Widgets/AgendaWidget.swift
+OpenlistiOSWidget OpenlistWidget Widgets/ListWidget.swift
+OpenlistiOSWidget OpenlistWidget Widgets/QuickAddWidget.swift
 OpenlistiOSWidget OpenlistWidget Widgets/SayTasksControl.swift
+OpenlistiOSWidget OpenlistWidget Widgets/TodayWidget.swift
+OpenlistiOSWidget OpenlistWidget Widgets/UpNextWidget.swift

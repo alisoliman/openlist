@@ -57,8 +57,8 @@ extension Workbench {
     func route(for list: TaskList) -> AppRoute { list.isSystemInbox ? .inbox : .list(list.id) }
 
     /// Mutates tasks through the Store, then registers an Undo that restores the fields.
-    private func edit(_ tasks: [Block], label: String, icon: String, tone: TrayTone,
-                      chip: Bool = true, _ change: (Block) -> Void) {
+    func edit(_ tasks: [Block], label: String, icon: String, tone: TrayTone,
+                      chip: Bool = true, trayText: String? = nil, dwell: Double? = nil, _ change: (Block) -> Void) {
         // After the list document's line being written, as its own step.
         document?.commitLine()
         let before = tasks.map(TaskFields.init)
@@ -66,13 +66,13 @@ extension Workbench {
         store.batch { for task in tasks { change(task) } }
         let after = tasks.compactMap { store.block(id: $0.id) }.map(TaskFields.init)
         registerUndo(label, undo: { $0.restore(before, over: after) }, redo: { $0.restore(after, over: before) })
-        snap(label, icon: icon, tone: tone, ids: tasks.map(\.id))
+        snap(label, icon: icon, tone: tone, ids: tasks.map(\.id), trayText: trayText, dwell: dwell)
         if chip { flash(\.freshChip, tasks.map(\.id), for: 700) }
     }
 
     /// Puts back `fields` where they differ from `replaced`, as the step being
     /// undone or redone left them, so only what the step changed goes back.
-    private func restore(_ fields: [TaskFields], over replaced: [TaskFields]) {
+    func restore(_ fields: [TaskFields], over replaced: [TaskFields]) {
         for field in fields {
             guard let block = store.block(id: field.id) else { continue }
             field.apply(to: block, replacing: replaced.first { $0.id == field.id })
@@ -233,15 +233,58 @@ extension Workbench {
         selection = []
     }
 
+    /// The date panel's move, through the model's `TaskWhen`: a day (with
+    /// `keepsTime`, each timed task keeps its time, as a day tapped in the
+    /// grid does), Tonight, Someday or no date, with the toast's "Moved to
+    /// Fri 11 · 15:00" and its Undo for four seconds. A task moved off today
+    /// leaves Today: its selection for today goes too (`Store.applyWhen`).
+    func setWhen(_ ids: [UUID], to when: TaskWhen, keepsTime: Bool = false) {
+        let now = Date.now
+        func target(_ task: Block) -> TaskWhen {
+            guard keepsTime, let day = when.date, !when.includesTime, !when.isEvening else { return when }
+            return task.when.moved(to: day)
+        }
+        // Only open tasks the move changes: their when, or their place on
+        // today, which a move off today takes back. Nothing to change, no
+        // Undo step and no toast.
+        let start = Calendar.current.startOfDay(for: now)
+        let tasks = tasks(ids).filter { task in
+            guard task.isTask, !task.isCompleted else { return false }
+            let staysToday = target(task).day().map { $0 <= start } ?? false
+            return task.when != target(task) || (!staysToday && task.isPlanned(on: now))
+        }
+        guard !tasks.isEmpty else { return }
+        let words = (tasks.count == 1 ? target(tasks[0]) : when).label(now: now)
+        let cleared = !when.hasDay && !when.isSomeday
+        let label = cleared ? "Cleared date on \(describe(tasks))" : "\(describe(tasks)) → \(words)"
+        edit(tasks, label: label, icon: "calendar", tone: .accent, trayText: cleared ? "Date cleared" : "Moved to \(words)",
+             dwell: NXMotion.toastDwell) { task in
+            store.applyWhen(target(task), to: task, now: now)
+        }
+        if when.hasDay { onScheduleReminders?(tasks.map(\.id)) }
+    }
+
+    /// The date panel's Deadline: a day apart from when the task is planned,
+    /// the only red in a row, or none.
+    func setDeadline(_ ids: [UUID], to day: Date?) {
+        let deadline = day.map { Calendar.current.startOfDay(for: $0) }
+        // Open tasks whose deadline this changes; a done task has none to set.
+        let tasks = tasks(ids).filter { $0.isTask && !$0.isCompleted && $0.deadline != deadline }
+        guard !tasks.isEmpty else { return }
+        let words = deadline.map { TaskDeadline.label($0) } ?? "No deadline"
+        edit(tasks, label: "\(describe(tasks)) → \(words)", icon: "flag", tone: .red,
+             trayText: deadline == nil ? "Deadline cleared" : words, dwell: NXMotion.toastDwell) { task in
+            guard task.deadline != deadline else { return }
+            task.deadline = deadline
+            task.touch()
+        }
+    }
+
     /// Due tonight (`Tonight.time`), timed tasks too; nothing once the day's
     /// last hour has begun.
     func scheduleTonight(_ ids: [UUID]) {
-        let tasks = tasks(ids)
-        guard !tasks.isEmpty, let time = Tonight.time(now: .now) else { return }
-        edit(tasks, label: "\(describe(tasks)) → Tonight \(NXFormat.clock(time))", icon: "calendar", tone: .accent) { task in
-            store.setDueDate(time, includesTime: true, for: task)
-        }
-        onScheduleReminders?(tasks.map(\.id))
+        // This evening, Today's quiet Tonight section (`TaskWhen.tonight`).
+        setWhen(ids, to: .tonight())
         selection = []
     }
 
@@ -253,12 +296,20 @@ extension Workbench {
         return (NXFormat.day(day, at: due), true)
     }
 
+    /// F, the row's Flag and Task ▸ Flag: the one flag (`Block.isFlagged`).
+    /// Unflagging clears an old priority with the star, so a task with a
+    /// priority can be unflagged too.
     func star(_ ids: [UUID]) {
-        let tasks = tasks(ids)
+        let targets = tasks(ids).filter(\.isTask)
+        guard !targets.isEmpty else { return }
+        let on = !targets.allSatisfy(\.isFlagged)
+        // Only those the flag changes, so a no-op makes no Undo step.
+        let tasks = targets.filter { $0.isFlagged != on }
         guard !tasks.isEmpty else { return }
-        let on = !tasks.allSatisfy(\.isStarred)
-        edit(tasks, label: (on ? "Starred " : "Unstarred ") + describe(tasks), icon: "star", tone: .amber) { task in
-            if task.isStarred != on { store.toggleStar(task) }
+        edit(tasks, label: (on ? "Flagged " : "Unflagged ") + describe(tasks), icon: "flag", tone: .red) { task in
+            guard task.isFlagged != on else { return }
+            task.isFlagged = on
+            task.touch()
         }
     }
 
@@ -946,6 +997,41 @@ extension Workbench {
     // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, shared with the
     // Quick Add panel.
 
+    /// Today's composer: what's typed, read as capture reads it, added for
+    /// today to the Inbox, with capture's Undo, tray and fresh row.
+    @discardableResult
+    func addFromComposer(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !captureOpen else { return false }
+        captureText = trimmed
+        captureListID = store.inboxList()?.id
+        captureForToday = true
+        captureLabelID = nil
+        spokenTasks = []
+        captureNote = ""
+        captureAssist = CaptureAssist()
+        let added = createFromCapture(keepOpen: true) != nil
+        // The capture card that would say why is closed: the window's notices say it.
+        if let notice = captureNotice {
+            captureNotice = nil
+            reportFailure(notice.text)
+        }
+        return added
+    }
+
+    /// File ▸ New Task… and N: on Today the composer takes the keyboard;
+    /// elsewhere capture opens.
+    func newTask() {
+        if navigator.route == .today, !isTaskPageOpen, !captureOpen {
+            composerFocusRequest += 1
+        } else if case .list = navigator.route, document != nil, !isTaskPageOpen, !captureOpen {
+            // A list's composer line, at the end of its document.
+            composerFocusRequest += 1
+        } else {
+            openCapture()
+        }
+    }
+
     @discardableResult
     func createFromCapture(keepOpen: Bool) -> Block? {
         completeCapture(addCapture(), keepOpen: keepOpen)
@@ -1153,76 +1239,6 @@ extension Workbench {
 
     // MARK: Inbox triage
 
-    /// One step of the triage card: filed into `listID`, with the day ⇧
-    /// picked on the card if there is one; dated `offset` days on and left in
-    /// the Inbox; kept for later; done; discarded; or snoozed `until` a day.
-    /// `edit`, from the card's edit line, is written over the task first, in
-    /// the same step.
-    func triage(_ task: Block, action: TriageExit, listID: UUID? = nil, offset: Int? = nil, until day: Date? = nil,
-                edit: CaptureSnapshot? = nil) {
-        guard triageExit == nil else { return }
-        // A click on the card while its edit line is open takes the edit too.
-        let edit = edit ?? pendingTriageEdit(for: task)
-        // A day the edit line names wins over one picked on the card.
-        let picked = action == .left && edit?.date == nil ? triagePickedDay : nil
-        triagePickedDay = nil
-        triageEdit = nil
-        withAnimation(style.ease(230)) { triageExit = action }
-        let id = task.id
-        let delay = Int(ms(230))
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(delay))
-            guard let self, let task = self.store.block(id: id) else { self?.triageExit = nil; return }
-            let logged = self.latestBatch
-            if let edit { self.writeEditLine(edit, over: task) }
-            // Whether the card stays in Inbox, so the stack has to skip it.
-            var keeps = false
-            switch action {
-            case .left:
-                if let listID {
-                    if let picked { self.file(task, into: listID, offset: picked) } else { self.move([id], to: listID) }
-                }
-            case .up:
-                // With no day of its own, the edit line's day dated it.
-                if let offset {
-                    let label = "\(NXFormat.quoted(task.displayTitle)) → \(NXFormat.dueLabel(NXFormat.day(offset: offset))) · still in Inbox"
-                    self.edit([task], label: label, icon: "calendar", tone: .accent) { task in
-                        let due = self.dueDate(for: task, offset: offset)
-                        self.store.setDueDate(due.date, includesTime: due.includesTime, for: task)
-                    }
-                }
-                keeps = true
-            case .right:
-                self.snap("Skipped \(NXFormat.quoted(task.displayTitle))", icon: "clock", tone: .neutral, ids: [id])
-                keeps = true
-            case .snooze:
-                guard let day else { break }
-                let label = "Snoozed \(NXFormat.quoted(task.displayTitle)) until \(NXFormat.dueInSentence(day))"
-                self.edit([task], label: label, icon: "moon.zzz", tone: .accent) { self.store.snooze($0, until: day) }
-            case .done:
-                // A repeat rolls to its next date and stays in Inbox.
-                keeps = task.recurrence != nil
-                // Triaging the card leaves the rows' selection alone, as in the
-                // design; complete() on its own clears it.
-                let selection = self.selection
-                self.complete([id])
-                self.selection = selection.subtracting([id])
-            case .down:
-                let label = "Moved \(NXFormat.quoted(task.displayTitle)) to Trash"
-                if self.store.trashBlocks([task], undoManager: self.undoManager) {
-                    self.undoManager?.setActionName(label)
-                    self.snap(label, icon: "trash", tone: .red, ids: [id],
-                              destination: TrayDestination(label: "Open Trash", route: .trash))
-                }
-            }
-            // Only a change that happened counts; a refused one leaves the card on top.
-            if self.latestBatch != logged, let label = self.log.first?.label {
-                self.review(id, keeps: keeps, label: label)
-            }
-            withAnimation(self.style.ease(320)) { self.triageExit = nil }
-        }
-    }
-
     /// The days Snooze offers, with the keys for the first and third, as
     /// the Store gives them (`Store.snoozeDays`).
     static func snoozeDays(now: Date = .now) -> [(title: String, key: String, day: Date)] {
@@ -1230,104 +1246,6 @@ extension Workbench {
         return Store.snoozeDays(from: now, calendar: NXFormat.calendar).enumerated().map { index, option in
             (option.title, keys.indices.contains(index) ? keys[index] : "", option.day)
         }
-    }
-
-    /// R on the triage card: its edit line opens on the task's title, for a
-    /// new title and tokens to write over it.
-    func beginTriageEdit(_ task: Block) {
-        triagePickedDay = nil
-        triageEdit = TriageEditLine(taskID: task.id, text: task.displayTitle)
-    }
-
-    /// What the card's open edit line on `task` says, as a capture snapshot.
-    private func pendingTriageEdit(for task: Block) -> CaptureSnapshot? {
-        guard let line = triageEdit, line.taskID == task.id, line.text != task.displayTitle else { return nil }
-        let lists = store.allLists().filter { !$0.isEffectivelyArchived }.map { ($0.id, $0.displayTitle) }
-        return CaptureParse(line.text, parsesDates: settings.parsesNaturalLanguageDates, lists: lists).snapshot()
-    }
-
-    /// Return on the card's edit line. A line naming a list files the card
-    /// there, and one naming a day dates it and leaves it in the Inbox, as
-    /// the card's keys would, with everything else it says; otherwise it's
-    /// written over the task and the card stays, to file or date next.
-    func commitTriageEdit(_ task: Block) {
-        guard let line = triageEdit, line.taskID == task.id else { return }
-        let lists = store.allLists().filter { !$0.isEffectivelyArchived }.map { ($0.id, $0.displayTitle) }
-        let parse = CaptureParse(line.text, parsesDates: settings.parsesNaturalLanguageDates, lists: lists)
-        let snapshot = parse.snapshot()
-        if let listID = parse.listID, listID != task.listID {
-            triage(task, action: .left, listID: listID, edit: snapshot)
-        } else if snapshot.date != nil {
-            triage(task, action: .up, edit: snapshot)
-        } else {
-            triageEdit = nil
-            writeEditLine(snapshot, over: task)
-        }
-    }
-
-    /// L on the triage card: the palette lists every list, to file the card
-    /// into whichever its name is typed for.
-    func fileFromPalette(_ task: Block) {
-        paletteFilesTaskID = task.id
-        paletteQuery = ""
-        paletteIndex = 0
-        navigator.isSearchOpen = false
-        navigator.isCommandPaletteOpen = true
-    }
-
-    /// The edit line written over its task as one step, logged as an edit:
-    /// the title it typed, and the day, repeat, labels, priority and
-    /// estimate it named.
-    private func writeEditLine(_ snapshot: CaptureSnapshot, over task: Block) {
-        guard let listID = task.listID else { return }
-        let id = task.id
-        let label = "Edited \(NXFormat.quoted(snapshot.title.isEmpty ? task.displayTitle : snapshot.title))"
-        _ = store.undoableEditorEdit(in: listID, name: label, undoManager: undoManager, includingNewLabels: true,
-                                     didRegister: { self.logEdit(label, ids: [id]) }) {
-            store.applyCapture(snapshot, to: task)
-        }
-        if snapshot.date != nil { onScheduleReminders?([id]) }
-        flash(\.freshChip, [id], for: 700)
-    }
-
-    /// A triage card filed into `listID` due the day `offset` from today, a
-    /// timed task keeping its time, as one step with one tray: the move and
-    /// the day undo together.
-    private func file(_ task: Block, into listID: UUID, offset: Int) {
-        document?.commitLine()
-        guard let list = store.list(id: listID) else { return }
-        let id = task.id
-        let before = [TaskFields(task)]
-        do {
-            _ = try store.moveSelection([id], to: listID, undoManager: undoManager)
-        } catch {
-            if error is BulkActionError { store.refuse(error.localizedDescription) }
-            else { store.actionError = error.localizedDescription }
-            return
-        }
-        let due = dueDate(for: task, offset: offset)
-        store.batch { store.setDueDate(due.date, includesTime: due.includesTime, for: task) }
-        let after = [TaskFields(task)]
-        let label = "Moved \(describe([task])) to \(list.displayTitle), due \(NXFormat.dueInSentence(due.date))"
-        registerUndo(label, undo: { $0.restore(before, over: after) }, redo: { $0.restore(after, over: before) })
-        snap(label, icon: "folder", tone: .accent, ids: [id],
-             destination: TrayDestination(label: "Open \(list.displayTitle)", route: route(for: list)))
-        flash(\.freshChip, [id], for: 700)
-        pulse(list: listID)
-    }
-
-    /// Counts a triaged card, in the same Undo entry as the change it made.
-    private func review(_ id: UUID, keeps: Bool, label: String) {
-        let wasKept = kept.contains(id)
-        if keeps { kept.insert(id) }
-        reviewed += 1
-        registerUndo(label, undo: { workbench in
-            if keeps && !wasKept { workbench.kept.remove(id) }
-            workbench.reviewed = max(0, workbench.reviewed - 1)
-        }, redo: { workbench in
-            if keeps { workbench.kept.insert(id) }
-            workbench.reviewed += 1
-        })
     }
 
     // MARK: Calendar
@@ -1404,6 +1322,21 @@ extension Workbench {
              destination: navigator.route == .calendar ? nil : TrayDestination(label: "Show", route: .calendar, day: start))
         revealOnCalendar(start)
         flashBlock(first.id)
+        // Each block comes in after the one before, in time order.
+        freshBlockQueue = placed.sorted { ($0.spans.first?.start ?? now) < ($1.spans.first?.start ?? now) }.map(\.id)
+        after(400 + Double(placed.count) * 140, key: "freshBlockQueue") { $0.freshBlockQueue = [] }
+    }
+
+    /// The Calendar's hour height within its bounds.
+    static func clampHourHeight(_ height: CGFloat) -> CGFloat {
+        min(NXCal.hourHeights.upperBound, max(NXCal.hourHeights.lowerBound, height))
+    }
+
+    /// ⌘+ and ⌘−: the Calendar's hours a step taller or shorter.
+    func zoomCalendar(by direction: Int) {
+        let height = Self.clampHourHeight(calendarHourHeight * (direction > 0 ? 1.25 : 0.8))
+        guard height != calendarHourHeight else { return }
+        withAnimation(NXMotion.state(style)) { calendarHourHeight = height }
     }
 
     /// How far Fit looked for a slot it didn't find, as its tray says it.
@@ -1695,6 +1628,8 @@ extension Workbench {
         }
         let last = workWatch
         workWatch = (seen.taskID, seen.notice, seen.grant, seen.conflict, seen.moved)
+        // Focus's clock stops and goes on with the work, wherever it was paused.
+        syncFocusWithWork()
         pruneWorkUndos()
         if let running = seen.taskID, let previous = last.taskID, running != previous {
             announceSwitch(from: previous, to: running)

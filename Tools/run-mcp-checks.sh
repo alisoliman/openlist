@@ -65,6 +65,9 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -enable-upcoming
     openlist/Services/ActiveTaskPolicy.swift openlist/Services/AppSettings.swift \
     openlist/Services/MCPTools.swift openlist/Services/MCPStoreAdapter.swift openlist/Services/MCPCalendarAccess.swift openlist/Editor/OutlinePolicy.swift \
     openlist/Services/MCPTokenStore.swift openlist/Services/MCPIntegration.swift \
+    openlist/Services/AgentChangeLog.swift openlist/Services/StoreLocation.swift openlist/Services/Store+When.swift \
+    openlist/Next/Workbench+TaskFields.swift openlist/Services/NextLibraryCore.swift openlist/Services/BlockTree+ListPage.swift \
+    openlist/Services/TodayAgenda.swift \
     Tools/EditorChecks/Support.swift Tools/MCPChecks/HelperRoundTrip.swift Tools/MCPChecks/main.swift
 HELPER=${OPENLIST_MCP_HELPER:-"$OUT/openlist-mcp"}
 if [[ -z "${OPENLIST_MCP_HELPER:-}" ]]; then

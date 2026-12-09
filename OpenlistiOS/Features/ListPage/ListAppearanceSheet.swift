@@ -3,199 +3,389 @@
 //  OpenlistiOS
 //
 
+import PhotosUI
 import SwiftUI
-import UIKit
 
-/// A list's Icon & colour, from its page's disc or menu, as the Mac's Icon &
-/// Colour: the list colours, the suggested emoji and any other from the
-/// emoji keyboard. A designed picker, not a form (docs/design/ios-taste/C.md):
-/// a live miniature of the list's header on top, then the colours as discs
-/// in rows as even as the width allows, and the emoji: a field for any
-/// emoji first, where it shows without scrolling at every text size, then
-/// the suggestions as a grid on neutral tiles. Each pick shows at once, one
-/// step with Undo. It opens full height and scrolls.
+/// A list's appearance (`PhoneListStyle`): its cover, in the list's colour
+/// (or its own photo) with its mark and name in white, and a button to
+/// change the photo; the eleven list colours, the picked one ringed; the ten
+/// symbols, the picked one on a wash of the colour; then Move, Template and
+/// Delete. A list is drawn as its progress ring until a symbol is picked,
+/// which then takes the ring's place in the same colour; picking the symbol
+/// on show again goes back to the ring (PLAN.md, "List icons"). Each pick
+/// shows at once, the cover cross-fading to it, as one step with Undo.
 struct ListAppearanceSheet: View {
     let list: TaskList
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
     @Environment(\.dismiss) private var dismiss
-
-    private static let emojiColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
+    @Environment(\.olStyle) private var style
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
+    @Namespace private var picks
+    @State private var choosesPhoto = false
+    @State private var photo: PhotosPickerItem?
+    @State private var confirmsDelete = false
 
     var body: some View {
-        let glyph = list.glyph
         let hex = list.accent.hex
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Icon & colour").font(OLFont.linkStrong).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button("Done") { dismiss() }.buttonStyle(.olLink(strong: true))
+        let symbol = OLListSymbol(icon: list.icon)
+        let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
+        let progress = figures.total > 0 ? Double(figures.total - figures.open) / Double(figures.total) : 0
+        OLFittedSheet {
+            VStack(alignment: .leading, spacing: 0) {
+                OLSheetTitle(list.displayTitle)
+                    .lineLimit(2)
+                    .padding(.top, 28)
+                cover(hex: hex, symbol: symbol, progress: progress)
+                    .padding(.top, 16)
+                swatches
+                    .padding(.top, 18)
+                symbols(hex: hex, current: symbol)
+                    .padding(.top, 18)
+                actions
+                    .padding(.top, 18)
             }
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    OLListPosterPreview(title: list.displayTitle, icon: glyph, hex: hex)
-                    OLGroup("Colour", topSpacing: 20) {
-                        // In ink, as every word is (O2): the disc says the colour.
-                        Text(list.accent.title)
-                            .font(OLFont.groupHeader)
-                            .foregroundStyle(OL.ink)
-                            .accessibilityHidden(true)
-                    } content: {
-                        OLEvenGrid(cell: 48, spacing: 4) {
-                            ForEach(ListAccent.allCases) { accent in
-                                let isOn = list.accent == accent
-                                Button { env.actions.setAppearance(accent: accent, for: list) } label: {
-                                    OLColourSwatch(hex: accent.hex, isOn: isOn)
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(OLPressStyle())
-                                .accessibilityLabel(accent.title)
-                                .accessibilityAddTraits(isOn ? .isSelected : [])
-                                .accessibilityIdentifier("appearance.colour.\(accent.rawValue)")
-                            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 8)
+        }
+        .accessibilityIdentifier("appearance.scroll")
+        .photosPicker(isPresented: $choosesPhoto, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, item in if let item { setCover(item) } }
+        .confirmationDialog("Delete “\(list.displayTitle)”?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+            Button("Move to Trash", role: .destructive) {
+                dismiss()
+                let navigator = env.navigator
+                if env.actions.trashList(list), navigator.topRoute == .list(list.id) { navigator.pop() }
+            }
+        } message: {
+            Text("Its tasks go with it. They stay in Trash until you empty it.")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("List appearance")
+        .accessibilityIdentifier("sheet.appearance")
+    }
+
+    // MARK: Cover
+
+    /// How dark the shade over a cover photo is: white words over a white
+    /// photo under it still read at 4.5:1 (`photoShadeHex`).
+    static let photoShade = 0.58
+
+    /// A white photo under `photoShade`, as the words are read over it at worst.
+    static var photoShadeHex: UInt32 {
+        let grey = UInt32((255 * (1 - photoShade)).rounded())
+        return grey << 16 | grey << 8 | grey
+    }
+
+    /// The list's cover: its colour running into the next one's, or its
+    /// photo under a shade, with its mark and name in white, always readable
+    /// (`coverHexes`, `photoShade`), and the change-photo button. As tall as
+    /// its words need, 96 pt at least: a photo fills it, cropped, and never
+    /// makes it taller.
+    private func cover(hex: UInt32, symbol: OLListSymbol?, progress: Double) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let image = list.coverData.flatMap(UIImage.init(data:))
+        let (from, to) = Self.coverHexes(list.accent)
+        return ZStack(alignment: .bottomLeading) {
+            HStack(spacing: 8) {
+                OLListMark(symbol: symbol, hex: 0xFFFFFF, progress: progress, size: 20)
+                    .id(symbol?.rawValue ?? "ring")
+                    .transition(.opacity)
+                Text(list.displayTitle)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                Spacer(minLength: 8)
+                coverButton(hasPhoto: image != nil)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+        }
+        .frame(maxWidth: .infinity, minHeight: 96, alignment: .bottomLeading)
+        // Behind, so the photo's own size never sizes the cover.
+        .background {
+            Group {
+                if let image {
+                    Color.clear
+                        .overlay {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
                         }
-                        .padding(8)
-                        .olCard()
-                        .olFeedback(.selection, trigger: list.accent)
-                    }
-                    OLGroup("Icon", topSpacing: 20) {
-                        VStack(spacing: 0) {
-                            otherEmoji(glyph)
-                            LazyVGrid(columns: Self.emojiColumns, spacing: 4) {
-                                ForEach(ListIcon.suggestions, id: \.self) { emoji in
-                                    Button { env.actions.setAppearance(icon: emoji, for: list) } label: {
-                                        EmojiCell(emoji: emoji, isOn: glyph == emoji)
-                                    }
-                                    .buttonStyle(OLPressStyle())
-                                    .accessibilityAddTraits(glyph == emoji ? .isSelected : [])
-                                    .accessibilityIdentifier("appearance.icon.\(emoji)")
-                                }
-                            }
-                            .padding(10)
-                            .overlay(alignment: .top) { OLSeparatorLine(separator: .inset(16)) }
-                            .olFeedback(.selection, trigger: glyph)
-                        }
-                        .olCard()
+                        .clipped()
+                        .overlay(Color.black.opacity(Self.photoShade))
+                } else {
+                    LinearGradient(colors: [OLColorPair.color(from), OLColorPair.color(to)], startPoint: .topLeading,
+                                   endPoint: .bottomTrailing)
+                }
+            }
+            // A colour or photo changed cross-fades into the new one.
+            .id("\(list.accent.rawValue)-\(list.coverFilename ?? "")")
+            .transition(.opacity)
+        }
+        .clipShape(shape)
+        .animation(style.fading(OLStyle.smooth), value: "\(list.accent.rawValue)\(list.icon)\(list.coverFilename ?? "")")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(list.displayTitle), \(list.accent.title)\(symbol.map { ", \($0.title)" } ?? "")")
+        .accessibilityIdentifier("appearance.cover")
+    }
+
+    /// The cover's two colours: the list's and the next one's in the
+    /// swatches' order, each darkened only as far as white words on it need
+    /// to read at 4.5:1 (Amber and Teal are light).
+    static func coverHexes(_ accent: ListAccent) -> (UInt32, UInt32) {
+        let all = ListAccent.allCases
+        let next = all[(all.firstIndex(of: accent).map { $0 + 1 } ?? 0) % all.count]
+        func readable(_ hex: UInt32) -> UInt32 {
+            OLColorMath.readable(hex, darker: true, on: [0xFFFFFF], ratio: 4.5)
+        }
+        return (readable(accent.hex), readable(OLColorPair.mix(accent.hex, next.hex, 0.45)))
+    }
+
+    private func coverButton(hasPhoto: Bool) -> some View {
+        Menu {
+            Button(hasPhoto ? "Choose another photo" : "Choose a photo", systemImage: "photo") { choosesPhoto = true }
+            if hasPhoto {
+                Button("Remove the photo", systemImage: "xmark", role: .destructive, action: removeCover)
+            }
+        } label: {
+            Image(systemName: "photo")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(.white.opacity(0.25), in: .circle)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+        }
+        .buttonStyle(OLPressStyle())
+        .padding(-4)
+        .accessibilityLabel("Change cover")
+        .accessibilityIdentifier("appearance.changeCover")
+    }
+
+    // MARK: Colours
+
+    /// The eleven colours, six to a row: the picked one ringed in its colour
+    /// inside a white gap, the ring sliding to the next pick.
+    private var swatches: some View {
+        // Six to a row, the first and last on the sheet's edges and the rest
+        // spread evenly between, as the canvas lays them out; the second
+        // row's five in the first row's columns.
+        let all = ListAccent.allCases
+        return VStack(spacing: 10) {
+            ForEach([Array(all.prefix(6)), Array(all.dropFirst(6))], id: \.self) { row in
+                HStack(spacing: 0) {
+                    ForEach(0..<6, id: \.self) { index in
+                        if index > 0 { Spacer(minLength: 0) }
+                        if index < row.count { swatch(row[index]) } else { Color.clear.frame(width: 44, height: 44) }
                     }
                 }
-                .padding(.bottom, 12)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            // There's more below at the larger text sizes and in an iPad's
-            // shorter sheet: the indicator says so as it opens.
-            .scrollIndicatorsFlash(onAppear: true)
-            // The emoji keyboard has no key that puts it away.
-            .scrollDismissesKeyboard(.immediately)
-            .accessibilityIdentifier("appearance.scroll")
         }
-        .padding(.horizontal, OLMetrics.gutter)
-        .presentationDetents([.large])
-        .olSheet()
+        .padding(.horizontal, -4)
+        .olHaptic(.selection, trigger: list.accent)
     }
 
-    /// Any emoji the suggestions don't have, from the emoji keyboard, with
-    /// the list's own beside it while it's one of those. First in the card,
-    /// so it's on screen as the sheet opens, whatever the text size.
-    private func otherEmoji(_ glyph: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "face.smiling").foregroundStyle(OL.muted).accessibilityHidden(true)
-            EmojiField(prompt: "Any emoji") { env.actions.setAppearance(icon: $0, for: list) }
-                .frame(maxWidth: .infinity)
-            if !ListIcon.suggestions.contains(glyph), !ListIcon.isSymbolName(glyph) {
-                EmojiCell(emoji: glyph, isOn: true)
-                    .frame(width: 48)
-                    .padding(.vertical, 4)
-                    .accessibilityAddTraits(.isSelected)
+    private func swatch(_ accent: ListAccent) -> some View {
+        let isOn = list.accent == accent
+        return Button {
+            withAnimation(style.fading(OLStyle.snappy)) { env.actions.setAppearance(accent: accent, for: list) }
+        } label: {
+            ZStack {
+                if isOn {
+                    Circle()
+                        .strokeBorder(OLColorPair.color(accent.hex), lineWidth: 2)
+                        .frame(width: 40, height: 40)
+                        .matchedGeometryEffect(id: "ring", in: picks)
+                }
+                Circle()
+                    .fill(OLColorPair.color(accent.hex))
+                    .frame(width: 36, height: 36)
+                    .overlay {
+                        Circle().strokeBorder(OL.card, lineWidth: 3).opacity(isOn ? 1 : 0)
+                    }
+                    .overlay {
+                        if isOn, differentiatesWithoutColor {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(.circle)
+            .contentShape(.hoverEffect, .circle)
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel(accent.title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier("appearance.colour.\(accent.rawValue)")
+    }
+
+    // MARK: Symbols
+
+    /// The ten symbols, five to a row on wells; the list's own on a wash of
+    /// its colour, in its colour.
+    private func symbols(hex: UInt32, current: OLListSymbol?) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+            ForEach(OLListSymbol.allCases) { option in
+                let isOn = current == option
+                let colour = OLColorPair.color(hex)
+                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                Button {
+                    // The symbol on show again: back to the ring.
+                    withAnimation(style.fading(OLStyle.snappy)) {
+                        env.actions.setAppearance(icon: isOn ? OLListSymbol.ring : option.systemName, for: list)
+                    }
+                } label: {
+                    Image(systemName: option.systemName)
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(isOn ? colour : OL.ink)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background {
+                            shape.fill(OL.sunken)
+                            if isOn {
+                                shape.fill(colour.opacity(0.15))
+                                    .matchedGeometryEffect(id: "symbol", in: picks)
+                            }
+                        }
+                        .contentShape(shape)
+                        .contentShape(.hoverEffect, shape)
+                }
+                .buttonStyle(OLPressStyle())
+                .accessibilityLabel("\(option.title) icon")
+                .accessibilityHint(isOn ? "Goes back to the ring" : "")
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+                .accessibilityIdentifier("appearance.symbol.\(option.rawValue)")
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 10)
-        .frame(minHeight: 52)
+        .olHaptic(.selection, trigger: list.icon)
+    }
+
+    // MARK: Move, Template, Delete
+
+    private var actions: some View {
+        // Side by side, or one above another where the words are too large.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { actionButtons }
+            VStack(alignment: .leading, spacing: 8) { actionButtons }
+        }
+    }
+
+    @ViewBuilder private var actionButtons: some View {
+        Menu {
+            Button("Top level", systemImage: "list.bullet") { move(under: nil) }
+                .disabled(list.parentListID == nil)
+            ForEach(destinations) { destination in
+                Button(destination.displayTitle) { move(under: destination.id) }
+                    .disabled(destination.id == list.parentListID)
+            }
+        } label: {
+            Label("Move", systemImage: "folder")
+                .labelStyle(OLPillLabelStyle())
+        }
+        .buttonStyle(.olPill(.well, height: 46, block: true))
+        .accessibilityHint("Puts the list inside another")
+        .accessibilityIdentifier("appearance.move")
+        Menu {
+            Button("New list from it", systemImage: "doc.on.doc") { useAsTemplate(keepingRepeats: false) }
+            Button("New list from it, with its repeats", systemImage: "arrow.2.squarepath") {
+                useAsTemplate(keepingRepeats: true)
+            }
+        } label: {
+            Label("Template", systemImage: "doc.text")
+                .labelStyle(OLPillLabelStyle())
+        }
+        .buttonStyle(.olPill(.well, height: 46, block: true))
+        .accessibilityHint("Starts a new list from this one, with nothing done or dated")
+        .accessibilityIdentifier("appearance.template")
+        Button { confirmsDelete = true } label: {
+            Image(systemName: "trash")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(OL.danger)
+                .frame(width: 46, height: 46)
+                .background(OL.Tint.dangerWash.color, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel("Delete list")
+        .accessibilityIdentifier("appearance.delete")
+    }
+
+    /// The lists it can go inside: any other active list but those inside it.
+    private var destinations: [TaskList] {
+        let inside = Set(env.store.listHierarchy().subtree(of: list.id).map(\.id))
+        return library.lists.filter { !$0.isSystemInbox && !inside.contains($0.id) && !$0.isEffectivelyArchived }
+    }
+
+    /// Puts the list inside `parent` (or at the top), one step with Undo.
+    private func move(under parent: UUID?) {
+        let store = env.store
+        let list = list
+        let name = parent.flatMap { store.list(id: $0)?.displayTitle }
+        env.actions.perform(name.map { "Moved “\(list.displayTitle)” into \($0)" } ?? "Moved “\(list.displayTitle)” to the top",
+                            icon: "folder", tone: .accent) { changes in
+            Self.move(list, under: parent, store: store, undoManager: changes)
+        } failure: {
+            store.editorNotice ?? "Couldn’t move the list. Try again."
+        }
+    }
+
+    /// Moves `list` under `parent`, registering the move back on `undoManager`
+    /// (and the move again on its redo).
+    @discardableResult
+    static func move(_ list: TaskList, under parent: UUID?, store: Store, undoManager: UndoManager?) -> Bool {
+        let previous = list.parentListID
+        guard previous != parent, store.moveList(list, under: parent) else { return false }
+        undoManager?.registerUndo(withTarget: store) { [weak undoManager] store in
+            MainActor.assumeIsolated { _ = move(list, under: previous, store: store, undoManager: undoManager) }
+        }
+        return true
+    }
+
+    private func useAsTemplate(keepingRepeats: Bool) {
+        do {
+            let id = try env.store.copyList(list, mode: .template(keepingRecurrence: keepingRepeats))
+            env.haptics.play(.success)
+            dismiss()
+            env.tray.show("Started a list from “\(list.displayTitle)”", icon: "doc.on.doc", tone: .accent, seconds: 4)
+            env.navigator.open(.list(id))
+        } catch {
+            env.tray.show("Couldn’t copy the list. Try again.", icon: "exclamationmark.circle", tone: .danger, seconds: 5)
+            env.haptics.play(.error)
+        }
+    }
+
+    // MARK: Photo
+
+    private func setCover(_ item: PhotosPickerItem) {
+        Task {
+            defer { photo = nil }
+            guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("cover-\(UUID().uuidString)")
+            do {
+                try data.write(to: file)
+                defer { try? FileManager.default.removeItem(at: file) }
+                try withAnimation(style.fading(OLStyle.smooth)) { try env.store.setListCover(list, from: file) }
+                env.haptics.play(.success)
+            } catch {
+                env.tray.show("Couldn’t use that photo. Choose another.", icon: "exclamationmark.circle", tone: .danger,
+                              seconds: 5)
+            }
+        }
+    }
+
+    private func removeCover() {
+        try? withAnimation(style.fading(OLStyle.smooth)) { try env.store.removeListCover(list) }
     }
 }
 
-/// An emoji to pick, on the neutral tile every list's emoji sits on
-/// (`OLListTile.fill`, owner decision O1), so the grid reads as the icons
-/// will, not as the list's colour. The list's own is ringed in ink, so the
-/// pick shows by the ring's shape, not by a colour.
-private struct EmojiCell: View {
-    let emoji: String
-    let isOn: Bool
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        Text(emoji)
-            .font(.system(size: 26))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background { shape.fill(OLListTile.fill) }
-            .overlay {
-                // With Increase Contrast every tile has its edge, as the list's own tile does.
-                if isOn { shape.strokeBorder(OL.ink, lineWidth: 2.5) }
-                else if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) }
-            }
-            .contentShape(shape)
-            .contentShape(.hoverEffect, shape)
-    }
-}
-
-/// A field that opens on the emoji keyboard, where the phone has one. An
-/// emoji typed or pasted goes to `pick`, and the field empties and puts the
-/// keyboard away, so the pick shows; whatever isn't one doesn't stay.
-private struct EmojiField: UIViewRepresentable {
-    let prompt: String
-    let pick: (String) -> Void
-
-    func makeUIView(context: Context) -> EmojiTextField {
-        let field = EmojiTextField()
-        field.placeholder = prompt
-        field.font = .preferredFont(forTextStyle: .callout)
-        field.adjustsFontForContentSizeCategory = true
-        field.autocorrectionType = .no
-        field.spellCheckingType = .no
-        field.returnKeyType = .done
-        field.accessibilityIdentifier = "appearance.emoji"
-        field.delegate = context.coordinator
-        field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
-        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return field
-    }
-
-    func updateUIView(_ field: EmojiTextField, context: Context) {
-        context.coordinator.pick = pick
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(pick: pick) }
-
-    final class Coordinator: NSObject, UITextFieldDelegate {
-        var pick: (String) -> Void
-
-        init(pick: @escaping (String) -> Void) { self.pick = pick }
-
-        @objc func changed(_ field: UITextField) {
-            // Not while a keyboard is still composing what it will insert.
-            guard let text = field.text, !text.isEmpty, field.markedTextRange == nil else { return }
-            field.text = ""
-            guard let emoji = ListIcon.emoji(in: text) else { return }
-            pick(emoji)
-            field.resignFirstResponder()
+/// A pill's glyph and words, 8 pt apart.
+struct OLPillLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon.font(.system(size: 15, weight: .semibold))
+            configuration.title
         }
-
-        func textFieldShouldReturn(_ field: UITextField) -> Bool {
-            field.resignFirstResponder()
-            return false
-        }
-    }
-}
-
-/// Asks for the emoji keyboard rather than the one last used.
-private final class EmojiTextField: UITextField {
-    // A context of its own is what lets the field choose its keyboard.
-    override var textInputContextIdentifier: String? { "" }
-
-    override var textInputMode: UITextInputMode? {
-        UITextInputMode.activeInputModes.first { $0.primaryLanguage == "emoji" } ?? super.textInputMode
     }
 }

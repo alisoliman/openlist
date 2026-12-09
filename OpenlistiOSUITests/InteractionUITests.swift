@@ -32,12 +32,12 @@ final class InteractionUITests: XCTestCase {
         create.tap()
         app.waitForScreen("screen.list")
         XCTAssertTrue(app.staticTexts["Empty"].waitForExistence(timeout: 5), "Not all done: there's nothing yet")
-        let select = app.buttons["list.select"]
+        app.buttons["list.options"].tap()
+        let select = app.buttons["Select tasks"]
         XCTAssertTrue(select.waitForExistence(timeout: 5))
         XCTAssertFalse(select.isEnabled, "Nothing open to select")
-        select.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["No open tasks to select"].waitForExistence(timeout: 5))
-        snapshot(app, "list-new-select-hint")
+        snapshot(app, "list-new-select-disabled")
+        app.dismissMenu()
         app.buttons["Back to Lists"].tap()
         app.waitForScreen("screen.lists")
         let card = app.buttons["Garden"].firstMatch
@@ -83,23 +83,27 @@ final class InteractionUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Clear"].exists)
     }
 
-    /// A plain tap on × asks before erasing for good; holding still erases.
+    /// Erasing for good always asks first: a row's Erase for good, and ⋯'s
+    /// Empty Trash.
     @MainActor
-    func testTrashCrossAsksOnATap() {
+    func testTrashAsksBeforeErasing() {
         let app = launch("trash")
-        XCTAssertTrue(app.staticTexts["3 items"].exists)
-        // The page says how the × works.
-        XCTAssertTrue(app.staticTexts["trash.eraseHint"].label.hasPrefix("Hold an item’s Erase button"))
-        app.buttons["Erase Old packing list draft"].tap()
+        let summary = app.staticTexts["trash.summary"]
+        XCTAssertEqual(summary.label, "3 items · kept until you empty it")
+        app.staticTexts["Old packing list draft"].press(forDuration: 1.0)
+        app.buttons["Erase for good"].tap()
         let erase = app.buttons["Erase"]
-        XCTAssertTrue(erase.waitForExistence(timeout: 5), "A tap asks")
-        XCTAssertTrue(app.staticTexts["3 items"].exists, "Nothing is erased yet")
+        XCTAssertTrue(erase.waitForExistence(timeout: 5), "It asks")
+        XCTAssertEqual(summary.label, "3 items · kept until you empty it", "Nothing is erased yet")
         snapshot(app, "trash-tap-asks")
         erase.tap()
-        XCTAssertTrue(app.staticTexts["2 items"].waitForExistence(timeout: 5))
-        app.buttons["Erase Try the new ramen place"].press(forDuration: 1.4)
-        XCTAssertTrue(app.staticTexts["1 item"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Erase"].exists, "A hold doesn't ask")
+        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH '2 items'"), object: summary)
+        XCTAssertEqual(XCTWaiter().wait(for: [two], timeout: 5), .completed)
+        app.buttons["trash.more"].tap()
+        app.buttons["Empty Trash"].tap()
+        XCTAssertTrue(app.buttons["Empty Trash"].firstMatch.waitForExistence(timeout: 5), "Empty Trash asks too")
+        app.buttons.matching(NSPredicate(format: "label == 'Empty Trash'")).allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["trash.empty"].waitForExistence(timeout: 5))
     }
 
     /// A planned block's menu moves it by a quarter hour or takes it off the
@@ -118,9 +122,9 @@ final class InteractionUITests: XCTestCase {
             .waitForExistence(timeout: 5))
     }
 
-    /// A full swipe on an archived list's task says why it can't go on Today.
+    /// A swipe right on an archived list's task still opens its date.
     @MainActor
-    func testFullSwipeThatCannotPlanSaysWhy() {
+    func testSwipeRightOnAnArchivedListsTaskOpensItsDate() {
         let app = launch("lists")
         app.buttons["Reading"].firstMatch.press(forDuration: 1)
         app.buttons["Archive"].tap()
@@ -132,8 +136,49 @@ final class InteractionUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)))
-        XCTAssertTrue(app.screen("tray").staticTexts["“Reading” is archived"].waitForExistence(timeout: 5))
-        snapshot(app, "swipe-archived-says-why")
+        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5))
+        snapshot(app, "swipe-archived-date-sheet")
+    }
+
+    /// Pulling down isn't the only way into Search, nor a swipe into
+    /// selecting: the ⋯ menus offer both. A result ticks with Undo.
+    @MainActor
+    func testMenusOfferSearchAndSelect() {
+        let app = launch("today")
+        app.pickFromMenu("today.options", "Search")
+        app.waitForScreen("screen.search")
+        let field = app.textFields["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("piranesi")
+        let checkbox = app.screen("screen.search").buttons["Complete Start Piranesi"]
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 5))
+        checkbox.tap()
+        let undo = app.screen("screen.search").buttons["tray.action"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Ticking a result offers Undo, on Search")
+        XCTAssertTrue(undo.isHittable)
+        undo.tap()
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 5), "Undo opens it again")
+        app.buttons["search.cancel"].tap()
+        XCTAssertTrue(app.screen("screen.search").waitForNonExistence(timeout: 5))
+
+        app.pickFromMenu("today.options", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Today selects from its menu")
+        app.buttons["select.done"].firstMatch.tap()
+
+        app.dock("lists").tap()
+        app.waitForScreen("screen.lists")
+        app.pickFromMenu("lists.more", "Search")
+        app.waitForScreen("screen.search")
+        app.buttons["search.cancel"].tap()
+
+        app.launchEnvironment["OpenlistOpenRoute"] = "calendar"
+        app.launch()
+        app.waitForScreen("screen.calendar", timeout: 30)
+        app.pickFromMenu("calendar.options", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Calendar selects from its menu")
+        app.buttons["select.done"].firstMatch.tap()
+        app.pickFromMenu("calendar.options", "Search")
+        app.waitForScreen("screen.search")
     }
 
     @MainActor

@@ -19,8 +19,9 @@ import SwiftUI
 /// top bar would go under it, and the page's title inline once its serif
 /// title is more than half under it, on the system's bar material, so
 /// nothing smears under the status bar. At rest the page is as
-/// drawn. The iPad workspace uses the system bar instead, for its sidebar
-/// toggle and its +.
+/// drawn. In the iPad's main column (`olPadPages`) the page takes the
+/// `Pad` artboard's measure: its gutters, a wider column and room under its
+/// last row for the + over it.
 /// Swiping back uses `Platform/SwipeBack.swift`. VoiceOver's escape gesture
 /// goes back or closes the sheet or cover unless the screen supplies its own
 /// `escape` action.
@@ -36,11 +37,19 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.olDockRoom) private var dockRoom
     @Environment(\.olScrollToTop) private var scrollToTop
     @Environment(\.olStyle) private var style
-    @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
+    @Environment(\.olPadPages) private var padPages
+    @Environment(\.padKeys) private var padKeys
+    @Environment(\.olPadPlusRoom) private var plusRoom
     @Environment(\.olSidebarTopBar) private var sidebarTopBar
     @Environment(\.olCloseColumn) private var closeColumn
     @Environment(\.isPresented) private var isPresented
+    @Environment(\.olZoomDepth) private var zoom
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.phoneSelection) private var selection
+    @Environment(\.olSelectionScope) private var selectionScope
+    @Environment(\.olPullToSearch) private var pullToSearch
+    /// How far the page is pulled down past its top, for search.
+    @State private var pull: CGFloat = 0
     /// The page's title and way back, from its own `OLTitle` (or
     /// `olScreenTitle`) and `OLBackButton`, for the compact bar.
     @State private var titleMark: OLScreenTitleMark?
@@ -81,14 +90,25 @@ struct OLScreen<TopBar: View, Content: View>: View {
                     .onChange(of: scrollToTop) {
                         withAnimation(style.animation(OLStyle.progress)) { proxy.scrollTo(Self.top, anchor: .top) }
                     }
+                    .modifier(PullToSearch(pull: $pull, open: selecting ? nil : pullToSearch?.open))
+                    // The iPad's arrow keys moved onto a row: in view, as
+                    // little scrolled as it takes.
+                    .onChange(of: isPadPage ? padKeys?.reveals : nil) {
+                        guard let id = padKeys?.revealID else { return }
+                        withAnimation(style.animation(OLStyle.snappy)) { proxy.scrollTo(id) }
+                    }
                 }
             } else {
                 column.frame(maxHeight: .infinity, alignment: .top)
             }
         }
         // The dock's room and 16 pt: the last card comes to rest 56 pt above
-        // the dock, clear of the fade below.
-        .safeAreaPadding(.bottom, dockRoom > 0 ? dockRoom + 16 : 0)
+        // the dock, clear of the fade below. In the iPad's main column, clear
+        // of the + over the page.
+        .safeAreaPadding(.bottom, dockRoom > 0 ? dockRoom + 16 : isPadPage ? plusRoom : 0)
+        // In the iPad's main column the page starts under the sidebar's top
+        // (`PadLayout.mainTop`), and scrolls up under the status bar.
+        .safeAreaPadding(.top, isPadPage ? PadLayout.mainTop : 0)
         // Rows going under the dock fade into the page over the 48 pt above
         // its top, so none rests half legible under its glass or peeks
         // between the bar and the +.
@@ -97,22 +117,46 @@ struct OLScreen<TopBar: View, Content: View>: View {
         }
         .overlayPreferenceValue(OLScreenTrailingKey.self, alignment: .top) { trailing in
             if barPhase != .rest {
-                OLCompactBar(title: barPhase == .title ? titleMark?.text : nil, back: back, trailing: trailing?.view)
-                    .transition(.opacity)
+                Group {
+                    if selecting, let selection {
+                        // Scrolled, the selection's bar stays at the top.
+                        OLCompactBar(title: nil, back: nil,
+                                     trailing: AnyView(OLSelectionHeader(count: selection.count) { selection.end() }
+                                        .padding(.leading, 10)),
+                                     isPadPage: isPadPage)
+                    } else {
+                        OLCompactBar(title: barPhase == .title ? titleMark?.text : nil, back: back, trailing: trailing?.view,
+                                     isPadPage: isPadPage)
+                    }
+                }
+                .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
+                .transition(.opacity)
             }
+        }
+        // Selecting, a finger drawn down the right edge picks every row it
+        // passes, a tick each (`PhoneSelect`).
+        .overlay(alignment: .trailing) {
+            if selecting, let selection { OLSelectionEdge(selection: selection) }
         }
         .transformPreference(OLScreenTrailingKey.self) { $0 = nil }
         .animation(style.fading(OLStyle.press), value: barPhase)
-        .background(mode.page.ignoresSafeArea())
+        .background { if zoom == nil { OLGround().ignoresSafeArea() } }
         .environment(\.olSurfaceMode, mode)
-        .toolbar(showsWorkspaceToolbar ? .visible : .hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar, .bottomBar)
         .modifier(ScreenIdentifier(identifier: identifier))
+        // Pulling down is a gesture; VoiceOver searches from here too.
+        .accessibilityActions {
+            if let pullToSearch, !selecting { Button("Search") { pullToSearch.open() } }
+        }
         .accessibilityAction(.escape) {
             if let escape { escape() } else if let closeColumn = ownTopBar?.closesColumn == true ? closeColumn : nil {
                 closeColumn()
             } else if isPresented { dismiss() }
         }
     }
+
+    /// This page is the one selecting.
+    private var selecting: Bool { selection?.isSelecting(in: selectionScope) == true }
 
     /// The workspace's word on this screen's own top bar, not a sheet's
     /// screen presented from it, which inherits the value.
@@ -122,10 +166,13 @@ struct OLScreen<TopBar: View, Content: View>: View {
 
     private static var top: String { "OLScreen.top" }
 
+    /// This screen is a page of the iPad's main column, not a sheet's.
+    private var isPadPage: Bool { identifier.map(padPages.contains) ?? false }
+
     /// The compact bar's phase on show: a phone's page that scrolls, with a
     /// title or a way back to pin.
     private var barPhase: OLCompactBar.Phase {
-        scrolls && !showsWorkspaceToolbar && (titleMark != nil || back != nil) ? bar : .rest
+        scrolls && (titleMark != nil || back != nil) ? bar : .rest
     }
 
     /// How far the page scrolls before the compact bar comes up: until the
@@ -160,15 +207,27 @@ struct OLScreen<TopBar: View, Content: View>: View {
             // Only this screen's own bar takes the sidebar's role: not a
             // sheet's screen presented from it, which inherits the value.
             topBar.environment(\.olSidebarTopBar, ownTopBar)
+                .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
             // A page that draws its bar in its content (Task detail's poster)
             // still closes the iPad's task column with it.
-            content.environment(\.olSidebarTopBar, ownTopBar?.closesColumn == true ? ownTopBar : nil)
+            Group {
+                content
+                if selecting { OLSelectionHint().transition(.opacity) }
+            }
+            .environment(\.olSidebarTopBar, ownTopBar?.closesColumn == true ? ownTopBar : nil)
+                .scaleEffect(zoom?.scale ?? 1, anchor: .top)
+                .opacity(zoom?.share ?? 1)
         }
         .foregroundStyle(OL.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, OLMetrics.gutter)
-        .frame(maxWidth: OLMetrics.paperWidth)
+        .padding(.leading, isPadPage ? PadLayout.pageLeading : OLMetrics.gutter)
+        .padding(.trailing, isPadPage ? PadLayout.pageTrailing : OLMetrics.gutter)
+        .frame(maxWidth: isPadPage ? PadLayout.paperWidth : OLMetrics.paperWidth)
         .frame(maxWidth: .infinity)
+        // The parts drawn at the iPad's measure (its title, Up next, rows);
+        // a screen inside this one decides its own.
+        .environment(\.olPadMetrics, isPadPage)
+        .transformEnvironment(\.olRowDensity) { if isPadPage, $0 == .today { $0 = .padToday } }
         .padding(.top, OLMetrics.screenTop)
         .padding(.bottom, OLMetrics.screenBottom)
         // Where the title and the way back are, measured from the scroll's
@@ -221,8 +280,16 @@ nonisolated struct OLScreenBack: Equatable {
     let title: String
     let bottom: CGFloat
     let action: () -> Void
+    /// The way back's glyph, and its name and identifier where they aren't
+    /// "Back to …" (an iPad task column's ×, "Close").
+    var symbol = "chevron.left"
+    var label: String?
+    var identifier: String?
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.title == rhs.title && lhs.bottom == rhs.bottom }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title && lhs.bottom == rhs.bottom && lhs.symbol == rhs.symbol && lhs.label == rhs.label
+            && lhs.identifier == rhs.identifier
+    }
 }
 
 nonisolated struct OLScreenBackKey: PreferenceKey {
@@ -295,6 +362,8 @@ struct OLCompactBar: View {
     let title: String?
     let back: OLScreenBack?
     var trailing: AnyView?
+    /// In the iPad's main column: its gutters and column.
+    var isPadPage = false
     @Environment(\.displayScale) private var displayScale
     /// The trailing buttons' width, which the title clears on both sides
     /// so it stays centred.
@@ -322,16 +391,17 @@ struct OLCompactBar: View {
             HStack(spacing: 0) {
                 if let back {
                     Button { back.action() } label: {
-                        Image(systemName: "chevron.left")
+                        Image(systemName: back.symbol)
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(OL.accentText)
                             .frame(width: 44, height: 44)
                             .contentShape(.rect)
                     }
                     .buttonStyle(OLPressStyle())
-                    .accessibilityLabel("Back to \(back.title)")
+                    .accessibilityLabel(back.label ?? "Back to \(back.title)")
+                    .accessibilityIdentifier(back.identifier ?? "", isEnabled: back.identifier != nil)
                     .accessibilityShowsLargeContentViewer {
-                        Label(back.title, systemImage: "chevron.left")
+                        Label(back.label ?? back.title, systemImage: back.symbol)
                     }
                 }
                 Spacer(minLength: 0)
@@ -343,8 +413,9 @@ struct OLCompactBar: View {
         }
         .foregroundStyle(OL.ink)
         .frame(minHeight: Self.height)
-        .padding(.horizontal, OLMetrics.gutter - 10)
-        .frame(maxWidth: OLMetrics.paperWidth)
+        .padding(.leading, (isPadPage ? PadLayout.pageLeading : OLMetrics.gutter) - 10)
+        .padding(.trailing, (isPadPage ? PadLayout.pageTrailing : OLMetrics.gutter) - 10)
+        .frame(maxWidth: isPadPage ? PadLayout.paperWidth : OLMetrics.paperWidth)
         .frame(maxWidth: .infinity)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background {
@@ -361,13 +432,19 @@ struct OLCompactBar: View {
 /// The design's layout constants, in points: the design DNA's measurements
 /// (ios-taste, references/apple-design-dna.md) where it has one.
 enum OLMetrics {
-    /// Screen edge padding: the DNA's ~18 pt.
-    static let gutter: CGFloat = 16
+    /// Screen edge padding: the 2030 canvas's 20 pt, its content another
+    /// 4 pt in (`contentInset`).
+    static let gutter: CGFloat = 20
+    /// The canvas's text and rows sit 4 pt inside the gutter its cards and
+    /// pills reach (`padding: 0 4px`).
+    static let contentInset: CGFloat = 4
+    /// A page's large title: 34 pt bold.
+    static let titleSize: CGFloat = 34
     /// The maximum width of the reading column, including its gutters.
     static let paperWidth: CGFloat = 760
     /// Between the status bar and the top bar: the mockup's 54 less the
     /// status bar it drew.
-    static let screenTop: CGFloat = 8
+    static let screenTop: CGFloat = 2
     /// Below the last card, above the dock (or the screen's bottom edge).
     static let screenBottom: CGFloat = 40
     /// Header to the first card.
@@ -376,8 +453,10 @@ enum OLMetrics {
     static let cardGap: CGFloat = 12
     /// Between groups (`.group`).
     static let groupGap: CGFloat = 24
-    /// A card's corners: the DNA's ~16 pt, the same in every card.
-    static let cardRadius: CGFloat = 12
+    /// A card's corners: the canvas's iPhone cards are 22–24 pt; a note's
+    /// card and smaller rows 16 (`noteRadius`).
+    static let cardRadius: CGFloat = 22
+    static let noteRadius: CGFloat = 16
     /// Inside a card (`OLCard`): 18 pt, as ios-taste's universal measurements
     /// give it (the DNA's crawl measured 16–18).
     static let cardPadding: CGFloat = 16
@@ -388,8 +467,9 @@ enum OLMetrics {
     static let posterMonogram: CGFloat = 120
     /// A poster's round action button (call, message: the DNA's ~58 pt).
     static let posterAction: CGFloat = 58
-    /// The dock's bar: 64 high, 28 above the screen's bottom edge.
-    static let dockHeight: CGFloat = 64
+    /// The dock's bar: 60 high, 28 above the screen's bottom edge; the +
+    /// is a 60 pt circle.
+    static let dockHeight: CGFloat = 60
     static let dockBottom: CGFloat = 28
     /// A tray over a screen's own 56–64 pt bottom bar (Task detail's actions,
     /// Select's bulk bar, Triage's buttons): 12 pt above it.
@@ -397,11 +477,24 @@ enum OLMetrics {
 
     /// Extra indentation distinguishes deeper task branches while leaving room for titles.
     static func taskIndent(_ depth: Int) -> CGFloat {
-        depth > 0 ? 36 + CGFloat(min(depth - 1, 2)) * 12 : 0
+        depth > 0 ? 34 + CGFloat(min(depth - 1, 2)) * 12 : 0
     }
 }
 
+/// A screen on one of two depths a pinch moves between (Calendar's days
+/// and hours, `CalendarZoom`): how much of it shows, how its content is
+/// scaled, and whether its header is the one on show. The header neither
+/// scales nor fades with the content, and only one shows, so the title
+/// stays put and never doubles; the ground is the zoom's, drawn once.
+struct OLZoomDepth: Equatable {
+    var share: Double
+    var scale: CGFloat
+    var leads: Bool
+}
+
 extension EnvironmentValues {
+    /// Set on each of a pinch zoom's two screens (`OLZoomDepth`).
+    @Entry var olZoomDepth: OLZoomDepth?
     /// How far the dock sits below the bottom safe area's edge: 28 pt above
     /// the screen's, into the home indicator's room. Bars that take the
     /// dock's place (Select's, Task detail's) drop the same way.
@@ -648,16 +741,17 @@ struct OLHeader: View {
     }
 }
 
-/// A display title uses the system sans with optical spacing. Scale the chosen
-/// point size with Dynamic Type, including smaller titles in compact cards.
+/// A page's large title: SF Pro bold at 34 pt with −0.025 em tracking, as
+/// the 2030 canvas sets "Today" and "Lists" (`OLMetrics.titleSize`); 32 on
+/// a list's page beside its ring. Scales the chosen size with Dynamic Type,
+/// smaller titles in cards too.
 struct OLTitle: View {
     let text: String
     let style: Font.TextStyle
     @ScaledMetric private var size: CGFloat
-    @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(_ text: String, size: CGFloat = 36, style: Font.TextStyle = .largeTitle) {
+    init(_ text: String, size: CGFloat = OLMetrics.titleSize, style: Font.TextStyle = .largeTitle) {
         self.text = text
         self.style = style
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
@@ -665,8 +759,8 @@ struct OLTitle: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: size, weight: legibilityWeight == .bold ? .bold : .medium))
-            .tracking(-0.022 * size)
+            .font(.system(size: size, weight: .bold))
+            .tracking(-0.025 * size)
             .foregroundStyle(OL.ink)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
             .accessibilityAddTraits(.isHeader)

@@ -85,7 +85,7 @@ do {
     check(old.overdueCount == 2 && old.dueTodayCount == 3 && old.completedTodayCount == 1 && old.inboxCount == 4 && old.totalOpenCount == 9,
           "a version 1 file keeps its counters")
     check(old.todayItems.isEmpty && old.lists.isEmpty, "rows in the old shape fall back to empty instead of failing the file")
-    check(old.agenda.isEmpty && old.work == nil && old.accentHex == WidgetSnapshot.defaultAccentHex && old.appearance == "dark" && !old.serifTitles, "fields a version 1 file lacks take their defaults")
+    check(old.agenda.isEmpty && old.work == nil && old.accentHex == WidgetSnapshot.defaultAccentHex && old.appearance == "system" && !old.serifTitles, "fields a version 1 file lacks take their defaults, the system's appearance among them")
     check((try? WidgetSnapshotStore.decode(Data("not json".utf8))) == nil, "a corrupt file is rejected")
 
     var later = sample
@@ -179,6 +179,8 @@ do {
 
     var applied = sample
     applied.todayItems.removeAll { $0.id == q4 }
+    // The app's republished Today plan holds open tasks only.
+    applied.todayPlan.removeAll { $0.id == q4 }
     for index in applied.lists.indices { applied.lists[index].openItems.removeAll { $0.id == q4 } }
     for index in applied.agenda.indices where applied.agenda[index].taskID == q4 { applied.agenda[index].isCompleted = true }
     applied.overdueCount -= 1
@@ -475,7 +477,7 @@ do {
     check(WidgetFormat.listLine(icon: "folder", name: "Q3 planning") == "Q3 planning"
           && WidgetFormat.listLine(icon: "cart.fill", name: "") == "",
           "a list icon naming an SF Symbol is left out of a line of text, never printed as its name")
-    check(current.later.first == UpNext.Later(id: "block-p1", start: at(11, 30), title: "Write interview feedback for Priya", time: "11:30", accentHex: 0xB8479A, isMeeting: false),
+    check(current.later.first == UpNext.Later(id: "block-p1", start: at(11, 30), title: "Write interview feedback for Priya", time: "11:30", accentHex: ListAccent.pink.hex, isMeeting: false),
           "Later today lists the next block with its list colour")
     check(current.later[2].title == "Board prep" && current.later[2].isMeeting && current.later[2].accentHex == nil, "meetings have no colour of their own")
 
@@ -576,34 +578,47 @@ do {
     check(WidgetFormat.weekRange(from: at(0, day: -2), calendar: calendar) == "21 – 27 September", "a week inside one month")
     check(WidgetFormat.weekRange(from: at(0, day: 5), calendar: calendar) == "28 September – 4 October", "a week across a month end")
     check(WidgetFormat.count(1, "meeting") == "1 meeting" && WidgetFormat.count(4, "meeting") == "4 meetings", "counted nouns")
-    check(WidgetStyle.darkAccent(0x7C4DF0) == 0x9B78FF, "violet lifts to the design's dark value")
     var looks = WidgetSnapshot()
     func lightDesktopStyle() -> WidgetStyle {
         WidgetStyle(colorScheme: .light, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
     }
-    check(lightDesktopStyle().mode == .dark, "a new widget uses the dark canvas on a light desktop")
-    looks.appearance = "system"
-    check(lightDesktopStyle().mode == .light, "the System preference follows the desktop")
+    check(looks.appearance == "system" && lightDesktopStyle().mode == .light,
+          "a new widget follows the Home Screen or desktop: light on a light one, not #107's dark canvas")
+    check(WidgetStyle(colorScheme: .dark, renderingMode: .fullColor, showsBackground: true, snapshot: looks).mode == .dark,
+          "and dark on a dark one")
+    looks.appearance = "dark"
+    check(lightDesktopStyle().mode == .dark, "the app set to Dark keeps its widgets dark")
     looks.appearance = "light"
-    check(WidgetStyle(colorScheme: .dark, renderingMode: .accented, showsBackground: false, snapshot: looks).isVibrant,
-          "desktop tinting takes precedence over the app appearance")
-    let neutralDark = WidgetStyle(mode: .dark, accentHex: WidgetSnapshot.neutralAccentHex)
-    let neutralLight = WidgetStyle(mode: .light, accentHex: WidgetSnapshot.neutralAccentHex)
-    check(WidgetStyle.dark.acc == WidgetStyle.rgb(0x5E6AD2) && WidgetStyle.dark.onAcc == WidgetStyle.rgb(0xFFFFFF)
-          && !WidgetStyle.dark.serifTitles, "new widgets use the lavender action and system display face")
-    check(neutralDark.acc == neutralDark.ink && neutralDark.onAcc == neutralDark.bg
-          && neutralLight.acc == neutralLight.ink && neutralLight.onAcc == neutralLight.bg,
-          "the Neutral accent is each appearance's ink, with the background's colour on it")
-    var ring = item("k2")
-    for priority in 0...3 {
-        ring.priority = priority
-        check(WidgetStyle.light.checkColor(for: ring, isLate: false) == WidgetStyle.light.listColor(ring.accentHex)
-              && WidgetStyle.dark.checkColor(for: ring, isLate: false) == WidgetStyle.dark.listColor(ring.accentHex),
-              "an open ring wears its list's colour whatever its priority (\(priority))")
-        check(WidgetStyle.light.checkColor(for: ring, isLate: true) == WidgetStyle.light.ink,
-              "late work uses the strong ring whatever its priority (\(priority))")
+    check(WidgetStyle(colorScheme: .dark, renderingMode: .accented, showsBackground: false, snapshot: looks).isVibrant
+          && WidgetStyle(colorScheme: .light, renderingMode: .vibrant, showsBackground: false, snapshot: looks).isVibrant,
+          "tinted, clear and the dimmed desktop take precedence over the app appearance")
+    check(WidgetStyle.light.bg == WidgetStyle.rgb(0xFFFFFF) && WidgetStyle.light.ink == WidgetStyle.rgb(0x111214)
+          && WidgetStyle.light.sub == WidgetStyle.rgb(0x63656B) && WidgetStyle.light.faint == WidgetStyle.rgb(0x9A9CA2),
+          "light widgets are the artboard's white with #111214 ink, #63656B and the #9A9CA2 ring")
+    check(WidgetStyle.dark.ink == WidgetStyle.rgb(0xF4F4F6) && WidgetStyle.dark.sub == WidgetStyle.rgb(0xA1A3AA)
+          && WidgetStyle.dark.faint == WidgetStyle.rgb(0x6B6E76) && WidgetStyle.dark.bg == WidgetStyle.rgb(0x1C1D20),
+          "dark widgets take the 2030 dark tokens on the iPhone's dark card")
+    check(WidgetStyle.light.deadline == WidgetStyle.rgb(0xC2362F) && WidgetStyle.dark.deadline == WidgetStyle.rgb(0xFF8A80),
+          "red is the deadline's alone")
+    for style in [WidgetStyle.light, .dark, .vibrant] {
+        for hex: UInt32 in [0x5E6AD2, 0x7C4DF0] {
+            check(style.ink != WidgetStyle.rgb(hex) && style.bg != WidgetStyle.rgb(hex) && style.wellStrong != WidgetStyle.rgb(hex),
+                  "no #107 lavender in the \(style.mode) widget style")
+        }
     }
-    check(WidgetStyle.darkAccent(0x2F6FE0) >> 16 > 0x2F && WidgetStyle.darkAccent(0x2F6FE0) & 0xFF == 0xFF, "other accents brighten for dark mode")
+    check(WidgetStyle.light.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxHex)
+          && WidgetStyle.dark.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxDarkHex)
+          && WidgetStyle.dark.listColor(ListAccent.green.hex) == WidgetStyle.rgb(ListAccent.green.hex)
+          && WidgetStyle.vibrant.listColor(ListAccent.green.hex) == WidgetStyle.vibrant.ink,
+          "a list's ring is its colour (the Inbox's each appearance's ink), white where colour is stripped")
+    check(WidgetStyle.deepened(0xF07A3A) == 0x903C0F && WidgetStyle.deepened(0x1FA38A) == 0x0F5D4F,
+          "a meeting's words take its calendar's hue deepened, as the artboard's #8A3D12 and #0E5E4F")
+    check(WidgetStyle.light.eventFill(nil) == WidgetStyle.rgb(0x111214, 0.14)
+          && WidgetStyle.light.eventFill(0xF07A3A) == WidgetStyle.rgb(0xF07A3A, 0.14)
+          && WidgetStyle.light.eventText(nil) == WidgetStyle.light.ink,
+          "planned tasks are tinted in the ink, meetings in their calendar's colour, at .14")
+    check((0...4).map { WidgetStyle.light.heat($0) } == [0.06, 0.2, 0.4, 0.7, 1].map { WidgetStyle.rgb(0x111214, $0) },
+          "the heatmap's five steps are the artboard's ink strengths")
 }
 
 // MARK: - Activity and Summary
@@ -806,14 +821,21 @@ do {
           "and on the agenda")
 
     let upNext = TimelineSchedule.upNextDates(for: sample, now: now, calendar: calendar)
-    check(upNext.first == now && upNext[1] == at(10, 41) && upNext.last == at(12, 10) && upNext.count == 91, "Up Next steps a minute at a time for 90 minutes")
+    check(upNext.first == now && !upNext.contains(at(10, 41)) && upNext.count < 20,
+          "the 2030 Up next's clocks are live, so it takes no minute steps")
     check(upNext.contains(at(11, 30)) && upNext.contains(at(11, 50)) && upNext == upNext.sorted(), "block boundaries are included, in order")
-    check(TimelineSchedule.upNextReload(after: upNext, now: now, calendar: calendar) == at(12, 10), "Up Next reloads when its steps run out")
+    check(TimelineSchedule.upNextReload(after: upNext, now: now, calendar: calendar) == upNext.last && upNext.last == at(18, 15),
+          "Up Next reloads after the day's last boundary")
     let evening = TimelineSchedule.upNextDates(for: sample, now: at(18, 20), calendar: calendar)
     check(evening == [at(18, 20)] && TimelineSchedule.upNextReload(after: evening, now: at(18, 20), calendar: calendar) == at(0, 1, day: 1),
           "with the plan over, Up Next waits for tomorrow")
     let recording = WidgetSnapshot.sample(now: now, work: .working, calendar: calendar)
-    check(TimelineSchedule.upNextDates(for: recording, now: at(23), calendar: calendar).count == 91, "running work fills its bar a minute at a time")
+    let recordingDates = TimelineSchedule.upNextDates(for: recording, now: now, calendar: calendar)
+    // Each entry lands a hair after its round's end.
+    let firstRoundEnd = recording.work!.segmentStartedAt!.addingTimeInterval(Pomodoro.focusLength + 0.01)
+    check(recordingDates.contains(firstRoundEnd) && recordingDates.contains(firstRoundEnd.addingTimeInterval(3 * Pomodoro.focusLength))
+          && !recordingDates.contains(at(10, 41)),
+          "running work has an entry as each of Focus's rounds ends, not a step a minute")
     let holding = WidgetSnapshot.sample(now: now, work: .paused, calendar: calendar)
     let overnight = TimelineSchedule.upNextDates(for: holding, now: at(23), calendar: calendar)
     check(overnight == [at(23)] && TimelineSchedule.upNextReload(after: overnight, now: at(23), calendar: calendar) == at(0, 1, day: 1),
@@ -836,5 +858,10 @@ do {
           && TimelineSchedule.reload(after: busyDates, now: at(0, 5), calendar: calendar) == at(22, 45),
           "a day cut short by the entry cap reloads at its last entry instead of freezing until midnight")
 }
+
+canvasChecks()
+focusChecks()
+liveActivityChecks()
+sayTasksChecks()
 
 print("✅ \(checks) widget checks passed")

@@ -12,15 +12,18 @@ enum PhoneRowContext: Equatable {
     case today
     /// A list's page, its Select and Find: dates with a repeat's glyph.
     case list
+    /// Calendar's days, which say the day: a time, if any.
+    case calendar
 }
 
-/// A task as a card row (`OLTaskChipRow`): its checkbox ticks through
-/// `PhoneActions`, so it dwells with Undo, its date chip offers other days,
-/// and the rest opens Task detail. Long-pressing offers the task's quick
-/// actions. Open in an iPad's task column beside it, the row sits in the
-/// shell's selection wash and reads as selected, as a split view's row does.
-/// An open task's priority (a flag and its word) and its star end the
-/// title's first line, whatever date the row shows.
+/// A task as a row (`OLTaskChipRow`): its checkbox ticks through
+/// `PhoneActions`, so it dwells with its countdown; its date opens the date
+/// sheet, as swiping right does; swiping left selects it; holding it lifts
+/// it with its menu; and the rest opens Task detail. In its page's
+/// selection a tap picks it instead. Open in an iPad's task column beside
+/// it, the row sits in the shell's selection wash and reads as selected, as
+/// a split view's row does. A flagged task's flag ends the title's first
+/// line, whatever date the row shows.
 struct PhoneTaskRow: View {
     let task: Block
     var context: PhoneRowContext = .list
@@ -44,9 +47,11 @@ struct PhoneTaskRow: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olOpenTaskID) private var openTaskID
+    @Environment(\.olSelectionScope) private var selectionScope
 
     var body: some View {
         let actions = env.actions
+        let navigator = env.navigator
         let closing = actions.isClosing(task.id)
         let isOpen = openTaskID == task.id
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
@@ -57,11 +62,16 @@ struct PhoneTaskRow: View {
         let list = subtitle == nil ? nil : library.list(task.listID)
         let source = context == .today && subtitle != list?.displayTitle ? nil : list
         let state = Self.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar)
+        let selection = env.selection
+        let selecting = selection.isSelecting(in: selectionScope)
+        let selectable = selecting && !task.isCompleted && !closing
+        let picked = selectable && selection.contains(task.id)
+        let pick = { if selectable { selection.toggle(task.id) } }
         OLTaskChipRow(title: task.displayTitle,
                       state: state,
-                      priority: task.isCompleted ? .none : task.priority,
-                      // Its own mark, beside whatever date the row shows.
-                      starred: task.isStarred && !task.isCompleted,
+                      // The one flag (a priority from an older version reads
+                      // as it), beside whatever the row's value is.
+                      starred: task.isFlagged && !task.isCompleted,
                       depth: depth,
                       highlight: highlight,
                       subtitle: subtitle,
@@ -69,24 +79,40 @@ struct PhoneTaskRow: View {
                       subtitleIcon: source.map { $0.isSystemInbox ? "tray" : $0.icon },
                       subtitleAccent: source.map { OLAccentTone.readable($0.displayAccentHex) } ?? OL.muted,
                       note: Self.noteMatch(for: task, words: highlight),
-                      emphasizesTitle: emphasizesTitle || context == .today,
+                      emphasizesTitle: emphasizesTitle,
                       trailing: trailing,
                       separator: separator,
-                      onToggle: { actions.toggle(task) },
-                      onOpen: { env.navigator.open(.taskDetail(task.id)) },
-                      dueControl: Self.dueMenu(for: task, trailing: trailing, closing: closing, style: .chip),
-                      isOpen: isOpen)
+                      onToggle: selecting ? pick : {
+                          // The finger lifting off a row it just lifted isn't a tap.
+                          guard navigator.lift == nil else { return }
+                          actions.tick(task)
+                      },
+                      onOpen: selecting ? pick : {
+                          guard navigator.lift == nil else { return }
+                          navigator.open(.taskDetail(task.id))
+                      },
+                      openHint: selecting ? (selectable ? "Selects the task" : "") : "Opens the task",
+                      dueControl: selecting ? nil : Self.dueControl(for: task, trailing: trailing, closing: closing,
+                                                                    style: .chip),
+                      isOpen: isOpen,
+                      dwell: closing ? actions.dwells[task.id] : nil,
+                      selectionMark: selectable ? picked : nil)
             .background(isOpen ? OL.selectionWash : .clear)
-            .contextMenu { PhoneTaskMenu(task: task) }
+            .phoneRowSelection(task.id, picked: picked)
+            .phoneTaskLift(task)
+            // The iPad's drag and menu inside the swipe, so a held row lifts
+            // into a drag rather than the swipe's pan.
+            .padTaskRow(task)
             .phoneTaskSwipe(task)
+            .phoneDropGap(task.id)
     }
 
-    /// The menu that changes an open task's date from its row, where the row
-    /// shows that date. Not while it dwells: ticked, it's on its way out.
-    static func dueMenu(for task: Block, trailing: OLTrailing?, closing: Bool,
-                        style: PhoneDueMenu.Style = .text) -> PhoneDueMenu? {
-        guard let trailing, trailing.isDue, !closing, !task.isCompleted else { return nil }
-        return PhoneDueMenu(task: task, trailing: trailing, style: style)
+    /// The date at a row's end as a button that opens the date sheet, where
+    /// the row shows a date. Not while it dwells: ticked, it's on its way out.
+    static func dueControl(for task: Block, trailing: OLTrailing?, closing: Bool,
+                           style: PhoneDueButton.Style = .text) -> PhoneDueButton? {
+        guard let trailing, trailing.isDue || trailing.symbol == "flag", !closing, !task.isCompleted else { return nil }
+        return PhoneDueButton(task: task, trailing: trailing, style: style)
     }
 
     /// The passage of the note that holds the words the title doesn't, when
@@ -115,6 +141,18 @@ struct PhoneTaskRow: View {
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
                          showsStar: Bool = true, now: Date, calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
+        // A deadline is the row's one red, and wins its value: "⚑ Today",
+        // red once it's today or past (PLAN.md, "Deadline").
+        if let deadline = task.deadline, !task.isCompleted, !closing {
+            let label = TaskDeadline.label(deadline, now: now, calendar: calendar)
+            let text = label.hasPrefix("Due ") ? String(label.dropFirst(4)).capitalizedFirst : label
+            return .deadline(text, isDue: TaskDeadline.isUrgent(deadline, now: now, calendar: calendar))
+        }
+        if context == .calendar {
+            guard !task.isCompleted || closing else { return nil }
+            if task.includesTime, let due = task.dueDate { return .text(CompactText.clock(due, calendar: calendar)) }
+            return task.recurrence.map(RecurrenceWording.summary).map { .repeats($0) }
+        }
         if task.isCompleted && !closing {
             guard let done = task.completedAt else { return nil }
             return calendar.isDate(done, inSameDayAs: day)
@@ -142,8 +180,13 @@ struct PhoneTaskRow: View {
                 }
                 if !task.includesTime && !showsDueToday { return repeats.map { .repeats($0) } }
             }
-            return .due(withTime(due, of: task, now: now, calendar: calendar), repeats: repeats,
-                        hasTime: task.includesTime && due.tone != .late)
+            // A planned day gone by says the day, in the secondary grey
+            // ("Yesterday", "Mon"): only a deadline is late in red.
+            var shown = withTime(due, of: task, now: now, calendar: calendar)
+            if due.tone == .late, let date = task.dueDate {
+                shown.text = CompactText.day(date, now: now, calendar: calendar)
+            }
+            return .due(shown, repeats: repeats, hasTime: task.includesTime && due.tone != .late)
         }
         switch context {
         case .today:
@@ -152,7 +195,7 @@ struct PhoneTaskRow: View {
             }
             if let subtasks, subtasks.total > 0 { return .text("\(subtasks.done) of \(subtasks.total)") }
             return repeats.map { .repeats($0) }
-        case .list:
+        case .list, .calendar:
             if showsStar, task.isStarred { return .star }
             return repeats.map { .repeats($0) }
         }
@@ -179,7 +222,43 @@ enum RecurrenceWording {
     }
 }
 
-/// A task's long-press menu: the quick changes a row offers without opening it.
+/// A row's place in its page's selection: picked, the ink's faint well
+/// round it, reaching 10 pt past its edges; and where it is on screen, for
+/// the right edge's drag.
+private struct PhoneRowSelection: ViewModifier {
+    let id: UUID
+    let picked: Bool
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olSelectionScope) private var selectionScope
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if picked {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(OL.line)
+                        .padding(.horizontal, -10)
+                        .transition(.opacity)
+                }
+            }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                if let selectionScope { env.selection.report(id, in: selectionScope, frame: frame) }
+            }
+            .onDisappear { if let selectionScope { env.selection.report(id, in: selectionScope, frame: nil) } }
+            .accessibilityAddTraits(picked ? .isSelected : [])
+    }
+}
+
+extension View {
+    /// A task row's selection well and place, for `PhoneSelect`.
+    func phoneRowSelection(_ id: UUID, picked: Bool) -> some View {
+        modifier(PhoneRowSelection(id: id, picked: picked))
+    }
+}
+
+/// A task's menu on the iPad's sidebar layout, where a held row drags and
+/// the pointer's secondary click opens it (`PadTaskRow`); the phone's held
+/// row lifts instead (`PhoneTaskLift`).
 struct PhoneTaskMenu: View {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
@@ -189,9 +268,8 @@ struct PhoneTaskMenu: View {
         let store = env.store
         let now = env.now
         if !task.isCompleted {
-            Button(task.isStarred ? "Unstar" : "Star", systemImage: task.isStarred ? "star.slash" : "star") {
-                actions.edit([task], task.isStarred ? "Unstarred “\(task.displayTitle)”" : "Starred “\(task.displayTitle)”",
-                             icon: "star") { store.toggleStar($0) }
+            Button(task.isFlagged ? "Unflag" : "Flag", systemImage: task.isFlagged ? "flag.slash" : "flag") {
+                actions.setFlagged(!task.isFlagged, for: [task])
             }
             let planned = task.isPlanned(on: now, calendar: env.settings.calendar)
             Button(planned ? "Remove from today" : "Plan for today", systemImage: "sun.max") {
@@ -201,10 +279,8 @@ struct PhoneTaskMenu: View {
                 }
             }
             let calendar = env.settings.calendar
-            let tonight = task.dueDate.map {
-                calendar.isDate($0, inSameDayAs: now) && Tonight.contains($0, includesTime: task.includesTime, calendar: calendar)
-            } ?? false
-            if !tonight, Tonight.time(now: now, calendar: calendar) != nil {
+            let tonight = task.isEvening && task.dueDate.map { calendar.isDate($0, inSameDayAs: now) } == true
+            if !tonight {
                 Button("Tonight", systemImage: "moon") { actions.scheduleTonight([task]) }
             }
             Button("Start working", systemImage: "play") {
@@ -215,4 +291,9 @@ struct PhoneTaskMenu: View {
             actions.trash([task])
         }
     }
+}
+
+private extension String {
+    /// "today" as "Today".
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

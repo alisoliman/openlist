@@ -32,42 +32,49 @@ final class ShellUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    /// Three places in the dock, the Inbox first in Lists, the + for a new
+    /// task, and Settings from Today's ⋯.
     @MainActor
     func testTabsCaptureAndSettings() {
         let app = XCUIApplication.reviewSession()
         app.launch()
         app.waitForScreen("screen.today", timeout: 20)
 
+        XCTAssertFalse(app.dock("inbox").exists, "The Inbox is no longer a tab")
+        XCTAssertFalse(app.dock("work").exists, "Work is no longer a tab")
         XCTAssertEqual(app.dock("capture").label, "New task")
-        app.dock("inbox").tap()
-        app.waitForScreen("screen.inbox")
-        XCTAssertTrue(app.dock("inbox").isSelected)
-        // The design's label: the Inbox's own screen says how many.
-        XCTAssertEqual(app.dock("inbox").label, "Inbox")
+        app.openInbox()
+        XCTAssertTrue(app.dock("lists").isSelected)
         XCTAssertFalse(app.dock("today").isSelected)
-
-        app.dock("lists").tap()
+        app.buttons["Back to Lists"].tap()
         app.waitForScreen("screen.lists")
 
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(app.dock("calendar").isSelected)
+
         app.dock("today").tap()
+        app.waitForScreen("screen.today")
+        // Today's "to file" files them one by one, over Today.
+        app.buttons["today.toFile"].tap()
+        app.waitForScreen("screen.triage")
+        app.buttons["triage.close"].tap()
+        app.waitForScreenToClose("screen.triage")
         app.waitForScreen("screen.today")
 
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        app.buttons["Cancel"].tap()
+        app.swipeCaptureDown()
         app.waitForScreenToClose("screen.capture")
 
-        app.dock("lists").tap()
-        app.waitForScreen("screen.lists")
-        app.buttons["lists.settings"].tap()
-        app.waitForScreen("screen.settings")
-        app.buttons["Trash"].tap()
+        app.openSettings()
+        app.buttons["settings.trash"].tap()
         app.waitForScreen("screen.trash")
         app.buttons["Back to Settings"].tap()
         app.waitForScreen("screen.settings")
         app.buttons["settings.done"].tap()
         app.waitForScreenToClose("screen.settings")
-        app.waitForScreen("screen.lists")
+        app.waitForScreen("screen.today")
     }
 
     /// Typing on a screen with the dock, such as Find, puts the dock behind

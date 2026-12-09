@@ -24,14 +24,13 @@ struct ListDocumentTextRow: View {
                         Image(systemName: "photo").accessibilityHidden(true)
                     }
                     Text(row.block.kind == .image ? row.block.displayTitle : row.block.text)
-                        .font(row.block.kind == .code ? OLFont.mono : OLFont.note)
-                        .foregroundStyle(OL.muted)
+                        .font(row.block.kind == .code ? OLFont.mono : .callout)
+                        .foregroundStyle(OL.mutedStrong)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
-                .padding(.vertical, 12)
-                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
                 .padding(.leading, CGFloat(row.depth) * 20)
                 .accessibilityIdentifier("list.text.\(row.id)")
             }
@@ -52,8 +51,8 @@ struct ListDocumentTextRow: View {
                         .accessibilityHidden(true)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.top, 20)
+                .padding(.bottom, 4)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
             }
@@ -65,16 +64,18 @@ struct ListDocumentTextRow: View {
             .accessibilityIdentifier("list.disclosure.\(row.id)")
         } else {
             title
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.top, 20)
+                .padding(.bottom, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
         }
     }
 
     private var title: some View {
+        // The canvas's heading: 20 pt semibold, a hair tight.
         Text(row.block.displayTitle)
-            .font(.body.weight(.semibold))
+            .font(.title3.weight(.semibold))
+            .tracking(-0.2)
             .foregroundStyle(OL.ink)
             .fixedSize(horizontal: false, vertical: true)
     }

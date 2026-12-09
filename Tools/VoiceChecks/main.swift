@@ -115,6 +115,14 @@ do {
     check(heard("Feed the cat at 5 o'clock.").snapshot.includesTime && day(heard("Feed the cat at 5 o'clock.").snapshot.date)?.hour == 17,
           "“5 o'clock” is at 5 in the afternoon")
     check(SpokenCapture.fallback("Um, uh.", vocabulary: vocabulary, reference: now).isEmpty, "Filler alone is no task")
+    check(mum.snapshot.source == .voice, "A spoken task keeps voice as where it came from")
+    let cello = heard("Learn the cello someday.")
+    check(cello.snapshot.isSomeday && cello.snapshot.date == nil, "“someday” said is Someday")
+    let chapter = heard("Read a chapter tonight.")
+    check(chapter.snapshot.isEvening && chapter.snapshot.date != nil, "“tonight” said is this evening")
+    let spokenSave = store.saveSpokenTasks([cello], destinationID: inbox.id)
+    check(spokenSave.saved.first?.source?.kind == .voice && spokenSave.saved.first?.isSomeday == true,
+          "Saved, it keeps its source and Someday")
 
     for task in [mum, deposit, plants, priya, report, dentist, parcel, tagged] {
         check(task.fitsField(parsesDates: true, reference: now), "“\(task.line)” reads back as the task it came from")

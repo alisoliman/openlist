@@ -7,7 +7,7 @@ trap 'rm -rf "$OUT"' EXIT
 xcrun swiftc -wmo \
     -swift-version 6 -default-isolation MainActor \
     -o "$OUT/visibility-checks" \
-    openlist/Model/Block.swift openlist/Model/TrashMetadata.swift \
+    openlist/Model/Block.swift openlist/Model/TaskWhen.swift openlist/Model/TaskSource.swift openlist/Model/TrashMetadata.swift \
     openlist/Model/BlockKind.swift \
     openlist/Model/Recurrence.swift \
     openlist/Model/CalendarTypes.swift \

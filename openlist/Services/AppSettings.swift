@@ -52,11 +52,19 @@ final class AppSettings {
         }
     }
 
-    /// The app uses its dark canvas by default. A launch override takes
-    /// precedence for screenshot and UI-test runs.
+    /// The iPhone and iPad follow the system by default (the 2030 canvas is
+    /// light first, its dark appearance the system's); the Mac keeps its dark
+    /// canvas until its own 2030 pass. A launch override takes precedence
+    /// for screenshot and UI-test runs.
     var appearance: Appearance {
         didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
     }
+
+    #if os(iOS)
+    static let defaultAppearance = Appearance.system
+    #else
+    static let defaultAppearance = Appearance.dark
+    #endif
     /// Default for list documents and Today; lists may explicitly override it.
     var showsCompletedTasks: Bool {
         didSet { defaults.set(showsCompletedTasks, forKey: Key.showsCompleted) }
@@ -84,6 +92,10 @@ final class AppSettings {
     }
     var showsDockBadge: Bool {
         didSet { defaults.set(showsDockBadge, forKey: Key.dockBadge) }
+    }
+    /// Open tasks in Spotlight and Siri's suggestions, indexed on this Mac only.
+    var indexesTasksInSpotlight: Bool {
+        didSet { defaults.set(indexesTasksInSpotlight, forKey: Key.spotlight) }
     }
     var confirmsBeforeDeletingLists: Bool {
         didSet { defaults.set(confirmsBeforeDeletingLists, forKey: Key.confirmDelete) }
@@ -158,6 +170,7 @@ final class AppSettings {
             Key.menuBarExtra: true,
             Key.quickCaptureHotKey: defaultQuickCaptureHotKey,
             Key.dockBadge: true,
+            Key.spotlight: true,
             Key.confirmDelete: true,
             Key.firstWeekday: 0,
             Key.mcpEnabled: false,
@@ -170,7 +183,7 @@ final class AppSettings {
         ])
 
         let launchAppearance = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.appearance] as? String
-        appearance = Appearance(rawValue: launchAppearance ?? defaults.string(forKey: Key.appearance) ?? "") ?? .dark
+        appearance = Appearance(rawValue: launchAppearance ?? defaults.string(forKey: Key.appearance) ?? "") ?? Self.defaultAppearance
         showsCompletedTasks = defaults.bool(forKey: Key.showsCompleted)
         parsesNaturalLanguageDates = defaults.bool(forKey: Key.naturalLanguage)
         defaultDestination = DefaultDestination(rawValue: defaults.string(forKey: Key.defaultDestination) ?? "") ?? .inbox
@@ -181,6 +194,7 @@ final class AppSettings {
         voiceCaptureShortcut = defaults.data(forKey: Key.voiceCaptureShortcut)
             .flatMap { try? JSONDecoder().decode(CaptureShortcut.self, from: $0) } ?? .defaultVoice
         showsDockBadge = defaults.bool(forKey: Key.dockBadge)
+        indexesTasksInSpotlight = defaults.bool(forKey: Key.spotlight)
         confirmsBeforeDeletingLists = defaults.bool(forKey: Key.confirmDelete)
         firstWeekday = defaults.integer(forKey: Key.firstWeekday)
         hasSeededSampleData = defaults.bool(forKey: Key.seeded)
@@ -202,7 +216,15 @@ final class AppSettings {
         density = NextDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .comfortable
         serifTitles = defaults.bool(forKey: Key.serifTitles)
         motion = NextMotion(rawValue: defaults.string(forKey: Key.motion) ?? "") ?? .restrained
+        #if os(macOS)
+        // The Mac's Settings no longer offers its own Reduce motion, which
+        // only mirrored the system's (MacSettings): only a launch argument,
+        // as review recordings pass, still turns it on there.
+        let launchReduces = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.reducesMotion]
+        reducesMotion = launchReduces as? Bool ?? (launchReduces as? String).map { ["YES", "1", "true"].contains($0) } ?? false
+        #else
         reducesMotion = defaults.bool(forKey: Key.reducesMotion)
+        #endif
         undoDwellSeconds = min(8, max(2, defaults.integer(forKey: Key.undoDwell)))
         tasksFilterStyle = TasksFilterStyle(rawValue: defaults.string(forKey: Key.tasksFilterStyle) ?? "") ?? .query
         playsHaptics = defaults.bool(forKey: Key.haptics)
@@ -228,6 +250,7 @@ final class AppSettings {
         static let voiceCaptureHotKey = "settings.voiceCaptureHotKey"
         static let voiceCaptureShortcut = "settings.voiceCaptureShortcut"
         static let dockBadge = "settings.dockBadge"
+        static let spotlight = "settings.spotlight"
         static let confirmDelete = "settings.confirmDelete"
         static let firstWeekday = "settings.firstWeekday"
         static let seeded = "settings.hasSeededSampleData"
@@ -264,7 +287,7 @@ struct CaptureShortcut: Codable, Equatable {
             switch self {
             case .needsModifiers: "Use at least two modifiers: Control, Option, Shift or Command."
             case .unsupportedKey: "Choose a letter, number, punctuation key, Space or a function key."
-            case .quickAddCollision: "⇧⌥Space is reserved for typed Quick Add. Choose a different combination."
+            case .quickAddCollision: "⌃Space is reserved for typed Quick Add. Choose a different combination."
             case .inAppVoiceCollision: "⌥⌘R is reserved for voice capture inside Openlist. Choose a different combination."
             case .systemCollision: "This combination is an enabled macOS system shortcut. Choose a different combination."
             case .menuCollision: "This combination is used by an Openlist menu command. Choose a different combination."
@@ -278,12 +301,13 @@ struct CaptureShortcut: Codable, Equatable {
     var keyLabel = ""
 
     static let defaultVoice = Self(keyCode: 49, modifiers: [.control, .shift, .option])
-    static let typedQuickAdd = Self(keyCode: 49, modifiers: [.shift, .option])
+    static let typedQuickAdd = Self(keyCode: 49, modifiers: [.control])
 
     var validationFailure: ValidationFailure? {
+        // Typed Quick Add's ⌃Space says so, rather than asking for a second modifier.
+        if keyCode == Self.typedQuickAdd.keyCode, modifiers == Self.typedQuickAdd.modifiers { return .quickAddCollision }
         guard modifiers.subtracting(.supported).isEmpty, modifiers.rawValue.nonzeroBitCount >= 2 else { return .needsModifiers }
         guard Self.keyNames[keyCode] != nil else { return .unsupportedKey }
-        if keyCode == Self.typedQuickAdd.keyCode, modifiers == Self.typedQuickAdd.modifiers { return .quickAddCollision }
         if modifiers == [.option, .command], keyCode == 15 || keyLabel.lowercased() == "r" { return .inAppVoiceCollision }
         return nil
     }

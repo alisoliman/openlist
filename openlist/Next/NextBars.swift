@@ -8,6 +8,7 @@ import SwiftUI
 /// The dark floating bar that acts on a multi-selection.
 struct NXSelectionBar: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
 
     /// How much of each button fits, e.g. beside the inspector in a narrow window.
     private enum Fit { case titles, icons }
@@ -41,7 +42,7 @@ struct NXSelectionBar: View {
             Text("\(count)")
                 .font(.system(size: NXType.callout, weight: .bold))
                 .monospacedDigit()
-                .contentTransition(.numericText())
+                .contentTransition(NXMotion.number(style))
                 .frame(minWidth: 22, minHeight: 22)
                 .padding(.horizontal, count > 9 ? 6 : 0)
                 .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -59,8 +60,8 @@ struct NXSelectionBar: View {
             barButton("Today", icon: "calendar", key: "T", fit: fit) { workbench.schedule(ids, offset: 0) }
             barButton("Tomorrow", icon: "sun.horizon", key: "M", fit: fit) { workbench.schedule(ids, offset: 1) }
             barButton("Plan", icon: "calendar.badge.clock", key: "P", fit: fit) { workbench.plan(ids) }
-            barButton("Star", icon: "star", key: "F", fit: fit) { workbench.star(ids) }
-            barButton("Trash", icon: "trash", key: "D", hover: Color.white.opacity(0.14), fit: fit) {
+            barButton("Flag", icon: "flag", key: "F", fit: fit) { workbench.star(ids) }
+            barButton("Trash", icon: "trash", key: "⌫", hover: Color.white.opacity(0.14), fit: fit) {
                 workbench.trash(ids)
             }
             divider
@@ -96,9 +97,10 @@ struct NXSelectionBar: View {
     }
 }
 
-/// The short-lived confirmation with Undo and an optional destination link.
-/// It stays up as one message follows another: the text changes in place and
-/// only the drain starts over.
+/// The short-lived confirmation, the 2030 toast: a dark pill with what
+/// happened, an optional jump, and a round Undo. It stays up as one message
+/// follows another: the text changes in place, and it stays while the
+/// pointer rests on it.
 struct NXTray: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -106,17 +108,11 @@ struct NXTray: View {
 
     var body: some View {
         let workbench = env.workbench
-        let tint = Self.tint(message.tone)
-        HStack(spacing: 10) {
-            // The design's 15pt icon line sets a plain message's height; only
-            // Undo or a destination's pill makes the tray taller.
-            Image(systemName: message.icon)
-                .font(.system(size: NXType.body, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(height: 15)
+        let undoes = message.undoable && workbench.canUndo
+        HStack(spacing: 14) {
             NXWidthCap(460) {
                 Text(message.text)
-                    .font(.system(size: NXType.callout, weight: .medium))
+                    .font(.system(size: NXType.subhead))
                     .lineLimit(2)
             }
             if let destination = message.destination, workbench.offers(destination) {
@@ -124,51 +120,38 @@ struct NXTray: View {
                     workbench.follow(destination)
                     workbench.dismissTray()
                 }
-                .font(.system(size: NXType.callout, weight: .semibold))
-                .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.18), rest: .white.opacity(0.1), radius: 7,
-                                                padding: Self.pillPadding, foreground: .white))
+                .font(.system(size: NXType.body, weight: .semibold))
+                .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.22), rest: .white.opacity(0.14), radius: 18,
+                                                padding: EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12),
+                                                foreground: .white))
             }
-            if message.undoable, workbench.canUndo {
-                Button("Undo") { workbench.undoLast() }
-                    .font(.system(size: NXType.callout, weight: .semibold))
-                    .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.18), rest: .white.opacity(0.1), radius: 7,
-                                                    padding: Self.pillPadding, foreground: .white))
-                    .help("Undo (⌘Z)")
+            if undoes {
+                Button { workbench.undoLast() } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: NXGlyph.row, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(.white.opacity(0.14), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(NXPressable(.dim))
+                .help("Undo (⌘Z)")
+                .accessibilityLabel("Undo")
             }
         }
         .foregroundStyle(.white)
-        .padding(.vertical, 8)
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .overlay(alignment: .bottomLeading) {
-            // Held under the pointer, the countdown stops; it starts over,
-            // full, as the pointer leaves.
-            if !workbench.trayHeld {
-                NXTrayDrain(color: Self.drain(message.tone, style: style), dwell: style.dwell)
-                    .id(message.id)
-            }
-        }
+        .frame(minHeight: 48)
+        .padding(.leading, 18)
+        .padding(.trailing, undoes || message.destination != nil ? 6 : 18)
         .onHover { workbench.holdTray($0) }
         // Replaced by the selection bar under the pointer, it hears no exit.
         .onDisappear { workbench.holdTray(false) }
         .environment(\.colorScheme, .dark)
         // Outside the dark scheme, so the surface follows the window's appearance.
-        .background(NX.inverse)
-        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .shadow(color: NX.overlayShadow, radius: 17, y: 14)
+        .background(NX.inverse, in: Capsule())
+        .shadow(color: NX.toastShadow, radius: 20, y: 18)
         // A new message swaps in without animating the tray's size.
         .animation(nil, value: message.id)
-    }
-
-    /// The design's 6/9 pill around its 600 12/1 text, fitted over SwiftUI's
-    /// taller line, so a tray with one is 40pt.
-    private static let pillPadding: EdgeInsets = {
-        let vertical = 6 + (NXType.callout - NX.lineHeight(NXType.callout)) / 2
-        return EdgeInsets(top: vertical, leading: 9, bottom: vertical, trailing: 9)
-    }()
-
-    static func drain(_ tone: TrayTone, style: NextStyle) -> Color {
-        tone == .accent && style.accentChoice != .neutral ? style.accent : .white.opacity(0.45)
     }
 
     static func tint(_ tone: TrayTone) -> Color {
@@ -176,22 +159,9 @@ struct NXTray: View {
     }
 }
 
-/// The 2pt bar that empties over the dwell. The tray gives each message a new
-/// one, so the drain starts over while the tray stays put.
-private struct NXTrayDrain: View {
-    let color: Color
-    let dwell: Double
-    @State private var drained = false
-
-    var body: some View {
-        GeometryReader { geo in
-            Rectangle().fill(color)
-                .frame(width: geo.size.width, height: 2)
-                .scaleEffect(x: drained ? 0 : 1, y: 1, anchor: .leading)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-        }
-        .onAppear { withAnimation(.linear(duration: dwell)) { drained = true } }
-    }
+extension NX {
+    /// The toast's shadow, `0 18px 40px rgba(0,0,0,.25)`.
+    static let toastShadow = dynamicAlpha(light: (0x000000, 0.25), dark: (0x000000, 0.6))
 }
 
 /// Hugs its content like `fixedSize`, but wraps it past `cap` instead of growing.
@@ -266,6 +236,8 @@ struct NXGoHint: View {
 struct NXBottomBars: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
+    /// The bars' baseline: 26pt up, or over Today's composer.
+    var bottom: CGFloat = 26
 
     var body: some View {
         let workbench = env.workbench
@@ -291,12 +263,12 @@ struct NXBottomBars: View {
                 }
             }
         }
-        // The design's barIn, at its own speed whatever the Motion setting.
-        // Each bar goes at once, as the design's leave with their state.
-        .animation(NX.ease(220), value: hasSelection)
-        .animation(NX.ease(200), value: workbench.tray == nil)
+        // The toast and the selection bar rise 12pt and fade in on a
+        // spring, and fade down as they go (`NXMotion`).
+        .animation(NXMotion.state(style), value: hasSelection)
+        .animation(NXMotion.state(style), value: workbench.tray == nil)
         .animation(NX.ease(160), value: workbench.showsGoHint)
-        .padding(.bottom, 26)
+        .padding(.bottom, bottom)
         // The tray rises and drains away without a sound, so VoiceOver hears
         // each message, even one a selection bar keeps off screen.
         .onChange(of: workbench.tray?.id) {
@@ -307,9 +279,9 @@ struct NXBottomBars: View {
         }
     }
 
-    /// The design's barIn as a bar shows, or a fade with Reduce Motion; none as it goes.
+    /// Rising 12pt as it fades in, fading down as it goes; a cross-fade with Reduce Motion.
     private var barTransition: AnyTransition {
-        .asymmetric(insertion: style.slide(.offset(y: 10).combined(with: .scale(scale: 0.97)).combined(with: .opacity)),
-                    removal: .identity)
+        NXMotion.transition(.asymmetric(insertion: .offset(y: NXMotion.toastRise).combined(with: .opacity),
+                                        removal: .offset(y: NXMotion.toastRise / 2).combined(with: .opacity)), style)
     }
 }

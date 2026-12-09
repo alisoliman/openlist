@@ -6,17 +6,31 @@
 import AppKit
 import SwiftUI
 
-/// Sits the window's traffic lights on the 52pt bar the way the design draws
-/// them: centred on its midline, the first one 20pt in from the edge. AppKit
-/// lays the title bar out again on resizes, zooms, full-screen changes and
-/// new titles, so the lights are put back whenever it moves them.
+/// Sits the window's traffic lights where the 2030 design draws them: in the
+/// inset sidebar card's top row, the first 12pt dot 34pt in and centred 46pt
+/// down, or, with the sidebar hidden, on the page's 52pt bar, centred on its
+/// midline 20pt in. AppKit lays the title bar out again on resizes, zooms,
+/// full-screen changes and new titles, so the lights are put back whenever
+/// it moves them.
 @Observable @MainActor
 final class NXWindowChrome {
     static let barHeight: CGFloat = 52
-    /// From the window's edge to the close button's centre: the design's first
-    /// 12pt dot starts 20pt in. Placing by centre keeps the light there
-    /// however wide AppKit draws the button's frame around it.
-    static let firstCentre: CGFloat = 26
+    /// Where the lights sit: in the sidebar card, or on the bar while the
+    /// sidebar is hidden.
+    enum Placement { case sidebar, bar }
+    var placement: Placement = .sidebar {
+        didSet { if placement != oldValue { place() } }
+    }
+    /// From the window's edge to the close button's centre. Placing by
+    /// centre keeps the light there however wide AppKit draws the button's
+    /// frame around it.
+    private var firstCentre: CGFloat { placement == .sidebar ? 40 : 26 }
+    /// From the window's top to the lights' centre: the card's top row (16pt
+    /// inset, 14pt padding, a 32pt row), or the bar's midline.
+    private var centreY: CGFloat { placement == .sidebar ? 46 : Self.barHeight / 2 }
+    /// The title bar, tall enough to keep the moved buttons inside it, so
+    /// they still take clicks.
+    private var containerHeight: CGFloat { placement == .sidebar ? 62 : Self.barHeight }
     /// Where the lights end, from the window's leading edge. The design's
     /// three 12pt dots 8pt apart end at 72.
     private(set) var trailingEdge: CGFloat = 72
@@ -99,10 +113,10 @@ final class NXWindowChrome {
         }
         isPlacing = true
         defer { isPlacing = false }
-        // A 52pt title bar keeps the moved buttons inside it, so they still take clicks.
+        // A title bar as tall as the lights need keeps them inside it, so they still take clicks.
         var bar = container.frame
-        bar.size.height = Self.barHeight
-        bar.origin.y = frameView.isFlipped ? 0 : frameView.bounds.height - Self.barHeight
+        bar.size.height = containerHeight
+        bar.origin.y = frameView.isFlipped ? 0 : frameView.bounds.height - containerHeight
         if container.frame != bar { container.frame = bar }
         // Keep the system's spacing; move the group and centre it on the bar.
         let windowHeight = frameView.bounds.height
@@ -110,8 +124,8 @@ final class NXWindowChrome {
         for (index, button) in buttons.enumerated() {
             guard let parent = button.superview else { continue }
             let size = button.frame.size
-            let centre = NSPoint(x: Self.firstCentre + CGFloat(index) * spacing,
-                                 y: windowHeight - Self.barHeight / 2)
+            let centre = NSPoint(x: firstCentre + CGFloat(index) * spacing,
+                                 y: windowHeight - centreY)
             let local = parent.convert(centre, from: nil)
             let origin = NSPoint(x: (local.x - size.width / 2).rounded(), y: (local.y - size.height / 2).rounded())
             guard button.frame.origin != origin else { continue }
