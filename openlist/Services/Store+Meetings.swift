@@ -24,7 +24,7 @@ extension Store {
     func createMeeting(from notes: MeetingNotes, deviceID: String?, yourNotes: String = "", now: Date = .now) -> TaskList? {
         do { try persistChanges() } catch { persistenceError = error.localizedDescription; return nil }
         let list = TaskList(title: notes.title, icon: "🎙️", accent: .graphite)
-        list.sortIndex = (allLists(includeArchived: true).map(\.sortIndex).max() ?? 0) + BlockTree.indexStep
+        list.sortIndex = (allLists(includeArchived: true, includeWaitingMeetings: true).map(\.sortIndex).max() ?? 0) + BlockTree.indexStep
         list.summary = notes.summary
         list.inboxWaitingSince = now
         list.meetingData = MeetingInfo(startedAt: notes.startedAt, duration: notes.duration, deviceID: deviceID).jsonData
@@ -76,7 +76,7 @@ extension Store {
 
     /// Meetings' notes waiting in the Inbox, newest first.
     func meetingsWaitingInInbox() -> [TaskList] {
-        allLists(includeArchived: false).filter(\.waitsInInbox)
+        allLists(includeWaitingMeetings: true).filter(\.waitsInInbox)
             .sorted { ($0.inboxWaitingSince ?? .distantPast) > ($1.inboxWaitingSince ?? .distantPast) }
     }
 
@@ -90,7 +90,7 @@ extension Store {
         } else if let section = defaultSection() {
             list.sectionID = resolvedSectionID(section.id)
             list.isPinned = true
-            let peers = allLists(includeArchived: true).filter { $0.sectionID == list.sectionID && $0.id != list.id }
+            let peers = allLists(includeArchived: true, includeWaitingMeetings: true).filter { $0.sectionID == list.sectionID && $0.id != list.id }
             list.sidebarIndex = (peers.map(\.sidebarIndex).max() ?? 0) + BlockTree.indexStep
         }
         list.inboxWaitingSince = nil
@@ -107,6 +107,41 @@ extension Store {
         let rest = top[(start + 1)...]
         let end = rest.firstIndex { $0.kind == .heading2 && $0.text == Self.meetingTranscriptHeading } ?? rest.endIndex
         return Array(rest[rest.startIndex..<end])
+    }
+
+    /// Writes `text` as the notes in a meeting's document: into the first
+    /// line under "Your notes", emptying any others, or into a new line there
+    /// when the person deleted it (and a new heading before the transcript
+    /// when that went too). Returns whether anything changed.
+    @discardableResult
+    func setMeetingNotes(_ text: String, of list: TaskList) -> Bool {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = meetingNotesBlocks(of: list)
+        guard text != lines.map(\.text).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+        if let first = lines.first(where: { $0.kind == .paragraph }) ?? lines.first {
+            setText(text, for: first)
+            for extra in lines where extra.id != first.id && extra.kind == .paragraph { extra.text = "" }
+        } else {
+            let top = children(of: nil, listID: list.id)
+            var heading = top.first { $0.kind == .heading2 && $0.text == Self.meetingNotesHeading }
+            let transcript = top.first { $0.kind == .heading2 && $0.text == Self.meetingTranscriptHeading }
+            func index(after above: Block?) -> Double {
+                let below = top.first { $0.sortIndex > (above?.sortIndex ?? -.infinity) && $0.id != above?.id }
+                return BlockTree.index(after: above?.sortIndex, before: below?.sortIndex)
+            }
+            if heading == nil {
+                // Before the transcript, or at the end.
+                let above = transcript.flatMap { t in top.last { $0.sortIndex < t.sortIndex } } ?? (transcript == nil ? top.last : nil)
+                let made = Block(kind: .heading2, text: Self.meetingNotesHeading, listID: list.id, sortIndex: index(after: above))
+                context.insert(made)
+                heading = made
+            }
+            let line = Block(kind: .paragraph, text: text, listID: list.id, sortIndex: index(after: heading))
+            context.insert(line)
+        }
+        list.touch()
+        save()
+        return true
     }
 
     /// The meeting's action items: the document's tasks above "Your notes".

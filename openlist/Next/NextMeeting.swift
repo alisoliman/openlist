@@ -28,10 +28,30 @@ final class NXMeetingSession {
     @ObservationIgnored private weak var workbench: Workbench?
     @ObservationIgnored private lazy var recorder = MeetingRecorder()
     @ObservationIgnored private var watcher: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var quitObserver: NSObjectProtocol?
     private(set) var phase: Phase = .idle
+    /// Notes that couldn't be saved, kept for Retry rather than lost.
+    private(set) var unsaved: MeetingNotes?
+    /// What saves the notes; a stand-in for checks.
+    @ObservationIgnored var saveNotes: ((MeetingNotes) -> TaskList?)?
 
     init(workbench: Workbench) {
         self.workbench = workbench
+        // Quitting stops the microphone; a recording can't outlive the app.
+        quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                                              queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stopForQuit() }
+        }
+    }
+
+    deinit {
+        if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
+    }
+
+    private func stopForQuit() {
+        guard isActive else { return }
+        watcher?.cancel()
+        recorder.cancel()
     }
 
     var isActive: Bool {
@@ -61,7 +81,18 @@ final class NXMeetingSession {
         phase = .idle
     }
 
-    func dismissFailure() { if case .failed = phase { phase = .idle } }
+    /// Puts a failure away; notes that couldn't be saved go with it.
+    func dismissFailure() {
+        guard case .failed = phase else { return }
+        unsaved = nil
+        phase = .idle
+    }
+
+    /// Tries again to save notes that couldn't be.
+    func retrySave() {
+        guard let notes = unsaved else { return }
+        save(notes)
+    }
 
     /// The meeting on the calendar now: the one that started last, not busy
     /// time with no title of its own, nor a day-long hold.
@@ -74,10 +105,14 @@ final class NXMeetingSession {
     /// with Open.
     func save(_ notes: MeetingNotes) {
         guard let workbench else { return }
-        guard let list = workbench.store.createMeeting(from: notes, deviceID: workbench.store.calendarDeviceID) else {
+        let store = workbench.store
+        guard let list = (saveNotes ?? { store.createMeeting(from: $0, deviceID: store.calendarDeviceID) })(notes) else {
+            // Kept, for Retry: the recording is never made again.
+            unsaved = notes
             phase = .failed("The meeting's notes could not be saved.")
             return
         }
+        unsaved = nil
         phase = .idle
         workbench.showTray("Meeting notes in Inbox · \(list.displayTitle)", icon: "waveform", tone: .neutral,
                            destination: TrayDestination(label: "Open", route: .list(list.id)))
@@ -178,6 +213,14 @@ struct NXMeetingIndicator: View {
                 Image(systemName: "exclamationmark.circle").font(.system(size: NXGlyph.chip, weight: .semibold))
                     .foregroundStyle(NX.deadline)
                 Text(message).font(.system(size: NXType.body, weight: .semibold))
+                if session.unsaved != nil {
+                    Button("Retry") { session.retrySave() }
+                        .font(.system(size: NXType.callout, weight: .semibold))
+                        .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 14,
+                                                        padding: EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12),
+                                                        foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
+                        .help("Try saving the notes again")
+                }
                 Button { session.dismissFailure() } label: {
                     Image(systemName: "xmark").font(.system(size: NXGlyph.check, weight: .bold))
                 }
@@ -317,7 +360,11 @@ struct NXMeetingPage: View {
         }
         .modifier(NXPageEntrance())
         .onAppear(perform: loadNotes)
-        .onChange(of: list.id) { loadNotes() }
+        // Moving to another meeting's notes keeps what was written in this one's.
+        .onChange(of: list.id) { _, _ in
+            saveNotes()
+            loadNotes()
+        }
         .onDisappear { saveNotes() }
     }
 
@@ -378,17 +425,11 @@ struct NXMeetingPage: View {
     }
 
     /// What was written goes back into the document's "Your notes".
+    /// What was written goes back into the notes it was loaded from, a
+    /// meeting switched away from included.
     private func saveNotes() {
-        guard notesLoadedFor == list.id else { return }
-        let store = env.store
-        let blocks = store.meetingNotesBlocks(of: list)
-        let text = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text != blocks.map(\.text).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-        if let first = blocks.first {
-            store.setText(text, for: first)
-            for extra in blocks.dropFirst() where extra.kind == .paragraph { extra.text = "" }
-        }
-        store.save()
+        guard let id = notesLoadedFor, let meeting = env.store.list(id: id) else { return }
+        env.store.setMeetingNotes(notes, of: meeting)
     }
 }
 

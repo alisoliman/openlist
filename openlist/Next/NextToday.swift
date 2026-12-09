@@ -200,7 +200,7 @@ struct NXTodayView: View {
                             .padding(.top, 20)
                         }
                         NXTodayEvents(schedule: schedule, now: now)
-                        NXTodayFilePill(count: library.inboxQueue(workbench).count)
+                        NXTodayFilePill(count: library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count)
                         NXTodayUpNext(schedule: schedule, now: now)
                         NXTodayRuns(model: model, now: now)
                         if review != nil {

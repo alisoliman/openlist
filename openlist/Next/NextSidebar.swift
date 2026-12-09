@@ -203,7 +203,7 @@ struct NextSidebar: View {
                         .contentShape(Circle())
                         .highPriorityGesture(TapGesture().onEnded { workbench.go(.activity) })
                         .padding(-6)
-                        .help("Activity")
+                        .help("Activity  ⌘7")
                 } else {
                     Image(systemName: item.icon).font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
@@ -272,7 +272,8 @@ struct NextSidebar: View {
         let on = route == .inbox || waitingMeeting
         let inbox = library.inbox
         let pulsing = inbox != nil && workbench.pulseListID == inbox?.id
-        let count = library.inboxQueue(workbench).count
+        // Meetings' notes waiting to be filed count with the captures.
+        let count = library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count
         let row = NXSidebarRow(on: on, pulsing: pulsing, ring: inbox != nil && dropTargetID == inbox?.id ? NX.dropRing : nil,
                                title: "Inbox", help: "Inbox · ⌘2 or G then I",
                                value: count > 0 ? "\(count) to file" : "") {

@@ -148,6 +148,39 @@ workbench.focus?.round = NXFocus.rounds
 workbench.advanceFocus()
 check(workbench.focus == nil && coordinator.activeSession == nil, "the last round ends Focus and pauses the work")
 
+// Opening Focus on its own task brings it back as it is, round and all.
+workbench.openFocus(on: essay.id)
+workbench.focus?.round = 3
+workbench.shrinkFocus()
+workbench.openFocus(on: essay.id)
+check(workbench.focus?.round == 3 && workbench.focus?.shrunk == false, "Focus on the same task again comes back as it was")
+// A pause made elsewhere (the notch, the menu bar, the Mac sleeping) stops the clock, and work going on starts it.
+coordinator.pause(reason: "Away from the Mac")
+workbench.syncFocusWithWork()
+check(workbench.focus?.isPaused == true, "work paused elsewhere pauses Focus's clock")
+let heldLeft = workbench.focus?.remaining(at: .now) ?? 0
+spin(0.2)
+check(abs((workbench.focus?.remaining(at: .now) ?? 0) - heldLeft) < 0.01, "and it holds while the work does")
+_ = coordinator.start(task: essay)
+workbench.syncFocusWithWork()
+check(workbench.focus?.isPaused == false, "work going on starts it again")
+// Kept across launches.
+check(workbench.savedFocus?.focus.taskID == essay.id && workbench.savedFocus?.focus.round == 3, "Focus is kept as it runs")
+let kept = NXFocus.Saved(focus: NXFocus(taskID: essay.id, round: 2, phase: .focus, runningSince: Date.now.addingTimeInterval(-300),
+                                        banked: 60), savedAt: Date.now.addingTimeInterval(-120))
+workbench.stopWork()
+workbench.checkFocus()
+check(workbench.focus == nil && workbench.savedFocus == nil, "and forgotten once it ends")
+workbench.restoreFocus(from: kept)
+check(workbench.focus?.round == 2 && workbench.focus?.isPaused == true && workbench.focus?.shrunk == true
+      && abs((workbench.focus?.banked ?? 0) - 240) < 1, "a relaunch brings back its round and time, paused in the menu bar")
+workbench.endFocus()
+let shelved = store.createList(title: "Shelved", icon: "📦", accent: .brown, in: store.defaultSection())
+shelved.isArchived = true
+let shelvedTask = task("In an archived list", in: shelved)
+workbench.openFocus(on: shelvedTask.id)
+check(workbench.focus == nil, "work that can't start opens no Focus")
+
 workbench.openFocus(on: essay.id)
 workbench.stopWork()
 workbench.checkFocus()
@@ -282,5 +315,124 @@ check(named.map(\.title) == ["Commands"] && named.first?.items == [.command(.rec
 check(NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: [], currentListIDs: [],
                               commands: [.recordMeeting]).isEmpty, "and lists it only when it's asked for")
 check(NXAppCommand.stopRecording.title == "Stop recording meeting", "while one records, it stops it")
+
+// MARK: - Overlaps
+
+let cascade0 = CalendarFreeTime.lane(0, of: 2, in: 108), cascade1 = CalendarFreeTime.lane(1, of: 2, in: 108)
+check(cascade0.cascades && cascade0.x == 3 && cascade0.width == 102 && cascade1.x == 15 && cascade1.width == 90,
+      "in a narrow day, overlapping items cascade: the first full width, the next 12pt in over it")
+let sideBySide = CalendarFreeTime.lane(1, of: 2, in: 200)
+check(!sideBySide.cascades && sideBySide.x == 102 && sideBySide.width == 96, "with room, they sit side by side")
+check(CalendarFreeTime.lane(0, of: 1, in: 108) == (x: 3, width: 102, cascades: false), "alone, an item takes the day")
+check(CalendarFreeTime.titleLines(height: 60, padding: 6, line: 15) == 3 && CalendarFreeTime.titleLines(height: 20, padding: 6, line: 15) == 1,
+      "a block's title takes the lines its height holds")
+check(CalendarFreeTime.workingHours(AvailabilityProfile(weekly: [2: [AvailabilityWindow(startMinute: 9 * 60, endMinute: 1440)]])) == "09:00–24:00",
+      "the end of the day is 24:00")
+
+// MARK: - Waiting meetings stay out of the lists
+
+let waitingNotes = store.createMeeting(from: heard, deviceID: nil)!
+check(!store.allLists().contains { $0.id == waitingNotes.id } && store.allLists(includeWaitingMeetings: true).contains { $0.id == waitingNotes.id },
+      "meetings' notes waiting in the Inbox aren't lists, unless asked for")
+check(!workbench.captureLists.contains { $0.id == waitingNotes.id }, "so capture's @ and voice's lists don't offer them")
+check(store.meetingsWaitingInInbox().contains { $0.id == waitingNotes.id }, "while the Inbox has them")
+
+// MARK: - Spotlight
+
+@MainActor final class RecordedIndex: SpotlightIndexing {
+    var domainDeletes = 0
+    var deleted: [String] = []
+    var indexed: [String] = []
+    func deleteDomain(_ domain: String, done: @escaping @Sendable () -> Void) { domainDeletes += 1; indexed = []; done() }
+    func delete(_ ids: [String], done: @escaping @Sendable () -> Void) { deleted += ids; indexed.removeAll { ids.contains($0) }; done() }
+    func index(_ entries: [SpotlightIndex.Entry], domain: String, done: @escaping @Sendable () -> Void) {
+        indexed += entries.map(\.id.uuidString).filter { !indexed.contains($0) }
+        done()
+    }
+}
+let spotlightSettings = AppSettings(defaults: defaults)
+spotlightSettings.indexesTasksInSpotlight = true
+let recorded = RecordedIndex()
+let spotlight = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
+let findable = task("Water the herbs on the balcony")
+spotlight.refresh()
+spin(0.2)
+check(recorded.domainDeletes == 1 && recorded.indexed.contains(findable.id.uuidString), "a launch's first refresh rebuilds the domain")
+check(!recorded.indexed.contains(first.id.uuidString), "done tasks aren't indexed")
+check(!recorded.indexed.contains(shelvedTask.id.uuidString), "nor those in an archived list")
+check(!store.meetingActionItems(of: waitingNotes).contains { recorded.indexed.contains($0.id.uuidString) },
+      "nor a waiting meeting's action items")
+check(SpotlightIndex.entries([findable], lists: [home.id: "Home"]) == [SpotlightIndex.Entry(id: findable.id, title: findable.text, list: "Home", note: "")],
+      "each with its title and list")
+store.toggleCompletion(findable)
+store.save()
+spotlight.refresh()
+check(recorded.deleted.contains(findable.id.uuidString), "a task done since leaves the index")
+let relaunched = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
+relaunched.refresh()
+spin(0.2)
+check(recorded.domainDeletes == 2, "the next launch reconciles by rebuilding, whatever changed while Openlist was closed")
+spotlightSettings.indexesTasksInSpotlight = false
+relaunched.refresh()
+relaunched.refresh()
+check(recorded.domainDeletes == 3 && recorded.indexed.isEmpty, "turned off, the domain is emptied, once")
+
+// MARK: - Meeting notes kept
+
+let notesDoc = store.createMeeting(from: heard, deviceID: nil, yourNotes: "First thoughts")!
+for line in store.meetingNotesBlocks(of: notesDoc) { store.context.delete(line) }
+store.save()
+check(store.setMeetingNotes("Written after the line went", of: notesDoc)
+      && store.meetingNotesBlocks(of: notesDoc).map(\.text) == ["Written after the line went"],
+      "notes written after their line was deleted go into a new one under Your notes")
+let headingGone = store.children(of: nil, listID: notesDoc.id).first { $0.text == Store.meetingNotesHeading }!
+for line in store.meetingNotesBlocks(of: notesDoc) { store.context.delete(line) }
+store.context.delete(headingGone)
+store.save()
+check(store.setMeetingNotes("And again", of: notesDoc) && store.meetingNotesBlocks(of: notesDoc).map(\.text) == ["And again"]
+      && store.meetingTranscript(of: notesDoc).count == 2, "and under a new heading before the transcript when that went too")
+check(!store.setMeetingNotes("And again", of: notesDoc), "the same notes change nothing")
+let session = workbench.meeting
+session.saveNotes = { _ in nil }
+session.save(heard)
+check(session.unsaved == heard && session.phase == .failed("The meeting's notes could not be saved."),
+      "notes that couldn't be saved are kept, for Retry")
+session.saveNotes = nil
+session.retrySave()
+check(session.unsaved == nil && session.phase == .idle && store.meetingsWaitingInInbox().filter { $0.title == heard.title }.count >= 2,
+      "Retry saves them")
+
+// MARK: - Agent undo, each kind
+
+let agentLog = AgentChangeLog(store: store, fileURL: nil)
+let addedByAgent = task("Book a room for the January kickoff")
+agentLog.record(.added, taskID: addedByAgent.id, title: addedByAgent.text, agent: "Claude", before: nil, after: AgentTaskState(addedByAgent))
+check(agentLog.undo(agentLog.change(for: addedByAgent.id)!.id) && store.block(id: addedByAgent.id) == nil, "Undo takes an added task away")
+let finishedByAgent = task("Send the agenda")
+let openState = AgentTaskState(finishedByAgent)
+store.toggleCompletion(finishedByAgent)
+store.save()
+agentLog.record(.completed, taskID: finishedByAgent.id, title: finishedByAgent.text, agent: "Claude", before: openState,
+                after: AgentTaskState(finishedByAgent))
+check(agentLog.undo(agentLog.change(for: finishedByAgent.id)!.id) && !finishedByAgent.isCompleted, "Undo reopens a task it completed")
+let trashedByAgent = task("Old draft")
+let liveState = AgentTaskState(trashedByAgent)
+_ = store.trashBlocks([trashedByAgent])
+agentLog.record(.trashed, taskID: trashedByAgent.id, title: trashedByAgent.text, agent: "Claude", before: liveState, after: nil,
+                trashID: store.blockIncludingTrash(id: trashedByAgent.id)?.trashID)
+check(agentLog.undo(agentLog.change(for: trashedByAgent.id)!.id) && store.block(id: trashedByAgent.id) != nil, "Undo restores a task it trashed")
+let editedByAgent = task("Draft the outline")
+let titled = AgentTaskState(editedByAgent)
+store.setText("Draft the excellence outline", for: editedByAgent)
+store.save()
+agentLog.record(.edited, taskID: editedByAgent.id, title: editedByAgent.text, agent: "Claude", before: titled, after: AgentTaskState(editedByAgent))
+check(agentLog.undo(agentLog.change(for: editedByAgent.id)!.id) && editedByAgent.text == "Draft the outline", "Undo puts an edit back")
+let movedA = task("Pack"), movedB = task("Print tickets")
+for moved in [movedA, movedB] {
+    let before = AgentTaskState(moved)
+    store.setDueDate(tuesday, for: moved)
+    agentLog.record(.moved, taskID: moved.id, title: moved.text, agent: "Claude", before: before, after: AgentTaskState(moved))
+}
+check(agentLog.undoAll() == 2 && agentLog.review == nil && movedA.dueDate == nil && movedB.dueDate == nil, "Undo all puts every change back")
 
 print("✅ \(checks) Mac 2030 checks passed")

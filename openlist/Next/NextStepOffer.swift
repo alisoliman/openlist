@@ -87,7 +87,7 @@ final class NXStepOffer {
         guard let index = steps.firstIndex(where: { $0.id == id }), !steps[index].kept else { return }
         add(steps[index].text)
         steps[index].kept = true
-        finishIfDone()
+        // The offer ends in `settle`, once even the last ring has gone solid.
     }
 
     /// A kept step leaves the offer once its ring has gone solid: it's a

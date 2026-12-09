@@ -95,8 +95,10 @@ enum NXAgentWords {
         case .trashed: return (nil, "Moved to Trash")
         case .completed: return (nil, "Done")
         case .moved:
-            let after = (task?.when ?? change.whenAfter).map { $0.label(now: now) } ?? "No date"
-            let before = change.whenBefore.map { $0.label(now: now) } ?? "No date"
+            // The model's own words: "Someday" for Someday, "No date" for none.
+            let undated = TaskWhen(date: nil)
+            let after = (task?.when ?? change.whenAfter ?? undated).label(now: now)
+            let before = (change.whenBefore ?? undated).label(now: now)
             return before == after ? (nil, after) : (before, after)
         case .added, .edited:
             return (nil, (task?.when ?? change.whenAfter).map { $0.label(now: now) } ?? "")
