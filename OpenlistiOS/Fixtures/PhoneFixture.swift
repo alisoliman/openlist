@@ -138,10 +138,16 @@ enum PhoneFixture {
             }
 
             // Inbox: six captures, newest first, 2 hours to 4 days old.
+            // The first three say where they came from, as the 2030 Inbox
+            // shows it ("Share sheet · 2 h ago").
+            let sources: [String: TaskSource] = ["Send Jun the photos from Nara": .shareSheet(),
+                                                 "Cancel the gym trial before it renews": .voice,
+                                                 "Call the dentist back about the crown": .quickCapture]
             for (title, hours) in [("Send Jun the photos from Nara", 2), ("Cancel the gym trial before it renews", 5),
                                    ("Call the dentist back about the crown", 24), ("Look into a standing desk for the study", 48),
                                    ("Return the library books", 72), ("Gift ideas for Mika’s birthday", 96)] {
-                task(title, in: inbox, created: now.addingTimeInterval(-Double(hours) * 3600))
+                let capture = task(title, in: inbox, created: now.addingTimeInterval(-Double(hours) * 3600))
+                capture.source = sources[title]
             }
 
             // Weekend in Kyoto: 7 open, "1 done".
@@ -150,7 +156,9 @@ enum PhoneFixture {
             subtask("Compare Gion vs Arashiyama", of: ryokan)
             subtask("Email Kasuga about the tatami room", of: ryokan)
             subtask("Pay the ryokan deposit", of: ryokan, due: at(18), timed: true)
-            task("Reserve the Nishiki market tour", in: kyoto, due: day(-2), labels: [travel, food])
+            // Planned for Monday and due today: the row's one red.
+            let tour = task("Reserve the Nishiki market tour", in: kyoto, due: day(-2), labels: [travel, food])
+            tour.deadline = today
             let planters = task("Ask Mika to water the planters", in: kyoto, due: day(0))
             var everyWednesday = Recurrence.weekly
             everyWednesday.weekdays = [calendar.component(.weekday, from: today)]
