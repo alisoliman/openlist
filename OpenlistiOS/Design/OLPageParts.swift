@@ -186,7 +186,7 @@ struct OLFilePill: View {
         .buttonStyle(OLPressStyle())
         .animation(style.fading(OLStyle.snappy), value: count)
         .accessibilityLabel(count == 1 ? "1 task to file" : "\(count) tasks to file")
-        .accessibilityHint("Opens the Inbox")
+        .accessibilityHint("Files them one by one")
         .accessibilityIdentifier("today.toFile")
     }
 }
@@ -221,6 +221,7 @@ struct OLUpNext: View {
     var playLabel = "Start focus"
     let open: () -> Void
     let play: () -> Void
+    @Environment(\.olFocusZoom) private var focusZoom
 
     var body: some View {
         HStack(spacing: 12) {
@@ -250,6 +251,8 @@ struct OLUpNext: View {
                     .contentShape(.circle)
             }
             .buttonStyle(OLPressStyle())
+            // Focus zooms from it (`PhoneNavigator.focusSource`).
+            .olFocusSource("upnext", zoom: focusZoom)
             .accessibilityLabel(playLabel)
             .accessibilityIdentifier("today.upNext.play")
         }
