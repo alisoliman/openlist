@@ -327,12 +327,14 @@ struct TriageDraft: Equatable {
     var due: Date?
     /// Set by the picker; nil for a chip's day, which keeps the card's time.
     var timed: Bool?
+    /// Tonight, picked in the picker: `due`'s evening (`TaskWhen.tonight`).
+    var evening = false
 
     var isEmpty: Bool { listID == nil && due == nil }
 
     /// "Files it in Home, due tomorrow", for Next's hint.
     func summary(list: TaskList?, now: Date, calendar: Calendar) -> String {
-        let day = due.map { "due \(CompactText.day($0, now: now, calendar: calendar).lowercased())" }
+        let day = evening ? "for tonight" : due.map { "due \(CompactText.day($0, now: now, calendar: calendar).lowercased())" }
         return ["Files it", list.map { "in \($0.displayTitle)" }, day].compactMap(\.self).joined(separator: " ")
     }
 }
@@ -469,6 +471,7 @@ struct TriageCard: View {
         }
         let toggle = { (date: Date) in
             draft.due = isOn(date) ? nil : date
+            draft.evening = false
             draft.timed = nil
         }
         // A date from the picker, not one of the days offered, shows on it.
@@ -584,6 +587,7 @@ struct TriageCard: View {
         var snapshot = parse.snapshot()
         if let due = snapshot.date {
             draft.due = due
+            draft.evening = false
             draft.timed = snapshot.includesTime
         }
         if let listID = parse.listID, listID != task.listID { draft.listID = listID }
