@@ -145,6 +145,28 @@ final class ListsTasksUITests: XCTestCase {
         app.waitForScreen("screen.today")
     }
 
+    /// Lists' Someday and Done chips open Find on those tasks alone.
+    @MainActor
+    func testTheSomedayAndDoneChipsFindTheirTasks() {
+        let app = launch()
+        let someday = app.buttons["lists.someday"]
+        for _ in 0..<4 where !(someday.exists && someday.isHittable) { app.swipeUp() }
+        someday.tap()
+        app.waitForScreen("screen.find")
+        XCTAssertTrue(app.buttons["Write the interviewers' onboarding guide"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Fix the dripping bathroom tap"].exists, "Only what's set aside for someday")
+        app.buttons["Back to Lists"].tap()
+        app.waitForScreen("screen.lists")
+
+        let done = app.buttons["lists.done"]
+        for _ in 0..<4 where !(done.exists && done.isHittable) { app.swipeUp() }
+        done.tap()
+        app.waitForScreen("screen.find")
+        XCTAssertTrue(app.buttons["Standup notes"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Fix the dripping bathroom tap"].exists, "Only the done tasks")
+        snapshot(app, "lists-done")
+    }
+
     @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "lists"])

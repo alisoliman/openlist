@@ -333,23 +333,7 @@ private struct InboxRow: View {
             return (nil, .due(PhoneTaskRow.withTime(due, of: task, now: now, calendar: calendar),
                               hasTime: task.includesTime && due.tone != .late))
         }
-        return (depth == 0 ? Self.source(of: task, now: now, calendar: calendar) : nil, nil)
-    }
-
-    /// Where and when a capture came in, "Share sheet · 2 h ago", or when
-    /// alone for one that didn't record where (PLAN.md, "Source").
-    static func source(of task: Block, now: Date, calendar: Calendar) -> String {
-        let minutes = Int(now.timeIntervalSince(task.createdAt) / 60)
-        let days = CompactText.dayOffset(from: now, to: task.createdAt, calendar: calendar)
-        let when = switch (minutes, days) {
-        case (..<1, _): "Just now"
-        case (..<60, 0): "\(minutes) min ago"
-        case (_, 0): "\(minutes / 60) h ago"
-        case (_, -1): "Yesterday"
-        case (_, -6 ... -2): CompactText.weekday(task.createdAt, calendar: calendar)
-        default: CompactText.day(task.createdAt, now: now, calendar: calendar)
-        }
-        return [task.source?.label, when].compactMap(\.self).joined(separator: " · ")
+        return (depth == 0 ? InboxScreen.source(of: task, now: now, calendar: calendar) : nil, nil)
     }
 }
 
@@ -381,5 +365,23 @@ private struct InboxFileButton: View {
         .buttonStyle(OLPressStyle())
         .accessibilityHint("Files them one by one")
         .accessibilityIdentifier("inbox.triage")
+    }
+}
+
+extension InboxScreen {
+    /// Where and when a capture came in, "Share sheet · 2h ago", or when
+    /// alone for one that didn't record where (PLAN.md, "Source").
+    static func source(of task: Block, now: Date, calendar: Calendar) -> String {
+        let minutes = Int(now.timeIntervalSince(task.createdAt) / 60)
+        let days = CompactText.dayOffset(from: now, to: task.createdAt, calendar: calendar)
+        let when = switch (minutes, days) {
+        case (..<1, _): "Just now"
+        case (..<60, 0): "\(minutes) min ago"
+        case (_, 0): "\(minutes / 60)h ago"
+        case (_, -1): "Yesterday"
+        case (_, -6 ... -2): CompactText.weekday(task.createdAt, calendar: calendar)
+        default: CompactText.day(task.createdAt, now: now, calendar: calendar)
+        }
+        return [task.source?.label, when].compactMap(\.self).joined(separator: " · ")
     }
 }

@@ -5,6 +5,7 @@
 
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 @testable import OpenlistiOS
 
@@ -753,6 +754,94 @@ struct ScreenLogicTests {
                                           now: phone.env.now, calendar: phone.env.settings.calendar)
         #expect(withDone.count == 5)
         #expect(withDone.last?.displayTitle == "Reply to Kasuga about the tatami room")
+    }
+
+    /// Lists' chips: Someday finds the tasks set aside for someday, Done
+    /// the done ones only, most recently done first.
+    @Test func theSomedayAndDoneChipsFindTheirTasks() throws {
+        let phone = try TestPhone(seeded: true)
+        let lib = try library(phone)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let someday = FindScreen.results(for: ListsScreen.somedayQuery, language: lib.findQuery, library: lib,
+                                         blocks: try blocks(phone), now: now, calendar: calendar)
+        #expect(someday.map(\.displayTitle) == ["Write the interviewers' onboarding guide"])
+        #expect(someday.allSatisfy { $0.isSomeday })
+        let done = FindScreen.results(for: "done", language: lib.findQuery, library: lib, blocks: try blocks(phone),
+                                      now: now, calendar: calendar)
+        #expect(!done.isEmpty && done.allSatisfy { $0.isCompleted })
+        let times = done.compactMap(\.completedAt)
+        #expect(times == times.sorted(by: >))
+    }
+
+    /// A deadline is the row's value, red from its day on and grey before;
+    /// the flag sits at the title's end until the task is done.
+    @Test func deadlinesAndTheFlagShowOnTheRow() throws {
+        let phone = try TestPhone(seeded: true)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let tour = try #require(phone.task("Reserve the Nishiki market tour"))
+        let due = try #require(PhoneTaskRow.trailing(for: tour, context: .today, now: now, calendar: calendar))
+        #expect(due.symbol == "flag" && due.tone == .deadline && due.text == "Today")
+        #expect(due.accessibilityLabel == "Deadline Today")
+        tour.deadline = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: now))
+        let ahead = try #require(PhoneTaskRow.trailing(for: tour, context: .list, now: now, calendar: calendar))
+        #expect(ahead.symbol == "flag" && ahead.tone == .muted)
+        // Ticked, it's no longer a deadline to meet.
+        #expect(PhoneTaskRow.trailing(for: tour, closing: true, context: .list, now: now, calendar: calendar)?.symbol != "flag")
+
+        let task = try #require(phone.task("Start Piranesi"))
+        phone.env.actions.setFlagged(true, for: [task])
+        #expect(OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .done, starred: task.isFlagged, priority: .none, trailing: nil))
+        phone.env.actions.setFlagged(false, for: [task])
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
+    }
+
+    /// A tick dwells for the undo window, drawn done where it was, its
+    /// countdown draining to the write; ticking it again takes it back.
+    @Test func aTickDwellsWithItsCountdown() throws {
+        let phone = try TestPhone(seeded: true)
+        let actions = phone.env.actions
+        let task = try #require(phone.task("Start Piranesi"))
+        actions.complete([task])
+        #expect(actions.isClosing(task.id) && !task.isCompleted)
+        let window = try #require(actions.dwells[task.id])
+        #expect(abs(window.upperBound.timeIntervalSince(window.lowerBound) - (actions.dwell + 0.3)) < 0.001)
+        #expect(PhoneTaskRow.check(for: task, closing: true, now: phone.env.now, calendar: phone.env.settings.calendar) == .done)
+        #expect(OLUndoCountdown.left(of: window, at: window.lowerBound) == 1)
+        let middle = window.lowerBound.addingTimeInterval(window.upperBound.timeIntervalSince(window.lowerBound) / 2)
+        #expect(abs(OLUndoCountdown.left(of: window, at: middle) - 0.5) < 0.001)
+        #expect(OLUndoCountdown.left(of: window, at: window.upperBound.addingTimeInterval(1)) == 0)
+        actions.toggle(task)
+        #expect(!actions.isClosing(task.id) && actions.dwells[task.id] == nil && !task.isCompleted)
+    }
+
+    /// Calendar keeps a ticked task's row on its day while it dwells, so
+    /// its countdown shows there too.
+    @Test func calendarKeepsADwellingTickOnItsDay() throws {
+        let phone = try TestPhone(seeded: true)
+        let lib = try library(phone)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let today = calendar.startOfDay(for: now)
+        let day = CalendarDay(day: today, today: today, now: now, env: phone.env, library: lib,
+                              meetings: WidgetSnapshotSources.MeetingCache())
+        // One that doesn't repeat: a repeat rolls on to its next day at once.
+        let task = try #require(day.tasks.first { $0.recurrence == nil })
+        phone.env.actions.complete([task])
+        #expect(phone.env.actions.isClosing(task.id))
+        let dwelling = CalendarDay(day: today, today: today, now: now, env: phone.env, library: try library(phone),
+                                   meetings: WidgetSnapshotSources.MeetingCache())
+        #expect(dwelling.tasks.contains { $0.id == task.id })
+    }
+
+    /// Where and when a capture came in, the hours run together ("2h ago").
+    @Test func aCapturesSourceSaysWhen() throws {
+        let phone = try TestPhone(seeded: true)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let task = try #require(phone.task("Start Piranesi"))
+        task.createdAt = now.addingTimeInterval(-(2 * 3600 + 300))
+        #expect(InboxScreen.source(of: task, now: now, calendar: calendar).hasSuffix("2h ago"))
+        task.createdAt = now.addingTimeInterval(-25 * 60)
+        #expect(InboxScreen.source(of: task, now: now, calendar: calendar).hasSuffix("25 min ago"))
     }
 
     // MARK: Activity, Settings, Trash

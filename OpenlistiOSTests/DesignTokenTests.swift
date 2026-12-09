@@ -128,13 +128,16 @@ struct DesignTokenTests {
     }
 
     /// The run-time maths is the derivation script's: walking the light
-    /// secondary grey to words' 7:1 on the surfaces lands on `muted`'s
-    /// Increase Contrast value.
+    /// secondary grey to words' 4.5:1 on where words sit, as the script
+    /// walks it (the page, cards and the well), lands on `muted`, and on to
+    /// 7:1 on its Increase Contrast value.
     @Test func theRunTimeMathsMatchesTheScript() {
         let start = Self.hex(UIColor(Palette.lightTextSecondary), .light)
-        let backgrounds = Self.surfaces.map(\.pair.light)
+        let backgrounds = [OL.Pair.ground, OL.Pair.card, OL.Pair.surface, OL.Pair.sunken].map(\.light)
         #expect(OLColorMath.readable(start, darker: true, on: backgrounds, ratio: 4.5) == OL.Pair.muted.light)
-        #expect(OLColorMath.readable(start, darker: true, on: backgrounds, ratio: 7) == OL.Pair.muted.increasedLight)
+        // Increase Contrast walks on from the standard value, as the script does.
+        #expect(OLColorMath.readable(OL.Pair.muted.light, darker: true, on: backgrounds, ratio: 7)
+            == OL.Pair.muted.increasedLight)
         let (h, s, l) = OLColorMath.hsl(0x8C6B31)
         #expect(OLColorMath.hex(hue: h, saturation: s, lightness: l) == 0x8C6B31)
         let (hb, sb, bb) = OLColorMath.hsb(0x3E7F89)

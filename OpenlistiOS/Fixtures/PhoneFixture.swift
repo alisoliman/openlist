@@ -139,7 +139,7 @@ enum PhoneFixture {
 
             // Inbox: six captures, newest first, 2 hours to 4 days old.
             // The first three say where they came from, as the 2030 Inbox
-            // shows it ("Share sheet · 2 h ago").
+            // shows it ("Share sheet · 2h ago").
             let sources: [String: TaskSource] = ["Send Jun the photos from Nara": .shareSheet(),
                                                  "Cancel the gym trial before it renews": .voice,
                                                  "Call the dentist back about the crown": .quickCapture]

@@ -17,7 +17,8 @@ struct FixtureTests {
         #expect(lists.map(\.title) == ["Weekend in Kyoto", "Home", "Reading", "Q3 planning", "Hiring loop"])
         #expect(lists.map(\.icon) == ["🗻", "🏡", "📚", "💼", "🎯"])
         let open = lists.map { list in phone.store.blocks(inList: list.id).filter { $0.isTask && !$0.isCompleted }.count }
-        #expect(open == [7, 3, 2, 4, 3])
+        // Hiring's fourth is set aside for someday: open, and counted.
+        #expect(open == [7, 3, 2, 4, 4])
         #expect(Set(phone.store.allLabels().map(\.name)) == ["travel", "focus", "food"])
         #expect(phone.env.settings.firstWeekday == 2)
     }
