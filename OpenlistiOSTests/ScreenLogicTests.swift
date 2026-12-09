@@ -311,7 +311,10 @@ struct ScreenLogicTests {
             trailing.hasTime = hasTime
             return trailing
         }
-        #expect(try trailing("Close out Q2 retro actions", .today) == due("3d late", tone: .late))
+        // A planned day gone by says the day, not how late, and isn't red.
+        let late = try #require(phone.task("Close out Q2 retro actions")?.dueDate)
+        #expect(try trailing("Close out Q2 retro actions", .today)
+                == due(CompactText.day(late, now: now, calendar: calendar), tone: .late))
         // A due time wears the clock, as the Mac's chip does.
         #expect(try trailing("Pay the ryokan deposit", .today) == due("18:00", tone: .due, hasTime: true))
         // Due today with no time: Today says only that it repeats.
@@ -860,13 +863,13 @@ struct ScreenLogicTests {
         #expect(OLEstimateSlider.stops == OLEstimateSlider.stops.sorted())
     }
 
-    /// The toggle slides from the view Today just left, once.
-    @Test func theViewToggleKnowsWhereItCameFrom() throws {
+    /// Calendar knows the depth it just left, once.
+    @Test func calendarKnowsWhereItZoomedFrom() throws {
         let phone = try TestPhone()
-        #expect(phone.navigator.takeTodaySwitch() == nil)
+        #expect(phone.navigator.takeCalendarSwitch() == nil)
         phone.navigator.openTimeline(on: nil)
-        #expect(phone.navigator.takeTodaySwitch() == .list)
-        #expect(phone.navigator.takeTodaySwitch() == nil)
+        #expect(phone.navigator.takeCalendarSwitch() == .days)
+        #expect(phone.navigator.takeCalendarSwitch() == nil)
     }
 
     // MARK: Work
