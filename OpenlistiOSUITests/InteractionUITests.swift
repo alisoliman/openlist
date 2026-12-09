@@ -83,23 +83,27 @@ final class InteractionUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Clear"].exists)
     }
 
-    /// A plain tap on × asks before erasing for good; holding still erases.
+    /// Erasing for good always asks first: a row's Erase for good, and ⋯'s
+    /// Empty Trash.
     @MainActor
-    func testTrashCrossAsksOnATap() {
+    func testTrashAsksBeforeErasing() {
         let app = launch("trash")
-        XCTAssertTrue(app.staticTexts["3 items"].exists)
-        // The page says how the × works.
-        XCTAssertTrue(app.staticTexts["trash.eraseHint"].label.hasPrefix("Hold an item’s Erase button"))
-        app.buttons["Erase Old packing list draft"].tap()
+        let summary = app.staticTexts["trash.summary"]
+        XCTAssertEqual(summary.label, "3 items · kept until you empty it")
+        app.staticTexts["Old packing list draft"].press(forDuration: 1.0)
+        app.buttons["Erase for good"].tap()
         let erase = app.buttons["Erase"]
-        XCTAssertTrue(erase.waitForExistence(timeout: 5), "A tap asks")
-        XCTAssertTrue(app.staticTexts["3 items"].exists, "Nothing is erased yet")
+        XCTAssertTrue(erase.waitForExistence(timeout: 5), "It asks")
+        XCTAssertEqual(summary.label, "3 items · kept until you empty it", "Nothing is erased yet")
         snapshot(app, "trash-tap-asks")
         erase.tap()
-        XCTAssertTrue(app.staticTexts["2 items"].waitForExistence(timeout: 5))
-        app.buttons["Erase Try the new ramen place"].press(forDuration: 1.4)
-        XCTAssertTrue(app.staticTexts["1 item"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Erase"].exists, "A hold doesn't ask")
+        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH '2 items'"), object: summary)
+        XCTAssertEqual(XCTWaiter().wait(for: [two], timeout: 5), .completed)
+        app.buttons["trash.more"].tap()
+        app.buttons["Empty Trash"].tap()
+        XCTAssertTrue(app.buttons["Empty Trash"].firstMatch.waitForExistence(timeout: 5), "Empty Trash asks too")
+        app.buttons.matching(NSPredicate(format: "label == 'Empty Trash'")).allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["trash.empty"].waitForExistence(timeout: 5))
     }
 
     /// A planned block's menu moves it by a quarter hour or takes it off the

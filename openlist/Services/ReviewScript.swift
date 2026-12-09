@@ -48,6 +48,31 @@ enum ReviewScript {
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
                         predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
                     env.workbench.reviewHoverID = tasks.first(where: { $0.trashID == nil })?.id
+                case "pane":
+                    // The Settings window's pane, as its sidebar picks it.
+                    env.workbench.settingsPane = NXSettingsTab(rawValue: argument)
+                case "zoom":
+                    // The Calendar's hours to this height, frame by frame, as a pinch moves them.
+                    guard let target = Double(argument) else { continue }
+                    let start = env.workbench.calendarHourHeight
+                    for step in 1...30 {
+                        env.workbench.calendarHourHeight = Workbench.clampHourHeight(start + (CGFloat(target) - start) * CGFloat(step) / 30)
+                        try? await Task.sleep(for: .milliseconds(16))
+                    }
+                case "drop":
+                    // "<task title>|<day of the week, 0 Monday>|<HH:mm>" shows where it would land; "drop off" ends it.
+                    let pieces = argument.split(separator: "|").map(String.init)
+                    guard pieces.count == 3, let offset = Int(pieces[1]) else { env.workbench.reviewDrop = nil; continue }
+                    let time = pieces[2].split(separator: ":").compactMap { Int($0) }
+                    let kind = BlockKind.task.rawValue, title = pieces[0]
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
+                    let calendar = env.settings.calendar
+                    guard let task = tasks.first(where: { $0.trashID == nil }), time.count == 2,
+                          let monday = calendar.dateInterval(of: .weekOfYear, for: .now)?.start,
+                          let day = calendar.date(byAdding: .day, value: offset, to: monday),
+                          let start = calendar.date(bySettingHour: time[0], minute: time[1], second: 0, of: day) else { continue }
+                    env.workbench.reviewDrop = Workbench.ReviewDrop(taskID: task.id, start: start)
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
@@ -98,7 +123,8 @@ enum ReviewScript {
         let map: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
                                      "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21,
                                      "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35,
-                                     "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, " ": 49, "\\": 42]
+                                     "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, " ": 49, "\\": 42,
+                                     "=": 24, "+": 24, "-": 27]
         return map[character.lowercased()] ?? 0
     }
 

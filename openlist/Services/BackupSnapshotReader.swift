@@ -85,13 +85,20 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
                     // The 2030 fields are checked with and without, so a
                     // store made by checks from today's Block and an older
                     // list is recognised as well as a real older library.
-                    let predecessors = [-2, -1, 0, 1, 2].flatMap { predecessor in [true, false].map { (predecessor, $0) } }
-                        .filter { $0 != (-2, false) }
-                    let recognized = predecessors.contains { predecessor, lacks2030Fields in
+                    // Meeting notes' list fields are checked with and
+                    // without too: a library from before them lacks them,
+                    // and the checks' fixtures pair an older Block with
+                    // today's list.
+                    let predecessors = [-2, -1, 0, 1, 2].flatMap { predecessor in
+                        [(true, true), (true, false), (false, true), (false, false)].map { (predecessor, $0.0, $0.1) }
+                    }
+                    .filter { !($0.0 == -2 && !$0.1 && !$0.2) }
+                    let recognized = predecessors.contains { predecessor, lacks2030Fields, lacksMeetingFields in
                         guard let legacy = model.copy() as? NSManagedObjectModel else { return false }
                         for entity in legacy.entities where entity.name == "Block" || entity.name == "TaskList" {
                             entity.properties = entity.properties.filter {
                                 !(lacks2030Fields && entity.name == "Block" && Self.version6BlockFields.contains($0.name))
+                                    && !(lacksMeetingFields && entity.name == "TaskList" && Self.version7ListFields.contains($0.name))
                                     && !(predecessor >= -1 && entity.name == "TaskList" && $0.name == "parentListID")
                                     && !(predecessor >= 0 && entity.name == "TaskList" && ["coverFilename", "coverData", "coverMetadataData", "coverPresentationRaw"].contains($0.name))
                                     && !(predecessor >= 1 && ["trashID", "trashMetadataData"].contains($0.name))
@@ -143,6 +150,7 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
     /// The Block fields Openlist 2030 added, which a library saved before
     /// them lacks.
     static let version6BlockFields: Set<String> = ["deadline", "somedayChosen", "eveningChosen", "sourceData"]
+    static let version7ListFields: Set<String> = ["inboxWaitingSince", "meetingData"]
 
     private func protectPrivateCopy(in directory: URL) throws {
         let manager = FileManager.default
@@ -290,6 +298,8 @@ extension BackupTaskList {
         createdAt = try record.required("createdAt")
         updatedAt = try record.required("updatedAt")
         lastOpenedAt = try record.optional("lastOpenedAt")
+        inboxWaitingSince = try record.optional("inboxWaitingSince")
+        meetingData = try record.optional("meetingData")
     }
 }
 
@@ -467,6 +477,8 @@ extension BackupTaskList {
         values["createdAt"] = createdAt
         values["updatedAt"] = updatedAt
         if let lastOpenedAt { values["lastOpenedAt"] = lastOpenedAt }
+        if let inboxWaitingSince { values["inboxWaitingSince"] = inboxWaitingSince }
+        if let meetingData { values["meetingData"] = meetingData }
         return values
     }
 }

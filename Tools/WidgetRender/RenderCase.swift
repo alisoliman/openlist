@@ -16,8 +16,8 @@ struct RenderCase {
     let kind: String
     let family: WidgetFamily
     /// An extra state ("closing", "ticked", "working"), or `nil`.
-    let state: String?
-    let entry: SnapshotEntry
+    var state: String?
+    var entry: SnapshotEntry
     /// Drawn at this size instead of the family's (the Live Activity's).
     let size: CGSize?
     let draw: (SnapshotEntry, WidgetFamily, WidgetStyle) -> AnyView
@@ -47,6 +47,14 @@ struct RenderCase {
         @ViewBuilder view: @escaping (SnapshotEntry, WidgetFamily, WidgetStyle) -> V
     ) -> [RenderCase] {
         families.map { RenderCase(kind, $0, state: state, entry: entry, view: view) }
+    }
+
+    /// The same widget drawing `entry` instead, named for `state`.
+    func drawing(_ entry: SnapshotEntry, state: String) -> RenderCase {
+        var copy = self
+        copy.entry = entry
+        copy.state = state
+        return copy
     }
 
     /// "today-medium-closing", before the mode is appended. At the measured
@@ -98,6 +106,23 @@ extension SnapshotEntry {
             snapshot.inboxCount = 0
         }
         return SnapshotEntry(date: now, snapshot: snapshot, pending: pending, list: list, calendar: calendar)
+    }
+
+    /// The snapshot a running app wrote, `OPENLIST_RENDER_SNAPSHOT` (its
+    /// widget-snapshot.json), at `OPENLIST_RENDER_NOW` (ISO 8601 or seconds
+    /// since 1970; now if unset): what its widgets draw at that moment, to
+    /// set beside the app. Nil when no snapshot is named.
+    static var app: SnapshotEntry? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["OPENLIST_RENDER_SNAPSHOT"] else { return nil }
+        guard let data = FileManager.default.contents(atPath: path), let snapshot = try? WidgetSnapshotStore.decode(data) else {
+            FileHandle.standardError.write(Data("Couldn't read a widget snapshot at \(path)\n".utf8))
+            exit(2)
+        }
+        let moment = environment["OPENLIST_RENDER_NOW"].flatMap { value in
+            Double(value).map(Date.init(timeIntervalSince1970:)) ?? ISO8601DateFormatter().date(from: value)
+        } ?? .now
+        return SnapshotEntry(date: moment, snapshot: snapshot, calendar: RenderCalendar.current)
     }
 
     static var placeholder: SnapshotEntry {

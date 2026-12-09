@@ -21,10 +21,29 @@ final class TaskSwipePreferences {
 
     init(defaults: UserDefaults = ReviewSession.defaults) {
         self.defaults = defaults
+        Self.migrateShortcuts(in: defaults)
         let right = defaults.string(forKey: Side.right.key).flatMap(TaskSwipeAction.init(rawValue:)) ?? .date
         let left = defaults.string(forKey: Side.left.key).flatMap(TaskSwipeAction.init(rawValue:)) ?? .select
         self.right = right
         self.left = left == right ? (right == .select ? .date : .select) : left
+    }
+
+    /// Earlier versions kept two shortcuts a short right swipe revealed
+    /// (`phone.swipe.first`, `phone.swipe.second`). The first becomes the
+    /// right swipe and the second the left, where a swipe can still do it
+    /// (Flag, saved as `star`, and Complete); Move to list, Tomorrow and
+    /// Start working leave that side as it comes. Once, then they're gone.
+    static func migrateShortcuts(in defaults: UserDefaults) {
+        let old: [(key: String, side: Side)] = [("phone.swipe.first", .right), ("phone.swipe.second", .left)]
+        guard old.contains(where: { defaults.object(forKey: $0.key) != nil }) else { return }
+        for (key, side) in old {
+            if defaults.object(forKey: side.key) == nil,
+               let value = defaults.string(forKey: key), let action = TaskSwipeAction(rawValue: value),
+               action == .star || action == .complete {
+                defaults.set(action.rawValue, forKey: side.key)
+            }
+            defaults.removeObject(forKey: key)
+        }
     }
 
     func action(for side: Side) -> TaskSwipeAction { side == .right ? right : left }

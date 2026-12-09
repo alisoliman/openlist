@@ -55,10 +55,11 @@ final class ShellUITests: XCTestCase {
 
         app.dock("today").tap()
         app.waitForScreen("screen.today")
-        // Today's "to file" goes to the Inbox too.
+        // Today's "to file" files them one by one, over Today.
         app.buttons["today.toFile"].tap()
-        app.waitForScreen("screen.inbox")
-        app.buttons["Back to Today"].tap()
+        app.waitForScreen("screen.triage")
+        app.buttons["triage.close"].tap()
+        app.waitForScreenToClose("screen.triage")
         app.waitForScreen("screen.today")
 
         app.dock("capture").tap()
@@ -67,7 +68,7 @@ final class ShellUITests: XCTestCase {
         app.waitForScreenToClose("screen.capture")
 
         app.openSettings()
-        app.buttons["Trash"].tap()
+        app.buttons["settings.trash"].tap()
         app.waitForScreen("screen.trash")
         app.buttons["Back to Settings"].tap()
         app.waitForScreen("screen.settings")

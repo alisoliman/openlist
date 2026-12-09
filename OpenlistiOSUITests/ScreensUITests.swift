@@ -211,12 +211,25 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.working")
         let pause = app.buttons["working.pause"]
         XCTAssertEqual(pause.label, "Pause")
+        // The ring's time, as one element VoiceOver and the tests reach.
+        let timer = app.descendants(matching: .any)["focus.timer"]
+        XCTAssertTrue(timer.waitForExistence(timeout: 5))
+        XCTAssertEqual(timer.label, "Focus")
+        // Focus's pomodoro: 40 minutes recorded at launch is round 2 of 4.
+        XCTAssertEqual(app.descendants(matching: .any)["focus.rounds"].label, "Pomodoro 2 of 4")
         pause.tap()
-        XCTAssertTrue(app.staticTexts["Paused"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["working.pause"].label, "Resume")
+        let paused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Resume'"), object: pause)
+        XCTAssertEqual(XCTWaiter().wait(for: [paused], timeout: 5), .completed)
+        XCTAssertEqual(app.descendants(matching: .any)["focus.rounds"].label, "Paused · 2 of 4")
         snap(app, "working-paused")
         app.buttons["working.pause"].tap()
-        XCTAssertTrue(app.staticTexts["Working"].waitForExistence(timeout: 5))
+        let running = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Pause'"), object: pause)
+        XCTAssertEqual(XCTWaiter().wait(for: [running], timeout: 5), .completed)
+        // Skip to break: the round's break, which the Live Activity reads too.
+        app.buttons["focus.skip"].tap()
+        let resting = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Break · then 2 of 4'"),
+                                                object: app.descendants(matching: .any)["focus.rounds"])
+        XCTAssertEqual(XCTWaiter().wait(for: [resting], timeout: 5), .completed)
         app.buttons["working.close"].tap()
         app.waitForScreenToClose("screen.working")
     }
@@ -325,7 +338,7 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Book a haircut"].waitForExistence(timeout: 5))
         app.buttons["Book a haircut"].tap()
         app.waitForScreen("screen.taskDetail")
-        XCTAssertTrue(app.buttons["detail.when"].label.contains("Mon 28, 09:00"))
+        XCTAssertTrue(app.buttons["detail.when"].label.contains("Mon 28 · 09:00"))
     }
 
     /// Picking a day overrides date words but keeps the original draft;
@@ -360,9 +373,9 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Book studio"].waitForExistence(timeout: 5))
         app.buttons["Book studio"].tap()
         app.waitForScreen("screen.taskDetail")
-        XCTAssertTrue(app.buttons["detail.when"].label.contains("Tomorrow, 18:00"))
+        XCTAssertTrue(app.buttons["detail.when"].label.contains("Tomorrow · 18:00"))
         XCTAssertTrue(app.buttons["detail.labels"].label.contains("#travel"))
-        XCTAssertEqual(app.sliders["detail.estimate"].value as? String, "30 minutes")
+        XCTAssertTrue(app.buttons["detail.estimate"].label.contains("30 minutes"))
     }
 
     /// A swipe down, often meant only to lower the keyboard, keeps a draft
@@ -411,50 +424,58 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail.labels"].label.contains("#home"))
     }
 
-    /// Triage deals the Inbox oldest first; each choice moves on.
+    /// Filing (`PhoneInbox`) deals the Inbox oldest first, each capture on
+    /// its card with a suggestion: Snooze sets it aside until tomorrow, a
+    /// day changed on the card goes with it, File files it, and File all
+    /// files the rest as suggested, one after another, as one step.
     @MainActor
-    func testTriageOneByOne() {
+    func testFilingOneByOne() {
         let app = launch()
         app.openInbox()
         snap(app, "inbox")
         app.buttons["inbox.triage"].tap()
         app.waitForScreen("screen.triage")
-        XCTAssertEqual(app.staticTexts["triage.position"].label, "1 of 6")
-        XCTAssertTrue(app.staticTexts["Gift ideas for Mika’s birthday"].exists)
+        let position = app.descendants(matching: .any)["triage.position"]
+        let title = app.buttons["triage.title"]
+        XCTAssertEqual(position.label, "1 of 6")
+        XCTAssertEqual(title.label, "Gift ideas for Mika’s birthday")
+        XCTAssertTrue(app.staticTexts["triage.source"].label.hasPrefix("From Quick capture"))
         snap(app, "triage")
-        app.buttons["triage.later"].tap()
-        XCTAssertTrue(app.staticTexts["Return the library books"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["triage.position"].label, "2 of 6")
-        // A day alone: picked, then Next; it waits in the Inbox.
+        app.buttons["triage.snooze"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Snoozed “Gift ideas for Mika’s birthday” until tomorrow"]
+            .waitForExistence(timeout: 5))
+        expect(title, label: "Return the library books")
+        XCTAssertEqual(position.label, "2 of 6")
+        // The day changed on the card goes with it.
+        app.buttons["triage.day"].tap()
         app.buttons["Tomorrow"].tap()
-        XCTAssertFalse(app.buttons["triage.later"].exists, "Next takes Later's place once something is picked")
-        app.buttons["triage.next"].tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["“Return the library books” due tomorrow"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Look into a standing desk for the study"].waitForExistence(timeout: 5))
-        // A list and a day, both picked, filed as one step.
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Home'")).firstMatch.tap()
-        app.buttons["Tomorrow"].tap()
-        XCTAssertTrue(app.staticTexts["Look into a standing desk for the study"].exists, "Picking doesn't deal the next card")
+        app.buttons["Set"].tap()
+        XCTAssertTrue(app.buttons["triage.day"].label.contains("Tomorrow"))
+        XCTAssertEqual(title.label, "Return the library books", "Changing doesn't deal the next card")
         snap(app, "triage-picked")
         app.buttons["triage.next"].tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["Moved “Look into a standing desk for the study” to Home, due tomorrow"]
-            .waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Call the dentist back about the crown"].waitForExistence(timeout: 5))
-        app.buttons["triage.done"].tap()
-        XCTAssertTrue(app.staticTexts["Cancel the gym trial before it renews"].waitForExistence(timeout: 5))
-        app.buttons["triage.delete"].tap()
-        XCTAssertTrue(app.staticTexts["Send Jun the photos from Nara"].waitForExistence(timeout: 5))
-        app.buttons["triage.later"].tap()
-        XCTAssertTrue(app.staticTexts["Inbox triaged"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["6 reviewed this session."].exists)
+        let moved = app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
+                                                                        "Moved “Return the library books” to"))
+        XCTAssertTrue(moved.firstMatch.waitForExistence(timeout: 5))
+        expect(title, label: "Look into a standing desk for the study")
+        app.buttons["triage.fileAll"].tap()
+        XCTAssertTrue(app.staticTexts["Everything’s filed"].waitForExistence(timeout: 15))
+        let filed = app.screen("tray").staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "as suggested"))
+        XCTAssertTrue(filed.firstMatch.waitForExistence(timeout: 5))
         snap(app, "triage-done")
-        app.buttons["Back to Inbox"].tap()
+        // Undo takes back File all's filings alone: the two cards dealt
+        // before it stay dealt. The cover's tray, over the root's.
+        let undo = app.buttons.matching(identifier: "tray.action").allElementsBoundByIndex.first(where: \.isHittable)
+        XCTAssertNotNil(undo)
+        undo?.tap()
+        expect(title, label: "Look into a standing desk for the study")
+        XCTAssertEqual(position.label, "3 of 6")
+        app.buttons["triage.close"].tap()
         app.waitForScreen("screen.inbox")
     }
 
-    /// No date deals the lists' tasks without a day, one tap a card: a day
-    /// dates it, with Undo; Skip leaves it until it's reviewed again. The
-    /// switch goes back to the Inbox's cards.
+    /// No date deals the lists' tasks without a day: the day picked on the
+    /// card dates it with File, with Undo; Snooze sets it aside.
     @MainActor
     func testTriageTasksWithoutADate() {
         let app = launch()
@@ -462,77 +483,50 @@ final class ScreensUITests: XCTestCase {
         // In the Inbox's ⋯, beside Select.
         app.pickFromMenu("inbox.more", "3 without a date in your lists")
         app.waitForScreen("screen.triage")
-        XCTAssertTrue(app.buttons["triage.mode.undated"].isSelected)
-        XCTAssertFalse(app.buttons["triage.mode.inbox"].isSelected)
-        let position = app.staticTexts["triage.position"]
+        let position = app.descendants(matching: .any)["triage.position"]
+        let title = app.buttons["triage.title"]
         XCTAssertEqual(position.label, "1 of 3")
-        XCTAssertTrue(app.staticTexts["Finish The Overstory"].exists)
-        XCTAssertFalse(app.staticTexts["Move to"].exists, "No date only asks when")
+        XCTAssertEqual(title.label, "Finish The Overstory")
+        XCTAssertFalse(app.buttons["triage.list"].exists, "No date only asks when")
+        XCTAssertFalse(app.buttons["triage.next"].isEnabled, "Nothing to file until it has a day")
         snap(app, "triage-undated")
-        // A day's chip dates the card at once; Undo brings it back.
+        app.buttons["triage.day"].tap()
         app.buttons["Tomorrow"].tap()
+        app.buttons["Set"].tap()
+        app.buttons["triage.next"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["“Finish The Overstory” due tomorrow"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Start Piranesi"].waitForExistence(timeout: 5))
+        expect(title, label: "Start Piranesi")
         XCTAssertEqual(position.label, "2 of 3")
         // The shell's tray is behind the cover too: Undo on the cover's.
         let undo = app.buttons.matching(identifier: "tray.action").allElementsBoundByIndex.first(where: \.isHittable)
         XCTAssertNotNil(undo)
         undo?.tap()
-        XCTAssertTrue(app.staticTexts["Finish The Overstory"].waitForExistence(timeout: 5))
-        XCTAssertEqual(position.label, "1 of 3")
-        app.buttons["triage.later"].tap()
-        XCTAssertTrue(app.staticTexts["Start Piranesi"].waitForExistence(timeout: 5))
-        // The picker's day, once it's set.
-        app.buttons["Pick a date"].tap()
-        app.buttons["Set"].tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["“Start Piranesi” due today"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Share the OKR draft with leads"].waitForExistence(timeout: 5))
-        XCTAssertEqual(position.label, "3 of 3")
-        app.buttons["triage.delete"].tap()
-        XCTAssertTrue(app.staticTexts["All triaged"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["3 reviewed this session."].exists)
-        snap(app, "triage-undated-done")
-        // What Skip set aside comes round again.
-        app.buttons["Review what you skipped"].tap()
-        XCTAssertTrue(app.staticTexts["Finish The Overstory"].waitForExistence(timeout: 5))
-        XCTAssertEqual(position.label, "3 of 3")
-        // The Inbox's pass, on the switch.
-        app.buttons["triage.mode.inbox"].tap()
-        XCTAssertTrue(app.staticTexts["Gift ideas for Mika’s birthday"].waitForExistence(timeout: 5))
-        XCTAssertEqual(position.label, "1 of 6")
-        XCTAssertTrue(app.staticTexts["Move to"].exists)
+        expect(title, label: "Finish The Overstory")
         app.buttons["triage.close"].tap()
         app.waitForScreen("screen.inbox")
-        app.buttons["inbox.more"].tap()
-        XCTAssertTrue(app.buttons["1 without a date in your lists"].waitForExistence(timeout: 5))
-        app.dismissMenu()
     }
 
-    /// With the Inbox emptied, No date is still a tap away from it.
+    /// With the Inbox filed, "Everything's filed" says so, and the Inbox is
+    /// empty behind it.
     @MainActor
-    func testNoDateFromAnEmptyInbox() {
+    func testFilingEmptiesTheInbox() {
         let app = launch(environment: ["OpenlistOpenRoute": "triage"])
         app.waitForScreen("screen.triage", timeout: 20)
-        let position = app.staticTexts["triage.position"]
+        let position = app.descendants(matching: .any)["triage.position"]
         for index in 1...6 {
             let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "\(index) of 6"), object: position)
             XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed, "Card \(index) of 6")
-            app.buttons["triage.delete"].tap()
+            app.buttons["triage.snooze"].tap()
         }
-        XCTAssertTrue(app.staticTexts["Inbox triaged"].waitForExistence(timeout: 5))
-        app.buttons["Back to Inbox"].tap()
+        XCTAssertTrue(app.staticTexts["Everything’s filed"].waitForExistence(timeout: 5))
+        app.buttons["triage.finished"].tap()
         app.waitForScreen("screen.inbox")
-        XCTAssertTrue(app.staticTexts["Inbox is empty"].waitForExistence(timeout: 5))
         snap(app, "inbox-empty-undated")
-        // The last delete's message can cover the page; the ⋯ is above it.
-        app.dismissTray()
-        app.pickFromMenu("inbox.more", "3 without a date in your lists")
-        app.waitForScreen("screen.triage")
-        XCTAssertTrue(app.buttons["triage.mode.undated"].isSelected)
-        XCTAssertTrue(app.staticTexts["Finish The Overstory"].waitForExistence(timeout: 5))
-        app.buttons["triage.mode.inbox"].tap()
-        XCTAssertTrue(app.staticTexts["Inbox triaged"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Nothing is waiting in the Inbox."].exists)
+    }
+
+    private func expect(_ element: XCUIElement, label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let said = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
+        XCTAssertEqual(XCTWaiter().wait(for: [said], timeout: 5), .completed, "Expected \(label)", file: file, line: line)
     }
 
     // MARK: Lists
@@ -655,29 +649,44 @@ final class ScreensUITests: XCTestCase {
         let app = launch()
         app.buttons["Write interview feedback for Priya"].tap()
         app.waitForScreen("screen.taskDetail")
-        app.buttons["detail.star"].tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["Starred “Write interview feedback for Priya”"].waitForExistence(timeout: 5))
-        // Due today, it's on Today by its date: Plan for today shows On and
-        // can't be turned off. Planning a task without a date is in
-        // TaskSwipeUITests and TaskDetailContextUITests.
-        let plan = app.switches["detail.plan"]
-        XCTAssertEqual(plan.value as? String, "1")
-        XCTAssertFalse(plan.isEnabled, "A task due today is on Today whatever Plan for today says")
+        XCTAssertTrue(app.buttons["detail.when"].label.contains("Today"))
+        XCTAssertTrue(app.buttons["detail.list"].label.contains("Hiring loop"))
+        // + adds what it hasn't got: the flag, as the Flagged chip.
+        app.buttons["detail.add"].tap()
+        app.buttons["Flag"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “Write interview feedback for Priya”"].waitForExistence(timeout: 5))
+        let flag = app.buttons["detail.flag"]
+        XCTAssertTrue(flag.waitForExistence(timeout: 5))
         snap(app, "detail")
-        app.buttons["detail.labels"].tap()
-        XCTAssertTrue(app.buttons["#travel"].waitForExistence(timeout: 5))
-        app.buttons["#travel"].tap()
-        app.buttons["Done"].firstMatch.tap()
+        // Flag and labels: a label's chip goes on, and the flag off.
+        flag.tap()
+        app.waitForScreen("sheet.labels")
+        app.buttons["labels.label.travel"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Added #travel · “Write interview feedback for Priya”"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["labels.label.travel"].isSelected)
+        // The row is one target: its switch end turns the flag off once.
+        let flagged = app.descendants(matching: .any)["labels.flagged"].firstMatch
+        XCTAssertEqual(flagged.value as? String, "On")
+        flagged.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Unflagged “Write interview feedback for Priya”"].waitForExistence(timeout: 5))
+        XCTAssertEqual(flagged.value as? String, "Off")
+        // Put away from its grabber, as a person does.
+        let sheet = app.descendants(matching: .any)["sheet.labels"]
+        let grabber = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+        grabber.press(forDuration: 0.05, thenDragTo: grabber.withOffset(CGVector(dx: 0, dy: 500)))
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The sheet goes")
         XCTAssertTrue(app.buttons["detail.labels"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["detail.labels"].label.contains("#travel"))
+        XCTAssertFalse(app.buttons["detail.flag"].exists)
         app.buttons["detail.start"].tap()
         app.waitForScreen("screen.working")
         XCTAssertTrue(app.staticTexts["Write interview feedback for Priya"].exists)
     }
 
-    /// Subtasks go in one after another from the row under them, and the
-    /// estimate slides.
+    /// Steps go in one after another from Add a step, and the estimate's
+    /// chip picks another.
     @MainActor
-    func testSubtasksAndEstimate() {
+    func testStepsAndEstimate() {
         let app = launch()
         app.buttons["Write interview feedback for Priya"].tap()
         app.waitForScreen("screen.taskDetail")
@@ -688,29 +697,30 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Collect interview notes"].waitForExistence(timeout: 5))
         app.type("Send to the hiring panel\n", into: field)
         XCTAssertTrue(app.buttons["Send to the hiring panel"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["detail.subtaskCount"].label, "0 of 2")
+        XCTAssertEqual(app.descendants(matching: .any)["detail.steps"].label, "Steps, 0 of 2 done")
+        app.buttons["Complete Collect interview notes"].tap()
+        let ticked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Steps, 1 of 2 done'"),
+                                               object: app.descendants(matching: .any)["detail.steps"])
+        XCTAssertEqual(XCTWaiter().wait(for: [ticked], timeout: 5), .completed)
         snap(app, "detail-subtasks")
-        let estimate = app.sliders["detail.estimate"]
+        let estimate = app.buttons["detail.estimate"]
         XCTAssertTrue(estimate.waitForExistence(timeout: 5))
-        XCTAssertEqual(estimate.value as? String, "20 minutes")
-        estimate.adjust(toNormalizedSliderPosition: 0.5)
-        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != '20 minutes'"), object: estimate)
+        XCTAssertTrue(estimate.label.contains("20 minutes"))
+        estimate.tap()
+        app.buttons["45 min"].tap()
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '45 minutes'"), object: estimate)
         XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 5), .completed)
         snap(app, "detail-estimate")
     }
 
-    /// History is the task's own, with all activity a step on.
+    /// History is the task's own, in ⋯, with all activity a step on.
     @MainActor
     func testTaskDetailHistoryOpensActivity() {
         let app = launch()
         app.buttons["Write interview feedback for Priya"].tap()
         app.waitForScreen("screen.taskDetail")
-        // Scrolled clear of Trash and Start working, which stand over the
-        // page's foot, as a person would before tapping it.
-        let history = app.buttons["detail.history"]
-        let trash = app.buttons["detail.trash"]
-        for _ in 0..<6 where !(history.isHittable && history.frame.maxY <= trash.frame.minY) { app.swipeUp() }
-        history.tap()
+        app.buttons["detail.more"].tap()
+        app.buttons["Task history"].tap()
         app.waitForScreen("screen.taskHistory")
         app.buttons["history.activity"].tap()
         app.waitForScreen("screen.activity")
@@ -720,21 +730,21 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.taskDetail")
     }
 
-    /// Scrolled to its end, Task detail leaves History, its last card, at
-    /// least 16 pt clear of Trash and Start working, never under them.
+    /// Scrolled to its end, the task's last line, Add a step, stays clear
+    /// of Trash and ▶ at its foot, never under them.
     @MainActor
-    func testTaskDetailScrollsClearOfItsBar() {
-        let app = launch(environment: ["OpenlistOpenRoute": "task:Write interview feedback for Priya"])
+    func testTaskDetailScrollsClearOfItsFoot() {
+        let app = launch(environment: ["OpenlistOpenRoute": "task:Book the ryokan"])
         app.waitForScreen("screen.taskDetail", timeout: 45)
         let start = app.buttons["detail.start"]
         let trash = app.buttons["detail.trash"]
-        let history = app.buttons["detail.history"]
+        let add = app.buttons["detail.addSubtaskStart"]
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         for _ in 0..<3 { app.swipeUp() }
         sleep(1)
-        XCTAssertTrue(history.isHittable)
-        let gap = min(start.frame.minY, trash.frame.minY) - history.frame.maxY
-        XCTAssertGreaterThanOrEqual(gap, 16, "History must scroll clear of Trash and Start working")
+        XCTAssertTrue(add.isHittable)
+        let gap = min(start.frame.minY, trash.frame.minY) - add.frame.maxY
+        XCTAssertGreaterThanOrEqual(gap, 8, "Add a step must scroll clear of Trash and ▶")
     }
 
     // MARK: Find
@@ -773,78 +783,65 @@ final class ScreensUITests: XCTestCase {
     func testActivityDays() {
         let app = launch()
         openActivityFromToday(in: app)
-        XCTAssertEqual(app.staticTexts["activity.summary"].label, "6-day streak · 81 done in 12 weeks")
-        XCTAssertTrue(app.element(beginningWith: "Started Draft Q3 OKRs").exists)
-        // The work running at launch is this session's latest step, with Undo.
-        XCTAssertTrue(app.buttons["activity.undo"].exists)
+        XCTAssertEqual(app.staticTexts["activity.summary"].label, "6-day streak")
+        XCTAssertTrue(app.descendants(matching: .any)["activity.heatmap"].exists)
         snap(app, "activity")
         let tuesday = XCUIApplication.fixtureDay(22)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", tuesday)).firstMatch.tap()
         XCTAssertTrue(app.staticTexts[tuesday].waitForExistence(timeout: 5))
         XCTAssertTrue(app.element(beginningWith: "Compare Gion vs Arashiyama").exists)
+        // Search finished tasks: across the twelve weeks.
+        let search = app.textFields["activity.search"]
+        search.tap()
+        app.type("standup", into: search)
+        XCTAssertTrue(app.staticTexts["1 found"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.element(beginningWith: "Standup notes").exists)
     }
 
-    /// Undo on Activity's newest change takes back this session's latest step.
+    /// Holding the Today tab's ring opens Activity, from any tab.
     @MainActor
-    func testActivityUndo() {
+    func testTheTodayRingOpensActivity() {
         let app = launch()
-        let tick = app.buttons["Complete Close out Q2 retro actions"]
-        XCTAssertTrue(tick.waitForExistence(timeout: 10))
-        tick.tap()
-        // After the dwell, the completion is saved and listed.
-        sleep(7)
-        openActivityFromToday(in: app)
-        XCTAssertTrue(app.element(beginningWith: "Completed Close out Q2 retro actions").waitForExistence(timeout: 5))
-        snap(app, "activity-undo")
-        app.buttons["activity.undo"].tap()
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["activity.undo"])
-        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed)
-        app.buttons["Back to Today"].tap()
-        XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].waitForExistence(timeout: 5))
-    }
-
-    /// Starting work is a step too: Activity lists it with Undo, which stops
-    /// it and takes it back out.
-    @MainActor
-    func testStartingWorkCanBeUndoneFromActivity() {
-        let app = launch()
-        app.buttons["Write interview feedback for Priya"].tap()
-        app.waitForScreen("screen.taskDetail")
-        app.buttons["detail.start"].tap()
-        app.waitForScreen("screen.working")
-        app.buttons["working.close"].tap()
-        app.waitForScreenToClose("screen.working")
+        app.dock("lists").tap()
+        app.waitForScreen("screen.lists")
+        app.dock("today").press(forDuration: 0.8)
+        app.waitForScreen("screen.activity")
+        XCTAssertEqual(app.staticTexts["activity.summary"].label, "6-day streak")
         app.buttons["Back to Today"].tap()
         app.waitForScreen("screen.today")
-        openActivityFromToday(in: app)
-        XCTAssertTrue(app.element(beginningWith: "Started Write interview feedback for Priya").waitForExistence(timeout: 5))
-        snap(app, "activity-started-undo")
-        app.buttons["activity.undo"].tap()
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
-                                             object: app.element(beginningWith: "Started Write interview feedback for Priya"))
-        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed)
     }
 
     @MainActor
     func testSettingsAndTrash() {
         let app = launch(environment: ["OpenlistOpenRoute": "settings"])
         app.waitForScreen("screen.settings", timeout: 20)
-        XCTAssertTrue(app.buttons["settings.planHours"].label.contains("09–17 · 18–21"))
+        XCTAssertEqual(app.buttons["settings.planHours"].value as? String, "09–17")
+        XCTAssertEqual(app.buttons["settings.appearance"].value as? String, "Auto")
         snap(app, "settings")
-        let haptics = app.switches["settings.haptics"]
-        XCTAssertEqual(haptics.value as? String, "1")
-        haptics.tap()
-        let off = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '0'"), object: app.switches["settings.haptics"])
-        XCTAssertEqual(XCTWaiter().wait(for: [off], timeout: 5), .completed, "Haptics turns off")
-        app.buttons["Trash"].tap()
+        let voice = app.switches["settings.afterVoiceCapture"]
+        XCTAssertEqual(voice.value as? String, "0")
+        voice.tap()
+        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: voice)
+        XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 5), .completed, "Auto-save voice tasks turns on")
+        app.buttons["settings.appearance"].tap()
+        app.waitForScreen("screen.settings.appearance")
+        app.buttons["settings.appearance.dark"].tap()
+        app.buttons["Back to Settings"].tap()
+        XCTAssertEqual(app.buttons["settings.appearance"].value as? String, "Dark")
+        app.buttons["settings.trash"].tap()
         app.waitForScreen("screen.trash")
-        XCTAssertTrue(app.staticTexts["3 items"].exists)
+        let summary = app.staticTexts["trash.summary"]
+        XCTAssertEqual(summary.label, "3 items · kept until you empty it")
         app.buttons["trash.restore"].firstMatch.tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Restored to Q3 planning"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["2 items"].waitForExistence(timeout: 5))
+        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH '2 items'"), object: summary)
+        XCTAssertEqual(XCTWaiter().wait(for: [two], timeout: 5), .completed, "Its count rolls down")
         snap(app, "trash")
-        app.buttons["Erase Old packing list draft"].press(forDuration: 1.4)
-        XCTAssertTrue(app.staticTexts["1 item"].waitForExistence(timeout: 5))
+        app.staticTexts["Old packing list draft"].press(forDuration: 1.0)
+        app.buttons["Erase for good"].tap()
+        app.buttons["Erase"].tap()
+        let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH '1 item'"), object: summary)
+        XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 5), .completed)
         app.buttons["Back to Settings"].tap()
         app.waitForScreen("screen.settings")
     }

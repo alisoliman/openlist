@@ -423,7 +423,7 @@ extension Store {
     /// permanent erase leaves recoverable content, then clear the whole library.
     @discardableResult
     func permanentlyResetLibrary() -> Bool {
-        for list in allLists(includeArchived: true) where !list.isSystemInbox && !list.isTrashed {
+        for list in allLists(includeArchived: true, includeWaitingMeetings: true) where !list.isSystemInbox && !list.isTrashed {
             guard trashList(list) else { return false }
         }
         if let inbox = inboxList() {

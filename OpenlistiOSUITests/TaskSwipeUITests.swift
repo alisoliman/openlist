@@ -89,26 +89,44 @@ final class TaskSwipeUITests: XCTestCase {
     @MainActor
     func testSwipeSettingsChangeWhatEachSideDoes() {
         let app = launch("settings")
-        let left = app.buttons["settings.swipe.left"]
+        app.openSwipeSettings()
+        let right = app.buttons["settings.swipe.right"], left = app.buttons["settings.swipe.left"]
         reveal(left, in: app)
+        XCTAssertTrue(right.label.contains("Date"))
         XCTAssertTrue(left.label.contains("Select"))
-        XCTAssertTrue(app.buttons["settings.swipe.right"].label.contains("Date"))
+        right.tap()
+        pick("Flag", in: app)
         left.tap()
-        // The menu's Trash, not Settings' own row.
-        let trash = app.buttons.matching(NSPredicate(format: "label == 'Trash' AND NOT (identifier BEGINSWITH 'settings.')"))
-        XCTAssertTrue(trash.firstMatch.waitForExistence(timeout: 5))
-        (trash.allElementsBoundByIndex.last(where: \.isHittable) ?? trash.firstMatch).tap()
+        pick("Trash", in: app)
         snapshot(app, "swipe-settings-configured")
+
+        app.launch()
+        app.waitForScreen("screen.settings", timeout: 30)
+        app.openSwipeSettings()
+        reveal(app.buttons["settings.swipe.left"], in: app)
+        XCTAssertTrue(app.buttons["settings.swipe.right"].label.contains("Flag"), "The choice survives a relaunch")
+        XCTAssertTrue(app.buttons["settings.swipe.left"].label.contains("Trash"))
 
         app.launchEnvironment["OpenlistOpenRoute"] = "list:Reading"
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         let title = "Start Piranesi"
+        drag(row(title, in: app), from: 0.22, to: 0.9)
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “\(title)”"].waitForExistence(timeout: 5))
+        app.buttons["tray.action"].tap()
         drag(row(title, in: app), from: 0.8, to: 0.1)
         XCTAssertTrue(app.screen("tray").staticTexts["Moved “\(title)” to Trash"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons[title].waitForNonExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
+    }
+
+    /// The open menu's choice, not Settings' own row of that name.
+    @MainActor
+    private func pick(_ choice: String, in app: XCUIApplication) {
+        let items = app.buttons.matching(NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH 'settings.')", choice))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 5))
+        (items.allElementsBoundByIndex.last(where: \.isHittable) ?? items.firstMatch).tap()
     }
 
     @MainActor

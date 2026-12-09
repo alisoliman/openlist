@@ -91,8 +91,7 @@ nonisolated enum TimelineSchedule {
     static func focusEnds(of snapshot: WidgetSnapshot, after now: Date, calendar: Calendar) -> [Date] {
         guard let work = snapshot.work else { return [] }
         let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-        let pomodoro = Pomodoro.at(recorded: work.elapsed(at: now), running: work.state == .working,
-                                   breakSince: work.state == .paused ? work.breakSince : nil, now: now)
+        let pomodoro = work.pomodoro(at: now)
         // Each entry lands a hair after its boundary, so the round it draws
         // is the next one however the recorded time rounds there.
         let settle = 0.01

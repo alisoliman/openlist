@@ -192,7 +192,7 @@ private struct NXListCard: View {
                         .font(NX.figure(NXType.display))
                         .foregroundStyle(NX.ink)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                     Text("open")
                         .font(.system(size: NXType.caption, weight: .semibold))
                         .kerning(0.6)

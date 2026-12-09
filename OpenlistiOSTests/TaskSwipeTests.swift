@@ -64,10 +64,44 @@ struct TaskSwipeTests {
         let preferences = TaskSwipePreferences(defaults: defaults)
         #expect(preferences.right == .date)
         #expect(preferences.left == .select)
-        // The old two shortcuts' keys mean nothing now.
+    }
+
+    /// The two shortcuts earlier versions saved: first goes right and second
+    /// left where a swipe can still do it, Flag ("star") and Complete.
+    @Test func earlierShortcutsMoveOntoTheSwipes() {
         let old = TestDefaults.make()
-        old.set("star", forKey: "phone.swipe.first")
-        #expect(TaskSwipePreferences(defaults: old).summary == "Date · Select")
+        old.set("moveToList", forKey: "phone.swipe.first")
+        old.set("star", forKey: "phone.swipe.second")
+        let migrated = TaskSwipePreferences(defaults: old)
+        #expect(migrated.right == .date, "Move to list isn't a swipe; right keeps Date")
+        #expect(migrated.left == .star)
+        #expect(migrated.summary == "Date · Flag")
+        #expect(old.object(forKey: "phone.swipe.first") == nil && old.object(forKey: "phone.swipe.second") == nil)
+        #expect(TaskSwipePreferences(defaults: old).left == .star, "Saved under the new keys")
+
+        let flagFirst = TestDefaults.make()
+        flagFirst.set("star", forKey: "phone.swipe.first")
+        flagFirst.set("complete", forKey: "phone.swipe.second")
+        #expect(TaskSwipePreferences(defaults: flagFirst).summary == "Flag · Done")
+
+        // A choice made since wins over an old shortcut.
+        let both = TestDefaults.make()
+        both.set("trash", forKey: "phone.swipe.right")
+        both.set("star", forKey: "phone.swipe.first")
+        #expect(TaskSwipePreferences(defaults: both).right == .trash)
+
+        let tomorrow = TestDefaults.make()
+        tomorrow.set("tomorrow", forKey: "phone.swipe.first")
+        tomorrow.set("startWorking", forKey: "phone.swipe.second")
+        #expect(TaskSwipePreferences(defaults: tomorrow).summary == "Date · Select")
+    }
+
+    @Test func flagSaysUnflagOnAFlaggedTask() {
+        #expect(TaskSwipeAction.star.rawValue == "star")
+        #expect(TaskSwipeAction.star.title == "Flag")
+        #expect(TaskSwipeAction.star.actionTitle(flagged: false) == "Flag")
+        #expect(TaskSwipeAction.star.actionTitle(flagged: true) == "Unflag")
+        #expect(TaskSwipeAction.allCases.count == 5)
     }
 
     @Test func addingToTodayKeepsDueDateAndUndoRestoresMembership() throws {

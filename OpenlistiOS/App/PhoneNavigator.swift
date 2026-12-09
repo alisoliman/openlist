@@ -48,6 +48,9 @@ final class PhoneNavigator {
     /// The task the lifted row's Move to list… is moving, while its list
     /// picker is up.
     var liftMovesTaskID: UUID?
+    /// The ▶ Focus zooms from as it opens (`olFocusSource`): Up next's, or
+    /// a task's. Nil opens it as a cover does.
+    @ObservationIgnored var focusSource: String?
     /// The Settings sheet's own stack: Activity and Trash push inside it.
     var settingsPath: [PhoneRoute] = []
     var cover: PhoneCover? {

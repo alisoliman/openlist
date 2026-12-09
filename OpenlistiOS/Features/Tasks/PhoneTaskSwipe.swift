@@ -39,7 +39,7 @@ struct PhoneTaskSwipe: ViewModifier {
         .accessibilityActions {
             if isOpen && !selecting {
                 ForEach([right, left].filter(isAvailable)) { action in
-                    Button(action.actionTitle) { perform(action) }
+                    Button(action.actionTitle(flagged: task.isFlagged)) { perform(action) }
                 }
                 if right != .trash && left != .trash {
                     Button("Move to Trash") { env.actions.trash([task]) }
@@ -58,7 +58,8 @@ struct PhoneTaskSwipe: ViewModifier {
             if action == .date {
                 OLCalendarGlyph().frame(width: 19, height: 19)
             } else {
-                Image(systemName: action.symbol).font(.system(size: 17, weight: .semibold))
+                Image(systemName: action == .star && task.isFlagged ? "flag.slash" : action.symbol)
+                    .font(.system(size: 17, weight: .semibold))
             }
         }
             .foregroundStyle(armed ? (destructive ? OL.onDanger : OL.onAccent) : OL.icon)
@@ -81,6 +82,8 @@ struct PhoneTaskSwipe: ViewModifier {
         case .select:
             guard let selectionScope else { return }
             withAnimation(style.fading(OLStyle.snappy)) { env.selection.begin(in: selectionScope, with: task.id) }
+        case .star:
+            env.actions.setFlagged(!task.isFlagged, for: [task])
         case .complete:
             env.actions.tick(task)
         case .trash:

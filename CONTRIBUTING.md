@@ -122,11 +122,21 @@ variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calenda
 `tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
 `task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`,
 `today-schedule`, `date:<task title>[|<typed>]` for the date panel open on a
-row, `move:<task title>|<typed>` for a move and its toast),
+row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
+the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
+(6:18 into round two) or to `<m:ss>`,
+`agent-review` for an agent's changes on Today, `steps:<task title>` and
+`new-list:<name>` for suggested steps, `meeting[:inbox]` for a meeting's notes
+or the Inbox card, and `meeting-recording` or `meeting-summarising` for the
+recording indicator; `OpenlistReviewMeetings` = `week` in the copy's
+Info.plist gives the Calendar a week of meetings and striped busy time),
 so it needs Screen Recording but no keystrokes or Accessibility. To record
 motion, `OpenlistReviewScript` plays steps into the same review copy, such as
 `wait 5; key j; key d; key right; key 3; key cmd+z`, `click 89,181`,
-`hover <task title>` or `toggle <task title>` (`openlist/Services/ReviewScript.swift`). Both apps
+`hover <task title>`, `toggle <task title>`, `key space`, `zoom <hour height>`
+for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
+over the Calendar (`drop off` ends it) or `pane <name>` for a Settings pane
+(`openlist/Services/ReviewScript.swift`). Both apps
 open on the same library and moment: the Mac's review sample
 (`openlist/Services/SampleData.swift`) is the iPhone fixture's
 (`OpenlistiOS/Fixtures/PhoneFixture.swift`), so change them together, and
