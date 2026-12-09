@@ -179,8 +179,10 @@ check(stampsLeft.isEmpty, "and its Undo takes it away")
 
 let before = Dictionary(uniqueKeysWithValues: [boiler, notary, gift].map { ($0.id, $0.listID) })
 workbench.selection = [boiler.id, gift.id]
+workbench.focusID = notary.id
 workbench.fileAllCapturesAsSuggested(library: library())
 check(workbench.isFilingAllCaptures && workbench.selection.isEmpty, "File all is under way, with no selection for keys to act on")
+check(workbench.focusID == nil && workbench.targetIDs.isEmpty, "nor a focused capture for ⌘K's task commands to act on")
 check(NextKeyHandler.inboxActsOnCaptures(key: 51, chars: "") && NextKeyHandler.inboxActsOnCaptures(key: 1, chars: "s")
       && NextKeyHandler.inboxActsOnCaptures(key: 2, chars: "d") && NextKeyHandler.inboxActsOnCaptures(key: 18, chars: "1"),
       "while it runs, ⌫, S, D and the list keys wait")

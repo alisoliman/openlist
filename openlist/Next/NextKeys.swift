@@ -339,6 +339,8 @@ final class NextKeyHandler {
                 workbench.undoLast()
                 return true
             case "a":
+                // Not while File all is filing the captures it would select.
+                if navigator.route == .inbox, workbench.isFilingAllCaptures { return true }
                 guard !workbench.visibleIDs.isEmpty else { return false }
                 workbench.selectAllVisible()
                 announce(selectedCount)

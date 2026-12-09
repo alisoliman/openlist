@@ -68,6 +68,8 @@ extension Workbench {
         leave(id, as: .snooze, library: library) { workbench in
             guard let task = workbench.store.block(id: id), !task.isCompleted else { return }
             let label = "Snoozed \(workbench.describe([task])) until tomorrow"
+            // A line being written elsewhere is its own step, not part of the snooze's.
+            workbench.document?.commitLine()
             // The snooze, its log entry and the reselection its Undo makes, as one step.
             workbench.separateUndoStep()
             workbench.undoManager?.beginUndoGrouping()
@@ -94,9 +96,10 @@ extension Workbench {
             trash.beginUndoGrouping()
             let trashed = workbench.store.trashBlocks([task], undoManager: trash)
             trash.endUndoGrouping()
-            guard trashed, let undoManager = workbench.undoManager else { return }
+            guard trashed else { return }
+            let undoManager = workbench.undoManager
             workbench.separateUndoStep()
-            undoManager.beginUndoGrouping()
+            undoManager?.beginUndoGrouping()
             workbench.registerUndo(label, undo: { workbench in
                 if trash.canUndo { trash.undo() }
                 if workbench.store.block(id: id).map({ $0.trashID == nil }) == true { workbench.inboxReturning = [id] }
@@ -104,7 +107,7 @@ extension Workbench {
                 if trash.canRedo { trash.redo() }
             })
             workbench.snap(label, icon: "trash", tone: .red, ids: [id], trayText: "Moved to Trash", dwell: NXMotion.toastDwell)
-            undoManager.endUndoGrouping()
+            undoManager?.endUndoGrouping()
         }
     }
 
@@ -118,8 +121,10 @@ extension Workbench {
         }
         guard !plan.isEmpty else { return }
         isFilingAllCaptures = true
-        // A selection's keys would act on captures mid-way: it goes.
+        // A selection's or focused capture's keys and commands (⌘A, ⌘K) would
+        // act on captures mid-way: both go.
         selection = []
+        focusID = nil
         let step = style.slides ? Self.inboxFileAllStep : 0.04
         let key = UUID()
         inboxWork[key] = Task { @MainActor [weak self] in
