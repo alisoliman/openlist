@@ -6,20 +6,6 @@
 import SwiftData
 import SwiftUI
 
-/// What search opens on: the words, and which of All, Open, Done and Notes.
-struct SearchRequest: Identifiable, Equatable {
-    var query = ""
-    var filter: SearchFilter = .all
-    let id = UUID()
-}
-
-/// Search's filters (`PhoneSearch`).
-enum SearchFilter: String, CaseIterable, Identifiable {
-    case all, open, done, notes
-    var id: String { rawValue }
-    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-}
-
 /// Search (`PhoneSearch`), pulled down from Today, Lists, a list or
 /// Calendar: the field with what's typed and Cancel, All / Open / Done /
 /// Notes, then what matches, the words in bold: open tasks with their ring

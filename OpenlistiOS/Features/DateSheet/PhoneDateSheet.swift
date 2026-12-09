@@ -5,15 +5,6 @@
 
 import SwiftUI
 
-/// The tasks the date sheet opened on: one row's, swiped right or its date
-/// tapped, or a selection's.
-struct DateSheetRequest: Identifiable, Equatable {
-    let ids: [UUID]
-    /// Opened from a page's selection, which ends once a date is set.
-    var fromSelection = false
-    let id = UUID()
-}
-
 /// The date sheet (`PhoneSwipeDate`), the iPhone's form of the Mac's date
 /// panel: the task and when it is now; Today, Tonight, Tomorrow and Someday;
 /// two weeks of days with the dots of what's on each; the Deadline; and a

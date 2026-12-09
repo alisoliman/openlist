@@ -6,14 +6,6 @@
 import SwiftUI
 import UIKit
 
-/// A row held down (`PhoneLongPress`): where it was on screen, for the
-/// lifted copy and its menu.
-struct PhoneLift: Equatable {
-    let taskID: UUID
-    /// The row's frame in the window.
-    let frame: CGRect
-}
-
 /// Where a row is on screen, kept without redrawing the row as it scrolls.
 @MainActor
 private final class RowFrame {
