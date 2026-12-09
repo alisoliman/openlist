@@ -1194,4 +1194,74 @@ do {
     check(plants.isCompleted && plants.recurrence?.isPaused == true, "Completing a paused repeat makes no next occurrence and keeps the rule")
 }
 
+do {
+    // PhoneCapture's inline tokens: `mon 9am` a day and time, `@Ho` completing
+    // a list, `#label`, `!` the flag; "someday" and "tonight".
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    let office = store.createList(title: "Home office")
+    let travel = store.createList(title: "Travel")
+    let lists = [(id: home.id, name: "Home"), (id: office.id, name: "Home office"), (id: travel.id, name: "Travel")]
+    let saturday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 13, minute: 42))!
+    let typed = "Call notary about papers mon 9am @Ho"
+    let parse = CaptureParse(typed, reference: saturday, lists: lists)
+    check(parse.title == "Call notary about papers @Ho" && parse.listID == nil, "a half-typed list stays in the text")
+    check(parse.schedule?.when == TaskWhen(date: calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 9))!, includesTime: true),
+          "mon 9am is Monday at 09:00")
+    var british = Calendar(identifier: .gregorian)
+    british.locale = Locale(identifier: "en_GB")
+    check(parse.understood(now: saturday, calendar: british) == "Monday 7 December, 09:00", "the understood line under the title")
+    let completion = CaptureParse.listCompletion(in: typed, lists: lists)
+    check(completion?.query == "Ho" && completion?.matches == [home.id, office.id] && completion.map { String(typed[$0.range]) } == "@Ho",
+          "@Ho offers Home and Home office")
+    check(completion.map { CaptureParse.completing($0, with: "Home", in: typed) } == "Call notary about papers mon 9am @Home ",
+          "choosing one completes the token")
+    check(CaptureParse.listCompletion(in: "Plan @off", lists: lists)?.matches == [office.id], "a word inside a list's name matches")
+    check(CaptureParse.listCompletion(in: "Email a@b", lists: lists) == nil && CaptureParse.listCompletion(in: "Plan @xyz", lists: lists) == nil,
+          "no completion inside a word or for no list")
+    let middle = "Pack @Tr bags"
+    check(CaptureParse.listCompletion(in: middle, cursor: middle.range(of: " bags")!.lowerBound, lists: lists)?.matches == [travel.id],
+          "completion works at the cursor too")
+    let completed = CaptureParse("Call notary about papers mon 9am @Home #legal !", reference: saturday, lists: lists)
+    check(completed.listID == home.id && completed.labels == ["legal"] && completed.isFlagged && completed.title == "Call notary about papers",
+          "a whole list, a label and the flag come out of the title")
+    check(!CaptureParse("Wow! Great", lists: lists).isFlagged && CaptureParse("Ship it !high", lists: lists).isFlagged,
+          "a ! in a word isn't the flag; a priority token is")
+    let snapshot = completed.snapshot()
+    check(snapshot.isFlagged && snapshot.date != nil && snapshot.includesTime, "the snapshot carries the flag and the day")
+    let task = try store.saveCapture(snapshot, destinationID: completed.listID)
+    check(task.isFlagged && task.isStarred && task.priority == .none && task.listID == home.id, "saving a flagged capture flags the task, not a priority")
+
+    let someday = CaptureParse("Learn the cello someday", reference: saturday).snapshot(dueToday: true)
+    check(someday.isSomeday && someday.date == nil, "someday stays off today even where captures are due today")
+    let cello = try store.saveCapture(someday, destinationID: home.id)
+    check(cello.isSomeday && cello.dueDate == nil && cello.text == "Learn the cello", "a Someday capture is saved as Someday")
+    let tonight = try store.saveCapture(CaptureParse("Read a chapter tonight", reference: saturday).snapshot(), destinationID: home.id)
+    check(tonight.isEvening && tonight.dueDate == calendar.startOfDay(for: saturday), "a capture for tonight is this evening")
+    var sourced = CaptureParse("Book this flight").snapshot()
+    sourced.source = .browser(title: "TAP Air Portugal", url: URL(string: "https://example.com/tap"), appName: "Safari")
+    sourced.deadline = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 15))
+    let flight = try store.saveCapture(sourced, destinationID: travel.id)
+    check(flight.source?.label == "Safari · TAP Air Portugal" && flight.deadline == calendar.date(from: DateComponents(year: 2026, month: 12, day: 11)),
+          "a capture keeps its source and its deadline as a day")
+    check(store.applyCapture(CaptureParse("someday !").snapshot(), to: flight) && flight.isSomeday && flight.isFlagged,
+          "an edit line can make a task Someday and flag it")
+    check(!store.applyCapture(CaptureParse("someday !").snapshot(), to: flight), "the same line again changes nothing")
+}
+
+do {
+    // A share queued by an older version, with its link only as the note.
+    let old = Data(#"[{"id":"20300000-0000-0000-0000-00000000000A","text":"Read","note":"https://example.com/a","sharedAt":700000000}]"#.utf8)
+    let decoded = try JSONDecoder().decode([SharedCapture].self, from: old)
+    check(decoded.first?.url == nil && decoded.first?.pageTitle == nil && decoded.first?.note == "https://example.com/a",
+          "a share queued before sources decodes")
+    let container = FileManager.default.temporaryDirectory.appendingPathComponent("SharedCaptures-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: container) }
+    try SharedCaptures.append([SharedCapture(text: "Read the guide", url: URL(string: "https://example.com/guide"), pageTitle: "Guide")],
+                              container: container)
+    let taken = SharedCaptures.takeAll(container: container)
+    check(taken.first?.url?.absoluteString == "https://example.com/guide" && taken.first?.pageTitle == "Guide", "a share carries its page")
+}
+
 print("Passed \(checks) shared logic checks")
