@@ -82,6 +82,7 @@ struct PhoneTaskRow: View {
             .background(isOpen ? OL.selectionWash : .clear)
             .contextMenu { PhoneTaskMenu(task: task) }
             .phoneTaskSwipe(task)
+            .padTaskRow(task)
     }
 
     /// The menu that changes an open task's date from its row, where the row

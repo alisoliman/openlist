@@ -6,7 +6,9 @@ import SwiftUI
 /// its count to file, then each list as a ring in its colour, section by
 /// section. The place on show sits on the ink's well, which slides from
 /// row to row (`PadSelectionWell`); under the pointer a row takes the
-/// Mac's faint hover well.
+/// Mac's faint hover well. Rows dragged from a page drop onto a list to
+/// move there, onto Today to plan them for today, and onto Calendar to
+/// date them (`PadRowDrop`).
 struct PadSidebar: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -90,6 +92,7 @@ struct PadSidebar: View {
         } action: {
             open(tab)
         }
+        .modifier(PadRowDrop(target: tab == .today ? .today : .calendar))
     }
 
     /// The place on show tapped again goes back to its root, and at its
@@ -146,6 +149,7 @@ struct PadSidebar: View {
         } action: {
             env.navigator.show(.inbox)
         }
+        .modifier(PadRowDrop(target: library.inbox.map { .list($0.id) }))
     }
 
     /// Each section's lists, the first under "Lists" with the Inbox and the
@@ -195,6 +199,7 @@ struct PadSidebar: View {
             }
             .padding(.leading, CGFloat(min(row.depth, 3)) * 14)
             .contextMenu { ListMenuItems(list: list) }
+            .modifier(PadRowDrop(target: .list(list.id)))
         }
     }
 

@@ -38,6 +38,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
     @Environment(\.olScrollToTop) private var scrollToTop
     @Environment(\.olStyle) private var style
     @Environment(\.olPadPages) private var padPages
+    @Environment(\.padKeys) private var padKeys
     @Environment(\.olPadPlusRoom) private var plusRoom
     @Environment(\.olSidebarTopBar) private var sidebarTopBar
     @Environment(\.olCloseColumn) private var closeColumn
@@ -83,6 +84,12 @@ struct OLScreen<TopBar: View, Content: View>: View {
                     // The tab on show tapped again at its root, as a tab bar does.
                     .onChange(of: scrollToTop) {
                         withAnimation(style.animation(OLStyle.progress)) { proxy.scrollTo(Self.top, anchor: .top) }
+                    }
+                    // The iPad's arrow keys moved onto a row: in view, as
+                    // little scrolled as it takes.
+                    .onChange(of: isPadPage ? padKeys?.reveals : nil) {
+                        guard let id = padKeys?.taskID else { return }
+                        withAnimation(style.animation(OLStyle.snappy)) { proxy.scrollTo(id) }
                     }
                 }
             } else {

@@ -109,6 +109,8 @@ private struct CalendarDaysPage: View {
             .padding(.horizontal, OLMetrics.contentInset)
         }
         .accessibilityElement(children: .contain)
+        // On an iPad, rows dragged here are dated this day.
+        .modifier(PadRowDrop(target: env.navigator.usesSidebar ? .day(day.day) : nil))
     }
 
     private func open(_ line: CalendarDay.Line) {

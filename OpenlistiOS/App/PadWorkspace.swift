@@ -19,6 +19,8 @@ struct PadWorkspace: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
     @State private var window = CGRect.zero
+    /// The hardware keyboard's row on the page on show.
+    @State private var keys = PadKeys()
 
     var body: some View {
         let navigator = env.navigator
@@ -63,6 +65,8 @@ struct PadWorkspace: View {
         // One ground under the sidebar and the pages: theirs draw its lights
         // where the window's are, so the two read as one surface.
         .environment(\.olGroundWindow, window == .zero ? nil : window)
+        // The arrow keys, Space, Return and ⌘⌫ on the page's rows.
+        .modifier(PadKeysHost(keys: keys))
         // The detail's width decides whether a task's page fits in a
         // column beside the page it came from, and how wide.
         .onChange(of: PadTaskColumnMeasure.width(in: detailWidth - PadLayout.margin), initial: true) { _, width in
