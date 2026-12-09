@@ -48,10 +48,11 @@ final class NXMeetingSession {
         if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
     }
 
-    private func stopForQuit() {
+    func stopForQuit() {
         guard isActive else { return }
         watcher?.cancel()
         recorder.cancel()
+        phase = .idle
     }
 
     var isActive: Bool {
@@ -66,6 +67,8 @@ final class NXMeetingSession {
         guard !isActive, let workbench else { return }
         let title = Self.eventUnderWay(workbench.calendar.externalCalendars
             .busyTimes(in: DateInterval(start: now.addingTimeInterval(-6 * 3600), end: now.addingTimeInterval(3600))), at: now)?.title
+        // A new recording: an earlier one's unsaved notes go with its failure.
+        unsaved = nil
         phase = .starting
         recorder.start(title: title)
         watch()

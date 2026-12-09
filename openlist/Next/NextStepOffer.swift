@@ -31,6 +31,8 @@ final class NXStepOffer {
     private(set) var title = ""
     private(set) var steps: [Step] = []
     private(set) var isThinking = false
+    /// Kept steps whose rings are going solid, which the offer waits for.
+    private var settling: Set<UUID> = []
     @ObservationIgnored private var request: Task<Void, Never>?
     /// Titles turned down, so the same offer doesn't come back.
     @ObservationIgnored private var declined: Set<String> = []
@@ -55,6 +57,7 @@ final class NXStepOffer {
         self.target = target
         self.title = title
         steps = []
+        settling = []
         isThinking = false
         guard isAvailable, !title.isEmpty, !declined.contains(Self.key(target, title)) else { return }
         if suggest == nil { suggester.prepare() }
@@ -78,6 +81,7 @@ final class NXStepOffer {
         request = nil
         self.target = nil
         steps = []
+        settling = []
         isThinking = false
     }
 
@@ -88,12 +92,13 @@ final class NXStepOffer {
         add(steps[index].text)
         steps[index].kept = true
         // The offer ends in `settle`, once even the last ring has gone solid.
+        settling.insert(id)
     }
 
     /// A kept step leaves the offer once its ring has gone solid: it's a
     /// task of its own by then.
     func settle(_ id: UUID) {
-        guard steps.contains(where: { $0.id == id && $0.kept }) else { return }
+        guard settling.remove(id) != nil else { return }
         steps.removeAll { $0.id == id }
         finishIfDone()
     }
@@ -113,19 +118,23 @@ final class NXStepOffer {
         finish()
     }
 
-    /// Dismiss: none of them, and not again for this title.
+    /// Dismiss: none of them, and not again for this title; kept steps
+    /// still going solid stay for their beat.
     func dismissAll() {
         if let target { declined.insert(Self.key(target, title)) }
-        finish()
+        steps.removeAll { !$0.kept }
+        finishIfDone()
     }
 
+    /// Ends the offer once nothing's left to decide and every kept ring has settled.
     private func finishIfDone() {
-        if steps.allSatisfy(\.kept) { finish() }
+        if steps.allSatisfy(\.kept), settling.isEmpty { finish() }
     }
 
     private func finish() {
         request?.cancel()
         request = nil
+        settling = []
         target = nil
         steps = []
         isThinking = false

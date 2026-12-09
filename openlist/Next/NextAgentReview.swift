@@ -90,18 +90,24 @@ struct NXAgentBanner: View {
 /// What a change did to a task's day, as its row says it: the day it's
 /// on, "Today → Tue 8" for a move, Done or Trash.
 enum NXAgentWords {
-    static func when(_ change: AgentChange, task: Block?, now: Date) -> (before: String?, after: String) {
+    /// The words for a day, or nil when there's no day and it isn't Someday.
+    static func label(_ when: TaskWhen?, now: Date) -> String? {
+        guard let when, when.hasDay || when.isSomeday else { return nil }
+        return when.label(now: now)
+    }
+
+    static func when(_ change: AgentChange, task: Block?, now: Date) -> (before: String?, after: String?) {
         switch change.kind {
         case .trashed: return (nil, "Moved to Trash")
         case .completed: return (nil, "Done")
         case .moved:
-            // The model's own words: "Someday" for Someday, "No date" for none.
-            let undated = TaskWhen(date: nil)
-            let after = (task?.when ?? change.whenAfter ?? undated).label(now: now)
-            let before = (change.whenBefore ?? undated).label(now: now)
+            // The model's own words, "Someday" for Someday; a side with no
+            // day says nothing rather than "No date".
+            let after = label(task?.when ?? change.whenAfter, now: now)
+            let before = label(change.whenBefore, now: now)
             return before == after ? (nil, after) : (before, after)
         case .added, .edited:
-            return (nil, (task?.when ?? change.whenAfter).map { $0.label(now: now) } ?? "")
+            return (nil, label(task?.when ?? change.whenAfter, now: now))
         }
     }
 }
@@ -132,15 +138,18 @@ struct NXAgentRow: View {
             HStack(spacing: 4) {
                 if let before = words.before {
                     Text(before).strikethrough()
-                    Image(systemName: "arrow.right").font(.system(size: NXGlyph.check, weight: .semibold))
+                    if words.after != nil {
+                        Image(systemName: "arrow.right").font(.system(size: NXGlyph.check, weight: .semibold))
+                    }
                 }
-                Text(words.after)
+                if let after = words.after { Text(after) }
             }
             .font(.system(size: NXType.body))
             .foregroundStyle(NX.textSecondary)
             .lineLimit(1)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(words.before.map { "Moved from \($0) to \(words.after)" } ?? words.after)
+            .accessibilityLabel(words.before.map { before in words.after.map { "Moved from \(before) to \($0)" } ?? "Moved from \(before)" }
+                                ?? words.after ?? "")
             HStack(spacing: 4) {
                 Image(systemName: "sparkle").font(.system(size: NXGlyph.check, weight: .semibold))
                 Text(change.agent.isEmpty ? "Agent" : change.agent)
