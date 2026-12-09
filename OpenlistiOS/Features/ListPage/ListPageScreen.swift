@@ -113,9 +113,6 @@ struct ListPageScreen: View {
             }
             if !items.isEmpty {
                 documentCard(document, items: items)
-                    // The iPad's keys reach rows not drawn yet, the done ones
-                    // while their fold is open.
-                    .padRowOrder(Self.rowOrder(items, done: doneOpen ? page.completed : []))
             }
             if !page.completed.isEmpty {
                 OLQuietFold("\(page.completed.count) done", identifier: "list.done",
@@ -137,6 +134,9 @@ struct ListPageScreen: View {
             }
         }
         .environment(\.olRowDensity, .list)
+        // The iPad's keys reach rows not drawn yet, the done ones while their
+        // fold is open, whether or not any are open.
+        .padRowOrder(Self.rowOrder(items, done: doneOpen ? page.completed : []))
         .sheet(item: $sharing) { ShareSheet(item: $0) }
         .modifier(SelectMode(isSelecting: $isSelecting, listTitle: list?.displayTitle ?? "",
                              tasks: document.selectableTasks))

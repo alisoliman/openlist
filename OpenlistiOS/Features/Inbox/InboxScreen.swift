@@ -132,6 +132,10 @@ struct InboxScreen: View {
                 $0.kind == .paragraph && $0.trashID == nil && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
         } ?? []
+        let captureRows = captures.isEmpty ? [] : outline.rows(for: captures, rootIDs: rootIDs, expanded: expanded,
+                                                               closing: closing, now: now)
+        let snoozedRows = snoozed.isEmpty ? [] : outline.rows(for: snoozed, rootIDs: rootIDs, expanded: expanded,
+                                                              closing: closing, now: now, includesSnoozed: true)
         let pick: ((Block) -> Void)? = beside ? { self.picked = $0.id } : nil
         return OLScreen(identifier: PhoneRoute.inbox.screenIdentifier) {
             VStack(alignment: .leading, spacing: 0) {
@@ -198,8 +202,7 @@ struct InboxScreen: View {
                             .padding(.top, 16)
                     }
                     if !captures.isEmpty {
-                        rows(outline.rows(for: captures, rootIDs: rootIDs, expanded: expanded, closing: closing, now: now),
-                             now: now, picked: picked, pick: pick)
+                        rows(captureRows, now: now, picked: picked, pick: pick)
                             .modifier(FirstRowTop(measures: beside) { rowsTop = $0 })
                             .padding(.top, 18)
                     }
@@ -207,8 +210,7 @@ struct InboxScreen: View {
                         // Back by themselves on their day.
                         OLQuietHeader("Snoozed", symbol: "moon")
                             .padding(.top, 20)
-                        rows(outline.rows(for: snoozed, rootIDs: rootIDs, expanded: expanded, closing: closing,
-                                          now: now, includesSnoozed: true), now: now, picked: picked, pick: pick)
+                        rows(snoozedRows, now: now, picked: picked, pick: pick)
                             .modifier(FirstRowTop(measures: beside && captures.isEmpty) { rowsTop = $0 })
                             .padding(.top, 4)
                             .accessibilityIdentifier("inbox.snoozed")
@@ -232,6 +234,9 @@ struct InboxScreen: View {
             .environment(\.olRowDensity, .list)
             .frame(maxWidth: .infinity, alignment: .leading)
             .coordinateSpace(.named(FirstRowTop.space))
+            // The iPad's keys reach rows not drawn yet, the captures' and the
+            // snoozed in one order.
+            .padRowOrder((captureRows + snoozedRows).map { PadRowEntry(task: $0.task.id, scrollID: $0.id) })
         }
     }
 
@@ -245,8 +250,6 @@ struct InboxScreen: View {
                 InboxRow(task: row.task, depth: row.depth, now: now, isPicked: row.id == picked, pick: pick)
             }
         }
-        // The iPad's keys reach rows not drawn yet.
-        .padRowOrder(rows.map { PadRowEntry(task: $0.task.id, scrollID: $0.id) })
     }
 
     private func toggle(_ id: UUID) {
