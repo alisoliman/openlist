@@ -50,6 +50,9 @@ cases += SummaryWidget.renderCases
 #if RENDER_ACTIVITY
 cases += ActivityWidget.renderCases
 #endif
+#if RENDER_LIVE
+cases += FocusActivityRender.cases
+#endif
 
 /// How a widget is shown: the style it draws with, and what's round it.
 enum RenderMode: String, CaseIterable {

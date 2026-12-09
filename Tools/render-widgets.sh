@@ -7,19 +7,20 @@
 #   build/widget-renders/<kind>-<size>-real[-<state>]-<mode>.png
 # Modes: light, dark, dimmed (the desktop in the background), tinted and
 # clear (the iPhone's Home Screens). The views are the ones both the Mac and
-# the iPhone widget extensions compile.
+# the iPhone widget extensions compile; "live" draws the iPhone's Live
+# Activity, Dynamic Island and Lock Screen widgets.
 #
 #   ./Tools/render-widgets.sh                 every kind, both sizes
 #   ./Tools/render-widgets.sh today upnext    just these
 #   ./Tools/render-widgets.sh --real today    just the measured sizes (or --design)
 #
-# Kinds: today upnext quickadd list agenda summary activity.
+# Kinds: today upnext quickadd list agenda summary activity live.
 # Only the requested widget files are compiled, so one kind renders even while
 # another is broken. A development tool; not part of check.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ALL=(today upnext quickadd list agenda summary activity)
+ALL=(today upnext quickadd list agenda summary activity live)
 KINDS=()
 # Empty for both sizes.
 CANVAS=""
@@ -47,9 +48,14 @@ for kind in "${KINDS[@]}"; do
         agenda) type=Agenda ;;
         summary) type=Summary ;;
         activity) type=Activity ;;
+        live) type=Live ;;
         *) echo "Unknown kind: $kind (expected: ${ALL[*]})" >&2; exit 2 ;;
     esac
-    FILES+=("OpenlistWidget/Widgets/${type}Widget.swift")
+    if [ "$type" = Live ]; then
+        FILES+=(OpenlistiOSWidget/FocusActivityViews.swift OpenlistiOSWidget/LockScreenWidgets.swift)
+    else
+        FILES+=("OpenlistWidget/Widgets/${type}Widget.swift")
+    fi
     FLAGS+=("-DRENDER_$(echo "$type" | tr '[:lower:]' '[:upper:]')")
     mkdir -p "$OUT_DIR"
     # Only the sizes being redrawn, so the other set stays to compare with.
