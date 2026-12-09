@@ -181,10 +181,10 @@ extension NextLibrary {
         open.count { waitsForADay($0, now: now) && !kept.contains($0.id) && !closing.contains($0.id) }
     }
 
-    /// An open task in the lists with no day, not snoozed to one, and no
-    /// open task above it.
+    /// An open task in the lists with no day, not snoozed to one, not left
+    /// for Someday on purpose, and no open task above it.
     private func waitsForADay(_ task: Block, now: Date) -> Bool {
-        !task.isCompleted && task.dueDate == nil && task.selectedForDay == nil && !isInbox(task) && !isUnderOpenTask(task)
+        !task.isCompleted && task.dueDate == nil && !task.isSomeday && task.selectedForDay == nil && !isInbox(task) && !isUnderOpenTask(task)
             && !InboxPolicy.isSnoozed(task, now: now)
     }
 

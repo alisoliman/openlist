@@ -408,11 +408,12 @@ do {
     let orphan = task("Under a done task", in: home, parent: done)
     let starred = task("Starred, no date", in: errands) { $0.isStarred = true }
     let stamps = task("Buy stamps", in: errands)
+    _ = task("Learn the cello", in: errands) { $0.isSomeday = true }
     store.save()
     let library = try makeLibrary(store)
     let blocks = try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil }))
     check(titles(library.undatedQueue(blocks: blocks, kept: [], closing: [])) == titles([paint, orphan, starred, stamps]),
-          "No date deals the lists' open tasks with no day in the lists' order: not the Inbox's, dated, planned or deferred ones, nor a subtask its open parent carries")
+          "No date deals the lists' open tasks with no day in the lists' order: not the Inbox's, dated, planned, deferred or Someday ones, nor a subtask its open parent carries")
     check(titles(library.undatedQueue(blocks: blocks, kept: [paint.id], closing: [stamps.id])) == titles([orphan, starred]),
           "Kept tasks and tasks still closing leave No date's queue")
     check(library.undatedCount(kept: [], closing: []) == 4 && library.undatedCount(kept: [paint.id], closing: [stamps.id]) == 2,
