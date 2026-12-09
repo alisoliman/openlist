@@ -1,0 +1,334 @@
+# Openlist 2030: implementation plan
+
+The owner's Claude Design canvas "Openlist 2030" (created 2026-12-05) is the
+spec. Its 40 artboards are in `source/` (`canvas.json` has their titles, sizes
+and the three notes quoted below). Render them with `./render.sh` (PNGs in
+`build/design-2030/`) and read the `.dc.html` for exact values: every size,
+colour, radius and string is inline. Where an artboard and this plan disagree,
+the artboard wins, except where this plan records a decision.
+
+The canvas replaces the "Linear" dark/lavender look from #107 and the
+ios-taste rounds before it. Implement it completely, on iPhone, iPad, Mac,
+widgets and the Live Activity, in light and dark.
+
+## The canvas's three notes (verbatim)
+
+**Changing a date.** Before: select task → Schedule popover → Due tab → pick →
+Done. Now: tap the date on any row. A small panel opens with a type box (it
+shows what it understood), Today / Tomorrow / Next week / Someday, two weeks
+of days with busy dots, and optional times. One tap on a day sets it and
+closes; Undo appears below. Mac keys: D opens it, 1–7 picks the next days, ⌫
+clears. iPhone: same panel as a bottom sheet.
+
+**Simpler, everywhere.**
+- Three places: Today, Lists, Calendar. Inbox is a special list: first in
+  Lists, can't be renamed or deleted, opens as a document with "File 3
+  tasks". Today links to it as "3 to file".
+- Activity opens from the Today ring.
+- One + adds wherever you are.
+- One flag, no priority levels.
+- Dates are days; type "3pm" for a time. Someday replaces No date.
+- Glass only on things that float.
+- Mac schedule slides in when needed (⌥⌘S or drag).
+- Pinch to zoom the calendar.
+- Settings that follow the system are gone.
+
+**From Things 3 and Superlist.**
+- When vs deadline: the date panel plans the day; a separate Deadline row is
+  the only thing that turns red.
+- Tonight: a quiet section at the end of Today.
+- Drag the + to the exact spot, onto Inbox, or a list's left edge for a heading.
+- Pull down anywhere to search; no search buttons.
+- Calendar events sit at the top of Today; Calendar opens as 7 days.
+- Swipe right = date, swipe left = select.
+- Finishing a task: spring, haptic, 5 s undo, slide away.
+- Meeting notes and suggested steps run on device.
+- Tasks keep a link to where they came from (Linear, Slack, mail).
+
+## Owner constraints that still hold
+
+- No gold, honey, ochre or cream. Ink (#111214 light / #F4F4F6 dark) is the
+  only accent; colour comes from a list's own colour and red for deadlines.
+  #107's lavender (#5E6AD2) is removed everywhere, the Inbox's colour included.
+- Times and timers: SF with tabular digits (`.monospacedDigit()`), never SF Mono.
+- Taste calls the canvas doesn't settle are shown to the owner, not shipped.
+
+Decisions this plan makes where the canvas changes an earlier call:
+- **Toggles**: the canvas draws standard switches (Settings, Flag and labels).
+  Use the system `Toggle` (switch style, ink tint; the Flagged switch is red),
+  replacing `OLPillToggle`.
+- **List icons**: the canvas draws each list as a progress ring in the list's
+  colour (`Ring icons for lists` is one of its own tasks), and List
+  appearance offers ten symbols (folder, note, bolt, cloud, palette, key,
+  code, hand, bell, flag). The ring is the default; a picked symbol replaces
+  it, in the list colour. Emoji stay in the data (sync) but are no longer
+  drawn or offered. The Inbox draws the tray symbol in ink on a faint well.
+
+## Tokens
+
+Light (every artboard):
+| role | value |
+|---|---|
+| ground (page) | `#EEECE9`, with two faint white radial lights (`rgba(255,255,255,.16–.2)`, top-right and bottom-left) |
+| ink (primary text, primary buttons, selected chips, ticks) | `#111214` |
+| secondary text | `#63656B` |
+| tertiary text, open checkbox ring | `#9A9CA2` (ring 1.5 px) |
+| icons in bars | `#4A4C52`; strong secondary text `#3A3C42` |
+| hairline | `rgba(17,18,20,.06)` (rows `.07`) |
+| well (chips, fields, quiet buttons) | `rgba(17,18,20,.05)`; selected/pressed `.10–.12` |
+| card | `#FFFFFF` or `rgba(255,255,255,.55–.85)` on the ground; sidebar `rgba(255,255,255,.55)` |
+| raised shadow | `0 1px 2px rgba(17,18,20,.04–.05), 0 10–20px 30–50px rgba(30,30,60,.07–.12)` |
+| glass (floating only: dock, toolbars, panels, toasts) | `rgba(255,255,255,.66)`, blur 30 saturate 1.7, 1 px `rgba(255,255,255,.8)` rim, inner top highlight |
+| deadline / destructive | `#C2362F`, wash `rgba(194,54,47,.08)` |
+| synced | `#1F8F6A` |
+| toast | `#111214` pill, white text, round undo button `rgba(255,255,255,.14)` |
+| scrim behind sheets | `rgba(17,18,20,.2–.25)` over a blurred page |
+
+Dark (`PhoneTodayDark`, `PhoneFocus`, `MacFocus`, Live Activity): ground
+`#000000`, text `#F4F4F6`, secondary `#A1A3AA`, tertiary/ring `#6B6E76`,
+hairline `rgba(255,255,255,.07)`, well `rgba(255,255,255,.07–.08)`, dock
+`rgba(28,28,30,.92)` with `rgba(255,255,255,.06)` rim, selected tab
+`rgba(255,255,255,.18)`, primary button `#F4F4F6` with `#111214` glyph,
+deadline `#FF8A80`, panels `#0E0F12`. Derive the remaining dark roles from
+these, keeping the same contrast steps.
+
+List colours (`ListAccent`, same in light and dark; order of the List
+appearance swatches): graphite `#6E6A73`, red `#E5484D`, orange `#F07A3A`,
+amber `#E2A336`, green `#1FA38A`, teal `#1BA1B5`, blue `#2E8BD9`, indigo
+`#5B5BF0`, violet `#8E5BE0`, pink `#D9488F`, brown `#8A6E4B`. Calendar events
+use their calendar's colour as a 3 px left bar (e.g. `#F07A3A`), busy time as
+striped `rgba(17,18,20,.05)` blocks.
+
+Type (SF Pro; Inter in the HTML is only a fallback):
+- iPhone: large title 34/700/−0.025em; sheet and card titles 20–22/700;
+  task row 16/400 (17 on Today's hero text 17/700); meta 13 (600 for
+  eyebrows such as "Next · 14:00 · 90 min"); captions 12.
+- Mac: page title 40/700/−0.025em; row 15/400 (Today) or 14; sidebar 13
+  (600 selected); section labels 12/600 `#63656B`; meta 12; key caps 11/600.
+- Times: tabular digits. Timers (18:42): thin/light display weight, tabular.
+
+Shapes: iPhone cards 22–24, sheets 30 top corners with a 36×5 grabber,
+chips/pills fully round (height 32–44), dock 30–32 tall-radius capsule, the
++ is a 60 pt ink circle. Mac: sidebar 22 radius inset 16 from the window,
+rows 9–10, panels 16–18, buttons 10, key caps 5.
+
+Motion: buttons press to 0.96 scale (100 ms); panels and sheets spring in;
+the toast slides up; completion per `PhoneComplete` (below). Reduce Motion
+swaps movement for fades.
+
+## Information architecture
+
+### iPhone
+- Floating dock: one capsule with three tabs as icons only (Today = the
+  progress ring, Lists, Calendar), selected tab on a `.10` well; a separate
+  60 pt ink **+** to its right. The Work tab is gone; Inbox is no longer a tab.
+- **+**: tap opens New task (`PhoneCapture`) for the place you're in (Today →
+  today, a list → that list, Calendar → the day). Hold to speak
+  (`PhoneVoice`). Drag it (`PhoneMagicPlus`): an insertion line follows the
+  finger between rows; let go to add there; onto "Drop for Inbox" to add to
+  Inbox; on a list's left edge for a heading.
+- Pull down anywhere (Today, Lists, a list, Calendar) to search
+  (`PhoneSearch`): field + Cancel at the top, All/Open/Done/Notes filters,
+  matches highlighted in bold.
+- Settings opens as a sheet from Today's ⋯ menu (and Lists' ⋯).
+- Activity opens from the Today ring (the tab icon, long-press or the ring
+  in Today's header if present) and from Settings.
+- Focus is a full-screen dark page from Up next's ▶ or a task's ▶.
+
+### Mac
+- Inset sidebar (`Main`): traffic lights + Hide sidebar; Search ⌘K field;
+  Today (with its ring) and Calendar; "Lists" header with +; Inbox first with
+  its count, then lists with rings; footer: Settings, Trash, sync cloud.
+- Main column: page title, a quiet floating toolbar at top right (Filter,
+  Group by list, Show schedule ⌥⌘S, ⋯), and the bottom composer "New task, or
+  ask Openlist…" with dictate (⌃⇧⌥Space) and an ink + (⌘N).
+- Schedule panel slides in from the right on ⌥⌘S or a drag (Calendar's
+  "Not planned yet" is the full version).
+- ⌘K opens Search and commands (`MacCommand`).
+- Quick capture from any app (`MacCapture`, ⌃Space).
+
+### iPad
+`Pad`: sidebar like the Mac's (no traffic lights) + Today in the main
+column, ⋯ top right, ink + bottom right. Other pages follow the iPhone pages
+in the main column.
+
+## Model
+
+All new fields are optional or defaulted so CloudKit and older libraries
+keep working; library backups, export, MCP and the widget snapshot carry
+them.
+
+- **When** stays `Block.dueDate` (+ `includesTime`): the day you plan to do
+  it. A when-date in the past is not red; Today shows it (morning prompt
+  below) and its chip says "Yesterday"/the day in secondary ink.
+- **Deadline**: new `Block.deadline: Date?` (a day). Drawn with the flag
+  glyph, red when today or past ("Due today", "Due Mon"), else secondary.
+  The only red in a row.
+- **Someday**: new `Block.isSomeday: Bool`. Setting it clears `dueDate`;
+  setting a day clears it. Lists' "Someday" chip lists them.
+- **Tonight**: new `Block.isEvening: Bool`: the evening of its `dueDate`
+  ("Tonight · After 18:00"). Today ends with a quiet Tonight section.
+- **Flag**: one flag. `isStarred` is the flag; a task with a priority reads
+  as flagged; clearing the flag clears both. Priority disappears from every
+  UI (rows, detail, menus, filters, widgets, MCP keeps accepting it as flag).
+- **Source**: new `Block.sourceData` (`TaskSource`: kind — shareSheet, voice,
+  quickCapture, safari/browser, linear, slack, mail, meeting, agent — plus
+  optional title and URL). Shown as "Share sheet · 2 h ago" in Inbox, as a
+  link chip ("Linear · OPS-142") in task detail, and attached by Mac quick
+  capture ("From Safari …").
+- **Repeat**: `Recurrence.anchor` already covers "Next one counts from: The
+  schedule / When I finish". Add `isPaused`. Moving one occurrence of a
+  repeating task asks `PhoneRepeatMove`'s question (Just this time / Repeat on
+  <day> from now on / Cancel).
+- **Agent changes** (Mac): a local, unsynced log of what an MCP agent
+  changed (added, moved, edited, completed), with what's needed to undo each.
+  Today shows `MacAgentReview`'s banner and per-row "Claude" badge + undo.
+- **Lists**: Inbox is the system list (`isSystemInbox`): first, can't be
+  renamed, deleted, moved or archived.
+
+## Screens and acceptance
+
+Each line is done when the app matches the artboard (layout, sizes, words,
+states) in light and dark, at AX text sizes without clipping, with
+VoiceOver labels as the artboard's `aria-label`s, and the interaction works
+on device.
+
+### iPhone (390×844 artboards)
+1. `PhoneToday` — Today: ⋯ (View options: group, show done, settings),
+   34 pt title, calendar events of the day as `10:30  Coffee Habits with
+   Manar` lines with the calendar's 3 px bar, "3 to file" pill → Inbox, Up
+   next block (eyebrow `Next · 14:00 · 90 min`, 17/700 title, ▶ in a 44 pt
+   well → Focus), rows (open ring 22, title 16, trailing time or red
+   deadline), Tonight section (moon + "Tonight"), "Done today" fold.
+2. `PhoneSwipeDate` — Date sheet (swipe right on a row or tap its date):
+   title + current label, Today/Tonight/Tomorrow/Someday tiles, 2-week grid
+   with busy dots (1–3 dots from that day's tasks and events), Deadline row,
+   type field "Type a date or time" that shows what it understood, repeat and
+   reminder buttons. One tap sets and closes; toast with Undo.
+3. `PhoneInbox` — Filing card (Inbox's "File 3 tasks", Today's "3 to file"):
+   progress dashes (1 of 3), card with source eyebrow, title, note,
+   "Suggested" list + day chips (tap to change), Snooze / Tap to change /
+   File; "File all as suggested" (✦) top right.
+4. `PhoneLists` — Lists: + new list; Inbox card first ("3 to file"); 2-column
+   tiles with ring + name; Someday and Done chips.
+5. `PhoneList` — A list: back, share, ⋯; ring + title; summary; headings;
+   rows with secondary dates; "Archived · OpenRay 0.8 · 6 tasks" fold; notes
+   (documents) as cards.
+6. `PhoneInboxList` — Inbox document: tray icon title, ink "File 3 tasks"
+   button, rows with source meta, notes card.
+7. `PhoneTask` — Task: ⌄ close, ⋯; ring checkbox + 30 pt title; property
+   chips (date, list, labels, source link, Flagged, +); note; steps with
+   "Add a step"; footer "Created Tuesday", Trash, ▶ Focus.
+8. `PhoneFocus` — Focus (dark): minimise ⌄, title, ring timer 18:42 "then a
+   5-min break", pomodoro dots (2 of 4), Stop / Pause / Skip, current step
+   card "Outline the three pillars · Step 4 of 5" with its checkbox.
+9. `PhoneCalendar` — Calendar: + new time block, title, "Next 7 days · pinch
+   for hours", day sections (Today Sat 5 …) with events (time + bar) and
+   tasks; pinch zooms into the hour timeline.
+10. `PhoneCapture` — New task sheet over the keyboard: title with inline
+    tokens (`mon 9am` date, `@Ho` list completion), understood date line,
+    list suggestions, toolbar (date, list, label, flag, note), mic, ink ✓.
+11. `PhoneVoice` — Voice: Listening + waveform, live transcript (understood
+    part in ink, rest grey), parsed preview card (task with list chip and
+    steps), note card, stop, "Add task, 3 steps and note".
+12. `PhoneSearch` — Pull-down search (see IA).
+13. `PhoneActivity` — Activity: back, title, "6-day streak", ink heatmap,
+    "Search finished tasks", day card "4 done" with times.
+14. `PhoneSettings` — Settings sheet: Appearance, Swipe actions; Notifications,
+    App icon badge, Working hours, Labels, Auto-save voice tasks; iCloud,
+    Spotlight and Siri, Export as Markdown, Backups, Trash; footer "Openlist
+    2030 · open source". Drop settings that only mirror the system.
+15. `PhoneTrash` — Trash: "Kept for 30 days", rows with kind · list · when and
+    a restore button, ⋯ (Empty Trash).
+16. `PhoneLabels` — Flag and labels sheet: Flagged switch (red), label chips
+    (selected ink with ✓), New label.
+17. `PhoneRepeat` — Repeat and remind sheet: Repeat/Remind segments;
+    Never/Every day/Weekdays/Every week (chosen days)/Every month (on the
+    5th); weekday dots; Next one counts from (The schedule/When I finish);
+    "Next: Monday 7 December. You can tick it off early." + Pause.
+18. `PhoneListStyle` — List appearance sheet: cover with ring + name and
+    change-cover button, 11 colour swatches, 10 symbols, Move / Template /
+    delete.
+19. `PhoneTodayDark` — Dark appearance of Today.
+20. `PhoneMagicPlus` — Drag + to place (see IA).
+21. `PhoneSelect` — Swipe left selects; tap others; drag down the right
+    edge to select many; "3 selected" + Done; bottom bar complete, date,
+    move, flag, delete.
+22. `PhoneComplete` — Finishing: tap → tick springs in with a light haptic
+    and soft click → row stays dimmed with a 5 s undo ring (tap to undo) →
+    slides away into "Done today". Reduce Motion: fades, no slide.
+23. `PhoneLongPress` — Long press: lifted row, menu with Today/Tonight/
+    Tmrw/More tiles, Move to list…, Flag, Start focus, Copy link, Move to
+    Trash (red).
+24. `PhoneMorning` — First open of a day with yesterday's leftovers: card
+    "Good morning. 3 left from yesterday." with their titles, Move all to
+    today / One by one.
+25. `PhoneDraft` — Suggested steps for a new list or task title, made on
+    device: dashed rings, × and ✓ per step, Keep all / Dismiss, "Suggested
+    from the title · on this iPhone".
+26. `PhoneRepeatMove` — Moving a repeating task (see Model).
+27. `Pad` — iPad Today (see IA).
+
+### Mac (1440×900 unless noted)
+28. `Main` — Today with the date panel open on a row: row hover shows date
+    chip, flag and ⋯; open row is white with an ink date chip.
+29. `OneClickDate` — The date panel's behaviour (prototype; read its script):
+    type box parses `fri 3pm`, `tomorrow`, `next week`, `tonight`,
+    `someday`, weekday names; preview line with ↵; quick tiles; 14-day grid
+    with busy dots; Deadline row; repeat/reminder; "Type "3pm" for a time ·
+    esc". Enter or a tap applies and closes; toast "Moved to Fri 11 · 15:00"
+    with Undo for 4 s. Keys: D opens, 1–7 next days, ⌫ clears, esc closes.
+30. `MacInbox` — Inbox (prototype; read its script): selected capture
+    expands into a white card with the suggestion button (✦ Home · Mon 7 ↵)
+    and other lists keyed 1–9, snooze (moon) and trash; "File all as
+    suggested"; "Everything's filed" empty state; key legend (↑↓ move, ↵ file
+    as suggested, 1–9 file into, D date, S snooze); toast with Undo.
+31. `MacList` — A list: ring + 40 pt title, summary, headings, expanded task
+    card (date chip, red deadline chip, note, steps), slash menu (Task [],
+    Heading #, Image, File), archived fold, notes card with task count;
+    toolbar share/link/⋯.
+32. `MacFocus` — Focus (dark, full window): ring timer, pomodoro dots, Stop/
+    Pause (Space)/Skip, list eyebrow + title, steps checklist; Shrink to menu
+    bar.
+33. `MacCapture` — Quick capture panel over any app: tokens (@Travel list in
+    its colour wash, `today` date), dictate, "From Safari" page attachment
+    (×), list and date chips, ↵ add / ⇧↵ add and open; hint bar (⌥ attaches
+    the page you're on, @ list, # label, ! flag, paste lines for many tasks).
+34. `MacCommand` — ⌘K: search field + esc, Tasks / Notes / With the selected
+    task (Change date D, Plan for today P, Move to list… L).
+35. `MacCalendar` — Week grid (Mon–Sun, 09:00–17:00), events, striped busy,
+    tasks as blocks, now line, drop target ("Drop · 11:00"), "Pinch to
+    zoom", ‹ ›; right rail "Free until 14:00" suggestion with Start 45 min,
+    "Not planned yet" with estimates and Plan (place everything in free time).
+36. `MacActivity` — 12-week heatmap with counts, "Last 12 weeks · 6-day
+    streak", Fewer/More legend; day card with search.
+37. `MacSettings` (1040×720) — General (Appearance Light/Dark/Auto, Quick
+    capture ⌃Space, Voice capture ⌃⇧⌥Space, Save spoken tasks without
+    review, Show in menu bar, Show tasks in Spotlight and Siri), Hours,
+    Notifications, Labels, Agents, Data and sync.
+38. `MacMeeting` — Meeting notes: recorded on this Mac, filed in Inbox;
+    Summary, Action items (with dates and a File button), Your notes,
+    Transcript.
+39. `MacAgentReview` — Agent changes on Today (see Model).
+40. `Widgets` (1440×1040) — Today (ring + Next), Up next (with list),
+    Quick add (+ and mic), Activity (heatmap + streak), List, Agenda (day
+    with events and "No time yet"), Live Activity (Pomodoro 2 of 4 · 18:42),
+    Dynamic Island, "Say tasks" control.
+
+## Workflow
+
+- Integration branch `openlist-2030`. Each session works on its own branch
+  in its own worktree, cut from it, and merges `openlist-2030` in before
+  handing back.
+- One iPhone simulator only: iPhone 18 Pro Max
+  `7A9CA008-D5E2-4C8B-990C-0271E4F3C902`. Take the lock before using it
+  (`until mkdir /tmp/openlist-2030-sim.lock 2>/dev/null; do sleep 20; done`,
+  release with `rmdir`), and pass `OPENLIST_IOS_UDID=<that id>` to
+  `Tools/run-ios-checks.sh` so it doesn't create a simulator. Don't create
+  simulators. iPad checks: shut the iPhone down first and boot one of the
+  existing iPads, then shut it down again.
+- Keep the repo's checks green for what you touch (`Tools/check.sh`, the
+  `Tools/run-*-checks.sh` for touched areas, `Tools/run-ios-checks.sh`).
+  Update tests and checks that encode the old design.
+- Each finished milestone is reviewed (GitHub Copilot, Gemini 4 Neon)
+  against this plan and the artboards before it merges.

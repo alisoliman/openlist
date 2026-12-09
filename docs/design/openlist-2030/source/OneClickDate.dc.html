@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Change a date</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#111214}a:hover{color:#111214}
+button{font-family:inherit;cursor:pointer;transition:background .12s ease,transform .1s ease,filter .12s ease}
+button:active{transform:scale(.96)}
+button:disabled{cursor:default}
+.hv:hover{filter:brightness(.94)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</helmet>
+<div style="width:1100px;height:900px;box-sizing:border-box;padding:56px 64px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:#111214;background:#EEECE9;background-image:radial-gradient(600px 460px at 92% 0%,rgba(255,255,255,.18),transparent 70%);position:relative">
+  <div style="font-size:13px;font-weight:600;color:#111214">Prototype, press Play</div>
+  <h1 style="margin:6px 0 0;font-size:40px;font-weight:700;letter-spacing:-.025em;line-height:1.05">Change a date</h1>
+  <p style="margin:10px 0 0;font-size:15px;color:#63656B;max-width:560px;line-height:1.45">Click a task’s date. Type, or tap a day: one tap sets it.</p>
+
+  <ul style="list-style:none;margin:28px 0 0;padding:6px;width:560px;box-sizing:border-box;display:flex;flex-direction:column;border-radius:22px;background:rgba(255,255,255,.66);backdrop-filter:blur(28px) saturate(1.6);border:1px solid rgba(255,255,255,.8);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 20px 50px rgba(30,30,60,.07)">
+    <sc-for list="{{tasks}}" as="t" hint-placeholder-count="5">
+      <li style="display:flex;align-items:center;gap:14px;height:56px;padding:0 8px 0 14px;border-radius:14px;background:{{t.rowBg}}">
+        <button aria-label="Complete" style="width:20px;height:20px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button>
+        <span style="flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.title}}</span>
+        <button class="hv" onClick="{{t.toggle}}" aria-expanded="{{t.open}}" aria-label="Date: {{t.label}}" style="height:30px;padding:0 10px;border-radius:15px;border:0;background:{{t.chipBg}};color:{{t.chipColor}};font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18"/></svg>{{t.label}}</button>
+      </li>
+    </sc-for>
+  </ul>
+
+  <sc-if value="{{isOpen}}" hint-placeholder-val="{{false}}">
+    <div role="dialog" aria-label="Change date" style="position:absolute;left:640px;top:{{popTop}}px;width:380px;box-sizing:border-box;padding:14px;border-radius:22px;background:rgba(255,255,255,.92);backdrop-filter:blur(30px) saturate(1.7);border:1px solid rgba(255,255,255,.95);box-shadow:0 1px 2px rgba(17,18,20,.06),0 24px 60px rgba(30,30,60,.18);display:flex;flex-direction:column;gap:12px">
+      <label style="display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border-radius:14px;background:rgba(17,18,20,.05);font-size:15px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#63656B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>
+        <span class="sr">Type a date</span>
+        <input value="{{typed}}" onChange="{{onType}}" onKeyDown="{{onKey}}" placeholder="fri 3pm, next week, tonight…" style="flex:1;min-width:0;border:0;background:transparent;outline:none;font:inherit;color:#111214">
+      </label>
+      <sc-if value="{{hasPreview}}" hint-placeholder-val="{{false}}">
+        <button onClick="{{applyTyped}}" style="margin-top:-6px;height:36px;padding:0 12px;border-radius:12px;border:0;background:rgba(17,18,20,.1);color:#111214;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between">
+          <span>{{preview}}</span><span style="font-size:12px;font-weight:500;opacity:.8">↵</span></button>
+      </sc-if>
+
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
+        <sc-for list="{{quick}}" as="q" hint-placeholder-count="4">
+          <button class="hv" onClick="{{q.pick}}" style="height:54px;border-radius:14px;border:0;background:{{q.bg}};color:{{q.color}};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px">
+            <span style="font-size:12px;font-weight:600;white-space:nowrap">{{q.name}}</span>
+            <span style="font-size:10px;opacity:.65">{{q.sub}}</span>
+          </button>
+        </sc-for>
+      </div>
+
+      <div>
+        <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;font-size:11px;font-weight:500;color:#63656B;padding-bottom:4px">
+          <span>S</span><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px">
+          <sc-for list="{{grid}}" as="g" hint-placeholder-count="14">
+            <button class="hv" onClick="{{g.pick}}" disabled="{{g.past}}" aria-label="{{g.aria}}" style="height:44px;border-radius:22px;border:0;background:{{g.bg}};color:{{g.color}};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:15px;font-weight:{{g.weight}}">
+              <span>{{g.num}}</span>
+              <span style="display:flex;gap:2px;height:4px"><sc-for list="{{g.dots}}" as="d" hint-placeholder-count="0"><span style="width:4px;height:4px;border-radius:50%;background:{{g.dot}}"></span></sc-for></span>
+            </button>
+          </sc-for>
+        </div>
+      </div>
+
+      <button style="display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:12px;border:0;background:transparent;box-shadow:inset 0 0 0 1px rgba(17,18,20,.1);font-size:14px;color:#111214;text-align:left;width:100%"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#C2362F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg><span style="flex:1">Deadline</span><span style="color:#63656B">None</span></button>
+      <div style="display:flex;align-items:center;gap:2px;border-top:1px solid rgba(17,18,20,.07);padding-top:8px;margin:0 -4px -4px">
+        <button class="hv" aria-label="Repeat" title="Repeat" style="width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:#4A4C52;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></svg></button>
+        <button class="hv" aria-label="Reminder" title="Reminder" style="width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:#4A4C52;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></button>
+        <span style="flex:1;text-align:right;font-size:12px;color:#63656B;padding-right:6px">Type “3pm” for a time · esc</span>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{toast}}" hint-placeholder-val="{{false}}">
+    <div role="status" style="position:absolute;left:64px;bottom:48px;display:flex;align-items:center;gap:14px;height:48px;padding:0 6px 0 18px;border-radius:24px;background:#111214;color:#fff;font-size:14px;box-shadow:0 18px 40px rgba(0,0,0,.25)">
+      <span>{{toastText}}</span>
+      <button onClick="{{undo}}" aria-label="Undo" title="Undo  ⌘Z" style="width:36px;height:36px;border-radius:18px;border:0;background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1100,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = {
+      open: 'b', typed: '', toast: null, prev: null,
+      tasks: [
+        { id: 'a', title: 'Reply to Manar about the property documents', off: 0, time: null },
+        { id: 'b', title: 'Ship OpenRay 0.9 release notes', off: 0, time: null },
+        { id: 'c', title: 'Book Lisbon flights', off: -1, time: null },
+        { id: 'd', title: 'Pair the new Zigbee sensor in the hallway', off: 0, time: '18:00' },
+        { id: 'e', title: 'Prep 1:1 notes for the SE community', off: 'someday', time: null }
+      ]
+    };
+  }
+  wk(off) { return ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'][((off % 7) + 7) % 7]; }
+  long(off) { return ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][((off % 7) + 7) % 7]; }
+  dnum(off) { const d = 5 + off; return d < 1 ? 30 + d : d > 31 ? d - 31 : d; }
+  label(t) {
+    const o = t.off;
+    const s = o === null ? 'No date' : o === 'someday' ? 'Someday' : o === 'tonight' ? 'Tonight' : o === -1 ? 'Yesterday' : o === 0 ? 'Today' : o === 1 ? 'Tomorrow' : this.wk(o) + ' ' + this.dnum(o);
+    return t.time && typeof o === 'number' ? s + ' · ' + t.time : s;
+  }
+  update(id, patch, close) {
+    const t = this.state.tasks.find((x) => x.id === id);
+    const prev = { id, off: t.off, time: t.time };
+    const nt = { ...t, ...patch };
+    const tasks = this.state.tasks.map((x) => (x.id === id ? nt : x));
+    const st = { tasks, prev };
+    if (close) {
+      Object.assign(st, { open: null, typed: '', toast: 'Moved to ' + this.label(nt) });
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.setState({ toast: null }), 4000);
+    }
+    this.setState(st);
+  }
+  parse(s) {
+    s = s.trim().toLowerCase();
+    if (!s) return null;
+    let time = null;
+    const m = s.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/);
+    if (m && (m[3] || m[2])) {
+      let h = parseInt(m[1], 10); if (m[3] === 'pm' && h < 12) h += 12; if (m[3] === 'am' && h === 12) h = 0;
+      time = String(h).padStart(2, '0') + ':' + (m[2] || '00');
+      s = s.slice(0, m.index).trim();
+    }
+    let off;
+    if (!s) off = 0;
+    else if (s.startsWith('tod')) off = 0;
+    else if (s.startsWith('tom')) off = 1;
+    else if (s.startsWith('some')) off = 'someday';
+    else if (s.startsWith('toni') || s.startsWith('eve')) off = 'tonight';
+    else if (s.startsWith('next w')) off = 9;
+    else {
+      const i = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'].findIndex((n) => s.replace('next ', '').startsWith(n));
+      if (i < 0) return null;
+      off = s.startsWith('next ') ? i + 7 : (i === 0 ? 7 : i);
+    }
+    return { off, time: off === 'someday' ? null : time };
+  }
+  describe(r) {
+    if (r.off === 'someday') return 'Someday';
+    if (r.off === 'tonight') return 'Tonight';
+    const day = r.off === 0 ? 'Today' : r.off === 1 ? 'Tomorrow' : this.long(r.off) + ' ' + this.dnum(r.off) + ' December';
+    return day + (r.time ? ', ' + r.time : '');
+  }
+  componentWillUnmount() { clearTimeout(this.timer); }
+  renderVals() {
+    const { open, tasks, typed, toast } = this.state;
+    const idx = tasks.findIndex((x) => x.id === open);
+    const cur = idx >= 0 ? tasks[idx] : null;
+    const parsed = this.parse(typed);
+    const load = { 0: 3, 1: 1, 2: 3, 3: 2, 5: 1, 8: 2, 9: 1, 12: 1 };
+    const sel = (o) => !!cur && cur.off === o;
+    const quickDefs = [
+      { name: 'Today', sub: 'Sat 5', off: 0, icon: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v2M12 21v2M1 12h2M21 12h2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4' },
+      { name: 'Tomorrow', sub: 'Sun 6', off: 1, icon: 'M17 18a5 5 0 0 0-10 0M12 2v7M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M8 6l4-4 4 4' },
+      { name: 'Tonight', sub: 'After 18:00', off: 'tonight', icon: '' },
+      { name: 'Someday', sub: 'No rush', off: 'someday', icon: 'M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z' }
+    ];
+    const grid = [];
+    for (let o = 0; o <= 13; o++) {
+      const past = o < 0, s = sel(o), today = o === 0, n = load[o] || 0;
+      grid.push({
+        num: this.dnum(o), past,
+        aria: this.long(o) + ' ' + this.dnum(o) + (n ? ', ' + n + ' tasks' : ''),
+        bg: s ? '#111214' : 'transparent',
+        color: s ? '#FFFFFF' : today ? '#111214' : '#111214',
+        weight: s || today ? 700 : 500,
+        dot: s ? '#FFFFFF' : '#B4B6BB',
+        dots: past ? [] : Array.from({ length: Math.min(n, 3) }, (_, i) => i),
+        pick: () => cur && this.update(cur.id, { off: o }, true)
+      });
+    }
+    return {
+      typed, toast: !!toast, toastText: toast || '',
+      isOpen: !!cur,
+      popTop: Math.min(188 + (idx < 0 ? 0 : idx) * 56, 420),
+      hasPreview: !!parsed, preview: parsed ? this.describe(parsed) : '',
+      onType: (e) => this.setState({ typed: e.target.value }),
+      onKey: (e) => {
+        if (e.key === 'Escape') this.setState({ open: null, typed: '' });
+        if (e.key === 'Enter' && cur && parsed) this.update(cur.id, parsed, true);
+      },
+      applyTyped: () => cur && parsed && this.update(cur.id, parsed, true),
+      clear: () => cur && this.update(cur.id, { off: null, time: null }, true),
+      undo: () => {
+        const p = this.state.prev; if (!p) return;
+        this.setState({ tasks: this.state.tasks.map((x) => (x.id === p.id ? { ...x, off: p.off, time: p.time } : x)), toast: null, prev: null });
+      },
+      quick: quickDefs.map((q) => ({
+        ...q,
+        bg: sel(q.off) ? '#111214' : 'rgba(17,18,20,.05)',
+        color: sel(q.off) ? '#FFFFFF' : '#111214',
+        pick: () => cur && this.update(cur.id, { off: q.off, time: q.off === 'someday' ? null : cur.time }, true)
+      })),
+      grid,
+      times: [null, '09:00', '14:00', '18:00'].map((tm) => {
+        const on = !!cur && cur.time === tm;
+        return {
+          label: tm || 'Any time',
+          bg: on ? '#111214' : 'rgba(17,18,20,.05)',
+          color: on ? '#FFFFFF' : '#111214',
+          pick: () => cur && this.update(cur.id, { time: tm, off: typeof cur.off === 'number' && cur.off >= 0 ? cur.off : 0 }, false)
+        };
+      }),
+      tasks: tasks.map((t) => {
+        const isOpen = open === t.id, overdue = t.off === -1, none = t.off === null;
+        return {
+          ...t, open: isOpen, label: this.label(t),
+          rowBg: isOpen ? '#FFFFFF' : 'transparent',
+          chipBg: isOpen ? '#111214' : overdue ? 'rgba(194,54,47,.08)' : 'rgba(17,18,20,.05)',
+          chipColor: isOpen ? '#FFFFFF' : overdue ? '#C2362F' : none ? '#63656B' : '#111214',
+          toggle: () => this.setState({ open: isOpen ? null : t.id, typed: '' })
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>
