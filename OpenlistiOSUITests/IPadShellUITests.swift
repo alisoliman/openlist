@@ -176,7 +176,12 @@ final class IPadShellUITests: XCTestCase {
         // Another row picked in the list takes the column's place.
         app.buttons["Book the ryokan"].tap()
         expectTitle("Book the ryokan", in: app)
-        app.buttons["column.close"].tap()
+        // Scrolled, the column's compact bar keeps its ×.
+        app.screen("screen.taskDetail").swipeUp()
+        let close = app.buttons["column.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertEqual(close.label, "Close")
+        close.tap()
         app.waitForScreenToClose("screen.taskDetail")
         app.waitForScreen("screen.list")
 

@@ -89,19 +89,29 @@ extension OLPageBar where Leading == EmptyView {
 /// compact bar its chevron once the page scrolls.
 struct OLRoundBackButton: View {
     let title: String
-    /// ‹, or ⌄ for a page that closes downward (a task's).
+    /// ‹, or ⌄ for a page that closes downward (a task's), or × for one that
+    /// closes beside its page (an iPad's task column).
     var symbol = "chevron.left"
+    /// Its name where it isn't "Back to …", and its identifier.
+    var label: String?
+    var identifier = "page.back"
     let action: () -> Void
 
-    init(_ title: String, symbol: String = "chevron.left", action: @escaping () -> Void) {
+    init(_ title: String, symbol: String = "chevron.left", label: String? = nil, identifier: String = "page.back",
+         action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
+        self.label = label
+        self.identifier = identifier
         self.action = action
     }
 
     var body: some View {
-        OLRoundButton(symbol, label: "Back to \(title)", identifier: "page.back", action: action)
-            .modifier(OLScreenBackMark(title: title, action: action))
+        OLRoundButton(symbol, label: label ?? "Back to \(title)", identifier: identifier, action: action)
+            // The compact bar's own way back keeps a page's other glyph, name
+            // and identifier; a plain way back's stays as it was.
+            .modifier(OLScreenBackMark(title: title, action: action, symbol: symbol, label: label,
+                                       identifier: identifier == "page.back" ? nil : identifier))
     }
 }
 
@@ -415,6 +425,9 @@ struct OLPageRows<Item: Identifiable, Row: View>: View where Item.ID: Equatable 
 private struct OLScreenBackMark: ViewModifier {
     let title: String
     let action: () -> Void
+    var symbol = "chevron.left"
+    var label: String?
+    var identifier: String?
     @State private var bottom: CGFloat = 0
 
     func body(content: Content) -> some View {
@@ -422,7 +435,9 @@ private struct OLScreenBackMark: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(OLScreenTitleMark.space)).maxY } action: {
                 bottom = $0
             }
-            .preference(key: OLScreenBackKey.self, value: OLScreenBack(title: title, bottom: bottom, action: action))
+            .preference(key: OLScreenBackKey.self,
+                        value: OLScreenBack(title: title, bottom: bottom, action: action, symbol: symbol, label: label,
+                                            identifier: identifier))
     }
 }
 

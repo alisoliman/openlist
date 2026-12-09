@@ -248,8 +248,16 @@ nonisolated struct OLScreenBack: Equatable {
     let title: String
     let bottom: CGFloat
     let action: () -> Void
+    /// The way back's glyph, and its name and identifier where they aren't
+    /// "Back to …" (an iPad task column's ×, "Close").
+    var symbol = "chevron.left"
+    var label: String?
+    var identifier: String?
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.title == rhs.title && lhs.bottom == rhs.bottom }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title && lhs.bottom == rhs.bottom && lhs.symbol == rhs.symbol && lhs.label == rhs.label
+            && lhs.identifier == rhs.identifier
+    }
 }
 
 nonisolated struct OLScreenBackKey: PreferenceKey {
@@ -351,16 +359,17 @@ struct OLCompactBar: View {
             HStack(spacing: 0) {
                 if let back {
                     Button { back.action() } label: {
-                        Image(systemName: "chevron.left")
+                        Image(systemName: back.symbol)
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(OL.accentText)
                             .frame(width: 44, height: 44)
                             .contentShape(.rect)
                     }
                     .buttonStyle(OLPressStyle())
-                    .accessibilityLabel("Back to \(back.title)")
+                    .accessibilityLabel(back.label ?? "Back to \(back.title)")
+                    .accessibilityIdentifier(back.identifier ?? "", isEnabled: back.identifier != nil)
                     .accessibilityShowsLargeContentViewer {
-                        Label(back.title, systemImage: "chevron.left")
+                        Label(back.label ?? back.title, systemImage: back.symbol)
                     }
                 }
                 Spacer(minLength: 0)
