@@ -464,7 +464,7 @@ final class Workbench {
     /// Ids each flash key still has to clear when its timer fires.
     @ObservationIgnored private var flashPending: [String: Set<UUID>] = [:]
     @ObservationIgnored private var trayTask: Task<Void, Never>?
-    @ObservationIgnored private var undoObservers: [NSObjectProtocol] = []
+    @ObservationIgnored nonisolated(unsafe) private var undoObservers: [NSObjectProtocol] = []
     /// The system's Reduce Motion, kept current while Openlist runs so the
     /// style follows the setting at once rather than at the next change of
     /// Openlist's own.
@@ -488,6 +488,7 @@ final class Workbench {
     deinit {
         if let focusQuitObserver { NotificationCenter.default.removeObserver(focusQuitObserver) }
         if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
+        for observer in undoObservers { NotificationCenter.default.removeObserver(observer) }
     }
 
     init(store: Store, navigator: Navigator, settings: AppSettings, calendar: CalendarCoordinator,
