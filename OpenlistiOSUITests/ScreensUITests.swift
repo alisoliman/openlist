@@ -866,7 +866,7 @@ final class ScreensUITests: XCTestCase {
         for _ in 0..<3 { app.swipeUp() }
         sleep(1)
         snap(app, "today-scrolled")
-        let dock = app.otherElements["Tabs"]
+        let dock = app.otherElements["Main"]
         XCTAssertTrue(dock.exists)
         // The tab bar's 6 pt padding sits between its buttons and the capsule's edge.
         let gap = dock.frame.minY - lastRow.frame.maxY

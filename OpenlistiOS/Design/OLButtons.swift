@@ -240,7 +240,7 @@ struct OLButtonStyle: ButtonStyle {
             }
             .contentShape(.hoverEffect, shape)
             .contentShape(.rect)
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !style.reduceMotion ? OLStyle.pressScale : 1)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
             .hoverEffect(.lift, isEnabled: isEnabled)
     }
@@ -364,7 +364,7 @@ struct OLOutlineButtonStyle: ButtonStyle {
             }
             .contentShape(shape)
             .contentShape(.hoverEffect, shape)
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !style.reduceMotion ? OLStyle.pressScale : 1)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
             .hoverEffect(.highlight, isEnabled: isEnabled)
     }

@@ -311,10 +311,17 @@ struct OLTaskChipRow<DueControl: View>: View {
     @State private var valueFrame: CGRect?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.olRowDensity) private var density
+    @Environment(\.olStyle) private var style
 
     /// The value: a bare star is the flag, at the title's end instead.
     private var value: OLTrailing? { trailing?.tone == .star && trailing?.text == nil ? nil : trailing }
     private var showsFlag: Bool {
+        Self.showsFlag(state: state, starred: starred, priority: priority, trailing: trailing)
+    }
+
+    /// The flag at the title's end: a flagged or prioritised task's, or a
+    /// bare star value's, until it's done.
+    static func showsFlag(state: OLCheck, starred: Bool, priority: TaskPriority, trailing: OLTrailing?) -> Bool {
         state != .done && (starred || priority != .none || (trailing?.tone == .star && trailing?.text == nil))
     }
     private var under: Bool { dynamicTypeSize.isAccessibilitySize }
@@ -326,7 +333,8 @@ struct OLTaskChipRow<DueControl: View>: View {
                 .opacity(dwell == nil ? 1 : 0.55)
             if let dwell {
                 OLUndoCountdown(window: dwell, title: title, action: onToggle)
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                    // Grows in; under Reduce Motion it only fades.
+                    .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
             }
         }
         .padding(.leading, OLMetrics.taskIndent(depth))
@@ -355,7 +363,8 @@ struct OLTaskChipRow<DueControl: View>: View {
                 if let subtitle {
                     OLTaskSource(text: subtitle, icon: subtitleIcon, accent: subtitleAccent)
                 }
-                if under, let value { valueView(value) }
+                // The countdown takes the value's place at every size.
+                if under, dwell == nil, let value { valueView(value) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !under, dwell == nil, let value { valueView(value) }
@@ -431,8 +440,7 @@ struct OLUndoCountdown: View {
     var body: some View {
         Button(action: action) {
             TimelineView(.animation) { context in
-                let total = max(0.1, window.upperBound.timeIntervalSince(window.lowerBound))
-                let left = min(1, max(0, window.upperBound.timeIntervalSince(context.date) / total))
+                let left = Self.left(of: window, at: context.date)
                 ZStack {
                     Circle().fill(OL.card)
                     Circle().stroke(OL.line, lineWidth: 2)
@@ -453,6 +461,13 @@ struct OLUndoCountdown: View {
         .padding(.vertical, -8)
         .accessibilityLabel("Undo completing \(title)")
         .accessibilityIdentifier("row.undo")
+    }
+
+    /// How much of the undo window is left at `date`, 1 to 0: the ring
+    /// drains as the tick nears its write.
+    static func left(of window: ClosedRange<Date>, at date: Date) -> Double {
+        let total = max(0.1, window.upperBound.timeIntervalSince(window.lowerBound))
+        return min(1, max(0, window.upperBound.timeIntervalSince(date) / total))
     }
 }
 

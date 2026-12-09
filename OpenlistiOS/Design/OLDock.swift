@@ -47,7 +47,10 @@ struct OLDock: View {
         .background { OLGlassCapsule(fill: OL.Tint.dock, rim: OL.Tint.dockRim) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
-        .accessibilityLabel("Tabs")
+        .accessibilityLabel("Main")
+        // A tab changed from elsewhere (a link, the Inbox from Today) moves
+        // the well too, not only a tap on it.
+        .animation(style.fading(OLStyle.snappy), value: tab)
     }
 
     private func tabButton(_ item: PhoneTab) -> some View {

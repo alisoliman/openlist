@@ -12,7 +12,7 @@ struct TodaySkeleton: View {
 
     var body: some View {
         OLSkeletonState(.rows(3), title: "No tasks yet",
-                        message: "What’s due, planned or flagged today gathers here.",
+                        message: "What’s due or planned today gathers here.",
                         actionTitle: "Add a task", action: add)
     }
 }

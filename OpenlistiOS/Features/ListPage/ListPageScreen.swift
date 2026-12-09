@@ -293,7 +293,7 @@ struct ListPageScreen: View {
             label()
         }
         .buttonStyle(OLPressStyle())
-        .accessibilityLabel("List options")
+        .accessibilityLabel("More")
         .accessibilityIdentifier("list.options")
     }
 }
