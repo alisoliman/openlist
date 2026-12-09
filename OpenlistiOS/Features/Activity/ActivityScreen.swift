@@ -6,25 +6,25 @@
 import SwiftData
 import SwiftUI
 
-/// Activity, pushed from Today or Settings, as a dashboard
-/// (docs/design/ios-taste/A.md; Health's metric template): the twelve weeks'
-/// count as the hero with the streak beside it, the weeks as the Mac's
-/// heatmap, whose days also pick a day, what was done on the picked day, and
-/// Recent changes, the newest with Undo while this session can take it back.
+/// Activity (`PhoneActivity`), from the Today ring (a long press on the
+/// Today tab) and Settings: back, "Activity" and the streak under it, the
+/// last twelve weeks as an ink heatmap (a column a week, today outlined)
+/// whose days pick the day below, "Search finished tasks", and the day's
+/// card: "4 done", its date, and what was done with when. The heatmap
+/// fades in a week at a time the first time it shows; the streak and the
+/// day's count roll.
 struct ActivityScreen: View {
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olStyle) private var style
     @State private var heatmap: ActivityHeatmap?
     @State private var heatmapCache = ActivityHeatmapCache()
     /// The saved history couldn't be read: the page says so, with Try
     /// Again, rather than look as if nothing was done.
     @State private var unreadable = false
-    @State private var changes: [ActivityChange] = []
     /// The picked day; nil for today.
     @State private var day: Date?
-    /// Recent changes' card is wide enough for each change's time to sit
-    /// at its trailing edge, as the day's done rows set theirs.
-    @State private var wideChanges = false
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var query = ""
+    @FocusState private var searching: Bool
 
     var body: some View {
         let navigator = env.navigator
@@ -32,31 +32,44 @@ struct ActivityScreen: View {
         let calendar = env.settings.calendar
         let today = calendar.startOfDay(for: now)
         let selected = day ?? today
-        OLScreen(identifier: PhoneRoute.activity.screenIdentifier, mode: .dashboard) {
-            OLTopBar { OLBackButton(env.backTitle(for: .activity)) { navigator.pop() } }
+        OLScreen(identifier: PhoneRoute.activity.screenIdentifier) {
+            VStack(alignment: .leading, spacing: 0) {
+                OLPageBar {
+                    OLRoundBackButton(env.backTitle(for: .activity)) { navigator.pop() }
+                } trailing: {}
+                OLTitle("Activity")
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 8)
+                if let heatmap {
+                    Text(summary(heatmap))
+                        .font(.subheadline)
+                        .foregroundStyle(OL.muted)
+                        .contentTransition(.numericText(value: Double(heatmap.streak)))
+                        .animation(style.fading(OLStyle.snappy), value: heatmap.streak)
+                        .padding(.horizontal, OLMetrics.contentInset)
+                        .padding(.top, 4)
+                        .accessibilityIdentifier("activity.summary")
+                }
+            }
         } content: {
-            OLHeader("Activity")
             if let heatmap {
-                hero(heatmap, today: today, selected: selected, calendar: calendar)
-                    .padding(.top, OLMetrics.headerGap)
-                dayGroup(heatmap: heatmap, day: selected, today: today, now: now)
+                ActivityGrid(heatmap: heatmap, selection: selected, today: today) { picked in
+                    withAnimation(style.fading(OLStyle.snappy)) { day = picked == today ? nil : picked }
+                }
+                .padding(.top, 22)
+                searchField
+                    .padding(.top, 20)
+                if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    dayCard(heatmap: heatmap, day: selected, today: today, now: now)
+                        .padding(.top, 12)
+                } else {
+                    results(heatmap: heatmap, now: now)
+                        .padding(.top, 12)
+                }
             } else if unreadable {
                 OLLoadFailure("Couldn’t read saved activity.", retry: reload)
                     .padding(.top, 40)
                     .accessibilityIdentifier("activity.unreadable")
-            }
-            if !changes.isEmpty {
-                OLGroup("Recent changes") {
-                    let trailingTimes = wideChanges && !typeSize.isAccessibilitySize
-                    VStack(spacing: 0) {
-                        ForEach(Array(changes.enumerated()), id: \.element.id) { index, change in
-                            changeRow(change, undoable: index == 0 && canUndo(change), now: now, trailingTime: trailingTimes)
-                                .overlay(alignment: .top) { OLSeparatorLine(separator: index == 0 ? .none : .plain) }
-                        }
-                    }
-                    .onGeometryChange(for: Bool.self) { $0.size.width >= Self.trailingTimeWidth } action: { wideChanges = $0 }
-                    .olCard()
-                }
             }
         }
         .onAppear(perform: reload)
@@ -64,127 +77,160 @@ struct ActivityScreen: View {
         .onChange(of: env.remoteChangeCount) { reload() }
     }
 
+    /// "6-day streak", or with none, how many in the twelve weeks.
     private func summary(_ heatmap: ActivityHeatmap) -> String {
-        let total = "\(heatmap.total) done in 12 weeks"
-        return heatmap.streak > 0 ? "\(heatmap.streak)-day streak · \(total)" : total
+        if heatmap.streak > 0 { return "\(heatmap.streak)-day streak" }
+        return heatmap.total == 0 ? "Nothing done yet" : "\(heatmap.total) done in 12 weeks"
     }
 
-    /// The hero card: the twelve weeks' count at display size with the
-    /// streak a step smaller beside it, both in ink as every dashboard's
-    /// figures are, and the weeks as the Mac's heatmap, whose days pick the
-    /// day below. Where the card is wide (an iPad), the figures stand to the
-    /// left of the grid at the Mac's size; narrower, over it, the grid
-    /// sharing the card's width out. VoiceOver reads the figures as one
-    /// line, the summary.
-    private func hero(_ heatmap: ActivityHeatmap, today: Date, selected: Date, calendar: Calendar) -> some View {
-        let pick: (Date) -> Void = { day = $0 == today ? nil : $0 }
-        return OLCard(spacing: 18) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 18) {
-                        totalMetric(heatmap)
-                        if heatmap.streak > 0 { streakMetric(heatmap, alignment: .leading) }
-                    }
-                    .fixedSize()
-                    .modifier(SummaryElement(label: summary(heatmap)))
-                    Spacer(minLength: 0)
-                    OLActivityHeatmap(heatmap: heatmap, selection: selected, today: today,
-                                      cell: OLActivityHeatmap.maxCell, pick: pick)
+    // MARK: Search
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(OL.muted)
+            TextField("Search finished tasks", text: $query,
+                      prompt: Text("Search finished tasks").foregroundStyle(OL.muted))
+                .font(.subheadline)
+                .foregroundStyle(OL.ink)
+                .focused($searching)
+                .submitLabel(.search)
+                .accessibilityIdentifier("activity.search")
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(OL.lineStrong)
+                        .frame(width: 32, height: 32)
                 }
-                VStack(alignment: .leading, spacing: 18) {
-                    figures(heatmap)
-                    OLActivityHeatmap(heatmap: heatmap, selection: selected, today: today, pick: pick)
-                }
-            }
-            if heatmap.total == 0 {
-                Text("Nothing done yet. Each task you complete shades its day.")
-                    .font(OLFont.note)
-                    .foregroundStyle(OL.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                .buttonStyle(OLPressStyle())
+                .accessibilityLabel("Clear search")
             }
         }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 44)
+        .background(OL.Tint.glass.color, in: .capsule)
+        .contentShape(.capsule)
+        .onTapGesture { searching = true }
     }
 
-    private func totalMetric(_ heatmap: ActivityHeatmap) -> OLHeroMetric {
-        OLHeroMetric(heatmap.total, unit: "done", label: "in 12 weeks")
-    }
-
-    private func streakMetric(_ heatmap: ActivityHeatmap, alignment: HorizontalAlignment) -> OLHeroMetric {
-        OLHeroMetric(heatmap.streak, unit: heatmap.streak == 1 ? "day" : "days", label: "Streak", scale: .stat,
-                     alignment: alignment)
-    }
-
-    private func figures(_ heatmap: ActivityHeatmap) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .lastTextBaseline, spacing: 16) {
-                totalMetric(heatmap)
-                Spacer(minLength: 0)
-                if heatmap.streak > 0 { streakMetric(heatmap, alignment: .trailing) }
+    /// Every finished task in the twelve weeks whose title has the words,
+    /// newest first, with the day and time it was done.
+    private func results(heatmap: ActivityHeatmap, now: Date) -> some View {
+        let calendar = env.settings.calendar
+        let found = Self.finished(matching: query, in: heatmap)
+        return card {
+            header(found.isEmpty ? "None found" : found.count == 1 ? "1 found" : "\(found.count) found",
+                   count: found.count, detail: "in 12 weeks")
+        } rows: {
+            ForEach(found) { item in
+                let offset = TaskWhen.dayOffset(from: now, to: item.date, calendar: calendar)
+                doneRow(item, time: "\(TaskWhen.shortDay(item.date, offset: offset, now: now, calendar: calendar)) · \(CompactText.clock(item.date, calendar: calendar))")
             }
-            VStack(alignment: .leading, spacing: 12) {
-                totalMetric(heatmap)
-                if heatmap.streak > 0 { streakMetric(heatmap, alignment: .leading) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .modifier(SummaryElement(label: summary(heatmap)))
+        .accessibilityIdentifier("activity.results")
+    }
+
+    /// The finished tasks in the twelve weeks whose titles hold every word
+    /// of `query`, whatever their case and accents, newest first.
+    static func finished(matching query: String, in heatmap: ActivityHeatmap) -> [ActivityCompletion] {
+        func folded(_ text: String) -> String { text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        let words = folded(query).split(separator: " ").map(String.init)
+        guard !words.isEmpty else { return [] }
+        return heatmap.days.flatMap(\.completions)
+            .filter { item in words.allSatisfy { folded(item.title).contains($0) } }
+            .sorted { $0.date > $1.date }
     }
 
     // MARK: The picked day
 
-    private func dayGroup(heatmap: ActivityHeatmap, day: Date, today: Date, now: Date) -> some View {
+    private func dayCard(heatmap: ActivityHeatmap, day: Date, today: Date, now: Date) -> some View {
         let calendar = env.settings.calendar
         let entry = heatmap.days.first { calendar.isDate($0.id, inSameDayAs: day) }
-        let done = (entry?.completions ?? []).sorted { $0.date > $1.date }
-        let title = day == today ? "Today" : OLFormat.eyebrowDate(day, calendar: calendar)
+        let done = (entry?.completions ?? []).sorted { $0.date < $1.date }
         let count = entry?.count ?? 0
-        return OLGroup(title) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(count)")
-                    .font(OLFont.statSmall)
-                    .foregroundStyle(OL.ink)
-                    .contentTransition(.numericText(value: Double(count)))
-                Text("done").font(OLFont.unit)
-            }
-            .accessibilityElement(children: .combine)
-        } content: {
+        return card {
+            header("\(count) done", count: count, detail: OLFormat.eyebrowDate(day, calendar: calendar))
+        } rows: {
             if done.isEmpty {
                 Text(day == today ? "Nothing done yet today." : "Nothing done this day.")
-                    .font(OLFont.note)
+                    .font(.subheadline)
                     .foregroundStyle(OL.muted)
-                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .overlay(alignment: .top) { Rectangle().fill(OL.line).frame(height: 1) }
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(done.enumerated()), id: \.element.id) { index, item in
-                        doneRow(item, separator: index == 0 ? .none : .task(nested: false))
-                    }
+                ForEach(done) { item in
+                    doneRow(item, time: CompactText.clock(item.date, calendar: calendar))
                 }
-                .olCard()
             }
         }
+        .id(day)
+        .transition(.opacity)
         .accessibilityIdentifier("activity.day")
     }
 
-    private func doneRow(_ item: ActivityCompletion, separator: OLSeparator) -> some View {
+    private func card(@ViewBuilder header: () -> some View, @ViewBuilder rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header()
+            VStack(spacing: 0) { rows() }
+                .padding(.top, 10)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .background(OL.Tint.panel.color, in: .rect(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal, OLMetrics.contentInset - 4)
+    }
+
+    /// "4 done" over the day's name, "Saturday 5 December".
+    private func header(_ title: String, count: Int, detail: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                headerTitle(title, count: count)
+                Spacer(minLength: 8)
+                headerDetail(detail)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                headerTitle(title, count: count)
+                headerDetail(detail)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func headerTitle(_ title: String, count: Int) -> some View {
+        Text(title)
+            .font(.title3.weight(.semibold))
+            .tracking(-0.3)
+            .foregroundStyle(OL.ink)
+            .contentTransition(.numericText(value: Double(count)))
+    }
+
+    private func headerDetail(_ text: String) -> some View {
+        Text(text)
+            .font(OLFont.meta)
+            .foregroundStyle(OL.muted)
+    }
+
+    private func doneRow(_ item: ActivityCompletion, time: String) -> some View {
         let task = item.taskID.flatMap { env.store.block(id: $0) }
         return Button {
             if let task { env.navigator.open(.taskDetail(task.id)) }
         } label: {
-            HStack(spacing: 14) {
-                OLCheckmark(state: .done)
+            HStack(spacing: 12) {
+                OLCheckmark(state: .done, size: 20)
                 Text(item.title.isEmpty ? "Untitled" : item.title)
-                    .font(OLFont.rowTitle)
+                    .font(.subheadline)
                     .foregroundStyle(OL.ink)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(CompactText.clock(item.date, calendar: env.settings.calendar))
+                Text(time)
                     .font(OLFont.trailing)
                     .foregroundStyle(OL.muted)
             }
-            .padding(.vertical, 13)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 52)
-            .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
+            .padding(.vertical, 8)
+            .frame(minHeight: 48)
+            .overlay(alignment: .top) { Rectangle().fill(OL.line).frame(height: 1) }
             .contentShape(.rect)
         }
         .buttonStyle(OLRowPressStyle())
@@ -192,160 +238,104 @@ struct ActivityScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: Recent changes
-
-    /// From this wide, a change's time goes to the row's trailing edge: an
-    /// iPad's column, where under the words it would sit a long way from
-    /// the Undo it belongs with.
-    private nonisolated static let trailingTimeWidth: CGFloat = 520
-
-    private func changeRow(_ change: ActivityChange, undoable: Bool, now: Date, trailingTime: Bool) -> some View {
-        let ago = ActivityChange.ago(change.date, now: now)
-        return HStack(spacing: 12) {
-            Group {
-                if trailingTime {
-                    HStack(alignment: .firstTextBaseline, spacing: 16) {
-                        Text(change.text)
-                            .font(OLFont.note)
-                            .foregroundStyle(OL.ink)
-                            .lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(ago)
-                            .font(OLFont.trailing)
-                            .foregroundStyle(OL.muted)
-                            .fixedSize()
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(change.text)
-                            .font(OLFont.note)
-                            .foregroundStyle(OL.ink)
-                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        Text(ago)
-                            .font(OLFont.meta)
-                            .foregroundStyle(OL.muted)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            if undoable {
-                OLChipButton(OLChip("Undo", small: true, tint: OL.accentText)) { env.actions.undoLatest() }
-                    .accessibilityLabel("Undo \(change.text)")
-                    .accessibilityIdentifier("activity.undo")
-            }
-        }
-        .padding(.vertical, 11)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 62)
-    }
-
-    /// The newest row is this session's latest step, which it can still undo:
-    /// a saved change from the moment of that step, or up to its completion
-    /// dwell after, or the work session a start made; never another device's
-    /// change since.
-    private func canUndo(_ change: ActivityChange) -> Bool {
-        guard let latest = env.actions.latest else { return false }
-        // Work started: the row of the session that start made, while the
-        // start can still be taken back whole.
-        guard change.isSaved else {
-            return Date.now.timeIntervalSince(latest.at) <= PhoneActions.startUndoWindow
-                && latest.sessionID.map { $0.uuidString == change.id } ?? false
-        }
-        let delay = change.date.timeIntervalSince(latest.at)
-        return delay >= -2 && delay <= env.actions.dwell + 5
-    }
-
     private func reload() {
         let now = env.now
         // Saves that leave the completion history alone keep the heatmap.
         do {
-            if try heatmapCache.refresh(store: env.store, now: now, calendar: env.settings.calendar) { heatmap = heatmapCache.heatmap }
+            if try heatmapCache.refresh(store: env.store, now: now, calendar: env.settings.calendar) {
+                heatmap = heatmapCache.heatmap
+            }
             unreadable = false
         } catch {
             heatmapCache = ActivityHeatmapCache()
             heatmap = nil
             unreadable = true
         }
-        changes = ActivityChange.recent(in: env.store, now: now)
     }
 }
 
-/// The hero's figures as one VoiceOver line: "6-day streak · 81 done in 12
-/// weeks".
-private struct SummaryElement: ViewModifier {
-    let label: String
+/// `PhoneActivity`'s heatmap: twelve columns of weeks, their days down
+/// them, each a rounded square shaded in ink by how many were done
+/// (`ActivityBand`), today outlined in ink, the picked day ringed. No labels:
+/// to VoiceOver each day is a button ("Saturday 5 December, 4 done"). It
+/// fades in a week at a time the first time it shows (at once with Reduce
+/// Motion).
+struct ActivityGrid: View {
+    let heatmap: ActivityHeatmap
+    let selection: Date
+    let today: Date
+    let pick: (Date) -> Void
+    @Environment(\.olStyle) private var style
+    @State private var shownWeeks = 0
 
-    func body(content: Content) -> some View {
-        content
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
-            .accessibilityAddTraits(.isStaticText)
-            .accessibilityIdentifier("activity.summary")
-    }
-}
+    static let gap: CGFloat = 5
 
-/// One row of Recent changes: what happened, in a sentence, and when.
-struct ActivityChange: Identifiable, Equatable {
-    let id: String
-    let text: String
-    let date: Date
-    /// A saved change, rather than work started, which no step undoes.
-    var isSaved = true
+    private var weeks: Int { Int((Double(heatmap.days.count) / 7).rounded(.up)) }
 
-    /// The newest saved changes, a step's events as one row, with work
-    /// started and resumed, which no saved event records.
-    @MainActor
-    static func recent(in store: Store, now: Date, limit: Int = 8) -> [ActivityChange] {
-        var rows: [ActivityChange] = []
-        var batches: Set<UUID> = []
-        for event in store.recentActivity(limit: 60) {
-            if let batch = event.batchID {
-                guard batches.insert(batch).inserted else { continue }
+    var body: some View {
+        Grid(horizontalSpacing: Self.gap, verticalSpacing: Self.gap) {
+            ForEach(0..<7, id: \.self) { row in
+                GridRow {
+                    ForEach(0..<weeks, id: \.self) { week in
+                        let index = week * 7 + row
+                        Group {
+                            if index < heatmap.days.count {
+                                cell(heatmap.days[index])
+                            } else {
+                                Color.clear.aspectRatio(1, contentMode: .fit).accessibilityHidden(true)
+                            }
+                        }
+                        .opacity(week < shownWeeks ? 1 : 0)
+                    }
+                }
             }
-            rows.append(ActivityChange(id: event.id.uuidString, text: sentence(for: event), date: event.timestamp))
         }
-        let sessions = store.workSessions().sorted { $0.startedAt < $1.startedAt }
-        var seen: Set<UUID> = []
-        for session in sessions where session.startedAt <= now {
-            let resumed = !seen.insert(session.occurrenceID).inserted
-            rows.append(ActivityChange(id: session.id.uuidString,
-                                       text: "\(resumed ? "Resumed" : "Started") \(session.title)", date: session.startedAt,
-                                       isSaved: false))
-        }
-        return Array(rows.sorted { $0.date > $1.date }.prefix(limit))
-    }
-
-    static func sentence(for event: ActivityEvent) -> String {
-        let title = event.title.isEmpty ? "Untitled" : event.title
-        switch event.kind {
-        case .created: return event.change?.copy == nil ? "Added \(title)" : "Duplicated \(title)"
-        case .completed: return "Completed \(title)"
-        case .reopened: return "Reopened \(title)"
-        case .scheduled: return "Scheduled \(title)"
-        case .unscheduled: return "Cleared the date of \(title)"
-        case .moved:
-            if let list = event.change?.after?.listTitle { return "Moved \(title) to \(list)" }
-            return "Moved \(title)"
-        case .deleted: return "Trashed \(title)"
-        case .labeled: return "Labelled \(title)"
-        case .starred: return "Starred \(title)"
-        case .listCreated: return "Created the list \(title)"
-        case .listDeleted: return "Trashed the list \(title)"
-        case .noteAdded: return "Added a note to \(title)"
-        case .renamed: return "Renamed \(title)"
-        case .completionUndone: return "Undid completing \(title)"
-        case .restored: return "Restored \(title)"
+        .padding(.horizontal, OLMetrics.contentInset - 4)
+        .olFeedback(.selection, trigger: selection)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Completions over the last 12 weeks")
+        .accessibilityIdentifier("activity.heatmap")
+        .task {
+            guard shownWeeks == 0 else { return }
+            if style.reduceMotion {
+                withAnimation(OLStyle.crossFade) { shownWeeks = weeks }
+                return
+            }
+            for week in 1...max(1, weeks) {
+                withAnimation(.easeOut(duration: 0.25)) { shownWeeks = week }
+                try? await Task.sleep(for: .milliseconds(45))
+            }
         }
     }
 
-    /// "just now", "40 min ago", "3 hours ago", "yesterday", "4 days ago".
-    static func ago(_ date: Date, now: Date) -> String {
-        let seconds = max(0, now.timeIntervalSince(date))
-        switch seconds {
-        case ..<60: return "just now"
-        case ..<3600: return "\(Int(seconds / 60)) min ago"
-        default: return CompactText.ago(date, now: now)
+    private func cell(_ day: ActivityHeatmapDay) -> some View {
+        let isToday = day.id == today
+        let picked = day.id == selection && !isToday
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        return Button { pick(day.id) } label: {
+            shape
+                .fill(Self.fill(ActivityBand.level(day.count)))
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    if isToday || picked {
+                        shape.strokeBorder(OL.ink, lineWidth: 2).padding(-3)
+                    }
+                }
+                .contentShape(shape)
+        }
+        .buttonStyle(OLPressStyle(scale: 0.9))
+        .accessibilityLabel("\(day.id.formatted(.dateTime.weekday(.wide).day().month(.wide))), \(day.count) done")
+        .accessibilityAddTraits(day.id == selection ? .isSelected : [])
+    }
+
+    /// The canvas's five inks: .06, .18, .38, .65 and full.
+    static func fill(_ level: Int) -> Color {
+        switch level {
+        case 0: OL.ink.opacity(0.06)
+        case 1: OL.ink.opacity(0.18)
+        case 2: OL.ink.opacity(0.38)
+        case 3: OL.ink.opacity(0.65)
+        default: OL.ink
         }
     }
 }
