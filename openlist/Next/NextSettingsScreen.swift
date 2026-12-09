@@ -229,6 +229,20 @@ private struct NXSettingsGroups: View {
                                     isOn: $settings.confirmsBeforeDeletingLists)
                     NXSettingToggle(label: "Dock badge", hint: "Today's count on the Dock icon", isOn: $settings.showsDockBadge)
                 }
+                NXSettingsGroup(title: "Display") {
+                    NXSettingMenu(label: "Density", hint: "Row spacing in lists", value: settings.density.title,
+                                  entries: nxChoices(NextDensity.allCases, selection: $settings.density, title: \.title))
+                    NXSettingToggle(label: "Serif titles", hint: "Older screens' titles in Instrument Serif", isOn: $settings.serifTitles)
+                    NXSettingMenu(label: "Tasks filter", hint: "Type a query, or build a sentence from pills",
+                                  value: settings.tasksFilterStyle.title,
+                                  entries: nxChoices(TasksFilterStyle.allCases, selection: $settings.tasksFilterStyle, title: \.title))
+                    NXSettingMenu(label: "Motion", hint: "How lively completions, filing and transitions feel",
+                                  value: settings.motion.title,
+                                  entries: nxChoices(NextMotion.allCases, selection: $settings.motion, title: \.title))
+                    NXSettingMenu(label: "Undo window", hint: "How long a finished task stays in place",
+                                  value: "\(settings.undoDwellSeconds) s",
+                                  entries: nxChoices([2, 3, 5, 8], selection: $settings.undoDwellSeconds) { "\($0) seconds" })
+                }
             }
             if tabs.contains(.hours) {
                 // A list's Edit Hours in Settings… lands on its hours, open and in view.

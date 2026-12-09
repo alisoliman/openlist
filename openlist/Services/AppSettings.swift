@@ -208,7 +208,15 @@ final class AppSettings {
         density = NextDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .comfortable
         serifTitles = defaults.bool(forKey: Key.serifTitles)
         motion = NextMotion(rawValue: defaults.string(forKey: Key.motion) ?? "") ?? .restrained
+        #if os(macOS)
+        // The Mac's Settings no longer offers its own Reduce motion, which
+        // only mirrored the system's (MacSettings): only a launch argument,
+        // as review recordings pass, still turns it on there.
+        let launchReduces = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.reducesMotion]
+        reducesMotion = launchReduces as? Bool ?? (launchReduces as? String).map { ["YES", "1", "true"].contains($0) } ?? false
+        #else
         reducesMotion = defaults.bool(forKey: Key.reducesMotion)
+        #endif
         undoDwellSeconds = min(8, max(2, defaults.integer(forKey: Key.undoDwell)))
         tasksFilterStyle = TasksFilterStyle(rawValue: defaults.string(forKey: Key.tasksFilterStyle) ?? "") ?? .query
         playsHaptics = defaults.bool(forKey: Key.haptics)
