@@ -40,6 +40,8 @@ final class PhonePlusDrag {
     nonisolated static let gap: CGFloat = 52
     /// How near a list page's left edge a drop makes a heading.
     nonisolated static let headingEdge: CGFloat = 44
+    /// Over an empty page, below its bar and title.
+    nonisolated static let emptyPageTop: CGFloat = 160
 
     func lift() {
         isLifted = true
@@ -54,8 +56,19 @@ final class PhonePlusDrag {
             target = .inbox
             return
         }
-        guard let scope, let first = rows.first, let last = rows.last,
-              point.y > first.frame.minY - 60, point.y < last.frame.maxY + 90 else {
+        guard let scope else {
+            target = nil
+            return
+        }
+        // An empty page takes it anywhere over its body, under its title:
+        // the first task, or on a list's left edge, its first heading.
+        guard let first = rows.first, let last = rows.last else {
+            let overPage = point.y > Self.emptyPageTop && point.y < home.minY - 40
+            target = overPage ? .gap(scope: scope, before: nil, after: nil,
+                                     heading: headings && point.x < Self.headingEdge) : nil
+            return
+        }
+        guard point.y > first.frame.minY - 60, point.y < last.frame.maxY + 90 else {
             target = nil
             return
         }
@@ -164,4 +177,18 @@ private struct PhoneDropGap: ViewModifier {
 extension View {
     /// Parts for the dragged + where its task would go (`PhoneMagicPlus`).
     func phoneDropGap(_ id: UUID) -> some View { modifier(PhoneDropGap(id: id)) }
+}
+
+extension PhonePlusDrag {
+    /// What dragging the + does, as VoiceOver actions on it: "Add to
+    /// Inbox", and on a list's page, "New heading" at its end.
+    static func spokenActions(on route: PhoneRoute, inboxListID: UUID?) -> [(name: String, request: CaptureRequest)] {
+        var actions = [(name: "Add to Inbox", request: CaptureRequest(listID: inboxListID))]
+        if case let .list(id) = route {
+            var heading = CaptureRequest(listID: id)
+            heading.makesHeading = true
+            actions.append((name: "New heading", request: heading))
+        }
+        return actions
+    }
 }

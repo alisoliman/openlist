@@ -8,6 +8,8 @@ struct OLCaptureButton: UIViewRepresentable {
     /// The + held and dragged (`PhoneMagicPlus`): lifted, moved to a point
     /// in the window, dropped there, or let go without a drop.
     var drag: OLPlusDragHandlers?
+    /// What dragging the + does, for VoiceOver: "Add to Inbox", "New heading".
+    var actions: [OLPlusAction] = []
     let typeTask: () -> Void
 
     func makeUIView(context: Context) -> CaptureControl { CaptureControl() }
@@ -26,9 +28,14 @@ struct OLCaptureButton: UIViewRepresentable {
             }
         }
         if control.hold.isEnabled != (sayTasks != nil) { control.hold.isEnabled = sayTasks != nil }
-        control.accessibilityCustomActions = sayTasks == nil ? [] : [
+        control.accessibilityCustomActions = (sayTasks == nil ? [] : [
             UIAccessibilityCustomAction(name: "Say tasks", target: control, selector: #selector(CaptureControl.accessibilitySayTasks))
-        ]
+        ]) + actions.map { action in
+            UIAccessibilityCustomAction(name: action.name) { _ in
+                action.perform()
+                return true
+            }
+        }
     }
 
     final class CaptureControl: UIControl {
@@ -141,6 +148,12 @@ struct OLCaptureButton: UIViewRepresentable {
             return true
         }
     }
+}
+
+/// One of the +'s VoiceOver actions, for what only dragging it does.
+struct OLPlusAction {
+    let name: String
+    let perform: () -> Void
 }
 
 /// What the + tells as it's held and dragged (`PhoneMagicPlus`): points in

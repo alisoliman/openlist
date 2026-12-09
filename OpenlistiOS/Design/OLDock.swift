@@ -174,7 +174,7 @@ struct OLDock: View {
                 .contentShape(.circle)
                 .accessibilityHidden(true)
             OLCaptureButton(label: captureLabel, isPressed: $capturePressed, sayTasks: captureByVoice,
-                            drag: plus.handlers, typeTask: capture)
+                            drag: plus.handlers, actions: plus.actions, typeTask: capture)
         }
         .frame(width: OLMetrics.dockHeight, height: OLMetrics.dockHeight)
         .background {
@@ -197,6 +197,8 @@ struct OLDockPlus {
     /// Over "Drop for Inbox".
     var inboxTargeted = false
     var handlers: OLPlusDragHandlers?
+    /// VoiceOver's way to what dragging does.
+    var actions: [OLPlusAction] = []
     var reportHome: (CGRect) -> Void = { _ in }
     var reportInbox: (CGRect) -> Void = { _ in }
 }
