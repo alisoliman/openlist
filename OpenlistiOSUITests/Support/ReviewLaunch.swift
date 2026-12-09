@@ -98,9 +98,21 @@ extension XCUIApplication {
     /// `list.options`, `inbox.more`), by its title.
     func pickFromMenu(_ menu: String, _ item: String, file: StaticString = #filePath, line: UInt = #line) {
         buttons[menu].tap()
-        let choice = buttons[item].firstMatch
-        XCTAssertTrue(choice.waitForExistence(timeout: 5), "\(menu) has no \(item)", file: file, line: line)
+        // The menu's item, not a button of the page under it by the same
+        // name (the dock's Lists): the menu is drawn last, over the page.
+        let matches = buttons.matching(NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH 'dock.')", item))
+        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 5), "\(menu) has no \(item)", file: file, line: line)
+        let choice = matches.allElementsBoundByIndex.last(where: \.isHittable) ?? matches.firstMatch
         choice.tap()
+    }
+
+    /// Waits for the Inbox's ink button to say how many captures wait:
+    /// "File 6 tasks".
+    @discardableResult
+    func waitForInboxToFile(_ count: Int, timeout: TimeInterval = 5) -> Bool {
+        let label = count == 1 ? "File 1 task" : "File \(count) tasks"
+        let said = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: buttons["inbox.triage"])
+        return XCTWaiter().wait(for: [said], timeout: timeout) == .completed
     }
 
     /// Today's hours: Calendar, then today's name, which zooms into them.
@@ -114,7 +126,9 @@ extension XCUIApplication {
 
     /// Puts an open menu away, as a tap beside it does.
     func dismissMenu() {
-        coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+        // Low and to the left, clear of the menu hung from a ⋯ at the top
+        // right; the tap that puts a menu away goes no further.
+        coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.85)).tap()
     }
 
     /// Settings, from Today's ⋯.

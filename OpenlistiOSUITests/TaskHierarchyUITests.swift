@@ -53,7 +53,7 @@ final class TaskHierarchyUITests: XCTestCase {
         XCTAssertTrue(completed.exists)
         XCTAssertGreaterThan(child.frame.minX, parent.frame.minX)
         XCTAssertGreaterThan(child.frame.minY, parent.frame.minY)
-        XCTAssertTrue(inbox.staticTexts["6 to triage"].exists)
+        XCTAssertEqual(inbox.buttons["inbox.triage"].label, "File 6 tasks")
         snapshot(app, "inbox-expanded-subtasks")
         disclosure.tap()
         XCTAssertTrue(child.waitForNonExistence(timeout: 5))

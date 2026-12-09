@@ -325,7 +325,7 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(shows("Return the library books"), "A tap on a row shows its card")
         app.buttons["triage.later"].tap()
         XCTAssertTrue(shows("Gift ideas for Mika’s birthday"), "Skip moves on to the next row")
-        XCTAssertTrue(app.staticTexts["5 to triage"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.waitForInboxToFile(5))
         app.buttons["triage.done"].tap()
         XCTAssertTrue(shows("Send Jun the photos from Nara"), "Past the last row, the first still to triage comes")
     }

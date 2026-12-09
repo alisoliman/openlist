@@ -99,7 +99,8 @@ struct ListsScreen: View {
                 let query = library.findQuery
                 Menu("Labels", systemImage: "tag") {
                     ForEach(library.labels) { label in
-                        Button(label.name) { navigator.open(.find(query.key(for: label))) }
+                        let key = query.key(for: label)
+                        Button(key) { navigator.open(.find(key)) }
                     }
                 }
             }

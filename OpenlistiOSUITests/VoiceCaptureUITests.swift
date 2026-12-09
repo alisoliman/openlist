@@ -42,12 +42,12 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
         app.buttons["capture.voiceDone"].tap()
         app.waitForScreenToClose("screen.capture")
-        XCTAssertTrue(app.staticTexts["8 to triage"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.waitForInboxToFile(8))
         XCTAssertTrue(app.buttons["Water the ferns"].exists)
         XCTAssertTrue(app.buttons["Buy compost"].exists)
         XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
-        XCTAssertTrue(app.staticTexts["6 to triage"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.waitForInboxToFile(6))
         XCTAssertFalse(app.buttons["Water the ferns"].exists)
         XCTAssertFalse(app.buttons["Buy compost"].exists)
     }
@@ -84,7 +84,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
         app.screen("screen.capture").buttons["Cancel"].tap()
         app.waitForScreenToClose("screen.capture")
-        XCTAssertTrue(app.staticTexts["7 to triage"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.waitForInboxToFile(7))
     }
 
     func testReviewMultipleTasksDoesNotSaveBeforeAdd() {

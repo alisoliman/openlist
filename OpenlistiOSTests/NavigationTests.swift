@@ -318,6 +318,7 @@ struct NavigationTests {
 
         navigator.show(.triage(.inbox))
         #expect(navigator.cover == .triage)
+        #expect(navigator.tab == .lists && navigator.listsPath == [.inbox], "Triage closes onto the Inbox")
     }
 
     /// Triage opens on the pass asked for, and asked for the other while

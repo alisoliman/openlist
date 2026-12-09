@@ -48,29 +48,40 @@ final class ScreensUITests: XCTestCase {
         let open = NSPredicate(format: "label BEGINSWITH 'Complete '")
         var ticked = 0
         // Ticks whichever open task can be tapped: the last tick's message
-        // stays up in UI tests and can cover the next row, low on Today
-        // under its ring and Now card, and a row leaving has no frame.
-        var tries = 0
-        while app.buttons.matching(open).count > 0, ticked < 25, tries < 50 {
-            tries += 1
-            let rows = app.buttons.matching(open).allElementsBoundByIndex.filter {
-                $0.exists && $0.frame.width > 1 && $0.frame.height > 1
+        // stays up in UI tests and can cover the next row, and a row leaving
+        // has no frame. Up next's task isn't among the rows: its ▶ and
+        // Working's Done finish it, and the next session takes its place.
+        for _ in 0..<8 {
+            var tries = 0
+            while app.buttons.matching(open).count > 0, ticked < 25, tries < 50 {
+                tries += 1
+                let rows = app.buttons.matching(open).allElementsBoundByIndex.filter {
+                    $0.exists && $0.frame.width > 1 && $0.frame.height > 1
+                }
+                guard let first = rows.first else {
+                    usleep(300_000)
+                    continue
+                }
+                // On the page and not under the tray, else the page scrolls to it.
+                if let next = rows.first(where: { app.frame.contains($0.frame) && $0.isHittable }) {
+                    next.tap()
+                    ticked += 1
+                } else if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
+                    app.dismissTray()
+                } else if first.frame.minY < app.frame.midY {
+                    app.swipeDown()
+                } else {
+                    app.swipeUp()
+                }
             }
-            guard let first = rows.first else {
-                usleep(300_000)
-                continue
-            }
-            // On the page and not under the tray, else the page scrolls to it.
-            if let next = rows.first(where: { app.frame.contains($0.frame) && $0.isHittable }) {
-                next.tap()
-                ticked += 1
-            } else if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
-                app.dismissTray()
-            } else if first.frame.minY < app.frame.midY {
-                app.swipeDown()
-            } else {
-                app.swipeUp()
-            }
+            let play = app.buttons["today.upNext.play"]
+            guard play.exists else { break }
+            for _ in 0..<3 where !play.isHittable { app.swipeDown() }
+            play.tap()
+            app.waitForScreen("screen.working", timeout: 20)
+            app.buttons["working.done"].tap()
+            app.waitForScreenToClose("screen.working")
+            app.waitForScreen("screen.today")
         }
         XCTAssertTrue(app.staticTexts["All done for today."].waitForExistence(timeout: 15))
         snap(app, "today-clear")
@@ -735,7 +746,11 @@ final class ScreensUITests: XCTestCase {
     func testFindLabelAndDone() {
         let app = launch(environment: ["OpenlistOpenRoute": "lists"])
         app.waitForScreen("screen.lists", timeout: 20)
-        app.buttons["#travel"].tap()
+        // The labels are in Lists' ⋯.
+        app.pickFromMenu("lists.more", "Labels")
+        let travel = app.buttons["#travel"]
+        XCTAssertTrue(travel.waitForExistence(timeout: 5))
+        travel.tap()
         app.waitForScreen("screen.find")
         // Every #travel task is in one list: the header names it once.
         XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))

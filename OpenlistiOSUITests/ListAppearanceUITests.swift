@@ -1,8 +1,8 @@
 import XCTest
 
-/// A list's Icon & colour, from its page: the tile and the menu open it, any
-/// emoji from the field, a colour and a suggestion show at once, and the
-/// list keeps them.
+/// A list's Icon & colour, from its page: the ring (the list's icon, in
+/// its colour) and the menu open it, any emoji from the field, a colour and
+/// a suggestion show at once, and the list keeps them.
 final class ListAppearanceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -13,7 +13,7 @@ final class ListAppearanceUITests: XCTestCase {
         app.waitForScreen("screen.list", timeout: 30)
         let tile = app.buttons["list.icon"]
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
-        XCTAssertEqual(tile.value as? String, "🗻")
+        XCTAssertEqual(tile.value as? String, "Violet", "The ring wears the list's colour")
         tile.tap()
 
         let field = app.textFields["appearance.emoji"]
@@ -42,12 +42,12 @@ final class ListAppearanceUITests: XCTestCase {
         XCTAssertFalse(app.buttons["appearance.colour.violet"].isSelected)
         app.buttons["Done"].tap()
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
-        XCTAssertEqual(tile.value as? String, "🦊")
+        XCTAssertEqual(tile.value as? String, "Teal")
 
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
-        XCTAssertEqual(tile.value as? String, "🦊", "The list keeps its icon")
+        XCTAssertEqual(tile.value as? String, "Teal", "The list keeps its colour")
         app.buttons["list.options"].tap()
         // The menu's item, which shares its name with the tile.
         app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Icon & colour", "list.icon")).firstMatch.tap()

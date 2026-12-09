@@ -410,7 +410,10 @@ final class PhoneNavigator {
         case let .triage(mode):
             triageMode = mode
             if usesSidebar { return showTriageInDetail(mode) }
-            // Whatever is up closes first, inside present(cover:).
+            // Over the Inbox, which closing it comes back to. Whatever is
+            // up closes first, inside present(cover:).
+            tab = .lists
+            listsPath = [.inbox]
             present(cover: .triage)
         case .working:
             present(cover: .working)

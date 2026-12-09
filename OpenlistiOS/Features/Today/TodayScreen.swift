@@ -54,7 +54,7 @@ private struct TodayPage: View {
     @State private var completionHistory = ActivityHeatmapCache()
     @State private var completionHistoryUnreadable = false
     @State private var showsDone = false
-    @AppStorage("today.groupsByList") private var groupsByList = false
+    @AppStorage("today.groupsByList", store: ReviewSession.defaults) private var groupsByList = false
 
     var body: some View {
         let navigator = env.navigator

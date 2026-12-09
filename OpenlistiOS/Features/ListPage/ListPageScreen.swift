@@ -225,6 +225,9 @@ struct ListPageScreen: View {
             .buttonStyle(OLPressStyle(hover: .lift))
             .padding(-7)
             .accessibilityLabel("Icon & colour")
+            // Its colour: the ring is the list's icon now, its emoji no
+            // longer drawn (PLAN.md, "List icons").
+            .accessibilityValue(list.accent.title)
             .accessibilityIdentifier("list.icon")
         } else {
             OLInboxMark(size: 34)

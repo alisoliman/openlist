@@ -162,7 +162,7 @@ struct CalendarDay: Identifiable {
             guard !item.isDone else { return nil }
             let list = item.taskID.flatMap { env.store.block(id: $0) }.flatMap { library.list($0.listID) }
             return Line(id: item.id, title: item.title, start: item.start,
-                        colorHex: list.map { $0.isSystemInbox ? ListAccent.inboxHex : $0.accent.hex } ?? ListAccent.graphite.hex,
+                        colorHex: list.map { $0.isSystemInbox ? ListAccent.graphite.hex : $0.accent.hex } ?? ListAccent.graphite.hex,
                         taskID: item.taskID)
         }
         let slotted = Set(schedule.items.compactMap(\.taskID))
