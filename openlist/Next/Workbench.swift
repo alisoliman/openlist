@@ -29,6 +29,9 @@ struct TrayMessage: Identifiable, Equatable {
     var tone: TrayTone
     var undoable: Bool
     var destination: TrayDestination?
+    /// How long it stays, when not the Undo window's: the date panel's
+    /// toast stays 4 seconds.
+    var dwell: Double? = nil
 }
 
 /// One row of the session's change log shown under Activity › Changes.
@@ -98,6 +101,25 @@ final class Workbench {
             if !selection.isEmpty, !selection.isSubset(of: visibleIDs) { selection.formIntersection(visibleIDs) }
         }
     }
+
+    // MARK: Date panel and Today
+
+    /// The 2030 date panel, open on a row's or chip's tasks.
+    var datePanel: NXDatePanelRequest?
+    /// Where the panel's anchor is in the window, which it reports.
+    var datePanelAnchor: CGRect?
+    /// A key typed while the panel's type box didn't have the keyboard.
+    var datePanelSeed: NXDatePanelSeed?
+    /// Today's schedule, slid in from the right (⌥⌘S).
+    var showsTodaySchedule = false
+    /// Today's rows under their lists.
+    var groupsTodayByList = false
+    /// Today shows only flagged tasks.
+    var todayFlaggedOnly = false
+    /// Today leaves out what's done today.
+    var todayHidesDone = false
+    /// Asks Today's composer to take the keyboard (⌘N on Today).
+    var composerFocusRequest = 0
 
     // MARK: Row feedback
 
@@ -685,12 +707,12 @@ final class Workbench {
     // MARK: Tray
 
     func showTray(_ text: String, icon: String, tone: TrayTone = .neutral, undoable: Bool = false,
-                  destination: TrayDestination? = nil) {
-        let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination)
+                  destination: TrayDestination? = nil, dwell: Double? = nil) {
+        let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell)
         withAnimation(style.ease(320)) { tray = message }
         trayTask?.cancel()
         guard !trayHeld else { return }
-        dismissTray(message.id, after: style.dwell + 0.3)
+        dismissTray(message.id, after: (dwell ?? style.dwell) + 0.3)
     }
 
     /// The pointer came onto the tray or left it. On it, the tray stays;
@@ -700,7 +722,7 @@ final class Workbench {
         guard let message = tray, hovering != trayHeld else { return }
         trayHeld = hovering
         trayTask?.cancel()
-        if !hovering { dismissTray(message.id, after: style.dwell + 0.3) }
+        if !hovering { dismissTray(message.id, after: (message.dwell ?? style.dwell) + 0.3) }
     }
 
     private func dismissTray(_ id: TrayMessage.ID, after delay: Double) {
@@ -747,12 +769,12 @@ final class Workbench {
     /// target, so the whole entry leaves the stack with `removeAllActions(withTarget:)`.
     func snap(_ label: String, icon: String, tone: TrayTone, ids: [UUID], undoable: Bool = true,
               destination: TrayDestination? = nil, owner: AnyObject? = nil, showsTray: Bool = true,
-              using manager: UndoManager? = nil) {
+              using manager: UndoManager? = nil, trayText: String? = nil, dwell: Double? = nil) {
         let mark = record(label, icon: icon, tone: tone, ids: ids)
         mark.owner = owner
         if undoable { attach(mark, restores: false, using: manager) }
         if showsTray {
-            showTray(label, icon: icon, tone: tone, undoable: undoable, destination: destination)
+            showTray(trayText ?? label, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell)
         } else if undoable, tray?.undoable == true {
             // The tray still up would take this back, not its own change.
             withAnimation(style.ease(200)) { tray?.undoable = false }

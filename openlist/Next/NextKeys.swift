@@ -136,6 +136,13 @@ final class NextKeyHandler {
             return true
         }
 
+        // The date panel takes its keys first: Esc closes it; with its type
+        // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
+        if workbench.datePanel != nil, let handled = handleDatePanel(event, key: key, flags: flags,
+                                                                     isEditingText: isEditingText) {
+            return handled
+        }
+
         if flags == [.command, .shift] && chars == "k" && navigator.isCommandPaletteOpen {
             navigator.isCommandPaletteOpen = false
             return true
@@ -346,6 +353,35 @@ final class NextKeyHandler {
             return true
         }
         return handleSingleKey(key: key, chars: chars, shift: flags == .shift)
+    }
+
+    /// The date panel's keys, or nil to let the event go on as usual.
+    private func handleDatePanel(_ event: NSEvent, key: UInt16, flags: NSEvent.ModifierFlags, isEditingText: Bool) -> Bool? {
+        let workbench = env.workbench
+        if key == Key.escape {
+            workbench.closeDatePanel()
+            return true
+        }
+        // ⌘-keys and the type box's own typing go where they always do.
+        if flags.contains(.command) || isEditingText { return nil }
+        let chars = event.charactersIgnoringModifiers ?? ""
+        if event.isARepeat { return true }
+        if let digit = Int(chars), (1...7).contains(digit), flags.isEmpty {
+            workbench.pickDatePanelDay(digit)
+            return true
+        }
+        if key == Key.delete || key == Key.forwardDelete {
+            workbench.applyDatePanel(.none)
+            return true
+        }
+        // A letter, a digit past 7 or a colon starts the type box off.
+        if let typed = event.characters, !typed.isEmpty,
+           typed.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == ":" || $0 == " " }) {
+            workbench.datePanelSeed = NXDatePanelSeed(text: typed)
+            return true
+        }
+        // Nothing else reaches the rows behind it.
+        return true
     }
 
     /// Lines pasted as one: each line's words, a space between.
@@ -635,7 +671,10 @@ final class NextKeyHandler {
         case "m": workbench.schedule(ids, offset: 1)
         case "f": workbench.star(ids)
         case "p": workbench.plan(ids)
-        case "d": workbench.trash(ids)
+        // D changes the date, in the date panel by the focused row; ⌫ trashes.
+        case "d":
+            let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
+            workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
         // On the Inbox, snoozed until tomorrow, or with ⇧ until next week:
         // elsewhere a task's day or plan already says when it's for.
         case "s":
@@ -653,7 +692,7 @@ final class NextKeyHandler {
         case "g":
             workbench.beginGoChord()
         case "n":
-            workbench.openCapture()
+            workbench.newTask()
         case "/":
             env.navigator.isSearchOpen = true
         default:

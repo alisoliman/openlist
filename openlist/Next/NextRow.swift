@@ -298,6 +298,8 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(id) })
         .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
         .modifier(NXRowDrag(id: id, isEnabled: draggable))
+        // D's date panel hangs from the row it was pressed on.
+        .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .id(id)
     }
 
@@ -318,7 +320,7 @@ extension NXTaskRowChrome where Buttons == EmptyView {
 /// document, in this library's own payload: never text a line could take in.
 /// A selected row takes the rows selected alongside it, in screen order, as
 /// a line's grip does and as every other action acts on the selection.
-private struct NXRowDrag: ViewModifier {
+struct NXRowDrag: ViewModifier {
     @Environment(AppEnvironment.self) private var env
     let id: UUID
     let isEnabled: Bool
@@ -387,6 +389,10 @@ struct NXStrikeText: View {
     let closing: Bool
     let dimmed: Bool
     var size: CGFloat = NXEditor.bodyPointSize
+    /// A done title's colour, and its strike's; the 2030 rows set both in
+    /// the secondary ink.
+    var dimmedColor: Color = NX.ink(0.42)
+    var strikeColor: Color = NX.ink(0.36)
 
     var body: some View {
         // The design's 1.45 line height: the extra leading goes between lines
@@ -396,7 +402,7 @@ struct NXStrikeText: View {
         Text(text)
             .font(.system(size: size))
             .lineSpacing(leading)
-            .foregroundStyle(dimmed ? NX.ink(0.42) : NX.ink)
+            .foregroundStyle(dimmed ? dimmedColor : NX.ink)
             .fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .topLeading) {
                 GeometryReader { geo in
@@ -404,7 +410,7 @@ struct NXStrikeText: View {
                     // its width moves, as the design's: its colour changes at
                     // once, so a row reopened in its dwell undraws in grey.
                     Rectangle()
-                        .fill(closing ? style.accentMark : NX.ink(0.36))
+                        .fill(closing ? style.accentMark : strikeColor)
                         .frame(width: geo.size.width + 2, height: 1.5)
                         .mask(alignment: .leading) {
                             Capsule()
@@ -462,9 +468,10 @@ struct NXCheckbox: View {
                 // its outline's `border-color 160ms ease` whatever the Motion
                 // setting. Its inspector boxes ease only the fill, `background
                 // 200ms ease`, also whatever the setting.
+                // A tick is the ink's, settling or done (Openlist 2030).
                 Circle()
                     .animation(pops ? style.ease(200) : NX.ease(200)) {
-                        $0.foregroundStyle(filled ? (closing != nil ? style.accent : NX.green) : .clear)
+                        $0.foregroundStyle(filled ? NX.ink : .clear)
                     }
                 Circle()
                     .strokeBorder(lineWidth: 1.5)
@@ -477,7 +484,7 @@ struct NXCheckbox: View {
                 // On the accent while it settles, then on done's green.
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.6, weight: .heavy))
-                    .foregroundStyle(closing != nil ? style.onAccent : .white)
+                    .foregroundStyle(NX.onPrimary)
                     .animation(pops ? NX.ease(140) : nil) { $0.opacity(filled ? 1 : 0) }
                     .animation(pops ? NX.ease(200) : nil) { $0.scaleEffect(filled || !pops ? 1 : 0.3) }
                     .accessibilityHidden(true)
@@ -594,22 +601,24 @@ struct NXChipFlow: Layout {
     }
 }
 
-/// A task's date chip as a button: it opens the inspector's Schedule popover
-/// on Due, from the row, so a date changes where it shows. Each change is
-/// the workbench's, with its Undo and tray.
+/// A task's date chip as a button: it opens the 2030 date panel under
+/// itself, so a date changes where it shows. Each change is the
+/// workbench's, with its Undo and toast.
 struct NXScheduleChip: View {
     @Environment(AppEnvironment.self) private var env
     let task: Block
     let chip: NXChipModel
     var fresh = false
-    @State private var presented = false
     @State private var hovering = false
 
     var body: some View {
+        let workbench = env.workbench
+        let anchor = NXDatePanelAnchor.chip(task.id)
+        let presented = workbench.datePanel?.anchor == anchor
         Button {
-            // A line being written is left first, as a click on the checkbox leaves it.
-            NXDocumentEditing.end()
-            presented = true
+            if presented { workbench.closeDatePanel(); return }
+            let ids = workbench.selection.contains(task.id) ? workbench.selectedVisibleIDs : [task.id]
+            workbench.openDatePanel(ids, anchor: anchor, hangsFromRow: false)
         } label: {
             NXChip(chip: chip, fresh: fresh)
                 // A wash under the chip's own fill.
@@ -621,12 +630,27 @@ struct NXScheduleChip: View {
         }
         .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }
-        .help(chip.help.map { "\($0). Change the due date" } ?? "Change the due date")
+        .help(chip.help.map { "\($0). Change the date (D)" } ?? "Change the date (D)")
         .accessibilityLabel(chip.spoken ?? "Due \(chip.label)")
-        .accessibilityHint("Changes the due date")
-        .popover(isPresented: $presented, arrowEdge: .bottom) {
-            TaskSchedulePicker(block: task, initialSection: .due)
-                .environment(env)
+        .accessibilityHint("Changes the date")
+        .modifier(NXDatePanelAnchorReport(anchor: anchor))
+    }
+}
+
+/// Reports a view's frame in the window while the date panel hangs from it.
+struct NXDatePanelAnchorReport: ViewModifier {
+    @Environment(AppEnvironment.self) private var env
+    let anchor: String
+
+    func body(content: Content) -> some View {
+        let workbench = env.workbench
+        // Measured only while the panel hangs here, from the moment it opens.
+        content.background {
+            if workbench.datePanel?.anchor == anchor {
+                Color.clear.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                    if workbench.datePanelAnchor != frame { workbench.datePanelAnchor = frame }
+                }
+            }
         }
     }
 }
