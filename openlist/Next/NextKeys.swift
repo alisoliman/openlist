@@ -136,8 +136,22 @@ final class NextKeyHandler {
             return true
         }
 
-        if flags == .command && chars == "k" && navigator.isCommandPaletteOpen {
+        // The date panel takes its keys first: Esc closes it; with its type
+        // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
+        if workbench.datePanel != nil, let handled = handleDatePanel(event, key: key, flags: flags,
+                                                                     isEditingText: isEditingText) {
+            return handled
+        }
+
+        if flags == [.command, .shift] && chars == "k" && navigator.isCommandPaletteOpen {
             navigator.isCommandPaletteOpen = false
+            return true
+        }
+        // ⌘F, Search's key before ⌘K took it, still finds, except over
+        // capture, whose draft Search would drop.
+        if flags == .command && chars == "f" && !workbench.captureOpen && !isEditingText {
+            navigator.isCommandPaletteOpen = false
+            navigator.isSearchOpen = true
             return true
         }
 
@@ -311,6 +325,19 @@ final class NextKeyHandler {
         // edit has changed more than its text, Undo takes the whole edit back.
         if flags == .command, chars == "z", isEditingText { workbench.document?.prepareForUndo() }
 
+        // Esc puts Today's answer card away wherever the keyboard is, once
+        // nothing above Today (the date panel, capture, search, a task's
+        // page), a G chord or an input method has a use for it, and no field
+        // is being edited. Its own selected text is read-only, so it counts
+        // as not editing; the composer's field dismisses it itself.
+        if key == Key.escape, flags.isEmpty, !isComposing, workbench.composerAsk.isShown,
+           navigator.route == .today, !workbench.isTaskPageOpen, workbench.datePanel == nil, !workbench.captureOpen,
+           !navigator.isSearchOpen, !navigator.isCommandPaletteOpen,
+           !isEditingText || (responder as? NSTextView)?.isEditable == false {
+            workbench.composerAsk.dismiss()
+            return true
+        }
+
         // Every other text field and the document editor keep their keys.
         if isEditingText { return false }
         // So do controls and views outside the shell's own hosting view, such
@@ -339,6 +366,48 @@ final class NextKeyHandler {
             return true
         }
         return handleSingleKey(key: key, chars: chars, shift: flags == .shift)
+    }
+
+    /// The date panel's keys, or nil to let the event go on as usual.
+    private func handleDatePanel(_ event: NSEvent, key: UInt16, flags: NSEvent.ModifierFlags, isEditingText: Bool) -> Bool? {
+        let workbench = env.workbench
+        if key == Key.escape {
+            workbench.closeDatePanel()
+            return true
+        }
+        // ⌘-keys and the type box's own typing go where they always do.
+        if flags.contains(.command) || isEditingText { return nil }
+        let chars = event.charactersIgnoringModifiers ?? ""
+        if event.isARepeat { return true }
+        if let digit = Int(chars), (1...7).contains(digit), flags.isEmpty {
+            workbench.pickDatePanelDay(digit)
+            return true
+        }
+        if key == Key.delete || key == Key.forwardDelete {
+            workbench.clearDatePanel()
+            return true
+        }
+        // D again closes it, as it opened it.
+        if chars.lowercased() == "d", flags.isEmpty || flags == .shift {
+            workbench.closeDatePanel()
+            return true
+        }
+        switch key {
+        case Key.left: workbench.moveDatePanelHighlight(by: -1); return true
+        case Key.right: workbench.moveDatePanelHighlight(by: 1); return true
+        case Key.up: workbench.moveDatePanelHighlight(by: -7); return true
+        case Key.down: workbench.moveDatePanelHighlight(by: 7); return true
+        case Key.enter, Key.keypadEnter: workbench.applyDatePanelHighlight(); return true
+        default: break
+        }
+        // A letter, a digit past 7 or a colon starts the type box off.
+        if let typed = event.characters, !typed.isEmpty,
+           typed.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == ":" || $0 == " " }) {
+            workbench.datePanelSeed = NXDatePanelSeed(text: typed)
+            return true
+        }
+        // Nothing else reaches the rows behind it.
+        return true
     }
 
     /// Lines pasted as one: each line's words, a space between.
@@ -501,7 +570,12 @@ final class NextKeyHandler {
             case (_, "l"): workbench.fileFromPalette(task); return true
             case (Key.right, _): workbench.triage(task, action: .right); return true
             case (_, "e"): workbench.triage(task, action: .done); return true
-            case (_, "d"): workbench.triage(task, action: .down); return true
+            // D changes the card's date, in the date panel; ⌫ moves it to Trash.
+            case (_, "d"):
+                // Under the card, as a chip's panel hangs, not over its foot.
+                workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id), byKey: true, hangsFromRow: false)
+                return true
+            case (Key.delete, _), (Key.forwardDelete, _): workbench.triage(task, action: .down); return true
             // Like the card's Details button: no focus, so triage keys still work once it closes.
             case (Key.enter, _), (Key.keypadEnter, _): navigator.openTask(task.id); return true
             // A picked day goes before anything else Escape would close.
@@ -628,7 +702,10 @@ final class NextKeyHandler {
         case "m": workbench.schedule(ids, offset: 1)
         case "f": workbench.star(ids)
         case "p": workbench.plan(ids)
-        case "d": workbench.trash(ids)
+        // D changes the date, in the date panel by the focused row; ⌫ trashes.
+        case "d":
+            let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
+            workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
         // On the Inbox, snoozed until tomorrow, or with ⇧ until next week:
         // elsewhere a task's day or plan already says when it's for.
         case "s":
@@ -646,7 +723,7 @@ final class NextKeyHandler {
         case "g":
             workbench.beginGoChord()
         case "n":
-            workbench.openCapture()
+            workbench.newTask()
         case "/":
             env.navigator.isSearchOpen = true
         default:

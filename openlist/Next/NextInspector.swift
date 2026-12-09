@@ -647,10 +647,11 @@ struct NextInspector: View {
             if let dueText {
                 detailButton(icon: late ? "exclamationmark.circle" : task.includesTime ? "clock" : "calendar", value: dueText,
                              foreground: late ? NX.redText : nil,
-                             help: "Due date (⇧⌘D)", label: "Due \(dueText)") {
+                             help: "Date (⇧⌘D)", label: "Date \(dueText)") {
                     openPicker(.due)
                 }
-                .popover(isPresented: pickerBinding(.due), arrowEdge: .bottom) { schedulePopover(.due) }
+                // The 2030 date panel, as a row's date chip opens it.
+                .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.inspector(task.id)))
             }
             listMenu
             if !labels.isEmpty {
@@ -844,6 +845,11 @@ struct NextInspector: View {
     }
 
     private func openPicker(_ section: DetailPicker) {
+        // A date changes in the 2030 date panel, hanging from the details' date.
+        if section == .due {
+            env.workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.inspector(task.id), hangsFromRow: false)
+            return
+        }
         picker = (section, task.id)
     }
 

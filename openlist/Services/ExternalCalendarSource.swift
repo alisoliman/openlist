@@ -166,11 +166,11 @@ final class ExternalCalendarSource {
         }.sorted { $0.start < $1.start }
     }
 
-    /// A calendar's colour as sRGB 0xRRGGBB.
-    private static func hex(_ color: CGColor) -> UInt32? {
+    /// A calendar's colour as 0xRRGGBB in sRGB.
+    private nonisolated static func hex(_ color: CGColor) -> UInt32? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let srgb = color.converted(to: space, intent: .defaultIntent, options: nil),
-              let parts = srgb.components, parts.count >= 3 else { return nil }
+              let parts = color.converted(to: space, intent: .defaultIntent, options: nil)?.components, parts.count >= 3
+        else { return nil }
         func byte(_ value: CGFloat) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
         return byte(parts[0]) << 16 | byte(parts[1]) << 8 | byte(parts[2])
     }

@@ -14,6 +14,9 @@ struct NextToolbar: View {
     @Environment(\.nextLibrary) private var library
     @Environment(\.nxTrafficLightsInset) private var trafficLightsInset
     let crumb: String
+    /// Over Today, which draws its own title and floating toolbar: no crumb,
+    /// buttons, rule or drag strip, only Show Sidebar, Back and the notch.
+    var bare = false
     /// Widths of the back-and-crumb and button groups, which the notch keeps clear of.
     @State private var leadingWidth: CGFloat = 0
     @State private var trailingWidth: CGFloat = 0
@@ -38,7 +41,7 @@ struct NextToolbar: View {
         let showsBack = drilled && workbench.canGoBack
         // The page's large title says where you are; the crumb repeats it only
         // once it scrolls away, or to show the path to a page drilled into.
-        let showsCrumb = drilled || workbench.pageTitleScrolledAway
+        let showsCrumb = !bare && (drilled || workbench.pageTitleScrolledAway)
         HStack(spacing: 6) {
             HStack(spacing: 6) {
                 // With the sidebar hidden, the way to show it again by pointer.
@@ -50,7 +53,7 @@ struct NextToolbar: View {
                     .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
                                                     padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
                                                     foreground: NX.ink(0.6)))
-                    .help("Show Sidebar (⌃⌘S)")
+                    .help("Show Sidebar (⌘\\)")
                     .accessibilityLabel("Show Sidebar")
                 }
                 if showsBack {
@@ -85,7 +88,7 @@ struct NextToolbar: View {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 6) {
+            if !bare { HStack(spacing: 6) {
                 // Every button here is a symbol alone, named under the pointer
                 // and to VoiceOver; New Task's + is the one in a pill.
                 if let undo = workbench.undoLabel {
@@ -94,7 +97,7 @@ struct NextToolbar: View {
                         // once, and its name changes in place.
                         .transition(.asymmetric(insertion: .opacity.animation(NX.ease(200)), removal: .identity))
                 }
-                toolButton(icon: "bolt", help: "Actions (⌘K)") { env.navigator.isCommandPaletteOpen.toggle() }
+                toolButton(icon: "bolt", help: "Actions (⇧⌘K)") { env.navigator.isCommandPaletteOpen.toggle() }
                 .fixedSize()
                 .accessibilityLabel("Actions")
 
@@ -123,14 +126,19 @@ struct NextToolbar: View {
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { trailingWidth = $0 }
             // The buttons keep their room; the crumb truncates first, down to its floor.
             .layoutPriority(1)
+            }
         }
         .padding(.leading, 18 + trafficLightsInset)
         .padding(.trailing, 18)
         .frame(height: 52)
-        .background {
+        .background(alignment: .top) {
+            // Over Today the strip is the bar's top 38pt, above the page's
+            // floating toolbar, so the window drags from its top with the
+            // sidebar hidden too.
             Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture())
+                .frame(height: bare ? 38 : nil)
         }
-        .overlay(alignment: .bottom) { NXHairline(NX.border) }
+        .overlay(alignment: .bottom) { if !bare { NXHairline(NX.border) } }
         .overlay(alignment: .top) {
             // Centred, but never over the crumb or the buttons.
             NXNotchPlacement(leading: 18 + trafficLightsInset + leadingWidth + 8, trailing: 18 + trailingWidth + 8) {

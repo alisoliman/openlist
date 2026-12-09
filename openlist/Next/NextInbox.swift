@@ -224,6 +224,8 @@ private struct NXTriageCard: View {
         }
         .background(NX.card)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        // D's date panel hangs from the card.
+        .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(task.id)))
         // Done rings the card in place of its shadow, on the design's own
         // `box-shadow 200ms ease`, which motion doesn't scale.
         .transaction { transaction in
@@ -433,7 +435,7 @@ private struct NXTriageCard: View {
             footerButton("Done", icon: "checkmark.circle", key: "E", hover: NX.green.opacity(0.12), hoverText: NX.greenText) {
                 workbench.triage(task, action: .done)
             }
-            footerButton("Trash", icon: "trash", key: "D", hover: NX.red.opacity(0.1), hoverText: NX.redText) {
+            footerButton("Trash", icon: "trash", key: "⌫", hover: NX.red.opacity(0.1), hoverText: NX.redText) {
                 workbench.triage(task, action: .down)
             }
             // Out of the way until a day, back on its own that morning.

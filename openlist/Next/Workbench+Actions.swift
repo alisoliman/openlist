@@ -58,7 +58,7 @@ extension Workbench {
 
     /// Mutates tasks through the Store, then registers an Undo that restores the fields.
     private func edit(_ tasks: [Block], label: String, icon: String, tone: TrayTone,
-                      chip: Bool = true, _ change: (Block) -> Void) {
+                      chip: Bool = true, trayText: String? = nil, dwell: Double? = nil, _ change: (Block) -> Void) {
         // After the list document's line being written, as its own step.
         document?.commitLine()
         let before = tasks.map(TaskFields.init)
@@ -66,7 +66,7 @@ extension Workbench {
         store.batch { for task in tasks { change(task) } }
         let after = tasks.compactMap { store.block(id: $0.id) }.map(TaskFields.init)
         registerUndo(label, undo: { $0.restore(before, over: after) }, redo: { $0.restore(after, over: before) })
-        snap(label, icon: icon, tone: tone, ids: tasks.map(\.id))
+        snap(label, icon: icon, tone: tone, ids: tasks.map(\.id), trayText: trayText, dwell: dwell)
         if chip { flash(\.freshChip, tasks.map(\.id), for: 700) }
     }
 
@@ -233,15 +233,58 @@ extension Workbench {
         selection = []
     }
 
+    /// The date panel's move, through the model's `TaskWhen`: a day (with
+    /// `keepsTime`, each timed task keeps its time, as a day tapped in the
+    /// grid does), Tonight, Someday or no date, with the toast's "Moved to
+    /// Fri 11 · 15:00" and its Undo for four seconds. A task moved off today
+    /// leaves Today: its selection for today goes too (`Store.applyWhen`).
+    func setWhen(_ ids: [UUID], to when: TaskWhen, keepsTime: Bool = false) {
+        let now = Date.now
+        func target(_ task: Block) -> TaskWhen {
+            guard keepsTime, let day = when.date, !when.includesTime, !when.isEvening else { return when }
+            return task.when.moved(to: day)
+        }
+        // Only open tasks the move changes: their when, or their place on
+        // today, which a move off today takes back. Nothing to change, no
+        // Undo step and no toast.
+        let start = Calendar.current.startOfDay(for: now)
+        let tasks = tasks(ids).filter { task in
+            guard task.isTask, !task.isCompleted else { return false }
+            let staysToday = target(task).day().map { $0 <= start } ?? false
+            return task.when != target(task) || (!staysToday && task.isPlanned(on: now))
+        }
+        guard !tasks.isEmpty else { return }
+        let words = (tasks.count == 1 ? target(tasks[0]) : when).label(now: now)
+        let cleared = !when.hasDay && !when.isSomeday
+        let label = cleared ? "Cleared date on \(describe(tasks))" : "\(describe(tasks)) → \(words)"
+        edit(tasks, label: label, icon: "calendar", tone: .accent, trayText: cleared ? "Date cleared" : "Moved to \(words)",
+             dwell: NXMotion.toastDwell) { task in
+            store.applyWhen(target(task), to: task, now: now)
+        }
+        if when.hasDay { onScheduleReminders?(tasks.map(\.id)) }
+    }
+
+    /// The date panel's Deadline: a day apart from when the task is planned,
+    /// the only red in a row, or none.
+    func setDeadline(_ ids: [UUID], to day: Date?) {
+        let deadline = day.map { Calendar.current.startOfDay(for: $0) }
+        // Open tasks whose deadline this changes; a done task has none to set.
+        let tasks = tasks(ids).filter { $0.isTask && !$0.isCompleted && $0.deadline != deadline }
+        guard !tasks.isEmpty else { return }
+        let words = deadline.map { TaskDeadline.label($0) } ?? "No deadline"
+        edit(tasks, label: "\(describe(tasks)) → \(words)", icon: "flag", tone: .red,
+             trayText: deadline == nil ? "Deadline cleared" : words, dwell: NXMotion.toastDwell) { task in
+            guard task.deadline != deadline else { return }
+            task.deadline = deadline
+            task.touch()
+        }
+    }
+
     /// Due tonight (`Tonight.time`), timed tasks too; nothing once the day's
     /// last hour has begun.
     func scheduleTonight(_ ids: [UUID]) {
-        let tasks = tasks(ids)
-        guard !tasks.isEmpty, let time = Tonight.time(now: .now) else { return }
-        edit(tasks, label: "\(describe(tasks)) → Tonight \(NXFormat.clock(time))", icon: "calendar", tone: .accent) { task in
-            store.setDueDate(time, includesTime: true, for: task)
-        }
-        onScheduleReminders?(tasks.map(\.id))
+        // This evening, Today's quiet Tonight section (`TaskWhen.tonight`).
+        setWhen(ids, to: .tonight())
         selection = []
     }
 
@@ -253,12 +296,20 @@ extension Workbench {
         return (NXFormat.day(day, at: due), true)
     }
 
+    /// F, the row's Flag and Task ▸ Flag: the one flag (`Block.isFlagged`).
+    /// Unflagging clears an old priority with the star, so a task with a
+    /// priority can be unflagged too.
     func star(_ ids: [UUID]) {
-        let tasks = tasks(ids)
+        let targets = tasks(ids).filter(\.isTask)
+        guard !targets.isEmpty else { return }
+        let on = !targets.allSatisfy(\.isFlagged)
+        // Only those the flag changes, so a no-op makes no Undo step.
+        let tasks = targets.filter { $0.isFlagged != on }
         guard !tasks.isEmpty else { return }
-        let on = !tasks.allSatisfy(\.isStarred)
-        edit(tasks, label: (on ? "Starred " : "Unstarred ") + describe(tasks), icon: "star", tone: .amber) { task in
-            if task.isStarred != on { store.toggleStar(task) }
+        edit(tasks, label: (on ? "Flagged " : "Unflagged ") + describe(tasks), icon: "flag", tone: .red) { task in
+            guard task.isFlagged != on else { return }
+            task.isFlagged = on
+            task.touch()
         }
     }
 
@@ -945,6 +996,38 @@ extension Workbench {
     // Reading and saving the draft (`captureParse`, `capturePreview`,
     // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, shared with the
     // Quick Add panel.
+
+    /// Today's composer: what's typed, read as capture reads it, added for
+    /// today to the Inbox, with capture's Undo, tray and fresh row.
+    @discardableResult
+    func addFromComposer(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !captureOpen else { return false }
+        captureText = trimmed
+        captureListID = store.inboxList()?.id
+        captureForToday = true
+        captureLabelID = nil
+        spokenTasks = []
+        captureNote = ""
+        captureAssist = CaptureAssist()
+        let added = createFromCapture(keepOpen: true) != nil
+        // The capture card that would say why is closed: the window's notices say it.
+        if let notice = captureNotice {
+            captureNotice = nil
+            reportFailure(notice.text)
+        }
+        return added
+    }
+
+    /// File ▸ New Task… and N: on Today the composer takes the keyboard;
+    /// elsewhere capture opens.
+    func newTask() {
+        if navigator.route == .today, !isTaskPageOpen, !captureOpen {
+            composerFocusRequest += 1
+        } else {
+            openCapture()
+        }
+    }
 
     @discardableResult
     func createFromCapture(keepOpen: Bool) -> Block? {

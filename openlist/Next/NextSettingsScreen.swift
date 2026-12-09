@@ -164,9 +164,6 @@ private struct NXSettingsGroups: View {
                 NXSettingsGroup(title: "Appearance") {
                     NXSettingMenu(label: "Appearance", hint: "System follows the Mac’s appearance", value: settings.appearance.title,
                                   entries: nxChoices(AppSettings.Appearance.allCases, selection: $settings.appearance, title: \.title))
-                    NXSettingMenu(label: "Accent", hint: "The caret, focus, main buttons and progress", value: settings.accent.title,
-                                  swatch: settings.accent.color,
-                                  entries: nxChoices(NextAccent.allCases, selection: $settings.accent, title: \.title))
                     NXSettingMenu(label: "Density", hint: "Row spacing in lists", value: settings.density.title,
                                   entries: nxChoices(NextDensity.allCases, selection: $settings.density, title: \.title))
                     NXSettingToggle(label: "Serif titles", hint: "Screen titles in Instrument Serif", isOn: $settings.serifTitles)

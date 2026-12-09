@@ -1,0 +1,116 @@
+//
+//  ReviewScript.swift
+//  openlist
+//
+//  A review session's `OpenlistReviewScript`: keys, pointer moves and
+//  clicks played into the app's own window, so motion can be recorded on
+//  the running app without Accessibility access (build/motion, the 2030
+//  plan's motion checks). Debug and Dev review sessions only.
+//
+//  Steps, separated by ";": "wait 1.5", "key d" (a character, or esc,
+//  return, delete, up, down, left, right, with cmd+, opt+, shift+ or ctrl+
+//  before it), "move 640,300" and
+//  "click 640,300" (points from the window's top-left), "toggle <title>"
+//  (the task's checkbox, as a click on it does).
+//
+
+#if DEBUG
+import AppKit
+import SwiftData
+
+@MainActor
+enum ReviewScript {
+    static func run(_ script: String, env: AppEnvironment) {
+        let steps = script.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        Task { @MainActor in
+            for step in steps {
+                let parts = step.split(separator: " ", maxSplits: 1).map(String.init)
+                let argument = parts.count > 1 ? parts[1] : ""
+                switch parts[0] {
+                case "wait":
+                    try? await Task.sleep(for: .seconds(Double(argument) ?? 0.5))
+                case "key":
+                    key(argument)
+                case "move", "click":
+                    let xy = argument.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+                    guard xy.count == 2 else { continue }
+                    pointer(CGPoint(x: xy[0], y: xy[1]), click: parts[0] == "click")
+                case "hover":
+                    // The row of the task with this title, or none.
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    env.workbench.reviewHoverID = tasks.first(where: { $0.trashID == nil })?.id
+                case "toggle":
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    if let task = tasks.first(where: { $0.trashID == nil }) { env.workbench.toggle(task.id) }
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    private static var window: NSWindow? {
+        NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.max { $0.frame.width < $1.frame.width }
+    }
+
+    /// A key, with modifiers before it: "cmd+z", "opt+cmd+s".
+    private static func key(_ spec: String) {
+        guard let window else { return }
+        var parts = spec.split(separator: "+").map(String.init)
+        let name = parts.count > 1 ? parts.removeLast() : spec
+        var flags: NSEvent.ModifierFlags = []
+        for part in parts {
+            switch part {
+            case "cmd": flags.insert(.command)
+            case "opt": flags.insert(.option)
+            case "shift": flags.insert(.shift)
+            case "ctrl": flags.insert(.control)
+            default: break
+            }
+        }
+        let codes: [String: (UInt16, String)] = [
+            "esc": (53, "\u{1B}"), "return": (36, "\r"), "delete": (51, "\u{7F}"),
+            "left": (123, "\u{F702}"), "right": (124, "\u{F703}"), "down": (125, "\u{F701}"), "up": (126, "\u{F700}"),
+        ]
+        let (code, characters) = codes[name] ?? (keyCode(for: name), name)
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, characters: characters,
+                                               charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+            else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+
+    private static func keyCode(for character: String) -> UInt16 {
+        let map: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
+                                     "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21,
+                                     "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35,
+                                     "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, " ": 49, "\\": 42]
+        return map[character.lowercased()] ?? 0
+    }
+
+    /// A pointer move, or a click, at a point from the window's top-left.
+    private static func pointer(_ point: CGPoint, click: Bool) {
+        guard let window, let content = window.contentView else { return }
+        let location = NSPoint(x: point.x, y: content.frame.height - point.y)
+        let screen = window.convertPoint(toScreen: location)
+        if let main = NSScreen.screens.first {
+            CGWarpMouseCursorPosition(CGPoint(x: screen.x, y: main.frame.height - screen.y))
+        }
+        let types: [NSEvent.EventType] = click ? [.mouseMoved, .leftMouseDown, .leftMouseUp] : [.mouseMoved]
+        for type in types {
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                                 clickCount: type == .mouseMoved ? 0 : 1, pressure: type == .leftMouseDown ? 1 : 0)
+            else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+}
+#endif

@@ -467,19 +467,26 @@ do {
         return String(format: "#%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
                       Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
     }
+    /// `color` as the light appearance draws it, whatever this Mac's appearance is.
+    func lightHex(_ color: Color) -> String {
+        var result = ""
+        NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance { result = hex(color) }
+        return result
+    }
     let standard = NextStyle()
-    check(standard.accentChoice == .lavender && hex(standard.accent) == "#5E6AD2" && standard.onAccent == .white,
-          "Lavender and white are the default action colors")
-    let neutral = NextStyle(accentChoice: .neutral)
-    check(neutral.accentChoice == .neutral && neutral.accent == NextAccent.neutral.color && neutral.onAccent == NX.onPrimary
-          && neutral.accentHover == NX.primaryButtonHover && neutral.controlTint == NX.controlTint
-          && neutral.selectedFill == NX.selectedFill && neutral.accentText == neutral.accent,
-          "The optional Neutral accent preserves its ink buttons and gray controls")
-    check(NextAccent.honey.color == NextAccent.neutral.color, "A stored Honey draws as the ink")
-    check(hex(NextStyle(accentChoice: .violet).accentHover) == "#6A3BDE", "The violet accent's hover is the design's #6A3BDE")
-    check(hex(NextStyle(accentChoice: .orange).accentHover) == "#B04119",
-          "Another accent's hover darkens by the same step")
-    check(NextStyle(accentChoice: .orange).onAccent == .white && NextStyle(accentChoice: .orange).controlTint == NextAccent.orange.color,
-          "A hue keeps white words and tints native controls itself")
+    check(standard.accentChoice == .neutral && standard.accent == NX.ink && standard.onAccent == NX.onPrimary
+          && (NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+              || lightHex(standard.accent) == "#111214" && lightHex(NX.onPrimary) == "#FFFFFF"),
+          "The ink, #111214 with white words, is the default action colour")
+    // Openlist 2030: the ink is the only accent, whatever an older build saved.
+    for choice in [NextAccent.lavender, .honey, .neutral, .violet, .blue, .green, .orange] {
+        let style = NextStyle(accentChoice: choice)
+        check(style.accent == NX.ink && style.onAccent == NX.onPrimary && style.accentHover == NX.primaryButtonHover
+              && style.controlTint == NX.controlTint && style.selectedFill == NX.selectedFill && style.accentText == NX.ink,
+              "A saved \(choice.title) accent draws in the ink")
+    }
+    check(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+          || lightHex(NX.ground) == "#EEECE9" && lightHex(NX.textSecondary) == "#63656B"
+          && lightHex(NX.textTertiary) == "#9A9CA2" && lightHex(NX.deadline) == "#C2362F", "The 2030 light tokens")
 }
 print("✅ \(checks) hidden inspector copy/Undo/Redo lifetime checks passed")
