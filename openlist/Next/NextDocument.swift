@@ -100,8 +100,11 @@ private struct NXDocumentLines: View {
                 }
             }
             // Openlist's answer to a question typed into the composer, above it.
-            if workbench.asker.place == Self.askPlace(list.id) {
-                NXAskCard(asker: workbench.asker) { question in addAsTask(question) }
+            if workbench.asker.place == Self.askPlace(list.id), let asked = workbench.asker.asked {
+                NXAnswerCard(asked: asked, addInstead: {
+                    workbench.asker.dismiss()
+                    addAsTask(asked.question)
+                }, dismiss: { workbench.asker.dismiss() })
                     .padding(.top, 10)
                     .padding(.horizontal, 6)
                     .transition(NXMotion.transition(.opacity.combined(with: .offset(y: 6)), style))

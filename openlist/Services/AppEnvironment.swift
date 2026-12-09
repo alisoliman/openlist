@@ -352,7 +352,7 @@ final class AppEnvironment {
             let id = task.id, typed = pieces.count > 1 ? pieces[1] : nil
             if parts[0] == "move" {
                 Self.later(1) { [workbench] in
-                    if let when = typed.flatMap({ NXWhenParser.parse($0) }) { workbench.setWhen([id], to: when) }
+                    if let when = typed.flatMap({ DateParser.parseWhen($0) }) { workbench.setWhen([id], to: when) }
                 }
             } else {
                 Self.later(1) { [workbench] in

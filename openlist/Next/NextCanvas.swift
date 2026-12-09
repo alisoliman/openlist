@@ -154,7 +154,6 @@ struct NXIconButtonStyle: ButtonStyle {
         let on: Bool
         @State private var hovering = false
 
-        @Environment(\.nextStyle) private var style
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
@@ -169,10 +168,9 @@ struct NXIconButtonStyle: ButtonStyle {
                         .animation(NXMotion.hover, value: lit)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-                // The shared press (`NXPressable`): 0.96 over 100 ms.
-                .scaleEffect(pressed && style.slides ? NXMotion.pressScale : 1)
                 .opacity(isEnabled ? 1 : 0.4)
-                .animation(NXMotion.press, value: pressed)
+                // The shared press: 0.96 over 100 ms.
+                .nxPress(pressed)
                 .onHover { hovering = $0 }
         }
     }

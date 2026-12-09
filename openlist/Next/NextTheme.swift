@@ -83,9 +83,9 @@ enum NX {
                                         increasedLight: (0xFFFFFF, 0.92), increasedDark: (0x1C1C1E, 0.98))
     static let glassRim = dynamicAlpha(light: (0xFFFFFF, 0.8), dark: (0xFFFFFF, 0.06),
                                        increasedLight: (0x111214, 0.25), increasedDark: (0xFFFFFF, 0.3))
-    /// The date panel's near-opaque white.
-    static let panel = dynamicAlpha(light: (0xFFFFFF, 0.94), dark: (0x16171A, 0.97),
-                                    increasedLight: (0xFFFFFF, 1), increasedDark: (0x1C1D21, 1))
+    /// The date panel's near-opaque white; PLAN.md's panel, #0E0F12, in dark mode.
+    static let panel = dynamicAlpha(light: (0xFFFFFF, 0.94), dark: (0x0E0F12, 0.97),
+                                    increasedLight: (0xFFFFFF, 1), increasedDark: (0x16171B, 1))
     static let panelRim = dynamicAlpha(light: (0xFFFFFF, 0.95), dark: (0xFFFFFF, 0.08),
                                        increasedLight: (0x111214, 0.3), increasedDark: (0xFFFFFF, 0.3))
     /// A row under the pointer: white at 75% over the ground.
@@ -104,8 +104,9 @@ enum NX {
     static let redText = ink
     static let amber = dynamic(light: 0x63656B, dark: 0x8A8D94, increasedLight: 0x3A3C42, increasedDark: 0xBABDC5)
     static let amberText = textSecondary
-    /// The Inbox draws in the ink, on a faint well: it has no colour of its own.
-    static let inbox = ink
+    /// The Inbox draws in the ink, on a faint well: it has no colour of its
+    /// own (`ListAccent.inboxColor`, the adaptive ink pair).
+    static let inbox = ListAccent.inboxColor
 
     // MARK: Type
 
@@ -351,19 +352,11 @@ extension EnvironmentValues {
 }
 
 extension NextAccent {
-    /// The accent as one of the editor's shared colours. It stays the same
-    /// instance across renders, so as a `BlockTextView.accentColor` it's set
-    /// on the text view only when it changes, where `NSColor(style.accent)`
-    /// would be a new colour on every update.
-    var editorColor: NSColor {
-        switch self {
-        case .lavender, .honey, .neutral: NXEditor.ink
-        case .violet: NXEditor.accentViolet
-        case .blue: NXEditor.accentBlue
-        case .green: NXEditor.accentGreen
-        case .orange: NXEditor.accentOrange
-        }
-    }
+    /// The editor's caret and links: the ink, the one accent (Openlist 2030),
+    /// whatever an older build saved. The same instance across renders, so as
+    /// a `BlockTextView.accentColor` it's set on the text view only when it
+    /// changes.
+    var editorColor: NSColor { NXEditor.ink }
 }
 
 extension NSColor {
@@ -503,5 +496,5 @@ enum NXListTone {
 extension TaskList {
     /// The list's colour as 0xRRGGBB: the ink for the Inbox, which has no
     /// colour of its own, or its accent's.
-    @MainActor var nxHex: UInt32 { isSystemInbox ? 0x111214 : accent.hex }
+    @MainActor var nxHex: UInt32 { isSystemInbox ? ListAccent.inboxHex : accent.hex }
 }

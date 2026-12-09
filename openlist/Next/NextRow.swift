@@ -632,7 +632,7 @@ struct NXScheduleChip: View {
                     if presented {
                         HStack(spacing: 5) {
                             Image(systemName: "calendar").font(.system(size: NXGlyph.chip, weight: .semibold))
-                            Text(NXWhenText.chip(for: task)).font(.system(size: NXType.caption, weight: .semibold))
+                            Text(task.when.label()).font(.system(size: NXType.caption, weight: .semibold))
                                 .lineLimit(1).fixedSize()
                         }
                         .foregroundStyle(NX.onPrimary)
@@ -1028,7 +1028,6 @@ struct NXTaskMenu: View {
         }
         Button("Due Today", systemImage: "calendar") { workbench.schedule(ids, offset: 0) }
         Button("Due Tonight", systemImage: "moon") { workbench.scheduleTonight(ids) }
-            .disabled(Tonight.time(now: .now) == nil)
         Button("Due Tomorrow", systemImage: "sun.horizon") { workbench.schedule(ids, offset: 1) }
         // Both skip completed tasks, so they're off when every target is done,
         // as the inspector's plan switch and Task ▸'s items are.
@@ -1037,9 +1036,9 @@ struct NXTaskMenu: View {
             .disabled(!plans)
         Button("Find a Slot", systemImage: "sparkles") { workbench.fit(ids) }
             .disabled(!plans)
-        // Star toggles, so it reads every target as Task ▸ does: all starred unstars them.
-        let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isStarred)
-        Button(unstars ? "Unstar" : "Star", systemImage: unstars ? "star.slash" : "star") { workbench.star(ids) }
+        // The one flag toggles, so it reads every target as Task ▸ does: all flagged unflags them.
+        let unflags = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
+        Button(unflags ? "Unflag" : "Flag", systemImage: unflags ? "flag.slash" : "flag") { workbench.star(ids) }
         // The palette's subdirectory_arrow_right.
         Menu("Move To", systemImage: "arrow.turn.down.right") {
             ForEach(library.lists, id: \.id) { list in

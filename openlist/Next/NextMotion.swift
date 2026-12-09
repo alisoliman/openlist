@@ -56,6 +56,27 @@ extension NX {
                                         increasedLight: (0x111214, 0.12), increasedDark: (0xFFFFFF, 0.14))
 }
 
+/// The one press every button style shares: down to 0.96 over 100 ms and
+/// back, or a dim with Reduce Motion. Only the press animates, so a label
+/// the action changes changes at once.
+struct NXPressEffect: ViewModifier {
+    @Environment(\.nextStyle) private var style
+    let pressed: Bool
+
+    func body(content: Content) -> some View {
+        let slides = style.slides
+        content.animation(NXMotion.press) {
+            $0.scaleEffect(pressed && slides ? NXMotion.pressScale : 1)
+                .opacity(pressed && !slides ? 0.8 : 1)
+        }
+    }
+}
+
+extension View {
+    /// The shared press (`NXPressEffect`).
+    func nxPress(_ pressed: Bool) -> some View { modifier(NXPressEffect(pressed: pressed)) }
+}
+
 /// The one press of the 2030 design: every custom tappable scales to 0.96
 /// over 100 ms and back. `hover` adds the Mac's hover: a well (120 ms) under
 /// a quiet button, or a filled button dimming to .94. Reduce Motion keeps
@@ -78,7 +99,6 @@ struct NXPressable: ButtonStyle {
     }
 
     private struct PressBody: View {
-        @Environment(\.nextStyle) private var style
         @Environment(\.isEnabled) private var isEnabled
         let configuration: Configuration
         let hover: Hover
@@ -95,11 +115,8 @@ struct NXPressable: ButtonStyle {
                             .animation(NXMotion.hover, value: lit || pressed)
                     }
                 }
-                .brightness(hover == .dim && lit ? NXMotion.filledHoverBrightness : 0)
-                .animation(NXMotion.hover, value: lit)
-                .scaleEffect(pressed && style.slides ? NXMotion.pressScale : 1)
-                .opacity(pressed && !style.slides ? 0.8 : 1)
-                .animation(NXMotion.press, value: pressed)
+                .animation(NXMotion.hover) { $0.brightness(hover == .dim && lit ? NXMotion.filledHoverBrightness : 0) }
+                .nxPress(pressed)
                 .onHover { hovering = $0 }
         }
     }

@@ -360,7 +360,12 @@ final class NextKeyHandler {
             return true
         }
         if key == Key.delete || key == Key.forwardDelete {
-            workbench.applyDatePanel(.none)
+            workbench.clearDatePanel()
+            return true
+        }
+        // D again closes it, as it opened it.
+        if chars.lowercased() == "d", flags.isEmpty || flags == .shift {
+            workbench.closeDatePanel()
             return true
         }
         switch key {

@@ -12,23 +12,12 @@ private enum NXDay {
     /// title keeps to one line with its time trailing, and two overlapping
     /// items side by side each keep a readable half.
     static let column: CGFloat = 320
-    static let gap: CGFloat = 32
-    /// The narrowest the task groups get beside the column.
-    static let tasks: CGFloat = 480
-    /// The page width the column needs: the tasks, the gap and the column.
-    static let fits: CGFloat = tasks + gap + column
     static let hourHeight: CGFloat = 40
     /// The hour labels' gutter, which the now and next lines' labels share,
     /// so their titles line up with the day's items.
     static let gutter: CGFloat = 44
     /// Room above the first hour line and below the last for their labels.
     static let labelRoom: CGFloat = 7
-    /// Where the groups' scroll view starts below the header kept in place,
-    /// and how far rows fade as they scroll up to it: both within the 22pt
-    /// the first group leaves above its head, so they show only once the
-    /// groups scroll.
-    static let pageEdge: CGFloat = 10
-    static let pageFade: CGFloat = 10
     /// The same below now and next, within the 12pt above the hours.
     static let hoursEdge: CGFloat = 4
     static let hoursFade: CGFloat = 8
@@ -53,8 +42,6 @@ private enum NXDay {
 
 // MARK: - Schedule
 
-private enum NXSchedulePresentation { case column, strip }
-
 /// Today's meetings and planned task sessions: what's on now and next, then
 /// the rest of the day on its hours, with a now line. Meetings and sessions
 /// differ by form, not colour: a meeting is a quiet grey block, a session a
@@ -65,12 +52,8 @@ private enum NXSchedulePresentation { case column, strip }
 private struct NXTodaySchedule: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    @Environment(\.nxPageScrolling) private var pageScrolling
     let now: Date
     let toPlan: [UUID]
-    let presentation: NXSchedulePresentation
-    /// The tallest the strip's hours get before they scroll.
-    var hoursCap: CGFloat = .infinity
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var connecting = false
@@ -78,12 +61,7 @@ private struct NXTodaySchedule: View {
     /// the pointer has rested on it.
     @State private var hoveredID: String?
     @State private var detailsID: String?
-    /// The strip's hours, unscrolled, once laid out.
-    @State private var hoursHeight: CGFloat?
-    @State private var pointerOnHours = false
 
-    /// The folded strip's hours, opened this session.
-    private static let dayGroup = "today.schedule.day"
     /// The earlier part of the day, shown this session.
     private static let earlierGroup = "today.schedule.earlier"
 
@@ -92,7 +70,6 @@ private struct NXTodaySchedule: View {
         let schedule = makeSchedule()
         let external = env.calendar.externalCalendars
         let connected = external.isFixture || external.isAuthorized
-        let open = presentation == .column || workbench.collapsedGroups.contains(Self.dayGroup)
         let showsEarlier = workbench.collapsedGroups.contains(Self.earlierGroup)
         // From an hour before now, or from the start of what's under way.
         let start = schedule.hours(showsEarlier: false)
@@ -101,18 +78,18 @@ private struct NXTodaySchedule: View {
         let shown = schedule.shown(in: hours)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                head(open: open, collapsible: presentation == .strip && !schedule.isEmpty)
+                head()
                 if !schedule.holds.isEmpty {
                     holds(schedule.holds)
                 }
                 if schedule.isEmpty {
                     empty(connected: connected, unavailable: external.isConnected && !connected)
                 } else {
-                    NXScheduleSummary(schedule: schedule, now: now, sideBySide: presentation == .strip)
+                    NXScheduleSummary(schedule: schedule, now: now)
                         .padding(.top, 4)
                 }
             }
-            .frame(width: presentation == .column ? NXDay.column : nil, alignment: .leading)
+            .frame(width: NXDay.column, alignment: .leading)
             let day = VStack(alignment: .leading, spacing: 0) {
                 if !earlier.isEmpty {
                     earlierToggle(count: earlier.count, shown: showsEarlier)
@@ -123,73 +100,31 @@ private struct NXTodaySchedule: View {
                         .padding(.top, earlier.isEmpty ? 12 : 4)
                 }
             }
-            switch presentation {
-            case .column:
-                // The rest of the day scrolls on its own, under now and next,
-                // to the column's foot.
-                scrolling {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if !schedule.isEmpty {
-                            day
-                            if !connected {
-                                connectLine(unavailable: external.isConnected)
-                            }
-                        }
-                        if !toPlan.isEmpty {
-                            planLine(toPlan)
+            // The rest of the day scrolls on its own, under now and next,
+            // to the column's foot.
+            scrolling {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !schedule.isEmpty {
+                        day
+                        if !connected {
+                            connectLine(unavailable: external.isConnected)
                         }
                     }
-                    .frame(width: NXDay.column, alignment: .topLeading)
-                    .padding(.top, -(NXDay.hoursEdge + NXDay.hoursFade))
-                    // As the page's foot, so the end clears the bottom bars.
-                    .padding(.bottom, 120)
-                }
-                .safeAreaPadding(.top, NXDay.hoursFade)
-                .modifier(NXScrollEdgeFade(top: NXDay.hoursFade))
-                .padding(.top, NXDay.hoursEdge)
-            case .strip:
-                if open && !schedule.isEmpty && !(earlier.isEmpty && shown.isEmpty) {
-                    // Above the groups, a long day scrolls in a part of the
-                    // page rather than pushing the tasks down.
-                    let estimate = CGFloat(hours.upperBound - hours.lowerBound) * NXDay.hourHeight + 40
-                    let height = (hoursHeight ?? estimate) - NXDay.hoursEdge
-                    let capped = height > hoursCap
-                    scrolling {
-                        day.onGeometryChange(for: CGFloat.self, of: \.size.height) { hoursHeight = $0 }
-                            .padding(.top, -(NXDay.hoursEdge + NXDay.hoursFade))
+                    if !toPlan.isEmpty {
+                        planLine(toPlan)
                     }
-                    .safeAreaPadding(.top, NXDay.hoursFade)
-                    // A day that fits doesn't scroll, so the page does.
-                    .scrollBounceBehavior(.basedOnSize)
-                    // A scroll stays where it started: the hours scroll
-                    // whenever the page holds still for them, and hold still
-                    // while the page scrolls past them.
-                    .environment(\.isScrollEnabled, !pageScrolling)
-                    // Cut off by the cap, the hours fade at their foot too,
-                    // a sign there's more.
-                    .modifier(NXScrollEdgeFade(top: NXDay.hoursFade, bottom: capped ? 2 * NXDay.hoursFade : 0))
-                    .frame(height: min(height, hoursCap))
-                    .onHover { pointerOnHours = $0 }
-                    .onDisappear { pointerOnHours = false }
-                    // Scrolled to their end, they'd hand the scrolling on to
-                    // the page, so it holds still while the pointer rests on
-                    // them.
-                    .preference(key: NXHoursHoldPageKey.self, value: capped && pointerOnHours)
-                    .padding(.top, NXDay.hoursEdge)
                 }
-                if !schedule.isEmpty && !connected {
-                    connectLine(unavailable: external.isConnected)
-                }
-                if !toPlan.isEmpty {
-                    planLine(toPlan)
-                }
+                .frame(width: NXDay.column, alignment: .topLeading)
+                .padding(.top, -(NXDay.hoursEdge + NXDay.hoursFade))
+                // As the page's foot, so the end clears the bottom bars.
+                .padding(.bottom, 120)
             }
+            .safeAreaPadding(.top, NXDay.hoursFade)
+            .modifier(NXScrollEdgeFade(top: NXDay.hoursFade))
+            .padding(.top, NXDay.hoursEdge)
         }
-        // Level with the first group's head beside it, or, folded above the
-        // groups, as far below the header as they are.
         .padding(.top, 22)
-        .padding(.bottom, presentation == .strip ? 6 : 0)
-        .frame(maxHeight: presentation == .column ? .infinity : nil, alignment: .top)
+        .frame(maxHeight: .infinity, alignment: .top)
         // A meeting's details, over the schedule rather than in the hours'
         // scroll view, which would cut them off.
         .overlayPreferenceValue(NXMeetingFramesKey.self) { frames in
@@ -240,17 +175,13 @@ private struct NXTodaySchedule: View {
         }
     }
 
-    /// A meeting's details: beside the column, hanging over the tasks, or
-    /// under the meeting where the hours span the page.
+    /// A meeting's details, beside the column, hanging over the tasks.
     private func details(_ meeting: FixedBusyTime, at frame: CGRect, in size: CGSize) -> some View {
-        let leading = presentation == .column
-        return NXMeetingDetails(meeting: meeting, now: now)
+        NXMeetingDetails(meeting: meeting, now: now)
             .frame(width: NXDay.detailsWidth)
             .fixedSize(horizontal: false, vertical: true)
-            .offset(x: leading ? -(10 + NXDay.detailsWidth)
-                        : max(NXDay.gutter, min(frame.minX, size.width - NXDay.detailsWidth)),
-                    y: leading ? frame.minY - 4 : frame.maxY + 6)
-            .transition(style.slides ? .opacity.combined(with: .offset(x: leading ? 4 : 0, y: leading ? 0 : -4)) : .opacity)
+            .offset(x: -(10 + NXDay.detailsWidth), y: frame.minY - 4)
+            .transition(style.slides ? .opacity.combined(with: .offset(x: 4)) : .opacity)
             .allowsHitTesting(false)
     }
 
@@ -282,10 +213,10 @@ private struct NXTodaySchedule: View {
         return hours.lowerBound...(hours.upperBound + 1)
     }
 
-    /// "Schedule", as a group's head: in the strip it folds the day's hours.
-    private func head(open: Bool, collapsible: Bool) -> some View {
+    /// "Schedule", as the rail's head, with a way to the Calendar.
+    private func head() -> some View {
         HStack(spacing: 7) {
-            let title = HStack(spacing: 7) {
+            HStack(spacing: 7) {
                 Image(systemName: "calendar.day.timeline.left")
                     .font(.system(size: NXType.callout, weight: .semibold))
                     .foregroundStyle(NX.ink(0.45))
@@ -294,27 +225,9 @@ private struct NXTodaySchedule: View {
                     .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .fixedSize()
-                if collapsible {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: NXType.micro, weight: .semibold))
-                        .foregroundStyle(NX.ink(0.36))
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                        .animation(style.slides ? NX.ease(180) : nil, value: open)
-                        .accessibilityHidden(true)
-                }
             }
-            if collapsible {
-                Button { toggle(Self.dayGroup) } label: { title }
-                    .buttonStyle(NXBareButtonStyle(radius: 6))
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityValue(open ? "Expanded" : "Collapsed")
-                    .help(open ? "Hide the day’s hours" : "Show the day’s hours")
-            } else {
-                title
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             Button { env.workbench.showOnCalendar(now) } label: {
                 Image(systemName: "calendar")
@@ -324,13 +237,11 @@ private struct NXTodaySchedule: View {
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 6,
                                             padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
                                             foreground: NX.ink(0.45), hoverForeground: NX.ink))
-            .help("Open Calendar (⌘3)")
+            .help("Open Calendar (⌘5)")
             .accessibilityLabel("Open Calendar")
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
-        .contentShape(Rectangle())
-        .onTapGesture { if collapsible { toggle(Self.dayGroup) } }
     }
 
     /// The day's all-day holds, like Out of office, which Plan keeps clear of.
@@ -359,22 +270,8 @@ private struct NXTodaySchedule: View {
 
     /// Nothing today: said quietly, with a light way to connect a calendar
     /// when none is.
-    @ViewBuilder
     private func empty(connected: Bool, unavailable: Bool) -> some View {
-        if presentation == .strip {
-            // Above the groups, one line: the button's help says the rest.
-            HStack(spacing: 10) {
-                Text("Nothing scheduled today.")
-                    .font(.system(size: NXType.body))
-                    .foregroundStyle(NX.textTertiary)
-                if !connected { connectButton(unavailable: unavailable) }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, 2)
-        } else {
-            emptyColumn(connected: connected, unavailable: unavailable)
-        }
+        emptyColumn(connected: connected, unavailable: unavailable)
     }
 
     private func emptyColumn(connected: Bool, unavailable: Bool) -> some View {
@@ -502,20 +399,9 @@ private struct NXScheduleSummary: View {
     @Environment(\.nextLibrary) private var library
     let schedule: TodaySchedule
     let now: Date
-    /// Above the groups, now and next share a line where they fit.
-    var sideBySide = false
 
     var body: some View {
-        Group {
-            if sideBySide {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 28) { lines.frame(maxWidth: 360, alignment: .leading) }
-                    VStack(alignment: .leading, spacing: 9) { lines }
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 9) { lines }
-            }
-        }
+        VStack(alignment: .leading, spacing: 9) { lines }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
     }
@@ -773,13 +659,6 @@ private struct NXScrollEdgeFade: ViewModifier {
             .padding(.top, above ? -top : 0)
         }
     }
-}
-
-/// The pointer rests on the folded schedule's hours while they scroll on
-/// their own, so the page holds still for them.
-private struct NXHoursHoldPageKey: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// Where each meeting on the hours is, so its details can show over the
@@ -1107,7 +986,7 @@ struct NXTodayScheduleColumn: View {
     static let width: CGFloat = NXDay.column
 
     var body: some View {
-        NXTodaySchedule(now: now, toPlan: toPlan, presentation: .column)
+        NXTodaySchedule(now: now, toPlan: toPlan)
             .frame(width: NXDay.column)
     }
 }
