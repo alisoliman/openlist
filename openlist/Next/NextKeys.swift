@@ -271,24 +271,13 @@ final class NextKeyHandler {
         if navigator.isSearchOpen {
             guard !isComposing else { return false }
             // Return before the results are in opens the first once they are.
-            if isEnter && NXSearch.waitsForAnswer(overlays.search, workbench: workbench) {
+            if isEnter, !workbench.commandPicksList, NXSearch.waitsForAnswer(overlays.search, workbench: workbench) {
                 overlays.pendingSearchOpen = NXSearch.options(workbench)
                 return true
             }
-            // Tab and ⇧Tab go between the field and Include completed, the
-            // card's two stops, and never on behind it.
-            if key == Key.tab {
-                overlays.searchFocus = overlays.searchFocus == .field ? .completed : .field
-                return true
-            }
-            // On Include completed, Space turns it, and typing waits for Tab
-            // back to the field rather than reach nothing.
-            if overlays.searchFocus == .completed, key != Key.space, flags.isEmpty || flags == .shift,
-               !isEnter, key != Key.up, key != Key.down, key != Key.escape {
-                return true
-            }
-            return handleList(key, index: \.searchIndex, items: { NXSearch.hits(overlays.search, workbench: workbench) },
-                              run: { NXSearch.open($0, env: env, library: library, overlays: overlays) },
+            return handleList(key, index: \.searchIndex,
+                              items: { NXCommandPanel.items(env: env, library: library, overlays: overlays) },
+                              run: { NXCommandPanel.run($0, env: env, library: library, overlays: overlays) },
                               close: { navigator.isSearchOpen = false })
         }
 

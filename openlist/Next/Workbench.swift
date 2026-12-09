@@ -243,6 +243,8 @@ final class Workbench {
     var searchQuery = ""
     var searchIndex = 0
     var searchIncludesCompleted = false
+    /// ⌘K's Move to list…: the panel lists the lists to move the selected task into.
+    var commandPicksList = false
     var activityDay: Date?
 
     // MARK: Files

@@ -50,6 +50,10 @@ struct NextShell: View {
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
                 .environment(\.nxTrafficLightsInset, showsSidebar || chrome.isFullScreen ? 0 : chrome.trailingEdge)
         }
+        // Under ⌘K the window blurs, and its panel floats over all of it.
+        .blur(radius: env.navigator.isSearchOpen && style.slides ? 2 : 0)
+        .animation(NX.ease(180), value: env.navigator.isSearchOpen)
+        .overlay { NXCommandLayer(overlays: overlays) }
         .environment(\.nextLibrary, library)
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
@@ -163,14 +167,14 @@ private struct NXSidebarScrim: View {
 
     var body: some View {
         let workbench = env.workbench, navigator = env.navigator
-        let open = workbench.captureOpen || navigator.isSearchOpen || navigator.isCommandPaletteOpen
+        // ⌘K's panel dims the whole window itself (`NXCommandLayer`).
+        let open = workbench.captureOpen || navigator.isCommandPaletteOpen
         ZStack {
             if open {
                 NX.scrim
                     .contentShape(Rectangle())
                     .onTapGesture {
                         if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
-                        navigator.isSearchOpen = false
                         navigator.isCommandPaletteOpen = false
                     }
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))

@@ -99,10 +99,6 @@ struct NextOverlays: View {
                             if workbench.captureNotice != nil { workbench.captureNotice = nil }
                         }
                 }
-            } else if navigator.isSearchOpen {
-                NXOverlayBackdrop(top: 72, close: { navigator.isSearchOpen = false }) {
-                    NXSearchCard(overlays: overlays)
-                }
             } else if navigator.isCommandPaletteOpen {
                 NXOverlayBackdrop(top: 84, close: { navigator.isCommandPaletteOpen = false }) {
                     NXPaletteCard(overlays: overlays)
@@ -133,7 +129,9 @@ struct NextOverlays: View {
             if workbench.gPressedAt != nil { workbench.endGoChord() }
             workbench.searchQuery = ""
             workbench.searchIndex = 0
-            workbench.searchIncludesCompleted = false
+            // ⌘K finds done tasks too, after the open ones.
+            workbench.searchIncludesCompleted = true
+            workbench.commandPicksList = false
             overlays.searchFocus = .field
             navigator.isCommandPaletteOpen = false
             if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
@@ -1051,7 +1049,7 @@ enum NXSearch {
 
 /// Feeds the search session the library, rebuilt only when records change,
 /// not on every keystroke.
-private struct NXSearchCorpus: View {
+struct NXSearchCorpus: View {
     let session: SearchSession
     @Query private var blocks: [Block]
     @Query private var lists: [TaskList]
@@ -1065,127 +1063,7 @@ private struct NXSearchCorpus: View {
     }
 }
 
-private struct NXSearchCard: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
-    @Environment(\.nextLibrary) private var library
-    let overlays: NXOverlayState
-    /// The result the pointer just moved the highlight to.
-    @State private var pointedID: SearchDestination?
-    /// The field, or Include completed once Tab has gone to it.
-    @FocusState private var focus: NXSearchFocus?
-
-    var body: some View {
-        @Bindable var workbench = env.workbench
-        let session = overlays.search
-        let options = NXSearch.options(workbench)
-        let hits = NXSearch.hits(session, workbench: workbench)
-        let index = min(workbench.searchIndex, max(0, hits.count - 1))
-        let includes = workbench.searchIncludesCompleted
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
-                TextField("Find a task, note, or list", text: $workbench.searchQuery)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: NXType.headline))
-                    .foregroundStyle(NX.ink)
-                    .focused($focus, equals: .field)
-                    .onChange(of: workbench.searchQuery) { _, _ in workbench.searchIndex = 0 }
-                // The design's on/off pill. A stop Tab reaches whatever the
-                // Keyboard navigation setting, where Space turns it; a click
-                // turns it and leaves the keys with the field.
-                Text("Include completed")
-                    .font(.system(size: NXType.caption, weight: .semibold))
-                    .foregroundStyle(includes ? style.chosenText : NX.textTertiary)
-                    .padding(.vertical, 5)
-                    .padding(.horizontal, 8)
-                    .background(includes ? style.chosenFill : NX.ink(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .fixedSize()
-                    .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .contentShape(Rectangle())
-                    .focusable()
-                    .focused($focus, equals: .completed)
-                    .onTapGesture {
-                        workbench.searchIncludesCompleted.toggle()
-                        focus = .field
-                    }
-                    .onKeyPress(.space) {
-                        workbench.searchIncludesCompleted.toggle()
-                        return .handled
-                    }
-                    .accessibilityAddTraits([.isButton, .isToggle])
-                    .accessibilityValue(includes ? "On" : "Off")
-                    .accessibilityAction { workbench.searchIncludesCompleted.toggle() }
-            }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 16)
-            .overlay(alignment: .bottom) { NXHairline(NX.border) }
-
-            NXOverlayList {
-                ForEach(Array(hits.enumerated()), id: \.element.id) { offset, hit in
-                    NXSearchRow(hit: hit, needle: session.hitsOptions.needle, isOn: offset == index)
-                        .id(hit.id)
-                        .onHover { inside in
-                            guard inside, offset != index else { return }
-                            pointedID = hit.id
-                            workbench.searchIndex = offset
-                        }
-                        // The row clicked opens, even while a newer query is searched.
-                        .onTapGesture { NXSearch.open(hit, env: env, library: library, overlays: overlays) }
-                        .accessibilityAction { NXSearch.open(hit, env: env, library: library, overlays: overlays) }
-                }
-                Text(footer(hits, session: session, typed: options))
-                    .font(.system(size: NXType.body))
-                    .foregroundStyle(NX.textQuaternary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(14)
-            }
-            .modifier(NXScrollToIndex(ids: hits.map(\.id), index: index))
-        }
-        .frame(maxWidth: 640)
-        .modifier(NXAnnounceHighlight(id: hits.indices.contains(index) ? hits[index].id : nil,
-                                      spoken: hits.indices.contains(index) ? NXSearchRow.spoken(hits[index]) : nil,
-                                      pointed: $pointedID))
-        .background { NXSearchCorpus(session: session) }
-        .onChange(of: options, initial: true) { _, updated in
-            overlays.searchUnavailable = nil
-            session.update(options: updated)
-        }
-        // Return pressed before the answer opens its first result once it
-        // arrives, unless the query changed in between.
-        .onChange(of: NXSearch.isAnswering(session, workbench: workbench)) { _, answering in
-            guard !answering, let pending = overlays.pendingSearchOpen else { return }
-            overlays.pendingSearchOpen = nil
-            guard pending == NXSearch.options(workbench),
-                  let first = NXSearch.hits(session, workbench: workbench).first else { return }
-            NXSearch.open(first, env: env, library: library, overlays: overlays)
-        }
-        .onDisappear {
-            session.cancel()
-            overlays.pendingSearchOpen = nil
-        }
-        // The caret in the field once the card is on screen, or the focus can
-        // miss it; then wherever Tab, or a click, puts the keys.
-        .onAppear { DispatchQueue.main.async { focus = .field } }
-        .onChange(of: overlays.searchFocus) { _, stop in focus = stop }
-        // Focus that went nowhere is the field's, for the keys typed next.
-        .onChange(of: focus) { _, stop in overlays.searchFocus = stop ?? .field }
-    }
-
-    /// Describes the listed results; "Searching…" only once a search is slow.
-    private func footer(_ hits: [SearchHit], session: SearchSession, typed: SearchOptions) -> String {
-        if let unavailable = overlays.searchUnavailable { return unavailable }
-        let options = session.hitsOptions
-        if typed.needle.isEmpty || (options.needle.isEmpty && !session.isSlow) { return "Search tasks, notes and lists" }
-        if session.isSlow { return "Searching…" }
-        // The rows listed, as the design counts them.
-        if !hits.isEmpty { return "\(hits.count) \(hits.count == 1 ? "result" : "results") · ↑↓ choose · ↩ open" }
-        return "Nothing matches “\(options.needle)”" + (options.includesCompleted ? "" : " — try including completed")
-    }
-}
-
-private struct NXSearchRow: View {
+struct NXSearchRow: View {
     @Environment(\.nextStyle) private var style
     let hit: SearchHit
     let needle: String
