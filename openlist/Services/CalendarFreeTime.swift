@@ -75,9 +75,16 @@ enum CalendarFreeTime {
 
     /// The least of a cascading item that stays in view, beside its indent.
     static let cascadeMinimumWidth: CGFloat = 56
-    /// How far a later lane of a cascade starts below one that begins with
-    /// it, so the earlier one's title stays readable.
+    /// Items in a cascade starting within this of one another start
+    /// together: side by side, rather than one over the other's title.
     static let cascadeTitleRoom: CGFloat = 18
+    /// The narrowest an item sharing the width with others that start with
+    /// it gets; past that, the rest are a "+N" tile.
+    static let sharedMinimumWidth: CGFloat = 40
+    /// The "+N" tile's width.
+    static let overflowWidth: CGFloat = 28
+    /// The gap between items side by side.
+    static let sharedGap: CGFloat = 2
 
     /// Where an item in `lane` of `count` overlapping lanes sits in a day
     /// column `width` wide, inside the column's 3pt sides: side by side while
@@ -93,30 +100,93 @@ enum CalendarFreeTime {
         let room = max(0, width - 6 - cascadeMinimumWidth)
         let step = min(cascadeIndent, room / CGFloat(count - 1))
         let indent = step * CGFloat(lane)
-        return (3 + indent, max(min(cascadeMinimumWidth, width - 6), width - 6 - indent), true)
+        return (3 + indent, max(0, min(cascadeMinimumWidth, width - 6), width - 6 - indent), true)
     }
 
-    /// Whether a later lane of a cascade begins within `cascadeTitleRoom` of
-    /// an earlier lane's start (`earlierTops`), over its title.
-    static func startsWithEarlier(top: Double, earlierTops: [Double]) -> Bool {
-        earlierTops.contains { abs($0 - top) < Double(cascadeTitleRoom) }
+    /// An item in a day column, as the overlap layout lanes it.
+    struct DayItem: Equatable {
+        let id: String
+        let top: Double
+        let height: Double
+        let lane: Int
+        let laneCount: Int
     }
 
-    /// How far down a later lane of a cascade starts, so a title under it
-    /// stays readable: `cascadeTitleRoom` when it begins with an earlier
-    /// lane, while it's tall enough to give it.
-    static func cascadeOffset(top: Double, earlierTops: [Double], height: Double) -> Double {
-        guard height > Double(cascadeTitleRoom) * 2, startsWithEarlier(top: top, earlierTops: earlierTops) else { return 0 }
-        return Double(cascadeTitleRoom)
+    /// Where an item is drawn: `over` when it sits over an earlier lane,
+    /// `shared` when it shares the width with items that start with it.
+    struct DayFrame: Equatable {
+        let x: CGFloat
+        let width: CGFloat
+        let over: Bool
+        let shared: Bool
     }
 
-    /// Where a later lane that begins with an earlier one but is too short to
-    /// start lower sits instead: over the column's right half, beside the
-    /// earlier one's title, each lane after it a step further in.
-    static func beside(_ lane: Int, in width: CGFloat) -> (x: CGFloat, width: CGFloat) {
-        let inner = max(0, width - 6)
-        let x = min(3 + inner / 2 + cascadeIndent * CGFloat(max(0, lane - 1)), width - 3 - min(inner / 2, 24))
-        return (x, max(0, width - 3 - x))
+    /// The "+N" tile for items that start together past what fits side by
+    /// side: all of them in lane order, and the ones it stands for.
+    struct DayOverflow: Equatable {
+        let ids: [String]
+        let hidden: [String]
+        let x: CGFloat
+        let width: CGFloat
+        let top: Double
+        let height: Double
+    }
+
+    /// Where a day column `width` wide draws its items. With room, the lanes
+    /// sit side by side; in a narrow day they cascade, each later lane
+    /// indented over the one before, except items starting within
+    /// `cascadeTitleRoom` of one another, which share the width from the
+    /// first one's lane evenly, side by side, as Calendar's week view does,
+    /// so no title is covered. Past `sharedMinimumWidth` each, the rest are
+    /// a "+N" tile, and have no frame. A later lane of a cascade starts that
+    /// far below every earlier one it covers, so it never lands on a title.
+    static func day(_ items: [DayItem], width: CGFloat) -> (frames: [String: DayFrame], overflows: [DayOverflow]) {
+        var frames: [String: DayFrame] = [:]
+        var overflows: [DayOverflow] = []
+        let cascades = { (item: DayItem) in item.laneCount > 1 && width / CGFloat(item.laneCount) < narrowestLane }
+        for item in items where !cascades(item) {
+            let place = lane(item.lane, of: item.laneCount, in: width)
+            frames[item.id] = DayFrame(x: place.x, width: place.width, over: false, shared: false)
+        }
+        // Items start together while each starts within the room of the one
+        // before and over at least one of them.
+        var bunches: [[DayItem]] = []
+        for item in items.filter(cascades).sorted(by: { ($0.top, $0.lane) < ($1.top, $1.lane) }) {
+            if let last = bunches.last, let latest = last.last, item.top < latest.top + Double(cascadeTitleRoom),
+               last.contains(where: { item.top < $0.top + $0.height }) {
+                bunches[bunches.count - 1].append(item)
+            } else {
+                bunches.append([item])
+            }
+        }
+        for bunch in bunches {
+            let members = bunch.sorted { $0.lane < $1.lane }
+            let first = members[0]
+            let start = lane(first.lane, of: members.map(\.laneCount).max() ?? first.laneCount, in: width)
+            guard members.count > 1 else {
+                frames[first.id] = DayFrame(x: start.x, width: start.width, over: first.lane > 0, shared: false)
+                continue
+            }
+            let region = max(0, width - 3 - start.x)
+            let fits = Int((region + sharedGap) / (sharedMinimumWidth + sharedGap))
+            let shown = members.count <= fits ? members.count
+                : max(1, Int((region - overflowWidth) / (sharedMinimumWidth + sharedGap)))
+            let tile = shown < members.count ? overflowWidth + sharedGap : 0
+            let column = max(0, (region - tile - sharedGap * CGFloat(shown - 1)) / CGFloat(shown))
+            for (index, item) in members.prefix(shown).enumerated() {
+                frames[item.id] = DayFrame(x: start.x + CGFloat(index) * (column + sharedGap), width: column,
+                                           over: first.lane > 0, shared: true)
+            }
+            if shown < members.count {
+                let hidden = Array(members.dropFirst(shown))
+                let top = hidden.map(\.top).min() ?? first.top
+                let bottom = hidden.map { $0.top + $0.height }.max() ?? top
+                overflows.append(DayOverflow(ids: members.map(\.id), hidden: hidden.map(\.id),
+                                             x: start.x + region - overflowWidth, width: min(overflowWidth, region),
+                                             top: top, height: max(18, bottom - top)))
+            }
+        }
+        return (frames, overflows)
     }
 
     /// How many title lines a block `height` tall holds inside `padding`

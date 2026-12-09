@@ -356,38 +356,47 @@ private struct NXDayColumn: View {
         let isPast = date < calendar.startOfDay(for: now)
         let layout = arrange()
         GeometryReader { geo in
+            let day = CalendarFreeTime.day(layout.values.map {
+                CalendarFreeTime.DayItem(id: $0.id, top: $0.top, height: $0.height, lane: $0.lane, laneCount: $0.laneCount)
+            }, width: geo.size.width)
             ZStack(alignment: .topLeading) {
                 if isToday {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).fill(NX.ink(0.05))
                         .accessibilityHidden(true)
                 }
                 ForEach(events) { event in
-                    if let slot = layout[event.id] {
-                        let lane = place(slot, in: layout, width: geo.size.width)
-                        NXCalendarEvent(event: event, height: slot.height - lane.drop, overlaps: slot.laneCount > 1)
-                            .modifier(NXCascadeEdge(cascades: lane.cascades && slot.lane > 0))
+                    if let slot = layout[event.id], let frame = day.frames[event.id] {
+                        NXCalendarEvent(event: event, height: slot.height, overlaps: slot.laneCount > 1, shared: frame.shared)
+                            .modifier(NXCascadeEdge(cascades: frame.over))
                             .padding(.vertical, 1)
-                            .frame(width: lane.width, height: slot.height - lane.drop)
-                            .offset(x: lane.x, y: slot.top + lane.drop)
+                            .frame(width: frame.width, height: slot.height)
+                            .offset(x: frame.x, y: slot.top)
                             .opacity(isPast ? 0.5 : 1)
                             // A later lane of a cascade over the one before, whatever each is.
-                            .zIndex(1 + Double(lane.cascades ? slot.lane : 0))
+                            .zIndex(1 + Double(slot.lane))
                     }
                 }
                 ForEach(blocks) { block in
-                    if let slot = layout[block.id] {
-                        let lane = place(slot, in: layout, width: geo.size.width)
-                        NXCalendarBlock(block: block, now: now, height: slot.height - lane.drop, hourHeight: hourHeight,
-                                        isToday: isToday, isPastDay: isPast, overlaps: slot.laneCount > 1)
-                            .modifier(NXCascadeEdge(cascades: lane.cascades && slot.lane > 0))
+                    if let slot = layout[block.id], let frame = day.frames[block.id] {
+                        NXCalendarBlock(block: block, now: now, height: slot.height, hourHeight: hourHeight,
+                                        isToday: isToday, isPastDay: isPast, overlaps: slot.laneCount > 1, shared: frame.shared)
+                            .modifier(NXCascadeEdge(cascades: frame.over))
                             .padding(.vertical, 1)
-                            .frame(width: lane.width, height: slot.height - lane.drop)
-                            .offset(x: lane.x, y: slot.top + lane.drop)
+                            .frame(width: frame.width, height: slot.height)
+                            .offset(x: frame.x, y: slot.top)
                             .opacity(isPast ? 0.5 : 1)
                             // A later lane of a cascade over the one before, whatever each is.
-                            .zIndex(1.5 + Double(lane.cascades ? slot.lane : 0))
+                            .zIndex(1.5 + Double(slot.lane))
                             .id(anchors.contains(block.id) ? AnyHashable(block.taskID) : AnyHashable(block.id))
                     }
+                }
+                ForEach(day.overflows, id: \.ids) { overflow in
+                    NXCalendarMore(overflow: overflow, events: events, blocks: blocks)
+                        .padding(.vertical, 1)
+                        .frame(width: overflow.width, height: overflow.height)
+                        .offset(x: overflow.x, y: overflow.top)
+                        .opacity(isPast ? 0.5 : 1)
+                        .zIndex(60)
                 }
                 if let target = drag.target, calendar.isDate(target.day, inSameDayAs: date) {
                     NXDropGhost(target: target)
@@ -422,23 +431,6 @@ private struct NXDayColumn: View {
         .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
     }
 
-    /// Where an item sits in a day column `width` wide: in its lane, and a
-    /// later lane of a cascade clear of the title of an earlier one that
-    /// begins with it, lower down or, too short for that, beside it.
-    private func place(_ slot: CalendarOverlapLayout.Placement, in layout: [String: CalendarOverlapLayout.Placement],
-                       width: CGFloat) -> (x: CGFloat, width: CGFloat, cascades: Bool, drop: CGFloat) {
-        let lane = CalendarFreeTime.lane(slot.lane, of: slot.laneCount, in: width)
-        guard lane.cascades, slot.lane > 0 else { return (lane.x, lane.width, lane.cascades, 0) }
-        let earlier = layout.values.filter { $0.lane < slot.lane && $0.top < slot.top + slot.height && slot.top < $0.top + $0.height }
-        let tops = earlier.map(\.top)
-        let drop = CalendarFreeTime.cascadeOffset(top: slot.top, earlierTops: tops, height: slot.height)
-        if drop == 0, CalendarFreeTime.startsWithEarlier(top: slot.top, earlierTops: tops) {
-            let beside = CalendarFreeTime.beside(slot.lane, in: width)
-            return (beside.x, beside.width, true, 0)
-        }
-        return (lane.x, lane.width, true, CGFloat(drop))
-    }
-
     /// Lanes over the items' times: one starting when another ends keeps
     /// the full width.
     private func arrange() -> [String: CalendarOverlapLayout.Placement] {
@@ -458,6 +450,8 @@ private struct NXCalendarEvent: View {
     let height: CGFloat
     /// Beside or over another item: a little less padding.
     var overlaps = false
+    /// Sharing the day's width with items that start with it: less still.
+    var shared = false
     @State private var hovering = false
 
     var body: some View {
@@ -473,7 +467,7 @@ private struct NXCalendarEvent: View {
             .lineLimit(CalendarFreeTime.titleLines(height: height - 2, padding: padding, line: NXCal.titleLine))
             .foregroundStyle(busy ? NX.icon : event.colorHex.map { NXListTone.text($0) } ?? NX.textStrong)
             .padding(.vertical, padding + NXCal.titleLeading / 2)
-            .padding(.horizontal, overlaps ? 6 : 8)
+            .padding(.horizontal, shared ? 4 : overlaps ? 6 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 if busy {
@@ -600,6 +594,8 @@ private struct NXCalendarBlock: View {
     let isPastDay: Bool
     /// Beside or over another item: a little less padding.
     var overlaps = false
+    /// Sharing the day's width with items that start with it: less still.
+    var shared = false
     @State private var entered = true
     @State private var hovering = false
     @State private var pointer = NXPointer()
@@ -640,7 +636,7 @@ private struct NXCalendarBlock: View {
         }
         .foregroundStyle(foreground)
         .padding(.vertical, height < 28 ? 3 : overlaps ? 5 : 6)
-        .padding(.horizontal, overlaps ? 6 : 8)
+        .padding(.horizontal, shared ? 4 : overlaps ? 6 : 8)
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .background(working ? NX.ink : NXCal.taskFill, in: shape)
         // Solid under the grey, so a block cascading over another reads as its own.
@@ -1302,6 +1298,89 @@ private final class NXPointer {
 
 /// A later lane of a cascade: a thin edge in the ground's colour, so it
 /// reads over the item it sits on.
+/// "+2": items starting together past what fits side by side in a narrow
+/// day. A click lists every one of them, with its time; a task opens from
+/// there as its block would.
+private struct NXCalendarMore: View {
+    @Environment(AppEnvironment.self) private var env
+    let overflow: CalendarFreeTime.DayOverflow
+    let events: [FixedBusyTime]
+    let blocks: [PlannedBlock]
+    @State private var showing = false
+    @State private var hovering = false
+
+    private struct Entry: Identifiable {
+        let id: String
+        let title: String
+        let time: String
+        let taskID: UUID?
+    }
+
+    private var entries: [Entry] {
+        overflow.ids.compactMap { id in
+            if let event = events.first(where: { $0.id == id }) {
+                return Entry(id: id, title: event.isBusyOnly ? "Busy" : event.title,
+                             time: "\(NXFormat.clock(event.start))–\(NXFormat.clock(event.end))", taskID: nil)
+            }
+            guard let block = blocks.first(where: { $0.id == id }) else { return nil }
+            return Entry(id: id, title: env.store.block(id: block.taskID)?.displayTitle ?? block.titleSnapshot ?? "Task",
+                         time: "\(NXFormat.clock(block.start))–\(NXFormat.clock(block.end))", taskID: block.taskID)
+        }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let hidden = entries.filter { overflow.hidden.contains($0.id) }
+        Button { showing = true } label: {
+            Text("+\(overflow.hidden.count)")
+                .font(.system(size: NXType.callout, weight: .semibold).monospacedDigit())
+                .foregroundStyle(NX.textStrong)
+                .padding(.top, 5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(hovering ? NX.ink(0.12) : NX.ink(0.08), in: shape)
+                .background(NX.ground, in: shape)
+                .contentShape(shape)
+        }
+        .buttonStyle(NXPressable(.dim))
+        .animation(NXMotion.hover, value: hovering)
+        .onHover { hovering = $0 }
+        .help(hidden.map(\.title).joined(separator: ", "))
+        .accessibilityLabel("\(overflow.hidden.count) more: " + hidden.map(\.title).joined(separator: ", "))
+        .popover(isPresented: $showing, arrowEdge: .trailing) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(entries) { entry in
+                    if let taskID = entry.taskID {
+                        Button {
+                            showing = false
+                            env.workbench.inspect(taskID)
+                        } label: { row(entry) }
+                        .buttonStyle(NXHoverButtonStyle(padding: EdgeInsets()))
+                    } else {
+                        row(entry).accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .padding(8)
+            .frame(width: 280)
+        }
+    }
+
+    private func row(_ entry: Entry) -> some View {
+        HStack(spacing: 12) {
+            Text(entry.title)
+                .font(.system(size: NXType.body, weight: .medium))
+                .foregroundStyle(NX.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(entry.time)
+                .font(.system(size: NXType.caption).monospacedDigit())
+                .foregroundStyle(NX.textSecondary)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .contentShape(Rectangle())
+    }
+}
+
 private struct NXCascadeEdge: ViewModifier {
     let cascades: Bool
 
