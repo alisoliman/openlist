@@ -82,8 +82,12 @@ private struct DateSheetPresentation: ViewModifier {
     @State private var height: CGFloat = 560
 
     func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        // As tall as what it holds; past the screen's room (the largest
+        // text sizes), it scrolls.
+        ScrollView {
+            content.onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        }
+            .scrollBounceBehavior(.basedOnSize)
             .presentationDetents([.height(height)])
             .presentationCornerRadius(38)
             .presentationBackground(OL.card)

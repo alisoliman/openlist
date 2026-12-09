@@ -54,7 +54,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         app.type("Renew the passport", into: field)
-        app.screen("screen.capture").buttons["Cancel"].tap()
+        app.swipeCaptureDown()
         let keep = app.buttons["Keep for later"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Discard"].exists)

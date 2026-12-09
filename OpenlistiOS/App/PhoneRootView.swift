@@ -34,13 +34,13 @@ private struct PhoneShell: View {
 
     var body: some View {
         @Bindable var navigator = env.navigator
-        Group {
+        overlays(Group {
             if usesSidebar {
                 PadWorkspace(screenBars: screenBars)
             } else {
                 dockWorkspace
             }
-        }
+        })
         .environment(\.olActionDockHeight, screenBars.report)
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts(usesSidebar: usesSidebar) }
@@ -170,7 +170,6 @@ private struct PhoneShell: View {
         let selecting = environment.selection.isActive
         let searching = navigator.search != nil
         let showsDock = navigator.showsDock && !isKeyboardUp && !selecting && !searching
-        let lifted = navigator.lift != nil
         return TabView(selection: $navigator.tab) {
             ForEach(PhoneTab.allCases) { tab in
                 Tab(tab.title, systemImage: tab.symbol, value: tab) {
@@ -184,13 +183,18 @@ private struct PhoneShell: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ZStack {
+                // Under Reduce Motion they cross-fade in place.
+                let rises: AnyTransition = style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
                 if showsDock {
                     DockHost()
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if selecting && !isKeyboardUp {
-                    // The select bar takes the dock's place, from below.
+                        .transition(rises)
+                } else if selecting {
+                    // The select bar takes the dock's place, from below. Out
+                    // of sight under the keyboard (its list picker's search),
+                    // but kept, so the picker it shows stays up.
                     PhoneSelectBar()
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .opacity(isKeyboardUp ? 0 : 1)
+                        .transition(rises)
                 }
             }
             // Let the dock sit 28 pt above the screen's edge.
@@ -198,39 +202,10 @@ private struct PhoneShell: View {
         }
         .animation(style.fading(OLStyle.smooth), value: showsDock)
         .animation(style.fading(OLStyle.smooth), value: selecting)
-        // A row held down: the page dims and blurs under it and its menu.
-        .blur(radius: lifted && !style.reduceMotion ? 3 : 0)
-        .overlay {
-            if lifted {
-                ZStack {
-                    OL.ground.opacity(0.55)
-                    OL.Tint.scrim.color.opacity(0.5)
-                }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .transition(.opacity)
-            }
-        }
         .overlay(alignment: .bottom) {
             TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
                 .padding(.bottom, trayLift(showsDock: showsDock || selecting,
                                            screenBar: navigator.showsScreenBar && !isKeyboardUp))
-        }
-        .overlay {
-            if let lift = navigator.lift {
-                GeometryReader { proxy in
-                    PhoneLiftOverlay(lift: lift, size: proxy.size)
-                }
-                .ignoresSafeArea()
-                .transition(.opacity)
-            }
-        }
-        .overlay {
-            if let search = navigator.search {
-                SearchScreen(request: search)
-                    .id(search.id)
-                    .transition(.opacity)
-            }
         }
         // The dragged + over everything, following the finger
         // (`PhoneMagicPlus`); let go elsewhere, it springs home.
@@ -243,8 +218,55 @@ private struct PhoneShell: View {
                     .animation(environment.plusDrag.isReturning ? style.fading(OLStyle.bouncy) : nil, value: location)
             }
         }
-        .animation(style.fading(OLStyle.snappy), value: lifted)
         .animation(style.fading(OLStyle.smooth), value: searching)
+    }
+
+    /// What floats over either layout: a held row lifted over the dimmed,
+    /// blurred page with its menu (`PhoneLongPress`), search pulled down
+    /// over the page (`PhoneSearch`), and beside the sidebar, the select bar.
+    private func overlays(_ content: some View) -> some View {
+        let navigator = env.navigator
+        let lifted = navigator.lift != nil
+        return content
+            .blur(radius: lifted && !style.reduceMotion ? 3 : 0)
+            .overlay {
+                if lifted {
+                    ZStack {
+                        OL.ground.opacity(0.55)
+                        OL.Tint.scrim.color.opacity(0.5)
+                    }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if usesSidebar, env.selection.isActive {
+                    PhoneSelectBar()
+                        .frame(maxWidth: 480)
+                        .padding(.bottom, 20)
+                        .transition(style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .overlay {
+                if let lift = navigator.lift {
+                    GeometryReader { proxy in
+                        PhoneLiftOverlay(lift: lift, size: proxy.size)
+                    }
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                }
+            }
+            .overlay {
+                if let search = navigator.search {
+                    SearchScreen(request: search)
+                        .id(search.id)
+                        .transition(.opacity)
+                }
+            }
+            .animation(style.fading(OLStyle.snappy), value: lifted)
+            .animation(style.fading(OLStyle.smooth), value: navigator.search != nil)
+            .animation(style.fading(OLStyle.smooth), value: env.selection.isActive)
     }
 
     private var style: OLStyle {

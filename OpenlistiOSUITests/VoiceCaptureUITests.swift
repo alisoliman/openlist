@@ -10,26 +10,53 @@ final class VoiceCaptureUITests: XCTestCase {
         app.waitForScreen("screen.capture")
         XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["capture.voiceDone"].exists)
-        XCTAssertFalse(app.screen("screen.capture").buttons["Add"].isEnabled)
-        app.screen("screen.capture").buttons["Cancel"].tap()
+        XCTAssertFalse(app.screen("screen.voice").exists)
+        XCTAssertFalse(app.buttons["capture.add"].isEnabled, "The ✓ fills only once there's something to add")
+        app.swipeCaptureDown()
+        app.waitForScreenToClose("screen.capture")
         assertInboxCount(6, app: app)
     }
 
-    func testLongPressStartsListeningAndReleaseDoesNotTapOrStop() {
+    /// Holding the + and letting go in place listens (`PhoneVoice`): the
+    /// page says Listening and shows the words; nothing is added until Add.
+    func testHoldingThePlusListensAndAddsOnAdd() {
         let app = launch()
         app.dock("capture").press(forDuration: 0.7)
-        app.waitForScreen("screen.capture")
-        XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["capture.voiceDone"].label, "Done")
-        XCTAssertTrue(app.staticTexts["Listening · pause when you’re done"].exists)
-        XCTAssertFalse(app.textViews["capture.field"].exists)
-        XCTAssertFalse(app.buttons["Say Tasks"].exists)
-        app.buttons["capture.voiceDone"].tap()
-        XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.textViews["capture.field"].value as? String, "Water the ferns")
-        app.discardCapture()
-        assertInboxCount(6, app: app)
+        let voice = app.waitForScreen("screen.voice")
+        XCTAssertTrue(app.screen("voice.status").label.contains("Listening"))
+        XCTAssertTrue(app.screen("voice.transcript").label.contains("Water the ferns"))
+        XCTAssertFalse(app.screen("screen.capture").exists, "Holding doesn't open the typed task too")
+        let add = voice.buttons["voice.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertEqual(add.label, "Add task")
+        add.tap()
+        app.waitForScreenToClose("screen.voice")
+        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
+        assertInboxCount(7, app: app)
+        XCTAssertEqual(app.buttons.matching(identifier: "Water the ferns").count, 1)
+    }
+
+    /// Said with its steps and a note, the preview shows them, each
+    /// removable, and Add makes the task, its steps and its note.
+    func testATaskSaidWithStepsAndANote() {
+        let app = launch(transcript: "Plan the Lisbon trip: book flights, find a place in Alfama, check my passport. And note that Manar wants a window seat.")
+        app.dock("capture").press(forDuration: 0.7)
+        let voice = app.waitForScreen("screen.voice")
+        XCTAssertTrue(app.screen("voice.task").waitForExistence(timeout: 5))
+        for step in ["Book flights", "Find a place in Alfama", "Check my passport"] {
+            XCTAssertTrue(app.staticTexts[step].exists, "The preview shows the step \(step)")
+        }
+        XCTAssertTrue(app.screen("voice.note").exists)
+        XCTAssertEqual(voice.buttons["voice.add"].label, "Add task, 3 steps and note")
+        voice.buttons["Remove step “Check my passport”"].tap()
+        XCTAssertTrue(voice.buttons["voice.add"].label == "Add task, 2 steps and note")
+        voice.buttons["voice.add"].tap()
+        app.waitForScreenToClose("screen.voice")
+        XCTAssertTrue(app.screen("tray").staticTexts["Added a task and 2 steps to Inbox"].waitForExistence(timeout: 5))
+        app.openInbox()
+        app.buttons["Plan the Lisbon trip"].tap()
+        app.waitForScreen("screen.taskDetail")
+        XCTAssertTrue(app.buttons["Book flights"].waitForExistence(timeout: 5) || app.staticTexts["Book flights"].exists)
     }
 
     func testAutomaticSaveUsesNormalFeedbackAndUndo() {
@@ -39,9 +66,9 @@ final class VoiceCaptureUITests: XCTestCase {
         app.waitForScreenToClose("screen.settings")
         assertInboxCount(6, app: app)
         app.dock("capture").press(forDuration: 0.7)
-        XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
-        app.buttons["capture.voiceDone"].tap()
-        app.waitForScreenToClose("screen.capture")
+        let voice = app.waitForScreen("screen.voice")
+        voice.buttons["voice.stop"].tap()
+        app.waitForScreenToClose("screen.voice")
         XCTAssertTrue(app.waitForInboxToFile(8))
         XCTAssertTrue(app.buttons["Water the ferns"].exists)
         XCTAssertTrue(app.buttons["Buy compost"].exists)
@@ -58,9 +85,8 @@ final class VoiceCaptureUITests: XCTestCase {
         app.buttons["settings.done"].tap()
         app.waitForScreenToClose("screen.settings")
         app.dock("capture").press(forDuration: 0.7)
-        XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
-        app.buttons["capture.voiceDone"].tap()
-        app.waitForScreenToClose("screen.capture")
+        app.waitForScreen("screen.voice").buttons["voice.stop"].tap()
+        app.waitForScreenToClose("screen.voice")
         XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         // No delay: the outgoing toast must not catch the next dock tap.
@@ -75,14 +101,13 @@ final class VoiceCaptureUITests: XCTestCase {
         app.buttons["settings.done"].tap()
         app.waitForScreenToClose("screen.settings")
         app.dock("capture").press(forDuration: 0.7)
-        XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
-        app.buttons["capture.voiceDone"].tap()
-        app.waitForScreenToClose("screen.capture")
+        app.waitForScreen("screen.voice").buttons["voice.stop"].tap()
+        app.waitForScreenToClose("screen.voice")
         assertInboxCount(7, app: app)
         XCTAssertEqual(app.buttons.matching(identifier: "Water the ferns").count, 1)
         app.dock("capture").tap()
         XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
-        app.screen("screen.capture").buttons["Cancel"].tap()
+        app.swipeCaptureDown()
         app.waitForScreenToClose("screen.capture")
         XCTAssertTrue(app.waitForInboxToFile(7))
     }
@@ -90,11 +115,13 @@ final class VoiceCaptureUITests: XCTestCase {
     func testReviewMultipleTasksDoesNotSaveBeforeAdd() {
         let app = launch(transcript: "Water the ferns\nBuy compost")
         app.dock("capture").press(forDuration: 0.7)
-        XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
-        app.buttons["capture.voiceDone"].tap()
-        XCTAssertTrue(app.screen("capture.heard").waitForExistence(timeout: 5))
-        XCTAssertTrue(app.screen("screen.capture").buttons["Add 2"].isEnabled)
-        app.discardCapture()
+        let voice = app.waitForScreen("screen.voice")
+        voice.buttons["voice.stop"].tap()
+        let add = voice.buttons["voice.add"]
+        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Add 2 tasks'"), object: add)
+        XCTAssertEqual(XCTWaiter().wait(for: [two], timeout: 5), .completed, "Each task heard waits for Add")
+        voice.buttons["voice.cancel"].tap()
+        app.waitForScreenToClose("screen.voice")
         assertInboxCount(6, app: app)
     }
 
@@ -104,11 +131,12 @@ final class VoiceCaptureUITests: XCTestCase {
         app.buttons["settings.done"].tap()
         app.waitForScreenToClose("screen.settings")
         app.dock("capture").press(forDuration: 0.7)
-        XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
-        app.buttons["capture.voiceDone"].tap()
-        XCTAssertTrue(app.textViews["capture.field"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.screen("screen.capture").buttons["Add"].isEnabled)
-        app.screen("screen.capture").buttons["Cancel"].tap()
+        let voice = app.waitForScreen("screen.voice")
+        voice.buttons["voice.stop"].tap()
+        XCTAssertTrue(app.screen("voice.failure").waitForExistence(timeout: 5))
+        XCTAssertFalse(voice.buttons["voice.add"].isEnabled)
+        voice.buttons["voice.cancel"].tap()
+        app.waitForScreenToClose("screen.voice")
         assertInboxCount(6, app: app)
     }
 
@@ -122,12 +150,10 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         app.type("Keep typing this task", into: field)
         app.buttons["capture.voice"].tap()
-        app.buttons["capture.voiceDone"].tap()
-        XCTAssertTrue(app.screen("capture.heard").waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Your typed draft is kept. Add these tasks, then continue typing."].exists)
-        app.screen("screen.capture").buttons["Add"].tap()
+        app.waitForScreen("screen.voice").buttons["voice.stop"].tap()
+        app.waitForScreenToClose("screen.voice")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertEqual(field.value as? String, "Keep typing this task")
+        XCTAssertEqual(field.value as? String, "Keep typing this task", "What's typed is kept")
         app.discardCapture()
         assertInboxCount(7, app: app)
         XCTAssertTrue(app.buttons["Water the ferns"].exists)
@@ -140,9 +166,8 @@ final class VoiceCaptureUITests: XCTestCase {
         app.buttons["settings.done"].tap()
         app.waitForScreenToClose("screen.settings")
         app.dock("capture").press(forDuration: 0.7)
-        XCTAssertTrue(app.buttons["capture.voiceDone"].waitForExistence(timeout: 5))
-        app.screen("screen.capture").buttons["Cancel"].tap()
-        app.waitForScreenToClose("screen.capture")
+        app.waitForScreen("screen.voice").buttons["voice.cancel"].tap()
+        app.waitForScreenToClose("screen.voice")
         assertInboxCount(6, app: app)
     }
 

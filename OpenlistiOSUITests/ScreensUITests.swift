@@ -17,7 +17,8 @@ final class ScreensUITests: XCTestCase {
 
     // MARK: Today
 
-    /// A tick dwells with Undo in the tray; Undo takes it back.
+    /// A tick dwells on its row with its countdown (`PhoneComplete`), and no
+    /// toast repeats the Undo; tapping the countdown takes it back.
     @MainActor
     func testTodayTickAndUndo() {
         let app = launch()
@@ -28,11 +29,11 @@ final class ScreensUITests: XCTestCase {
         // XCUITest calling it hittable, so it's brought above the dock's top.
         revealTodayControl(tick, in: app)
         tick.tap()
-        let tray = app.screen("tray")
-        XCTAssertTrue(tray.waitForExistence(timeout: 5))
-        XCTAssertTrue(tray.staticTexts["Completed “Fix the dripping bathroom tap”"].waitForExistence(timeout: 5))
-        snap(app, "today-tray")
-        app.buttons["tray.action"].tap()
+        let undo = app.buttons["Undo completing Fix the dripping bathroom tap"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "The row's countdown offers Undo")
+        XCTAssertFalse(app.screen("tray").exists, "No second Undo in a toast")
+        snap(app, "today-dwell")
+        undo.tap()
         XCTAssertTrue(app.buttons["Complete Fix the dripping bathroom tap"].waitForExistence(timeout: 5))
     }
 
@@ -242,7 +243,7 @@ final class ScreensUITests: XCTestCase {
         let thursdayTitle = "Send booking confirmation"
         app.type("\(thursdayTitle) tomorrow", into: field)
         XCTAssertEqual(due.value as? String, "Tomorrow")
-        capture.buttons["Add"].tap()
+        capture.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
 
         XCTAssertTrue(friday.isSelected)
@@ -273,7 +274,8 @@ final class ScreensUITests: XCTestCase {
         let field = app.textViews["capture.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         app.type("Buy yen for the trip fri 6pm ~15m #travel", into: field)
-        XCTAssertTrue(app.element(beginningWith: "Saves as Fri 25, 18:00, 15 min, #travel").waitForExistence(timeout: 5))
+        // The line it understood (`PhoneCapture`).
+        XCTAssertTrue(app.element(beginningWith: "Saves as Friday 25 September, 18:00").waitForExistence(timeout: 5))
         snap(app, "capture")
         // Return adds and clears the field for the next task; Done closes.
         app.type("\n", into: field)
@@ -283,15 +285,16 @@ final class ScreensUITests: XCTestCase {
         // Empty for the next task; VoiceOver still names the field "New task".
         XCTAssertEqual(field.value as? String, "")
         XCTAssertEqual(field.label, "New task")
-        app.screen("screen.capture").buttons["Done"].tap()
+        XCTAssertEqual(app.buttons["capture.add"].label, "Done")
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
         app.openInbox()
         XCTAssertEqual(app.buttons["inbox.triage"].label, "File 7 tasks")
         XCTAssertTrue(app.buttons["Buy yen for the trip"].exists)
     }
 
-    /// A date is optional; quick days and the calendar's time option feed
-    /// the date preview and the task Add saves.
+    /// A date is optional; the date sheet's tiles and its typed box, in
+    /// the sheet, set what Add saves.
     @MainActor
     func testCapturePicksDueDateAndAdds() {
         let app = launch(environment: ["OpenlistOpenRoute": "inbox"])
@@ -303,36 +306,30 @@ final class ScreensUITests: XCTestCase {
         XCTAssertEqual(due.value as? String, "None")
         app.type("Book a haircut", into: app.textViews["capture.field"])
         due.tap()
-        for day in ["Today", "Tomorrow", "This weekend", "Next week"] {
-            XCTAssertTrue(app.buttons[day].waitForExistence(timeout: 5))
+        for tile in ["today", "tonight", "tomorrow", "someday"] {
+            XCTAssertTrue(app.buttons["dateSheet.\(tile)"].waitForExistence(timeout: 5))
         }
-        app.buttons["Tomorrow"].tap()
+        snap(app, "capture-date-panel")
+        app.buttons["dateSheet.tomorrow"].tap()
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "Tomorrow")
-        snap(app, "capture-due-tomorrow")
         due.tap()
-        app.buttons["Choose date & time…"].tap()
-        // The picker opens in the sheet, in place of the field.
-        let picker = app.waitForScreen("screen.capture")
-        let day = app.datePickers["duePicker.day"]
-        XCTAssertTrue(day.waitForExistence(timeout: 5))
-        picker.buttons["Next week"].tap()
-        let includesTime = picker.switches["duePicker.includesTime"]
-        XCTAssertEqual(includesTime.value as? String, "0")
-        includesTime.tap()
-        XCTAssertEqual(includesTime.value as? String, "1")
-        picker.buttons["Set"].tap()
-        XCTAssertTrue(day.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(due.value as? String, "Mon 28, 00:00")
-        app.screen("screen.capture").buttons["Add"].tap()
+        let typed = app.textFields["dateSheet.field"]
+        XCTAssertTrue(typed.waitForExistence(timeout: 5))
+        typed.tap()
+        typed.typeText("next week 9am\n")
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
+        XCTAssertEqual(due.value as? String, "Mon 28, 09:00")
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
         XCTAssertTrue(app.buttons["Book a haircut"].waitForExistence(timeout: 5))
         app.buttons["Book a haircut"].tap()
         app.waitForScreen("screen.taskDetail")
-        XCTAssertTrue(app.buttons["detail.when"].label.contains("Mon 28, 00:00"))
+        XCTAssertTrue(app.buttons["detail.when"].label.contains("Mon 28, 09:00"))
     }
 
     /// Picking a day overrides date words but keeps the original draft;
-    /// cancelling the calendar keeps the draft, which Return then saves.
+    /// going back from the date panel keeps the draft, which Return then saves.
     @MainActor
     func testCaptureDuePickerCancelAndReturnPreserveDraft() {
         let app = launch(environment: ["OpenlistOpenRoute": "inbox"])
@@ -344,23 +341,21 @@ final class ScreensUITests: XCTestCase {
         let due = app.buttons["capture.dueDate"]
         XCTAssertEqual(due.value as? String, "Fri 25, 18:00")
         due.tap()
-        app.buttons["Tomorrow"].tap()
-        XCTAssertEqual(due.value as? String, "Tomorrow, 18:00")
+        app.buttons["dateSheet.tomorrow"].tap()
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
+        XCTAssertEqual(due.value as? String, "Tomorrow, 18:00", "A tile keeps a timed task's time")
         XCTAssertEqual(field.value as? String, "Book studio fri 6pm ~30m #travel")
         due.tap()
-        app.buttons["Choose date & time…"].tap()
-        let picker = app.waitForScreen("screen.capture")
-        let day = app.datePickers["duePicker.day"]
-        XCTAssertTrue(day.waitForExistence(timeout: 5))
-        picker.buttons["Next week"].tap()
-        picker.buttons["Cancel"].tap()
-        XCTAssertTrue(day.waitForNonExistence(timeout: 5))
+        let back = app.buttons["Back to the task"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "Tomorrow, 18:00")
         XCTAssertEqual(field.value as? String, "Book studio fri 6pm ~30m #travel")
         field.tap()
         app.type("\n", into: field)
         XCTAssertTrue(app.screen("capture.added").waitForExistence(timeout: 5), "Return adds and keeps Capture for the next")
-        app.screen("screen.capture").buttons["Done"].tap()
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
         XCTAssertTrue(app.buttons["Book studio"].waitForExistence(timeout: 5))
         app.buttons["Book studio"].tap()
@@ -381,8 +376,7 @@ final class ScreensUITests: XCTestCase {
         let field = app.textViews["capture.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         app.type("Water the balcony plants", into: field)
-        let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
-        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 480)))
+        app.swipeCaptureDown()
         let discard = app.buttons["Discard"]
         XCTAssertTrue(discard.waitForExistence(timeout: 5), "A swipe down with a draft asks first")
         XCTAssertTrue(sheet.exists, "A swipe down must not discard a typed draft")
@@ -392,10 +386,10 @@ final class ScreensUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Water the balcony plants"].exists)
     }
 
-    /// Clearing a typed date keeps the draft and its labels while saving
-    /// an undated task.
+    /// Someday over a typed date keeps the draft and its labels while saving
+    /// a task with no day.
     @MainActor
-    func testCaptureClearTypedDate() {
+    func testCaptureSomedayOverATypedDate() {
         let app = launch(environment: ["OpenlistOpenRoute": "inbox"])
         app.waitForScreen("screen.inbox", timeout: 20)
         app.dock("capture").tap()
@@ -405,15 +399,15 @@ final class ScreensUITests: XCTestCase {
         app.type("Order paint tomorrow #home", into: field)
         XCTAssertEqual(due.value as? String, "Tomorrow")
         due.tap()
-        app.buttons["Clear date"].tap()
-        XCTAssertEqual(due.value as? String, "None")
+        app.buttons["dateSheet.someday"].tap()
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
+        XCTAssertEqual(due.value as? String, "Someday")
         XCTAssertEqual(field.value as? String, "Order paint tomorrow #home")
-        app.screen("screen.capture").buttons["Add"].tap()
+        app.buttons["capture.add"].tap()
         app.waitForScreenToClose("screen.capture")
         XCTAssertTrue(app.buttons["Order paint"].waitForExistence(timeout: 5))
         app.buttons["Order paint"].tap()
         app.waitForScreen("screen.taskDetail")
-        XCTAssertTrue(app.buttons["detail.when"].label.contains("None"))
         XCTAssertTrue(app.buttons["detail.labels"].label.contains("#home"))
     }
 
@@ -618,19 +612,24 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.frame.intersection(app.screen("screen.taskDetail").frame).contains(back.frame))
         back.tap()
         app.waitForScreen("screen.list")
-        // Select is in the list's ⋯, which floats at the page's top.
+        // Select is in the list's ⋯ too, as well as a swipe left: the page
+        // itself selects (`PhoneSelect`).
         app.pickFromMenu("list.options", "Select tasks")
-        app.waitForScreen("screen.select")
-        XCTAssertFalse(app.dock("capture").exists, "The bulk bar takes the dock's place")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("select.bar").exists, "The select bar takes the dock's place")
+        XCTAssertFalse(app.dock("capture").exists)
         for title in ["Renew passports", "Reserve the Nishiki market tour", "Pick up JR passes at Kyoto Station"] {
-            app.descendants(matching: .any).matching(identifier: "select.row")
-                .matching(NSPredicate(format: "label == %@", title)).firstMatch.tap()
+            let row = app.buttons[title]
+            for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+            row.tap()
         }
         XCTAssertTrue(app.staticTexts["3 selected"].waitForExistence(timeout: 5))
         snap(app, "select")
-        app.buttons["Move to tomorrow"].tap()
-        app.waitForScreenToClose("screen.select")
-        XCTAssertTrue(app.screen("tray").staticTexts["3 tasks due tomorrow"].waitForExistence(timeout: 5))
+        app.buttons["select.Change date"].tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5), "The date sheet for them all")
+        app.buttons["dateSheet.tomorrow"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["select.count"].waitForNonExistence(timeout: 5), "Setting the date ends the selection")
         XCTAssertTrue(app.dock("capture").waitForExistence(timeout: 5))
     }
 

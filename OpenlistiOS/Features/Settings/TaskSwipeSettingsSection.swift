@@ -20,7 +20,6 @@ struct TaskSwipeSettingsSection: View {
                     .padding(.horizontal, 4)
             }
         }
-        .accessibilityIdentifier("settings.swipe")
     }
 
     private func row(_ side: TaskSwipePreferences.Side) -> some View {

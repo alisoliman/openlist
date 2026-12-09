@@ -334,7 +334,15 @@ struct OLTaskChipRow<DueControl: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: density.gap) {
             if let selectionMark {
-                OLSelectionMark(isOn: selectionMark, size: density.ring)
+                // The mark picks as the rest of the row does.
+                Button(action: onToggle) {
+                    OLSelectionMark(isOn: selectionMark, size: density.ring)
+                        .frame(width: max(44, density.ring + 22), height: max(44, density.ring + 22))
+                        .contentShape(.circle)
+                }
+                .buttonStyle(OLPressStyle())
+                .frame(width: density.ring, height: density.ring)
+                .accessibilityHidden(true)
             } else {
                 OLCheckbox(state, size: density.ring, title: title, action: onToggle)
             }

@@ -89,8 +89,13 @@ struct CaptureScreen: View {
         let scrolls = dynamicTypeSize.isAccessibilitySize && !showsDatePanel
         Group {
             if showsDatePanel {
-                datePanel(parse, snapshot: snapshot)
-                    .transition(.opacity)
+                ScrollView {
+                    datePanel(parse, snapshot: snapshot)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+                }
+                .frame(idealHeight: height)
+                .scrollBounceBehavior(.basedOnSize)
+                .transition(.opacity)
             } else if scrolls {
                 ScrollView {
                     capture(parse, snapshot: snapshot)
@@ -105,7 +110,7 @@ struct CaptureScreen: View {
                     .transition(.opacity)
             }
         }
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !scrolls { height = $0 } }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !scrolls && !showsDatePanel { height = $0 } }
         // A sheet as tall as what it holds; a popover takes that height
         // itself, and ignores this.
         .presentationDetents([.height(height)])

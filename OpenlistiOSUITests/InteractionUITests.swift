@@ -118,9 +118,9 @@ final class InteractionUITests: XCTestCase {
             .waitForExistence(timeout: 5))
     }
 
-    /// A full swipe on an archived list's task says why it can't go on Today.
+    /// A swipe right on an archived list's task still opens its date.
     @MainActor
-    func testFullSwipeThatCannotPlanSaysWhy() {
+    func testSwipeRightOnAnArchivedListsTaskOpensItsDate() {
         let app = launch("lists")
         app.buttons["Reading"].firstMatch.press(forDuration: 1)
         app.buttons["Archive"].tap()
@@ -132,8 +132,8 @@ final class InteractionUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)))
-        XCTAssertTrue(app.screen("tray").staticTexts["“Reading” is archived"].waitForExistence(timeout: 5))
-        snapshot(app, "swipe-archived-says-why")
+        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5))
+        snapshot(app, "swipe-archived-date-sheet")
     }
 
     @MainActor
