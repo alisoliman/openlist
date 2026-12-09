@@ -37,6 +37,10 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
     /// Seconds left while the work is paused (not for a break), when the
     /// clock holds still; nil while it runs.
     var pausedRemaining: TimeInterval?
+    /// For a break, what's left of the round after it: less than 25 minutes
+    /// when the break cut that round short (Skip to break). Nil for a focus
+    /// round, and in pomodoros from before it was kept, read as 25:00.
+    var afterRestRemaining: TimeInterval? = nil
 
     var isPaused: Bool { pausedRemaining != nil }
     var length: TimeInterval { phase == .focus ? Self.focusLength : Self.breakLength }
@@ -64,7 +68,8 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
         let recorded = (max(0, recorded) * 1000).rounded() / 1000
         let done = min(rounds, Int(recorded / focusLength))
         if !running, let breakSince, done < rounds, now < breakSince.addingTimeInterval(breakLength) {
-            return Pomodoro(round: done, phase: .rest, start: breakSince, end: breakSince.addingTimeInterval(breakLength))
+            return Pomodoro(round: done, phase: .rest, start: breakSince, end: breakSince.addingTimeInterval(breakLength),
+                            afterRestRemaining: focusLength - (recorded - Double(done) * focusLength))
         }
         let round = min(rounds, done + 1)
         let inRound = done >= rounds ? focusLength : recorded - Double(done) * focusLength
@@ -91,16 +96,18 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
 nonisolated extension Pomodoro {
     /// The pomodoro as it stands at `now`, when its phase has run out since
     /// it was read. A running round gives way to the next, running: the work
-    /// records on. A break gives way to the round after it held at 25:00, as
-    /// `at` reads it: the work is still paused until someone resumes it.
+    /// records on. A break gives way to the round after it held, at 25:00 or
+    /// at what the break cut it short at, as `at` reads it: the work is still
+    /// paused until someone resumes it.
     /// Paused, it holds.
     func advanced(to now: Date) -> Pomodoro {
         var current = self
         while !current.isPaused, now >= current.end, current.round < Self.rounds || current.phase == .rest {
             let next = min(Self.rounds, current.round + 1)
             if current.phase == .rest {
-                return Pomodoro(round: next, phase: .focus, start: current.end, end: current.end.addingTimeInterval(Self.focusLength),
-                                pausedRemaining: Self.focusLength)
+                let left = current.afterRestRemaining ?? Self.focusLength
+                return Pomodoro(round: next, phase: .focus, start: current.end.addingTimeInterval(left - Self.focusLength),
+                                end: current.end.addingTimeInterval(left), pausedRemaining: left)
             }
             current = Pomodoro(round: next, phase: .focus, start: current.end, end: current.end.addingTimeInterval(Self.focusLength))
         }

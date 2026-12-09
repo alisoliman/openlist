@@ -169,6 +169,8 @@ check(focusShows(at: minute(21)) == "break after 0 5:00" && widgetsShow(at: minu
       "a five-minute break, here and on the widgets, though round one isn't done")
 check(workbench.focus?.clock(at: minute(21)).next(at: minute(21)) == "break · then round 1 of 4", "after it, round one goes on")
 check(focusShows(at: minute(23)) == "break after 0 3:00" && workbench.focus?.isRunning == false, "the break counts down")
+check(focusShows(at: minute(27)) == "round 1 paused 13:00" && widgetsShow(at: minute(27)) == "round 1 paused 13:00",
+      "and Focus's own clock has round one held at 13:00 after it, as the widgets read it, not at 25:00")
 workbench.checkFocus()
 check(workbench.focus != nil, "a break's paused work keeps Focus open")
 workbench.skipFocusPhase(now: minute(23))

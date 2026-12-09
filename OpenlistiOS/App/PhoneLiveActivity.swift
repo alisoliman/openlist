@@ -68,7 +68,8 @@ final class PhoneLiveActivity {
             startedAt: pomodoro.start.addingTimeInterval(shift),
             pausedMinutesLeft: pomodoro.pausedRemaining.map { Int(($0 / 60).rounded(.up)) },
             pomodoro: Pomodoro(round: pomodoro.round, phase: pomodoro.phase, start: pomodoro.start.addingTimeInterval(shift),
-                               end: pomodoro.end.addingTimeInterval(shift), pausedRemaining: pomodoro.pausedRemaining))
+                               end: pomodoro.end.addingTimeInterval(shift), pausedRemaining: pomodoro.pausedRemaining,
+                               afterRestRemaining: pomodoro.afterRestRemaining))
         // The clocks run on the activity's own; only a change of task, phase,
         // round or pause, or a clock a minute off, is worth an update, while
         // the activity is still up (`FocusActivityState.needsUpdate`).
