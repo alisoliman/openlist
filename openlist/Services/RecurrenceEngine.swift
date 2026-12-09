@@ -7,7 +7,8 @@ import Foundation
 
 /// Computes when a repeating task is next due.
 enum RecurrenceEngine {
-    /// The next due date for `rule`, or `nil` when the rule has run out.
+    /// The next due date for `rule`, or `nil` when the rule has run out or
+    /// is paused.
     ///
     /// - Parameters:
     ///   - dueDate: the occurrence being completed. When a repeating task has
@@ -20,7 +21,7 @@ enum RecurrenceEngine {
         completedAt: Date = .now,
         calendar: Calendar = .current
     ) -> Date? {
-        guard !rule.isFinished else { return nil }
+        guard !rule.isFinished, !rule.isPaused else { return nil }
 
         let anchor: Date
         switch rule.anchor {

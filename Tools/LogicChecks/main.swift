@@ -747,6 +747,43 @@ do {
     check(DateParser.parse("call tom about the deck", reference: saturday).isEmpty, "a name like Tom is never tomorrow in a title")
 }
 
+do {
+    // A paused repeat makes no next occurrence, and older rules decode.
+    var paused = Recurrence.weekly
+    paused.isPaused = true
+    check(RecurrenceEngine.nextDate(rule: paused, dueDate: on(7), completedAt: on(7, 12)) == nil, "a paused repeat has no next occurrence")
+    paused.isPaused = false
+    check(RecurrenceEngine.nextDate(rule: paused, dueDate: on(7), completedAt: on(7, 12)) != nil, "resumed, it repeats again")
+    let old = Data(#"{"frequency":"weekly","interval":1,"weekdays":[2],"anchor":"dueDate","completedOccurrences":3}"#.utf8)
+    let decoded = Recurrence.decode(old)
+    check(decoded?.isPaused == false && decoded?.weekdays == [2] && decoded?.completedOccurrences == 3, "a rule saved before pausing decodes unpaused")
+    var stored = Recurrence.daily
+    stored.isPaused = true
+    check(Recurrence.decode(stored.jsonData)?.isPaused == true, "a paused rule round-trips")
+    check(stored.displayText == "Every day (paused)", "a paused rule says so")
+}
+
+do {
+    // PhoneRepeatMove: just this time, or from now on.
+    let mondays = Recurrence(frequency: .weekly, interval: 1, weekdays: [2])
+    let thursday = on(10)
+    check(mondays.keepingSchedule(of: on(7), calendar: designCalendar) == mondays, "a weekly rule on Mondays keeps its day")
+    check(RecurrenceEngine.nextDate(rule: mondays, dueDate: thursday, completedAt: thursday, calendar: designCalendar) == on(14),
+          "after a moved occurrence the series is back on Monday")
+    let everyWeek = Recurrence.weekly.keepingSchedule(of: on(7), calendar: designCalendar)
+    check(everyWeek.weekdays == [2], "an every-week rule learns its weekday before an occurrence moves")
+    check(mondays.movingSchedule(from: on(7), to: thursday, calendar: designCalendar)?.weekdays == [5], "from now on it repeats on Thursdays")
+    check(mondays.moveFromNowOnTitle(from: on(7), to: thursday, calendar: designCalendar) == "Repeat on Thursdays from now on",
+          "the question's second answer names the day")
+    check(Recurrence.daily.movingSchedule(from: on(7), to: thursday, calendar: designCalendar) == nil
+          && Recurrence.daily.moveFromNowOnTitle(from: on(7), to: thursday, calendar: designCalendar) == nil, "a daily rule has no day to move")
+    check(Recurrence.weekdaysOnly.movingSchedule(from: on(7), to: thursday, calendar: designCalendar) == nil, "a rule on several days only moves this time")
+    let monthly = Recurrence.monthly.anchored(to: on(5), calendar: designCalendar)
+    check(monthly.movingSchedule(from: on(5), to: on(12), calendar: designCalendar)?.dayOfMonth == 12
+          && monthly.moveFromNowOnTitle(from: on(5), to: on(12), calendar: designCalendar) == "Repeat on the 12th from now on",
+          "a monthly rule moves to the new day of the month")
+}
+
 // MARK: - Summary
 
 print("")

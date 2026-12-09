@@ -53,6 +53,9 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
     var occurrenceLimit: Int?
     /// How many times this rule has already fired.
     var completedOccurrences: Int = 0
+    /// Paused: completing the task makes no next occurrence, and the rule
+    /// stays on it for when it resumes. Absent from rules saved before it.
+    var isPaused: Bool = false
 
     static let daily = Recurrence(frequency: .daily, interval: 1)
     static let weekdaysOnly = Recurrence(frequency: .weekly, interval: 1, weekdays: [2, 3, 4, 5, 6])
@@ -81,6 +84,57 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
     var isFinished: Bool {
         if let occurrenceLimit, completedOccurrences >= occurrenceLimit { return true }
         return false
+    }
+
+    // MARK: - Moving one occurrence
+
+    /// The rule that keeps the series on its own days when one occurrence,
+    /// due `originalDue`, moves to another day ("Just this time"): a weekly
+    /// rule with no days of its own learns the original weekday, and a
+    /// monthly one its day of the month, so the next occurrence after the
+    /// moved one lands back on the schedule.
+    func keepingSchedule(of originalDue: Date, calendar: Calendar = .current) -> Recurrence {
+        var copy = self
+        switch frequency {
+        case .weekly where weekdays.isEmpty: copy.weekdays = [calendar.component(.weekday, from: originalDue)]
+        case .monthly where dayOfMonth == nil: copy.dayOfMonth = calendar.component(.day, from: originalDue)
+        default: break
+        }
+        return copy
+    }
+
+    /// The rule that moves the series to `newDay` from now on ("Repeat on
+    /// Thursdays from now on"): a weekly rule on one day (or none) moves to
+    /// that weekday, a monthly rule to that day of the month. Nil when the
+    /// rule has no day to change: daily and yearly rules, and weekly rules
+    /// on several days, just move the one occurrence.
+    func movingSchedule(from originalDue: Date, to newDay: Date, calendar: Calendar = .current) -> Recurrence? {
+        var copy = self
+        switch frequency {
+        case .weekly:
+            let old = calendar.component(.weekday, from: originalDue)
+            guard weekdays.isEmpty || weekdays == [old] else { return nil }
+            copy.weekdays = [calendar.component(.weekday, from: newDay)]
+        case .monthly:
+            copy.dayOfMonth = calendar.component(.day, from: newDay)
+        case .daily, .yearly:
+            return nil
+        }
+        return copy == self ? nil : copy
+    }
+
+    /// PhoneRepeatMove's second choice for moving an occurrence due
+    /// `originalDue` to `newDay`: "Repeat on Thursdays from now on", "Repeat
+    /// on the 12th from now on"; nil when only "Just this time" makes sense.
+    func moveFromNowOnTitle(from originalDue: Date, to newDay: Date, calendar: Calendar = .current) -> String? {
+        guard let moved = movingSchedule(from: originalDue, to: newDay, calendar: calendar) else { return nil }
+        switch moved.frequency {
+        case .weekly:
+            let name = calendar.weekdaySymbols[calendar.component(.weekday, from: newDay) - 1]
+            return "Repeat on \(name)s from now on"
+        default:
+            return "Repeat on the \(calendar.component(.day, from: newDay).ordinalString) from now on"
+        }
     }
 
     // MARK: - Description
@@ -114,6 +168,7 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
             base = interval == 1 ? "Every year" : "Every \(interval) years"
         }
         if anchor == .completionDate { base += ", after completion" }
+        if isPaused { base += " (paused)" }
         return base
     }
 
@@ -130,6 +185,35 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
     }
 
     // MARK: - Codable payload
+
+    /// Fields added after the first release decode to their defaults when a
+    /// rule saved before them lacks them.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        frequency = try container.decode(Frequency.self, forKey: .frequency)
+        interval = try container.decode(Int.self, forKey: .interval)
+        weekdays = try container.decode(Set<Int>.self, forKey: .weekdays)
+        dayOfMonth = try container.decodeIfPresent(Int.self, forKey: .dayOfMonth)
+        anchor = try container.decode(Anchor.self, forKey: .anchor)
+        endDate = try container.decodeIfPresent(Date.self, forKey: .endDate)
+        occurrenceLimit = try container.decodeIfPresent(Int.self, forKey: .occurrenceLimit)
+        completedOccurrences = try container.decode(Int.self, forKey: .completedOccurrences)
+        isPaused = try container.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
+    }
+
+    init(frequency: Frequency = .daily, interval: Int = 1, weekdays: Set<Int> = [], dayOfMonth: Int? = nil,
+         anchor: Anchor = .dueDate, endDate: Date? = nil, occurrenceLimit: Int? = nil,
+         completedOccurrences: Int = 0, isPaused: Bool = false) {
+        self.frequency = frequency
+        self.interval = interval
+        self.weekdays = weekdays
+        self.dayOfMonth = dayOfMonth
+        self.anchor = anchor
+        self.endDate = endDate
+        self.occurrenceLimit = occurrenceLimit
+        self.completedOccurrences = completedOccurrences
+        self.isPaused = isPaused
+    }
 
     var jsonData: Data? { try? JSONEncoder().encode(self) }
 
