@@ -34,6 +34,8 @@ final class NXMeetingSession {
     private(set) var unsaved: MeetingNotes?
     /// What saves the notes; a stand-in for checks.
     @ObservationIgnored var saveNotes: ((MeetingNotes) -> TaskList?)?
+    /// What starts the recorder, named; a stand-in for checks.
+    @ObservationIgnored var startRecorder: ((String?) -> Void)?
 
     init(workbench: Workbench) {
         self.workbench = workbench
@@ -70,6 +72,7 @@ final class NXMeetingSession {
         // A new recording: an earlier one's unsaved notes go with its failure.
         unsaved = nil
         phase = .starting
+        if let startRecorder { return startRecorder(title) }
         recorder.start(title: title)
         watch()
     }

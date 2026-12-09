@@ -469,7 +469,7 @@ final class Workbench {
     /// style follows the setting at once rather than at the next change of
     /// Openlist's own.
     private(set) var systemReducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    @ObservationIgnored private var accessibilityObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var accessibilityObserver: NSObjectProtocol?
     /// The tray up as the latest Redo began, so its steps can tell one they raised.
     @ObservationIgnored private var trayBeforeRedo: UUID?
     /// Opens the Settings window (Openlist ▸ Settings…), set by the main
@@ -484,6 +484,11 @@ final class Workbench {
     @ObservationIgnored private var visibleRoute: AppRoute?
     /// Called after a user schedules tasks, once their changes have been saved.
     @ObservationIgnored var onScheduleReminders: (([UUID]) -> Void)?
+
+    deinit {
+        if let focusQuitObserver { NotificationCenter.default.removeObserver(focusQuitObserver) }
+        if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
+    }
 
     init(store: Store, navigator: Navigator, settings: AppSettings, calendar: CalendarCoordinator,
          defaults: UserDefaults? = nil, restoresSidebar: Bool = false) {
