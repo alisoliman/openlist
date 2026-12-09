@@ -62,6 +62,9 @@ struct SearchScreen: View {
         }
         .frame(maxWidth: OLMetrics.paperWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // A result ticked says so with its Undo here, over the results, not
+        // on the page under Search.
+        .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, 8) }
         .background { OLGround().ignoresSafeArea() }
         .opacity(shown ? 1 : 0)
         .accessibilityElement(children: .contain)

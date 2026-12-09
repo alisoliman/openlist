@@ -224,7 +224,8 @@ private struct PhoneShell: View {
         .animation(style.fading(OLStyle.smooth), value: showsDock)
         .animation(style.fading(OLStyle.smooth), value: selecting)
         .overlay(alignment: .bottom) {
-            TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil)
+            TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil
+                     && navigator.search == nil)
                 .padding(.bottom, trayLift(showsDock: showsDock || selecting,
                                            screenBar: navigator.showsScreenBar && !isKeyboardUp))
         }

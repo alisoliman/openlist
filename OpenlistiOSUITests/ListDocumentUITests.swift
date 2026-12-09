@@ -40,7 +40,7 @@ final class ListDocumentUITests: XCTestCase {
         app.buttons["Book the ryokan"].tap()
         app.waitForScreen("screen.taskDetail")
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Book the ryokan")
-        XCTAssertEqual(app.staticTexts["detail.subtaskCount"].label, "1 of 3")
+        XCTAssertEqual(app.descendants(matching: .any)["detail.steps"].label, "Steps, 1 of 3 done")
     }
 
     @MainActor

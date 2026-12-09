@@ -153,8 +153,11 @@ final class InteractionUITests: XCTestCase {
         let checkbox = app.screen("screen.search").buttons["Complete Start Piranesi"]
         XCTAssertTrue(checkbox.waitForExistence(timeout: 5))
         checkbox.tap()
-        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5), "Ticking a result offers Undo")
-        app.buttons["tray.action"].tap()
+        let undo = app.screen("screen.search").buttons["tray.action"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Ticking a result offers Undo, on Search")
+        XCTAssertTrue(undo.isHittable)
+        undo.tap()
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 5), "Undo opens it again")
         app.buttons["search.cancel"].tap()
         XCTAssertTrue(app.screen("screen.search").waitForNonExistence(timeout: 5))
 
