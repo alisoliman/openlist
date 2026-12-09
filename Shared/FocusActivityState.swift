@@ -47,11 +47,20 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
 
     /// Whether showing `self` where `shown` is up needs an update. The
     /// timers run on the activity's own clock, so only a change of task,
-    /// phase, round or pause, or a clock more than a minute off, is worth
-    /// one. Paused, the clock is what's left, which doesn't drift; with all
-    /// four rounds run, nothing counts down, so its moving end is no change.
+    /// phase, round or pause, a round run out since `shown` was sent, or a
+    /// clock more than a minute off, is worth one. Paused, the clock is
+    /// what's left, which doesn't drift; with all four rounds run, nothing
+    /// counts down, so its moving end is no change.
     func needsUpdate(from shown: FocusActivityState?, at now: Date) -> Bool {
         guard let shown, shown.title == title, shown.phase == phase else { return true }
+        // An activity from before the pomodoro, now with one.
+        if shown.pomodoro == nil, pomodoro != nil { return true }
+        // A round (or a break) the shown one ran past: its stale date is
+        // spent, so without this update the next round's end would never
+        // draw it again, and its clock would stop at 0:00. One per round.
+        if let sent = shown.pomodoro, !sent.isPaused, now >= sent.end, let next = staleDate(at: now), next > now {
+            return true
+        }
         let old = shown.clock(at: now), new = clock(at: now)
         guard old.round == new.round, old.phase == new.phase, old.isPaused == new.isPaused else { return true }
         if new.isPaused { return abs((old.pausedRemaining ?? 0) - (new.pausedRemaining ?? 0)) >= 60 }

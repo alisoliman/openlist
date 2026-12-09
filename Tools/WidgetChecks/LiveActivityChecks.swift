@@ -51,4 +51,27 @@ func liveActivityChecks() {
           && running.needsUpdate(from: FocusActivityState(phase: .working, title: "Other", listLine: "", endsAt: running.endsAt,
                                                           startedAt: running.startedAt, pomodoro: running.pomodoro), at: now),
           "a first showing, or another task, is an update")
+
+    // Rounds rolling over while the work records: the app sends one update
+    // as each round runs out, so the next round's end is a stale date again.
+    let started = now
+    var sent = state(recorded: 0, running: true, at: started)
+    var updates = 0
+    var minute = started
+    while minute < started.addingTimeInterval(2 * Pomodoro.focusLength + 600) {
+        minute = minute.addingTimeInterval(60)
+        let fresh = state(recorded: minute.timeIntervalSince(started), running: true, at: minute)
+        if fresh.needsUpdate(from: sent, at: minute) {
+            updates += 1
+            sent = fresh
+        }
+    }
+    check(updates == 2, "running from round 1 into round 3, the activity is updated once as each round runs out")
+    check(sent.pomodoro?.round == 3 && sent.staleDate(at: minute) == started.addingTimeInterval(3 * Pomodoro.focusLength),
+          "and it then shows round 3, going stale as round 3 ends")
+    check(sent.clock(at: minute).label == "Pomodoro 3 of 4", "so it never sits on 2 of 4 at 0:00")
+    let legacy = FocusActivityState(phase: .working, title: "Draft", listLine: "Work", endsAt: now.addingTimeInterval(600),
+                                    startedAt: now.addingTimeInterval(-600))
+    check(state(recorded: 600, running: true, at: now).needsUpdate(from: legacy, at: now),
+          "an activity from before the pomodoro is updated to carry one")
 }
