@@ -171,25 +171,20 @@ struct NextSidebar: View {
         ]
     }
 
-    /// Today's progress: what's done today of everything Today holds.
-    private var todayProgress: Double {
-        let open = library.todayCount(workbench)
-        let calendar = Calendar.current
-        let done = library.tasks.count { task in task.completedAt.map { calendar.isDateInToday($0) } ?? false }
-        return open + done == 0 ? 0 : Double(done) / Double(open + done)
-    }
-
     @ViewBuilder
     private func navRow(_ item: NavItem) -> some View {
         let on = route == item.route
         let today = item.route == .today
-        let count = today ? library.todayCount(workbench) : 0
+        // Today's ring: what's done of what Today holds, as Today counts it,
+        // on the app's clock.
+        let progress = today ? NXTodayProgress.of(library.tasks, workbench: workbench, now: .now) : (done: 0, total: 0)
+        let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
         NXSidebarRow(on: on, pulsing: false, title: item.label, help: "\(item.label) · \(item.keys)",
-                     value: count > 0 ? "\(count) \(count == 1 ? "task" : "tasks")" : "") {
+                     value: today ? "\(Int((fraction * 100).rounded()))% done" : "") {
             Group {
                 if today {
-                    NXProgressRing(progress: todayProgress, color: on ? NX.ink : NX.textSecondary)
-                        .animation(NXMotion.state(style), value: todayProgress)
+                    NXProgressRing(progress: fraction, color: on ? NX.ink : NX.textSecondary)
+                        .animation(NXMotion.state(style), value: fraction)
                 } else {
                     Image(systemName: item.icon).font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
@@ -401,7 +396,7 @@ struct NextSidebar: View {
         let ring: Color? = dropTargetID == list.id ? NX.dropRing : pulsing ? NX.selectedRing : nil
         NXSidebarRow(on: on, pulsing: pulsing, ring: ring, title: list.displayTitle,
                      value: "\(count) open \(count == 1 ? "task" : "tasks")", isEditing: editing) {
-            NXListIcon(list: list, progress: progress(of: list))
+            NXListIcon(list: list)
                 .frame(width: 16)
             if editing {
                 renameField("List name", .list(list.id))
@@ -518,13 +513,6 @@ struct NextSidebar: View {
         renaming = nil
     }
 
-    /// What's done of a list's tasks, which its ring fills to.
-    private func progress(of list: TaskList) -> Double {
-        let tasks = library.tasks(in: list.id)
-        guard !tasks.isEmpty else { return 0 }
-        return Double(tasks.count(where: \.isCompleted)) / Double(tasks.count)
-    }
-
     private func toggle(_ key: String) {
         if workbench.collapsedGroups.contains(key) { workbench.collapsedGroups.remove(key) }
         else { workbench.collapsedGroups.insert(key) }
@@ -578,11 +566,14 @@ private struct NXSidebarEdge: View {
 /// the symbol picked for it in its colour. Emoji stay in the data but no
 /// longer draw; the Inbox is its tray.
 struct NXListIcon: View {
+    @Environment(\.nextLibrary) private var library
     let list: TaskList
-    var progress: Double = 0
+    /// What's done of it; by default the library's count (`NextLibrary.progress(of:)`).
+    var progress: Double?
     var size: CGFloat = 16
 
     var body: some View {
+        let progress = progress ?? library.progress(of: list.id)
         if list.isSystemInbox {
             Image(systemName: "tray").font(.system(size: NXGlyph.row)).foregroundStyle(NX.textSecondary)
         } else if NXListGlyph.isSymbolName(list.glyph) {

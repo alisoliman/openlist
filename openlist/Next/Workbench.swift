@@ -720,7 +720,9 @@ final class Workbench {
         withAnimation(NXMotion.state(style)) { tray = message }
         trayTask?.cancel()
         guard !trayHeld else { return }
-        dismissTray(message.id, after: (dwell ?? style.dwell) + 0.3)
+        // A dwell of its own is exact (the date toast's 4 s); the Undo
+        // window's waits out the tray's arrival too.
+        dismissTray(message.id, after: dwell ?? style.dwell + 0.3)
     }
 
     /// The pointer came onto the tray or left it. On it, the tray stays;
@@ -730,7 +732,7 @@ final class Workbench {
         guard let message = tray, hovering != trayHeld else { return }
         trayHeld = hovering
         trayTask?.cancel()
-        if !hovering { dismissTray(message.id, after: (message.dwell ?? style.dwell) + 0.3) }
+        if !hovering { dismissTray(message.id, after: message.dwell ?? style.dwell + 0.3) }
     }
 
     private func dismissTray(_ id: TrayMessage.ID, after delay: Double) {

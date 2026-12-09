@@ -128,3 +128,13 @@ extension NextLibrary {
         open.filter { isToday($0, workbench) }.count
     }
 }
+
+extension NextLibrary {
+    /// What's done of a list's tasks, 0–1, which its ring fills to in the
+    /// sidebar and over Today's rows grouped by list.
+    func progress(of listID: UUID) -> Double {
+        let tasks = tasks(in: listID)
+        guard !tasks.isEmpty else { return 0 }
+        return Double(tasks.count(where: \.isCompleted)) / Double(tasks.count)
+    }
+}

@@ -186,6 +186,8 @@ private struct NextMain: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
+    /// The window's notices' height, which over Today moves them clear of the top.
+    @State private var noticesHeight: CGFloat = 0
 
     private var workbench: Workbench { env.workbench }
 
@@ -205,7 +207,13 @@ private struct NextMain: View {
             HStack(spacing: 0) {
                 ZStack {
                     VStack(spacing: 0) {
+                        // Over Today, whose bar takes no room, a notice keeps
+                        // clear of the window's top, and of the traffic lights
+                        // while the sidebar is hidden.
                         NextNotices()
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { noticesHeight = $0 }
+                            .padding(.top, bare && noticesHeight > 0
+                                     ? (workbench.showsSidebar ? NXShellMetrics.inset : NXWindowChrome.barHeight) : 0)
                         ZStack {
                             // Opened out, the task takes the screen's place, which
                             // stays laid out and scrolled underneath for its return,

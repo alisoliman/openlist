@@ -99,16 +99,14 @@ struct NXTodayModel {
             trees.flatMap { $0.map { NXTodayLine(task: $0.block, depth: $0.depth) } }
         }
 
-        let openIDs = Set((agenda.overdue + agenda.due + agenda.tonight + agenda.planned + agenda.starred).map(\.id))
-        let agendaIDs = openIDs.union(agenda.doneToday.map(\.id))
-        let done = agenda.doneToday.count { task in task.parentID.map { !agendaIDs.contains($0) } ?? true }
+        let progress = NXTodayProgress.of(agenda)
         let placed = workbench.placedTaskIDs(now: now)
         let working = workbench.workTask?.id
         let toPlan = agenda.scheduled.filter { task in
             !task.isCompleted && !task.includesTime && !placed.contains(task.id) && task.id != working
                 && workbench.closing[task.id] == nil
         }.map(\.id)
-        return NXTodayModel(lines: lines(main), tonight: lines(tonight), progress: (done, done + agenda.openCount),
+        return NXTodayModel(lines: lines(main), tonight: lines(tonight), progress: progress,
                             toPlan: toPlan, late: agenda.overdue.filter { !$0.isCompleted }.map(\.id))
     }
 
@@ -134,6 +132,23 @@ struct NXTodayModel {
     }
 }
 
+/// Today's progress, the sidebar ring's and Today's: what's done today of
+/// everything Today holds, the open ones and those done today, counting a
+/// subtask done under a task Today holds as that task's, not the day's.
+enum NXTodayProgress {
+    @MainActor
+    static func of(_ tasks: [Block], workbench: Workbench, now: Date) -> (done: Int, total: Int) {
+        of(TodayAgenda(tasks: tasks, closing: Set(workbench.closing.keys), now: now, isPlanned: workbench.isPlanned))
+    }
+
+    static func of(_ agenda: TodayAgenda) -> (done: Int, total: Int) {
+        let openIDs = Set((agenda.overdue + agenda.due + agenda.tonight + agenda.planned + agenda.starred).map(\.id))
+        let agendaIDs = openIDs.union(agenda.doneToday.map(\.id))
+        let done = agenda.doneToday.count { task in task.parentID.map { !agendaIDs.contains($0) } ?? true }
+        return (done, done + agenda.openCount)
+    }
+}
+
 // MARK: - Page
 
 struct NXTodayView: View {
@@ -142,6 +157,11 @@ struct NXTodayView: View {
     @Environment(\.nextLibrary) private var library
     let outline: [BlockRow]
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
+    /// The page's width beside the schedule, so the toolbar and composer
+    /// end where the rows do once the column stops widening.
+    @State private var pageWidth: CGFloat = 0
+    /// The widest the run of rows gets.
+    static let measure: CGFloat = 1120
 
     var body: some View {
         // A 20s clock: the day, Up next and the lines move on with it, midnight included.
@@ -158,7 +178,10 @@ struct NXTodayView: View {
     private func page(model: NXTodayModel, schedule: TodaySchedule, now: Date) -> some View {
         let workbench = env.workbench
         let showsSchedule = workbench.showsTodaySchedule
-        let trailing: CGFloat = showsSchedule ? NXShellMetrics.pageSide : NXShellMetrics.inset + NXShellMetrics.pageSide
+        let margin: CGFloat = showsSchedule ? NXShellMetrics.pageSide : NXShellMetrics.inset + NXShellMetrics.pageSide
+        // Past the measure, the room left over goes on the right, for the rows,
+        // the toolbar and the composer alike.
+        let trailing = margin + max(0, pageWidth - NXShellMetrics.pageSide - margin - Self.measure)
         return HStack(spacing: 0) {
             ZStack(alignment: .topTrailing) {
                 NXPageScroll(rowIDs: model.rowIDs) {
@@ -170,7 +193,6 @@ struct NXTodayView: View {
                         NXTodayUpNext(schedule: schedule, now: now)
                         NXTodayRuns(model: model, now: now)
                     }
-                    .frame(maxWidth: 1120, alignment: .topLeading)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .padding(.top, NXShellMetrics.pageTop + NXTodayTitle.offset)
                     .padding(.leading, NXShellMetrics.pageSide)
@@ -181,6 +203,17 @@ struct NXTodayView: View {
                 NXTodayToolbar(model: model)
                     .padding(.top, NXShellMetrics.pageTop + 4)
                     .padding(.trailing, trailing)
+            }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { pageWidth = $0 }
+            // Rows scrolled under the composer fade into the ground rather
+            // than peeking out below it.
+            .overlay(alignment: .bottom) {
+                LinearGradient(stops: [.init(color: NX.ground.opacity(0), location: 0),
+                                       .init(color: NX.ground, location: 0.55)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 120)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             .overlay(alignment: .bottom) {
                 NXTodayComposer()
@@ -343,6 +376,7 @@ private struct NXTodayEvents: View {
 /// nothing to file.
 private struct NXTodayFilePill: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     let count: Int
 
     var body: some View {
@@ -356,7 +390,7 @@ private struct NXTodayFilePill: View {
                         .foregroundStyle(NX.ink)
                         .monospacedDigit()
                         .contentTransition(.numericText())
-                        .animation(NXMotion.snappy, value: count)
+                        .animation(NXMotion.state(style), value: count)
                     Image(systemName: "chevron.right").font(.system(size: NXGlyph.chip, weight: .semibold))
                         .foregroundStyle(NX.textSecondary)
                 }
@@ -604,7 +638,8 @@ struct NXTodayRow: View {
         let hovered = isHovered
         let tools = (hovered || (focused && workbench.selection.isEmpty)) && !open
         HStack(alignment: .top, spacing: 14) {
-            NXCheckbox(filled: done || closing != nil, closing: closing, priority: task.priority, title: task.displayTitle,
+            // No priority levels in the 2030 design: the box says only done or open.
+            NXCheckbox(filled: done || closing != nil, closing: closing, priority: .none, title: task.displayTitle,
                        ringing: workbench.pulseTaskID == id && closing != nil, size: 20) {
                 workbench.toggle(id)
             }
@@ -636,11 +671,13 @@ struct NXTodayRow: View {
             }
         }
         .contentShape(Rectangle())
+        // A new row comes down into place, and a moved one flies off to the
+        // left; with Reduce Motion both only fade.
         .opacity(entering ? 0 : 1)
-        .offset(y: entering ? -8 : 0)
-        .onAppear { if fresh { withAnimation(style.ease(320)) { entered = true } } }
-        .animation(style.ease(280)) { $0.opacity(flying ? 0 : closing != nil ? 0.62 : 1) }
-        .animation(style.ease(280)) { $0.offset(x: flying ? -56 : 0) }
+        .offset(y: entering && style.slides ? -8 : 0)
+        .onAppear { if fresh { withAnimation(NXMotion.state(style)) { entered = true } } }
+        .animation(NXMotion.state(style)) { $0.opacity(flying ? 0 : closing != nil ? 0.62 : 1) }
+        .animation(NXMotion.state(style)) { $0.offset(x: flying && style.slides ? -56 : 0) }
         .zIndex(open ? 4 : focused ? 3 : 0)
         .onHover { hovering = $0 }
         .onTapGesture { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
@@ -661,7 +698,7 @@ struct NXTodayRow: View {
                 NXDateChip(label: NXWhenText.chip(for: task, now: now), open: true) { workbench.closeDatePanel() }
                     .transition(.opacity)
             } else {
-                meta
+                meta(tools: tools)
                 if selected { NXSelectionMark() }
                 if tools {
                     Group {
@@ -699,7 +736,8 @@ struct NXTodayRow: View {
 
     /// What a row says at rest: a red deadline, the time, a late or later
     /// day in the secondary ink (a when-date is never red), and the flag.
-    @ViewBuilder private var meta: some View {
+    /// With the tools up, their Flag button says it; the glyph steps aside.
+    @ViewBuilder private func meta(tools: Bool) -> some View {
         let done = task.isCompleted
         if !done, let deadline = task.nxDeadline {
             let offset = NXFormat.dayOffset(deadline, now: now)
@@ -726,7 +764,7 @@ struct NXTodayRow: View {
                     .accessibilityLabel(offset == 0 ? "At \(words)" : words)
             }
         }
-        if !done, task.nxIsFlagged, !isHovered {
+        if !done, task.nxIsFlagged, !tools {
             Image(systemName: "flag.fill")
                 .font(.system(size: NXGlyph.chip))
                 .foregroundStyle(NX.deadline)
@@ -745,6 +783,7 @@ struct NXTodayRow: View {
 /// A task's date as a chip: 30pt, the calendar and its day, in the ink
 /// while its panel is open.
 struct NXDateChip: View {
+    @Environment(\.nextStyle) private var style
     let label: String
     var open = false
     var late = false
@@ -756,7 +795,7 @@ struct NXDateChip: View {
                 Image(systemName: "calendar").font(.system(size: NXGlyph.chip, weight: .semibold))
                 Text(label).font(.system(size: NXType.body, weight: .semibold)).monospacedDigit().lineLimit(1)
                     .contentTransition(.numericText())
-                    .animation(NXMotion.snappy, value: label)
+                    .animation(NXMotion.state(style), value: label)
             }
             .foregroundStyle(open ? NX.onPrimary : NX.ink)
             .frame(height: 30)

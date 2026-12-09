@@ -131,8 +131,12 @@ struct NextToolbar: View {
         .padding(.leading, 18 + trafficLightsInset)
         .padding(.trailing, 18)
         .frame(height: 52)
-        .background {
-            if !bare { Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()) }
+        .background(alignment: .top) {
+            // Over Today the strip is the bar's top 38pt, above the page's
+            // floating toolbar, so the window drags from its top with the
+            // sidebar hidden too.
+            Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture())
+                .frame(height: bare ? 38 : nil)
         }
         .overlay(alignment: .bottom) { if !bare { NXHairline(NX.border) } }
         .overlay(alignment: .top) {

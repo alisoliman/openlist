@@ -374,6 +374,11 @@ final class NextKeyHandler {
             workbench.applyDatePanel(.none)
             return true
         }
+        // D again closes it, as it opened it.
+        if chars.lowercased() == "d", flags.isEmpty || flags == .shift {
+            workbench.closeDatePanel()
+            return true
+        }
         switch key {
         case Key.left: workbench.moveDatePanelHighlight(by: -1); return true
         case Key.right: workbench.moveDatePanelHighlight(by: 1); return true

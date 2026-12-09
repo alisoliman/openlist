@@ -59,8 +59,8 @@ struct NXSelectionBar: View {
             barButton("Today", icon: "calendar", key: "T", fit: fit) { workbench.schedule(ids, offset: 0) }
             barButton("Tomorrow", icon: "sun.horizon", key: "M", fit: fit) { workbench.schedule(ids, offset: 1) }
             barButton("Plan", icon: "calendar.badge.clock", key: "P", fit: fit) { workbench.plan(ids) }
-            barButton("Star", icon: "star", key: "F", fit: fit) { workbench.star(ids) }
-            barButton("Trash", icon: "trash", key: "D", hover: Color.white.opacity(0.14), fit: fit) {
+            barButton("Flag", icon: "flag", key: "F", fit: fit) { workbench.star(ids) }
+            barButton("Trash", icon: "trash", key: "⌫", hover: Color.white.opacity(0.14), fit: fit) {
                 workbench.trash(ids)
             }
             divider

@@ -992,7 +992,13 @@ extension Workbench {
         spokenTasks = []
         captureNote = ""
         captureAssist = CaptureAssist()
-        return createFromCapture(keepOpen: true) != nil
+        let added = createFromCapture(keepOpen: true) != nil
+        // The capture card that would say why is closed: the window's notices say it.
+        if let notice = captureNotice {
+            captureNotice = nil
+            reportFailure(notice.text)
+        }
+        return added
     }
 
     /// File ▸ New Task… and N: on Today the composer takes the keyboard;

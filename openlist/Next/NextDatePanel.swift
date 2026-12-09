@@ -61,12 +61,13 @@ extension Workbench {
     }
 
     /// The arrows: the highlight slides a day (←→) or a week (↑↓), from the
-    /// task's day or today.
+    /// day it's on, or at first from the task's day or today: → from Today
+    /// lands on Tomorrow.
     func moveDatePanelHighlight(by step: Int) {
         guard let request = datePanel else { return }
         let start = datePanelHighlight ?? request.ids.first.flatMap { store.block(id: $0) }?.dueDate
             .map { NXFormat.dayOffset($0) }.flatMap { (0...13).contains($0) ? $0 : nil } ?? 0
-        let next = datePanelHighlight == nil ? start : min(13, max(0, start + step))
+        let next = min(13, max(0, start + step))
         withAnimation(NXMotion.state(style)) { datePanelHighlight = next }
     }
 
@@ -239,7 +240,7 @@ private struct NXDatePanel: View {
                 .foregroundStyle(NX.ink)
                 .focused($fieldFocused)
                 .onSubmit(applyTyped)
-                .accessibilityLabel("Type a date")
+                .accessibilityLabel("Type a date or time")
         }
         .frame(height: 40)
         .padding(.horizontal, 12)
@@ -339,6 +340,8 @@ private struct NXDatePanel: View {
                     dayButton(days[offset], offset: offset, busy: busy[offset], on: chosen == offset)
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Next two weeks")
         }
     }
 
@@ -411,6 +414,8 @@ private struct NXDatePanel: View {
                 Image(systemName: "repeat").font(.system(size: NXGlyph.row))
             }
             .buttonStyle(NXIconButtonStyle(size: 34))
+            // One task's repeat and reminder; several selected have none to show.
+            .disabled(request.ids.count != 1)
             .help("Repeat")
             .accessibilityLabel("Repeat")
             .popover(isPresented: $repeatOpen, arrowEdge: .bottom) {
@@ -420,6 +425,7 @@ private struct NXDatePanel: View {
                 Image(systemName: "bell").font(.system(size: NXGlyph.row))
             }
             .buttonStyle(NXIconButtonStyle(size: 34))
+            .disabled(request.ids.count != 1)
             .help("Reminder")
             .accessibilityLabel("Reminder")
             .popover(isPresented: $reminderOpen, arrowEdge: .bottom) {
@@ -431,7 +437,6 @@ private struct NXDatePanel: View {
                 .foregroundStyle(NX.textSecondary)
                 .padding(.trailing, 6)
         }
-        .disabled(request.ids.count != 1)
         .padding(.top, 6)
         .overlay(alignment: .top) { NXHairline(NX.ink(0.07)) }
         .padding(.horizontal, -4)
