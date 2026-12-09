@@ -52,7 +52,7 @@ private struct CalendarDaysPage: View {
         } content: {
             ForEach(shown) { day in
                 section(day, calendar: calendar)
-                    .padding(.top, 18)
+                    .padding(.top, 8)
             }
         }
         .environment(\.olRowDensity, .calendar)
@@ -61,19 +61,21 @@ private struct CalendarDaysPage: View {
 
     private func section(_ day: CalendarDay, calendar: Calendar) -> some View {
         let navigator = env.navigator
-        return VStack(alignment: .leading, spacing: 6) {
+        // The day's name a text style, so it grows with the text size: 20
+        // and 17 pt at the default size; its whole row a 44 pt target.
+        return VStack(alignment: .leading, spacing: 0) {
             Button { navigator.openTimeline(on: day.isToday ? nil : day.day) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(day.title)
-                        .font(.system(size: day.isToday ? 20 : 17, weight: .bold))
-                        .tracking(-0.015 * (day.isToday ? 20 : 17))
+                        .font((day.isToday ? Font.title3 : Font.body).weight(.bold))
+                        .tracking(day.isToday ? -0.3 : -0.25)
                         .foregroundStyle(OL.ink)
                     Text(day.subtitle)
                         .font(OLFont.meta)
                         .foregroundStyle(OL.muted)
                 }
                 .padding(.horizontal, OLMetrics.contentInset)
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
             .buttonStyle(OLRowPressStyle())

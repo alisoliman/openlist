@@ -145,7 +145,8 @@ struct OLEventLine: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minHeight: isLarge ? 40 : 20)
+        // Calendar's are targets (a planned session opens its task): 44 pt.
+        .frame(minHeight: isLarge ? 44 : 20)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(time), \(title)")
     }
@@ -322,7 +323,7 @@ struct OLQuietFold<Content: View>: View {
                 }
                 .foregroundStyle(OL.muted)
                 .padding(.horizontal, OLMetrics.contentInset)
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
             .buttonStyle(OLPressStyle())
