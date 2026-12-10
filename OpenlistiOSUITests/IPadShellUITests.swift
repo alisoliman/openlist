@@ -163,11 +163,14 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertEqual(app.buttons["pad.capture"].label, "New task in Weekend in Kyoto")
         app.buttons["pad.capture"].tap()
         let capture = app.waitForScreen("screen.capture")
-        let destination = capture.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Weekend in Kyoto")).firstMatch
+        // M2's New task says where it adds under its field ("Today · in
+        // Weekend in Kyoto").
+        let destination = capture.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Weekend in Kyoto")).firstMatch
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
-        XCTAssertTrue(destination.isSelected)
-        // No Cancel on the 2030 sheet: Esc puts it away.
-        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        // No Cancel on the 2030 sheet: a tap outside its popover puts it away.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.12)).tap()
+        app.waitForScreenToClose("screen.capture")
         XCTAssertTrue(list.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertTrue(list.isSelected)
     }
