@@ -207,9 +207,11 @@ struct FilingScreen: View {
 
     private func canFile(_ card: Block, mode: TriageMode) -> Bool {
         let (list, when) = filing(card, mode: mode)
+        // A day, Someday, or ("none" typed) a day to take off.
+        let changes = when.map { PhoneActions.changesDay($0, of: card) } ?? false
         switch mode {
-        case .inbox: return list != nil || Self.dates(when)
-        case .undated: return Self.dates(when)
+        case .inbox: return list != nil || changes
+        case .undated: return changes
         }
     }
 
@@ -293,7 +295,7 @@ struct FilingScreen: View {
                 let moved = (try? store.moveSelection([id], to: suggestion.listID, undoManager: changes)) ?? []
                 guard !moved.isEmpty else { return }
                 if let when = suggestion.when, when.hasDay, let task = store.block(id: id) {
-                    store.setWhen(when, for: [task], now: env.now, undoManager: changes)
+                    store.setWhen(when, for: [task], now: env.now, calendar: env.settings.calendar, undoManager: changes)
                 }
                 filed.append(id)
                 env.triage.finish(id, as: .filed)
@@ -396,7 +398,8 @@ private struct FilingCard: View {
         let when: TaskWhen? = draft.when
             ?? (mode == .inbox ? suggestion?.when : NextLibrary.saidWhen(for: task, now: now, calendar: calendar))
         let changed = !draft.isEmpty
-        let canFile = mode == .inbox ? (list != nil || FilingScreen.dates(when)) : FilingScreen.dates(when)
+        let changes = when.map { PhoneActions.changesDay($0, of: task) } ?? false
+        let canFile = mode == .inbox ? (list != nil || changes) : changes
         VStack(alignment: .leading, spacing: 0) {
             Text(eyebrow(calendar: calendar))
                 .font(OLFont.meta)

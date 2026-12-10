@@ -913,7 +913,9 @@ final class PhoneActions {
             return askRepeatMove(question)
         }
         let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
-        edit(open, "\(what) planned for tonight", icon: "moon") { task in store.applyWhen(tonight, to: task, now: now) }
+        edit(open, "\(what) planned for tonight", icon: "moon") { task in
+            store.applyWhen(tonight, to: task, now: now, calendar: settings.calendar)
+        }
     }
 
     /// How long the date sheet's toast stays, with its Undo (`OneClickDate`).
@@ -941,7 +943,8 @@ final class PhoneActions {
         }
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
-        let changed = store.setWhen(when, for: open, keepsTime: keepsTime, now: now, undoManager: changes)
+        let changed = store.setWhen(when, for: open, keepsTime: keepsTime, now: now, calendar: settings.calendar,
+                                    undoManager: changes)
         changes.endUndoGrouping()
         guard !changed.isEmpty else { return false }
         guard store.persistenceError == nil else {
@@ -966,7 +969,7 @@ final class PhoneActions {
         guard !open.isEmpty else { return false }
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
-        let changed = store.setDeadline(day, for: open, undoManager: changes)
+        let changed = store.setDeadline(day, for: open, calendar: settings.calendar, undoManager: changes)
         changes.endUndoGrouping()
         guard !changed.isEmpty else { return false }
         guard store.persistenceError == nil else {
@@ -1058,34 +1061,16 @@ final class PhoneActions {
         return succeeded
     }
 
-    /// Files a task from triage in one step: into `list` and due `date`,
-    /// either or both, "Moved “X” to Home, due tomorrow" with one Undo.
-    /// `evening` plans that day's evening; `someday` leaves it for Someday.
-    @discardableResult
-    func file(_ task: Block, to list: TaskList?, due date: Date?, includesTime: Bool? = nil, evening: Bool = false,
-              someday: Bool = false) -> Bool {
-        let calendar = settings.calendar
-        let when: TaskWhen? = someday ? .someday : date.map { day in
-            if evening { return .evening(of: day, calendar: calendar) }
-            switch includesTime {
-            // Only the day: a timed task keeps its clock.
-            case nil: return task.includesTime ? task.when.moved(to: day, calendar: calendar) : .day(day, calendar: calendar)
-            case true?: return TaskWhen(date: day, includesTime: true)
-            case false?: return .day(day, calendar: calendar)
-            }
-        }
-        return file(task, to: list, when: when)
-    }
-
     /// Files a task as Filing's card has it, as one step with one Undo: into
     /// `list`, and on `when` as it is (a day, at its time, an evening, at
-    /// its time, or Someday). "Moved “X” to Home, due tomorrow", "… for
-    /// tonight", "… for tomorrow evening", "… for someday".
+    /// its time, or Someday), or with `.unscheduled` its day taken off; nil
+    /// leaves its day as it is. "Moved “X” to Home, due tomorrow", "… for
+    /// tonight", "… for tomorrow evening", "… for someday", "… with no date".
     @discardableResult
     func file(_ task: Block, to list: TaskList?, when: TaskWhen?) -> Bool {
         guard task.isTask, !task.isCompleted, task.trashID == nil else { return false }
         let moves = list.map { $0.id != task.listID } ?? false
-        let target = when.flatMap { $0.hasDay || $0.isSomeday ? $0 : nil }
+        let target = when.flatMap { Self.changesDay($0, of: task) ? $0 : nil }
         guard moves || target != nil else { return false }
         NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
         cancelClosing([task.id])
@@ -1110,10 +1095,10 @@ final class PhoneActions {
             if let target, let moved = store.block(id: task.id) {
                 let before = TaskFields(moved)
                 store.batch {
-                    if target.isEvening || target.isSomeday {
-                        // The evening (with its time, if it has one) or
-                        // Someday, as the model plans them.
-                        store.applyWhen(target, to: moved, now: now)
+                    if target.isEvening || !target.hasDay {
+                        // The evening (with its time, if it has one),
+                        // Someday or no day, as the model plans them.
+                        store.applyWhen(target, to: moved, now: now, calendar: calendar)
                     } else {
                         setDue(target.date, includesTime: target.includesTime, for: moved)
                     }
@@ -1126,16 +1111,22 @@ final class PhoneActions {
         return succeeded
     }
 
+    /// Whether filing `task` on `when` changes its day: a day or Someday,
+    /// or no day for a task that has one.
+    static func changesDay(_ when: TaskWhen, of task: Block) -> Bool {
+        when.hasDay || when.isSomeday || task.dueDate != nil || task.isSomeday
+    }
+
     /// Filing's words for `when`: "due tomorrow", "for tonight" (this
     /// evening, no time), "for tomorrow evening", "for tonight, 20:00", "for
-    /// someday".
+    /// someday", "with no date".
     static func filedWords(_ when: TaskWhen, now: Date, calendar: Calendar) -> String? {
         if when.isSomeday { return "for someday" }
-        guard let date = when.date else { return nil }
+        guard let date = when.date else { return "with no date" }
         guard when.isEvening else { return "due \(CompactText.day(date, now: now, calendar: calendar).lowercasedDay)" }
         if !when.includesTime, calendar.isDate(date, inSameDayAs: now) { return "for tonight" }
         let words = when.description(now: now, calendar: calendar)
-        let relative = ["Tonight", "Tomorrow", "Today"].contains { words.hasPrefix($0) }
+        let relative = ["Tonight", "Tomorrow", "Today", "Yesterday"].contains { words.hasPrefix($0) }
         return "for \(relative ? words.prefix(1).lowercased() + words.dropFirst() : words)"
     }
 

@@ -33,13 +33,13 @@ struct TriageDecider {
         session.finish(task.id, as: .snoozed)
     }
 
-    /// Files an Inbox card as `draft` picks it: moved to its list, dated, or
-    /// both, as one step. Moved, it leaves the Inbox; only dated (or left
-    /// for Someday), it waits there aside.
+    /// Files an Inbox card as `draft` picks it: moved to its list, dated (or
+    /// its day taken off, "none" typed), or both, as one step. Moved, it
+    /// leaves the Inbox; only dated, it waits there aside.
     func file(_ task: Block, as draft: TriageDraft) {
         let list = draft.listID.flatMap { env.store.list(id: $0) }
         let moves = list.map { $0.id != task.listID } ?? false
-        let dates = draft.when.map { $0.hasDay || $0.isSomeday } ?? false
+        let dates = draft.when.map { PhoneActions.changesDay($0, of: task) } ?? false
         // The Inbox picked for an Inbox task, with no day: nothing to file.
         guard moves || dates else { return env.triage.keep(task.id) }
         guard env.actions.file(task, to: list, when: dates ? draft.when : nil) else { return }
