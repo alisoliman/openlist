@@ -529,11 +529,17 @@ struct NXMeetingFileMenu: View {
         .help("File these notes")
     }
 
-    private func file(under parent: TaskList?) {
+    private func file(under parent: TaskList?) { env.workbench.fileMeeting(list, under: parent) }
+}
+
+extension Workbench {
+    /// Files a meeting's notes waiting in the Inbox into `parent`, as one of
+    /// its pages, or as a list of its own, and says so.
+    func fileMeeting(_ list: TaskList, under parent: TaskList?) {
         let title = list.displayTitle
-        guard env.store.fileMeeting(list, under: parent) else { return }
-        env.workbench.showTray(parent.map { "Filed “\(title)” in \($0.displayTitle)" } ?? "“\(title)” is a list of its own",
-                               icon: "folder", tone: .neutral)
+        guard store.fileMeeting(list, under: parent) else { return }
+        showTray(parent.map { "Filed “\(title)” in \($0.displayTitle)" } ?? "“\(title)” is a list of its own",
+                 icon: "folder", tone: .neutral)
     }
 }
 

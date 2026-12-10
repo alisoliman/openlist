@@ -20,6 +20,9 @@ enum NXCommandItem: Identifiable, Equatable {
     case action(NXCommandAction)
     /// Move to list…'s choices.
     case moveTo(UUID, String)
+    /// The meeting on show, waiting in the Inbox, filed into a list, or
+    /// kept as a list of its own (nil).
+    case fileMeeting(UUID?, String)
     /// A command of the app's own, such as Record meeting.
     case command(NXAppCommand)
 
@@ -28,6 +31,7 @@ enum NXCommandItem: Identifiable, Equatable {
         case let .task(hit), let .note(hit), let .list(hit): "hit:\(hit.id)"
         case let .action(action): "action:\(action.rawValue)"
         case let .moveTo(id, _): "move:\(id)"
+        case let .fileMeeting(id, _): "file:\(id?.uuidString ?? "list")"
         case let .command(command): "command:\(command.rawValue)"
         }
     }
@@ -97,10 +101,16 @@ enum NXCommandPanel {
     static func sections(env: AppEnvironment, library: NextLibrary, overlays: NXOverlayState) -> [NXCommandSection] {
         let workbench = env.workbench
         let selected = selectedTasks(env)
+        // A meeting's notes waiting in the Inbox, on show: where they can be filed.
+        var filing: [(id: UUID, title: String)]?
+        if case let .list(id) = env.navigator.route, let meeting = env.store.list(id: id), meeting.waitsInInbox,
+           meeting.meeting != nil {
+            filing = library.lists.filter { !$0.isSystemInbox && $0.id != id && !$0.waitsInInbox }.map { ($0.id, $0.displayTitle) }
+        }
         return sections(hits: NXSearch.hits(overlays.search, workbench: workbench), query: workbench.searchQuery,
                         picksList: workbench.commandPicksList, selectedCount: selected.count,
                         lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
-                        commands: [workbench.meeting.isActive ? .stopRecording : .recordMeeting])
+                        commands: [workbench.meeting.isActive ? .stopRecording : .recordMeeting], meetingFiling: filing)
     }
 
     /// The sections for `hits` found for `query`, with `selectedCount` tasks
@@ -108,7 +118,7 @@ enum NXCommandPanel {
     /// aren't the one the selected task is already in.
     static func sections(hits: [SearchHit], query: String, picksList: Bool, selectedCount: Int,
                          lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>,
-                         commands: [NXAppCommand] = []) -> [NXCommandSection] {
+                         commands: [NXAppCommand] = [], meetingFiling: [(id: UUID, title: String)]? = nil) -> [NXCommandSection] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if picksList {
             let choices = lists.filter { !currentListIDs.contains($0.id) || currentListIDs.count > 1 }
@@ -134,6 +144,15 @@ enum NXCommandPanel {
         // The app's commands, found by what's typed.
         let appCommands = commands.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
         if !appCommands.isEmpty { sections.append(NXCommandSection(title: "Commands", items: appCommands.map { .command($0) })) }
+        // File Meeting, for the meeting on show that waits in the Inbox: all
+        // its places with nothing typed or for "file" or "meeting", else the
+        // lists the words name.
+        if let meetingFiling {
+            let places: [NXCommandItem] = [.fileMeeting(nil, "Keep as a List")] + meetingFiling.map { .fileMeeting($0.id, $0.title) }
+            let asked = needle.isEmpty || "file meeting".localizedStandardContains(needle)
+            let shown = asked ? places : places.filter { if case let .fileMeeting(_, title) = $0 { title.localizedStandardContains(needle) } else { false } }
+            if !shown.isEmpty { sections.append(NXCommandSection(title: "File Meeting", items: shown)) }
+        }
         if selectedCount > 0, !actions.isEmpty {
             sections.append(NXCommandSection(title: selectedCount == 1 ? "With the selected task" : "With the \(selectedCount) selected tasks",
                                              items: actions.map { .action($0) }))
@@ -181,6 +200,10 @@ enum NXCommandPanel {
             let ids = selectedTasks(env).map(\.id)
             env.navigator.isSearchOpen = false
             workbench.move(ids, to: listID)
+        case let .fileMeeting(parentID, _):
+            env.navigator.isSearchOpen = false
+            guard case let .list(id) = env.navigator.route, let meeting = env.store.list(id: id) else { return }
+            workbench.fileMeeting(meeting, under: parentID.flatMap { env.store.list(id: $0) })
         case let .command(command):
             env.navigator.isSearchOpen = false
             switch command {
@@ -196,6 +219,7 @@ enum NXCommandPanel {
         case let .task(hit), let .note(hit), let .list(hit): NXSearchRow.spoken(hit)
         case let .action(action): "\(action.title), \(action.key)"
         case let .moveTo(_, title): "Move to \(title)"
+        case let .fileMeeting(id, title): id == nil ? title : "File in \(title)"
         case let .command(command): command.title
         }
     }
@@ -482,6 +506,9 @@ private struct NXCommandRow: View {
             else { Image(systemName: "square.2.layers.3d").font(.system(size: NXGlyph.row)).foregroundStyle(NX.icon) }
         case let .moveTo(id, _):
             if let list = library.list(id) { NXListIcon(list: list) }
+        case let .fileMeeting(id, _):
+            if let id, let list = library.list(id) { NXListIcon(list: list) }
+            else { Image(systemName: "folder").font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon) }
         case let .action(action):
             Image(systemName: action.symbol).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case let .command(command):
@@ -494,6 +521,7 @@ private struct NXCommandRow: View {
         case let .task(hit), let .note(hit), let .list(hit): Text(Self.bolded(hit.title, needle: needle))
         case let .action(action): Text(action.title)
         case let .moveTo(_, name): Text(Self.bolded(name, needle: env.workbench.searchQuery))
+        case let .fileMeeting(id, name): Text(Self.bolded(id == nil ? name : "File in \(name)", needle: needle))
         case let .command(command): Text(Self.bolded(command.title, needle: needle))
         }
     }

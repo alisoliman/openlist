@@ -239,6 +239,14 @@ let moving = NXCommandPanel.sections(hits: [hit("Move the sofa", "circle")], que
                                      lists: lists, currentListIDs: [])
 check(moving.last?.items.first == .action(.moveToList) && moving.last?.items.count == 3,
       "with a task found too, the selected task's command the words name comes first")
+let filing = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                                     meetingFiling: [(home.id, "Home"), (work.id, "Work")])
+check(filing.map(\.title) == ["File Meeting"] && filing[0].items == [.fileMeeting(nil, "Keep as a List"), .fileMeeting(home.id, "Home"),
+                                                                         .fileMeeting(work.id, "Work")],
+      "a meeting waiting in the Inbox files from ⌘K, as a list of its own or into a list")
+check(NXCommandPanel.sections(hits: [], query: "wor", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                              meetingFiling: [(home.id, "Home"), (work.id, "Work")]).first?.items == [.fileMeeting(work.id, "Work")],
+      "and typed words narrow it to the lists they name")
 let nothing = NXCommandPanel.sections(hits: [], query: "zzz", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])
 check(nothing.isEmpty, "a search that finds nothing offers nothing, so the panel says Nothing matches")
 let commands = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])

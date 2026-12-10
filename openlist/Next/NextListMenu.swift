@@ -43,6 +43,17 @@ struct NXListMenu<Options: View>: View {
         }))
         Menu("Hours") { hoursItems }
             .accessibilityLabel("Hours: \(workbench.hours(for: list).title)")
+        // A meeting's notes waiting in the Inbox file from here and ⌘K, as
+        // MacMeeting's page draws no button for it.
+        if list.waitsInInbox, list.meeting != nil {
+            Menu("File Meeting") {
+                Button("Keep as a List") { workbench.fileMeeting(list, under: nil) }
+                Divider()
+                ForEach(library.lists.filter { !$0.isSystemInbox && $0.id != list.id && !$0.waitsInInbox }) { parent in
+                    Button(parent.displayTitle) { workbench.fileMeeting(list, under: parent) }
+                }
+            }
+        }
         options
         // Over an open capture, beside the sidebar, what would put a name
         // field, sheet, confirmation or save panel over the card stands down,
