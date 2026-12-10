@@ -58,6 +58,10 @@ private struct TodayPage: View {
     /// The morning prompt (`MorningCard`): the day it was last settled, its
     /// drop once Today shows, and One by one's walk.
     @AppStorage(MorningCard.settledKey, store: ReviewSession.defaults) private var morningSettled = ""
+    /// The day the card was answered on this page: hides it inside the
+    /// answer's animation, which the stored day can't (a defaults write
+    /// carries no transaction), so it leaves rather than vanishing.
+    @State private var morningAnswered: String?
     @State private var morningDropped = false
     /// The leftovers on their way from the morning card into the rows.
     @State private var movingFromMorning: Set<UUID> = []
@@ -82,7 +86,7 @@ private struct TodayPage: View {
         // a flag alone doesn't put a task on Today. In the day's order, each
         // on its own line; a subtask whose task isn't here says whose it is.
         let dayKey = MorningCard.dayKey(day, calendar: calendar)
-        let leftovers = MorningCard.isOffered && morningSettled != dayKey
+        let leftovers = MorningCard.isOffered && morningSettled != dayKey && morningAnswered != dayKey
             ? TodayTasks.leftovers(in: outline.map(\.block), now: now, calendar: calendar).filter { !env.actions.isClosing($0.id) } : []
         let waiting = Set(leftovers.map(\.id))
         let open = Self.rows(agenda.overdue + agenda.due + agenda.planned, in: outline, excluding: next?.taskID)
@@ -129,6 +133,7 @@ private struct TodayPage: View {
                             oneByOne: {
                                 walkTotal = leftovers.count
                                 walk = leftovers.map(\.id)
+                                withAnimation(style.fading(OLStyle.smooth)) { morningAnswered = dayKey }
                                 morningSettled = dayKey
                             })
                     .padding(.top, 18)
@@ -217,12 +222,13 @@ private struct TodayPage: View {
             movingFromMorning = []
         }
         withAnimation(style.fading(OLStyle.smooth)) {
-            morningSettled = dayKey
+            morningAnswered = dayKey
             env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today", icon: "sun.max",
                                 tone: .accent) { changes in
                 store.moveLeftoversToToday(now: now, excluding: closing, undoManager: changes) > 0
             }
         }
+        morningSettled = dayKey
     }
 
     /// An event whose calendar has no colour: the canvas's orange.

@@ -74,14 +74,26 @@ struct MorningCard: View {
     }
 
     /// "Good morning. 3 left from yesterday.", "Good afternoon. 1 left from
-    /// earlier." (from before yesterday).
+    /// earlier." (from before yesterday). Good morning from 5 until noon,
+    /// afternoon until 18:00, evening until midnight; in the small hours,
+    /// no greeting, just what's left.
     static func greeting(count: Int, leftovers: [Block], now: Date, calendar: Calendar) -> String {
-        let hour = calendar.component(.hour, from: now)
-        let hello = hour < 12 ? "Good morning." : hour < 18 ? "Good afternoon." : "Good evening."
         let yesterday = leftovers.allSatisfy { task in
             task.dueDate.map { TaskWhen.dayOffset(from: now, to: $0, calendar: calendar) == -1 } ?? false
         }
-        return "\(hello) \(count) left from \(yesterday ? "yesterday" : "earlier")."
+        let left = "\(count) left from \(yesterday ? "yesterday" : "earlier")."
+        guard let hello = hello(at: now, calendar: calendar) else { return left.prefix(1).uppercased() + left.dropFirst() }
+        return "\(hello) \(left)"
+    }
+
+    /// The greeting for `now`'s hour, or nil in the small hours.
+    static func hello(at now: Date, calendar: Calendar) -> String? {
+        switch calendar.component(.hour, from: now) {
+        case 5..<12: "Good morning."
+        case 12..<18: "Good afternoon."
+        case 18..<24: "Good evening."
+        default: nil
+        }
     }
 
     /// The day the prompt was last settled on, kept per device.
