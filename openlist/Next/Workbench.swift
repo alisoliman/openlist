@@ -547,12 +547,14 @@ final class Workbench {
             // The ink is the only accent; a hue saved by an older build stays
             // in the settings, for the widgets, but no longer draws here.
             accentChoice: .neutral,
-            motion: reduced ? 0.4 : settings.motion.scale,
-            lively: !reduced && settings.motion != .restrained,
+            // The 2030 design's motion, five-second Undo, row spacing and
+            // titles, whatever an older build's Display settings saved.
+            motion: reduced ? 0.4 : NextMotion.restrained.scale,
+            lively: false,
             slides: !reduced,
-            dwell: Double(settings.undoDwellSeconds),
-            compact: settings.density == .compact,
-            serifTitles: settings.serifTitles
+            dwell: 5,
+            compact: false,
+            serifTitles: false
         )
     }
 

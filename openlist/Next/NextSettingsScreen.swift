@@ -199,7 +199,10 @@ private struct NXSettingsGroups: View {
         @Bindable var settings = env.settings
         VStack(alignment: .leading, spacing: 0) {
             if tabs.contains(.general) {
-                // The design's General: nothing that only mirrors the system.
+                // The design's General, as MacSettings draws it, and nothing
+                // more: the Dock badge is in Notifications, Show Completed
+                // Tasks in the View menu and Read Dates as You Type in Edit;
+                // the rest keep their defaults.
                 NXSettingsGroup(title: tabs.count > 1 ? "General" : "") {
                     NXSettingRow(label: "Appearance", hint: "") {
                         NXAppearanceSegments(selection: $settings.appearance)
@@ -214,34 +217,6 @@ private struct NXSettingsGroups: View {
                     NXSettingToggle(label: "Show tasks in Spotlight and Siri",
                                     hint: "Indexed on this Mac only. Turn off to keep tasks out of system search",
                                     isOn: $settings.indexesTasksInSpotlight)
-                }
-                NXSettingsGroup(title: "Tasks") {
-                    NXSettingMenu(label: "New tasks go to", hint: "Today makes an undated capture due today",
-                                  value: settings.defaultDestination.title,
-                                  entries: nxChoices(AppSettings.DefaultDestination.allCases, selection: $settings.defaultDestination,
-                                                     title: \.title))
-                    NXSettingToggle(label: "Read dates from what you type",
-                                    hint: "“call mum tomorrow at 6pm” sets the day and trims the phrase from the task",
-                                    isOn: $settings.parsesNaturalLanguageDates)
-                    NXSettingToggle(label: "Show completed tasks", hint: "Lists and Today show what's done in place",
-                                    isOn: $settings.showsCompletedTasks)
-                    NXSettingToggle(label: "Confirm before deleting a list", hint: "Asks before a list and everything in it is deleted",
-                                    isOn: $settings.confirmsBeforeDeletingLists)
-                    NXSettingToggle(label: "Dock badge", hint: "Today's count on the Dock icon", isOn: $settings.showsDockBadge)
-                }
-                NXSettingsGroup(title: "Display") {
-                    NXSettingMenu(label: "Density", hint: "Row spacing in lists", value: settings.density.title,
-                                  entries: nxChoices(NextDensity.allCases, selection: $settings.density, title: \.title))
-                    NXSettingToggle(label: "Serif titles", hint: "Older screens' titles in Instrument Serif", isOn: $settings.serifTitles)
-                    NXSettingMenu(label: "Tasks filter", hint: "Type a query, or build a sentence from pills",
-                                  value: settings.tasksFilterStyle.title,
-                                  entries: nxChoices(TasksFilterStyle.allCases, selection: $settings.tasksFilterStyle, title: \.title))
-                    NXSettingMenu(label: "Motion", hint: "How lively completions, filing and transitions feel",
-                                  value: settings.motion.title,
-                                  entries: nxChoices(NextMotion.allCases, selection: $settings.motion, title: \.title))
-                    NXSettingMenu(label: "Undo window", hint: "How long a finished task stays in place",
-                                  value: "\(settings.undoDwellSeconds) s",
-                                  entries: nxChoices([2, 3, 5, 8], selection: $settings.undoDwellSeconds) { "\($0) seconds" })
                 }
             }
             if tabs.contains(.hours) {

@@ -126,6 +126,9 @@ struct AppCommands: Commands {
             Button("Search") { besideCapture { env.navigator.isSearchOpen = true } }
                 .keyboardShortcut("k", modifiers: .command)
                 .disabled(waits)
+            // Settings › General no longer has it (MacSettings): beside the
+            // text system's own Substitutions, as it changes what's typed.
+            Toggle("Read Dates as You Type", isOn: Bindable(env.settings).parsesNaturalLanguageDates)
 
             // The palette, named as the toolbar names it.
             Button("Actions…") { inMainWindow { env.navigator.isCommandPaletteOpen = true } }
@@ -301,6 +304,10 @@ struct AppCommands: Commands {
 
         // View ▸ navigation, in sidebar order.
         CommandGroup(before: .sidebar) {
+            // Lists and Today show what's done in place, or not; Settings ›
+            // General no longer has it (MacSettings).
+            Toggle("Show Completed Tasks", isOn: Bindable(env.settings).showsCompletedTasks)
+            Divider()
             Button("Today") { besideCapture { env.workbench.go(.today) } }
                 .keyboardShortcut("1", modifiers: .command)
                 .disabled(waits)
