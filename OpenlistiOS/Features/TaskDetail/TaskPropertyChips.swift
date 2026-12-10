@@ -7,7 +7,7 @@ import SwiftUI
 
 /// A task's properties as `PhoneTask` draws them: chips in wells, wrapping.
 /// Its day first, on a stronger well (it opens the date sheet); its
-/// deadline, red once it's today or past; its list with its ring (a menu of
+/// deadline, red once it's today or past (the date sheet's Deadline page); its list with its ring (a menu of
 /// the lists to move it to); a chip per label; where it came from as a link
 /// ("Linear · OPS-142"), which opens the page it came from; Flagged with
 /// the red flag; its repeat, reminder and estimate once set; and + to add
@@ -90,6 +90,8 @@ struct TaskPropertyChips: View {
             .contentTransition(.numericText())
         }
         .buttonStyle(OLPressStyle())
+        // A done task has no day to change, nor a deadline, as on the Mac.
+        .disabled(task.isCompleted)
         .accessibilityLabel("Date, \(label ?? "None")\(task.dueDate == nil && label == "Today" ? ", picked without a date" : "")")
         .accessibilityHint("Changes the day it’s planned for")
         .accessibilityIdentifier("detail.when")
@@ -102,6 +104,7 @@ struct TaskPropertyChips: View {
             OLWellChip(label, symbol: "flag", tint: urgent ? OL.danger : nil, symbolTint: urgent ? OL.danger : OL.muted)
         }
         .buttonStyle(OLPressStyle())
+        .disabled(task.isCompleted)
         .accessibilityLabel("Deadline, \(label)")
         .accessibilityIdentifier("detail.deadline")
     }
@@ -199,7 +202,7 @@ struct TaskPropertyChips: View {
     /// + : what the task hasn't got yet.
     private func addMenu(hasLabels: Bool) -> some View {
         Menu {
-            if task.deadline == nil {
+            if task.deadline == nil, !task.isCompleted {
                 Button("Deadline", systemImage: "flag") { open(.deadline) }
             }
             if task.recurrence == nil {

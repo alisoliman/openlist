@@ -94,6 +94,7 @@ struct TaskDetailPage: View {
                 .environment(env)
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
+                .environment(\.appClock, env.clock)
                 .symbolEffectsRemoved(style.reduceMotion)
         }
         // Somewhere else taking the screen takes this page's sheet with it.
@@ -118,23 +119,13 @@ struct TaskDetailPage: View {
     }
 
     @ViewBuilder private func sheetContent(_ sheet: DetailSheet) -> some View {
-        let actions = env.actions
         switch sheet {
-        case .date:
-            // The date sheet (iPhone milestone 2) takes this place once it lands.
-            DuePickerSheet(date: task.dueDate, includesTime: task.includesTime, now: env.now,
-                           onTonight: { actions.scheduleTonight([task]) }) { date, timed in
-                actions.schedule([task], on: date, includesTime: timed)
-            }
-        case .deadline:
-            DuePickerSheet(title: "Deadline", date: task.deadline, includesTime: false, now: env.now) { date, _ in
-                let text = date.map { "“\(task.displayTitle)” \(TaskDeadline.label($0, now: env.now, calendar: env.settings.calendar).lowercased())" }
-                    ?? "Cleared the deadline of “\(task.displayTitle)”"
-                actions.edit([task], text, icon: "flag") { task in
-                    task.deadline = date.map { env.settings.calendar.startOfDay(for: $0) }
-                    task.touch()
-                }
-            }
+        // The date sheet (`PhoneSwipeDate`), as a row's date opens it, from
+        // this page wherever it is (a tab, Focus, Settings, the iPad's
+        // column): the chip's label rolls as the sheet goes. The deadline
+        // opens on its own page.
+        case .date: PhoneDateSheet(request: DateSheetRequest(ids: [task.id]))
+        case .deadline: PhoneDateSheet(request: DateSheetRequest(ids: [task.id], picksDeadline: true))
         case .labels: FlagLabelsSheet(task: task)
         case let .repeats(part): RepeatRemindSheet(task: task, part: part)
         case .planAt: PlanAtSheet(task: task)
