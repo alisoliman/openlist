@@ -290,4 +290,4 @@ time, for recordings. These
 are honored only inside a Debug/Dev review session, and test UX and
 lifecycle, not recognition quality. On the Mac, `OpenlistOpenRoute=voice[:fn|shortcut|window|review|added|denied|settings]`
 opens the card on the artboard's tasks, and `OpenlistReviewScript`'s `voice
-stop|add|esc|undo|hover <row>|drop <row>` steps drive it (CONTRIBUTING.md).
+stop|add|esc|undo|window|hover <row>|drop <row>` steps drive it (CONTRIBUTING.md).

@@ -8,8 +8,6 @@ struct NXVoiceShortcutSetting: View {
 
     var body: some View {
         @Bindable var settings = env.settings
-        // One row: the switch, and beside it the shortcut it turns on, which
-        // a click records again.
         // Voice capture's key cap: on or off, and a new shortcut recorded.
         NXSettingRow(label: "Voice capture", hint: shortcutHint,
                      hintColor: registrationFailure != nil ? NX.redText : NX.textSecondary) {

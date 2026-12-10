@@ -14,7 +14,7 @@
 //  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "toggle <title>"
 //  (the task's checkbox, as a click on it does), "quick <words>" (Quick
-//  capture's panel, the words typed into it), "voice stop|add|esc|undo",
+//  capture's panel, the words typed into it), "voice stop|add|esc|undo|window",
 //  "voice hover <row>" and "voice drop <row>" (MacVoice's card).
 //
 
@@ -76,6 +76,8 @@ enum ReviewScript {
                     case "undo": draft.undo()
                     case "hover": draft.reviewHoverRow = row
                     case "drop": if let row { draft.drop(row) }
+                    // ⌥⌘R's route, over Openlist's window whatever else is open.
+                    case "window": env.presentVoiceCapture()
                     default: break
                     }
                 case "pane":

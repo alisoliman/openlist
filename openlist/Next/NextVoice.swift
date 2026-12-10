@@ -414,9 +414,11 @@ private struct NXVoiceFooter: View {
                 .contentTransition(.opacity)
             Spacer(minLength: 0)
             if !draft.rows.isEmpty || draft.isListening {
-                key("↵", draft.saveFailure == nil ? "add all" : "try again")
+                key("↵", draft.saveFailure == nil ? "add all" : "try again",
+                    spoken: draft.saveFailure == nil ? "Add all" : "Try again", action: draft.addAll)
             }
-            key("esc", draft.rows.isEmpty && !draft.isListening ? "close" : "discard")
+            let closes = draft.rows.isEmpty && !draft.isListening
+            key("esc", closes ? "close" : "discard", spoken: closes ? "Close" : "Discard", action: draft.discard)
         }
         .font(.system(size: NXType.callout))
         .foregroundStyle(NX.textSecondary)
@@ -438,12 +440,23 @@ private struct NXVoiceFooter: View {
         }
     }
 
-    private func key(_ key: String, _ words: String) -> some View {
-        HStack(spacing: 6) {
-            NXCap(key, height: 20)
-            Text(words)
+    /// A key and what it does, which a click does too.
+    private func key(_ key: String, _ words: String, spoken: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                NXCap(key, height: 20)
+                Text(words)
+            }
+            // Room for the hover well beside the cap and its words, which
+            // keeps the artboard's 20 pt line.
+            .padding(.horizontal, 4)
+            .frame(height: 20)
+            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(NXPressable(.well(7)))
+        .padding(.horizontal, -4)
+        .help("\(spoken) (\(key))")
+        .accessibilityLabel(spoken)
     }
 }
 

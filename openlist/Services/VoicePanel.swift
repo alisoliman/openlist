@@ -37,6 +37,9 @@ final class VoicePanel: NSObject, NSWindowDelegate {
     private var closing: DispatchWorkItem?
     /// The window that had the keyboard when the panel took it, given back on close.
     private weak var returnWindow: NSWindow?
+    /// The app in front when VoiceOver made Openlist active to show the card.
+    private var returnTo: NSRunningApplication?
+    private var activation: NSObjectProtocol?
 
     /// The panel's size: wide enough for the card's shadow, tall enough
     /// for the card to grow up to a screenful of tasks.
@@ -89,9 +92,18 @@ final class VoicePanel: NSObject, NSWindowDelegate {
     /// on show; again while listening, stops.
     func startInWindow(source: VoiceListener.Source = .capture) {
         guard let env else { return }
-        let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }
-        start(.key("⌥⌘R"), destination: env.workbench.voiceDestination(), anchor: window.map { .window($0) } ?? .screen,
+        start(.key("⌥⌘R"), destination: env.workbench.voiceDestination(), anchor: Self.mainWindow().map { .window($0) } ?? .screen,
               source: source)
+    }
+
+    /// Openlist's own window (`WindowID.main`), never Settings or the
+    /// keyboard shortcuts beside it.
+    static func mainWindow() -> NSWindow? {
+        let windows = NSApp.windows.filter { $0.isVisible && !($0 is NSPanel) }
+        return windows.first { window in
+            let id = window.identifier?.rawValue ?? ""
+            return id == WindowID.main || id.hasPrefix(WindowID.main + "-")
+        } ?? NSApp.mainWindow.flatMap { windows.contains($0) ? $0 : nil }
     }
 
     // MARK: Showing
@@ -103,13 +115,7 @@ final class VoicePanel: NSObject, NSWindowDelegate {
         let panel = panel ?? makePanel()
         self.panel = panel
         if panel.contentView as? NSHostingView<AnyView> == nil {
-            let host = NSHostingView(rootView: AnyView(
-                NXVoiceOverlay(draft: draft)
-                    .environment(env)
-                    .environment(\.nextStyle, env.workbench.style)
-                    .modelContainer(container)
-                    .environment(\.calendar, env.settings.calendar)
-                    .tint(env.workbench.style.controlTint)))
+            let host = NSHostingView(rootView: AnyView(VoicePanelRoot(draft: draft).environment(env).modelContainer(container)))
             host.sizingOptions = []
             panel.contentView = host
         }
@@ -119,9 +125,36 @@ final class VoicePanel: NSObject, NSWindowDelegate {
             let key = NSApp.keyWindow
             returnWindow = key === panel ? returnWindow : key
         }
-        panel.orderFrontRegardless()
-        panel.makeKey()
+        // VoiceOver reads the active app, so with it on Openlist activates to
+        // put the card in front of it, and gives the app back on close, as
+        // Quick capture does.
+        if NSWorkspace.shared.isVoiceOverEnabled, !NSApp.isActive {
+            returnTo = returnTo ?? NSWorkspace.shared.frontmostApplication
+            panel.orderFrontRegardless()
+            keyOnActivation()
+            NSApp.activate()
+        } else {
+            panel.orderFrontRegardless()
+            panel.makeKey()
+        }
         installKeys()
+    }
+
+    private func keyOnActivation() {
+        if let activation { NotificationCenter.default.removeObserver(activation) }
+        activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
+                                                            queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keyAfterActivation() }
+        }
+        // In case activation is refused.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.keyAfterActivation() }
+    }
+
+    private func keyAfterActivation() {
+        guard let activation else { return }
+        NotificationCenter.default.removeObserver(activation)
+        self.activation = nil
+        if let panel, panel.isVisible { panel.makeKey() }
     }
 
     /// Centred on the screen with the pointer, or on the window, the pill
@@ -168,8 +201,13 @@ final class VoicePanel: NSObject, NSWindowDelegate {
             guard let self, self.draft?.isOpen == false else { return }
             self.panel?.orderOut(nil)
             self.removeKeys()
-            if let window = self.returnWindow, window.isVisible, NSApp.isActive { window.makeKey() }
+            if let app = self.returnTo, NSApp.isActive, !app.isTerminated {
+                _ = app.activate()
+            } else if let window = self.returnWindow, window.isVisible, NSApp.isActive {
+                window.makeKey()
+            }
             self.returnWindow = nil
+            self.returnTo = nil
         }
         closing = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
@@ -237,6 +275,21 @@ final class VoicePanel: NSObject, NSWindowDelegate {
     /// A click on the card gives it the keyboard back.
     func windowDidBecomeKey(_ notification: Notification) {
         installKeys()
+    }
+}
+
+/// The voice card with the app's style and calendar read as they change,
+/// so Reduce Motion or the first weekday changed in Settings reach it.
+private struct VoicePanelRoot: View {
+    @Environment(AppEnvironment.self) private var env
+    let draft: NXVoiceDraft
+
+    var body: some View {
+        let style = env.workbench.style
+        NXVoiceOverlay(draft: draft)
+            .environment(\.nextStyle, style)
+            .environment(\.calendar, env.settings.calendar)
+            .tint(style.controlTint)
     }
 }
 

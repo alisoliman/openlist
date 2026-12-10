@@ -143,7 +143,7 @@ motion, `OpenlistReviewScript` plays steps into the same review copy, such as
 `wait 5; key j; key d; key right; key 3; key cmd+z`, `click 89,181`,
 `hover <task title>`, `toggle <task title>`, `key space`, `zoom <hour height>`
 for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
-over the Calendar (`drop off` ends it), `voice stop|add|esc|undo`, `voice hover <row>`
+over the Calendar (`drop off` ends it), `voice stop|add|esc|undo|window`, `voice hover <row>`
 and `voice drop <row>` for the voice card, or `pane <name>` for a Settings pane
 (`openlist/Services/ReviewScript.swift`). Both apps
 open on the same library and moment: the Mac's review sample
