@@ -3,9 +3,11 @@
 //  OpenlistiOS
 //
 
+import CoreSpotlight
 import SwiftData
 import SwiftUI
 import UIKit
+import WidgetKit
 
 /// The shell over the live library. The dock and iPad sidebar share the
 /// scene's navigation, sheets and covers (`PhoneNavigator.Place`).
@@ -22,7 +24,6 @@ private struct PhoneShell: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.horizontalSizeClass) private var widthClass
     @State private var bottomSafeArea: CGFloat = 34
-    @State private var sidebarVisibility = NavigationSplitViewVisibility.all
     /// Task detail's and Select's own bars, as tall as their words make them.
     @State private var screenBars = OLScreenBars()
     /// The keyboard is up: the dock goes behind it, as a tab bar does,
@@ -31,20 +32,34 @@ private struct PhoneShell: View {
     /// Where the phone was, for the system to put back if it ends the app in
     /// the background.
     @SceneStorage("phone.place") private var savedPlace: Data?
+    /// The window's width, for the sidebar's least (`PadLayout.leastWidth`);
+    /// nil until measured.
+    @State private var windowWidth: CGFloat?
+    /// Focus zooms from the ▶ that opened it (`olFocusSource`).
+    @Namespace private var focusZoom
 
     var body: some View {
         @Bindable var navigator = env.navigator
-        Group {
-            if usesSidebar {
-                PadWorkspace(sidebarVisibility: $sidebarVisibility,
-                             trayBottom: trayLift(showsDock: false, screenBar: navigator.showsScreenBar && !isKeyboardUp))
+        overlays(Group {
+            if !isLaidOut {
+                // A regular window's layout waits for its width, so a narrow
+                // Split View never builds the sidebar first.
+                OLGround().ignoresSafeArea()
+            } else if usesSidebar {
+                PadWorkspace(screenBars: screenBars)
             } else {
                 dockWorkspace
             }
         }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 })
         .environment(\.olActionDockHeight, screenBars.report)
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts(usesSidebar: usesSidebar) }
+        // The app icon's badge, and Spotlight's results opening their task.
+        .background { PhoneBadgeKeeper() }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = PhoneSpotlight.taskID(in: activity) { env.navigator.show(.taskDetail(id)) }
+        }
         .background {
             // The home indicator's inset, never the keyboard's.
             GeometryReader { proxy in
@@ -62,8 +77,8 @@ private struct PhoneShell: View {
         // Capture and Settings are sheets: a task to finish, and options to
         // set, over the screen they came from. Settings has its own stack and
         // keeps every change as it's made, so a swipe down loses nothing.
-        // Beside the iPad's sidebar, Settings is a place in the detail column
-        // and Capture a popover from the toolbar's + (`PadWorkspace`).
+        // Beside the iPad's sidebar, Capture is a popover from the + instead
+        // (`PadWorkspace`).
         .sheet(item: rootSheet) { sheet in
             PhoneSheetContent(sheet: sheet)
                 .environment(env)
@@ -74,16 +89,60 @@ private struct PhoneShell: View {
         }
         .fullScreenCover(item: rootCover) { cover in
             PhoneCoverContent(cover: cover)
+                .environment(\.olFocusZoom, OLFocusZoom(namespace: focusZoom))
                 .environment(env)
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
                 .environment(\.appClock, env.clock)
                 .symbolEffectsRemoved(style.reduceMotion)
         }
+        // The date sheet (`PhoneSwipeDate`), over the dimmed page.
+        .sheet(item: $navigator.dateSheet) { request in
+            PhoneDateSheet(request: request)
+                .environment(env)
+                .environment(\.phoneLibrary, library)
+                .environment(\.olStyle, style)
+                .environment(\.appClock, env.clock)
+                .symbolEffectsRemoved(style.reduceMotion)
+        }
+        // Voice (`PhoneVoice`), from holding the +.
+        .fullScreenCover(item: $navigator.voice) { request in
+            VoiceCaptureScreen(request: request, finished: { _ in navigator.voice = nil }, typeInstead: {
+                // New task for the same place, once Voice has gone.
+                var typed = request
+                typed.listens = false
+                navigator.open(.capture(typed))
+            })
+                .environment(env)
+                .environment(\.phoneLibrary, library)
+                .environment(\.olStyle, style)
+                .environment(\.appClock, env.clock)
+                .symbolEffectsRemoved(style.reduceMotion)
+        }
+        // The lifted row's Move to list….
+        .sheet(item: Binding(get: { navigator.liftMovesTaskID.flatMap { env.store.block(id: $0) } },
+                             set: { if $0 == nil { navigator.liftMovesTaskID = nil } })) { task in
+            ListPickerSheet(title: "Move to", excluding: Set([task.listID].compactMap(\.self)),
+                            suggested: library.suggestedDestination(for: task)) { list in
+                env.actions.move([task], to: list)
+            }
+            .environment(env)
+            .environment(\.phoneLibrary, library)
+            .environment(\.olStyle, style)
+            .symbolEffectsRemoved(style.reduceMotion)
+        }
         #if DEBUG
         .modifier(ComponentGalleryPresenter())
         #endif
+        .environment(\.phoneSelection, env.selection)
+        // A repeating task moved to another day asks how (`PhoneRepeatMove`),
+        // in the app's style: inside the environment that carries it.
+        // Never over the date sheet or Voice, which present from here too;
+        // the date sheet makes its change once it has gone.
+        .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil
+                                          && env.navigator.dateSheet == nil && env.navigator.voice == nil))
         .environment(\.olStyle, style)
+        .environment(\.olFocusZoom, OLFocusZoom(namespace: focusZoom))
         // Symbols' bounces and morphs go with the in-app Reduce motion as
         // they do with the system's.
         .symbolEffectsRemoved(style.reduceMotion)
@@ -92,22 +151,40 @@ private struct PhoneShell: View {
         .environment(\.olDockDrop, dockDrop)
         .tint(OL.accent)
         .preferredColorScheme(env.settings.appearance.colorScheme)
+        .onChange(of: env.settings.appearance, initial: true) { _, appearance in
+            if ReviewSession.identifier == nil, MobileAppearance.publish(appearance.rawValue) {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
         .onAppear {
+            Self.followSystemMotionAndHaptics(env.settings)
             env.actions.sceneUndoManager = undoManager
             if let migrated = env.windowAppeared(restoring: savedPlace) { savedPlace = migrated }
-            navigator.layoutChanged(usesSidebar: usesSidebar)
+            if isLaidOut { navigator.layoutChanged(usesSidebar: usesSidebar) }
         }
-        .onChange(of: usesSidebar) { _, sidebar in navigator.layoutChanged(usesSidebar: sidebar) }
+        // Once the layout is known, and as it changes.
+        .onChange(of: isLaidOut ? usesSidebar : nil) { _, sidebar in
+            if let sidebar { navigator.layoutChanged(usesSidebar: sidebar) }
+        }
+        // Going anywhere else ends a page's selection.
+        .onChange(of: navigator.visibleRoute) { env.selection.end() }
+        .onChange(of: navigator.tab) { env.selection.end() }
+        .onChange(of: navigator.search != nil) { _, searching in if searching { env.selection.end() } }
         .onChange(of: undoManager) { _, manager in env.actions.sceneUndoManager = manager }
         .onChange(of: navigator.place) { _, place in savedPlace = env.savedPlace(place) }
     }
 
-    /// The navigator's sheet, but for what the sidebar's window shows its own
-    /// way: Settings in the detail column, Capture in a popover.
+    /// The navigator's sheet, but for Capture beside the sidebar, which is a
+    /// popover from the + there. By the navigator's layout, which hands
+    /// Capture from one to the other once the first has closed.
     private var rootSheet: Binding<PhoneSheet?> {
         let navigator = env.navigator
-        let usesSidebar = usesSidebar
-        return Binding(get: { usesSidebar ? nil : navigator.sheet }, set: { navigator.sheet = $0 })
+        let isLaidOut = isLaidOut
+        return Binding(get: {
+            guard isLaidOut else { return nil }
+            if navigator.usesSidebar, case .capture = navigator.sheet { return nil }
+            return navigator.sheet
+        }, set: { navigator.sheet = $0 })
     }
 
     /// The navigator's cover, but for Triage beside the sidebar, which is
@@ -115,47 +192,140 @@ private struct PhoneShell: View {
     private var rootCover: Binding<PhoneCover?> {
         let navigator = env.navigator
         let usesSidebar = usesSidebar
-        return Binding(get: { usesSidebar && navigator.cover == .triage && navigator.coverPath.isEmpty ? nil : navigator.cover },
-                       set: { navigator.cover = $0 })
+        let isLaidOut = isLaidOut
+        return Binding(get: {
+            guard isLaidOut else { return nil }
+            return usesSidebar && navigator.cover == .triage && navigator.coverPath.isEmpty ? nil : navigator.cover
+        }, set: { navigator.cover = $0 })
     }
 
-    /// The sidebar whenever the window is regular width, whatever the
-    /// device: the layout follows the space it has (Layout › Size classes:
-    /// "Determine layout based on size classes, not device type or
-    /// orientation"), so a wide iPad window, an iPad's Split View at its
-    /// larger size and iPhone Duo's inner display all get it.
+    /// The sidebar whenever the window is regular width and holds a phone's
+    /// measure beside it, whatever the device: the layout follows the space
+    /// it has (Layout › Size classes: "Determine layout based on size
+    /// classes, not device type or orientation"), so a wide iPad window in
+    /// either orientation and an iPad's Split View at its larger size get
+    /// it, and Slide Over and a narrow Split View the dock.
     private var usesSidebar: Bool {
-        widthClass == .regular
+        widthClass == .regular && (windowWidth ?? .infinity) >= PadLayout.leastWidth
+    }
+
+    /// The layout is known: compact, or a regular window measured.
+    private var isLaidOut: Bool {
+        widthClass != .regular || windowWidth != nil
     }
 
     private var dockWorkspace: some View {
         let environment = env
         @Bindable var navigator = environment.navigator
-        let showsDock = navigator.showsDock && !isKeyboardUp
+        let selecting = environment.selection.isActive
+        let searching = navigator.search != nil
+        let showsDock = navigator.showsDock && !isKeyboardUp && !selecting && !searching
         return TabView(selection: $navigator.tab) {
             ForEach(PhoneTab.allCases) { tab in
                 Tab(tab.title, systemImage: tab.symbol, value: tab) {
                     PhoneTabStack(tab: tab, env: environment)
                         .toolbarVisibility(.hidden, for: .tabBar)
                         // The inset below doesn't pass through to the tab's scroll view.
-                        .environment(\.olDockRoom, showsDock ? OLMetrics.dockHeight - dockDrop : 0)
+                        // The select bar takes the dock's room, so the
+                        // selection's hint ends above it.
+                        .environment(\.olDockRoom, showsDock || (selecting && !isKeyboardUp)
+                                     ? OLMetrics.dockHeight - dockDrop : 0)
                         .environment(\.olScrollToTop, navigator.scrollToTopRequests(for: tab))
                 }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if showsDock {
-                DockHost()
-                    // Let the dock sit 28 pt above the screen's edge.
-                    .offset(y: dockDrop)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            ZStack {
+                // Under Reduce Motion they cross-fade in place.
+                let rises: AnyTransition = style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+                if showsDock {
+                    DockHost()
+                        .transition(rises)
+                } else if selecting {
+                    // The select bar takes the dock's place, from below. Out
+                    // of sight under the keyboard (its list picker's search),
+                    // but kept, so the picker it shows stays up.
+                    PhoneSelectBar()
+                        .opacity(isKeyboardUp ? 0 : 1)
+                        .allowsHitTesting(!isKeyboardUp)
+                        .accessibilityHidden(isKeyboardUp)
+                        .transition(rises)
+                }
+            }
+            // Let the dock sit 28 pt above the screen's edge.
+            .offset(y: dockDrop)
+        }
+        .animation(style.fading(OLStyle.smooth), value: showsDock)
+        .animation(style.fading(OLStyle.smooth), value: selecting)
+        .overlay(alignment: .bottom) {
+            TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil
+                     && navigator.search == nil && !navigator.hasPageDateSheet)
+                .padding(.bottom, trayLift(showsDock: showsDock || selecting,
+                                           screenBar: navigator.showsScreenBar && !isKeyboardUp))
+        }
+        // The dragged + over everything, following the finger
+        // (`PhoneMagicPlus`); let go elsewhere, it springs home.
+        .overlay {
+            if let location = environment.plusDrag.location {
+                OLFloatingPlus(returning: environment.plusDrag.isReturning)
+                    .position(location)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .animation(environment.plusDrag.isReturning ? style.fading(OLStyle.bouncy) : nil, value: location)
             }
         }
-        .animation(style.fading(.snappy(duration: 0.3)), value: showsDock)
-        .overlay(alignment: .bottom) {
-            TrayHost(announces: navigator.sheet == nil && navigator.cover == nil)
-                .padding(.bottom, trayLift(showsDock: showsDock, screenBar: navigator.showsScreenBar && !isKeyboardUp))
-        }
+        .animation(style.fading(OLStyle.smooth), value: searching)
+    }
+
+    /// What floats over either layout: a held row lifted over the dimmed,
+    /// blurred page with its menu (`PhoneLongPress`), and search pulled down
+    /// over the page (`PhoneSearch`).
+    private func overlays(_ content: some View) -> some View {
+        let navigator = env.navigator
+        // The page clears as the lifted row is put down, with its card.
+        let lifted = navigator.lift.map { !$0.isLeaving } ?? false
+        return content
+            .blur(radius: lifted && !style.reduceMotion ? 3 : 0)
+            .overlay {
+                if lifted {
+                    ZStack {
+                        OL.ground.opacity(0.55)
+                        OL.Tint.scrim.color.opacity(0.5)
+                    }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+            .overlay {
+                if let lift = navigator.lift {
+                    GeometryReader { proxy in
+                        PhoneLiftOverlay(lift: lift, size: proxy.size)
+                    }
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                }
+            }
+            .overlay {
+                if let search = navigator.search {
+                    SearchScreen(request: search)
+                        .id(search.id)
+                        .transition(.opacity)
+                }
+            }
+            .animation(style.fading(OLStyle.snappy), value: lifted)
+            .animation(style.fading(OLStyle.smooth), value: navigator.search != nil)
+    }
+
+    /// Settings no longer has its own Reduce motion and Haptics, which only
+    /// mirrored the system's (`PhoneSettings`): the system's apply. A value
+    /// an older version saved is put back to the default, so nothing stays
+    /// off with no way to turn it on; a launch argument (review recordings,
+    /// tests) still sets them for the run.
+    static func followSystemMotionAndHaptics(_ settings: AppSettings) {
+        let launched = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        if launched["settings.reducesMotion"] == nil, settings.reducesMotion { settings.reducesMotion = false }
+        if launched["settings.haptics"] == nil, !settings.playsHaptics { settings.playsHaptics = true }
     }
 
     private var style: OLStyle {
@@ -186,12 +356,19 @@ struct PhoneTabStack: View {
 
     var body: some View {
         let navigator = env.navigator
-        NavigationStack(path: Binding(get: { navigator.path(for: tab) }, set: { navigator.setPath($0, for: tab) })) {
+        // Less the iPad's task column, which sits beside the stack's top
+        // page (`PadTaskColumnHost`).
+        NavigationStack(path: Binding(get: { navigator.mainPath(for: tab) },
+                                      set: { navigator.setMainPath($0, for: tab) })) {
             page(root, route: nil)
                 .navigationDestination(for: PhoneRoute.self) { route in
                     page(PhoneScreen(route: route), route: route)
                 }
         }
+        // The column coming or going without the pages changing (the
+        // window widening at launch, a rotation) sets the stack afresh: a
+        // stack reads its pages again only when they change.
+        .id(navigator.taskColumnFits)
     }
 
     /// `route` nil for the tab's root.
@@ -201,46 +378,45 @@ struct PhoneTabStack: View {
             .environment(env)
             .environment(\.showsWorkspaceToolbar, showsWorkspaceToolbar)
             .environment(\.olSidebarTopBar, sidebarTopBar(for: route, in: path))
-            .navigationBarBackButtonHidden(showsWorkspaceToolbar)
-            .toolbar {
-                if showsWorkspaceToolbar {
-                    PadWorkspaceToolbar(navigator: env.navigator)
-                }
-            }
+            // Beside the iPad's sidebar, the page takes the main column's
+            // measure (`PadLayout`); a sheet's screen from it doesn't.
+            .environment(\.olPadPages, showsWorkspaceToolbar ? Self.padPages(route ?? env.navigator.root(of: tab)) : [])
+            // Beside the iPad's sidebar, the task opened from the page on
+            // top sits in a column beside it (`PadTaskColumnHost`), its row lit.
+            .modifier(PadTaskColumnHost(tab: tab, page: route, isWorkspace: showsWorkspaceToolbar))
     }
 
-    /// A list, Find or Settings at the bottom of a stack beside the sidebar
-    /// is the sidebar's place on show, lit there: its page drops the way
-    /// back to the tab's root, which is a sidebar row too, and Settings its
-    /// sheet's Done for a title, as the sidebar's other places have.
+    /// A list or Search at the bottom of a stack beside the sidebar is the
+    /// sidebar's place on show, lit there: its page drops the way back to
+    /// the tab's root, which is a sidebar row too.
     private func sidebarTopBar(for route: PhoneRoute?, in path: [PhoneRoute]) -> OLSidebarTopBar? {
         guard showsWorkspaceToolbar, let route, path.first == route else { return nil }
         switch route {
         case .list, .find: return OLSidebarTopBar(identifier: route.screenIdentifier)
-        case .settings: return OLSidebarTopBar(identifier: route.screenIdentifier, title: "Settings")
         default: return nil
         }
     }
 
     @ViewBuilder private var root: some View {
         switch tab {
-        case .today:
-            // A wide iPad window sets the day's tasks and hours side by side.
-            if showsWorkspaceToolbar { PadToday { today } } else { today }
-        case .inbox: InboxScreen()
+        case .today: TodayScreen()
         case .lists: ListsScreen()
-        case .work: TimelineScreen(forWork: true)
+        case .calendar: calendar
         }
     }
 
-    /// Today's list or its timeline, as its switch says. The two cross-fade
-    /// as the toggle slides.
-    private var today: some View {
-        Group {
-            if env.navigator.todayMode == .timeline { TimelineScreen() } else { TodayScreen() }
+    /// The screens `route`'s page shows: Calendar's root holds both depths.
+    static func padPages(_ route: PhoneRoute) -> Set<String> {
+        switch route {
+        case .calendar, .timeline: [PhoneRoute.calendar.screenIdentifier, PhoneRoute.timeline.screenIdentifier]
+        default: [route.screenIdentifier]
         }
-        .transition(.opacity)
-        .animation(style.fading(.easeInOut(duration: 0.22)), value: env.navigator.todayMode)
+    }
+
+    /// Calendar's seven days, or a day's hours pinched in from them
+    /// (`CalendarZoom`).
+    private var calendar: some View {
+        CalendarZoom(navigator: env.navigator)
     }
 }
 
@@ -251,20 +427,21 @@ struct PhoneScreen: View {
     var body: some View {
         switch route {
         case .today: TodayScreen()
+        case .calendar: CalendarScreen()
         case .timeline: TimelineScreen()
         case .activity: ActivityScreen()
         case let .taskDetail(id): TaskDetailScreen(taskID: id)
         case let .taskHistory(id): TaskHistoryScreen(taskID: id)
         case .inbox: InboxScreen()
-        case .triage: TriageScreen()
+        case .triage: FilingScreen()
         case .lists: ListsScreen()
-        case .work: TimelineScreen(forWork: true)
         case let .list(id): ListPageScreen(listID: id)
         case let .find(query): FindScreen(query: query)
         case .settings: SettingsScreen()
         case .trash: TrashScreen()
         case .planHours: PlanHoursScreen()
-        case .working: WorkingScreen()
+        case let .settingsPage(page): SettingsPageScreen(page: page)
+        case .working: FocusScreen()
         case let .capture(request): CaptureScreen(request: request)
         }
     }
@@ -282,8 +459,10 @@ private struct PhoneSheetContent: View {
                 SettingsScreen()
                     .navigationDestination(for: PhoneRoute.self) { PhoneScreen(route: $0) }
             }
-            .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, 0) }
+            // Quiet under a page's own date sheet, which announces its toast.
+            .overlay(alignment: .bottom) { TrayHost(announces: !env.navigator.hasPageDateSheet).padding(.bottom, 0) }
             .overlay(alignment: .top) { PhoneNoticeBanner() }
+            .modifier(RepeatMovePresenter(isActive: true))
             // One height, so no grabber, which would say it resizes.
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
@@ -308,21 +487,44 @@ private struct PhoneCoverContent: View {
         NavigationStack(path: $navigator.coverPath) {
             Group {
                 switch cover {
-                case .working: WorkingScreen()
-                case .triage: TriageScreen()
+                case .working: FocusScreen()
+                case .triage: FilingScreen()
                 }
             }
             .navigationDestination(for: PhoneRoute.self) { PhoneScreen(route: $0) }
         }
         .environment(\.olActionDockHeight, screenBars.report)
+        .modifier(FocusZoomTransition(isFocus: cover == .working))
+        .modifier(RepeatMovePresenter(isActive: true))
         // Above the screen's own bar however tall its words have made it,
         // and no wider than the page's measure on an iPad.
+        // Quiet under a page's own date sheet (Filing's), which announces.
         .overlay(alignment: .bottom) {
-            TrayHost(announces: true)
+            TrayHost(announces: !env.navigator.hasPageDateSheet)
                 .frame(maxWidth: OLMetrics.paperWidth)
                 .padding(.bottom, screenBars.trayLift)
         }
         .overlay(alignment: .top) { PhoneNoticeBanner() }
+    }
+}
+
+/// Focus zooming from the ▶ that opened it, when one did
+/// (`PhoneNavigator.focusSource`); else the cover's own rise.
+private struct FocusZoomTransition: ViewModifier {
+    let isFocus: Bool
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olFocusZoom) private var zoom
+
+    func body(content: Content) -> some View {
+        Group {
+            if isFocus, let zoom, let source = env.navigator.focusSource {
+                content.navigationTransition(.zoom(sourceID: source, in: zoom.namespace))
+            } else {
+                content
+            }
+        }
+        // Opened next from a link or a notification, it rises as a cover does.
+        .onDisappear { if isFocus { env.navigator.focusSource = nil } }
     }
 }
 
@@ -343,7 +545,7 @@ final class OLScreenBars {
     }
 }
 
-/// A hardware keyboard's way round: ⌘1–⌘4 for the tabs, ⌘N for a new task,
+/// A hardware keyboard's way round: ⌘1–⌘3 for the tabs, ⌘N for a new task,
 /// ⌘F for Find and ⌘, for Settings, as the dock and Lists offer them. They
 /// stand down while a sheet or cover is up, whose own keys (Esc, ⌘↩) work,
 /// and while a mode such as Select has the dock's place. On iPad the menu
@@ -361,15 +563,21 @@ private struct KeyboardShortcuts: View {
     var body: some View {
         let navigator = env.navigator
         let usesSidebar = usesSidebar
+        // As chosen, not only as last drawn: a page's own sheet, an alert or
+        // a menu over the window keeps them from acting under it.
+        let free = { !PadWindowState.isCovered(PadWindowState.keyWindow) }
         let shortcuts = PhoneShortcuts(
-            isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty,
-            newTask: { navigator.open(.capture(navigator.captureRequest)) },
-            find: { if usesSidebar { navigator.show(.find("")) } else { navigator.open(.find("")) } },
-            select: { navigator.select($0) },
-            settings: { navigator.open(.settings) })
+            isAvailable: navigator.sheet == nil && navigator.cover == nil
+                && !navigator.windowIsCovered && !navigator.layerIsUp && !env.selection.isActive,
+            newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
+            // Search, or beside the sidebar its Find page (`openSearch`).
+            find: { if free() { navigator.openSearch() } },
+            select: { if free() { navigator.select($0) } },
+            settings: { if free() { navigator.open(.settings) } },
+            places: usesSidebar ? [.today, .calendar, .lists] : PhoneTab.allCases)
         ZStack {
             if !Self.menuBarHasThem {
-                ForEach(Array(PhoneTab.allCases.enumerated()), id: \.element) { index, tab in
+                ForEach(Array(shortcuts.places.enumerated()), id: \.element) { index, tab in
                     Button(tab.title) { shortcuts.select(tab) }
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                 }
@@ -391,24 +599,88 @@ private struct KeyboardShortcuts: View {
     }
 }
 
-/// The dock, with what the Inbox has to triage, as its screen counts it, and
-/// the list the + captures into.
+/// The dock, with Today's progress for its ring, and the list the +
+/// captures into.
 private struct DockHost: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
 
     var body: some View {
         let navigator = env.navigator
+        let progress = TodayAgenda(tasks: library.tasks, closing: env.actions.closing, now: env.now,
+                                   calendar: env.settings.calendar).progress
         OLDock(tab: Binding(get: { navigator.tab }, set: { navigator.select($0) }),
-               inboxCount: library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: env.now).count,
+               todayProgress: progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0,
                captureLabel: captureLabel,
                reselect: { navigator.select($0) },
-               captureByVoice: {
-                   var request = navigator.captureRequest
-                   request.listens = true
-                   navigator.open(.capture(request))
-               },
-               capture: { navigator.open(.capture(navigator.captureRequest)) })
+               captureByVoice: { navigator.openVoice(navigator.captureRequest) },
+               holdToday: { navigator.show(.activity) },
+               capture: { navigator.open(.capture(navigator.captureRequest)) },
+               plus: OLDockPlus(lifted: env.plusDrag.isLifted, dragging: env.plusDrag.isDragging,
+                                inboxTargeted: env.plusDrag.target == .inbox,
+                                handlers: dragHandlers,
+                                actions: plusActions,
+                                reportHome: { env.plusDrag.home = $0 },
+                                reportInbox: { env.plusDrag.inboxZone = $0 }))
+    }
+
+    /// What dragging the + does, as VoiceOver actions: a task for the
+    /// Inbox, and on a list's page, a heading at its end.
+    private var plusActions: [OLPlusAction] {
+        let navigator = env.navigator
+        return PhonePlusDrag.spokenActions(on: navigator.visibleRoute, inboxListID: navigator.inboxListID).map { action in
+            OLPlusAction(name: action.name) { navigator.open(.capture(action.request)) }
+        }
+    }
+
+    /// The + held and dragged (`PhoneMagicPlus`).
+    private var dragHandlers: OLPlusDragHandlers {
+        let drag = env.plusDrag
+        let haptics = env.haptics
+        return OLPlusDragHandlers(lifted: {
+            drag.lift()
+            haptics.play(.rigid)
+        }, moved: { point in
+            move(to: point)
+        }, dropped: { point in
+            move(to: point)
+            guard let target = drag.drop() else { return }
+            haptics.play(.soft)
+            env.navigator.open(.capture(request(for: target)))
+        }, settled: {
+            drag.settle()
+        })
+    }
+
+    /// The dragged + over the page on show: its rows part where it is.
+    private func move(to point: CGPoint) {
+        let navigator = env.navigator
+        let route = navigator.visibleRoute
+        let scope = navigator.sheet == nil && navigator.cover == nil ? PhoneSelection.scope(for: route) : nil
+        let headings: Bool = if case .list = route { true } else { false }
+        env.plusDrag.move(to: point, scope: scope, rows: scope.map(env.selection.rows(in:)) ?? [], headings: headings)
+    }
+
+    /// New task where the + was dropped: in the list of the row it went
+    /// beside, after that row (or before the first), dated as the page
+    /// dates its tasks; a heading on a list's left edge; or the Inbox.
+    private func request(for target: PhonePlusDrag.Target) -> CaptureRequest {
+        let navigator = env.navigator
+        guard case let .gap(_, before, after, heading) = target else {
+            return CaptureRequest(listID: navigator.inboxListID)
+        }
+        let anchor = (after ?? before).flatMap { env.store.block(id: $0) }
+        var request: CaptureRequest
+        switch navigator.visibleRoute {
+        case let .list(id): request = CaptureRequest(listID: id)
+        case .inbox: request = CaptureRequest(listID: navigator.inboxListID)
+        case .calendar: request = CaptureRequest(listID: anchor?.listID, dueDay: anchor?.dueDate)
+        default: request = CaptureRequest(listID: anchor?.listID, dueToday: true)
+        }
+        request.placeAfter = after
+        request.placeBefore = after == nil ? before : nil
+        if heading { request.makesHeading = true }
+        return request
     }
 
     private var captureLabel: String {
@@ -421,23 +693,113 @@ private struct DockHost: View {
 /// The app's tray, where the view it's in draws it.
 struct TrayHost: View {
     var announces = true
+    /// A toast this host leaves to another: the page's, already up when the
+    /// date sheet over it opened. One that takes its place rises here.
+    var ignoring: TrayMessage.ID?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
 
     var body: some View {
         let tray = env.tray
+        let shown = tray.message.flatMap { $0.id == ignoring ? nil : $0 }
         ZStack {
-            if let message = tray.message {
+            if let message = shown {
                 OLTrayView(message: message, action: { tray.performAction() }, dismiss: { tray.dismiss(message.id) },
                            announces: announces)
                     .id(message.id)
                     .padding(.horizontal, OLMetrics.gutter)
-                    .transition(style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    // Rises 12 pt as it fades in, and leaves fading down.
+                    .transition(style.reduceMotion ? .opacity
+                        : .asymmetric(insertion: .offset(y: 12).combined(with: .opacity),
+                                      removal: .offset(y: 10).combined(with: .opacity)))
             }
         }
         // The outgoing toast crosses the dock while animating away. Once
         // dismissed it must not swallow a tap intended for the tab below.
-        .allowsHitTesting(tray.message != nil)
-        .animation(style.fading(.snappy(duration: 0.3)), value: tray.message?.id)
+        .allowsHitTesting(shown != nil)
+        .animation(style.fading(OLStyle.snappy), value: shown?.id)
+    }
+}
+
+/// Calendar's two depths, the seven days and a day's hours, as one zoom
+/// (PLAN.md, "Calendars: pinch zooms continuously between days and hours"):
+/// pinching out of the days grows them and brings the hours up through
+/// them as the fingers spread, pinching in on the hours does the reverse,
+/// and letting go settles on whichever is nearer. A tap on a day's name or
+/// the hours' "7 days" goes the same way at once. Reduce Motion cross-fades
+/// instead of scaling.
+private struct CalendarZoom: View {
+    let navigator: PhoneNavigator
+    @Environment(\.olStyle) private var style
+    /// How far a pinch under way has gone toward the other depth, 0…1. A
+    /// pinch that's cancelled springs back (`body`'s animation).
+    @GestureState private var pinch: Double?
+    /// Where the zoom is, 0 for the days and 1 for the hours.
+    @State private var depth: Double = 0
+    /// Pinches just ended, however they ended: for a moment after, the
+    /// fingers lifting don't tap the page under them.
+    @State private var settling = 0
+
+    var body: some View {
+        let hours = navigator.calendarMode == .hours
+        let target: Double = hours ? 1 : 0
+        let shown = pinch.map { hours ? 1 - $0 : $0 } ?? target
+        // From the moment a pinch is seen until just after it ends, neither
+        // depth takes a touch: the pinch's fingers are no tap.
+        let touchable = pinch == nil && settling == 0
+        // Each depth's content scales and fades; the header doesn't, and the
+        // nearer depth's is the one on show (`OLZoomDepth`).
+        let scale = style.reduceMotion ? 0 : 1.0
+        ZStack {
+            if shown < 1 || depth < 1 {
+                CalendarScreen()
+                    .environment(\.olZoomDepth, OLZoomDepth(share: 1 - shown, scale: 1 + 0.25 * shown * scale,
+                                                            leads: shown < 0.5))
+                    .allowsHitTesting(!hours && touchable)
+                    .accessibilityHidden(hours)
+            }
+            if shown > 0 || depth > 0 {
+                TimelineScreen()
+                    .environment(\.olZoomDepth, OLZoomDepth(share: shown, scale: 1 - 0.15 * (1 - shown) * scale,
+                                                            leads: shown >= 0.5))
+                    .allowsHitTesting(hours && touchable)
+                    .accessibilityHidden(!hours)
+            }
+        }
+        .background(OLGround().ignoresSafeArea())
+        // A pinch let go short of the other depth springs back, or with
+        // Reduce Motion fades back.
+        .animation(pinch == nil ? style.fading(OLStyle.snappy) : nil, value: pinch == nil)
+        // Ahead of the rows' own: two fingers on a row pinch, never tap it.
+        .highPriorityGesture(
+            MagnifyGesture()
+                .updating($pinch) { value, pinch, _ in
+                    pinch = Self.share(value.magnification, fromHours: hours)
+                }
+                .onEnded { value in
+                    guard Self.share(value.magnification, fromHours: hours) > 0.35 else { return }
+                    withAnimation(style.fading(OLStyle.snappy)) {
+                        if hours { navigator.showCalendarDays() } else { navigator.openTimeline(on: nil) }
+                    }
+                }
+        )
+        // Ended or cancelled alike.
+        .onChange(of: pinch == nil) { _, ended in
+            guard ended else { return }
+            settling += 1
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                settling -= 1
+            }
+        }
+        .onChange(of: target, initial: true) { _, new in
+            withAnimation(style.fading(OLStyle.snappy)) { depth = new }
+        }
+    }
+
+    /// Out of the days, in from the hours: how far toward the other depth.
+    static func share(_ magnification: CGFloat, fromHours: Bool) -> Double {
+        let share = fromHours ? (1 - magnification) / 0.5 : (magnification - 1) / 0.6
+        return min(1, max(0, share))
     }
 }

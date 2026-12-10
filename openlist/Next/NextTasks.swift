@@ -126,7 +126,7 @@ extension NextTasksScreen {
             return NXGroup(id: "none", rows: [], showHead: false, emptyText: "Nothing matches these filters.")
         }
         return NXGroup(id: "none", rows: [], showHead: false, emptyText: "Nothing matches these filters.",
-                       actionLabel: "Show all open tasks") {
+                       actionLabel: "Show All Open Tasks") {
             workbench.tasksStatus = .open
             workbench.tasksListFilter = []
             workbench.tasksTitleFilter = ""
@@ -169,7 +169,7 @@ private struct NXTasksPage: View {
                 }
             }
             .zIndex(10)
-            NXGroupsStack(groups: groups, options: NXRowOptions(showList: workbench.tasksGrouping != .list, quiet: true, now: now))
+            NXGroupsStack(groups: groups, options: NXRowOptions(showList: workbench.tasksGrouping != .list, now: now))
         }
     }
 }
@@ -259,7 +259,7 @@ private struct NXTasksQueryBar: View {
         .coordinateSpace(.named(Self.space))
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { barWidth = $0 }
         .padding(.top, 22)
-        .overlay(alignment: .bottom) { NXHairline(NX.ink(0.08)) }
+        .overlay(alignment: .bottom) { NXHairline(NX.border) }
         // The popover's popIn plays at the design's 170ms whatever the Motion
         // setting, as the tabs' and field's 280ms do.
         .animation(NX.ease(170), value: focused)
@@ -319,7 +319,7 @@ private struct NXTasksQueryBar: View {
                             .foregroundStyle(on ? NX.textTertiary : NX.textQuaternary)
                             .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
                     }
-                    .animation(NX.cssEase(160), value: on)
+                    .animation(NX.ease(160), value: on)
                     .padding(.bottom, 13)
                     .overlay(alignment: .bottom) {
                         RoundedRectangle(cornerRadius: 2).fill(NX.ink)
@@ -330,7 +330,7 @@ private struct NXTasksQueryBar: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
             }
         }
         .fixedSize()
@@ -397,7 +397,7 @@ private struct NXTasksQueryBar: View {
                     .monospacedDigit()
                     .foregroundStyle(NX.textTertiary)
                     // The design's fadeIn, 160ms ease, whatever the field animates; gone at once.
-                    .transition(.asymmetric(insertion: .opacity.animation(NX.cssEase(160)), removal: .identity))
+                    .transition(.asymmetric(insertion: .opacity.animation(NX.ease(160)), removal: .identity))
                     .accessibilityLabel(count == 1 ? "1 matching task" : "\(count) matching tasks")
                 Button {
                     workbench.tasksQuery = ""
@@ -424,7 +424,7 @@ private struct NXTasksQueryBar: View {
         .overlay(alignment: .bottom) {
             // It grows over the field's 280ms and darkens over the design's 180ms.
             RoundedRectangle(cornerRadius: 2)
-                .animation(NX.cssEase(180)) { $0.foregroundStyle(focused ? NX.ink : NX.ink(0.22)) }
+                .animation(NX.ease(180)) { $0.foregroundStyle(focused ? NX.ink : NX.ink(0.22)) }
                 .frame(height: 2)
                 .scaleEffect(x: focused || hasQuery ? 1 : 0, anchor: .leading)
                 .offset(y: 0.5)
@@ -501,7 +501,7 @@ private struct NXTasksQueryBar: View {
             .font(.system(size: NXType.caption, weight: .medium))
             .foregroundStyle(NX.textQuaternary)
             .padding(.top, 9)
-            .overlay(alignment: .top) { NXHairline(NX.ink(0.07)) }
+            .overlay(alignment: .top) { NXHairline(NX.border) }
             .padding(.top, 6)
         }
         .padding(.top, 10)
@@ -511,7 +511,7 @@ private struct NXTasksQueryBar: View {
         .background(NX.card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         // Like the design's mouse-down guard, clicks on the pills keep the field focused.
         .nxClickRegion("pills", in: clicks)
-        .nxCardShadow(radius: 13, hairline: 0.14, drop: 0.16, y: 18, blur: 44)
+        .nxCardShadow(radius: 13, drop: 0.16, y: 18, blur: 44)
         // Its own height, not the field's it is overlaid on, so wrapped pills and copy never clip.
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -542,7 +542,7 @@ private struct NXQueryPill: View {
         .overlay(Capsule().strokeBorder(isOn ? .clear : NX.ink(0.12), lineWidth: 1))
         .contentShape(Capsule())
         .onTapGesture(perform: action)
-        .animation(NX.cssEase(140), value: isOn)
+        .animation(NX.ease(140), value: isOn)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
@@ -570,7 +570,7 @@ struct NXTextHoverStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(hovering ? hover : color)
                 .onHover { hovering = $0 }
-                .animation(NX.cssEase(160), value: hovering)
+                .animation(NXMotion.hover, value: hovering)
         }
     }
 }
@@ -816,7 +816,7 @@ private struct NXTasksSentenceBar: View {
                     .padding(.leading, 4)
                     // The design's fadeIn, 160ms ease, whatever the Motion
                     // setting; it goes at once.
-                    .transition(.asymmetric(insertion: .opacity.animation(NX.cssEase(160)), removal: .identity))
+                    .transition(.asymmetric(insertion: .opacity.animation(NX.ease(160)), removal: .identity))
                 }
             }
             .font(.system(size: NXType.body))
@@ -860,7 +860,7 @@ private struct NXTasksSentenceBar: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { barWidth = $0 }
         .padding(.top, 18)
         .padding(.bottom, 4)
-        .overlay(alignment: .bottom) { NXHairline(NX.ink(0.07)) }
+        .overlay(alignment: .bottom) { NXHairline(NX.border) }
         .onChange(of: env.navigator.route) { _, _ in menu = nil }
         .onAppear {
             clicks.install { clicks, event in
@@ -944,14 +944,14 @@ private struct NXTasksSentenceBar: View {
                 }
             case .group:
                 ForEach(TasksGroupingMode.allCases) { mode in
-                    menuRow(label: mode == .none ? "Nothing — one list" : mode == .list ? "List" : "Due date",
+                    menuRow(label: mode == .none ? "Nothing — One List" : mode == .list ? "List" : "Due Date",
                             isOn: workbench.tasksGrouping == mode) {
                         workbench.tasksGrouping = mode
                         menu = nil
                     }
                 }
             case .lists:
-                menuRow(label: "All lists", isOn: workbench.tasksListFilter.isEmpty) { workbench.tasksListFilter = [] }
+                menuRow(label: "All Lists", isOn: workbench.tasksListFilter.isEmpty) { workbench.tasksListFilter = [] }
                 ForEach(library.lists, id: \.id) { list in
                     menuRow(label: list.displayTitle, list: list, count: library.openCount(in: list.id),
                             isOn: workbench.tasksListFilter.contains(list.id)) {
@@ -968,7 +968,7 @@ private struct NXTasksSentenceBar: View {
         .frame(width: Self.menuWidth)
         .background(NX.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .nxClickRegion("menu", in: clicks)
-        .nxCardShadow(radius: 11, hairline: 0.14, drop: 0.18, y: 16, blur: 40)
+        .nxCardShadow(radius: 11, drop: 0.18, y: 16, blur: 40)
         .fixedSize()
     }
 
@@ -1023,7 +1023,7 @@ private struct NXSentenceToken: View {
             // width land at once, as the design's.
             .background {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .animation(NX.cssEase(140)) {
+                    .animation(NX.ease(140)) {
                         $0.foregroundStyle(isOpen ? NX.ink(0.07) : hovering ? NX.ink(0.06) : .clear)
                     }
             }

@@ -248,7 +248,7 @@ struct NextInspector: View {
                 topBar
                     .padding(.vertical, 9)
                     .padding(.horizontal, 12)
-                    .overlay(alignment: .bottom) { NXHairline(NX.ink(0.07)) }
+                    .overlay(alignment: .bottom) { NXHairline(NX.border) }
             }
 
             ScrollViewReader { proxy in
@@ -280,7 +280,7 @@ struct NextInspector: View {
 
             column { footer }
                 .padding(.vertical, 10)
-                .overlay(alignment: .top) { NXHairline(NX.ink(0.07)) }
+                .overlay(alignment: .top) { NXHairline(NX.border) }
         }
         .frame(width: isPage ? nil : panelWidth)
         .frame(maxWidth: isPage ? .infinity : nil, maxHeight: .infinity)
@@ -304,7 +304,7 @@ struct NextInspector: View {
         // over it, by an edge that drags to resize it.
         .overlay(alignment: .leading) {
             if !isPage {
-                NXHairline(NX.ink(0.1), axis: .vertical)
+                NXHairline(NX.border, axis: .vertical)
                 NXDetailsResizeEdge()
             }
         }
@@ -393,7 +393,7 @@ struct NextInspector: View {
                 detailsLine
                 TaskReminderStatus(block: task, attentionOnly: true)
             }
-            NXHairline(NX.ink(0.07))
+            NXHairline(NX.border)
                 .padding(.top, isPage ? 20 : 16)
             // The note and every section after it share one column: on the
             // page, the note's reading measure, so their rules, toggles and
@@ -594,8 +594,10 @@ struct NextInspector: View {
 
     private var titleRow: some View {
         HStack(alignment: .top, spacing: 16) {
-            // The panel's 600 20/1.25, or a screen title's on the page;
-            // grey and struck through once done.
+            // A task on its own is a title, in the serif as the Working
+            // and triage cards set it: the serif's 26 in the panel, a screen
+            // title's on the page, sans with serif titles off; grey and
+            // struck through once done.
             NXInspectorText(role: .title, text: $title.value, done: task.isCompleted, large: isPage, serif: serifTitle,
                             caretColor: env.settings.accent.editorColor, fields: fields,
                             onFocus: { focused(.title, $0) },
@@ -609,8 +611,8 @@ struct NextInspector: View {
         }
     }
 
-    /// The page's title in the screens' serif, while they're set in it.
-    private var serifTitle: Bool { isPage && style.serifTitles }
+    /// The title in the screens' serif, while they're set in it.
+    private var serifTitle: Bool { style.serifTitles }
 
     // MARK: Details
 
@@ -618,36 +620,57 @@ struct NextInspector: View {
     /// sets them: each a grey symbol with its value, which opens its picker.
     /// One not set yet is the symbol alone, fainter, named under the
     /// pointer. Colour is kept for what it says: a late date, the
-    /// priority's flag, the list's glyph, the labels' dots and the star,
+    /// priority's meter, the list's glyph, the labels' dots and the star,
     /// which shows only once the task has it.
     private var detailsLine: some View {
         let due = task.dueDate
         let late = due.map { !task.isCompleted && NXFormat.dayOffset($0) < 0 } ?? false
-        // A timed task with no reminder of its own reminds you at the time
-        // the date beside it shows: the bell carries that time, as the row's
-        // chip does, and the date the day.
+        // The due day and time are one pill, the time with the clock, as a
+        // row's chip. The bell is a reminder's alone: a timed task with no
+        // reminder of its own reminds you at the due time, which it says
+        // rather than repeating the time.
         let reminderText = task.reminderAt.map { NXFormat.dueAndClock($0) }
         let atDueTime = reminderText == nil && ReminderPicker.dueTimeReminder(of: task) != nil
-        let dueText = due.map { task.includesTime && !atDueTime ? NXFormat.dueAndClock($0) : NXFormat.dueLabel($0) }
-        let bellText = reminderText ?? (atDueTime ? due.map(NXFormat.clock) : nil)
+        let dueText = due.map { task.includesTime ? "\(NXFormat.dueLabel($0)), \(NXFormat.clock($0))" : NXFormat.dueLabel($0) }
+        let bellText = reminderText ?? (atDueTime ? "At due time" : nil)
         let labels = library.labels.filter { task.labelIDs.contains($0.id) }
         // Only what's set shows; the rest waits behind one +.
+        // A done task's date doesn't change (the date panel's rule): its
+        // date reads as it was, and there's none to add.
+        let schedulable = Workbench.isSchedulable(task)
         let unset = DetailPicker.addable.filter { detail in
             switch detail {
-            case .due: due == nil
+            case .due: due == nil && schedulable
             case .labels: labels.isEmpty
             case .repeatRule: task.recurrence == nil
             case .reminder: bellText == nil
             }
         }
         return NXFlow(spacing: 2) {
-            if let dueText {
-                detailButton(icon: late ? "exclamationmark.circle" : "calendar", value: dueText,
+            if let dueText, schedulable {
+                detailButton(icon: late ? "exclamationmark.circle" : task.includesTime ? "clock" : "calendar", value: dueText,
                              foreground: late ? NX.redText : nil,
-                             help: "Due date (⇧⌘D)", label: "Due \(dueText)") {
+                             help: "Date (⇧⌘D)", label: "Date \(dueText)") {
                     openPicker(.due)
                 }
-                .popover(isPresented: pickerBinding(.due), arrowEdge: .bottom) { schedulePopover(.due) }
+                // The 2030 date panel, as a row's date chip opens it.
+                .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.inspector(task.id)))
+            } else if let dueText {
+                // Read only: the pill's words, nothing to press.
+                HStack(spacing: 5) {
+                    Image(systemName: task.includesTime ? "clock" : "calendar")
+                        .font(.system(size: NXType.caption, weight: .medium))
+                    Text(dueText).lineLimit(1)
+                }
+                .font(.system(size: NXType.callout, weight: .medium))
+                .foregroundStyle(NX.textTertiary)
+                .frame(height: 16)
+                .padding(EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6))
+                .help(Workbench.doneTaskSchedule)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Date \(dueText)")
+                // Its state, said with hints off too.
+                .accessibilityValue(Self.doneDateValue)
             }
             listMenu
             if !labels.isEmpty {
@@ -681,7 +704,7 @@ struct NextInspector: View {
             if let bellText {
                 detailButton(icon: "bell.fill", value: bellText, set: true,
                              help: atDueTime ? "Reminds you at the due time" : "Reminder",
-                             label: atDueTime ? "Reminds you at the due time, \(bellText)" : "Reminder \(bellText)") {
+                             label: atDueTime ? "Reminds you at the due time" : "Reminder \(bellText)") {
                     openPicker(.reminder)
                 }
                 .popover(isPresented: pickerBinding(.reminder), arrowEdge: .bottom) { schedulePopover(.reminder) }
@@ -732,7 +755,7 @@ struct NextInspector: View {
         .buttonStyle(Self.detailStyle(set: false))
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Add a date, labels, a repeat, a reminder or a priority")
+        .help(Self.addHelp(unset, priority: task.priority == .none))
         .accessibilityLabel("Add a detail")
         // The pickers of what isn't set open from here, each on its own anchor.
         .background {
@@ -748,6 +771,26 @@ struct NextInspector: View {
                 }
             }
         }
+    }
+
+    /// What a done task's read-only date says to VoiceOver as its value.
+    static let doneDateValue = "Done; " + Workbench.doneTaskSchedule.prefix(1).lowercased()
+        + Workbench.doneTaskSchedule.dropFirst()
+
+    /// The + menu's tooltip: what it offers, in its order, "Add a date,
+    /// labels, a repeat, a reminder or a priority", without what it doesn't
+    /// (a done task's date).
+    static func addHelp(_ unset: [DetailPicker], priority: Bool) -> String {
+        let names = unset.map { detail in
+            switch detail {
+            case .due: "a date"
+            case .labels: "labels"
+            case .repeatRule: "a repeat"
+            case .reminder: "a reminder"
+            }
+        } + (priority ? ["a priority"] : [])
+        guard let last = names.last else { return "Add a detail" }
+        return "Add " + (names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " or " + last)
     }
 
     private static func addTitle(_ detail: DetailPicker) -> String {
@@ -784,7 +827,7 @@ struct NextInspector: View {
         .accessibilityHint("Moves the task to another list")
     }
 
-    /// The priority's flag, in its colour once it has one; a menu of the four.
+    /// The priority's flag, as a row draws it, and its name; a menu of the four.
     private var priorityMenu: some View {
         let priority = task.priority
         return Menu {
@@ -799,16 +842,17 @@ struct NextInspector: View {
             }
         } label: {
             HStack(spacing: 5) {
+                // The rows' flag and the level's word, in the ink, as the
+                // phone's PRIORITY field.
                 Image(systemName: priority == .none ? "flag" : "flag.fill")
                     .font(.system(size: NXType.caption, weight: .medium))
-                    .foregroundStyle(priority == .none ? AnyShapeStyle(.foreground) : AnyShapeStyle(Self.priorityColor(priority)))
                 if priority != .none { Text(Self.priorityTitle(priority)) }
             }
             .font(.system(size: NXType.callout, weight: .medium))
             .frame(height: 16)
         }
         .menuStyle(.button)
-        .buttonStyle(Self.detailStyle(set: priority != .none))
+        .buttonStyle(Self.detailStyle(set: priority != .none, foreground: priority != .none ? NX.ink : nil))
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Priority")
@@ -840,6 +884,11 @@ struct NextInspector: View {
     }
 
     private func openPicker(_ section: DetailPicker) {
+        // A date changes in the 2030 date panel, hanging from the details' date.
+        if section == .due {
+            env.workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.inspector(task.id), hangsFromRow: false)
+            return
+        }
         picker = (section, task.id)
     }
 
@@ -857,10 +906,6 @@ struct NextInspector: View {
         TaskSchedulePicker(block: task, initialSection: section)
             .id(task.id)
             .environment(env)
-    }
-
-    static func priorityColor(_ priority: TaskPriority) -> Color {
-        NX.priorityStroke(priority) ?? NX.ink(0.25)
     }
 
     static func priorityTitle(_ priority: TaskPriority) -> String {
@@ -918,11 +963,11 @@ struct NextInspector: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(entries) { entry in
                         activityRow(icon: entry.icon, text: entry.label, date: entry.at)
-                            .modifier(NXLiftIn(animation: NX.cssEase(220)))
+                            .modifier(NXLiftIn(animation: NX.ease(220)))
                             .transition(.identity)
                     }
                     activityRow(icon: "plus.circle", text: "Captured in \(captured)", date: task.createdAt)
-                        .modifier(NXLiftIn(animation: NX.cssEase(220)))
+                        .modifier(NXLiftIn(animation: NX.ease(220)))
                         .transition(.identity)
                         .id(task.id)
                     NXInspectorHistory(task: task)
@@ -1003,7 +1048,7 @@ struct NextInspector: View {
             .background(working ? NX.ink(0.06) : style.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .disabled(task.isCompleted)
         // Why it's off, or does nothing, under the pointer.
         .help(task.isCompleted ? "Reopen this task to start working on it"
@@ -1037,7 +1082,7 @@ struct NXInspectorPill<Label: View>: View {
                                               off: (NX.textSecondary, NX.ink(0.05))))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
     }
 }
 
@@ -1064,7 +1109,7 @@ private struct NXInspectorPillFade: ViewModifier {
         content
             .foregroundStyle(colors.text)
             .background(colors.fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .onChange(of: isOn) { _, now in withAnimation(NX.cssEase(140)) { shown = now } }
+            .onChange(of: isOn) { _, now in withAnimation(NX.ease(140)) { shown = now } }
     }
 }
 

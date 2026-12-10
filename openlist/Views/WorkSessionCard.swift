@@ -27,8 +27,11 @@ struct WorkSessionCard: View {
                     .kerning(0.74)
                     .textCase(.uppercase)
                     .foregroundStyle(NX.textTertiary)
+                // A task on its own is a title, in the serif as the iPhone's
+                // Working sets it, and the inspector and triage card here.
                 Text(task.displayTitle)
-                    .font(.system(size: NXType.headline, weight: .semibold))
+                    .font(style.serifTitles ? NX.serif(26) : .system(size: NXType.headline, weight: .semibold))
+                    .padding(.vertical, style.serifTitles ? NX.serifLeading(26, lineHeight: 1.1) : 0)
                     .foregroundStyle(NX.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
@@ -43,8 +46,7 @@ struct WorkSessionCard: View {
                         let elapsed = env.calendar.trackedMinutes(for: task, now: tick.now) * 60
                         VStack(alignment: .leading, spacing: 0) {
                             Text(NXFormat.mmss(elapsed))
-                                .font(NX.mono(NXType.timer, weight: .semibold))
-                                .monospacedDigit()
+                                .font(.system(size: NXType.timer, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(elapsed > estimate * 60 ? NX.amberText : style.accentText)
                                 .padding(.top, 14)
                             // How much of the estimate the recording has used,
@@ -141,7 +143,7 @@ struct WorkSessionCard: View {
                     }
                     .padding(.top, 14)
                 }
-                NXHairline(NX.ink(0.08)).padding(.top, 16)
+                NXHairline(NX.border).padding(.top, 16)
                 HStack(spacing: 14) {
                     NXWorkLink(session == nil ? "Choose Another Task" : "Switch Task…", action: chooseTask)
                     Spacer(minLength: 8)

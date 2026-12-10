@@ -150,7 +150,7 @@ private struct NXListCard: View {
     var body: some View {
         // A button, which Tab reaches with Keyboard navigation on.
         Button { env.workbench.go(env.workbench.route(for: list)) } label: { card }
-            .buttonStyle(NXBareButtonStyle(radius: 14))
+            .buttonStyle(NXBareButtonStyle(radius: 12))
             .onHover { hovering = $0 }
             .accessibilityElement(children: .combine)
             .contextMenu { NXListMenu(list: list, surface: .gallery) }
@@ -164,19 +164,12 @@ private struct NXListCard: View {
         let details = [dueToday > 0 ? "\(dueToday) due today" : nil, done > 0 ? "\(done) done" : nil,
                        done == 0 && dueToday == 0 ? (open.isEmpty ? "Nothing open" : "None due today") : nil]
             .compactMap { $0 }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 0) {
-            // A wash of the list's own colour, so the band reads as the
-            // list's cover, its glyph set on its edge.
-            ZStack {
-                NX.card
-                list.nxColor.opacity(0.18)
-            }
-                .frame(height: 58)
-                .overlay(alignment: .bottomLeading) {
-                    NXListGlyph(list: list, size: 30)
-                        .offset(x: 16, y: 14)
-                }
-                .zIndex(1)
+        return VStack(alignment: .leading, spacing: 12) {
+            // Keep the list's own glyph on a neutral surface.
+            NXListGlyph(list: list, size: 22)
+                .frame(width: 40, height: 40)
+                .background(NXListTile.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 9) {
                 // Long names and paths wrap, as in the design; every card in
                 // the row grows to match. The title's 600 15/1.2 is a point
@@ -193,13 +186,13 @@ private struct NXListCard: View {
                 // leading between lines and, halved, around them.
                 let metaLeading = max(0, NXType.caption * 1.3 - NX.lineHeight(NXType.caption))
                 // The open count as the iPad's card sets it: a figure in the
-                // list's own colour, its unit in small caps beside it.
+                // ink, its unit in small caps beside it.
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text("\(open.count)")
-                        .font(NX.rounded(NXType.display))
-                        .foregroundStyle(NXListTone.text(list.nxHex))
+                        .font(NX.figure(NXType.display))
+                        .foregroundStyle(NX.ink)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                     Text("open")
                         .font(.system(size: NXType.caption, weight: .semibold))
                         .kerning(0.6)
@@ -221,7 +214,7 @@ private struct NXListCard: View {
                         }
                     }
                     .clipShape(Capsule())
-                    .animation(NX.cssEase(500), value: fraction)
+                    .animation(.linear(duration: 0.5), value: fraction)
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(peek) { task in
                         HStack(spacing: 7) {
@@ -238,17 +231,15 @@ private struct NXListCard: View {
                 }
                 .padding(.top, 2)
             }
-            .padding(EdgeInsets(top: 20, leading: 16, bottom: 14, trailing: 16))
         }
+        .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(NX.card)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.ink(hovering ? 0.14 : 0.12)))
-        .shadow(color: NX.shadowWarm.opacity(hovering ? 0.1 : 0.04), radius: hovering ? 14 : 3, y: hovering ? 12 : 2)
-        .offset(y: hovering ? -2 : 0)
-        // The design's 200ms lift, whatever the Motion setting.
-        .animation(NX.ease(200), value: hovering)
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 12, style: .continuous), hovering ? style.focusRing : NX.border))
+        .shadow(color: .black.opacity(0.03), radius: 0, y: 1)
+        .animation(NXMotion.hover, value: hovering)
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -271,11 +262,11 @@ private struct NXNewListCard: View {
             }
             .foregroundStyle(hovering ? NX.textSecondary : NX.textTertiary)
             .frame(maxWidth: .infinity, minHeight: 150, maxHeight: .infinity)
-            .background(hovering ? NX.ink(0.02) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .background(hovering ? NX.ink(0.02) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(NX.ink(hovering ? 0.22 : 0.13), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .animation(NX.cssEase(120), value: hovering)
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .animation(NXMotion.hover, value: hovering)
         }
         .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }
@@ -363,7 +354,7 @@ struct NextTrashScreen: View {
         }
         .onAppear(perform: reload)
         .onChange(of: blocks.map(\.id) + lists.map(\.id)) {
-            withAnimation(NX.standard(300)) { reload() }
+            withAnimation(NX.ease(300)) { reload() }
         }
     }
 
@@ -390,43 +381,49 @@ private struct NXTrashRow: View {
         let workbench = env.workbench
         let flying = workbench.flying.contains(entry.id)
         HStack(spacing: 11) {
-            Image(systemName: entry.isList ? "square.2.layers.3d" : "circle")
-                .font(.system(size: NXType.headline))
+            // A muted trash glyph, not a task's open circle: nothing here
+            // can be checked off until it's restored.
+            Image(systemName: entry.isList ? "square.2.layers.3d" : "trash")
+                .font(.system(size: entry.isList ? NXType.headline : NXType.body))
                 .foregroundStyle(NX.ink(0.3))
                 .frame(width: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                // 400 13/1.3 over a 500 11/1 line: each line box
+                // 400 13/1.3 over a 500 12/1 line: each line box
                 // as CSS draws it over SwiftUI's 16pt and 14pt lines, the extra
                 // leading halved around it.
                 let leading = max(0, NXType.body * 1.3 - NX.lineHeight(NXType.body))
                 Text(title)
                     .font(.system(size: NXType.body))
                     .lineSpacing(leading)
-                    .foregroundStyle(NX.textSecondary)
+                    .foregroundStyle(NX.ink)
                     .lineLimit(2)
                     .padding(.vertical, leading / 2)
+                // Metadata at 12pt in the secondary ink, which reads in dark mode.
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     meta(now: context.now)
-                        .font(.system(size: NXType.caption, weight: .medium))
-                        .foregroundStyle(NX.textTertiary)
+                        .font(.system(size: NXType.callout, weight: .medium))
+                        .foregroundStyle(NX.textSecondary)
                         .lineLimit(1)
                         // The line without its list's glyph, which reads as a symbol's name.
                         .accessibilityLabel(metaText(now: context.now))
                 }
-                .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
+                .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // One element, as it reads; Restore and Hold to Erase stay buttons of their own.
             .accessibilityElement(children: .combine)
+            // Named, as Hold to Erase beside it is: a bare archive-box
+            // symbol said nothing. The same line-height 1 label, so the two
+            // buttons are one height.
             Button { workbench.restore(entry) } label: {
-                // The design's 13pt icon box, so the button is its 25pt, 6 + 13 + 6.
-                Image(systemName: "arrow.up.bin").font(.system(size: NXType.callout)).frame(height: 13)
+                Text("Restore")
+                    .font(.system(size: NXType.callout, weight: .semibold))
+                    .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
             }
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 7,
                                             padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9),
-                                            foreground: NX.ink(0.5), hoverForeground: NX.ink))
-            .help("Restore")
+                                            foreground: NX.textSecondary, hoverForeground: NX.ink))
             .accessibilityLabel("Restore")
             NXHoldButton(title: "Hold to Erase", holdingTitle: "Keep Holding…",
                          padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9), radius: 7, rest: 0,
@@ -440,8 +437,8 @@ private struct NXTrashRow: View {
         // The design's fixed flight, whatever the Motion setting: the fade on
         // CSS's ease, the slide on the standard curve. Reduce Motion only
         // fades it, as its hint promises.
-        .animation(NX.cssEase(300)) { $0.opacity(flying ? 0 : 1) }
-        .animation(NX.standard(300)) { $0.offset(x: flying && style.slides ? -56 : 0) }
+        .animation(NX.ease(300)) { $0.opacity(flying ? 0 : 1) }
+        .animation(NX.ease(300)) { $0.offset(x: flying && style.slides ? -56 : 0) }
         .onHover { hovering = $0 }
     }
 
@@ -472,14 +469,10 @@ private struct NXTrashRow: View {
         // a narrow row truncates the summary first.
         let rest = tail(now: now)
         guard let metadata = entry.metadata else { return Text(verbatim: rest.capitalizedFirstLetter) }
-        // The icon the list had when this was deleted; older items use the list's current one.
-        let icon = metadata.listIcon.map { $0.isEmpty ? "📋" : $0 } ?? list?.glyph ?? ""
-        if icon.isEmpty { return Text(verbatim: "From \(metadata.formerLocation) · \(rest)") }
-        if NXListGlyph.isSymbolName(icon) {
-            return Text("From \(Image(systemName: icon)) \(metadata.formerLocation) · \(rest)")
-        }
-        // The emoji at the size the design's 11px line draws it, not Core Text's larger one.
-        let glyph = Text(verbatim: icon).font(.system(size: NXListGlyph.emojiPointSize(11)))
+        // The icon the list had when this was deleted, older items the list's
+        // current one: its symbol, or its ring where an emoji was.
+        let glyph = list.map { NXListGlyph.text($0, size: NXType.callout) }
+            ?? NXListGlyph.text(metadata.listIcon ?? ListIcon.ring, size: NXType.callout)
         return Text("From \(glyph) \(metadata.formerLocation) · \(rest)")
     }
 }

@@ -24,8 +24,72 @@ enum OLSurfaceMode: Hashable, Sendable {
     /// ground (`canvas` is `ground` there), so moving between screens never
     /// changes it; the cards tell the modes apart.
     var page: Color { self == .dashboard ? OL.ground : OL.canvas }
-    /// A card on that page.
-    var card: Color { self == .dashboard ? OL.card : OL.surface }
+    /// A card on that page: white at .55 over the ground in light, in either
+    /// mode, as the 2030 canvas draws every card on its ground.
+    var card: Color { OL.surface }
+}
+
+/// The page: the ground, and in light the canvas's two faint white lights,
+/// top right and bottom left (`radial-gradient(380px 320px at 100% 0%,
+/// rgba(255,255,255,.2), transparent 70%)` and its 320×280 twin at .18).
+/// Inside an iPad's window (`olGroundWindow`), the lights are the window's,
+/// as `Pad` draws them (760×560 at 90% 0%, .18; 620×500 at 0% 100%, .16),
+/// each page drawing its part of them, so a page beside the sidebar and the
+/// ground round it read as one.
+struct OLGround: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.olGroundWindow) private var window
+
+    var body: some View {
+        OL.ground.overlay {
+            if scheme == .light {
+                GeometryReader { proxy in
+                    if let window {
+                        // Drawn in the page's own frame, where the window's
+                        // corners are, so nothing reaches past the page.
+                        let frame = proxy.frame(in: .global)
+                        Canvas { context, _ in
+                            context.translateBy(x: window.minX - frame.minX, y: window.minY - frame.minY)
+                            Self.light(in: &context, at: CGPoint(x: window.width * 0.9, y: 0),
+                                       width: 760, height: 560, opacity: 0.18)
+                            Self.light(in: &context, at: CGPoint(x: 0, y: window.height),
+                                       width: 620, height: 500, opacity: 0.16)
+                        }
+                    } else {
+                        ZStack {
+                            light(.topTrailing, width: 380, height: 320, opacity: 0.2)
+                            light(.bottomLeading, width: 320, height: 280, opacity: 0.18)
+                        }
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                    }
+                }
+                .clipped()
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// An ellipse width × height about `center`, white fading out by 70% of
+    /// its radius, as `radial-gradient(w h at …, rgba(255,255,255,o), transparent 70%)`.
+    private static func light(in context: inout GraphicsContext, at center: CGPoint, width: CGFloat,
+                              height: CGFloat, opacity: Double) {
+        var ellipse = context
+        ellipse.translateBy(x: center.x, y: center.y)
+        ellipse.scaleBy(x: 1, y: height / width)
+        let radius = width * 0.7
+        ellipse.fill(Path(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)),
+                     with: .radialGradient(Gradient(colors: [.white.opacity(opacity), .white.opacity(0)]),
+                                           center: .zero, startRadius: 0, endRadius: radius))
+    }
+
+    private func light(_ corner: UnitPoint, width: CGFloat, height: CGFloat, opacity: Double) -> some View {
+        // An ellipse width × height about the corner, white fading out by
+        // 70% of its radius.
+        RadialGradient(colors: [.white.opacity(opacity), .white.opacity(0)], center: corner,
+                       startRadius: 0, endRadius: width * 0.7)
+            .scaleEffect(x: 1, y: height / width, anchor: corner)
+    }
 }
 
 extension EnvironmentValues {
@@ -35,71 +99,25 @@ extension EnvironmentValues {
 
 // MARK: - Cards
 
-/// The design DNA's card: a self-contained snapshot, 16 pt corners and 18 pt
-/// inside, stacked 10 pt apart (`OLCardStack`). Use cards where a screen's
-/// content is heterogeneous (a dashboard, a summary, a detail's sections);
-/// keep rows for homogeneous lists, where card→row marks a level deeper.
-///
-///     OLCard {
-///         OLModuleLabel("Focus", symbol: "timer")
-///         OLHeroMetric(42, unit: "min", label: "of 90 planned")
-///     }
-///     OLCard(.gradient(PhoneTab.work.identity)) { … }
+/// A charcoal panel with a single hairline around its content.
 struct OLCard<Content: View>: View {
-    enum Style: Hashable {
-        /// The mode's card: `OL.surface` on a utility page, `OL.card` on a
-        /// dashboard.
-        case plain
-        /// `.regularMaterial`, for a card over a gradient or poster that
-        /// should show through (glass on gradient). Opaque under Reduce
-        /// Transparency, as the system's materials are.
-        case material
-        /// A mesh gradient of one of the app's own set's colours and its
-        /// neighbours (Fitness+ plan cards). Ink reads on every point of it.
-        case gradient(OLCollectionColor)
-        /// The brand's mesh: the two collection colours either side of the
-        /// seed's honey.
-        case brand
-    }
-
-    var style: Style
     var padding: CGFloat
     var spacing: CGFloat
     @ViewBuilder var content: Content
-    @Environment(\.colorSchemeContrast) private var contrast
 
-    init(_ style: Style = .plain, padding: CGFloat = OLMetrics.cardPadding, spacing: CGFloat = 8,
+    init(padding: CGFloat = OLMetrics.cardPadding, spacing: CGFloat = 8,
          @ViewBuilder content: () -> Content) {
-        self.style = style
         self.padding = padding
         self.spacing = spacing
         self.content = content()
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous)
-        let inner = VStack(alignment: .leading, spacing: spacing) { content }
+        VStack(alignment: .leading, spacing: spacing) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
             .foregroundStyle(OL.ink)
-        switch style {
-        case .plain:
-            inner.olCard()
-        case .material:
-            inner
-                .background(.regularMaterial, in: shape)
-                .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
-        case .gradient(let colour):
-            inner
-                .background { OLMeshFill(colour) }
-                .clipShape(shape)
-                .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
-        case .brand:
-            inner
-                .background { OLMeshFill.brand }
-                .clipShape(shape)
-                .overlay { if contrast == .increased { shape.strokeBorder(OL.line, lineWidth: 1) } }
-        }
+            .olCard()
     }
 }
 
@@ -153,46 +171,5 @@ struct OLModuleLabel: View {
         .foregroundStyle(tint)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-    }
-}
-
-// MARK: - Mesh
-
-/// A 3×3 `MeshGradient` of three tones, flowing from the top leading corner
-/// (`light`) through `base` to the bottom trailing one (`deep`), blended in a
-/// perceptual space so it never muddies between them. Each tone is a fill
-/// ink reads on, so words do anywhere on it. Static: nothing drifts.
-struct OLMeshFill: View {
-    let light: Color
-    let base: Color
-    let deep: Color
-
-    init(light: Color, base: Color, deep: Color) {
-        self.light = light
-        self.base = base
-        self.deep = deep
-    }
-
-    /// One of the app's own set's colours between its collection neighbours.
-    init(_ colour: OLCollectionColor) {
-        self.init(light: colour.next.fill, base: colour.fill, deep: colour.previous.fill)
-    }
-
-    /// The seed's two neighbours: amber into gold.
-    static var brand: OLMeshFill {
-        OLMeshFill(light: OL.collection[3].fill, base: OL.collection[3].fill, deep: OL.collection[2].fill)
-    }
-
-    var body: some View {
-        MeshGradient(width: 3, height: 3, points: [
-            [0, 0], [0.5, 0], [1, 0],
-            [0, 0.5], [0.58, 0.42], [1, 0.5],
-            [0, 1], [0.5, 1], [1, 1],
-        ], colors: [
-            light, light, base,
-            light, base, base,
-            base, deep, deep,
-        ], colorSpace: .perceptual)
-        .accessibilityHidden(true)
     }
 }

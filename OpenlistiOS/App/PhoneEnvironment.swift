@@ -36,12 +36,14 @@ final class PhoneEnvironment {
     let store: Store
     let settings: AppSettings
     let taskSwipes: TaskSwipePreferences
-    /// Only one task's swipe shortcuts stay revealed at a time.
-    var openSwipeTaskID: UUID?
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
     let navigator: PhoneNavigator
     let actions: PhoneActions
+    /// A page's selection (`PhoneSelect`), one page at a time.
+    let selection = PhoneSelection()
+    /// The + held and dragged onto the page (`PhoneMagicPlus`).
+    let plusDrag = PhonePlusDrag()
     let links: PhoneLinkRouter
     let clock: AppClock
     /// The Inbox's triage pass: what it set aside and how far it's got.
@@ -79,6 +81,13 @@ final class PhoneEnvironment {
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     /// The work Live Activity, for the app's own environment only.
     @ObservationIgnored private var liveActivity: PhoneLiveActivity?
+    /// Spotlight and Siri's open tasks, on this iPhone (Settings › Spotlight
+    /// and Siri), as the Mac indexes them: after saves pause, at launch, and
+    /// as the app goes to the background. None for a review session or a
+    /// test, which leave the system's index alone.
+    @ObservationIgnored private(set) var spotlight: SpotlightIndex?
+    /// Focus's pomodoro, running its rounds and breaks while Focus is on.
+    let focus: PhoneFocus
 
     /// - Parameters:
     ///   - seedsReviewFixture: whether an empty review-session library gets the
@@ -88,8 +97,9 @@ final class PhoneEnvironment {
          settings: AppSettings = AppSettings(), clock: AppClock = .forLaunch(),
          platform: PhonePlatform = .live, seedsReviewFixture: Bool = true,
          calendarDefaults: UserDefaults = ReviewSession.defaults,
-         restoresPlacesOverride: Bool? = nil) {
-        let store = Store(context: context)
+         restoresPlacesOverride: Bool? = nil,
+         commitContext: @escaping (ModelContext) throws -> Void = { try $0.save() }) {
+        let store = Store(context: context, commitContext: commitContext)
         let presence = WorkPresenceHook()
         self.store = store
         self.settings = settings
@@ -113,7 +123,13 @@ final class PhoneEnvironment {
                                                                     adoptsOpenSession: { [presence] session in presence.adopts(session) }))
         navigator = PhoneNavigator()
         actions = PhoneActions(store: store, settings: settings, calendar: calendar, clock: clock)
+        focus = PhoneFocus(calendar: calendar, clock: clock, defaults: calendarDefaults) { [actions] text, failed in
+            actions.tray.show(text, icon: failed ? "exclamationmark.circle" : "checkmark.circle",
+                              tone: failed ? .danger : .accent, seconds: 5)
+        }
         links = PhoneLinkRouter(store: store, navigator: navigator, libraryID: libraryID)
+        // The Say tasks control shows when a capture is listening.
+        VoiceCapture.listeningChanged = { SayTasksState.set(listening: $0) }
         widgetPublisher = WidgetSnapshotPublisher(store: store, sources: .live(
             calendar: calendar, settings: settings, libraryID: libraryID, isAppActive: platform.isAppActive))
         widgetCommands = WidgetCommandProcessor(store: store, calendar: calendar, publisher: widgetPublisher, actions: actions)
@@ -182,6 +198,8 @@ final class PhoneEnvironment {
         calendar.onWidgetStateChange = { [weak self] in
             self?.widgetPublisher.scheduleRefresh()
             self?.liveActivity?.sync()
+            // Work recorded or corrected elsewhere (sync) moves Focus's round too.
+            self?.focus.sync()
         }
         sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
         links.acceptsOtherLibraries = { [weak sync] in sync?.state.isEnabled == true }
@@ -248,10 +266,11 @@ final class PhoneEnvironment {
     }
 
     /// Refreshes the widgets when something they show changes without a save:
-    /// the accent, serif titles, the first weekday and the calendars.
+    /// the appearance, which the snapshot carries for them, the first weekday
+    /// and the calendars.
     private func watchWidgetInputs() {
         withObservationTracking {
-            _ = (settings.accent, settings.serifTitles, settings.firstWeekday, calendar.externalCalendars.revision)
+            _ = (settings.appearance, settings.firstWeekday, calendar.externalCalendars.revision)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.widgetPublisher.scheduleRefresh()
@@ -296,6 +315,8 @@ final class PhoneEnvironment {
         // Only now is the work in hand known: a sync before would end the
         // activity of work still running.
         liveActivity?.isReady = true
+        // Focus as the last run left it, once the work it was on is known.
+        focus.restore()
         // After the calendar, so the first snapshot has the day's plan.
         widgetPublisher.refreshNow(now: clock.now)
         links.storeReady()
@@ -308,6 +329,10 @@ final class PhoneEnvironment {
         widgetCommands.drainQueue(now: clock.now)
         takeSharedCaptures()
         liveActivity?.sync()
+        if platform.installsProcessHooks, ReviewSession.identifier == nil {
+            spotlight = SpotlightIndex(store: store, settings: settings)
+            spotlight?.start()
+        }
         #if DEBUG
         openLaunchRoute()
         #endif
@@ -320,13 +345,14 @@ final class PhoneEnvironment {
     /// a copy from every device.
     static func mayReceiveFixture(_ store: Store, syncEnabled: Bool, reviewSession: String?, hasSeeded: Bool) -> Bool {
         guard !syncEnabled, reviewSession != nil, !hasSeeded else { return false }
-        return store.allLists(includeArchived: true).allSatisfy(\.isSystemInbox)
+        return store.allLists(includeArchived: true, includeWaitingMeetings: true).allSatisfy(\.isSystemInbox)
             && (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0
     }
 
     #if DEBUG
     /// A review session's `OpenlistOpenRoute`: the screen to open at launch,
-    /// for screenshots and UI tests. A tab ("inbox", "lists", "timeline"),
+    /// for screenshots and UI tests. A place ("today", "lists", "calendar",
+    /// "timeline" for Calendar's hours, "inbox"),
     /// a modal ("settings", "trash", "capture", "voice", "working", "triage",
     /// "triage:undated"), "activity", "find:#travel", or a list or task by
     /// its title ("list:Weekend in Kyoto", "task:Draft Q3 OKRs").
@@ -342,8 +368,8 @@ final class PhoneEnvironment {
         let name = parts.count > 1 ? parts[1] : ""
         switch parts[0] {
         case "today": navigator.show(.today)
+        case "calendar": navigator.show(.calendar)
         case "timeline": navigator.show(.timeline)
-        case "work": navigator.show(.work)
         case "activity": navigator.show(.activity)
         case "inbox": navigator.show(.inbox)
         case "triage": navigator.show(.triage(TriageMode(rawValue: name) ?? .inbox))
@@ -355,7 +381,7 @@ final class PhoneEnvironment {
         case "capture": navigator.open(.capture(CaptureRequest()))
         case "voice": navigator.open(.capture(CaptureRequest(listens: true)))
         case "list":
-            if let list = store.allLists(includeArchived: true).first(where: { $0.displayTitle == name }) {
+            if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {
                 navigator.show(list.isSystemInbox ? .inbox : .list(list.id))
             }
         case "task":
@@ -427,6 +453,8 @@ final class PhoneEnvironment {
         takeSharedCaptures()
         widgetPublisher.refreshNow(now: clock.now)
         liveActivity?.sync()
+        // A phase that ended while the app was away is only read again.
+        focus.sync()
         notify(.becameActive)
     }
 
@@ -447,9 +475,14 @@ final class PhoneEnvironment {
                                      reference: clock.now, lists: lists)
             var snapshot = parse.snapshot()
             if !words.isEmpty { snapshot.note = capture.note }
+            // An older share has its link only as the note.
+            let link = capture.url ?? URL(string: capture.note.trimmingCharacters(in: .whitespacesAndNewlines))
+                .flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+            snapshot.source = .shareSheet(title: capture.pageTitle, url: link)
             guard !snapshot.title.isEmpty else { continue }
             do {
-                saved.append(try store.saveCapture(snapshot, destinationID: parse.listID ?? store.inboxList()?.id))
+                saved.append(try store.saveCapture(snapshot, destinationID: parse.listID ?? store.inboxList()?.id,
+                                                   calendar: settings.calendar))
             } catch {
                 unsaved.append(capture)
             }
@@ -469,6 +502,10 @@ final class PhoneEnvironment {
         commitDrafts()
         actions.settleAll()
         guard hasBootstrapped else { return }
+        // Openlist never listens in the background (Capture stops as the
+        // scene leaves the foreground), so the Say tasks control stops
+        // showing Listening, whatever was left behind.
+        if toBackground { SayTasksState.set(listening: false) }
         if toBackground {
             backgroundSaveCount += 1
             saveWithBackgroundTime()
@@ -482,6 +519,13 @@ final class PhoneEnvironment {
 
     private func commitDrafts() {
         NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
+    }
+
+    /// Returns once the save begun on the way to the background has
+    /// finished and handed its background time back; tests await this
+    /// rather than poll for a while.
+    func backgroundSaveFinished() async {
+        await pendingSave?.value
     }
 
     private func saveWithBackgroundTime() {
@@ -500,6 +544,10 @@ final class PhoneEnvironment {
             } catch {
                 store.persistenceError = "Couldn’t save your latest changes. \(error.localizedDescription)"
             }
+            // In the same background time: Spotlight brought up to what was
+            // saved, unless that time ran out or a newer save took over.
+            guard !Task.isCancelled else { return }
+            await spotlight?.flushed()
         }
     }
 
@@ -552,7 +600,9 @@ final class PhoneEnvironment {
             return kept.library == library ? (kept.place, false) : nil
         }
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              object["library"] == nil, object["place"] == nil else { return nil }
+              object["library"] == nil, object["place"] == nil,
+              let tab = object["tab"] as? String,
+              ["today", "inbox", "lists", "work", "calendar"].contains(tab) else { return nil }
         guard let place = try? decoder.decode(PhoneNavigator.Place.self, from: data) else { return nil }
         return (place, true)
     }
@@ -576,20 +626,21 @@ final class PhoneEnvironment {
     /// A screen's name, as its back link and VoiceOver say it.
     func title(of route: PhoneRoute) -> String {
         switch route {
-        case .today, .timeline: "Today"
-        case .work: "Work"
+        case .today: "Today"
+        case .calendar, .timeline: "Calendar"
         case .activity: "Activity"
         case let .taskDetail(id): store.block(id: id)?.displayTitle ?? "Task"
         case .taskHistory: "History"
         case .inbox: "Inbox"
-        case .triage: "Triage"
+        case .triage: "Inbox"
         case .lists: "Lists"
         case let .list(id): store.list(id: id)?.displayTitle ?? "List"
         case .find: "Find"
         case .settings: "Settings"
         case .trash: "Trash"
-        case .planHours: "Plan hours"
-        case .working: "Working"
+        case .planHours: "Working hours"
+        case let .settingsPage(page): page.title
+        case .working: "Focus"
         case .capture: "New task"
         }
     }

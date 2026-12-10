@@ -5,204 +5,175 @@
 
 import SwiftData
 import SwiftUI
+import UIKit
 
-/// Trash (mockup 16), pushed inside Settings. A module says what's there
-/// as data: how many, split by how long ago each went in, and that nothing
-/// leaves until Trash is emptied (Openlist never empties it on a timer).
-/// Then the items, newest first, where from and when, each with Restore as
-/// its primary action (with Undo) and a × to hold to erase it for good;
-/// emptying Trash stands alone at the foot, set apart by place. A tap on
-/// either × or Empty Trash asks instead, as VoiceOver's activation does: it
-/// can't hold. Empty, the rows' skeleton says what will be here.
+/// Trash (`PhoneTrash`), from Settings: back and ⋯ (Empty Trash) over
+/// "Trash" and how long it keeps things, then what's in it, a row each,
+/// "Old packing list · List · deleted yesterday", with a round button that
+/// puts it back. Putting one back sends its row away and the count rolls;
+/// Undo in the tray sends it back to Trash. Swiping a row left offers to
+/// erase it for good, which asks first, as Empty Trash does.
 struct TrashScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
-    @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 52
-    @ScaledMetric(relativeTo: .footnote) private var legendDot: CGFloat = 8
-    /// A row's ×, as large as its words, in a target never under 44 pt.
-    @ScaledMetric(relativeTo: .body) private var eraseGlyph: CGFloat = 17
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.olStyle) private var style
     @State private var entries: [TrashEntry] = []
-    /// Trash couldn't be read: it says so, with Try again, rather than look
-    /// empty.
     @State private var unreadable = false
+    /// The row slid open to erase, if any.
+    @State private var swiped: UUID?
+    @State private var confirmsEmpty = false
+    /// The row whose Erase for good is being asked about.
+    @State private var erasing: TrashEntry?
 
     var body: some View {
         let navigator = env.navigator
         let now = env.now
         OLScreen(identifier: PhoneRoute.trash.screenIdentifier) {
-            OLTopBar { OLBackButton(env.backTitle(for: .trash)) { navigator.pop() } }
+            VStack(alignment: .leading, spacing: 0) {
+                OLPageBar {
+                    OLRoundBackButton(env.backTitle(for: .trash)) { navigator.pop() }
+                } trailing: {
+                    Menu {
+                        Button("Empty Trash", systemImage: "trash.slash", role: .destructive) { confirmsEmpty = true }
+                            .disabled(entries.isEmpty)
+                            .accessibilityIdentifier("trash.emptyAll")
+                    } label: {
+                        OLRoundGlyph(symbol: "ellipsis")
+                    }
+                    .buttonStyle(OLPressStyle())
+                    .accessibilityLabel("More")
+                    .accessibilityIdentifier("trash.more")
+                }
+                OLTitle("Trash")
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 8)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(OL.muted)
+                    .contentTransition(.numericText(value: Double(entries.count)))
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("trash.summary")
+            }
         } content: {
-            OLHeader("Trash")
             if unreadable {
                 OLLoadFailure("Couldn’t read Trash.", retry: reload)
                     .padding(.top, 40)
                     .accessibilityIdentifier("trash.unreadable")
             } else if entries.isEmpty {
-                OLSkeletonState(.rows(3), title: "Trash is empty",
-                                message: "Tasks and lists you delete wait here until you empty Trash.")
-                    .padding(.top, OLMetrics.headerGap)
-                    .accessibilityIdentifier("trash.empty")
-            } else {
-                summary(now: now)
-                    .padding(.top, OLMetrics.headerGap)
-                // Built as they scroll in: Trash keeps everything until it's emptied.
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        row(entry, now: now)
-                            .overlay(alignment: .top) { OLSeparatorLine(separator: index == 0 ? .none : .plain) }
-                    }
-                }
-                .olCard()
-                .padding(.top, OLMetrics.cardGap)
-                // How the × works, which nothing else on it says: a hold
-                // erases, a tap asks first.
-                Text("Hold × to erase one for good. A tap asks first.")
-                    .font(OLFont.meta)
+                Text("Nothing in Trash. Tasks and lists you delete wait here until you empty it.")
+                    .font(.subheadline)
                     .foregroundStyle(OL.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 8)
-                    // VoiceOver says the button's name, not "times".
-                    .accessibilityLabel("Hold an item’s Erase button to erase it for good. A tap asks first.")
-                    .accessibilityIdentifier("trash.eraseHint")
-                Text("Hold to empty Trash")
-                    .font(OLFont.button)
-                    // Red words on the pale well in light; in dark the well
-                    // is a deep red, which takes white (8:1) where the pink
-                    // words held 3:1.
-                    .foregroundStyle(colorScheme == .dark ? Color.white : OL.danger)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(OL.dangerSoft, in: .capsule)
-                    // A plain tap asks rather than doing nothing.
-                    .olHold(Capsule(), confirmation: "Erase everything in Trash for good?", confirmTitle: "Empty Trash",
-                            asksOnTap: true) {
-                        erase(entries.map(\.id), all: true)
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 18)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("trash.empty")
+            } else {
+                // Built as they scroll in: Trash keeps everything until it's emptied.
+                LazyVStack(spacing: 0) {
+                    ForEach(entries) { entry in
+                        row(entry, now: now)
+                            .modifier(TrashRowSwipe(id: entry.id, name: entry.title.isEmpty ? "Untitled" : entry.title,
+                                                    open: $swiped) { erase([entry.id], all: false) })
+                            .overlay(alignment: .bottom) { Rectangle().fill(OL.line).frame(height: 1) }
+                            // Restored or erased, it collapses as it goes
+                            // and the rest close up with it.
+                            .transition(.olRow(slide: -80, reduceMotion: style.reduceMotion))
                     }
-                    // Alone at the foot, well apart from Restore (the design
-                    // DNA's destructive action: set apart by place).
-                    .padding(.top, 28)
-                    .accessibilityLabel("Empty Trash")
-                    .accessibilityHint("Erases everything in Trash for good")
-                    .accessibilityIdentifier("trash.emptyAll")
+                }
+                .overlay(alignment: .top) { Rectangle().fill(OL.line).frame(height: 1) }
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 18)
             }
+        }
+        .animation(style.fading(OLStyle.snappy), value: entries.map(\.id))
+        .confirmationDialog("Erase everything in Trash for good?", isPresented: $confirmsEmpty, titleVisibility: .visible) {
+            Button("Empty Trash", role: .destructive) { erase(entries.map(\.id), all: true) }
+        } message: {
+            Text("This can’t be undone.")
+        }
+        .confirmationDialog("Erase “\(erasing?.title ?? "")” for good?",
+                            isPresented: Binding(get: { erasing != nil }, set: { if !$0 { erasing = nil } }),
+                            titleVisibility: .visible, presenting: erasing) { entry in
+            Button("Erase", role: .destructive) { erase([entry.id], all: false) }
         }
         .onAppear(perform: reload)
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in reload() }
     }
 
-    // MARK: Summary
-
-    /// Weather's module: what's in Trash as a figure, a bar of how long ago
-    /// it went in, and a sentence saying how long it stays.
-    private func summary(now: Date) -> some View {
-        let ages = TrashAges(entries, now: now)
-        let figure = Text("\(entries.count)")
-            .font(OLFont.hero(size: min(countSize, 80)))
-            .foregroundStyle(OL.ink)
-        return OLCard(padding: 16, spacing: 10) {
-            OLModuleLabel("In Trash", symbol: "trash")
-            Text("\(figure) \(entries.count == 1 ? "item" : "items")")
-                .font(OLFont.statSmall)
-                .foregroundStyle(OL.muted)
-                .contentTransition(.numericText(value: Double(entries.count)))
-            OLCompositionBar(ages.segments, label: "In Trash by age", showsLegend: false)
-            if !differentiates {
-                // Counts, not shares: the bar's own legend says a share,
-                // and takes over with shapes under Differentiate Without Color.
-                OLFlowLayout(spacing: 14, lineSpacing: 6) {
-                    ForEach(ages.segments) { segment in
-                        HStack(spacing: 5) {
-                            Circle().fill(segment.color).frame(width: legendDot, height: legendDot)
-                            Text(segment.label).foregroundStyle(OL.ink)
-                        }
-                        .font(OLFont.meta)
-                    }
-                }
-                .accessibilityHidden(true)
-            }
-            // A line each, so neither breaks mid-phrase ("3 / days ago").
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(ages.lines, id: \.self) { Text($0) }
-            }
-            .font(OLFont.meta)
-            .foregroundStyle(OL.muted)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-        }
+    /// How much is in it, and how long it's kept: until it's emptied (no
+    /// timer erases anything).
+    private var subtitle: String {
+        guard !entries.isEmpty else { return "Kept until you empty it" }
+        return "\(entries.count == 1 ? "1 item" : "\(entries.count) items") · kept until you empty it"
     }
 
     // MARK: Rows
 
     private func row(_ entry: TrashEntry, now: Date) -> some View {
         let name = entry.title.isEmpty ? "Untitled" : entry.title
-        let text = VStack(alignment: .leading, spacing: 1) {
-            Text(name)
-                .font(OLFont.rowTitle)
-                .foregroundStyle(OL.ink)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-            Text(detail(entry, now: now))
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        let actions = HStack(spacing: 2) {
-            Button("Restore") { env.actions.restore([entry.id]) }
-                .buttonStyle(.ol(.primary, size: .small))
-                .accessibilityIdentifier("trash.restore")
-            Image(systemName: "xmark")
-                .font(.system(size: eraseGlyph, weight: .medium))
-                .foregroundStyle(OL.muted)
-                .frame(width: max(44, eraseGlyph * 2.6), height: max(44, eraseGlyph * 2.6))
-                .contentShape(.circle)
-                // A plain tap asks rather than doing nothing.
-                .olHold(Circle(), confirmation: "Erase “\(name)” for good?", confirmTitle: "Erase", asksOnTap: true) {
-                    erase([entry.id], all: false)
-                }
-                // VoiceOver activates rather than holds, and then asks.
-                .accessibilityLabel("Erase \(name)")
-                .accessibilityHint("Erases it for good")
-        }
-        return Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) {
-                    text
-                    actions
-                }
-            } else {
-                HStack(spacing: 10) {
-                    text
-                    actions
-                }
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.callout)
+                    .foregroundStyle(OL.ink)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                Text(Self.detail(entry, now: now))
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Button { restore(entry) } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(OL.ink)
+                    .frame(width: 40, height: 40)
+                    .background(OL.Tint.wellStrong.color, in: .circle)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(OLPressStyle())
+            .accessibilityLabel("Put back \(name)")
+            .accessibilityIdentifier("trash.restore")
         }
-        .padding(.vertical, 11)
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
-        .frame(minHeight: 62)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .contextMenu {
+            Button("Put back", systemImage: "arrow.counterclockwise") { restore(entry) }
+            Button("Erase for good", systemImage: "trash.slash", role: .destructive) { erasing = entry }
+        }
     }
 
-    /// "Q3 planning · 3h ago", or "List · 4 items · yesterday".
-    private func detail(_ entry: TrashEntry, now: Date) -> String {
-        let when = entry.metadata.map { Self.ago($0.deletedAt, now: now) }
-        if entry.isList {
-            let items = entry.blockCount == 1 ? "1 item" : "\(entry.blockCount) items"
-            return ["List", items, when].compactMap(\.self).joined(separator: " · ")
-        }
+    /// "List · deleted yesterday", "Home · 3 days ago", "Note · 2 weeks ago".
+    static func detail(_ entry: TrashEntry, now: Date) -> String {
+        let when = entry.metadata.map { ago($0.deletedAt, now: now) }
+        if entry.isList { return ["List", when.map { "deleted \($0)" }].compactMap(\.self).joined(separator: " · ") }
         return [entry.metadata?.formerLocation, entry.nestedSummary, when].compactMap(\.self).joined(separator: " · ")
     }
 
-    /// "12 min ago", "3h ago", "yesterday", "4 days ago".
+    /// "just now", "40 min ago", "3h ago", "yesterday", "3 days ago",
+    /// "1 week ago", "2 weeks ago".
     static func ago(_ date: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
         switch seconds {
         case ..<60: return "just now"
         case ..<3600: return "\(Int(seconds / 60)) min ago"
         case ..<86_400: return "\(Int(seconds / 3600))h ago"
-        default: return CompactText.ago(date, now: now)
+        case ..<(7 * 86_400): return CompactText.ago(date, now: now)
+        default:
+            let weeks = Int(seconds / (7 * 86_400))
+            return weeks == 1 ? "1 week ago" : "\(weeks) weeks ago"
+        }
+    }
+
+    private func restore(_ entry: TrashEntry) {
+        withAnimation(style.fading(OLStyle.snappy)) {
+            _ = env.actions.restore([entry.id])
+            reload()
         }
     }
 
@@ -219,7 +190,7 @@ struct TrashScreen: View {
             // Said once, here: the notice would say it again.
             env.store.trashError = nil
         }
-        reload()
+        withAnimation(style.fading(OLStyle.snappy)) { reload() }
     }
 
     private func reload() {
@@ -232,33 +203,109 @@ struct TrashScreen: View {
     }
 }
 
-/// What's in Trash by how long ago it went in: today, this week, earlier,
-/// as the summary's bar draws it, and the lines under it.
-struct TrashAges {
-    var segments: [OLCompositionBar.Segment] = []
-    /// That nothing leaves until Trash is emptied, then when the oldest went in.
-    var lines: [String]
+/// A Trash row's swipe to the left, as Mail's: it slides to show Erase on
+/// a destructive action, which asks before erasing for good, as a full swipe does,
+/// since nothing brings it back. One row open at a time; a tap on the
+/// row, or another row's swipe, closes it. VoiceOver has the row's own
+/// Erase button.
+private struct TrashRowSwipe: ViewModifier {
+    let id: UUID
+    let name: String
+    @Binding var open: UUID?
+    let erase: () -> Void
+    @Environment(\.olStyle) private var style
+    @Environment(\.olSurfaceMode) private var surfaceMode
+    @State private var offset: CGFloat = 0
+    @State private var origin: CGFloat = 0
+    @State private var width: CGFloat = 320
+    @State private var confirming = false
 
-    init(_ entries: [TrashEntry], now: Date) {
-        let dates = entries.compactMap { $0.metadata?.deletedAt }
-        let ages = dates.map { now.timeIntervalSince($0) / 86_400 }
-        let today = ages.count { $0 < 1 }
-        let week = ages.count { $0 >= 1 && $0 < 7 }
-        let earlier = entries.count - today - week
-        // Ordered data takes a sequential scale: the brand's ring tone,
-        // fading with age. A hue per age lost its hue under Increase
-        // Contrast, where the set's word tones all walk to pale.
-        for (count, label, strength) in [(today, "today", 1.0), (week, "this week", 0.6), (earlier, "earlier", 0.3)]
-        where count > 0 {
-            segments.append(.init("\(count) \(label)", value: Double(count), color: OL.accentRing.opacity(strength)))
+    /// How far the row slides to show Erase.
+    private static let reveal: CGFloat = 76
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .trailing) {
+            if offset < 0 {
+                Button { confirming = true } label: {
+                    Image(systemName: "trash.slash")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(OL.onDanger)
+                        .frame(width: 44, height: 44)
+                        .background(OL.danger, in: .circle)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                .background(OL.dangerSoft)
+                .accessibilityHidden(true)
+            }
+            content
+                // The page's own ground: the row sits straight on the page,
+                // covering the erase button under it as it slides.
+                .background(OL.ground)
+                .offset(x: offset)
+                // A tap on the slid row closes it rather than restoring.
+                .overlay {
+                    if offset != 0 {
+                        Color.clear
+                            .contentShape(.rect)
+                            .onTapGesture { close() }
+                            .offset(x: offset)
+                            .accessibilityHidden(true)
+                    }
+                }
         }
-        let kept = "Kept until you empty Trash."
-        if let oldest = dates.min() {
-            // "3 days ago" kept whole: at large sizes it wraps as one.
-            let ago = TrashScreen.ago(oldest, now: now).replacingOccurrences(of: " ", with: "\u{00A0}")
-            lines = [kept, "The oldest went in \(ago)."]
-        } else {
-            lines = [kept]
+        .clipped()
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+        .gesture(HorizontalTaskPan(changed: drag))
+        .onChange(of: open) { _, open in
+            if open != id { settle(at: 0) }
         }
+        .confirmationDialog("Erase “\(name)” for good?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Erase", role: .destructive) {
+                close()
+                erase()
+            }
+        }
+        .onChange(of: confirming) { _, asking in
+            if !asking, offset != 0 { close() }
+        }
+    }
+
+    private func drag(_ state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat) {
+        switch state {
+        case .began:
+            origin = offset
+            open = id
+            fallthrough
+        case .changed:
+            // Only leftwards, and no further than most of the row.
+            offset = min(0, max(-width * 0.7, origin + translation))
+        case .ended:
+            let reached = origin + translation
+            if reached < -width * 0.5 || velocity < -1200 && reached < -Self.reveal / 2 {
+                // A full swipe asks, as Erase does.
+                settle(at: -Self.reveal)
+                confirming = true
+            } else if reached < -Self.reveal / 2 || velocity < -300 {
+                settle(at: -Self.reveal)
+            } else {
+                close()
+            }
+        case .cancelled, .failed:
+            close()
+        default:
+            break
+        }
+    }
+
+    private func settle(at value: CGFloat) {
+        withAnimation(style.animation(OLStyle.press)) { offset = value }
+    }
+
+    private func close() {
+        settle(at: 0)
+        if open == id { open = nil }
     }
 }

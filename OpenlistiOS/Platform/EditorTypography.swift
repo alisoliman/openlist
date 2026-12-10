@@ -24,7 +24,7 @@ enum NXEditor {
     static let heading2PointSize: CGFloat = 15.5
     /// 600 13.8/1.45.
     static let heading3PointSize: CGFloat = 13.8
-    static let codePointSize: CGFloat = 12.5
+    static let codePointSize: CGFloat = 14
     /// Heading 1's letter-spacing, −0.01em.
     static let heading1Kern: CGFloat = -0.2
 
@@ -74,24 +74,9 @@ enum NXEditor {
 
     // MARK: Colours
 
-    // `NX.ink` at the strengths the editor uses. Singletons, as on the Mac:
-    // attributed strings compare dynamic colours by identity.
-
-    nonisolated static let ink = inkColor(1)
-    /// Text lines and quotes, as strong as the Mac's.
-    nonisolated static let secondaryInk = inkColor(0.8)
-    nonisolated static let placeholderInk = inkColor(0.36)
-    /// Completed task text.
-    nonisolated static let completedInk = inkColor(0.42)
-    /// The strike through completed task text.
-    nonisolated static let strikeInk = inkColor(0.36)
-
-    /// `NX.ink` (#17161A, #F1EFEC in dark mode) at `alpha`.
-    private nonisolated static func inkColor(_ alpha: CGFloat) -> UIColor {
-        UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0xF1 / 255, green: 0xEF / 255, blue: 0xEC / 255, alpha: alpha)
-                : UIColor(red: 0x17 / 255, green: 0x16 / 255, blue: 0x1A / 255, alpha: alpha)
-        }
-    }
+    nonisolated static let ink = OL.Pair.ink.uiColor
+    nonisolated static let secondaryInk = OL.Pair.ink.uiColor
+    nonisolated static let placeholderInk = OL.Pair.muted.uiColor
+    nonisolated static let completedInk = OL.Pair.muted.uiColor
+    nonisolated static let strikeInk = OL.Pair.muted.uiColor
 }

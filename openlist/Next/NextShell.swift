@@ -28,8 +28,13 @@ struct NextShell: View {
         HStack(spacing: 0) {
             // Folded or hidden, the sidebar stays mounted with no width, so a
             // rename in progress keeps its draft and commits as it loses focus.
+            // It's an inset card on the ground, 16pt in from the window's
+            // edges and 14pt before the page.
             NextSidebar()
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { overlays.sidebarFrame = $0 }
+                .padding(.vertical, NXShellMetrics.inset)
+                .padding(.leading, NXShellMetrics.inset)
+                .padding(.trailing, NXShellMetrics.gap)
                 // Dimmed with the rest of the window under an overlay, so it
                 // doesn't look ready for a click; a click there closes it.
                 .overlay { NXSidebarScrim() }
@@ -40,19 +45,37 @@ struct NextShell: View {
                 .accessibilityHidden(!showsSidebar)
             // The overlays centre on the main pane, and dim it.
             NXPageRoomReader(source: room, showsSidebar: showsSidebar, content: NextMain())
+                .overlay { NXDatePanelLayer() }
                 .overlay { NextOverlays(overlays: overlays) }
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
                 .environment(\.nxTrafficLightsInset, showsSidebar || chrome.isFullScreen ? 0 : chrome.trailingEdge)
         }
+        // Under ⌘K the window blurs, and its panel floats over all of it.
+        .blur(radius: env.navigator.isSearchOpen && style.slides ? 2 : 0)
+        .animation(NX.ease(180), value: env.navigator.isSearchOpen)
+        .overlay { NXCommandLayer(overlays: overlays) }
         .environment(\.nextLibrary, library)
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
-        .background(NX.paper)
+        .background { NXGround() }
+        // Over Focus, the traffic lights sit in its corner, as with no sidebar.
+        .onChange(of: showsSidebar && (env.workbench.focus?.shrunk ?? true), initial: true) { _, shows in
+            chrome.placement = shows ? .sidebar : .bar
+        }
         .background { NextKeyMonitorHost(library: library, overlays: overlays) }
         .background { NXWindowChromeHost(chrome: chrome) }
         // The window's name, which VoiceOver, the Window menu and Mission
         // Control read: the crumb, as the toolbar shows it.
         .navigationTitle(NXCrumb.title(env: env, library: library))
+        // Changes (⌘K, View ▸ Changes), on a view of its own: one sheet per view.
+        .background {
+            Color.clear.sheet(isPresented: Bindable(env.workbench).showsChanges) {
+                NXChangesSheet()
+                    .environment(env)
+                    .environment(\.nextLibrary, library)
+                    .environment(\.nextStyle, env.workbench.style)
+            }
+        }
         // File ▸ Empty Trash…'s question, as Trash's Hold to Empty Trash asks it.
         // Empty Trash is what the person chose, so it's the default, on
         // Return, and not in the destructive style (Alerts › Buttons).
@@ -79,7 +102,10 @@ struct NextShell: View {
         .onChange(of: env.workbench.isSidebarKeptOverRoom) { adaptSidebar() }
         .onChange(of: env.navigator.searchActivation) { landReveal() }
         // Back/Forward, reveals and deletions change the route without `go`.
-        .onChange(of: env.navigator.route) { env.workbench.routeDidChange() }
+        .onChange(of: env.navigator.route) {
+            env.workbench.closeDatePanel()
+            env.workbench.routeDidChange()
+        }
         // Every Completed group opens as the new setting says, and an old
         // fold can't come back when the setting does.
         .onChange(of: env.settings.showsCompletedTasks) { env.workbench.completedFold = nil }
@@ -88,7 +114,9 @@ struct NextShell: View {
     /// The library the window draws, left on the workbench for Task ▸ Move
     /// To and the List menu. Untracked there, so the write doesn't draw again.
     private func drawnLibrary() -> NextLibrary {
-        let library = NextLibrary(lists: allLists, sections: sections, labels: labels, tasks: tasks)
+        // Meetings' notes waiting in the Inbox aren't lists to pick or file
+        // into until they're filed themselves.
+        let library = NextLibrary(lists: allLists.filter { !$0.waitsInInbox }, sections: sections, labels: labels, tasks: tasks)
         env.workbench.drawnLibrary = library
         return library
     }
@@ -127,7 +155,7 @@ struct NextShell: View {
         let workbench = env.workbench
         let inspecting = !workbench.isTaskPageOpen && workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }
             .map { $0.isTask && $0.trashID == nil } ?? false
-        let page = width - 236 - workbench.detailsWidth
+        let page = width - NXShellMetrics.sidebarColumn - workbench.detailsWidth
         let roomy = !inspecting || page >= 480
         if roomy, workbench.isSidebarKeptOverRoom { workbench.isSidebarKeptOverRoom = false }
         var folded = workbench.isSidebarFoldedForRoom
@@ -153,21 +181,21 @@ private struct NXSidebarScrim: View {
 
     var body: some View {
         let workbench = env.workbench, navigator = env.navigator
-        let open = workbench.captureOpen || navigator.isSearchOpen || navigator.isCommandPaletteOpen
+        // ⌘K's panel dims the whole window itself (`NXCommandLayer`).
+        let open = workbench.captureOpen || navigator.isCommandPaletteOpen
         ZStack {
             if open {
                 NX.scrim
                     .contentShape(Rectangle())
                     .onTapGesture {
                         if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
-                        navigator.isSearchOpen = false
                         navigator.isCommandPaletteOpen = false
                     }
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     .accessibilityHidden(true)
             }
         }
-        .animation(NX.cssEase(140), value: open)
+        .animation(NX.ease(140), value: open)
     }
 }
 
@@ -176,21 +204,39 @@ private struct NextMain: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
+    /// The window's notices' height, which over Today moves them clear of the top.
+    @State private var noticesHeight: CGFloat = 0
 
     private var workbench: Workbench { env.workbench }
 
     var body: some View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
         let paged = inspected != nil && workbench.isTaskPageOpen
+        // Today, the Calendar, Activity, the Inbox and the lists (a meeting's
+        // notes among them) draw their own title and toolbar, from the
+        // window's top.
+        let route = env.navigator.route
+        let bare = !paged && (route == .today || route == .calendar || route == .activity
+            || (route == .inbox && !env.navigator.documentOwnsEditorCommands)
+            || { if case .list = route { true } else { false } }())
         VStack(spacing: 0) {
-            // The page ends the crumb with the task it shows.
-            NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library, task: paged ? inspected : nil))
+            // The page ends the crumb with the task it shows. Over Today it
+            // takes no room, and keeps only Show Sidebar and the work notch.
+            NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library, task: paged ? inspected : nil),
+                        bare: bare)
+                .frame(height: bare ? 0 : nil, alignment: .top)
             // The inspector takes the right of the window under the toolbar,
             // and the page gives it the room instead of going under it.
             HStack(spacing: 0) {
                 ZStack {
                     VStack(spacing: 0) {
+                        // Over Today, whose bar takes no room, a notice keeps
+                        // clear of the window's top, and of the traffic lights
+                        // while the sidebar is hidden.
                         NextNotices()
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { noticesHeight = $0 }
+                            .padding(.top, bare && noticesHeight > 0
+                                     ? (workbench.showsSidebar ? NXShellMetrics.inset : NXWindowChrome.barHeight) : 0)
                         ZStack {
                             // Opened out, the task takes the screen's place, which
                             // stays laid out and scrolled underneath for its return,
@@ -207,7 +253,8 @@ private struct NextMain: View {
                             }
                         }
                     }
-                    NXBottomBars()
+                    // Over Today's composer, on its own baseline.
+                    NXBottomBars(bottom: bare && route == .today ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .allowsHitTesting(workbench.tray != nil || !workbench.selection.isEmpty)
                         .zIndex(35)
@@ -220,7 +267,6 @@ private struct NextMain: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(NX.paper)
         // Opening and closing slide; moving from one task to the next is instant.
         .animation(style.ease(300), value: inspected != nil)
     }
@@ -333,7 +379,10 @@ private struct NextRoutedScreen: View {
             case .trash: NextTrashScreen()
             case .settings: NextSettingsScreen()
             case let .list(id):
-                if let list = library.list(id) ?? env.store.list(id: id) {
+                if let list = library.list(id) ?? env.store.list(id: id), list.meeting != nil {
+                    // A meeting's notes, as MacMeeting draws them.
+                    NXMeetingPage(list: list)
+                } else if let list = library.list(id) ?? env.store.list(id: id) {
                     // Both presentations are the list document; Tasks shows only its tasks.
                     NextListScreen(list: list, tasksOnly: navigator.listViewMode(for: id) == .tasks)
                 } else {
@@ -379,6 +428,9 @@ struct NXPage<Content: View>: View {
     var measure: CGFloat? = NXPageMeasure.reading
     /// Row IDs in on-screen order, published for j/k and ⌘A.
     var rowIDs: [UUID] = []
+    /// The room under the content, where the last rows can scroll up into;
+    /// a page that fills the window to its foot keeps a margin instead.
+    var bottomPadding: CGFloat = 120
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -391,7 +443,7 @@ struct NXPage<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .padding(.top, 26)
                 .padding(.horizontal, 40)
-                .padding(.bottom, 120)
+                .padding(.bottom, bottomPadding)
             }
             .modifier(NXPageEntrance())
         }
@@ -563,7 +615,7 @@ private struct NXPageRoomReader<Content: View>: View {
     let content: Content
 
     var body: some View {
-        content.environment(\.nxPageRoom, max(0, source.windowWidth - (showsSidebar ? 236 : 0)))
+        content.environment(\.nxPageRoom, max(0, source.windowWidth - (showsSidebar ? NXShellMetrics.sidebarColumn : 0)))
     }
 }
 
@@ -717,7 +769,7 @@ struct NXEmptyState: View {
         .accessibilityElement(children: .combine)
         .opacity(shown ? 1 : 0)
         // The design's fadeIn, whatever the Motion setting.
-        .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
+        .onAppear { withAnimation(NX.ease(240)) { shown = true } }
     }
 }
 
@@ -725,6 +777,7 @@ struct NXEmptyState: View {
 /// the glyph large in a soft tile, what the page is for, and how things come
 /// to it, centred.
 struct NXCentredEmpty: View {
+    @Environment(\.nextStyle) private var style
     let icon: String
     let title: String
     let detail: String
@@ -740,7 +793,7 @@ struct NXCentredEmpty: View {
                 .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .accessibilityHidden(true)
             Text(title)
-                .font(NX.serif(28))
+                .font(style.serifTitles ? NX.serif(28) : .system(size: NXType.display, weight: .medium))
                 .foregroundStyle(NX.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(detail)
@@ -754,7 +807,7 @@ struct NXCentredEmpty: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .opacity(shown ? 1 : 0)
-        .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
+        .onAppear { withAnimation(NX.ease(240)) { shown = true } }
     }
 }
 
@@ -781,6 +834,6 @@ struct NXDashedEmpty: View {
                 .strokeBorder(NX.ink(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
             .opacity(shown ? 1 : 0)
             // The design's fadeIn, whatever the Motion setting.
-            .onAppear { withAnimation(NX.cssEase(240)) { shown = true } }
+            .onAppear { withAnimation(NX.ease(240)) { shown = true } }
     }
 }

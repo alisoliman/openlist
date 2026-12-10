@@ -1,12 +1,6 @@
-# iOS taste: the iPhone and iPad design foundation
+# iPhone and iPad design foundation
 
-The shared design API for Openlist's iPhone and iPad app after applying the
-`ios-taste` skill (`.claude/skills/ios-taste/`) literally. Feature sessions
-redesigning screens in `OpenlistiOS/Features/` should need nothing but this
-file. It replaces the monochrome "ink on paper" look of
-[`TASTE.md`](TASTE.md) and parts of the HIG pass in
-[`APPLE_DESIGN_REVIEW.md`](../APPLE_DESIGN_REVIEW.md) on iPhone and iPad; the
-Mac app is unchanged.
+The [Openlist interface design](TASTE.md) gives the current palette, type and surface rules. The component references and review notes below document the earlier iOS design rounds. Use the Swift definitions and the palette generator for current values.
 
 Where the code lives:
 
@@ -27,73 +21,84 @@ Where the code lives:
 | Everything on one page | `OpenlistiOS/Design/ComponentGallery.swift` (Debug: Settings, or launch with `OpenlistComponentGallery=1`; `OpenlistGalleryPage=5…7` for the new parts) |
 | Invariants | `OpenlistiOSTests/DesignTokenTests.swift` |
 
-## The seed: 38°
+## The palette: ink on neutral grounds
 
-```sh
-python3 .claude/skills/ios-taste/scripts/generate_palette.py --seed 38 --mode both --items 6 --app Openlist
-```
+From round 4 of the design critique (December 2026) the palette is the
+owner's: an ink accent on neutral grounds, on iPhone, iPad, Mac and the
+widgets. It replaces the ios-taste generator's seed-38 honey of rounds 1–3.
 
-The skill puts productivity in the golden band, 30–60°. The generator darkens
-the primary until white words read on it at 4.5:1, so every seed's primary
-lands at about L\* 47–50, and at that lightness the hue decides whether a
-gold reads as gold. Measured in CIE LCh for each candidate seed:
+- **The accent is the ink.** Near-black `1D1D1F` in light mode, near-white
+  `F5F5F7` in dark, pure black and white with Increase Contrast. Primary
+  buttons, the +, selection, rings, hero numbers, the star, switches and the
+  heatmap all draw in it; words on its fill are the page's colour
+  (`onAccent`).
+- **Neutral grounds, one page.** Every page in light mode sits on the
+  grouped grey `F2F2F7` under white cards, Today and Work as much as Inbox,
+  Lists and Settings (the owner's call, round 5: a dashboard on white with
+  grey cards made the ground change as you moved between tabs); wells and
+  chips are `E5E5EA`, which stands off both the card (ΔE 9.3) and the page
+  (ΔE 4.6). A neutral near-black in dark, `0E0E10`, under `1C1C1E` cards,
+  `2C2C2E` rows and sheets, `3A3A3C` wells. Apple's greys carry their own faint cool cast
+  (a few percent of saturation at 240°), which is what reads as "system";
+  nothing is warm.
+- **Colour only where it means something.** Each list's and label's own
+  colour (`Shared/ListAccent.swift`, values unchanged, its tints derived at
+  run time on the new grounds), red for late and destructive, and green for
+  the done tick. A list's colour shows as its dot, its progress fill and a
+  faint wash at the top of its card, its page and a triage card
+  (`OLListTint`, below); every word is ink, numerals and eyebrows included,
+  and a list's emoji sits on a neutral tile (`OL.sunken`), not one in its
+  colour. Nothing else has a hue: no gold, honey, ochre, amber or
+  cream anywhere, and the honey palette's teal (`info`, `highlight`) and its
+  warm collection are neutral too.
 
-| Seed | Primary LCh hue | Reads as |
-| --- | --- | --- |
-| 30–34 | 67–73° | copper, terracotta (the cream + terracotta + serif "AI default") |
-| 36 | 76° | caramel |
-| **38** | **79°** (light primary 80°) | **honey / goldenrod** |
-| 40 | 82° | gold, edging to brass |
-| 42–44 | 85–87° | mustard, turning khaki |
-| 46–60 | 90–104° | khaki, olive |
-
-38 is goldenrod's own hue and the seed furthest from both failure modes:
-9° from copper, 6° from the point where a dark yellow turns olive. Six
-collection items cover the app's own sets (the dock's four screens with two
-spare, Today's sections, dashboard cards).
-
-One cost of any golden seed: the generator's semantic `warning` (#e6a31a,
-medium priority's amber) sits at 40°, beside the brand. Medium priority must
-keep its non-colour cue (the dashed ring under Differentiate Without Color),
-and nothing amber should mean "brand".
+Calm comes from the ink's few strengths, and life from the list colours,
+the serif titles, the rounded hero figures and the depth of cards and
+glass. One filled ink button per screen is the primary; everything else is
+a quiet well (`accentSoft`) or words.
 
 ## How tokens are derived
 
-Never pick a colour by hand. `docs/design/ios-taste/derive_tokens.py` imports
-the skill's generator, takes its `Palette`, and derives every `OL.Pair`:
+Never pick a colour by hand. `docs/design/ios-taste/derive_tokens.py` holds
+the base, `BASE` (the same values `SharediOS/OLPalette.swift` spells out as
+`enum Palette`): Apple's system backgrounds and greys, apple.com's ink and
+secondary grey, and the honey palette's red and green, kept. From it the
+script derives every `OL.Pair`:
 
-- **Surfaces are the palette's own.** The dark layers it lacks (a utility card,
-  a well, a hairline) step up in brightness at the card's hue and saturation
-  by the palette's own layer step: the CIE76 distance from `Palette.surface`
-  to `Palette.cardBackground`.
+- **Surfaces are the base's own.** Each dark layer is at least ΔE 4.5 from
+  the one beneath (tested at 3).
 - **Contrast is reached by walking lightness.** A colour that words or rings
   must read against moves its HSL lightness, at its own hue and saturation,
   in 0.5% steps until the ratio holds against every surface it can sit on
   (ground, card, canvas, surface, sunken, accentSoft): darker in light mode,
-  lighter in dark. A colour that already meets it stays as the palette has it.
+  lighter in dark. A colour that already meets it stays as the base has it.
 - **Increase Contrast continues the same walk** from the standard value to
   the stricter ratio: 7:1 for words, 4.5:1 for rings and symbols, 3:1 for
-  hairlines against a card. Hue never changes (tested to within a byte's
-  rounding).
-- **Fills carry their words.** A fill walks until its words reach 4.5:1 (7:1):
-  white on the accent and highlight, ink on the collection's fills. The dark
-  accent walks on to 7:1 in both contrasts: on a near-black page a mid-tone
-  gold reads lighter than it measures, and white on it at a bare 4.5:1 looked
-  faint, so dark's filled buttons, the + and on-states are a bronze.
+  hairlines against a card. The ink goes to pure black and white.
+- **Fills carry their words.** The ink's fill carries the page's colour at
+  7:1 or more in every variant; the collection's neutral fills carry the
+  ink at 4.5:1 (7:1).
 - **Soft chips** (`dangerSoft`, `successSoft`) are the status hue at a well's
   luminance, so words read on them as on the well.
 
-To change anything, change the seed or the script, then:
+Since Openlist 2030 the base is the 2030 canvas
+(`docs/design/openlist-2030/PLAN.md`, "Tokens"): its wells, hairlines and
+glass are translucent `OL.Tint`s, which views draw as they are, each with an
+opaque `OL.Pair` composited over the ground for widgets and the checks.
+
+To change anything, change the base or the script, then:
 
 ```sh
+python3 docs/design/ios-taste/derive_tokens.py --write    # rewrite OLPalette.swift and OLTokens.swift
 python3 docs/design/ios-taste/derive_tokens.py            # Swift literals for OL.Pair
 python3 docs/design/ios-taste/derive_tokens.py --report   # each token's worst contrast
 python3 docs/design/ios-taste/derive_tokens.py --markdown # the table below
 python3 docs/design/ios-taste/derive_tokens.py --palette  # the enum Palette for OLPalette.swift
 ```
 
-and paste. `DesignTokenTests` fails if a token loses contrast, a variant, its
-hue, or its link to the palette.
+(`--write` replaces the generated blocks; the others print). `DesignTokenTests` fails if a token loses contrast, a variant,
+its link to the base, or picks up a hue it has no reason for
+(`onlyMeaningCarriesAHue`).
 
 ## Tokens
 
@@ -109,72 +114,80 @@ Activity use `OLPalette(scheme, contrast:)`, which fixes one appearance.
 | Pages | `ground` (dashboard), `canvas` (utility; the same near-black as `ground` in dark) | Behind everything; `OLScreen(mode:)` picks |
 | Cards | `card` (dashboard), `surface` (utility card, row, sheet) | `olCard()` / `OLCard` pick by mode |
 | Wells | `sunken`, `band` | Chips, tracks, segmented controls, a list's band |
-| Picked part | `raised` | The picked segment, view or pill part on a well (`OLPickedPart`): lighter than the well in both appearances |
+| Picked part | `raised` | The picked segment, view or pill part on a well (`OLPickedPart`): white in light, systemGray2 in dark, as `UISegmentedControl`'s |
 | Lines | `line` (hairline), `lineStrong` (open checkbox, 3:1) | Separators, edges |
 | Words | `ink`, `muted` | Body and secondary text (`muted` is the "whisper") |
-| Brand (30%) | `accent` (fill), `onAccent`, `accentText` (words), `accentRing` (rings, bars, symbols), `accentSoft` (selection), `controlTint` | Primary actions, the +, on-states, links, brand figures, rings |
-| Highlight (10%) | `highlight`, `onHighlight`, `info` | Badges, highlights, low priority |
-| Status | `danger`/`onDanger`/`dangerSoft`, `success`/`onSuccess`/`successText`/`successSoft`, `amber` | Late, destructive hold, done, medium priority |
-| Star | `star`, `starText` | The star: the brand's own gold |
-| Tray | `tray`, `onTray` | The tray and the bulk bar: a dark slab in both appearances |
-| Rings | `OL.ringColors` (`ringStart`, `star`, `ringEnd`) | A ring's gradient: amber → honey → gold |
-| Heatmap | `OL.heat(level)` (uses `heatEmpty`) | Activity's squares |
-| Collection | `OL.collection[0…5]` (`fill`, `text`) | The app's own sets: screens, sections, dashboard cards |
+| The accent | `accent` (fill), `onAccent` (the page's colour), `accentText` (words), `accentRing` (rings, bars, symbols), `accentSoft` (quiet buttons, soft fills), `controlTint` | Primary actions, the +, on-states, links, hero figures, rings: all the ink |
+| Selection | `OL.selectionWash` (`selection`) | The dock's tab, the iPad sidebar's row, an open row: a neutral step |
+| Retired hues | `highlight`, `onHighlight`, `info`, `amber` | Kept so no view breaks: a dark neutral fill under white, and the secondary grey (low priority, a calendar's events, what drew in amber) |
+| Status | `danger`/`onDanger`/`dangerSoft`, `success`/`onSuccess`/`successText`/`successSoft` | Late, destructive hold, done |
+| Star | `star`, `starText` | The ink |
+| Floating bars | `floatingBar`, `onTray` | Select's bar: a neutral dark in both appearances, never the page's near-black. The tray draws in the other appearance's colours instead (see Restyled chrome); `tray` is kept only for the gallery |
+| Rings | `OL.ringColors` (`ringStart`, `star`, `ringEnd`) | A ring's gradient: a step off the ink into the ink |
+| Heatmap | `OL.heat(level)` (uses `heatEmpty`) | Activity's squares: the ink at four strengths |
+| Collection | `OL.collection[0…5]` (`fill`, `text`) | The app's own sets: six neutral steps, the ink for words |
 
-`accent` is a fill for white words; never draw words or thin rings in it on a
-surface (in dark it is only 2.2:1 on the page). Words in the brand are
-`accentText`; rings, bars and glyphs are `accentRing`.
+`accent` is a fill for `onAccent` words. Words in the accent are
+`accentText`, rings, bars and glyphs `accentRing`: all three are the ink, so
+the distinction is now one of role, kept so a future accent can split them
+again. A native `Toggle` tinted `controlTint` takes the ink in light and
+systemGray `8E8E93` in dark, where its white knob would vanish on a
+near-white track.
 
 ### Values
 
 | Token | Light | Dark | Increased light | Increased dark | From |
 | --- | --- | --- | --- | --- | --- |
-| `ground` | `FCFBF7` | `141413` | `FCFBF7` | `141413` | Palette.lightSurface / Palette.surface: a dashboard's page |
-| `card` | `F7F4ED` | `24221F` | `F7F4ED` | `24221F` | Palette.lightCardBackground / Palette.cardBackground: a dashboard's card |
-| `canvas` | `F7F4ED` | `141413` | `F7F4ED` | `141413` | Palette.lightCardBackground / Palette.surface: a utility page (the dashboard's ground in dark) |
-| `surface` | `FCFBF7` | `35322D` | `FCFBF7` | `35322D` | Palette.lightSurface / cardBackground one layer up: a utility card, row or sheet |
-| `sunken` | `E6DDCF` | `46423B` | `E6DDCF` | `46423B` | Palette.lightSecondary / one more layer up: wells, chips, tracks, bands |
-| `accentSoft` | `E6DDCF` | `3F3A31` | `E6DDCF` | `3F3A31` | Palette.lightSecondary / Palette.secondary darkened until textSecondary reads at 4.5:1 |
-| `line` | `E6DDCF` | `58534A` | `AB8D5F` | `827A6D` | Palette.lightSecondary / one layer above a well; 3:1 on a card with Increase Contrast |
-| `lineStrong` | `967A4E` | `968C78` | `745F3D` | `B5AEA0` | Palette.lightSecondary / Palette.secondary at 3:1: an open checkbox's ring |
-| `ink` | `1A1A1A` | `FFFFFF` | `1A1A1A` | `FFFFFF` | Palette.lightTextPrimary / Palette.textPrimary |
-| `muted` | `626262` | `AEAEAE` | `464646` | `D8D8D8` | Palette.lightTextSecondary / Palette.textSecondary at 4.5:1 |
-| `raised` | `FCFBF7` | `6B655A` | `FCFBF7` | `5D584E` | Palette.lightSurface / two layers above a well, ink at 4.5:1 (7:1): the picked part on a well |
-| `accent` | `8C6B31` | `715422` | `6E5426` | `715422` | Palette.lightPrimary / Palette.primary under white words (7:1 in dark): filled buttons, the +, on-states |
-| `onAccent` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | Palette.textPrimary: words on the accent |
-| `accentText` | `795D2A` | `D0A963` | `57431E` | `E9D6B5` | Palette.lightPrimary / Palette.primary at 4.5:1: links, the tab on show, brand figures |
-| `controlTint` | `8C6B31` | `715422` | `6E5426` | `715422` | The accent: a native switch's or slider's on-state |
-| `star` | `8C6B31` | `B38636` | `795D2A` | `D0A963` | Palette.lightPrimary / Palette.primary at 3:1: the star |
-| `starText` | `795D2A` | `D0A963` | `57431E` | `E9D6B5` | The accent text: Starred |
-| `highlight` | `3E7F89` | `2A7F8C` | `2F6068` | `20616B` | Palette.lightAccent / Palette.accent under white words: badges, highlights |
-| `onHighlight` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | Palette.textPrimary: words on the highlight |
-| `info` | `346A72` | `57BDCD` | `254B51` | `B1E1E8` | Palette.lightAccent / Palette.accent at 4.5:1: low priority, highlighted words |
-| `danger` | `BC2626` | `EB9A9A` | `871B1B` | `F6D1D1` | Palette.error at 4.5:1, on its soft chip too |
-| `dangerSoft` | `F7D7D7` | `821A1A` | `F7D7D7` | `821A1A` | Palette.error at a well's lightness |
-| `onDanger` | `FFFFFF` | `831A1A` | `FFFFFF` | `831A1A` | White in light mode; Palette.error darkened under the light danger in dark |
-| `success` | `318E51` | `3EB265` | `266E3F` | `55C47A` | Palette.success at 3:1: a done tick |
-| `onSuccess` | `FFFFFF` | `153D22` | `FFFFFF` | `0F2A18` | White in light mode; Palette.success darkened on the light success in dark: Done's tick |
-| `successText` | `266E3E` | `55C47A` | `1B4E2C` | `B4E5C4` | Palette.success at 4.5:1, on its soft chip too |
-| `successSoft` | `BEE8CD` | `1A4C2B` | `BEE8CD` | `1A4C2B` | Palette.success at a well's lightness |
-| `amber` | `A47415` | `E6AC39` | `805A10` | `E6AC39` | Palette.warning at 3:1: medium priority |
-| `tray` | `141413` | `46423B` | `141413` | `46423B` | Palette.surface / a dark well: the tray and the bulk bar |
-| `onTray` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | Palette.textPrimary: words on the tray |
-| `ringStart` | `AB7131` | `B28555` | `855826` | `C9AA88` | Palette.lightItem2 / Palette.item2 at 3:1: a ring's start |
-| `ringEnd` | `947B31` | `A78B32` | `736026` | `CAAC4D` | Palette.lightItem3 / Palette.item3 at 3:1: a ring's end |
-| `warmShadow` | `141413` | `141413` | `141413` | `141413` | Palette.surface: the light mode's shadows |
-| `heatEmpty` | `E6DDCF` | `58534A` | `D0C8BB` | `6B655A` | A heatmap's empty day: a well, a layer apart with Increase Contrast |
-| `item0` | `D17873` | `8C302A` | `DA928E` | `8C302A` | Palette.lightItem0 / Palette.item0 under ink: card and poster fills |
-| `item0Text` | `A93E38` | `E19E9A` | `792C28` | `F1D1CF` | Palette.lightItem0 / Palette.item0 at 4.5:1: the set's glyphs, words and rings |
-| `item1` | `F2D0C2` | `946A59` | `F2D0C2` | `715144` | Palette.lightItem1 / Palette.item1 under ink: card and poster fills |
-| `item1Text` | `A04722` | `C5A99E` | `723218` | `E4D6D1` | Palette.lightItem1 / Palette.item1 at 4.5:1: the set's glyphs, words and rings |
-| `item2` | `E0BB92` | `946D43` | `E0BB92` | `715333` | Palette.lightItem2 / Palette.item2 under ink: card and poster fills |
-| `item2Text` | `855826` | `C8A986` | `5F3F1B` | `E5D6C5` | Palette.lightItem2 / Palette.item2 at 4.5:1: the set's glyphs, words and rings |
-| `item3` | `D1B973` | `8C742A` | `D1B973` | `69571F` | Palette.lightItem3 / Palette.item3 under ink: card and poster fills |
-| `item3Text` | `736026` | `CAAC4F` | `52451B` | `E6D8AD` | Palette.lightItem3 / Palette.item3 at 4.5:1: the set's glyphs, words and rings |
-| `item4` | `F2F1C2` | `757446` | `F2F1C2` | `5B5B37` | Palette.lightItem4 / Palette.item4 under ink: card and poster fills |
-| `item4Text` | `676516` | `B2B17E` | `4A4810` | `DADAC1` | Palette.lightItem4 / Palette.item4 at 4.5:1: the set's glyphs, words and rings |
-| `item5` | `D0E092` | `6C7A37` | `D0E092` | `525C2A` | Palette.lightItem5 / Palette.item5 under ink: card and poster fills |
-| `item5Text` | `58671D` | `A5B760` | `3E4915` | `D5DDB4` | Palette.lightItem5 / Palette.item5 at 4.5:1: the set's glyphs, words and rings |
+| `ground` | `EEECE9` | `000000` | `EEECE9` | `000000` | The page |
+| `card` | `FFFFFF` | `1C1D20` | `FFFFFF` | `1C1D20` | Sheets and raised cards |
+| `canvas` | `EEECE9` | `000000` | `EEECE9` | `000000` | The page (the ground) |
+| `surface` | `F7F6F5` | `131416` | `F7F6F5` | `131416` | A card on the ground |
+| `sunken` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | A well: chips, fields, quiet buttons (opaque, over the ground) |
+| `accentSoft` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | A quiet button's well |
+| `line` | `E1DFDC` | `2C2D30` | `8E8E8E` | `65686F` | A hairline (opaque: over the ground in light, the card in dark) |
+| `lineStrong` | `9A9CA2` | `6B6E76` | `62646A` | `82858D` | The open checkbox's ring, tertiary grey |
+| `ink` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Primary text |
+| `muted` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Secondary text |
+| `mutedStrong` | `3A3C42` | `C9CBD1` | `3A3C42` | `C9CBD1` | Strong secondary text: a list's summary, a note |
+| `icon` | `4A4C52` | `C9CBD1` | `46484E` | `C9CBD1` | Icons in bars and on quiet buttons |
+| `raised` | `FFFFFF` | `3A3B3F` | `FFFFFF` | `3A3B3F` | The picked segment on a well |
+| `accent` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink as a fill: primary buttons, the +, selected chips |
+| `onAccent` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | On the ink's fill |
+| `accentText` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: links and the tab on show |
+| `star` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: selected symbols and progress |
+| `controlTint` | `111214` | `949494` | `111214` | `757575` | A switch's track under its white knob |
+| `starText` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: the flag's words |
+| `highlight` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | A badge: the ink |
+| `onHighlight` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | On a badge |
+| `info` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Informational text: the secondary grey |
+| `danger` | `C2362F` | `FF8A80` | `912823` | `FF8A80` | Deadlines and destructive actions |
+| `dangerSoft` | `F1E9E7` | `241312` | `F3ECEA` | `241312` | The red's wash, its words on it |
+| `onDanger` | `FFFFFF` | `000000` | `FFFFFF` | `000000` | On the red's fill |
+| `success` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | A done checkbox: the ink's fill |
+| `onSuccess` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | The tick on a done checkbox |
+| `successText` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | When a task was done |
+| `successSoft` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | A done label's well |
+| `synced` | `1A7859` | `3DBF94` | `135942` | `3DBF94` | Synced |
+| `amber` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Retired: the secondary grey |
+| `tray` | `111214` | `2A2B2F` | `111214` | `2A2B2F` | The toast: the ink's pill in light, a raised grey in dark |
+| `onTray` | `FFFFFF` | `FFFFFF` | `FFFFFF` | `FFFFFF` | Words on the toast |
+| `floatingBar` | `111214` | `2A2B2F` | `111214` | `2A2B2F` | Select's bar, as the toast |
+| `dock` | `FAFAF9` | `1A1A1C` | `FAFAF9` | `1A1A1C` | The dock's glass (opaque, over the ground) |
+| `warmShadow` | `1E1E3C` | `000000` | `1E1E3C` | `000000` | Shadows: rgb(30,30,60) in light, as the canvas casts them |
+| `heatEmpty` | `E3E1DE` | `1A1B1E` | `E3E1DE` | `1A1B1E` | An empty activity square |
+| `item0` | `F4F3F1` | `161719` | `F4F3F1` | `161719` | Neutral collection swatch 0 |
+| `item0Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item1` | `F0EFEC` | `191A1C` | `F0EFEC` | `191A1C` | Neutral collection swatch 1 |
+| `item1Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item2` | `ECEAE7` | `1C1D1F` | `ECEAE7` | `1C1D1F` | Neutral collection swatch 2 |
+| `item2Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item3` | `E8E6E3` | `1F2022` | `E8E6E3` | `1F2022` | Neutral collection swatch 3 |
+| `item3Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item4` | `E4E2DF` | `222325` | `E4E2DF` | `222325` | Neutral collection swatch 4 |
+| `item4Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `item5` | `E0DEDB` | `252629` | `E0DEDB` | `252629` | Neutral collection swatch 5 |
+| `item5Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
+| `selection` | `DCDCDB` | `434345` | `DCDCDB` | `434345` | The tab on show, a selected row (opaque, over the dock) |
 
 Contrast these guarantee (each tested in `DesignTokenTests`), against every
 surface in the Roles table:
@@ -183,20 +196,23 @@ surface in the Roles table:
 | --- | --- | --- | --- |
 | Words | `ink`, `muted`, `accentText`, `starText`, `info`, `danger`, `successText`, every `collection[i].text` | 4.5:1 | 7:1 |
 | Rings, symbols | `lineStrong`, `star`/`accentRing`, `ringStart`, `ringEnd`, `success`, `amber` | 3:1 | 4.5:1 |
-| Fill + its words | `accent`/`onAccent` (7:1 in dark), `highlight`/`onHighlight`, `danger`/`onDanger`, `tray`/`onTray`, `raised`/`ink`, every `collection[i].fill`/`ink`, soft chips and their status words | 4.5:1 | 7:1 |
+| Fill + its words | `accent`/`onAccent` (7:1 in every variant), `highlight`/`onHighlight`, `danger`/`onDanger`, `floatingBar`/`onTray`, `raised`/`ink`, every `collection[i].fill`/`ink`, soft chips and their status words | 4.5:1 | 7:1 |
 | Picked part on its well | `raised` on `sunken` | lighter, ΔE ≥ 6 | lighter, ΔE ≥ 6, plus a `lineStrong` edge |
 | Fill + its glyph | `success`/`onSuccess` (a tick) | 3:1 | 4.5:1 |
 | Hairline | `line` on `surface` | (decorative) | 3:1 |
+| Hue | everything but red, green and their soft and on- tokens | CIE chroma ≤ 4, never 1.5 or more at a warm hue (20°–120°) | the same |
 
 A new colour goes through the script, gets four values, and joins the right
 list in `DesignTokenTests`.
 
 ## Dashboard vs Utility mode
 
-From the design DNA. A screen declares which it is. In dark every screen
-sits on the same near-black page, so moving between a dashboard and a
-utility screen (Today to Inbox, Lists' Cards to its Tasks) never changes the
-ground; the modes differ in their cards.
+From the design DNA. A screen declares which it is. Every screen sits on
+the same page in both appearances, the grouped grey in light and the
+near-black in dark, so moving between a dashboard and a utility screen
+(Today to Inbox, Lists' Cards to its Tasks) never changes the ground. In
+light both modes' cards are white too; in dark the modes differ in their
+cards' layer.
 
 ```swift
 OLScreen(identifier: "screen.working", mode: .dashboard) { topBar } content: { … }
@@ -205,8 +221,8 @@ OLScreen(identifier: "screen.working", mode: .dashboard) { topBar } content: { �
 | | Dashboard (`.dashboard`) | Utility (`.utility`, the default) |
 | --- | --- | --- |
 | Purpose | Monitoring, progress, a summary | Finding, managing, organising |
-| Page | `OL.ground`: near-black `141413` in dark, `FCFBF7` in light | `OL.canvas`: the same near-black `141413` in dark, the cream `F7F4ED` in light |
-| Card | `OL.card` (`24221F` / `F7F4ED`), one layer up, floating: no ring, no shadow in dark, a soft shadow in light | `OL.surface` (`35322D` / `FCFBF7`), two layers up, the card shadow, a 1 pt `line` ring in dark |
+| Page | `OL.ground`: near-black `0E0E10` in dark, the grouped grey `F2F2F7` in light | `OL.canvas`: the same near-black `0E0E10` in dark, the same grouped grey `F2F2F7` in light |
+| Card | `OL.card` (`1C1C1E` / white), one layer up, floating: no ring, no shadow in dark, a soft shadow in light | `OL.surface` (`2C2C2E` / white), two layers up, the card shadow, a 1 pt `line` ring in dark |
 | Content | Cards (`OLCard`), hero figures, rings, sparklines, bars | Rows, grouped cards of rows, forms |
 | Openlist screens | Working, Activity, a Today summary, any stats view | Lists, a list page, Inbox, Task detail, Find, Settings, Trash, Capture |
 
@@ -216,31 +232,30 @@ OLScreen(identifier: "screen.working", mode: .dashboard) { topBar } content: { �
 Card→row signals depth: a dashboard card that opens a list of rows pushes a
 utility screen.
 
-## The analogous collection and screen identities
+## The collection and screen identities
 
-The palette's six collection colours, in hue order, for sets the app
-defines. Each `OLCollectionColor` has `fill` (cards, posters, a gradient;
-ink reads on it) and `text` (words, glyphs, rings, bar segments on any
-surface), plus `previous`/`next` for gradients.
+The honey palette's six analogous collection colours are six steps of one
+neutral now, palest first, for sets the app defines. Each
+`OLCollectionColor` has `fill` (a card's mesh, a chip; ink reads on it) and
+`text` (words, glyphs, rings on any surface: the ink), plus `previous`/`next`
+for a mesh's neighbours.
 
-| Index | Hue | Fill light/dark | Text light/dark | Assigned to |
-| --- | --- | --- | --- | --- |
-| 0 | 3° brick | `D17873` / `8C302A` | `A93E38` / `E19E9A` | nothing: beside danger's red; never for a set where red could read as late |
-| 1 | 17° copper | `F2D0C2` / `946A59` | `A04722` / `C5A99E` | Inbox |
-| 2 | 31° amber | `E0BB92` / `946D43` | `855826` / `C8A986` | Work |
-| 3 | 45° gold | `D1B973` / `8C742A` | `736026` / `CAAC4F` | Today |
-| 4 | 59° straw | `F2F1C2` / `757446` | `676516` / `B2B17E` | spare |
-| 5 | 73° olive | `D0E092` / `6C7A37` | `58671D` / `A5B760` | Lists |
+| Index | Fill light/dark | Text | Assigned to |
+| --- | --- | --- | --- |
+| 0 | `F2F2F7` / `2C2C2E` | the ink | nothing |
+| 1 | `EFEFF4` / `303032` | the ink | Inbox |
+| 2 | `ECECF1` / `343436` | the ink | Work |
+| 3 | `E8E8ED` / `38383A` | the ink | Today |
+| 4 | `E5E5EA` / `3C3C3E` | the ink | Find (iPad) |
+| 5 | `E2E2E7` / `404042` | the ink | Lists |
 
-`PhoneTab.identity` returns a screen's colour: the dock draws the tab on show
-in `identity.text`; use the same colour for that screen's dashboard cards,
-module labels and gradient cards so a screen is recognisable with its title
-covered. For other sets (Today's sections, Activity's figures, a dashboard's
-modules), take adjacent indices in order so neighbours stay in key, keep 0
-away from anything time-critical, and never use a collection colour for a
-list or label: those are the person's `ListAccent`, drawn as chosen
-(`ListAccent.color`, or `OLColorPair.readable(accent.hex)` when the colour
-must hold 4.5:1 as words on a surface).
+`PhoneTab.identity` returns a screen's set: a place is known by its glyph
+and name, not a colour, as a system tab bar keeps one tint. Its dashboard
+cards, module labels and gradient cards take the same neutral, so a mesh
+card is a soft modelling of greys under ink, not a hue. Never use a
+collection colour for a list or label: those are the person's `ListAccent`,
+drawn as chosen (`ListAccent.color`, or `OLColorPair.readable(accent.hex)`
+when the colour must hold 4.5:1 as words on a surface).
 
 ## Type
 
@@ -249,6 +264,12 @@ skill's rounded-type rule covers figures, and a serif title is the app's
 character ("Character: cover the nav bar — can you still tell what app this
 is?"). Everything else is SF, and every figure that is a screen's subject is
 SF Rounded.
+
+Two faces and no third: times, timers, hour labels and counters are SF with
+tabular digits (`.monospacedDigit()`), so a ticking figure keeps its width,
+never SF Mono (the owner's call, round 5). Only what is monospaced on
+purpose keeps that face: code spans in notes and keyboard keycaps. The
+widgets and the Mac follow (`NX.digits`; `NX.mono` is for keycaps and code).
 
 | Role | Signature | Size, weight | Scales | Use |
 | --- | --- | --- | --- | --- |
@@ -300,7 +321,7 @@ struct OLModuleLabel: View { init(_ title: String, symbol: String? = nil, tint: 
 struct OLMeshFill: View {
     init(light: Color, base: Color, deep: Color)
     init(_ colour: OLCollectionColor)       // the colour between its neighbours
-    static var brand: OLMeshFill            // amber into gold
+    static var brand: OLMeshFill            // two neutral steps
 }
 extension View {
     func olCard(radius: CGFloat = OLMetrics.cardRadius, fill: Color? = nil, shadow: OLShadow? = nil) -> some View
@@ -358,8 +379,8 @@ struct OLCompositionBar: View {
 }
 ```
 
-- **Ring**: with no `tint`, the arc wears `OL.ringColors` (amber → honey →
-  gold) spread along the arc drawn. Give a `tint` only for a state (a paused
+- **Ring**: with no `tint`, the arc wears `OL.ringColors` (a step off the
+  ink → the ink) spread along the arc drawn. Give a `tint` only for a state (a paused
   session's `OL.lineStrong`). Working still passes `tint: OL.accent`; drop it
   to get the gradient. `value: 0` is the empty-ring skeleton.
 - **Bar**: default fill is now `OL.accentRing` (3:1 on its track's surface).
@@ -398,7 +419,7 @@ The DNA's hierarchy:
    (emptying Trash).
 
 The existing `.ol(kind, size:, block:, glows:)` capsules remain for compact
-buttons inside cards and sheets; `.primary` is now gold.
+buttons inside cards and sheets; `.primary` is the ink.
 
 ### Pill toggle
 
@@ -472,17 +493,22 @@ edit mode preserves beauty).
 
 ### Restyled chrome
 
-- **Dock**: Liquid Glass capsule as before; the tab on show wears its
-  screen's `identity.text` on an `accentSoft` pill; the Inbox badge is
-  `highlight` with white digits.
-- **The +**: glass tinted `OL.accent` (honey), white plus.
-- **Tray**: `OL.tray` (near-black in light, a lifted well in dark), white
-  words and a white-14% Undo capsule, 16 pt corners; the drain is the
-  status colour, `accentRing` for accent messages, white 45% otherwise.
-- **Bulk bar**: `OL.tray` capsule, white icons.
+- **Dock**: Liquid Glass capsule as before; the tab on show draws its icon
+  and label in `OL.accentText` on `OL.selectionWash`, the others in
+  `OL.muted`; the Inbox badge is `OL.accent` with `OL.onAccent` digits, as in
+  the iPad sidebar and on the Mac.
+- **The +**: glass tinted `OL.accent` (the ink), its plus in `OL.onAccent`.
+- **Tray**: a card in the other appearance's colours, so it stands off any
+  page: a neutral dark with white words over a light page, the paper with
+  ink over a dark one, with a hairline edge (stronger under Increase
+  Contrast), its Undo, 16 pt corners; the drain is one ink for every message, and a
+  failure says so with its glyph. At accessibility sizes the quoted task
+  takes one line and Undo its own full-width line. On iPad it sits over
+  the column it acts on.
+- **Bulk bar** (Select's actions): `OL.floatingBar` capsule, white icons.
 - **Sheets**: `.olSheet(grabber:mode:)`: the mode's card, 28 pt corners.
 - **Chips, segmented controls, checkboxes, rows** take the new tokens
-  automatically (on-chips and the selected checkbox are honey; done ticks
+  automatically (on-chips and the selected checkbox are the ink; done ticks
   use `onSuccess`).
 - **Segmented controls** (`OLSegmented`, `OLViewPicker` for Lists' Cards and
   Tasks and Triage's Inbox and No date, `OLViewToggle`, the pill's parts):
@@ -514,7 +540,49 @@ edit mode preserves beauty).
 `OLColorMath` (SharediOS, nonisolated) is the script's maths for colours that
 only exist at run time: `luminance`, `contrast`, `hsl`/`hsb` and back,
 `walk(_:darker:until:)`, `readable(_:darker:on:ratio:)`,
-`under(_:words:ratio:)`. A test checks it lands on the script's values.
+`under(_:words:ratio:)`, `mix`, `lab`/`deltaE` and `washTop`. A test checks
+it lands on the script's values.
+
+### A list's wash
+
+```swift
+enum OLListTint {
+    static func washPair(_ hex: UInt32, over surface: OLColorPair = OL.Pair.surface) -> OLColorPair
+    static func wash(_ hex: UInt32, over surface: OLColorPair = OL.Pair.surface) -> Color
+    static func stops(_ hex: UInt32, over surface: OLColorPair = OL.Pair.surface) -> [Gradient.Stop]
+}
+```
+
+A list's colour may stay as a faint wash at the top of its card, its page
+and a triage card: a tint, never a fill, and never muddy in dark (the
+owner's call, round 5). Its strength is derived, not picked
+(`OLColorMath.washTop`, the script's `wash_top`; `--washes` prints every
+list colour's):
+
+- **Light:** the colour mixed into the card or page until it's ΔE 6 from it,
+  about the step from the grouped grey to a white card, stopping sooner if
+  it would grow darker than a well, so every word that reads on a well
+  (`muted`, `danger`) reads on it. Every colour sits the same distance from
+  what's beneath, so amber is as faint as violet (a fixed 10% put violet at
+  ΔE 10.5 and amber at 8).
+- **Dark:** ΔE 5, and the mix is walked back down to the card's or page's
+  own lightness at its hue and saturation, the design's one move. Mixing a
+  colour into a dark grey lifts it into a grey haze, and a warm one into
+  brown: the mud. Kept at the ground's lightness, the wash adds only the
+  list's hue.
+- **A grey list stays grey:** graphite never gets that far, and in dark
+  barely shows.
+- **Increase Contrast** keeps the same wash: the words on it already reach
+  7:1.
+
+Pass the surface it lies on, `OL.Pair.surface` for a card and
+`OL.Pair.canvas` for a page, and draw `LinearGradient(stops:
+OLListTint.stops(hex, over:), startPoint: .top, endPoint: .bottom)`: the
+wash at its strongest, about half by 40%, a fifth by 75%, gone at the foot.
+A page's flat part above its top (the overscroll) is `OLListTint.wash`.
+The Mac's cards take the same derivation over its `NX.card`
+(`NXListTone.wash`, `washStops`), and its list tile the same well
+(`NX.tile`).
 
 ## Component swaps (the skill's quick reference, in Openlist terms)
 
@@ -573,16 +641,17 @@ Non-negotiable, and what the components already do:
 
 Feature screens inherit these without code changes:
 
-- Colours: the accent is honey (`8C6B31` light, a bronze `715422` in dark) instead of
-  ink; surfaces are warm-tinted palette values; `ink` is `1A1A1A`/white;
-  danger, success and amber come from the palette's semantic colours; `info`
-  (low priority) is the palette's teal; `star` is the brand's gold.
+- Colours: the accent is the ink (`1D1D1F` light, `F5F5F7` dark); surfaces
+  are white and Apple's system greys, a neutral near-black in dark; danger
+  and success keep the honey palette's red and green; `info`, `highlight`
+  and `amber` are neutral; `star` is the ink.
 - `OLMetrics.gutter` 18, `cardRadius` 16, `cardGap` 10; `olCard()` radius 16
   and mode-aware fill and shadow; `OLListGrid` 10 pt apart.
 - `OLFont.stat` and `OLFont.timer` are rounded (bold and semibold).
 - `OLProgressRing`'s `tint` is optional (gradient when nil);
   `OLProgressBar`'s default tint is `accentRing`.
-- Tray and bulk bar are `OL.tray`; the dock's tab on show wears its identity.
+- Tray and bulk bar are `OL.floatingBar`; the dock's tab on show, like the iPad sidebar's
+  row, wears the one `OL.selectionWash`.
 - `OLIconButton(kind: .success)` and done ticks draw in `onSuccess`.
 
 Not done here, for the feature sessions: choosing each screen's mode,

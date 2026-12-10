@@ -152,6 +152,8 @@
 				Model/TaskActivityChange.swift,
 				Model/TaskLabel.swift,
 				Model/TaskList.swift,
+				Model/TaskSource.swift,
+				Model/TaskWhen.swift,
 				Model/TemplateCopyRequest.swift,
 				Model/TodaySorting.swift,
 				Model/TrashMetadata.swift,
@@ -182,6 +184,7 @@
 				Services/ICloudError.swift,
 				Services/ICloudSyncMonitor.swift,
 				Services/ICloudSyncState.swift,
+				Services/InboxFiling.swift,
 				Services/InlineMarkdown.swift,
 				Services/LibraryIdentity.swift,
 				Services/LocalLinkNavigation.swift,
@@ -193,6 +196,7 @@
 				Services/NoteItemLink.swift,
 				Services/NotificationDelegate.swift,
 				Services/NotificationService.swift,
+				Services/OnDeviceModel.swift,
 				Services/QuickCaptureRequest.swift,
 				Services/RecurrenceEngine.swift,
 				Services/RegexCache.swift,
@@ -206,6 +210,8 @@
 				Services/SearchSession.swift,
 				Services/SelectionCommandPolicy.swift,
 				Services/SpokenCapture.swift,
+				Services/SpotlightIndex.swift,
+				Services/StepSuggester.swift,
 				"Services/Store+Activity.swift",
 				"Services/Store+Blocks.swift",
 				"Services/Store+BulkActions.swift",
@@ -220,6 +226,7 @@
 				"Services/Store+Sync.swift",
 				"Services/Store+Tasks.swift",
 				"Services/Store+Trash.swift",
+				"Services/Store+When.swift",
 				Services/Store.swift,
 				Services/StoreLocation.swift,
 				Services/SyncedTextDraft.swift,
@@ -242,9 +249,14 @@
 		0A1051000000000000000091 /* Exceptions for "OpenlistWidget" folder in "OpenlistiOSWidget" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Design/WidgetCanvas.swift,
+				Design/WidgetParts.swift,
+				Design/WidgetStyle.swift,
 				Intents/ListWidgetIntent.swift,
 				Model/ActivityGrid.swift,
 				Model/AgendaLayout.swift,
+				Model/CanvasSample.swift,
+				Model/DayNext.swift,
 				Model/SampleSnapshot.swift,
 				Model/SnapshotEntry.swift,
 				Model/UpNext.swift,
@@ -252,7 +264,13 @@
 				Model/WidgetState.swift,
 				Timeline/Providers.swift,
 				Timeline/TimelineSchedule.swift,
+				Widgets/ActivityWidget.swift,
+				Widgets/AgendaWidget.swift,
+				Widgets/ListWidget.swift,
+				Widgets/QuickAddWidget.swift,
 				Widgets/SayTasksControl.swift,
+				Widgets/TodayWidget.swift,
+				Widgets/UpNextWidget.swift,
 			);
 			target = 0A1051000000000000000021 /* OpenlistiOSWidget */;
 		};
@@ -953,6 +971,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/openlist.entitlements;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Openlist reads your calendars to schedule tasks around busy events. It never creates, changes, or deletes calendar events.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Openlist listens only while you say tasks to add, and reads your words on this Mac.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Quick capture asks the browser in front for the page you’re on, to attach its title and link to the task.";
 				APS_ENVIRONMENT = development;
 				ICLOUD_CONTAINER_ENVIRONMENT = Development;
 				CODE_SIGN_STYLE = Automatic;
@@ -990,6 +1009,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/openlist.entitlements;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Openlist reads your calendars to schedule tasks around busy events. It never creates, changes, or deletes calendar events.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Openlist listens only while you say tasks to add, and reads your words on this Mac.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Quick capture asks the browser in front for the page you’re on, to attach its title and link to the task.";
 				APS_ENVIRONMENT = production;
 				ICLOUD_CONTAINER_ENVIRONMENT = Production;
 				CODE_SIGN_STYLE = Automatic;
@@ -1184,6 +1204,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/OpenlistDev.entitlements;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Openlist reads your calendars to schedule tasks around busy events. It never creates, changes, or deletes calendar events.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Openlist listens only while you say tasks to add, and reads your words on this Mac.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Quick capture asks the browser in front for the page you’re on, to attach its title and link to the task.";
 				APS_ENVIRONMENT = development;
 				ICLOUD_CONTAINER_ENVIRONMENT = Development;
 				CODE_SIGN_STYLE = Automatic;

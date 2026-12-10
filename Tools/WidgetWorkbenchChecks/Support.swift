@@ -35,7 +35,9 @@ final class MCPIntegration {
     }
     private(set) var status = Status.off
     var calendar: (any MCPCalendarAccess)?
-    init(store: Store, settings: AppSettings) {}
+    /// What agents changed, in memory: Today's review reads it.
+    let agentChanges: AgentChangeLog
+    init(store: Store, settings: AppSettings) { agentChanges = AgentChangeLog(store: store, fileURL: nil) }
     var url: String { "" }
     var isRunning: Bool { false }
     var statusText: String { "Off" }

@@ -1,45 +1,37 @@
 #!/usr/bin/env python3
 """
-Derives the iPhone's colour tokens (`OL.Pair` in SharediOS/OLTokens.swift)
-from the ios-taste palette, so no token is picked by hand.
+Derives the iPhone's colour tokens (`OL.Pair` and `OL.Tint` in
+SharediOS/OLTokens.swift, `enum Palette` in SharediOS/OLPalette.swift) from
+the base below, so no token is picked by hand.
 
-    python3 docs/design/ios-taste/derive_tokens.py            # the Swift literals
+    python3 docs/design/ios-taste/derive_tokens.py --write    # rewrite both Swift files
+    python3 docs/design/ios-taste/derive_tokens.py            # the OL.Pair literals
+    python3 docs/design/ios-taste/derive_tokens.py --tints    # the OL.Tint literals
     python3 docs/design/ios-taste/derive_tokens.py --report   # each token's contrast
+    python3 docs/design/ios-taste/derive_tokens.py --markdown # IOS_TASTE.md's table
+    python3 docs/design/ios-taste/derive_tokens.py --palette  # OLPalette.swift's enum
 
-The palette is the skill's generator's output for SEED and ITEMS, the same
-`enum Palette` that SharediOS/OLPalette.swift holds verbatim. From it:
-
-- Surfaces are the palette's own surfaces. The dark layers the palette lacks
-  (a utility card, a well) step up in brightness at the card's hue and
-  saturation by the palette's own layer step: the CIE76 distance from
-  `Palette.surface` to `Palette.cardBackground`.
-- A colour that words, rings or a fill's words must read against moves its HSL
-  lightness, at its own hue and saturation, in 0.5% steps until the ratio is
-  met against every background it can sit on: darker in light mode, lighter
-  in dark. A colour that already meets it stays as the palette has it.
-- Increase Contrast continues the same walk from the standard value to the
-  stricter ratio: 7:1 for words, 4.5:1 for rings and symbols, 3:1 for
-  hairlines.
+The base is the Openlist 2030 canvas (docs/design/openlist-2030/PLAN.md,
+"Tokens"): a warm grey ground under white cards, the ink as the only
+accent, red for deadlines alone, and in dark a black ground with near-white
+ink. The canvas draws wells, hairlines and glass as translucent ink or
+white; those are `OL.Tint`s, which views draw as they are, and each has an
+opaque `OL.Pair` too, composited over the ground, for widgets and the
+contrast checks. Words and rings keep the canvas's own values where they
+read; Increase Contrast walks them, at their own hue and saturation, until
+they reach the stricter ratio.
 """
 
 import argparse
 import colorsys
-import math
 import re
-import sys
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / ".claude/skills/ios-taste/scripts"))
-from generate_palette import generate_palette  # noqa: E402
-
-SEED = int(__import__("os").environ.get("OL_SEED", 38))
-ITEMS = 6
 
 TEXT, TEXT_IC = 4.5, 7.0
 GRAPHIC, GRAPHIC_IC = 3.0, 4.5
 HAIRLINE_IC = 3.0
 STEP = 0.005
+ROOT = Path(__file__).resolve().parents[3]
 
 
 # MARK: colour maths
@@ -50,14 +42,6 @@ def to_hex(r, g, b):
 
 def rgb(hex_):
     return ((hex_ >> 16) & 0xFF) / 255, ((hex_ >> 8) & 0xFF) / 255, (hex_ & 0xFF) / 255
-
-
-def hsb(h, s, b):
-    return to_hex(*colorsys.hsv_to_rgb(h % 1.0, s, b))
-
-
-def white(v):
-    return to_hex(v, v, v)
 
 
 def luminance(hex_):
@@ -72,22 +56,10 @@ def contrast(a, b):
     return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
 
-def lab(hex_):
-    def lin(c):
-        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-    r, g, b = (lin(c) for c in rgb(hex_))
-    x = 0.4124564 * r + 0.3575761 * g + 0.1804375 * b
-    y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
-    z = 0.0193339 * r + 0.1191920 * g + 0.9503041 * b
-
-    def f(t):
-        return t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116
-    fx, fy, fz = f(x / 0.95047), f(y), f(z / 1.08883)
-    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
-
-
-def delta_e(a, b):
-    return math.dist(lab(a), lab(b))
+def over(top, alpha, below):
+    """`top` at `alpha` composited over the opaque `below`, as the canvas's rgba()."""
+    t, b = rgb(top), rgb(below)
+    return to_hex(*(tc * alpha + bc * (1 - alpha) for tc, bc in zip(t, b)))
 
 
 def walk(hex_, darker, ok):
@@ -111,51 +83,47 @@ def under(fill, darker, words, ratio):
     return walk(fill, darker, lambda c: contrast(c, words) >= ratio)
 
 
-def lift(hex_, step_de):
-    """The next dark layer: brightness up at the same hue and saturation."""
-    h, s, b = colorsys.rgb_to_hsv(*rgb(hex_))
-    current = hex_
-    while delta_e(current, hex_) < step_de:
-        b += 0.005
-        current = hsb(h, s, b)
-    return current
+# MARK: the base
 
+INK, WHITE, BLACK = 0x111214, 0xFFFFFF, 0x000000
+DARK_INK = 0xF4F4F6
 
-def at_luminance_of(hex_, reference):
-    """`hex_`'s hue and saturation at `reference`'s luminance: a tint the
-    weight of a well, so words read on it as they do on the well."""
-    h, _, s = colorsys.rgb_to_hls(*rgb(hex_))
-    target, lo, hi = luminance(reference), 0.0, 1.0
-    for _ in range(40):
-        mid = (lo + hi) / 2
-        if luminance(to_hex(*colorsys.hls_to_rgb(h, mid, s))) < target:
-            lo = mid
-        else:
-            hi = mid
-    return to_hex(*colorsys.hls_to_rgb(h, hi, s))
+# Every seed, with where it comes from. Light first, then dark.
+BASE = {
+    "lightGround": (0xEEECE9, "The page: a warm grey (its faint white lights are drawn over it)"),
+    "lightCard": (0xFFFFFF, "White: sheets, an open card, the picked segment"),
+    "lightPanel": (over(WHITE, 0.55, 0xEEECE9), "A card on the ground: white at .55 over it"),
+    "lightWell": (over(INK, 0.05, 0xEEECE9), "A well: the ink at .05 over the ground"),
+    "lightHairline": (over(INK, 0.06, 0xEEECE9), "A hairline: the ink at .06 over the ground"),
+    "lightRing": (0x9A9CA2, "Tertiary grey: the open checkbox's ring"),
+    "lightIcon": (0x4A4C52, "Icons in bars"),
+    "lightSecondaryStrong": (0x3A3C42, "Strong secondary text: a list's summary, a note"),
+    "lightTextPrimary": (INK, "The ink: words, primary buttons, selected chips, ticks"),
+    "lightTextSecondary": (0x63656B, "Secondary grey"),
+    "lightDeadline": (0xC2362F, "Deadlines and destructive actions, the only red"),
+    "lightSynced": (0x1F8F6A, "Synced"),
+    "darkGround": (BLACK, "The dark page"),
+    "darkPanel": (0x131416, "A card on the dark ground: white at about .07 over it"),
+    "darkCard": (0x1C1D20, "Sheets and raised panels in dark"),
+    "darkWell": (0x1A1B1E, "A dark well, a step above a card"),
+    "darkHairline": (over(WHITE, 0.07, BLACK), "A dark hairline: white at .07 over the ground"),
+    "darkRing": (0x6B6E76, "Dark tertiary grey: the open checkbox's ring"),
+    "darkIcon": (0xC9CBD1, "Dark icons in bars"),
+    "darkTextPrimary": (DARK_INK, "Dark ink"),
+    "darkTextSecondary": (0xA1A3AA, "Dark secondary grey"),
+    "darkDeadline": (0xFF8A80, "Dark deadline red"),
+    "darkSynced": (0x3DBF94, "Dark synced green"),
+    "darkDock": (0x1C1C1E, "The dark dock's glass"),
+}
 
+B = {name: value for name, (value, _) in BASE.items()}
 
-# MARK: the palette
-
-def palette():
-    out = generate_palette(SEED, "both", ITEMS, "Openlist")
-    colours = {}
-    for line in out.splitlines():
-        m = re.search(r"static let (\w+)\s*= Color\(hue: ([\d.]+), saturation: ([\d.]+), brightness: ([\d.]+)\)", line)
-        if m:
-            colours[m.group(1)] = hsb(float(m.group(2)), float(m.group(3)), float(m.group(4)))
-        m = re.search(r"static let (\w+) = Color\(white: ([\d.]+)\)", line)
-        if m:
-            colours[m.group(1)] = white(float(m.group(2)))
-        m = re.search(r"static let (\w+) = Color\.white", line)
-        if m:
-            colours[m.group(1)] = 0xFFFFFF
-    return out, colours
+COLLECTION_LIGHT = [0xF4F3F1, 0xF0EFEC, 0xECEAE7, 0xE8E6E3, 0xE4E2DF, 0xE0DEDB]
+COLLECTION_DARK = [0x161719, 0x191A1C, 0x1C1D1F, 0x1F2022, 0x222325, 0x252629]
 
 
 def derive():
-    _, p = palette()
-    tokens = {}   # name -> (light, dark, increasedLight, increasedDark, role, backgrounds-name)
+    tokens = {}   # name -> (light, dark, increasedLight, increasedDark)
     notes = {}
 
     def put(name, light, dark, ic_light=None, ic_dark=None, note=""):
@@ -163,151 +131,133 @@ def derive():
                         ic_dark if ic_dark is not None else dark)
         notes[name] = note
 
-    layer = delta_e(p["surface"], p["cardBackground"])
+    put("ground", B["lightGround"], B["darkGround"], note="The page")
+    put("card", B["lightCard"], B["darkCard"], note="Sheets and raised cards")
+    put("canvas", B["lightGround"], B["darkGround"], note="The page (the ground)")
+    put("surface", B["lightPanel"], B["darkPanel"], note="A card on the ground")
+    put("sunken", B["lightWell"], B["darkWell"], note="A well: chips, fields, quiet buttons (opaque, over the ground)")
+    put("accentSoft", B["lightWell"], B["darkWell"], note="A quiet button's well")
 
-    # Surfaces
-    put("ground", p["lightSurface"], p["surface"], note="Palette.lightSurface / Palette.surface: a dashboard's page")
-    put("card", p["lightCardBackground"], p["cardBackground"],
-        note="Palette.lightCardBackground / Palette.cardBackground: a dashboard's card")
-    # One page in dark: a utility screen sits on the same near-black as a
-    # dashboard, so moving between screens never changes the ground; the
-    # modes differ in their cards. Light keeps the cream paper.
-    put("canvas", p["lightCardBackground"], p["surface"],
-        note="Palette.lightCardBackground / Palette.surface: a utility page (the dashboard's ground in dark)")
-    utility_card = lift(p["cardBackground"], layer)
-    put("surface", p["lightSurface"], utility_card,
-        note="Palette.lightSurface / cardBackground one layer up: a utility card, row or sheet")
-    dark_well = lift(utility_card, layer)
-    put("sunken", p["lightSecondary"], dark_well,
-        note="Palette.lightSecondary / one more layer up: wells, chips, tracks, bands")
-    put("accentSoft", p["lightSecondary"], under(p["secondary"], True, p["textSecondary"], TEXT),
-        note="Palette.lightSecondary / Palette.secondary darkened until textSecondary reads at 4.5:1")
+    # Where words sit: the page, cards and wells (chips, fields, quiet
+    # buttons). The red sits on the page, cards and its own wash only
+    # (`dangerSoft`), never on a neutral well.
+    light_bgs = [tokens[n][0] for n in ("ground", "card", "surface")]
+    dark_bgs = [tokens[n][1] for n in ("ground", "card", "surface")]
+    light_wells = light_bgs + [tokens["sunken"][0]]
+    dark_wells = dark_bgs + [tokens["sunken"][1]]
 
-    light_bgs = [tokens[n][0] for n in ("ground", "card", "canvas", "surface", "sunken", "accentSoft")]
-    dark_bgs = [tokens[n][1] for n in ("ground", "card", "canvas", "surface", "sunken", "accentSoft")]
+    def text(name, light, dark, on_wells=True, note=""):
+        """The canvas's own value where it reads at 4.5:1, else walked to it."""
+        lights, darks = (light_wells, dark_wells) if on_wells else (light_bgs, dark_bgs)
+        light = readable(light, True, lights, TEXT)
+        dark = readable(dark, False, darks, TEXT)
+        put(name, light, dark, readable(light, True, lights, TEXT_IC),
+            readable(dark, False, darks, TEXT_IC), note)
 
-    def text(name, light_src, dark_src, extra_light=(), extra_dark=(), note=""):
-        light = readable(light_src, True, light_bgs + list(extra_light), TEXT)
-        dark = readable(dark_src, False, dark_bgs + list(extra_dark), TEXT)
-        put(name, light, dark,
-            readable(light, True, light_bgs + list(extra_light), TEXT_IC),
-            readable(dark, False, dark_bgs + list(extra_dark), TEXT_IC), note)
+    def quiet(name, light, dark, note=""):
+        """A graphic the canvas draws quieter than 3:1, as it has it; 4.5:1 with Increase Contrast."""
+        put(name, light, dark, readable(light, True, light_wells, GRAPHIC_IC),
+            readable(dark, False, dark_wells, GRAPHIC_IC), note)
 
-    def graphic(name, light_src, dark_src, note=""):
-        light = readable(light_src, True, light_bgs, GRAPHIC)
-        dark = readable(dark_src, False, dark_bgs, GRAPHIC)
-        put(name, light, dark, readable(light, True, light_bgs, GRAPHIC_IC),
-            readable(dark, False, dark_bgs, GRAPHIC_IC), note)
+    def fill(name, light_src, dark_src, words, ratio=TEXT, ratio_ic=TEXT_IC, note=""):
+        """A fill its words read on: `words` is the words' four values (light,
+        dark, and each with Increase Contrast), or one colour for all four.
+        Increase Contrast measures the fill against the words' own Increase
+        Contrast values, which have already moved away from it."""
+        wl, wd, wil, wid = words if isinstance(words, tuple) else (words,) * 4
+        light_darker = luminance(wl) > luminance(light_src)
+        dark_darker = luminance(wd) > luminance(dark_src)
+        light = under(light_src, light_darker, wl, ratio)
+        dark = under(dark_src, dark_darker, wd, ratio)
+        put(name, light, dark, under(light, light_darker, wil, ratio_ic),
+            under(dark, dark_darker, wid, ratio_ic), note)
 
-    def fill(name, light_src, dark_src, words_light, words_dark, note="", dark_ratio=TEXT):
-        """A fill its words read on: white on a dark fill, ink on a light one."""
-        light_darker = luminance(words_light) > luminance(light_src)
-        dark_darker = luminance(words_dark) > luminance(dark_src)
-        light = under(light_src, light_darker, words_light, TEXT)
-        dark = under(dark_src, dark_darker, words_dark, dark_ratio)
-        put(name, light, dark, under(light, light_darker, words_light, TEXT_IC),
-            under(dark, dark_darker, words_dark, TEXT_IC), note)
+    # Opaque, for what can't draw the translucent one (widgets): in light
+    # over the ground, which leaves it darker than every card; in dark over
+    # the raised card, so it's lighter than every dark card and the ground,
+    # rather than a groove darker than the cards it divides.
+    dark_line = over(WHITE, 0.07, B["darkCard"])
+    put("line", B["lightHairline"], dark_line,
+        # Increase Contrast walks a neutral grey of the same lightness, so
+        # the darker line doesn't turn the ground's warmth into a brown.
+        readable(0xE0E0E0, True, [B["lightPanel"], B["lightCard"]], HAIRLINE_IC),
+        readable(dark_line, False, [B["darkPanel"], B["darkCard"]], HAIRLINE_IC),
+        "A hairline (opaque: over the ground in light, the card in dark)")
+    quiet("lineStrong", B["lightRing"], B["darkRing"], "The open checkbox's ring, tertiary grey")
+    put("ink", B["lightTextPrimary"], B["darkTextPrimary"], BLACK, WHITE, "Primary text")
+    ink = tokens["ink"]
+    text("muted", B["lightTextSecondary"], B["darkTextSecondary"], note="Secondary text")
+    text("mutedStrong", B["lightSecondaryStrong"], B["darkIcon"], note="Strong secondary text: a list's summary, a note")
+    text("icon", B["lightIcon"], B["darkIcon"], note="Icons in bars and on quiet buttons")
+    put("raised", B["lightCard"], 0x3A3B3F, note="The picked segment on a well")
+    put("accent", *ink, note="The ink as a fill: primary buttons, the +, selected chips")
+    put("onAccent", WHITE, INK, note="On the ink's fill")
+    put("accentText", *ink, note="The ink: links and the tab on show")
+    put("star", *ink, note="The ink: selected symbols and progress")
+    # A native switch's white knob on the ink's track: the ink in light;
+    # in dark the near-white ink walked down until the knob reads at 3:1.
+    # (from a neutral near-white, as walking the ink's faint blue would make it lilac).
+    fill("controlTint", INK, 0xF4F4F4, WHITE, GRAPHIC, GRAPHIC_IC, note="A switch's track under its white knob")
+    put("starText", *ink, note="The ink: the flag's words")
+    put("highlight", *ink, note="A badge: the ink")
+    put("onHighlight", WHITE, INK, note="On a badge")
+    put("info", *tokens["muted"], note="Informational text: the secondary grey")
+    text("danger", B["lightDeadline"], B["darkDeadline"], on_wells=False, note="Deadlines and destructive actions")
+    # The red's wash over the ground, lightened until the red's words read
+    # on it at 4.5:1 (7:1).
+    fill("dangerSoft", over(B["lightDeadline"], 0.08, B["lightGround"]), over(B["darkDeadline"], 0.14, B["darkGround"]),
+         tokens["danger"], note="The red's wash, its words on it")
+    fill("onDanger", WHITE, BLACK, tokens["danger"], note="On the red's fill")
+    put("success", *ink, note="A done checkbox: the ink's fill")
+    put("onSuccess", WHITE, INK, note="The tick on a done checkbox")
+    put("successText", *tokens["muted"], note="When a task was done")
+    fill("successSoft", B["lightWell"], B["darkWell"], tokens["successText"], note="A done label's well")
+    text("synced", B["lightSynced"], B["darkSynced"], on_wells=False, note="Synced")
+    put("amber", *tokens["muted"], note="Retired: the secondary grey")
+    fill("tray", INK, 0x2A2B2F, WHITE, note="The toast: the ink's pill in light, a raised grey in dark")
+    put("onTray", WHITE, WHITE, note="Words on the toast")
+    put("floatingBar", *tokens["tray"], note="Select's bar, as the toast")
+    put("dock", over(WHITE, 0.72, B["lightGround"]), over(B["darkDock"], 0.92, B["darkGround"]),
+        note="The dock's glass (opaque, over the ground)")
+    put("warmShadow", 0x1E1E3C, BLACK, note="Shadows: rgb(30,30,60) in light, as the canvas casts them")
+    put("heatEmpty", *tokens["sunken"], note="An empty activity square")
+    for i, (light, dark) in enumerate(zip(COLLECTION_LIGHT, COLLECTION_DARK)):
+        fill(f"item{i}", light, dark, ink, note=f"Neutral collection swatch {i}")
+        put(f"item{i}Text", *ink, note="Collection label")
+    put("selection", over(INK, 0.13, tokens["dock"][0]), over(WHITE, 0.18, tokens["dock"][1]),
+        note="The tab on show, a selected row (opaque, over the dock)")
 
-    # Hairlines
-    hairline_dark = lift(dark_well, layer)
-    put("line", p["lightSecondary"], hairline_dark,
-        readable(p["lightSecondary"], True, [tokens["surface"][0]], HAIRLINE_IC),
-        readable(hairline_dark, False, [tokens["surface"][1]], HAIRLINE_IC),
-        "Palette.lightSecondary / one layer above a well; 3:1 on a card with Increase Contrast")
-    graphic("lineStrong", p["lightSecondary"], p["secondary"],
-            "Palette.lightSecondary / Palette.secondary at 3:1: an open checkbox's ring")
+    return tokens, notes, light_bgs, dark_bgs
 
-    # Words
-    text("ink", p["lightTextPrimary"], p["textPrimary"], note="Palette.lightTextPrimary / Palette.textPrimary")
-    text("muted", p["lightTextSecondary"], p["textSecondary"],
-         note="Palette.lightTextSecondary / Palette.textSecondary at 4.5:1")
 
-    # The picked part of a control on a well (a segment, a pill's off part):
-    # it must stand out of the well, so in dark it is lighter than the well,
-    # two layers up, then no lighter than ink still reads on at 4.5:1 (7:1,
-    # where an outline takes over the separation).
-    raised_dark = under(lift(lift(dark_well, layer), layer), True, tokens["ink"][1], TEXT)
-    put("raised", p["lightSurface"], raised_dark, p["lightSurface"],
-        under(raised_dark, True, tokens["ink"][3], TEXT_IC),
-        "Palette.lightSurface / two layers above a well, ink at 4.5:1 (7:1): the picked part on a well")
+# Translucent roles, drawn as they are: (colour, alpha) light, dark, and the
+# alphas Increase Contrast raises them to.
+TINTS = {
+    "well": ((INK, 0.05), (WHITE, 0.07), (0.10, 0.14), "A well: chips, fields, quiet buttons"),
+    "wellStrong": ((INK, 0.10), (WHITE, 0.18), (0.16, 0.26), "A pressed or picked well: Up next's play"),
+    "tabSelected": ((INK, 0.13), (WHITE, 0.18), (0.20, 0.26), "The dock's tab on show"),
+    "hairline": ((INK, 0.06), (WHITE, 0.07), (0.30, 0.32), "A hairline"),
+    "rowLine": ((INK, 0.07), (WHITE, 0.07), (0.30, 0.32), "The line between task rows"),
+    "panel": ((WHITE, 0.55), (WHITE, 0.07), (0.85, 0.12), "A card on the ground"),
+    "pill": ((WHITE, 0.60), (WHITE, 0.07), (0.85, 0.12), "Today's \"3 to file\" pill"),
+    "glass": ((WHITE, 0.70), (WHITE, 0.07), (0.92, 0.14), "A floating round button"),
+    "glassRim": ((WHITE, 0.85), (WHITE, 0.08), (1.0, 0.24), "A floating button's rim"),
+    "dock": ((WHITE, 0.72), (0x1C1C1E, 0.92), (0.94, 1.0), "The dock's glass"),
+    "dockRim": ((WHITE, 0.85), (WHITE, 0.06), (1.0, 0.24), "The dock's rim"),
+    "dangerWash": ((0xC2362F, 0.08), (0xFF8A80, 0.14), (0.12, 0.2), "The red's wash"),
+    "scrim": ((INK, 0.22), (BLACK, 0.5), (0.3, 0.6), "Behind a sheet"),
+}
 
-    # The brand: Palette.primary
-    # On a near-black page a mid-tone gold reads lighter than it measures, and
-    # white on it at a bare 4.5:1 looks faint; in dark the fill walks on to
-    # Increase Contrast's 7:1 in both contrasts: a bronze.
-    fill("accent", p["lightPrimary"], p["primary"], p["textPrimary"], p["textPrimary"],
-         "Palette.lightPrimary / Palette.primary under white words (7:1 in dark): filled buttons, the +, on-states",
-         dark_ratio=TEXT_IC)
-    put("onAccent", p["textPrimary"], p["textPrimary"], note="Palette.textPrimary: words on the accent")
-    text("accentText", p["lightPrimary"], p["primary"],
-         note="Palette.lightPrimary / Palette.primary at 4.5:1: links, the tab on show, brand figures")
-    tokens["controlTint"] = tokens["accent"]
-    notes["controlTint"] = "The accent: a native switch's or slider's on-state"
-    graphic("star", p["lightPrimary"], p["primary"], "Palette.lightPrimary / Palette.primary at 3:1: the star")
-    tokens["starText"] = tokens["accentText"]
-    notes["starText"] = "The accent text: Starred"
 
-    # The split complement: Palette.accent
-    fill("highlight", p["lightAccent"], p["accent"], p["textPrimary"], p["textPrimary"],
-         "Palette.lightAccent / Palette.accent under white words: badges, highlights")
-    put("onHighlight", p["textPrimary"], p["textPrimary"], note="Palette.textPrimary: words on the highlight")
-    text("info", p["lightAccent"], p["accent"],
-         note="Palette.lightAccent / Palette.accent at 4.5:1: low priority, highlighted words")
-
-    # Status: the palette's semantic colours
-    danger_soft = (at_luminance_of(p["error"], tokens["sunken"][0]), at_luminance_of(p["error"], tokens["sunken"][1]))
-    success_soft = (at_luminance_of(p["success"], tokens["sunken"][0]),
-                    at_luminance_of(p["success"], tokens["sunken"][1]))
-    text("danger", p["error"], p["error"], [danger_soft[0]], [danger_soft[1]],
-         "Palette.error at 4.5:1, on its soft chip too")
-    put("dangerSoft", *danger_soft, note="Palette.error at a well's lightness")
-    danger = tokens["danger"]
-    on_danger_dark = readable(danger[1], True, [danger[1]], TEXT)
-    put("onDanger", 0xFFFFFF, on_danger_dark, 0xFFFFFF, readable(on_danger_dark, True, [danger[3]], TEXT_IC),
-        "White in light mode; Palette.error darkened under the light danger in dark")
-    graphic("success", p["success"], p["success"], "Palette.success at 3:1: a done tick")
-    success = tokens["success"]
-    put("onSuccess", 0xFFFFFF, readable(success[1], True, [success[1]], TEXT), 0xFFFFFF,
-        readable(success[1], True, [success[3]], TEXT_IC),
-        "White in light mode; Palette.success darkened on the light success in dark: Done's tick")
-    text("successText", p["success"], p["success"], [success_soft[0]], [success_soft[1]],
-         "Palette.success at 4.5:1, on its soft chip too")
-    put("successSoft", *success_soft, note="Palette.success at a well's lightness")
-    graphic("amber", p["warning"], p["warning"], "Palette.warning at 3:1: medium priority")
-
-    # The tray and bulk bar: a dark slab in both appearances, white words on it.
-    put("tray", p["surface"], dark_well, note="Palette.surface / a dark well: the tray and the bulk bar")
-    put("onTray", p["textPrimary"], p["textPrimary"], note="Palette.textPrimary: words on the tray")
-
-    # A ring's gradient: the brand between its two collection neighbours, as rings.
-    below, above = (ITEMS - 1) // 2, ITEMS // 2
-    graphic("ringStart", p[f"lightItem{below}"], p[f"item{below}"],
-            f"Palette.lightItem{below} / Palette.item{below} at 3:1: a ring's start")
-    graphic("ringEnd", p[f"lightItem{above}"], p[f"item{above}"],
-            f"Palette.lightItem{above} / Palette.item{above} at 3:1: a ring's end")
-
-    # The shadow light mode casts: the palette's near-black.
-    put("warmShadow", p["surface"], p["surface"], note="Palette.surface: the light mode's shadows")
-
-    # Heatmap's empty day with Increase Contrast: a layer darker (light) or lighter (dark).
-    def darken_layer(hex_, step_de):
-        h, s, b = colorsys.rgb_to_hsv(*rgb(hex_))
-        current = hex_
-        while delta_e(current, hex_) < step_de:
-            b -= 0.005
-            current = hsb(h, s, b)
-        return current
-    put("heatEmpty", tokens["sunken"][0], hairline_dark, darken_layer(tokens["sunken"][0], layer),
-        lift(hairline_dark, layer), "A heatmap's empty day: a well, a layer apart with Increase Contrast")
-
-    # The analogous collection: app-defined sets.
-    for i in range(ITEMS):
-        fill(f"item{i}", p[f"lightItem{i}"], p[f"item{i}"], tokens["ink"][0], tokens["ink"][1],
-             f"Palette.lightItem{i} / Palette.item{i} under ink: card and poster fills")
-        text(f"item{i}Text", p[f"lightItem{i}"], p[f"item{i}"],
-             note=f"Palette.lightItem{i} / Palette.item{i} at 4.5:1: the set's glyphs, words and rings")
-
-    return p, tokens, notes, light_bgs, dark_bgs
+def palette_swift():
+    lines = ["// Base colors generated by docs/design/ios-taste/derive_tokens.py --palette.", "",
+             "import SwiftUI", "", "enum Palette {", ""]
+    for name, (value, note) in BASE.items():
+        r, g, b = rgb(value)
+        lines.append(f"    /// {note}")
+        lines.append(f"    static let {name} = Color(.sRGB, red: {r:.4f}, green: {g:.4f}, blue: {b:.4f})  // #{value:06x}")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
 
 
 def swift(tokens, notes):
@@ -322,16 +272,48 @@ def swift(tokens, notes):
     return "\n".join(lines)
 
 
+def tints_swift():
+    lines = []
+    for name, ((lc, la), (dc, da), (ila, ida), note) in TINTS.items():
+        lines.append(f"        /// {note}")
+        lines.append(f"        static let {name} = OLTint(light: 0x{lc:06X}, {la}, dark: 0x{dc:06X}, {da}, "
+                     f"increased: {ila}, {ida})")
+    return "\n".join(lines)
+
+
+def splice(text, marker, body):
+    pattern = re.compile(rf"(// BEGIN GENERATED {marker}[^\n]*\n).*?([ \t]*// END GENERATED {marker})", re.S)
+    if not pattern.search(text):
+        raise SystemExit(f"OLTokens.swift has no GENERATED {marker} markers")
+    return pattern.sub(lambda m: m.group(1) + body + "\n" + m.group(2), text)
+
+
+def write(tokens, notes):
+    (ROOT / "SharediOS/OLPalette.swift").write_text(palette_swift())
+    path = ROOT / "SharediOS/OLTokens.swift"
+    text = splice(path.read_text(), "PAIRS", swift(tokens, notes))
+    path.write_text(splice(text, "TINTS", tints_swift()))
+    print("Wrote SharediOS/OLPalette.swift and SharediOS/OLTokens.swift")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--report", action="store_true")
-    parser.add_argument("--palette", action="store_true", help="print the generator's enum Palette")
+    parser.add_argument("--palette", action="store_true", help="print the base as OLPalette.swift")
+    parser.add_argument("--tints", action="store_true", help="print the OL.Tint literals")
     parser.add_argument("--markdown", action="store_true", help="print the token table for IOS_TASTE.md")
+    parser.add_argument("--write", action="store_true", help="rewrite OLPalette.swift and OLTokens.swift's literals")
     args = parser.parse_args()
     if args.palette:
-        print(palette()[0])
+        print(palette_swift(), end="")
         return
-    p, tokens, notes, light_bgs, dark_bgs = derive()
+    if args.tints:
+        print(tints_swift())
+        return
+    tokens, notes, light_bgs, dark_bgs = derive()
+    if args.write:
+        write(tokens, notes)
+        return
     if args.markdown:
         print("| Token | Light | Dark | Increased light | Increased dark | From |")
         print("| --- | --- | --- | --- | --- | --- |")

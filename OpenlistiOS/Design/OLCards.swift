@@ -57,7 +57,7 @@ struct OLListCard: View {
             .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
         }
         // An opaque card lifts under the pointer, in its own corners.
-        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+        .buttonStyle(OLPressStyle(hover: .lift))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityValue(detail ?? "")
@@ -86,7 +86,7 @@ struct OLNewListCard: View {
             .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
         }
         // Lifts as the list cards beside it do.
-        .buttonStyle(OLPressStyle(scale: 0.97, hover: .lift))
+        .buttonStyle(OLPressStyle(hover: .lift))
     }
 }
 
@@ -102,55 +102,6 @@ struct OLListGrid<Content: View>: View {
         let column: GridItem.Size = dynamicTypeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 150)
         LazyVGrid(columns: [GridItem(column, spacing: OLMetrics.cardGap, alignment: .top)], spacing: OLMetrics.cardGap) {
             content
-        }
-    }
-}
-
-// MARK: - C26 List page header
-
-/// The top of a list's page: a grey band from the screen's top edge to 38 pt
-/// under the top bar, and its glyph on a 60 pt tile overlapping the band's
-/// edge by 30. The list's colour is its glyph's, not the band's. The page's
-/// top bar goes inside (`topBar`).
-struct OLListHeaderBand<TopBar: View>: View {
-    let icon: String
-    var accent: ListAccent = .graphite
-    /// Makes the tile a button, which opens the list's Icon & colour.
-    var editAppearance: (() -> Void)?
-    @ViewBuilder var topBar: TopBar
-
-    init(icon: String, accent: ListAccent = .graphite, editAppearance: (() -> Void)? = nil,
-         @ViewBuilder topBar: () -> TopBar) {
-        self.icon = icon
-        self.accent = accent
-        self.editAppearance = editAppearance
-        self.topBar = topBar()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            topBar
-            let tile = OLTile(icon: icon, accent: accent.color, size: 60, raised: true, shadow: .softCard)
-            if let editAppearance {
-                Button(action: editAppearance) {
-                    tile.contentShape(.hoverEffect, .rect(cornerRadius: 16, style: .continuous))
-                }
-                    .buttonStyle(OLPressStyle(hover: .lift))
-                    .accessibilityLabel("Icon & colour")
-                    .accessibilityValue(ListIcon.isSymbolName(icon) ? "" : icon)
-                    .accessibilityIdentifier("list.icon")
-            } else {
-                tile
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .top) {
-            // Far above the top, so the band also fills the status bar and a pull down.
-            OL.band
-                .frame(height: 44 + 38 + 800)
-                .offset(y: -800)
-                .padding(.horizontal, -OLMetrics.gutter)
-                .accessibilityHidden(true)
         }
     }
 }
@@ -203,6 +154,10 @@ struct OLNowCardLine: View {
     let detail: String
     /// A session's list colour, a dot before its detail; nil for a meeting.
     var listColor: Color?
+    /// A session's list's glyph before its detail, in place of the dot, as
+    /// task rows wear it: its emoji, or its symbol in `listAccent`.
+    var listIcon: String?
+    var listAccent: Color = OL.muted
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The label column, which titles line up after: 46 pt at the default
     /// size, growing with the caps' text so "NEXT" never breaks in two.
@@ -243,8 +198,10 @@ struct OLNowCardLine: View {
                 .foregroundStyle(OL.ink)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.leading)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if let listColor {
+            HStack(alignment: .firstTextBaseline, spacing: listIcon == nil ? 6 : 4) {
+                if let listIcon {
+                    OLListGlyph(icon: listIcon, accent: listAccent, size: 12)
+                } else if let listColor {
                     Circle().fill(listColor)
                         .frame(width: 7, height: 7)
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3.5 }
@@ -426,7 +383,7 @@ struct OLEmptyState: View {
                     if let fill { Circle().fill(fill) } else { Circle().fill(OL.surface).olShadow(.card).olDarkRing(Circle()) }
                 }
                 .accessibilityHidden(true)
-            OLTitle(title, size: 28, lineHeight: 32, style: .title)
+            OLTitle(title, size: 28, style: .title)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
             if let message {
@@ -454,14 +411,12 @@ struct OLEmptyState: View {
                 .stroke(tint, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
                 .frame(width: 24, height: 24)
                 .onAppear {
-                    withAnimation(style.animation(.easeOut(duration: 0.35).delay(0.12))) { hasAppeared = true }
+                    withAnimation(style.animation(OLStyle.progress)) { hasAppeared = true }
                 }
         } else {
             Image(systemName: symbol)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(tint)
-                .symbolEffect(.bounce.up, options: .nonRepeating, value: hasAppeared)
-                .onAppear { hasAppeared = true }
         }
     }
 }

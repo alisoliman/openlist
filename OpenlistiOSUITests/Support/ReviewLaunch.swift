@@ -29,35 +29,63 @@ extension XCUIApplication {
         return formatter.string(from: date)
     }
 
+    /// A deadline's day of 2026 as its chip writes it ("30 Oct"), in the
+    /// device's own words (`TaskDeadline.label`).
+    static func fixtureDeadlineDay(month: Int, day: Int) -> String {
+        let calendar = Calendar.current
+        let date = calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = .current
+        formatter.dateFormat = "d MMM"
+        return formatter.string(from: date)
+    }
+
     /// The app in a fresh review session: its own store, media and defaults,
     /// iCloud off, no system notifications, and the iPhone fixture seeded
     /// (Shared/ReviewSession.swift reads the variable in Debug builds only).
     /// `now`, an ISO 8601 date, pins the fixture's clock. The tray keeps each
     /// message until it's dismissed or replaced (`OpenlistTraysStay`), as a
     /// loaded simulator can take longer than a message's seconds to reach it.
-    static func reviewSession(now: String? = mockupNow, environment: [String: String] = [:]) -> XCUIApplication {
+    static func reviewSession(now: String? = mockupNow, environment: [String: String] = [:],
+                              preservingSystemScene: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        // A new runner can initially report a stale .notRunning state for
-        // the target Xcode prepared. Explicitly end it before configuring
-        // this launch, so fixture variables and Dynamic Type arguments apply.
-        app.terminate()
+        if preservingSystemScene {
+            // Activate resolves Xcode's prepared process without replacing it.
+            // If none exists it launches with a disposable fixture. End it as
+            // iOS would, so even this setup leaves SpringBoard's scene intact.
+            app.launchEnvironment = ["OpenlistReviewSession": "UITest-\(UUID().uuidString)"]
+            app.activate()
+            app.terminateAfterGoingHome()
+            ReviewLaunchState.hasResolvedInitialProcess = true
+        } else {
+            app.terminate()
+            if !ReviewLaunchState.hasResolvedInitialProcess {
+                // A fresh runner can report PID 0 for Xcode's prepared app.
+                // Its first launch resolves that process. Use a disposable
+                // fixture so the real session retains its initial undo step.
+                app.launchEnvironment = ["OpenlistReviewSession": "UITest-\(UUID().uuidString)"]
+                app.launch()
+                app.terminate()
+                ReviewLaunchState.hasResolvedInitialProcess = true
+            }
+        }
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "The previous app instance must end before configuring a review session")
         var variables = ["OpenlistReviewSession": "UITest-\(UUID().uuidString)", "OpenlistTraysStay": "1"]
         if let now { variables["OpenlistFixtureNow"] = now }
         variables.merge(environment) { _, supplied in supplied }
         app.launchEnvironment = variables
-        if !ReviewLaunchState.hasResolvedInitialProcess {
-            // Xcode can leave its prepared app running while a fresh UI
-            // runner reports PID 0. The first launch resolves that process
-            // but may only activate it, ignoring this session's environment.
-            // Once its PID is known, terminate it so the caller's launch
-            // applies the fixture, route and any accessibility arguments.
-            app.launch()
-            app.terminate()
-            XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
-            ReviewLaunchState.hasResolvedInitialProcess = true
-        }
         return app
+    }
+
+    /// Used only when checking restoration of an actual background scene.
+    func terminateAfterGoingHome(file: StaticString = #filePath, line: UInt = #line) {
+        XCUIDevice.shared.press(.home)
+        guard wait(for: .runningBackgroundSuspended, timeout: 10) || state == .runningBackground else {
+            XCTFail("The app must be in the background before the system ends it", file: file, line: line)
+            return
+        }
+        terminate()
     }
 
     /// A screen by its route's identifier ("screen.today"), whatever its type.
@@ -65,9 +93,62 @@ extension XCUIApplication {
         descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    /// One of the dock's buttons: "today", "inbox", "lists" or "capture".
+    /// One of the dock's buttons: "today", "lists", "calendar" or "capture".
     func dock(_ item: String) -> XCUIElement {
         buttons["dock.\(item)"]
+    }
+
+    /// The Inbox, the first card in Lists.
+    func openInbox(file: StaticString = #filePath, line: UInt = #line) {
+        dock("lists").tap()
+        waitForScreen("screen.lists", file: file, line: line)
+        buttons["lists.inbox"].tap()
+        waitForScreen("screen.inbox", file: file, line: line)
+    }
+
+    /// An item of a page's ⋯ menu (`today.options`,
+    /// `list.options`, `inbox.more`), by its title.
+    func pickFromMenu(_ menu: String, _ item: String, file: StaticString = #filePath, line: UInt = #line) {
+        buttons[menu].tap()
+        // The menu's item, not a button of the page under it by the same
+        // name (the dock's Lists): the menu is drawn last, over the page.
+        let matches = buttons.matching(NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH 'dock.')", item))
+        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 5), "\(menu) has no \(item)", file: file, line: line)
+        let choice = matches.allElementsBoundByIndex.last(where: \.isHittable) ?? matches.firstMatch
+        choice.tap()
+    }
+
+    /// Waits for the Inbox's ink button to say how many captures wait:
+    /// "File 6 tasks".
+    @discardableResult
+    func waitForInboxToFile(_ count: Int, timeout: TimeInterval = 5) -> Bool {
+        let label = count == 1 ? "File 1 task" : "File \(count) tasks"
+        let said = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: buttons["inbox.triage"])
+        return XCTWaiter().wait(for: [said], timeout: timeout) == .completed
+    }
+
+    /// Today's hours: Calendar, then today's name, which zooms into them.
+    @discardableResult
+    func openHours(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        dock("calendar").tap()
+        waitForScreen("screen.calendar", file: file, line: line)
+        buttons["calendar.day.0"].tap()
+        return waitForScreen("screen.timeline", file: file, line: line)
+    }
+
+    /// Puts an open menu away, as a tap beside it does.
+    func dismissMenu() {
+        // Low and to the left, clear of the menu hung from a ⋯ at the top
+        // right; the tap that puts a menu away goes no further.
+        coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.85)).tap()
+    }
+
+    /// Settings, from Today's ⋯.
+    func openSettings(file: StaticString = #filePath, line: UInt = #line) {
+        dock("today").tap()
+        waitForScreen("screen.today", file: file, line: line)
+        pickFromMenu("today.options", "Settings", file: file, line: line)
+        waitForScreen("screen.settings", file: file, line: line)
     }
 
     /// Waits for `identifier`'s screen, failing the test with its name if it

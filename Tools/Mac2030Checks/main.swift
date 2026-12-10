@@ -1,0 +1,1082 @@
+import AppKit
+import Foundation
+import SwiftData
+
+// The Mac's 2030 milestone 3 through the app's own Workbench: the Calendar's
+// hours, free time and Plan, Focus's pomodoro over the work session, and the
+// rest of the milestone's surfaces as they land. Built with the whole app
+// target, as the today suite is (WidgetWorkbenchChecks/Support.swift stands
+// in for the entry point and the MCP package).
+
+var checks = 0
+func check(_ value: @autoclosure () -> Bool, _ message: String) {
+    checks += 1
+    guard value() else { fatalError("FAIL: \(message)") }
+}
+
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = .current
+calendar.firstWeekday = 2
+func at(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+    calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+}
+func span(_ start: Date, _ minutes: Int) -> DateInterval { DateInterval(start: start, duration: TimeInterval(minutes * 60)) }
+
+// MARK: - The Calendar's sums
+
+// Saturday 5 December 2026, 13:40, the artboard's moment.
+let saturday = at(2026, 12, 5, 13, 40)
+let dayEnd = at(2026, 12, 5, 17, 30)
+check(CalendarFreeTime.window(now: saturday, busy: [span(at(2026, 12, 5, 14), 60)], dayEnd: dayEnd)
+      == DateInterval(start: saturday, end: at(2026, 12, 5, 14)), "free until the next meeting: Free until 14:00")
+check(CalendarFreeTime.label(DateInterval(start: saturday, end: at(2026, 12, 5, 14)), now: saturday) == "Free until 14:00",
+      "the card says it as the design does")
+let pushed = CalendarFreeTime.window(now: saturday, busy: [span(at(2026, 12, 5, 13), 60), span(at(2026, 12, 5, 14), 30),
+                                                           span(at(2026, 12, 5, 16), 30)], dayEnd: dayEnd)
+check(pushed == DateInterval(start: at(2026, 12, 5, 14, 30), end: at(2026, 12, 5, 16)),
+      "busy now, and busy straight after, push the free time on")
+check(pushed.map { CalendarFreeTime.label($0, now: saturday) } == "Free 14:30–16:00", "a later stretch names both ends")
+check(CalendarFreeTime.window(now: saturday, busy: [span(at(2026, 12, 5, 13), 300)], dayEnd: dayEnd) == nil,
+      "no free time left today offers nothing")
+check(CalendarFreeTime.window(now: saturday, busy: [], dayEnd: dayEnd)?.end == dayEnd, "with nothing on, free until the day's hours end")
+
+let nineToFive = [AvailabilityWindow(startMinute: 9 * 60, endMinute: 17 * 60 + 30)]
+check(CalendarFreeTime.hourRange(windows: nineToFive, items: [], now: nil, calendar: calendar) == 9...18,
+      "working hours 09:00–17:30 draw 09:00 to 18:00, as the artboard")
+check(CalendarFreeTime.hourRange(windows: [AvailabilityWindow(startMinute: 540, endMinute: 1020)], items: [], now: nil,
+                                 calendar: calendar) == 9...18, "and 17:00 keeps a row for its last hour")
+check(CalendarFreeTime.hourRange(windows: nineToFive, items: [(at(2026, 12, 5, 7, 30), at(2026, 12, 5, 8))], now: at(2026, 12, 5, 20, 10),
+                                 calendar: calendar) == 7...21, "stretched to an early meeting and to the evening's now line")
+check(CalendarFreeTime.hourRange(windows: [], items: [], now: nil, calendar: calendar) == 9...18, "no hours fall back to the design's")
+var profile = AvailabilityProfile.workDefault
+profile.weekly[6] = [AvailabilityWindow(startMinute: 9 * 60, endMinute: 17 * 60 + 30)]
+check(CalendarFreeTime.workingHours(profile) == "09:00–17:30", "the footnote's working hours: earliest start to latest end")
+check(CalendarFreeTime.workingHours(AvailabilityProfile(weekly: [:])) == nil, "none, and the footnote leaves them out")
+check(CalendarFreeTime.estimate(15) == "15 min" && CalendarFreeTime.estimate(60) == "1 h" && CalendarFreeTime.estimate(90) == "1 h 30 min",
+      "estimates as Not planned yet says them")
+let week = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: at(2026, 11, 30))! }
+check(CalendarFreeTime.month(of: week, calendar: calendar) == "December", "a week from Monday 30 November is December")
+
+// MARK: - The app
+
+_ = NSApplication.shared
+
+let directory = URL(fileURLWithPath: CommandLine.arguments[1])
+let schema = Schema([TaskList.self, Block.self, SidebarSection.self, TaskLabel.self, Attachment.self, ActivityEvent.self,
+                     WorkSession.self, CompletionRecord.self, SchedulePlacement.self])
+let configuration = ModelConfiguration(schema: schema, url: directory.appendingPathComponent("Mac2030.store"), cloudKitDatabase: .none)
+let container = try ModelContainer(for: schema, configurations: [configuration])
+let store = Store(context: container.mainContext)
+store.bootstrap()
+let defaults = ReviewSession.defaults
+defer { defaults.removePersistentDomain(forName: ReviewSession.suiteName) }
+let coordinator = CalendarCoordinator(store: store, defaults: defaults,
+                                      externalCalendars: ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: []))
+coordinator.bootstrap(now: .now, monitorsEnabled: false)
+let workbench = Workbench(store: store, navigator: Navigator(defaults: defaults), settings: AppSettings(defaults: defaults),
+                          calendar: coordinator, defaults: defaults)
+let undoManager = UndoManager()
+workbench.undoManager = undoManager
+workbench.installCompletionUndo()
+
+let home = store.createList(title: "Home", icon: "🏡", accent: .green, in: store.defaultSection())
+var nextIndex = 0.0
+func task(_ title: String, in list: TaskList = home, parent: Block? = nil) -> Block {
+    nextIndex += 1
+    let task = Block(kind: .task, text: title, listID: list.id, parentID: parent?.id, sortIndex: nextIndex)
+    store.context.insert(task)
+    store.save()
+    return task
+}
+func spin(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+// MARK: - Zoom
+
+workbench.calendarHourHeight = NXCal.hourHeight
+workbench.zoomCalendar(by: 1)
+check(workbench.calendarHourHeight == NXCal.hourHeight * 1.25, "⌘+ makes the hours a step taller")
+for _ in 0..<20 { workbench.zoomCalendar(by: 1) }
+check(workbench.calendarHourHeight == NXCal.hourHeights.upperBound, "no taller than the most a pinch reaches")
+for _ in 0..<40 { workbench.zoomCalendar(by: -1) }
+check(workbench.calendarHourHeight == NXCal.hourHeights.lowerBound, "⌘− no shorter than the least")
+check(Workbench.clampHourHeight(.infinity) == NXCal.hourHeights.upperBound && Workbench.clampHourHeight(-4) == NXCal.hourHeights.lowerBound,
+      "a pinch's height is kept within them")
+
+// MARK: - Focus
+
+let essay = task("Draft the engineering excellence proposal")
+let first = task("Collect the team's pain points", parent: essay)
+_ = task("Pick three pillars", parent: essay)
+store.toggleCompletion(first)
+store.save()
+
+check(Pomodoro.clock(18 * 60 + 42) == "18:42" && Pomodoro.clock(0.2) == "0:01" && Pomodoro.clock(0) == "0:00",
+      "the timer's words, rounded up so 0:00 is the end")
+let artboardRound = Pomodoro.at(recorded: 31 * 60 + 18, running: false, breakSince: nil, now: .now)
+check(artboardRound.spoken(at: .now) == "18 minutes 42 seconds left of a 25-minute pomodoro", "the ring's label, as the design's")
+check(artboardRound.next(at: .now) == "then a 5-min break", "a round says what follows it")
+check(Pomodoro.at(recorded: 80 * 60, running: true, breakSince: nil, now: .now).next(at: .now) == "last round", "the fourth is the last")
+let allRun = Pomodoro.at(recorded: 100 * 60, running: true, breakSince: nil, now: .now)
+check(allRun.next(at: .now) == "all 4 rounds done" && allRun.spoken(at: .now) == "All 4 pomodoros done",
+      "and once it has run, it says so")
+
+/// The round, the phase and the time left, as words to compare.
+func shown(_ clock: Pomodoro?, at moment: Date) -> String? {
+    clock.map { clock in
+        (clock.phase == .rest ? "break after \(clock.round)" : "round \(clock.round)") + (clock.isPaused ? " paused" : "")
+            + " " + Pomodoro.clock(clock.remaining(at: moment))
+    }
+}
+/// What Focus shows at `moment`.
+func focusShows(at moment: Date) -> String? { shown(workbench.focus?.clock(at: moment), at: moment) }
+/// What the widgets (and, through the synced work, the iPhone) show at
+/// `moment`, from the snapshot the Mac publishes.
+let publisher = WidgetSnapshotPublisher(store: store, sources: WidgetSnapshotSources.live(
+    calendar: coordinator, settings: workbench.settings, libraryID: nil, isAppActive: { true }))
+func widgetsShow(at moment: Date) -> String? { shown(publisher.buildSnapshot(now: moment).work?.pomodoro(at: moment), at: moment) }
+func lastPauseReason(_ task: Block) -> String? {
+    store.workSessions(taskID: task.id).lastPause?.pauseReason
+}
+
+// The work's own times, three hours back, so nothing this sets runs out
+// while the checks run: Focus reads the work at the moment each step names.
+let focusBase = Date.now.addingTimeInterval(-3 * 3600)
+func minute(_ minutes: Double) -> Date { focusBase.addingTimeInterval(minutes * 60) }
+
+check(coordinator.start(task: essay, now: minute(0)), "(work on the essay since minute 0)")
+workbench.openFocus(on: essay.id, now: minute(10))
+check(workbench.focus?.taskID == essay.id && coordinator.activeSession?.taskID == essay.id && workbench.focus?.shrunk == false,
+      "Focus opens on the work's task, over the window")
+check(focusShows(at: minute(10)) == "round 1 15:00", "opened ten minutes into the work, Focus has 15:00 left of round one")
+check(widgetsShow(at: minute(10)) == "round 1 15:00", "as the widgets do, from the same work")
+check(focusShows(at: minute(11)) == "round 1 14:00", "and it runs on with the work")
+workbench.toggleFocusPause(now: minute(11))
+check(workbench.focus?.isRunning == false && coordinator.activeSession == nil && lastPauseReason(essay) == "Paused",
+      "Pause stops the work, and the clock with it")
+check(focusShows(at: minute(20)) == "round 1 paused 14:00" && widgetsShow(at: minute(20)) == focusShows(at: minute(20)),
+      "paused, the time left doesn't move, here or on the widgets")
+check(workbench.focus?.canSkip(at: minute(20)) == false, "and there's no break to skip to while it's paused")
+workbench.toggleFocusPause(now: minute(20))
+check(workbench.focus?.isRunning == true && coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(20)) == "round 1 14:00",
+      "Play sets the work going again from where it stopped")
+
+// Skip to break, and back.
+workbench.skipFocusPhase(now: minute(21))
+check(coordinator.activeSession == nil && lastPauseReason(essay) == Pomodoro.breakReason,
+      "Skip to break pauses the work for a break")
+check(publisher.buildSnapshot(now: minute(21)).work?.breakSince == minute(21), "which the widget snapshot carries as breakSince")
+check(focusShows(at: minute(21)) == "break after 0 5:00" && widgetsShow(at: minute(21)) == "break after 0 5:00",
+      "a five-minute break, here and on the widgets, though round one isn't done")
+check(workbench.focus?.clock(at: minute(21)).next(at: minute(21)) == "break · then round 1 of 4", "after it, round one goes on")
+check(focusShows(at: minute(23)) == "break after 0 3:00" && workbench.focus?.isRunning == false, "the break counts down")
+check(focusShows(at: minute(27)) == "round 1 paused 13:00" && widgetsShow(at: minute(27)) == "round 1 paused 13:00",
+      "and Focus's own clock has round one held at 13:00 after it, as the widgets read it, not at 25:00")
+workbench.checkFocus()
+check(workbench.focus != nil, "a break's paused work keeps Focus open")
+workbench.skipFocusPhase(now: minute(23))
+check(coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(23)) == "round 1 13:00"
+      && widgetsShow(at: minute(23)) == "round 1 13:00", "Skip break sets the work going, on the round the break cut short")
+workbench.skipFocusPhase(now: minute(24))
+workbench.toggleFocusPause(now: minute(25))
+check(coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(25)) == "round 1 12:00",
+      "Play on a break ends it early too")
+
+// A round's end: its break, then the round after it.
+let firstRound = workbench.focus!.pomodoro
+check(firstRound.end == minute(37), "round one ends 25 minutes of work in")
+workbench.focusRoundEnded(firstRound, now: firstRound.end.addingTimeInterval(-0.0004))
+check(lastPauseReason(essay) == Pomodoro.breakReason && focusShows(at: minute(37)) == "break after 1 5:00"
+      && widgetsShow(at: minute(37)) == "break after 1 5:00", "a round's end is its break, even a hair early")
+let firstBreak = workbench.focus!.pomodoro
+check(workbench.focus?.clock(at: minute(37)).next(at: minute(37)) == "break · then round 2 of 4", "then round two")
+workbench.focusBreakEnded(firstBreak, now: firstBreak.end)
+let afterBreak = firstBreak.advanced(to: firstBreak.end)
+check(coordinator.activeSession?.taskID == essay.id && workbench.focus?.isRunning == true,
+      "the break running out sets the work going again")
+check(workbench.focus.map { $0.pomodoro.round == afterBreak.round && $0.pomodoro.phase == afterBreak.phase
+          && $0.pomodoro.remaining(at: minute(42)) == afterBreak.remaining(at: minute(42)) } == true
+      && focusShows(at: minute(42)) == "round 2 25:00" && widgetsShow(at: minute(42)) == "round 2 25:00",
+      "into the round Pomodoro.advanced has after it, at 25:00")
+
+// Round two to its break; one that runs out with nobody here waits.
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(67))
+let secondBreak = workbench.focus!.pomodoro
+check(secondBreak.phase == .rest && secondBreak.round == 2, "round two's end is its break")
+workbench.focusBreakEnded(secondBreak, now: minute(82))
+check(coordinator.activeSession == nil && focusShows(at: minute(82)) == "round 3 paused 25:00"
+      && widgetsShow(at: minute(82)) == "round 3 paused 25:00",
+      "a break that ran out while the Mac slept leaves round three held, as the widgets show it")
+workbench.toggleFocusPause(now: minute(82))
+check(focusShows(at: minute(82)) == "round 3 25:00", "until Play")
+
+// Past the fourth round.
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(107))
+workbench.focusBreakEnded(workbench.focus!.pomodoro, now: minute(112))
+check(focusShows(at: minute(112)) == "round 4 25:00" && workbench.focus?.clock(at: minute(112)).next(at: minute(112)) == "last round",
+      "the fourth round, the last")
+let lastRound = workbench.focus!.pomodoro
+workbench.focusRoundEnded(lastRound, now: lastRound.end)
+check(workbench.focus != nil && coordinator.activeSession == nil && workbench.tray?.text == "Focus done · 4 rounds",
+      "after the fourth round the work pauses, and Focus says it's done")
+check(focusShows(at: minute(140)) == "round 4 paused 0:00" && widgetsShow(at: minute(140)) == "round 4 paused 0:00"
+      && workbench.focus?.clock(at: minute(140)).isFinished(at: minute(140)) == true,
+      "and shows what Pomodoro does: the fourth round, run")
+check(workbench.focus?.canSkip(at: minute(140)) == false, "with nothing to skip to")
+workbench.toggleFocusPause(now: minute(140))
+check(coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(141)) == "round 4 0:00"
+      && widgetsShow(at: minute(141)) == "round 4 0:00", "Play records on past it, still the fourth, run")
+workbench.endFocus()
+check(workbench.focus == nil && coordinator.activeSession == nil && workbench.workTask == nil, "Stop ends the work and Focus")
+let overtime = task("Review the onboarding guide")
+check(coordinator.start(task: overtime, now: minute(0)), "(work on the guide since minute 0)")
+workbench.openFocus(on: overtime.id, now: minute(110))
+check(focusShows(at: minute(110)) == "round 4 0:00" && workbench.focus?.clock(at: minute(110)).next(at: minute(110)) == "all 4 rounds done",
+      "Focus opened on work past four rounds shows them run")
+workbench.endFocus()
+
+// Another device's work during a break: its end leaves the work be.
+let launch = task("Sketch the launch plan")
+check(coordinator.start(task: launch, now: minute(0)), "(work on the launch plan since minute 0)")
+workbench.openFocus(on: launch.id, now: minute(10))
+workbench.skipFocusPhase(now: minute(12))
+let launchBreak = workbench.focus!.pomodoro
+check(launchBreak.phase == .rest && launchBreak.end == minute(17), "(a break from minute 12)")
+let phone = WorkSession(task: launch, deviceID: "iPhone", startedAt: minute(13))
+phone.endedAt = minute(15)
+phone.lastHeartbeatAt = minute(15)
+phone.pauseReason = "Paused"
+store.context.insert(phone)
+store.save()
+workbench.scheduleFocusSync()
+spin(0.1)
+check(focusShows(at: minute(16)) == "round 1 paused 11:00" && widgetsShow(at: minute(16)) == "round 1 paused 11:00",
+      "two minutes the iPhone recorded and paused reach Focus: the break is over, round one held")
+workbench.focusBreakEnded(launchBreak, now: minute(17))
+check(coordinator.activeSession == nil && focusShows(at: minute(17)) == "round 1 paused 11:00",
+      "and the break's end, as it was set, doesn't start the work again")
+let laterPause = WorkSession(task: launch, deviceID: "iPhone", startedAt: minute(14))
+laterPause.endedAt = minute(15)
+check([phone, laterPause].lastPause === laterPause && [laterPause, phone].lastPause === laterPause,
+      "of two pauses that ended together, the later start's stands")
+laterPause.endedAt = minute(14.5)
+check([phone, laterPause].lastPause === phone, "otherwise the one that ended last, whenever it started")
+workbench.endFocus()
+
+// Work stopped during a break: the break's end doesn't start it again.
+let stopped = task("Draft the hiring rubric")
+check(coordinator.start(task: stopped, now: minute(0)), "(work on the rubric since minute 0)")
+workbench.openFocus(on: stopped.id, now: minute(10))
+workbench.skipFocusPhase(now: minute(12))
+let stoppedBreak = workbench.focus!.pomodoro
+coordinator.dismissResume()
+workbench.focusBreakEnded(stoppedBreak, now: minute(17))
+check(coordinator.activeSession == nil, "work stopped during its break stays stopped when the break ends")
+workbench.endFocus()
+
+// A round's end the Mac slept through is the calendar's to settle.
+let review = task("Outline the design review")
+check(coordinator.start(task: review, now: minute(0)), "(work on the design review since minute 0)")
+workbench.openFocus(on: review.id, now: minute(5))
+let sleptRound = workbench.focus!.pomodoro
+check(sleptRound.end == minute(25), "(round one ends at minute 25)")
+workbench.focusRoundEnded(sleptRound, now: minute(27))
+check(coordinator.activeSession?.taskID == review.id && lastPauseReason(review) == nil,
+      "a round's end that went by two minutes ago doesn't pause the work as a break")
+check(focusShows(at: minute(27)) == "round 2 23:00" && widgetsShow(at: minute(27)) == "round 2 23:00",
+      "Focus reads the work again instead, as the widgets do")
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(50.5))
+check(lastPauseReason(review) == Pomodoro.breakReason, "one that's only just gone by is still its break")
+workbench.endFocus()
+
+// Shrunk to the menu bar and back; opened again on its task, as it was.
+let offsite = task("Plan the team offsite")
+check(coordinator.start(task: offsite, now: minute(150)), "(work on the offsite)")
+workbench.openFocus(on: offsite.id, now: minute(150))
+workbench.shrinkFocus()
+check(workbench.focus?.shrunk == true, "Shrink to menu bar keeps it running out of the window")
+workbench.expandFocus()
+check(workbench.focus?.shrunk == false, "and the menu bar brings it back")
+workbench.shrinkFocus()
+let shrunkClock = workbench.focus?.pomodoro
+workbench.openFocus(on: offsite.id, now: minute(151))
+check(workbench.focus?.shrunk == false && workbench.focus?.pomodoro == shrunkClock, "Focus on the same task again comes back as it was")
+// A pause made elsewhere (the notch, the menu bar, the Mac sleeping) stops the clock, and work going on starts it.
+coordinator.pause(reason: "Mac slept", now: minute(152))
+workbench.syncFocusWithWork(now: minute(152))
+check(workbench.focus?.isRunning == false && focusShows(at: minute(152)) == "round 1 paused 23:00",
+      "work paused elsewhere pauses Focus's clock")
+check(focusShows(at: minute(170)) == "round 1 paused 23:00" && widgetsShow(at: minute(170)) == "round 1 paused 23:00",
+      "and it holds while the work does")
+check(coordinator.start(task: offsite, now: minute(170)), "(the work goes on)")
+workbench.syncFocusWithWork(now: minute(170))
+check(workbench.focus?.isRunning == true && focusShows(at: minute(170)) == "round 1 23:00", "work going on starts it again")
+// Kept across launches.
+check(workbench.savedFocus?.taskID == offsite.id, "Focus is kept as it runs")
+workbench.stopWork()
+workbench.syncFocusWithWork(now: minute(171))
+check(workbench.focus == nil && workbench.savedFocus == nil, "and forgotten once the work stops")
+// A relaunch finds the work kept, paused: Focus comes back on its round and time.
+let hiringPlan = task("Draft the hiring plan")
+check(coordinator.start(task: hiringPlan, now: minute(180)), "(six minutes of work on the hiring plan)")
+coordinator.pause(reason: "Openlist closed", now: minute(186))
+workbench.restoreFocus(from: NXFocus.Saved(taskID: hiringPlan.id, savedAt: minute(186)), now: minute(200))
+check(workbench.focus?.shrunk == true && workbench.focus?.isRunning == false && focusShows(at: minute(200)) == "round 1 paused 19:00"
+      && widgetsShow(at: minute(200)) == "round 1 paused 19:00", "a relaunch brings back its round and time from the work, paused in the menu bar")
+workbench.endFocus()
+// Focus kept by an earlier version, with a clock of its own, is forgotten.
+check(coordinator.start(task: essay, now: minute(210)), "(work on the essay)")
+defaults.set(Data(#"{"focus":{"taskID":"\#(essay.id.uuidString)","round":2,"phase":"focus","banked":60,"shrunk":true},"savedAt":0}"#.utf8),
+             forKey: NXFocus.Saved.key)
+check(workbench.savedFocus == nil, "Focus an earlier version kept doesn't read")
+workbench.restoreFocus(from: workbench.savedFocus)
+check(workbench.focus == nil && defaults.data(forKey: NXFocus.Saved.key) == nil, "and is forgotten, not restored")
+workbench.stopWork()
+let shelved = store.createList(title: "Shelved", icon: "📦", accent: .brown, in: store.defaultSection())
+shelved.isArchived = true
+let shelvedTask = task("In an archived list", in: shelved)
+workbench.openFocus(on: shelvedTask.id)
+check(workbench.focus == nil, "work that can't start opens no Focus")
+workbench.restoreFocus(from: NXFocus.Saved(taskID: shelvedTask.id, savedAt: .now))
+check(workbench.focus == nil, "nor comes back on a task in an archived list")
+
+workbench.openFocus(on: essay.id)
+workbench.shrinkFocus()
+workbench.stopWork()
+workbench.checkFocus()
+check(workbench.focus == nil, "work stopped from the notch ends Focus, shrunk or not")
+let done = task("Already done")
+store.toggleCompletion(done)
+store.save()
+workbench.openFocus(on: done.id)
+check(workbench.focus == nil, "a done task opens no Focus")
+spin(0.2)
+
+// MARK: - Agent changes on Today
+
+let log = AgentChangeLog(store: store, fileURL: nil)
+let todayStart = Calendar.current.startOfDay(for: .now)
+let added = task("Pick two pilot teams")
+store.setDueDate(Calendar.current.date(byAdding: .day, value: 9, to: todayStart), for: added)
+log.record(.added, taskID: added.id, title: added.text, agent: "Claude", before: nil, after: AgentTaskState(added))
+let flights = task("Book Lisbon flights")
+store.setDueDate(todayStart, for: flights)
+let flightsBefore = AgentTaskState(flights)
+let tuesday = Calendar.current.date(byAdding: .day, value: 3, to: todayStart)!
+store.setDueDate(tuesday, for: flights)
+log.record(.moved, taskID: flights.id, title: flights.text, agent: "Claude", before: flightsBefore, after: AgentTaskState(flights))
+check(log.review?.summary == "Claude added 1 task and moved 1", "the banner's words")
+let movedWords = NXAgentWords.when(log.change(for: flights.id)!, task: flights, now: .now)
+check(movedWords.before == "Today" && movedWords.after == TaskWhen.day(tuesday).label(now: .now),
+      "a moved row says Today → its new day")
+check(NXAgentWords.when(log.change(for: added.id)!, task: added, now: .now).before == nil, "an added row says only its day")
+let wordsLog = AgentChangeLog(store: store, fileURL: nil)
+let unscheduled = task("Sort the receipts")
+store.setDueDate(todayStart, for: unscheduled)
+let undatedBefore = AgentTaskState(unscheduled)
+store.setDueDate(nil, for: unscheduled)
+wordsLog.record(.moved, taskID: unscheduled.id, title: unscheduled.text, agent: "Claude", before: undatedBefore,
+                after: AgentTaskState(unscheduled))
+let undated = NXAgentWords.when(wordsLog.change(for: unscheduled.id)!, task: unscheduled, now: .now)
+check(undated.before != nil && undated.after == nil, "a move to no day strikes the old day and names no new one")
+check(NXAgentWords.label(nil, now: .now) == nil && NXAgentWords.label(.someday, now: .now) == "Someday",
+      "no day says nothing; Someday says Someday")
+check(NextInboxScreen.countText(3) == "3 captures to file" && NextInboxScreen.countText(0, meetings: 1) == "1 meeting to file"
+      && NextInboxScreen.countText(1, meetings: 2) == "1 capture and 2 meetings to file" && NextInboxScreen.countText(0) == "Nothing to file",
+      "the Inbox counts its meetings beside its captures")
+check(NXAgentBanner.ago(Date.now.addingTimeInterval(-125), now: .now) == "2 min ago"
+      && NXAgentBanner.ago(Date.now, now: .now) == "just now", "and when it happened")
+check(log.undo(log.change(for: flights.id)!.id) && flights.dueDate == todayStart, "Undo this puts the day back")
+check(log.review?.summary == "Claude added 1 task", "and the banner's count goes down")
+log.keep()
+check(log.review == nil && store.block(id: added.id) != nil, "Keep ends the review and keeps what was added")
+
+// MARK: - Suggested steps
+
+let offer = NXStepOffer()
+offer.assumesAvailable = true
+var asked: [String] = []
+offer.suggest = { title, _ in
+    asked.append(title)
+    try? await Task.sleep(for: .milliseconds(80))
+    return ["Book flights", "Find a place in Alfama", "Pack"]
+}
+let trip = task("Lisbon trip")
+offer.ask(.task(trip.id), title: "Lisbon tr", after: 0.05)
+offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
+spin(0.5)
+check(asked == ["Lisbon trip"], "typing on asks again, and the half-typed title is never asked")
+check(offer.shows(.task(trip.id)) && offer.steps.map(\.text) == ["Book flights", "Find a place in Alfama", "Pack"],
+      "the steps arrive for the task")
+var keptSteps: [String] = []
+offer.keep(offer.steps[0].id) { keptSteps.append($0) }
+check(keptSteps == ["Book flights"] && offer.steps[0].kept, "✓ adds the step and turns its ring solid")
+offer.settle(offer.steps[0].id)
+check(offer.steps.count == 2, "then it leaves the offer, a task of its own")
+offer.dismiss(offer.steps[0].id)
+check(offer.steps.map(\.text) == ["Pack"], "× takes a step away")
+offer.keepAll { keptSteps.append($0) }
+check(keptSteps == ["Book flights", "Pack"] && !offer.shows(.task(trip.id)), "Keep all adds the rest and ends the offer")
+offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
+spin(0.3)
+offer.dismissAll()
+offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
+spin(0.3)
+check(!offer.shows(.task(trip.id)), "Dismiss doesn't offer the same title again")
+offer.ask(.list(home.id), title: "Garden", after: 0.05)
+offer.cancel(.list(home.id))
+spin(0.3)
+check(!offer.shows(.list(home.id)) && !asked.contains("Garden"), "leaving stops the request before the model is asked")
+offer.assumesAvailable = false
+if !StepSuggester.isAvailable() {
+    offer.ask(.task(trip.id), title: "Plan the move", after: 0.05)
+    spin(0.2)
+    check(!offer.shows(.task(trip.id)), "without Apple Intelligence nothing is offered")
+}
+workbench.addSuggestedStep("Book flights", to: .task(trip.id))
+check(store.children(of: trip.id, listID: home.id).map(\.text) == ["Book flights"], "a kept step becomes the task's step")
+workbench.addSuggestedStep("Water the herbs", to: .list(home.id))
+check(store.children(of: nil, listID: home.id).last?.text == "Water the herbs", "and a list's, a task at its end")
+check(StepSuggester.suggestsSteps(forTask: "Plan the Lisbon trip") && !StepSuggester.suggestsSteps(forTask: "Call the notary"),
+      "a title that reads like a project gets steps; a single action doesn't")
+
+// MARK: - Meeting notes
+
+let meetingStart = Date.now.addingTimeInterval(-3600)
+let friday = Calendar.current.date(byAdding: .day, value: 6, to: todayStart)!
+let heard = MeetingNotes(title: "SE community sync", summary: "Two teams pilot the scorecard in January.",
+                         actionItems: [.init(title: "Draft the excellence proposal", day: friday),
+                                       .init(title: "Move demos to alternate Thursdays", day: nil)],
+                         transcript: "One. Two. Three. Four. Five. Six.", startedAt: meetingStart, duration: 32 * 60, usedIntelligence: true)
+let meetingDoc = store.createMeeting(from: heard, deviceID: "this-mac", yourNotes: "Keep to five measures.")!
+check(meetingDoc.waitsInInbox && meetingDoc.title == "SE community sync" && meetingDoc.summary == heard.summary,
+      "the notes are a document named for the meeting, waiting in the Inbox, its summary the document's")
+check(meetingDoc.meeting?.eyebrow(thisDevice: "this-mac", waitsInInbox: true) == "Meeting · 32 min · recorded on this Mac · in Inbox",
+      "its eyebrow, as MacMeeting's")
+let items = store.meetingActionItems(of: meetingDoc)
+check(items.map(\.text) == ["Draft the excellence proposal", "Move demos to alternate Thursdays"], "each action item a task, in order")
+check(items[0].dueDate == friday && items[1].dueDate == nil, "on the day said for it")
+check(items.allSatisfy { TaskSource.decode($0.sourceData)?.kind == .meeting && TaskSource.decode($0.sourceData)?.title == "SE community sync" },
+      "and each comes from the meeting")
+check(store.meetingNotesBlocks(of: meetingDoc).map(\.text) == ["Keep to five measures."], "your notes under their heading")
+let transcriptHeading = store.children(of: nil, listID: meetingDoc.id).first { $0.text == Store.meetingTranscriptHeading }
+check(transcriptHeading?.isCollapsed == true && store.meetingTranscript(of: meetingDoc).map(\.text) == ["One. Two. Three. Four.", "Five. Six."],
+      "the transcript in paragraphs under a folded Transcript")
+check(store.meetingsWaitingInInbox().map(\.id) == [meetingDoc.id], "the Inbox has it to file")
+check(Store.transcriptParagraphs("  ") == [], "no transcript, no paragraphs")
+check(NXMeetingSession.eventUnderWay([
+    FixedBusyTime(id: "a", title: "Standup", start: Date.now.addingTimeInterval(-3600), end: Date.now.addingTimeInterval(-1800)),
+    FixedBusyTime(id: "b", title: "SE community sync", start: Date.now.addingTimeInterval(-600), end: Date.now.addingTimeInterval(1200)),
+    FixedBusyTime(id: "c", title: "Busy", start: Date.now.addingTimeInterval(-300), end: Date.now.addingTimeInterval(600), isBusyOnly: true),
+], at: .now)?.title == "SE community sync", "a recording is named after the meeting under way, not busy time")
+let markdown = try MarkdownExporter.markdown(for: meetingDoc, store: store)
+check(markdown.contains("Meeting · ") && markdown.contains("in Inbox") && markdown.contains("## Summary"), "the export says it's a meeting's notes")
+check(store.fileMeeting(meetingDoc, under: home) && !meetingDoc.waitsInInbox && meetingDoc.parentListID == home.id,
+      "filing puts it under a list and out of the Inbox")
+check(store.meetingsWaitingInInbox().isEmpty && !store.fileMeeting(meetingDoc, under: nil), "and it's filed once")
+let second = store.createMeeting(from: heard, deviceID: nil)!
+check(second.meeting?.eyebrow(thisDevice: "this-mac", waitsInInbox: true).contains("recorded on another Mac") == true,
+      "notes from another Mac say so")
+check(store.fileMeeting(second, under: nil) && second.isPinned && second.sectionID != nil, "or as a list of its own in the sidebar")
+
+// MARK: - ⌘K's Record meeting
+
+let named = NXCommandPanel.sections(hits: [], query: "record", picksList: false, selectedCount: 0, lists: [], currentListIDs: [],
+                                    commands: [.recordMeeting])
+check(named.map(\.title) == ["Commands"] && named.first?.items == [.command(.recordMeeting)], "⌘K finds Record meeting by name")
+check(NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: [], currentListIDs: [],
+                              commands: [.recordMeeting]).isEmpty, "and lists it only when it's asked for")
+check(NXAppCommand.stopRecording.title == "Stop recording meeting", "while one records, it stops it")
+
+// MARK: - Overlaps
+
+typealias DayItem = CalendarFreeTime.DayItem
+
+/// The first way a day's layout breaks its promises, or nil: (a) no two
+/// items drawn over each other; (b) each item drawn once or in one pill, at
+/// most 18pt above it, and no pill empty; (c) the work going on drawn; (d) a
+/// meeting hidden only when there are columns in view and each has the work
+/// or a meeting at its time; (e) columns at least 40pt where the day has
+/// room for one and a pill; (f) nothing at a negative x or width, nor
+/// outside the day; (g) no pill over another, (h) nor over an item.
+func dayViolation(_ items: [DayItem], width: CGFloat) -> String? {
+    let layout = CalendarFreeTime.day(items, width: width)
+    let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let inner = max(0, width - 6)
+    let tiny = 0.000_1
+    // What shows: the frame less the 1pt it's inset at its top and bottom.
+    func shows(_ x: CGFloat, _ w: CGFloat, _ top: Double, _ h: Double) -> CGRect {
+        CGRect(x: x, y: top + 1, width: w, height: max(0, h - 2))
+    }
+    func meet(_ a: CGRect, _ b: CGRect) -> Bool {
+        a.minX < b.maxX - tiny && b.minX < a.maxX - tiny && a.minY < b.maxY - tiny && b.minY < a.maxY - tiny
+    }
+    let drawn = layout.frames.map { (id: $0.key, frame: $0.value, rect: shows($0.value.x, $0.value.width, byID[$0.key]!.top, byID[$0.key]!.height)) }
+    let pills = layout.overflows.map { shows($0.x, $0.width, $0.top, $0.height) }
+    for i in drawn.indices {
+        for j in drawn.indices where j > i && meet(drawn[i].rect, drawn[j].rect) { return "(a) \(drawn[i].id) over \(drawn[j].id)" }
+    }
+    var listed: [String: Int] = [:]
+    for pill in layout.overflows where pill.hidden.isEmpty { return "(b) an empty pill at \(pill.top)" }
+    for pill in layout.overflows {
+        for id in pill.hidden {
+            listed[id, default: 0] += 1
+            guard let item = byID[id], pill.top >= item.top - 18 - tiny, pill.top <= item.top + tiny else { return "(b) pill for \(id)" }
+        }
+    }
+    for item in items where (layout.frames[item.id] == nil ? 0 : 1) + listed[item.id, default: 0] != 1 { return "(b) \(item.id)" }
+    for item in items where item.tier == 0 && layout.frames[item.id] == nil { return "(c) \(item.id)" }
+    for meeting in items where meeting.tier == 1 && layout.frames[meeting.id] == nil {
+        guard let visible = layout.visible[meeting.id], visible > 0 else { return "(d) \(meeting.id) hidden with no column in view" }
+        for column in 0..<visible where !items.contains(where: {
+            layout.columns[$0.id] == column && $0.tier <= 1 && $0.overlaps(meeting)
+        }) { return "(d) \(meeting.id) hidden beside column \(column), which has no work or meeting then" }
+    }
+    let roomy = inner >= CalendarFreeTime.minimumColumn + CalendarFreeTime.columnGap + CalendarFreeTime.narrowestPillStrip
+    for item in drawn where roomy && item.frame.width < CalendarFreeTime.minimumColumn - tiny { return "(e) \(item.id)" }
+    let right = max(3, width - 3) + tiny
+    for item in drawn where item.frame.x < 0 || item.frame.width < 0 || item.frame.x + item.frame.width > right { return "(f) \(item.id)" }
+    for pill in layout.overflows where pill.x < 0 || pill.width < 0 || pill.height < 0 || pill.x + pill.width > right { return "(f) pill" }
+    for i in pills.indices {
+        for j in pills.indices where j > i && meet(pills[i], pills[j]) { return "(g) pills \(i) and \(j)" }
+        for item in drawn where meet(pills[i], item.rect) { return "(h) pill over \(item.id)" }
+    }
+    return nil
+}
+
+/// SplitMix64, so every run draws the same days.
+struct SeededRandom: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
+/// A day as the Calendar draws one, at 64pt an hour over 15 hours: items
+/// bunched at a few times and scattered, meetings at least 16pt tall and
+/// blocks 18pt, some with no length, some running past midnight, some
+/// recorded work keeping its whole box, at most one piece of work going on.
+func randomDay(_ random: inout SeededRandom) -> [DayItem] {
+    let dayHeight = 15.0 * 64
+    let count = Int.random(in: 0..<100, using: &random) < 3 ? Int.random(in: 100...300, using: &random)
+        : Int.random(in: 0...14, using: &random)
+    let anchors = (0..<4).map { _ in (Double.random(in: 0...dayHeight, using: &random) * 4).rounded() / 4 }
+    var working = false
+    return (0..<count).map { index in
+        let start = Int.random(in: 0..<10, using: &random) < 6
+            ? anchors.randomElement(using: &random)! + Double(Int.random(in: 0...3, using: &random)) * Double.random(in: 0...9, using: &random)
+            : (Double.random(in: 0...dayHeight, using: &random) * 4).rounded() / 4
+        let length: Double
+        switch Int.random(in: 0..<10, using: &random) {
+        case 0: length = 0
+        case 1: length = Double.random(in: 0.5...14, using: &random)
+        case 2: length = dayHeight * 1.6 - start
+        default: length = Double.random(in: 8...260, using: &random)
+        }
+        let meeting = Bool.random(using: &random)
+        let keepsBox = !meeting && Int.random(in: 0..<6, using: &random) == 0
+        var tier = meeting ? 1 : 2
+        if !meeting, !working, Int.random(in: 0..<6, using: &random) == 0 {
+            tier = 0
+            working = true
+        }
+        let focused = !meeting && tier == 2 && Int.random(in: 0..<10, using: &random) == 0
+        return DayItem(id: "i\(index)", top: start + 1, height: max(meeting ? 16 : 18, length - 2),
+                       end: keepsBox ? nil : start + length + 1, tier: tier, focused: focused)
+    }
+}
+
+var random = SeededRandom(state: 2030)
+var layoutsTried = 0
+var firstViolation: String?
+for _ in 0..<2000 where firstViolation == nil {
+    let items = randomDay(&random)
+    for width: CGFloat in [0, 40, 64, 72, 88, 108, 130, 140] {
+        layoutsTried += 1
+        if let violation = dayViolation(items, width: width) {
+            firstViolation = "width \(width), \(items.count) items: \(violation)"
+            break
+        }
+    }
+}
+check(firstViolation == nil && layoutsTried == 16_000,
+      "2,000 random days at eight widths keep every promise\(firstViolation.map { " — broke: \($0)" } ?? "")")
+
+// Two at once in a narrow day share it evenly.
+let together = CalendarFreeTime.day([DayItem(id: "a", top: 64, height: 64), DayItem(id: "b", top: 64, height: 32)], width: 108)
+check(together.frames["a"].map { ($0.x, $0.width, $0.shared) == (3, 50, true) } == true
+      && together.frames["b"].map { ($0.x, $0.width) == (55, 50) } == true && together.overflows.isEmpty
+      && together.frames["a"]!.reading == 0 && together.frames["b"]!.reading == 1,
+      "two at once share the day's width evenly, side by side, read left to right")
+// Four at once where two columns and a pill fit: the work, then a meeting; the rest at their time.
+let crowd = [DayItem(id: "meeting", top: 64, height: 32, tier: 1), DayItem(id: "task", top: 64, height: 32),
+             DayItem(id: "working", top: 64, height: 32, tier: 0), DayItem(id: "second", top: 64, height: 32, tier: 1)]
+let four = CalendarFreeTime.day(crowd, width: 130)
+check(Set(four.frames.keys) == ["working", "meeting"] && four.overflows.map(\.hidden) == [["second", "task"]],
+      "past what fits, the work and a meeting stay, and the rest are a +N")
+let pill = four.overflows[0]
+check(pill.x >= 3 && pill.x + pill.width <= 127 && pill.top == 64 && pill.height == Double(CalendarFreeTime.pillHeight)
+      && pill.layer >= crowd.count, "the +N is a pill on the right at their time, over every item")
+check(dayViolation(crowd, width: 0) == nil && CalendarFreeTime.day(crowd, width: 0).frames.values.allSatisfy { $0.width == 0 },
+      "a day with no width draws nothing")
+let wide = CalendarFreeTime.day((0..<3).map { DayItem(id: "\($0)", top: 64, height: 32) }, width: 260)
+check(wide.frames.count == 3 && wide.overflows.isEmpty && Set(wide.frames.values.map(\.width)).count == 1,
+      "with room, three sit side by side in equal lanes")
+// An hour's meeting beside four back-to-back quarter hours: two columns, no pill.
+let quarters = CalendarFreeTime.day([DayItem(id: "hour", top: 1, height: 62, end: 65, tier: 1)]
+                                    + (0..<4).map { DayItem(id: "q\($0)", top: 1 + 16 * Double($0), height: 18, end: 17 + 16 * Double($0)) },
+                                    width: 108)
+check(quarters.overflows.isEmpty && quarters.frames["hour"]?.x == 3
+      && (0..<4).allSatisfy { quarters.frames["q\($0)"].map { $0.x == 55 && $0.width == 50 } == true },
+      "back-to-back quarter hours beside an hour's meeting take turns in one column, none in a +N")
+// A meeting from 10:00 to 14:00, two quarter-hour tasks at 10:00, and a meeting at 13:30.
+let longDay = { (late: Int) in
+    [DayItem(id: "B", top: 65, height: 254, end: 321, tier: 1), DayItem(id: "A", top: 65, height: 18, end: 81),
+     DayItem(id: "C", top: 65, height: 18, end: 81), DayItem(id: "M", top: 289, height: 30, end: 321, tier: late)]
+}
+let laterMeeting = CalendarFreeTime.day(longDay(1), width: 108)
+check(laterMeeting.overflows.map(\.hidden) == [["A", "C"], ["M"]] && laterMeeting.overflows.map(\.top) == [65, 289]
+      && dayViolation(longDay(1), width: 108) == nil,
+      "a later meeting past the columns is a pill at its own time, never in one hours earlier")
+check(CalendarFreeTime.day(longDay(0), width: 108).frames["M"] != nil, "work going on that starts later is drawn")
+let atOnce = CalendarFreeTime.day([DayItem(id: "long", top: 0, height: 200),
+                                   DayItem(id: "z1", top: 50, height: 18, end: 50), DayItem(id: "z2", top: 50, height: 18, end: 50)],
+                                  width: 108)
+check(atOnce.frames["z1"].map { $0.x != atOnce.frames["z2"]?.x } ?? true, "two items with no length at one time never share a place")
+// The re-check's cases: work in a column another takes again, a crowd in a 40pt day, the
+// work beside the keyboard's task and meetings, and a hidden column long after.
+let reusedWork = [DayItem(id: "X", top: 0, height: 200, tier: 1), DayItem(id: "Y", top: 0, height: 20),
+                  DayItem(id: "R", top: 50, height: 70, tier: 0), DayItem(id: "Z", top: 50, height: 70)]
+check(CalendarFreeTime.day(reusedWork, width: 108).frames["R"] != nil && dayViolation(reusedWork, width: 108) == nil,
+      "work going on is drawn, and nothing covers it")
+let staircase = (0..<12).map { DayItem(id: "s\($0)", top: Double($0) * 20, height: 300) }
+check(dayViolation(staircase, width: 40) == nil && dayViolation(staircase, width: 72) == nil,
+      "a staircase of long items in a narrow day: each drawn or in a pill at its time")
+let tie = [DayItem(id: "focused", top: 64, height: 64, focused: true), DayItem(id: "work", top: 64, height: 64, tier: 0),
+           DayItem(id: "m1", top: 64, height: 64, tier: 1), DayItem(id: "m2", top: 64, height: 64, tier: 1)]
+check(CalendarFreeTime.day(tie, width: 72).frames.keys.contains("work") && CalendarFreeTime.day(tie, width: 108).frames.keys.contains("work"),
+      "the task with the keyboard never pushes the work into a +N")
+let longAfter = [DayItem(id: "A", top: 0, height: 400, tier: 1), DayItem(id: "B", top: 0, height: 30, tier: 1),
+                 DayItem(id: "C", top: 0, height: 400), DayItem(id: "L", top: 300, height: 30)]
+let longAfterDay = CalendarFreeTime.day(longAfter, width: 108)
+check((longAfterDay.frames["L"] != nil || longAfterDay.overflows.contains { $0.hidden.contains("L") && $0.top == 300 })
+      && dayViolation(longAfter, width: 108) == nil, "an item long after is drawn, or a pill at its own time")
+check(NXCal.moreHeight(rows: 3) == 110 && NXCal.moreHeight(rows: 40) == 334, "the +N list fits its rows, and scrolls past ten")
+// Selecting never moves what's in view: J/K over four staggered tasks walks all four, each where it was.
+let walk = [("A", 0.0, 15.0), ("B", 10, 25), ("C", 20, 35), ("X", 30, 40)]
+let walked = (["-"] + walk.map(\.0)).map { focus in
+    CalendarFreeTime.day(walk.map { DayItem(id: $0.0, top: $0.1, height: 18, end: $0.2, focused: $0.0 == focus) }, width: 108)
+}
+check(walked.allSatisfy { $0.frames == walked[0].frames && $0.frames.count == 4 && $0.overflows.isEmpty },
+      "J/K over four staggered tasks walks all four, nothing hidden and nothing moving")
+let clicked = [DayItem(id: "meeting", top: 0, height: 64, tier: 1), DayItem(id: "task", top: 0, height: 64)]
+check(CalendarFreeTime.day(clicked.map { DayItem(id: $0.id, top: $0.top, height: $0.height, tier: $0.tier, focused: $0.id == "task") },
+                           width: 108).frames == CalendarFreeTime.day(clicked, width: 108).frames,
+      "clicking a block in the second column leaves it under the pointer")
+// A focused task that would be hidden trades places with a task alone, never a meeting.
+let crowdedTasks = [DayItem(id: "m", top: 0, height: 64, tier: 1), DayItem(id: "t1", top: 0, height: 64),
+                    DayItem(id: "t2", top: 0, height: 64, focused: true), DayItem(id: "t3", top: 0, height: 64)]
+let promoted = CalendarFreeTime.day(crowdedTasks, width: 130)
+check(promoted.frames["t2"] != nil && promoted.frames["m"] != nil && promoted.overflows.map(\.hidden) == [["t1", "t3"]]
+      && dayViolation(crowdedTasks, width: 130) == nil, "a hidden focused task comes into view in a task's place")
+let behindMeetings = [DayItem(id: "m1", top: 0, height: 64, tier: 1), DayItem(id: "m2", top: 0, height: 64, tier: 1),
+                      DayItem(id: "t", top: 0, height: 64, focused: true)]
+check(CalendarFreeTime.day(behindMeetings, width: 108).frames["m1"] != nil && dayViolation(behindMeetings, width: 108) == nil,
+      "but not in a meeting's")
+// Overflowing, the columns that fit beside the strip all show, at the compact padding.
+let atWidth120 = CalendarFreeTime.day((0..<4).map { DayItem(id: "w\($0)", top: 0, height: 64) }, width: 120)
+check(atWidth120.frames.count == 2 && atWidth120.frames.values.allSatisfy { $0.width >= CalendarFreeTime.minimumColumn && $0.shared },
+      "at 120pt, two 40pt columns and the strip")
+// Bringing the focused task into view empties the hidden column: no pill, and the columns take the strip back.
+let released = CalendarFreeTime.day([DayItem(id: "W", top: 80, height: 20, tier: 0), DayItem(id: "M", top: 65, height: 35, tier: 1),
+                                     DayItem(id: "b", top: 25, height: 40), DayItem(id: "focus", top: 55, height: 25, focused: true)],
+                                    width: 120)
+check(released.overflows.isEmpty && released.frames.count == 4
+      && released.frames.values.allSatisfy { $0.width > CalendarFreeTime.minimumColumn + 10 },
+      "a focused task brought into view with nothing left hidden gives the strip back: \(released.frames.mapValues(\.width))")
+let oneAndPill = CalendarFreeTime.day((0..<3).map { DayItem(id: "o\($0)", top: 0, height: 64) }, width: 72)
+check(oneAndPill.frames.count == 1 && oneAndPill.frames.values.allSatisfy(\.shared), "one column beside a pill is compact too")
+let blockAt = { (id: String, task: UUID, minute: Int) in
+    PlannedBlock(id: id, taskID: task, occurrenceID: UUID(), start: todayStart.addingTimeInterval(Double(minute) * 60),
+                 end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID(), conflicts: [])
+}
+let shownTask = UUID(), pilledTask = UUID()
+check(NextCalendarScreen.blockRows([blockAt("shown", shownTask, 600), blockAt("pilled", pilledTask, 600)], from: todayStart,
+                                   to: todayStart.addingTimeInterval(86_400), pilled: ["pilled"]) == [shownTask],
+      "J/K passes by a block in a +N pill")
+check(NXCal.wraps("Draft Q3 OKRs", in: 60) && !NXCal.wraps("Design sync", in: 30) && NXCal.wraps("Design sync", in: .infinity),
+      "a title wraps between words, and keeps to one line rather than breaking a word its column can't hold")
+check(CalendarFreeTime.titleLines(height: 60, padding: 6, line: 15) == 3 && CalendarFreeTime.titleLines(height: 20, padding: 6, line: 15) == 1,
+      "a block's title takes the lines its height holds")
+check(CalendarFreeTime.workingHours(AvailabilityProfile(weekly: [2: [AvailabilityWindow(startMinute: 9 * 60, endMinute: 1440)]])) == "09:00–24:00",
+      "the end of the day is 24:00")
+
+// MARK: - Waiting meetings stay out of the lists
+
+let waitingNotes = store.createMeeting(from: heard, deviceID: nil)!
+check(!store.allLists().contains { $0.id == waitingNotes.id } && store.allLists(includeWaitingMeetings: true).contains { $0.id == waitingNotes.id },
+      "meetings' notes waiting in the Inbox aren't lists, unless asked for")
+check(!workbench.captureLists.contains { $0.id == waitingNotes.id }, "so capture's @ and voice's lists don't offer them")
+check(store.meetingsWaitingInInbox().contains { $0.id == waitingNotes.id }, "while the Inbox has them")
+
+// MARK: - Spotlight
+
+/// Core Spotlight's stand-in: answers on a background queue, as the real
+/// index does, so a flush that waited on the main actor would stall.
+nonisolated final class RecordedIndex: SpotlightIndexing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var state = (domainDeletes: 0, deleted: [String](), indexed: [String]())
+    var domainDeletes: Int { lock.withLock { state.domainDeletes } }
+    var deleted: [String] { lock.withLock { state.deleted } }
+    var indexed: [String] { lock.withLock { state.indexed } }
+
+    private func later(_ change: @escaping @Sendable (RecordedIndex) -> Void, _ done: @escaping @Sendable () -> Void) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) {
+            change(self)
+            done()
+        }
+    }
+
+    func deleteDomain(_ domain: String, done: @escaping @Sendable () -> Void) {
+        later({ index in index.lock.withLock { index.state.domainDeletes += 1; index.state.indexed = [] } }, done)
+    }
+
+    func delete(_ ids: [String], done: @escaping @Sendable () -> Void) {
+        later({ index in index.lock.withLock { index.state.deleted += ids; index.state.indexed.removeAll { ids.contains($0) } } }, done)
+    }
+
+    func index(_ entries: [SpotlightEntry], domain: String, done: @escaping @Sendable () -> Void) {
+        let ids = entries.map(\.id.uuidString)
+        later({ index in index.lock.withLock { index.state.indexed += ids.filter { !index.state.indexed.contains($0) } } }, done)
+    }
+}
+let spotlightSettings = AppSettings(defaults: defaults)
+spotlightSettings.indexesTasksInSpotlight = true
+let recorded = RecordedIndex()
+let spotlight = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
+let findable = task("Water the herbs on the balcony")
+// Quitting just after launch: the first rebuild, flushed, lands without stalling.
+spotlight.refreshSoon(after: 30)
+let flushStarted = Date()
+check(spotlight.flush() && Date().timeIntervalSince(flushStarted) < 0.4 && !spotlight.isPending,
+      "a flush as Openlist quits lands the first launch's rebuild at once, with nothing left pending")
+check(recorded.domainDeletes == 1 && recorded.indexed.contains(findable.id.uuidString), "a launch's first refresh rebuilds the domain")
+check(!recorded.indexed.contains(first.id.uuidString), "done tasks aren't indexed")
+check(!recorded.indexed.contains(shelvedTask.id.uuidString), "nor those in an archived list")
+check(!store.meetingActionItems(of: waitingNotes).contains { recorded.indexed.contains($0.id.uuidString) },
+      "nor a waiting meeting's action items")
+check(SpotlightIndex.entries([findable], lists: [home.id: "Home"]) == [SpotlightIndex.Entry(id: findable.id, title: findable.text, list: "Home", note: "")],
+      "each with its title and list")
+store.toggleCompletion(findable)
+store.save()
+spotlight.refresh()
+spotlight.flush()
+check(recorded.deleted.contains(findable.id.uuidString) && !recorded.indexed.contains(findable.id.uuidString),
+      "a task done since leaves the index, waited for before a quit goes on")
+// Two refreshes in quick succession: the newer one wins, the older never lands over it.
+let briefly = task("Here a moment")
+spotlight.refresh()
+_ = store.trashBlocks([briefly])
+spotlight.refresh()
+spotlight.flush()
+check(!recorded.indexed.contains(briefly.id.uuidString), "a refresh overtaken by a newer one doesn't put back what the newer one took away")
+let relaunched = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
+relaunched.refresh()
+relaunched.flush()
+check(recorded.domainDeletes == 2, "the next launch reconciles by rebuilding, whatever changed while Openlist was closed")
+spotlightSettings.indexesTasksInSpotlight = false
+relaunched.refresh()
+relaunched.refresh()
+relaunched.flush()
+check(recorded.domainDeletes == 3 && recorded.indexed.isEmpty, "turned off, the domain is emptied, once")
+
+// MARK: - Widgets leave waiting meetings out
+
+let beforeMeeting = WidgetSnapshotPublisher(store: store).buildSnapshot()
+let dueToday = MeetingNotes(title: "Ops sync", summary: "", actionItems: [.init(title: "Send the ops notes today", day: .now)],
+                            transcript: "Send the ops notes today.", startedAt: .now, duration: 600, usedIntelligence: true)
+let opsNotes = store.createMeeting(from: dueToday, deviceID: nil)!
+let withMeeting = WidgetSnapshotPublisher(store: store).buildSnapshot()
+check(!withMeeting.todayItems.contains { $0.title == "Send the ops notes today" } && withMeeting.dueTodayCount == beforeMeeting.dueTodayCount
+      && withMeeting.totalOpenCount == beforeMeeting.totalOpenCount && !withMeeting.lists.contains { $0.title == "Ops sync" },
+      "a waiting meeting's action items stay out of the widgets until it's filed")
+_ = store.fileMeeting(opsNotes, under: home)
+check(WidgetSnapshotPublisher(store: store).buildSnapshot().todayItems.contains { $0.title == "Send the ops notes today" },
+      "and come in once it is")
+
+// MARK: - Meeting notes kept
+
+let notesDoc = store.createMeeting(from: heard, deviceID: nil, yourNotes: "First thoughts")!
+for line in store.meetingNotesBlocks(of: notesDoc) { store.context.delete(line) }
+store.save()
+check(store.setMeetingNotes("Written after the line went", of: notesDoc)
+      && store.meetingNotesBlocks(of: notesDoc).map(\.text) == ["Written after the line went"],
+      "notes written after their line was deleted go into a new one under Your notes")
+let headingGone = store.children(of: nil, listID: notesDoc.id).first { $0.text == Store.meetingNotesHeading }!
+for line in store.meetingNotesBlocks(of: notesDoc) { store.context.delete(line) }
+store.context.delete(headingGone)
+store.save()
+check(store.setMeetingNotes("And again", of: notesDoc) && store.meetingNotesBlocks(of: notesDoc).map(\.text) == ["And again"]
+      && store.meetingTranscript(of: notesDoc).count == 2, "and under a new heading before the transcript when that went too")
+check(!store.setMeetingNotes("And again", of: notesDoc), "the same notes change nothing")
+let session = workbench.meeting
+session.saveNotes = { _ in nil }
+session.save(heard)
+check(session.unsaved == heard && session.phase == .failed("The meeting's notes could not be saved."),
+      "notes that couldn't be saved are kept, for Retry")
+session.saveNotes = nil
+session.retrySave()
+check(session.unsaved == nil && session.phase == .idle && store.meetingsWaitingInInbox().filter { $0.title == heard.title }.count >= 2,
+      "Retry saves them")
+session.saveNotes = { _ in nil }
+session.save(heard)
+var recordingNamed: String?? = .none
+session.startRecorder = { recordingNamed = .some($0) }
+session.start()
+check(session.unsaved == nil && session.phase == .starting && recordingNamed != nil,
+      "a new recording lets go of the last one's unsaved notes")
+session.saveNotes = nil
+session.stopForQuit()
+
+// MARK: - Agent undo, each kind
+
+let agentLog = AgentChangeLog(store: store, fileURL: nil)
+let addedByAgent = task("Book a room for the January kickoff")
+agentLog.record(.added, taskID: addedByAgent.id, title: addedByAgent.text, agent: "Claude", before: nil, after: AgentTaskState(addedByAgent))
+check(agentLog.undo(agentLog.change(for: addedByAgent.id)!.id) && store.block(id: addedByAgent.id) == nil, "Undo takes an added task away")
+let finishedByAgent = task("Send the agenda")
+let openState = AgentTaskState(finishedByAgent)
+store.toggleCompletion(finishedByAgent)
+store.save()
+agentLog.record(.completed, taskID: finishedByAgent.id, title: finishedByAgent.text, agent: "Claude", before: openState,
+                after: AgentTaskState(finishedByAgent))
+check(agentLog.undo(agentLog.change(for: finishedByAgent.id)!.id) && !finishedByAgent.isCompleted, "Undo reopens a task it completed")
+let trashedByAgent = task("Old draft")
+let liveState = AgentTaskState(trashedByAgent)
+_ = store.trashBlocks([trashedByAgent])
+agentLog.record(.trashed, taskID: trashedByAgent.id, title: trashedByAgent.text, agent: "Claude", before: liveState, after: nil,
+                trashID: store.blockIncludingTrash(id: trashedByAgent.id)?.trashID)
+check(agentLog.undo(agentLog.change(for: trashedByAgent.id)!.id) && store.block(id: trashedByAgent.id) != nil, "Undo restores a task it trashed")
+let editedByAgent = task("Draft the outline")
+let titled = AgentTaskState(editedByAgent)
+store.setText("Draft the excellence outline", for: editedByAgent)
+store.save()
+agentLog.record(.edited, taskID: editedByAgent.id, title: editedByAgent.text, agent: "Claude", before: titled, after: AgentTaskState(editedByAgent))
+check(agentLog.undo(agentLog.change(for: editedByAgent.id)!.id) && editedByAgent.text == "Draft the outline", "Undo puts an edit back")
+let movedA = task("Pack"), movedB = task("Print tickets")
+for moved in [movedA, movedB] {
+    let before = AgentTaskState(moved)
+    store.setDueDate(tuesday, for: moved)
+    agentLog.record(.moved, taskID: moved.id, title: moved.text, agent: "Claude", before: before, after: AgentTaskState(moved))
+}
+check(agentLog.undoAll() == 2 && agentLog.review == nil && movedA.dueDate == nil && movedB.dueDate == nil, "Undo all puts every change back")
+
+// MARK: - A kept step's beat
+
+let beat = NXStepOffer()
+beat.assumesAvailable = true
+beat.suggest = { _, _ in ["Book flights", "Pack"] }
+let lisbon = task("Plan the Lisbon trip")
+beat.ask(.task(lisbon.id), title: "Plan the Lisbon trip", after: 0)
+spin(0.2)
+beat.keep(beat.steps[0].id) { _ in }
+check(beat.shows(.task(lisbon.id)) && beat.steps.first?.kept == true, "a kept step stays while its ring goes solid")
+beat.dismissAll()
+check(beat.shows(.task(lisbon.id)) && beat.steps.map(\.text) == ["Book flights"], "Dismiss doesn't cut its beat short")
+beat.dismiss(beat.steps[0].id)
+check(beat.shows(.task(lisbon.id)) && beat.steps.count == 1, "nor does × on the kept step")
+beat.settle(beat.steps[0].id)
+check(!beat.shows(.task(lisbon.id)), "then it settles and the offer ends")
+
+// MARK: - The due picker's typed phrase
+
+// "tonight" typed in the Schedule popover is the evening, as its Tonight
+// pill and the date panel set it, not a bare day.
+let cleaning = task("Collect the dry cleaning")
+cleaning.dueDate = at(2026, 12, 1, 15)
+cleaning.includesTime = true
+store.save()
+check(DueDatePicker.commit("tonight", to: cleaning.id, workbench: workbench), "the picker takes a typed tonight")
+check(cleaning.isEvening && !cleaning.includesTime && cleaning.dueDate == Calendar.current.startOfDay(for: .now),
+      "typed tonight plans it for this evening, its time given up, as the Tonight pill does")
+check(cleaning.when == .tonight(), "the same when the pill sets")
+undoManager.undo()
+check(!cleaning.isEvening && cleaning.includesTime && cleaning.dueDate == at(2026, 12, 1, 15), "one Undo puts its old time back")
+check(DueDatePicker.commit("tomorrow at 6pm every week", to: cleaning.id, workbench: workbench)
+      && !cleaning.isEvening && cleaning.includesTime && cleaning.recurrence?.frequency == .weekly,
+      "a day, a time and a repeat typed are all set")
+let again = DateParser.parse("tomorrow at 6pm every week")
+// The step just taken closed (the run loop ends its group) and its toast
+// gone: the same when and repeat again add neither.
+spin(0.1)
+workbench.dismissTray()
+let revision = workbench.undoRevision
+check(workbench.setWhen([cleaning.id], to: again.when!, recurrence: again.recurrence).isEmpty
+      && workbench.tray == nil && workbench.undoRevision == revision,
+      "the same when and repeat again is no Undo step, and no toast")
+undoManager.undo()
+check(cleaning.recurrence == nil && cleaning.dueDate == at(2026, 12, 1, 15), "in one step")
+check(!DueDatePicker.commit("whenever", to: cleaning.id, workbench: workbench) && cleaning.dueDate == at(2026, 12, 1, 15),
+      "words that name no day change nothing")
+// Its chip says what it'll set: the evening as the date panel names it.
+check(NXFormat.typedWhen(DateParser.parse("tonight").when!) == "Tonight", "typed tonight previews as Tonight, not today's date")
+check(NXFormat.typedWhen(.tonight(), repeat: "Every day") == "Tonight · Every day", "with the repeat after it")
+check(NXFormat.typedWhen(TaskWhen(date: at(2026, 12, 1, 15), includesTime: true))
+      == NXFormat.typedSchedule(at(2026, 12, 1, 15), includesTime: true), "any other day as before")
+
+// A done task's date isn't changed from the Mac's inspector either: the
+// schedule popover opens on Repeat with Due turned off, in the date
+// panel's words, and a phrase for it is refused rather than seeming set.
+let returned = task("Return the library books")
+returned.dueDate = at(2026, 12, 1)
+store.toggleCompletion(returned)
+store.save()
+check(returned.isCompleted, "(a done task)")
+check(!DueDatePicker.commit("tonight", to: returned.id, workbench: workbench) && !returned.isEvening
+      && returned.dueDate == at(2026, 12, 1), "a phrase for a done task is refused and changes nothing")
+check(workbench.setWhen([returned.id], to: .tonight()).isEmpty, "nor does the date panel's move")
+check(TaskSchedulePicker.dueRefusal(for: returned) == "A done task has no date to change."
+      && TaskSchedulePicker.opening(.due, for: returned) == .repeatRule, "the popover's Due is off for it, and says why")
+check(TaskSchedulePicker.dueRefusal(for: cleaning) == nil && TaskSchedulePicker.opening(.due, for: cleaning) == .due
+      && TaskSchedulePicker.opening(.labels, for: cleaning) == .due, "and on for an open one")
+// Nor do T, M, Due Today and Tomorrow, Clear Due Date, or a date set
+// outright; their commands are off for done tasks alone.
+workbench.schedule([returned.id], offset: 0)
+workbench.schedule([returned.id], offset: 1)
+workbench.schedule([returned.id], offset: nil)
+workbench.setDue(returned.id, date: at(2026, 12, 3), includesTime: false)
+check(returned.dueDate == at(2026, 12, 1), "no date command changes a done task's date")
+check(!workbench.canSchedule([returned]) && workbench.canSchedule([returned, cleaning]),
+      "the date commands are off for done tasks alone, on with an open one among them")
+// Its own Undo step, apart from the done task's completion above.
+spin(0.1)
+let mixedDue = cleaning.dueDate
+workbench.schedule([returned.id, cleaning.id], offset: 1)
+check(returned.dueDate == at(2026, 12, 1) && cleaning.dueDate != mixedDue, "with both, only the open one moves")
+check(workbench.tray.map { $0.text.contains("Collect the dry cleaning") && !$0.text.contains("Return the library books") } == true,
+      "and its toast names the open one alone")
+undoManager.undo()
+check(cleaning.dueDate == mixedDue && returned.isCompleted, "(and Undo puts it back, the done task still done)")
+// Repeat on an undated done task sets the rule alone: no date, Someday kept.
+let undatedDone = task("Sort the recycling")
+undatedDone.somedayChosen = true
+store.toggleCompletion(undatedDone)
+store.save()
+spin(0.1)
+workbench.setRecurrence(undatedDone.id, .weekly)
+check(undatedDone.recurrence?.frequency == .weekly && undatedDone.dueDate == nil && undatedDone.somedayChosen,
+      "a repeat on a done task without a date gives it no date")
+check(workbench.tray.map { $0.text.hasPrefix("Repeats") } == true, "(set, as a step of its own)")
+undoManager.undo()
+check(undatedDone.recurrence == nil && undatedDone.isCompleted, "and Undo takes the rule back alone")
+// Given a monthly repeat while done, and reopened: it repeats from today,
+// its day of the month anchored there, and only then lists what's next.
+spin(0.1)
+workbench.setRecurrence(undatedDone.id, .monthly)
+check(undatedDone.dueDate == nil && !RecurrencePicker.showsNextOccurrences(undatedDone),
+      "a done task without a date lists no next occurrences")
+spin(0.1)
+workbench.reopen([undatedDone.id])
+let reopenedDay = Calendar.current.startOfDay(for: .now)
+check(!undatedDone.isCompleted && undatedDone.dueDate == reopenedDay && !undatedDone.somedayChosen
+      && undatedDone.recurrence?.dayOfMonth == Calendar.current.component(.day, from: reopenedDay),
+      "reopened, a repeat given while done starts today, anchored to today's day of the month")
+check(RecurrencePicker.showsNextOccurrences(undatedDone), "and lists what comes next")
+undoManager.undo()
+check(undatedDone.isCompleted && undatedDone.dueDate == nil && undatedDone.somedayChosen,
+      "Undo puts it back done, without a date, someday")
+check(NextInspector.addHelp([.due, .labels, .repeatRule, .reminder], priority: true)
+      == "Add a date, labels, a repeat, a reminder or a priority"
+      && NextInspector.addHelp([.labels, .repeatRule, .reminder], priority: true) == "Add labels, a repeat, a reminder or a priority"
+      && NextInspector.addHelp([.reminder], priority: false) == "Add a reminder" && NextInspector.addHelp([], priority: false) == "Add a detail",
+      "the inspector's + says what it offers, no date for a done task")
+check(NextInspector.doneDateValue == "Done; a done task has no date to change.", "a done task's date says why it's read only")
+// T, M and D on done tasks alone say why they do nothing; Tonight that
+// changes nothing keeps the selection.
+workbench.dismissTray()
+check(workbench.refusesDates([returned.id]) && workbench.tray?.text == "A done task has no date to change.",
+      "a date key on a done task says why it does nothing")
+check(!workbench.refusesDates([returned.id, cleaning.id]) && !workbench.refusesDates([]), "but not with an open one, or none")
+workbench.selection = [returned.id]
+workbench.scheduleTonight([returned.id])
+check(workbench.selection == [returned.id], "Tonight that moves nothing leaves the selection")
+workbench.selection = []
+let dueTodayCommand = NXCommand(id: "today", icon: "calendar", label: "Due Today", needsTarget: true, schedules: true) {}
+check(!NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([returned]), query: "")
+      && NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([cleaning]), query: ""),
+      "⌘K offers a done task no date to change, and an open one its dates")
+
+// MARK: - Quitting
+
+let memo = task("Write the quarterly memo")
+check(coordinator.start(task: memo, now: Date.now.addingTimeInterval(-1200)), "(twenty minutes of work on the memo)")
+workbench.openFocus(on: memo.id)
+NXFocus.Saved.write(nil, to: defaults)
+let meetingBeforeQuit = workbench.meeting
+meetingBeforeQuit.review(.recording(since: .now))
+NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+spin(0.2)
+// The calendar pauses the work as Openlist quits (its monitor, off here).
+coordinator.pause(reason: "Openlist closed")
+let keptAtQuit = workbench.savedFocus
+check(keptAtQuit.map { $0.taskID == memo.id && abs($0.savedAt.timeIntervalSinceNow) < 2 } == true, "quitting keeps Focus")
+check(meetingBeforeQuit.phase == .idle, "and stops a recording")
+workbench.focus = nil
+workbench.restoreFocus(from: keptAtQuit)
+check(workbench.focus.map { $0.shrunk && !$0.isRunning && $0.pomodoro.round == 1
+          && abs($0.pomodoro.remaining(at: .now) - 300) < 3 } == true,
+      "so a relaunch picks up twenty minutes in, with 5:00 left, not at 25:00")
+workbench.focus = nil
+NXFocus.Saved.write(NXFocus(taskID: lisbon.id, pomodoro: allRun), to: defaults)
+workbench.restoreFocus(from: workbench.savedFocus)
+check(workbench.focus == nil && workbench.savedFocus == nil, "kept Focus on a task that isn't the work is forgotten")
+
+// MARK: - Icon & Colour
+
+// An older list's emoji is drawn as the ring: picking the ring again is no change.
+workbench.dismissTray()
+workbench.separateUndoStep()
+workbench.setAppearance(icon: ListIcon.ring, for: home)
+check(home.icon == "🏡" && workbench.tray == nil, "picking the ring on a list with an older emoji changes nothing")
+workbench.setAppearance(accent: home.accent, for: home)
+check(workbench.tray == nil, "nor does its own colour")
+workbench.separateUndoStep()
+workbench.setAppearance(icon: "chevron.left.forwardslash.chevron.right", for: home)
+check(home.icon == "chevron.left.forwardslash.chevron.right" && workbench.tray?.text.hasSuffix("icon → Code") == true
+      && workbench.tray?.icon == "chevron.left.forwardslash.chevron.right",
+      "a symbol picked is named in words, its toast drawn with it")
+workbench.separateUndoStep()
+workbench.setAppearance(icon: ListIcon.ring, for: home)
+check(home.icon == ListIcon.ring && workbench.tray?.text.hasSuffix("icon → Ring") == true && workbench.tray?.icon == "circle",
+      "and the ring, back from a symbol, is a change, with a circle for its toast")
+undoManager.undo()
+spin(0.05)
+check(home.icon == "chevron.left.forwardslash.chevron.right", "which Undo takes back")
+
+// ⌘K's own commands, for a done task and an open one: last, as a whole
+// app's environment beside this one hears its quitting too.
+let paletteEnv = AppEnvironment(context: container.mainContext, sync: ICloudSyncMonitor(unavailableReason: "Checks"))
+let paletteLibrary = NextLibrary(lists: store.allLists(), sections: store.allSections(), labels: store.allLabels(),
+                                 tasks: [returned, cleaning])
+paletteEnv.workbench.focusID = returned.id
+let doneCommands = Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id))
+check(doneCommands.contains("done") && doneCommands.isDisjoint(with: ["today", "tomorrow", "date"]),
+      "⌘K's commands leave a done task's dates out")
+paletteEnv.workbench.focusID = cleaning.id
+check(Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id)).isSuperset(of: ["today", "tomorrow", "date"]),
+      "and give an open one its dates")
+// The / panel's, as it builds them from the page.
+let overlays = NXOverlayState()
+paletteEnv.workbench.focusID = returned.id
+let doneActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
+check(doneActions.contains(.action(.moveToList)) && !doneActions.contains(.action(.changeDate))
+      && !doneActions.contains(.action(.planToday)), "the / panel offers a done task a list, no date or plan")
+paletteEnv.workbench.focusID = cleaning.id
+let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
+check(openActions.contains(.action(.changeDate)) && openActions.contains(.action(.planToday))
+      && openActions.contains(.action(.moveToList)), "and an open one all three")
+
+print("✅ \(checks) Mac 2030 checks passed")

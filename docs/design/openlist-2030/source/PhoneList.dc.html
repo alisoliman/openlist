@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Openlist iPhone, a list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#111214}a:hover{color:#111214}
+button{font-family:inherit;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ib:hover{background:rgba(17,18,20,.06)!important}
+
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:#111214;position:relative;overflow:hidden;padding:62px 20px 0;border-radius:44px;background:#EEECE9;background-image:radial-gradient(380px 320px at 100% 0%,rgba(255,255,255,.2),transparent 70%),radial-gradient(320px 280px at 0% 100%,rgba(255,255,255,.18),transparent 70%)">
+
+  <div style="display:flex;align-items:center;gap:8px"><button aria-label="Lists" style="width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.7);backdrop-filter:blur(20px);display:flex;align-items:center;justify-content:center;color:#111214"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><span style="flex:1"></span><button aria-label="Share" style="width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.7);backdrop-filter:blur(20px);display:flex;align-items:center;justify-content:center;color:#111214"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button aria-label="More" style="width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.7);backdrop-filter:blur(20px);display:flex;align-items:center;justify-content:center;color:#111214"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>
+  <div style="margin:18px 4px 0;display:flex;align-items:center;gap:12px"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15.0" cy="15.0" r="12.6" fill="none" stroke="#1FA38A" stroke-width="2.4"/><circle cx="15.0" cy="15.0" r="4.60" fill="none" stroke="#1FA38A" stroke-width="9.20" stroke-dasharray="14.45 28.90" transform="rotate(-90 15.0 15.0)"/></svg><h1 style="margin:0;font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.025em">Side projects</h1></div>
+  <p style="margin:14px 4px 0;font-size:16px;line-height:1.5;color:#3A3C42">Evenings and weekends. Ship small, ship often.</p>
+
+  <h2 style="margin:24px 4px 4px;font-size:20px;font-weight:600;letter-spacing:-.01em">OpenRay 0.9</h2>
+  <ul style="list-style:none;margin:0;padding:0 4px">
+    <li style="display:flex;align-items:center;gap:12px;min-height:44px;padding-left:0px"><button aria-label="Complete" style="width:22px;height:22px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button><span style="flex:1;font-size:16px;">Ship release notes</span><span style="font-size:13px;color:#63656B">Today</span></li>
+    <li style="display:flex;align-items:center;gap:12px;min-height:44px;padding-left:34px"><button aria-label="Complete" style="width:22px;height:22px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button><span style="flex:1;font-size:16px;">Record the demo GIF</span></li>
+    <li style="display:flex;align-items:center;gap:12px;min-height:44px;padding-left:0px"><span style="width:22px;height:22px;border-radius:50%;background:#111214;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span><span style="flex:1;font-size:16px;color:#63656B;text-decoration:line-through">Fix clipboard history crash</span></li>
+  </ul>
+
+  <h2 style="margin:22px 4px 4px;font-size:20px;font-weight:600;letter-spacing:-.01em">Openlist</h2>
+  <ul style="list-style:none;margin:0;padding:0 4px">
+    <li style="display:flex;align-items:center;gap:12px;min-height:44px;padding-left:0px"><button aria-label="Complete" style="width:22px;height:22px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button><span style="flex:1;font-size:16px;">Swap Schedule popover for the date panel</span><span style="font-size:13px;color:#63656B">Mon 7</span></li>
+    <li style="display:flex;align-items:center;gap:12px;min-height:44px;padding-left:0px"><button aria-label="Complete" style="width:22px;height:22px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button><span style="flex:1;font-size:16px;">Ring icons for lists</span></li>
+  </ul>
+  <button aria-expanded="false" style="margin:10px 4px 0;height:36px;padding:0;border:0;background:transparent;display:flex;align-items:center;gap:8px;font-size:14px;color:#63656B"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#63656B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>Archived · OpenRay 0.8 · 6 tasks</button>
+  <a href="#" style="margin:8px 4px 0;height:52px;padding:0 14px;border-radius:16px;background:rgba(255,255,255,.6);display:flex;align-items:center;gap:12px;text-decoration:none;color:#111214;font-size:15px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#63656B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg><span style="flex:1">Roadmap notes</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#63656B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></a>
+
+  <nav aria-label="Main" style="position:absolute;left:20px;right:20px;bottom:28px;display:flex;align-items:center;gap:12px">
+    <div style="flex:1;height:60px;border-radius:30px;background:rgba(255,255,255,.7);backdrop-filter:blur(28px) saturate(1.7);-webkit-backdrop-filter:blur(28px) saturate(1.7);border:1px solid rgba(255,255,255,.85);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 18px 44px rgba(30,30,60,.08);display:flex;align-items:center;justify-content:space-around;padding:0 6px"><a href="#" aria-label="Today" style="position:relative;width:62px;height:48px;border-radius:24px;background:transparent;display:flex;align-items:center;justify-content:center;color:#4A4C52"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11.0" cy="11.0" r="9.0" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="11.0" cy="11.0" r="3.00" fill="none" stroke="currentColor" stroke-width="6.00" stroke-dasharray="8.29 18.85" transform="rotate(-90 11.0 11.0)"/></svg></a><a href="#" aria-label="Lists" aria-current="page" style="position:relative;width:62px;height:48px;border-radius:24px;background:rgba(17,18,20,.13);display:flex;align-items:center;justify-content:center;color:#111214"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></a><a href="#" aria-label="Calendar" style="position:relative;width:62px;height:48px;border-radius:24px;background:transparent;display:flex;align-items:center;justify-content:center;color:#4A4C52"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></a></div>
+    <button aria-label="Add here. Hold to speak" style="width:60px;height:60px;border-radius:30px;border:0;background:#111214;box-shadow:0 14px 30px rgba(17,18,20,.25);display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  </nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

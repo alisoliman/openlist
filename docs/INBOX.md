@@ -17,39 +17,24 @@ under an open task left out, though they can't see what the card set aside in
 the window; the menu bar counts every open task owned by the system Inbox.
 Standalone notes remain visible and do not inflate task counts.
 
-Inbox opens as triage. One card takes each open task in turn, with what it
-holds under its title: the first lines of its note, then its day, priority,
-labels, subtasks and files. **File into** lists the first nine destinations
-(keys 1–9) and **Other list…** (L) every list, by name, in the command palette.
-The list the task's words point to (the one whose name the title says, or
-whose tasks share its words) is marked with a sparkle, and 0 files into it; a
-suggested list past the first nine leads the column. **Or schedule — stays in
-Inbox** sets one of the next eight days (T today, M tomorrow). ⇧T, ⇧M or a
-⇧-click on a day picks it instead, for the list the card is filed into next:
-the list's number then files it with that day, as one step with one Undo, and
-Escape unpicks it.
-
-R, or a click on the title, opens the card's edit line: the title to change,
-and capture's tokens to add, a day in words ("dec 3", "in 2 weeks"), `@list`,
-`#label`, `!priority`, `~estimate` or a repeat. Return writes it over the task;
-a line naming a list files the card there, and one naming a day schedules it
-in the Inbox, as the keys would, with the rest of what it says. A click on the
-card's other controls while the line is open takes the edit with it.
-
-**Already Done** (E), **Discard** (D, to Trash), **Snooze** (S until tomorrow,
-⇧S until next week, or the menu's weekend and month) and **Keep for Later** (→)
-finish the card. **Details** (↩) opens the task in the inspector and leaves its
-card on top, where the triage keys still act on it. The remaining tasks wait
-under **Up next**, kept ones under **Kept for later** and snoozed ones under
-**Snoozed**, folded, as ordinary rows; with rows focused or selected there,
-1–9 file them all and S snoozes them. The header's document button shows the
-Inbox as its document instead, with its notes and headings; this Mac remembers
-that choice, and the widget's Triage link opens triage for that visit only.
+On the Mac the Inbox opens as the Openlist 2030 page (MacInbox): "3 captures
+to file" and **File all as suggested**, then each capture with where it came
+from ("Share sheet · 2 h ago", "Voice · Yesterday", "Quick capture · Mon").
+The selected one opens into a card with its suggestion, **✦ Home · Mon 7 ↵**:
+the list the task's words point to (the one whose name the title says, or
+whose tasks share its words), else the list captures are most often filed
+into; and the day the task already has, else a date its title or note says.
+The other lists follow, keyed 1–9, then Snooze until tomorrow and Trash. ↑↓
+move, ↩ files as suggested, 1–9 into the list keyed, D opens the date panel, S
+snoozes and ⌫ trashes. Each is one step, which the toast's Undo (or ⌘Z) takes
+back, selecting the capture again; File all files every capture with a
+suggestion as one step. The Inbox's notes show as text under the captures.
+The Inbox shown as its document, which a search hit in its notes opens, keeps
+the document's own view.
 
 ## Snooze
 
-Keep for later sets a card aside for this session on this device. Snooze puts
-it away until a day: it leaves triage's queue, its counts (the sidebar's, the
+Snooze puts a capture away until a day: it leaves triage's queue, its counts (the sidebar's, the
 dock's badge and the widgets') and No date's pass, and comes back by itself
 that morning, on every device, as `Block.deferredUntil` syncs with the task.
 It isn't planned for that day, so it doesn't land on Today as well. Rows show

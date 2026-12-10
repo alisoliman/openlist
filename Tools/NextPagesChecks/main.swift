@@ -1,0 +1,310 @@
+import AppKit
+import Foundation
+import SwiftData
+
+// The Mac's 2030 Inbox, ⌘K and Quick capture, through the app's own
+// Workbench: filing a capture as suggested or into another list, snoozing
+// and trashing it, File all, each one Undo step that Undo and Redo play
+// back exactly, and a filing that's refused leaving no step and no toast;
+// ⌘K's sections, an empty match and Move to list…; and the page Quick
+// capture attaches, takes off and keeps as the source of what it adds.
+
+var checks = 0
+func check(_ value: @autoclosure () -> Bool, _ message: String) {
+    checks += 1
+    guard value() else { fatalError("FAIL: \(message)") }
+}
+
+_ = NSApplication.shared
+
+let directory = URL(fileURLWithPath: CommandLine.arguments[1])
+let schema = Schema([TaskList.self, Block.self, SidebarSection.self, TaskLabel.self, Attachment.self, ActivityEvent.self,
+                     WorkSession.self, CompletionRecord.self, SchedulePlacement.self])
+let configuration = ModelConfiguration(schema: schema, url: directory.appendingPathComponent("Pages.store"), cloudKitDatabase: .none)
+let container = try ModelContainer(for: schema, configurations: [configuration])
+let store = Store(context: container.mainContext)
+store.bootstrap()
+let defaults = ReviewSession.defaults
+defer { defaults.removePersistentDomain(forName: ReviewSession.suiteName) }
+let coordinator = CalendarCoordinator(store: store, defaults: defaults,
+                                      externalCalendars: ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: []))
+coordinator.bootstrap(now: .now, monitorsEnabled: false)
+let navigator = Navigator(defaults: defaults)
+let workbench = Workbench(store: store, navigator: navigator, settings: AppSettings(defaults: defaults),
+                          calendar: coordinator, defaults: defaults)
+let undoManager = UndoManager()
+workbench.undoManager = undoManager
+workbench.installCompletionUndo()
+func spin(_ seconds: Double = 0.5) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+let inbox = store.inboxList()!
+let home = store.createList(title: "Home", icon: "🏡", accent: .green, in: store.defaultSection())
+let work = store.createList(title: "Work", icon: "💼", accent: .blue, in: store.defaultSection())
+var index = 0.0
+@discardableResult
+func task(_ title: String, in list: TaskList) -> Block {
+    index += 1
+    let block = Block(kind: .task, text: title, listID: list.id, sortIndex: index)
+    store.context.insert(block)
+    store.save()
+    return block
+}
+// Home's tasks share the boiler capture's words; Work has the most tasks.
+task("Fix the boiler pressure", in: home)
+task("Book the boiler service", in: home)
+for title in ["Draft the newsletter", "Plan the offsite", "Send the agenda"] { task(title, in: work) }
+let boiler = task("Call about the boiler", in: inbox)
+let notary = task("Call the notary Monday", in: inbox)
+let gift = task("Pick a present", in: inbox)
+func library() -> NextLibrary {
+    NextLibrary(lists: (try? store.context.fetch(FetchDescriptor<TaskList>(predicate: TaskList.availablePredicate))) ?? [],
+                sections: store.allSections(), labels: store.allLabels(),
+                tasks: (try? store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil && $0.kindRaw == "task" }))) ?? [])
+}
+workbench.go(.inbox)
+
+// MARK: - Filing as suggested, its Undo and Redo
+
+let suggestion = library().inboxSuggestion(for: boiler)
+check(suggestion?.listID == home.id && suggestion?.when == nil, "the boiler capture is suggested Home, with no day")
+workbench.fileCaptureAsSuggested(boiler.id, library: library())
+check(workbench.inboxLeaving[boiler.id] == .file, "the capture leaves its row toward its list first")
+spin()
+check(boiler.listID == home.id && workbench.inboxLeaving.isEmpty, "then it's filed into Home")
+check(workbench.tray?.text == "Filed to Home" && undoManager.canUndo, "the toast says where, with Undo")
+undoManager.undo()
+check(boiler.listID == inbox.id && workbench.inboxReturning == [boiler.id], "Undo puts it back in the Inbox, to be selected as it returns")
+undoManager.redo()
+check(boiler.listID == home.id, "Redo files it again")
+undoManager.undo()
+check(boiler.listID == inbox.id, "and Undo once more brings it back")
+
+// Filed into another list, for the day its title says.
+let monday = library().inboxSuggestion(for: notary)?.when
+check(monday?.hasDay == true, "the notary capture's title says its day")
+workbench.fileCapture(notary.id, into: work.id, when: monday, library: library())
+spin()
+check(notary.listID == work.id && notary.when == monday, "filed into Work for the day it says")
+check(workbench.tray?.text.hasPrefix("Filed to Work · ") == true, "the toast names the list and the day")
+undoManager.undo()
+check(notary.listID == inbox.id && notary.dueDate == nil, "Undo takes back the list and the day together, exactly")
+undoManager.redo()
+check(notary.listID == work.id && notary.when == monday, "Redo puts both back")
+undoManager.undo()
+
+// MARK: - A filing that's refused
+
+let stepsBefore = undoManager.undoActionName
+let trayBefore = workbench.tray?.id
+workbench.fileCapture(gift.id, into: work.id, when: nil, library: library())
+// The list goes before the capture gets there, within the exit's moment.
+work.isArchived = true
+store.save()
+spin()
+check(gift.listID == inbox.id && workbench.inboxLeaving.isEmpty, "a refused filing leaves the capture in the Inbox, back in its row")
+check(undoManager.undoActionName == stepsBefore && workbench.tray?.id != trayBefore && workbench.tray?.text.hasPrefix("Filed") != true,
+      "and adds no Undo step and no Filed toast: the toast says why instead")
+work.isArchived = false
+store.save()
+
+// MARK: - Snooze and Trash
+
+workbench.inboxReturning = []
+workbench.snoozeCapture(gift.id, library: library())
+spin()
+check(gift.deferredUntil != nil && workbench.tray?.text == "Snoozed until tomorrow", "S snoozes until tomorrow, and says so")
+check(workbench.inboxReturning.isEmpty, "snoozing chooses nothing to select back yet")
+undoManager.undo()
+check(gift.deferredUntil == nil && workbench.inboxReturning == [gift.id], "its Undo brings it back, to be selected")
+workbench.inboxReturning = []
+undoManager.redo()
+check(gift.deferredUntil != nil && workbench.inboxReturning.isEmpty, "Redo snoozes it again")
+undoManager.undo()
+check(gift.deferredUntil == nil && workbench.inboxReturning == [gift.id], "and Undo after Redo selects it back again")
+workbench.inboxReturning = []
+// Two snoozes, undone in turn, each select their own capture back.
+workbench.snoozeCapture(gift.id, library: library())
+spin()
+workbench.snoozeCapture(notary.id, library: library())
+spin()
+undoManager.undo()
+check(notary.deferredUntil == nil && gift.deferredUntil != nil && workbench.inboxReturning == [notary.id], "the latest snooze's Undo selects its capture")
+undoManager.undo()
+check(gift.deferredUntil == nil && workbench.inboxReturning == [gift.id], "and the one before's, its own")
+workbench.inboxReturning = []
+workbench.trashCapture(gift.id, library: library())
+spin()
+check(gift.trashID != nil && workbench.tray?.text == "Moved to Trash" && workbench.inboxReturning.isEmpty, "⌫ moves it to Trash, and says so")
+undoManager.undo()
+spin(0.3)
+check(gift.trashID == nil && gift.listID == inbox.id && workbench.inboxReturning == [gift.id],
+      "Undo restores it to the Inbox, to be selected")
+workbench.inboxReturning = []
+undoManager.redo()
+spin(0.3)
+check(gift.trashID != nil, "Redo moves it to Trash again")
+undoManager.undo()
+spin(0.3)
+check(gift.trashID == nil && workbench.inboxReturning == [gift.id], "and Undo after Redo selects it back again")
+workbench.inboxReturning = []
+
+// A filing whose capture changed since: its Undo can't take the move back,
+// and leaves the day it was filed for rather than clear it.
+workbench.fileCapture(notary.id, into: work.id, when: monday, library: library())
+spin()
+_ = try store.moveSelection([notary.id], to: home.id)
+undoManager.undo()
+check(notary.listID == home.id && notary.when == monday && workbench.inboxReturning.isEmpty,
+      "an Undo whose move can't be taken back keeps the capture's day and selects nothing")
+_ = try store.moveSelection([notary.id], to: inbox.id)
+store.setWhen(.unscheduled, for: [notary])
+
+// With no undo manager, filing still files; only its Undo depends on one.
+workbench.undoManager = nil
+workbench.fileCapture(notary.id, into: work.id, when: nil, library: library())
+spin()
+check(notary.listID == work.id && workbench.tray?.text == "Filed to Work", "with no undo manager, filing still files and says so")
+workbench.undoManager = undoManager
+_ = try store.moveSelection([notary.id], to: inbox.id)
+
+// The list composer's "Add as task instead": a task at the list's end, with its Undo.
+check(workbench.addFromComposer("Buy stamps", toList: home.id), "Add as task instead adds the question as a task")
+let stamps = try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.text == "Buy stamps" })).first
+check(stamps?.listID == home.id && undoManager.canUndo && workbench.tray != nil, "in the list, with its Undo and toast")
+undoManager.undo()
+let stampsLeft = try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.text == "Buy stamps" && $0.trashID == nil }))
+check(stampsLeft.isEmpty, "and its Undo takes it away")
+
+// MARK: - File all as suggested
+
+let before = Dictionary(uniqueKeysWithValues: [boiler, notary, gift].map { ($0.id, $0.listID) })
+workbench.selection = [boiler.id, gift.id]
+workbench.focusID = notary.id
+workbench.fileAllCapturesAsSuggested(library: library())
+check(workbench.isFilingAllCaptures && workbench.selection.isEmpty, "File all is under way, with no selection for keys to act on")
+check(workbench.focusID == nil && workbench.targetIDs.isEmpty, "nor a focused capture for ⌘K's task commands to act on")
+check(NextKeyHandler.inboxActsOnCaptures(key: 51, chars: "") && NextKeyHandler.inboxActsOnCaptures(key: 1, chars: "s")
+      && NextKeyHandler.inboxActsOnCaptures(key: 2, chars: "d") && NextKeyHandler.inboxActsOnCaptures(key: 18, chars: "1"),
+      "while it runs, ⌫, S, D and the list keys wait")
+check(!NextKeyHandler.inboxActsOnCaptures(key: 5, chars: "g") && !NextKeyHandler.inboxActsOnCaptures(key: 45, chars: "n")
+      && !NextKeyHandler.inboxActsOnCaptures(key: 44, chars: "/") && !NextKeyHandler.inboxActsOnCaptures(key: 53, chars: "\u{1B}"),
+      "and G, N, / and Esc still work")
+spin(1.5)
+check(!workbench.isFilingAllCaptures && workbench.inboxLeaving.isEmpty, "and done")
+check(library().inboxQueue(workbench).isEmpty, "every capture with a suggestion was filed")
+check(workbench.tray?.text == "Filed 3 as suggested", "the toast counts them")
+undoManager.undo()
+check([boiler, notary, gift].allSatisfy { before[$0.id] == $0.listID }, "one Undo brings them all back")
+undoManager.redo()
+check([boiler, notary, gift].allSatisfy { $0.listID != inbox.id }, "one Redo files them all again")
+undoManager.undo()
+
+// A list archived while File all is on its way: only what could move moves,
+// and the step and toast count only those.
+check(library().inboxSuggestion(for: notary)?.listID == work.id && library().inboxSuggestion(for: gift)?.listID == work.id,
+      "the notary and the present are suggested Work, the list with most tasks")
+workbench.fileAllCapturesAsSuggested(library: library())
+work.isArchived = true
+store.save()
+spin(1.5)
+check(boiler.listID == home.id && notary.listID == inbox.id && gift.listID == inbox.id && !workbench.isFilingAllCaptures,
+      "File all files what it can and leaves the rest in the Inbox")
+check(workbench.tray?.text == "Filed 1 as suggested", "and counts only what it filed")
+undoManager.undo()
+check(boiler.listID == inbox.id, "Undo brings back the one it filed")
+work.isArchived = false
+store.save()
+
+// Cancelled with the library, File all leaves everything where it was.
+workbench.fileAllCapturesAsSuggested(library: library())
+workbench.cancelInboxWork()
+spin(1.5)
+check([boiler, notary, gift].allSatisfy { $0.listID == inbox.id } && !workbench.isFilingAllCaptures && workbench.inboxLeaving.isEmpty,
+      "stopping the Inbox's work stops File all before it files anything")
+
+// MARK: - ⌘K's sections
+
+func hit(_ title: String, _ symbol: String) -> SearchHit {
+    SearchHit(id: .block(UUID()), title: title, context: "Home", snippet: "", symbol: symbol, field: .text)
+}
+let lists = [(id: home.id, title: "Home"), (id: work.id, title: "Work"), (id: inbox.id, title: "Inbox")]
+let found = NXCommandPanel.sections(hits: [hit("Pair the Zigbee sensor", "checkmark.circle"), hit("Look into Zigbee", "circle"),
+                                           hit("Zigbee2MQTT notes", "text.alignleft")],
+                                    query: "zig", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [home.id])
+check(found.map(\.title) == ["Tasks", "Notes", "With the selected task"] && found[2].items.count == 3,
+      "results come as Tasks then Notes, then all that can be done with the selected task, as MacCommand's")
+check(found.first?.items.first.map { if case let .task(hit) = $0 { hit.title == "Look into Zigbee" } else { false } } == true,
+      "open tasks come before done ones")
+let moving = NXCommandPanel.sections(hits: [hit("Move the sofa", "circle")], query: "move", picksList: false, selectedCount: 1,
+                                     lists: lists, currentListIDs: [])
+check(moving.last?.items.first == .action(.moveToList) && moving.last?.items.count == 3,
+      "with a task found too, the selected task's command the words name comes first")
+let filing = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                                     meetingFiling: [(home.id, "Home"), (work.id, "Work")])
+check(filing.map(\.title) == ["File Meeting"] && filing[0].items == [.fileMeeting(nil, "Keep as a List"), .fileMeeting(home.id, "Home"),
+                                                                         .fileMeeting(work.id, "Work")],
+      "a meeting waiting in the Inbox files from ⌘K, as a list of its own or into a list")
+check(NXCommandPanel.sections(hits: [], query: "wor", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                              meetingFiling: [(home.id, "Home"), (work.id, "Work")]).first?.items == [.fileMeeting(work.id, "Work")],
+      "and typed words narrow it to the lists they name")
+check(["e", "in", "me eti"].allSatisfy { query in
+        !NXCommandPanel.sections(hits: [], query: query, picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                                 meetingFiling: [(home.id, "Home"), (work.id, "Work")]).contains { $0.title == "File Meeting" } }
+      && NXCommandPanel.sections(hits: [], query: "fi", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                                 meetingFiling: [(home.id, "Home"), (work.id, "Work")]).first?.items.count == 3,
+      "only the start of a word does: a letter or two inside one finds no place to file")
+let nothing = NXCommandPanel.sections(hits: [], query: "zzz", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])
+check(nothing.isEmpty, "a search that finds nothing offers nothing, so the panel says Nothing matches")
+let commands = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])
+check(commands.map(\.title) == ["With the selected task"] && commands[0].items.count == 3,
+      "with nothing typed, what can be done with the selected task")
+let named = NXCommandPanel.sections(hits: [], query: "date", picksList: false, selectedCount: 2, lists: lists, currentListIDs: [])
+check(named.map(\.title) == ["With the 2 selected tasks"] && named[0].items == [.action(.changeDate)], "typed words find the command they name")
+check(NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: lists, currentListIDs: []).isEmpty,
+      "with nothing selected there's nothing to do with it")
+let doneOnly = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 1,
+                                       unavailable: [.changeDate, .planToday], lists: lists, currentListIDs: [])
+check(doneOnly.first?.items == [.action(.moveToList)], "a done task alone is offered no date and no plan, only a list")
+check(NXCommandPanel.sections(hits: [], query: "date", picksList: false, selectedCount: 1, unavailable: [.changeDate],
+                              lists: lists, currentListIDs: []).isEmpty, "and words that name its date find nothing to do")
+let moveTo = NXCommandPanel.sections(hits: [], query: "", picksList: true, selectedCount: 1, lists: lists, currentListIDs: [home.id])
+check(moveTo.first?.items == [.moveTo(work.id, "Work"), .moveTo(inbox.id, "Inbox")], "Move to list… leaves out the list it's in")
+let movedToWork = NXCommandPanel.sections(hits: [], query: "wo", picksList: true, selectedCount: 1, lists: lists, currentListIDs: [home.id])
+check(movedToWork.first?.items == [.moveTo(work.id, "Work")], "and narrows to what's typed")
+check(NXCommandPanel.sections(hits: [], query: "xyz", picksList: true, selectedCount: 1, lists: lists, currentListIDs: []).isEmpty,
+      "a name no list has lists none")
+
+// MARK: - Quick capture's page
+
+let draft = QuickCaptureDraft(store: store, settings: AppSettings(defaults: defaults), request: QuickCaptureRequest())
+check(draft.captureSource == .quickCapture, "a plain quick capture's source is quick capture")
+draft.attachBrowserPage(title: "TAP Air Portugal", url: URL(string: "https://www.flytap.com"), appName: "Safari")
+check(draft.captureSource?.kind == .browser && draft.captureSource?.appName == "Safari", "an attached page is what it adds keeps")
+draft.toggleFrontPage()
+check(draft.captureSource == .quickCapture, "⌥ takes the page off")
+draft.attachBrowserPage(title: "TAP Air Portugal", url: URL(string: "https://www.flytap.com"), appName: "Safari")
+let other = NSWorkspace.shared.runningApplications.first { $0.processIdentifier != NSRunningApplication.current.processIdentifier }
+draft.opens(over: other)
+check(draft.captureSource == .quickCapture, "opened over another app, the last browser's page gives way")
+draft.attachBrowserPage(title: "TAP Air Portugal", url: URL(string: "https://www.flytap.com"), appName: "Safari")
+draft.captureText = "Book this flight"
+if case let .saved(block, _) = draft.addCapture() {
+    check(block.source?.kind == .browser && block.source?.title == "TAP Air Portugal", "the task added keeps the page as its source")
+} else {
+    check(false, "the task is added")
+}
+draft.attachBrowserPage(title: "Lisbon hotels", url: URL(string: "https://example.com/lisbon"), appName: "Safari")
+check(draft.takePasted("Pack the adapter\nPrint the tickets"), "pasting lines makes a task a line")
+if case let .savedSeveral(blocks, _, _) = draft.addCapture() {
+    check(blocks.count == 2 && blocks.allSatisfy { $0.source?.title == "Lisbon hotels" }, "each pasted line keeps the page as its source")
+} else {
+    check(false, "the pasted lines are added")
+}
+// A page the Share sheet gave stays, whatever app the card opens over.
+let shared = QuickCaptureDraft(store: store, settings: AppSettings(defaults: defaults),
+                               request: QuickCaptureRequest(text: "Read this", note: "https://example.com/article"))
+check(shared.captureSource?.kind == .shareSheet, "words shared keep the Share sheet as their source")
+shared.opens(over: other)
+check(shared.captureSource?.kind == .shareSheet, "and keep it over another app")
+
+print("✅ \(checks) Inbox, ⌘K and Quick capture checks passed")

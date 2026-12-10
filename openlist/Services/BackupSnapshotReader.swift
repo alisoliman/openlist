@@ -78,13 +78,28 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
                 }
                 let requiresMigration = !model.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata)
                 if requiresMigration {
-                    // Accept the shipped additive predecessors: pre-cover,
-                    // pre-Trash, and pre-Inbox-membership. Only migrate the private copy.
-                    let recognized = [-1, 0, 1, 2].contains { predecessor in
+                    // Accept the shipped additive predecessors: pre-2030
+                    // fields (deadline, Someday, Tonight, source), then also
+                    // pre-nesting, pre-cover, pre-Trash, and
+                    // pre-Inbox-membership. Only migrate the private copy.
+                    // The 2030 fields are checked with and without, so a
+                    // store made by checks from today's Block and an older
+                    // list is recognised as well as a real older library.
+                    // Meeting notes' list fields are checked with and
+                    // without too: a library from before them lacks them,
+                    // and the checks' fixtures pair an older Block with
+                    // today's list.
+                    let predecessors = [-2, -1, 0, 1, 2].flatMap { predecessor in
+                        [(true, true), (true, false), (false, true), (false, false)].map { (predecessor, $0.0, $0.1) }
+                    }
+                    .filter { !($0.0 == -2 && !$0.1 && !$0.2) }
+                    let recognized = predecessors.contains { predecessor, lacks2030Fields, lacksMeetingFields in
                         guard let legacy = model.copy() as? NSManagedObjectModel else { return false }
                         for entity in legacy.entities where entity.name == "Block" || entity.name == "TaskList" {
                             entity.properties = entity.properties.filter {
-                                !(entity.name == "TaskList" && $0.name == "parentListID")
+                                !(lacks2030Fields && entity.name == "Block" && Self.version6BlockFields.contains($0.name))
+                                    && !(lacksMeetingFields && entity.name == "TaskList" && Self.version7ListFields.contains($0.name))
+                                    && !(predecessor >= -1 && entity.name == "TaskList" && $0.name == "parentListID")
                                     && !(predecessor >= 0 && entity.name == "TaskList" && ["coverFilename", "coverData", "coverMetadataData", "coverPresentationRaw"].contains($0.name))
                                     && !(predecessor >= 1 && ["trashID", "trashMetadataData"].contains($0.name))
                                     && !(predecessor == 2 && entity.name == "Block" && $0.name == "inboxMembershipData")
@@ -131,6 +146,11 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
             throw error
         }
     }
+
+    /// The Block fields Openlist 2030 added, which a library saved before
+    /// them lacks.
+    static let version6BlockFields: Set<String> = ["deadline", "somedayChosen", "eveningChosen", "sourceData"]
+    static let version7ListFields: Set<String> = ["inboxWaitingSince", "meetingData"]
 
     private func protectPrivateCopy(in directory: URL) throws {
         let manager = FileManager.default
@@ -278,6 +298,8 @@ extension BackupTaskList {
         createdAt = try record.required("createdAt")
         updatedAt = try record.required("updatedAt")
         lastOpenedAt = try record.optional("lastOpenedAt")
+        inboxWaitingSince = try record.optional("inboxWaitingSince")
+        meetingData = try record.optional("meetingData")
     }
 }
 
@@ -303,6 +325,10 @@ extension BackupBlock {
         reminderAt = try record.optional("reminderAt")
         isStarred = try record.required("isStarred")
         priorityRaw = try record.required("priorityRaw")
+        deadline = try record.optional("deadline")
+        somedayChosen = try record.required("somedayChosen")
+        eveningChosen = try record.required("eveningChosen")
+        sourceData = try record.optional("sourceData")
         recurrenceData = try record.optional("recurrenceData")
         labelIDs = try record.required("labelIDs")
         note = try record.required("note")
@@ -451,6 +477,8 @@ extension BackupTaskList {
         values["createdAt"] = createdAt
         values["updatedAt"] = updatedAt
         if let lastOpenedAt { values["lastOpenedAt"] = lastOpenedAt }
+        if let inboxWaitingSince { values["inboxWaitingSince"] = inboxWaitingSince }
+        if let meetingData { values["meetingData"] = meetingData }
         return values
     }
 }
@@ -477,6 +505,10 @@ extension BackupBlock {
         if let reminderAt { values["reminderAt"] = reminderAt }
         values["isStarred"] = isStarred
         values["priorityRaw"] = priorityRaw
+        if let deadline { values["deadline"] = deadline }
+        values["somedayChosen"] = somedayChosen
+        values["eveningChosen"] = eveningChosen
+        if let sourceData { values["sourceData"] = sourceData }
         if let recurrenceData { values["recurrenceData"] = recurrenceData }
         values["labelIDs"] = labelIDs
         values["note"] = note

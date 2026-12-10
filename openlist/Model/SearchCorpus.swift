@@ -17,6 +17,10 @@ nonisolated struct SearchCorpus: Equatable, Sendable {
         let updatedAt: Date
         let createdAt: Date
         let symbol: String
+        var deadline: Date? = nil
+        var isFlagged = false
+        var isSomeday = false
+        var isEvening = false
     }
     struct ListRecord: Equatable, Sendable {
         let id: UUID
@@ -39,7 +43,8 @@ nonisolated struct SearchCorpus: Equatable, Sendable {
             BlockRecord(id: $0.id, listID: $0.listID, parentID: $0.parentID,
                 text: $0.text, note: $0.note, displayTitle: $0.displayTitle,
                 isTask: $0.isTask, isCompleted: $0.isCompleted, dueDate: $0.dueDate, updatedAt: $0.updatedAt,
-                createdAt: $0.createdAt, symbol: $0.kind.symbol)
+                createdAt: $0.createdAt, symbol: $0.kind.symbol, deadline: $0.deadline, isFlagged: $0.isFlagged,
+                isSomeday: $0.isSomeday, isEvening: $0.isEvening)
         }
         self.lists = lists.filter { !$0.isDeleted && hierarchy.availableIDs.contains($0.id) }.map {
             ListRecord(id: $0.id, title: $0.title, displayTitle: $0.displayTitle,

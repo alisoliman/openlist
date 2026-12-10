@@ -50,15 +50,8 @@ struct ListSectionTaskEntry: View {
                 .accessibilityIdentifier("list.inlineAdd.\(headingID)")
             }
         }
-        .background(OL.sunken, in: .rect(cornerRadius: 14))
-        .overlay {
-            if isActive && isFocused {
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(OL.accentText.opacity(0.55))
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
+        .background(OL.surface, in: .rect(cornerRadius: 6))
+        .olFieldBorder(focused: isFocused)
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
     }

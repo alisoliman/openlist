@@ -53,6 +53,9 @@ for sample in Parity.samples {
           "\(sample.name): an iPhone edit of a Mac archive keeps its styling on the Mac: \(phoneEdit) vs \(expectedEdit)")
 }
 
+check(Parity.preservesLegacyInlineCode(in: fixture("legacy-ios-task-styles.rtf")),
+      "The Mac reads and edits inline code from older iPhone archives")
+
 // Typing inside a styled word keeps the style on either device.
 let bolder = Parity.decoded(fixture("ios-task-styles-edited.rtf"), text: "Bolder ital code link strike end", for: Parity.samples[0])
 check(bolder.first == ParityRun(text: "Bolder", bold: true), "Text typed into a bold word on the iPhone stays bold: \(bolder)")

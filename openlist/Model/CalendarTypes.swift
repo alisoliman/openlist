@@ -122,6 +122,12 @@ struct FixedBusyTime: Identifiable, Sendable {
     var location: String? = nil
     /// The name of the calendar it comes from.
     var calendarTitle: String? = nil
+    /// Its calendar's colour as 0xRRGGBB, which Today's event lines draw as
+    /// their bar.
+    var colorHex: UInt32? = nil
+    /// Time a calendar shows only as busy, with no title of its own, which
+    /// the Mac Calendar stripes.
+    var isBusyOnly = false
 
     /// Busy time of 20 hours or more, like Out of office or a holiday: no
     /// meeting to draw, but Plan keeps clear of it, so the Calendar names it

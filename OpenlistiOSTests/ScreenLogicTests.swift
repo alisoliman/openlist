@@ -5,6 +5,7 @@
 
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 @testable import OpenlistiOS
 
@@ -54,7 +55,9 @@ struct ScreenLogicTests {
     @Test func libraryFailureAdviceFitsTheDevice() {
         let advice = LibraryFailureScreen.advice(device: "iPad")
         #expect(advice.contains("restart your iPad"))
-        #expect(advice.contains("Openlist on a Mac, in Settings\u{00A0}›\u{00A0}Data"))
+        // The Mac's restore is a footnote of its own, not this device's advice.
+        #expect(!advice.contains("Mac"))
+        #expect(LibraryFailureScreen.macRestore.contains("On a Mac, Openlist can restore a backup in Settings\u{00A0}›\u{00A0}Data"))
     }
 
     @Test func whatAPasteInsertedIsFoundAroundTheTyping() throws {
@@ -153,6 +156,25 @@ struct ScreenLogicTests {
         #expect(card.emptyText == nil)
         // Folded to one line, the card says the time alone.
         #expect(card.lines.map(\.brief) == ["50 min left", "11:30"])
+    }
+
+    /// Minutes left and minutes until are read from the clock's minute, so
+    /// the work ending a few seconds after the next start doesn't read a
+    /// minute longer than the wait for it ("51 min left" over "in 50 min").
+    @Test func minutesCountFromOneClockReading() throws {
+        let calendar = TestClock.calendar
+        let now = try #require(calendar.date(bySettingHour: 10, minute: 40, second: 10, of: TestClock.mockupNow))
+        let next = try #require(calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now))
+        let end = next.addingTimeInterval(40)
+        #expect(PhoneWork.clockMinutes(from: now, to: end) == 50)
+        #expect(PhoneWork.clockMinutes(from: now, to: next) == 50)
+        // A moment still to come in a later minute is at least one away.
+        #expect(PhoneWork.clockMinutes(from: now, to: now.addingTimeInterval(55)) == 1)
+        #expect(PhoneWork.clockMinutes(from: now, to: now) == 0)
+        let phone = try TestPhone(seeded: true)
+        let card = try nowNext(phone, now: phone.env.now.addingTimeInterval(10))
+        #expect(card.lines[0].figure == "50 min left")
+        #expect(card.lines[1].detail == "11:30 · in 50 min · Hiring loop")
     }
 
     /// A meeting under way is now beside the work, and one ahead is next,
@@ -284,20 +306,26 @@ struct ScreenLogicTests {
             PhoneTaskRow.trailing(for: try #require(phone.task(title)), context: context, now: now, calendar: calendar)
         }
         /// A due date, which the row's date menu changes.
-        func due(_ text: String, tone: OLTrailing.Tone) -> OLTrailing {
+        func due(_ text: String, tone: OLTrailing.Tone, hasTime: Bool = false) -> OLTrailing {
             var trailing = OLTrailing.text(text, tone: tone)
             trailing.isDue = true
+            trailing.hasTime = hasTime
             return trailing
         }
-        #expect(try trailing("Close out Q2 retro actions", .today) == due("3d late", tone: .late))
-        #expect(try trailing("Pay the ryokan deposit", .today) == due("18:00", tone: .due))
+        // A planned day gone by says the day, not how late, and isn't red.
+        let late = try #require(phone.task("Close out Q2 retro actions")?.dueDate)
+        #expect(try trailing("Close out Q2 retro actions", .today)
+                == due(CompactText.day(late, now: now, calendar: calendar), tone: .late))
+        // A due time wears the clock, as the Mac's chip does.
+        #expect(try trailing("Pay the ryokan deposit", .today) == due("18:00", tone: .due, hasTime: true))
         // Due today with no time: Today says only that it repeats.
         #expect(try trailing("Ask Mika to water the planters", .today)?.symbol == "repeat")
         #expect(try trailing("Ask Mika to water the planters", .today)?.text == nil)
         #expect(try trailing("Ask Mika to water the planters", .list)?.text == "Today")
-        #expect(try trailing("Ask Mika to water the planters", .select) == due("Today", tone: .due))
-        #expect(try trailing("Book the ryokan", .list) == .star)
-        #expect(try trailing("Book the ryokan", .select) == nil)
+        // A deadline is the value, ahead of the flag, which the row marks itself.
+        #expect(try trailing("Book the ryokan", .list)?.symbol == "flag")
+        // Red whatever its day: every deadline is (MacList's "Due Mon").
+        #expect(try trailing("Book the ryokan", .list)?.tone == .deadline)
         #expect(try trailing("Renew passports", .list)?.text == "Sat")
         #expect(try trailing("Reply to Kasuga about the tatami room", .list) == .text("08:28"))
         #expect(try trailing("Compare Gion vs Arashiyama", .list) == .text("Yesterday", tone: .done))
@@ -318,7 +346,8 @@ struct ScreenLogicTests {
         #expect(agenda.tonight.map(\.displayTitle) == ["Pay the ryokan deposit"])
         #expect(!agenda.due.contains { $0.displayTitle == "Pay the ryokan deposit" })
         #expect(agenda.starred.map(\.displayTitle) == ["Book the ryokan", "Finish The Overstory"])
-        #expect(agenda.progress == (2, 13))
+        // Only flagged, those two aren't Today's, nor in its count.
+        #expect(agenda.progress == (2, 11))
     }
 
     // MARK: Timeline
@@ -408,7 +437,7 @@ struct ScreenLogicTests {
         #expect(queue.first?.displayTitle == "Return the library books")
         // Scheduled from the card, a task stays in the Inbox with its day.
         let books = try #require(phone.task("Return the library books"))
-        phone.env.actions.schedule([books], on: PhoneDay.tomorrow.date(now: phone.env.now, calendar: phone.env.settings.calendar))
+        phone.env.actions.schedule([books], on: TaskWhen.tomorrow(now: phone.env.now, calendar: phone.env.settings.calendar).date!)
         session.schedule(books.id, due: try #require(books.dueDate))
         #expect(books.listID == phone.store.inboxList()?.id)
         #expect(CompactText.dayOffset(from: phone.env.now, to: try #require(books.dueDate)) == 1)
@@ -453,17 +482,6 @@ struct ScreenLogicTests {
         #expect(session.kept { due[$0] }.isEmpty)
     }
 
-    @Test func thisWeekendIsTheComingSaturday() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
-        let wednesday = TestClock.mockupNow
-        let saturday = PhoneDay.weekend.date(now: wednesday, calendar: calendar)
-        #expect(calendar.component(.weekday, from: saturday) == 7)
-        #expect(CompactText.dayOffset(from: wednesday, to: saturday, calendar: calendar) == 3)
-        let sunday = calendar.date(byAdding: .day, value: 4, to: wednesday)!
-        #expect(calendar.isDate(PhoneDay.weekend.date(now: sunday, calendar: calendar), inSameDayAs: sunday))
-    }
-
     /// Triage files a card into a list with a day as one step, with one Undo.
     @Test func triageFilesToAListWithADayInOneStep() throws {
         let phone = try TestPhone(seeded: true)
@@ -472,7 +490,7 @@ struct ScreenLogicTests {
         let home = try #require(phone.list("Home"))
         let (inbox, due) = (task.listID, task.dueDate)
         let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: phone.env.now)))
-        #expect(phone.env.actions.file(task, to: home, due: tomorrow))
+        #expect(phone.env.actions.file(task, to: home, when: .day(tomorrow, calendar: calendar)))
         let filed = try #require(phone.task("Look into a standing desk for the study"))
         #expect(filed.listID == home.id)
         #expect(filed.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true)
@@ -488,10 +506,10 @@ struct ScreenLogicTests {
         let task = try #require(phone.task("Return the library books"))
         let inbox = task.listID
         let friday = TestClock.mockupNow.addingTimeInterval(2 * 86_400)
-        #expect(phone.env.actions.file(task, to: nil, due: friday))
+        #expect(phone.env.actions.file(task, to: nil, when: .day(friday, calendar: TestClock.calendar)))
         #expect(task.listID == inbox && task.dueDate != nil)
         #expect(phone.env.tray.message?.text == "“Return the library books” due Fri")
-        #expect(!phone.env.actions.file(task, to: nil, due: nil), "Nothing picked, nothing filed")
+        #expect(!phone.env.actions.file(task, to: nil, when: nil), "Nothing picked, nothing filed")
     }
 
     // MARK: Triage without a date
@@ -503,13 +521,12 @@ struct ScreenLogicTests {
         let phone = try TestPhone(seeded: true)
         let lib = try library(phone)
         let queue = lib.undatedQueue(blocks: try blocks(phone), kept: [], closing: [])
-        #expect(queue.map(\.displayTitle) == ["Book the ryokan", "Finish The Overstory", "Start Piranesi",
-                                              "Share the OKR draft with leads"])
-        #expect(lib.undatedCount(kept: [], closing: []) == 4)
+        #expect(queue.map(\.displayTitle) == ["Finish The Overstory", "Start Piranesi", "Share the OKR draft with leads"])
+        #expect(lib.undatedCount(kept: [], closing: []) == 3)
         #expect(phone.env.triage(for: .undated) === phone.env.undatedTriage)
         #expect(phone.env.triage(for: .inbox) === phone.env.triage)
         // The card names where each one is.
-        #expect(ListsTaskOverview.source(of: try #require(queue.first), in: lib) == "Weekend in Kyoto")
+        #expect(ListsTaskOverview.source(of: try #require(queue.first), in: lib) == "Reading")
     }
 
     /// A day from a No date card dates it in one step, which takes it off the
@@ -522,36 +539,36 @@ struct ScreenLogicTests {
             try library(phone).undatedQueue(blocks: try blocks(phone), triage: session, closing: phone.env.actions.closing, now: phone.env.now)
         }
         session.begin()
-        let ryokan = try #require(phone.task("Book the ryokan"))
-        let kyoto = ryokan.listID
-        let tomorrow = PhoneDay.tomorrow.date(now: phone.env.now, calendar: phone.env.settings.calendar)
-        #expect(phone.env.actions.file(ryokan, to: nil, due: tomorrow))
-        session.finish(ryokan.id)
-        #expect(phone.env.tray.message?.text == "“Book the ryokan” due tomorrow")
-        #expect(ryokan.listID == kyoto && ryokan.dueDate.map { CompactText.dayOffset(from: phone.env.now, to: $0) } == 1)
-        #expect(try queue().first?.displayTitle == "Finish The Overstory")
+        let overstory = try #require(phone.task("Finish The Overstory"))
+        let reading = overstory.listID
+        let tomorrow = TaskWhen.tomorrow(now: phone.env.now, calendar: phone.env.settings.calendar).date!
+        #expect(phone.env.actions.file(overstory, to: nil, when: .day(tomorrow, calendar: phone.env.settings.calendar)))
+        session.finish(overstory.id)
+        #expect(phone.env.tray.message?.text == "“Finish The Overstory” due tomorrow")
+        #expect(overstory.listID == reading && overstory.dueDate.map { CompactText.dayOffset(from: phone.env.now, to: $0) } == 1)
+        #expect(try queue().first?.displayTitle == "Start Piranesi")
         #expect(session.reviewed(queue: try queue()) == 1)
         // Undo: no date again, so back on the pass and out of the count.
         phone.env.tray.performAction()
-        #expect(ryokan.dueDate == nil)
-        #expect(try queue().first?.displayTitle == "Book the ryokan")
+        #expect(overstory.dueDate == nil)
+        #expect(try queue().first?.displayTitle == "Finish The Overstory")
         #expect(session.reviewed(queue: try queue()) == 0)
         // Later: aside for this session, in No date's pass only.
-        session.keep(ryokan.id)
-        #expect(try queue().first?.displayTitle == "Finish The Overstory")
-        #expect(try library(phone).undatedCount(triage: session, closing: [], now: phone.env.now) == 3)
+        session.keep(overstory.id)
+        #expect(try queue().first?.displayTitle == "Start Piranesi")
+        #expect(try library(phone).undatedCount(triage: session, closing: [], now: phone.env.now) == 2)
         #expect(phone.env.triage.kept { _ in nil }.isEmpty)
         // Done: off the pass while it dwells, and once it's written.
-        let overstory = try #require(phone.task("Finish The Overstory"))
-        phone.env.actions.complete([overstory])
-        session.finish(overstory.id)
-        #expect(try queue().first?.displayTitle == "Start Piranesi")
+        let piranesi = try #require(phone.task("Start Piranesi"))
+        phone.env.actions.complete([piranesi])
+        session.finish(piranesi.id)
+        #expect(try queue().first?.displayTitle == "Share the OKR draft with leads")
         phone.env.actions.settleAll()
-        #expect(overstory.isCompleted)
-        #expect(try queue().map(\.displayTitle) == ["Start Piranesi", "Share the OKR draft with leads"])
+        #expect(piranesi.isCompleted)
+        #expect(try queue().map(\.displayTitle) == ["Share the OKR draft with leads"])
         #expect(session.reviewed(queue: try queue()) == 2)
         session.reviewKept()
-        #expect(try queue().first?.displayTitle == "Book the ryokan")
+        #expect(try queue().first?.displayTitle == "Finish The Overstory")
     }
 
     // MARK: Capture
@@ -576,7 +593,7 @@ struct ScreenLogicTests {
     @Test func aPickedCaptureDayWorksWithoutDateParsing() throws {
         let phone = try TestPhone()
         let calendar = phone.env.settings.calendar
-        let tomorrow = PhoneDay.tomorrow.date(now: phone.env.now, calendar: calendar)
+        let tomorrow = TaskWhen.tomorrow(now: phone.env.now, calendar: calendar).date!
         let picked = try #require(calendar.date(bySettingHour: 18, minute: 45, second: 30, of: tomorrow))
         let parse = CaptureParse("Buy yen tomorrow #travel !high ~15m", parsesDates: false, reference: phone.env.now)
         let snapshot = CaptureDueDate.chosen(picked, includesTime: false)
@@ -595,7 +612,7 @@ struct ScreenLogicTests {
     @Test func aPickedCaptureTimeSavesWithUndo() throws {
         let phone = try TestPhone()
         let calendar = phone.env.settings.calendar
-        let tomorrow = PhoneDay.tomorrow.date(now: phone.env.now, calendar: calendar)
+        let tomorrow = TaskWhen.tomorrow(now: phone.env.now, calendar: calendar).date!
         let picked = try #require(calendar.date(bySettingHour: 18, minute: 45, second: 0, of: tomorrow))
         let snapshot = CaptureDueDate.chosen(picked, includesTime: true)
             .snapshot(CaptureParse("Pay the deposit", reference: phone.env.now), defaultDay: phone.env.now, calendar: calendar)
@@ -622,7 +639,7 @@ struct ScreenLogicTests {
 
     @Test func editingCaptureTitleKeepsPickedDateWhileANewDateTakesOver() {
         let now = TestClock.mockupNow, calendar = TestClock.calendar
-        let picked = CaptureDueDate.chosen(PhoneDay.tomorrow.date(now: now, calendar: calendar), includesTime: false)
+        let picked = CaptureDueDate.chosen(TaskWhen.tomorrow(now: now, calendar: calendar).date!, includesTime: false)
         let old = CaptureParse("Pay deposit #travel", reference: now)
         let renamed = CaptureParse("Pay the ryokan deposit #home ~15m", reference: now)
         #expect(picked.afterEditing(from: old, to: renamed) == picked)
@@ -648,7 +665,7 @@ struct ScreenLogicTests {
         let now = phone.env.now, calendar = phone.env.settings.calendar
         let parse = CaptureParse("Review Friday document tomorrow 6pm #work !high ~15m", reference: now)
         #expect(parse.title == "Review Friday document")
-        let picked = PhoneDay.weekend.date(now: now, calendar: calendar)
+        let picked = calendar.startOfDay(for: calendar.date(byAdding: .day, value: 3, to: now)!)
         let snapshot = CaptureDueDate.chosen(picked, includesTime: false)
             .snapshot(parse, defaultDay: nil, calendar: calendar)
         let task = try phone.store.saveCapture(snapshot, destinationID: nil)
@@ -723,26 +740,113 @@ struct ScreenLogicTests {
         let language = lib.findQuery
         let travel = FindScreen.results(for: "#travel ", language: language, library: lib, blocks: try blocks(phone),
                                         now: phone.env.now, calendar: phone.env.settings.calendar)
-        #expect(travel.map(\.displayTitle) == ["Reserve the Nishiki market tour", "Renew passports",
-                                               "Pick up JR passes at Kyoto Station", "Book the ryokan"])
+        #expect(travel.map(\.displayTitle) == ["Reserve the Nishiki market tour", "Book the ryokan", "Renew passports",
+                                               "Pick up JR passes at Kyoto Station"])
         let withDone = FindScreen.results(for: "#travel done", language: language, library: lib, blocks: try blocks(phone),
                                           now: phone.env.now, calendar: phone.env.settings.calendar)
         #expect(withDone.count == 5)
         #expect(withDone.last?.displayTitle == "Reply to Kasuga about the tatami room")
     }
 
+    /// Lists' chips: Someday finds the tasks set aside for someday, Done
+    /// the done ones only, most recently done first.
+    @Test func theSomedayAndDoneChipsFindTheirTasks() throws {
+        let phone = try TestPhone(seeded: true)
+        let lib = try library(phone)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let someday = FindScreen.results(for: ListsScreen.somedayQuery, language: lib.findQuery, library: lib,
+                                         blocks: try blocks(phone), now: now, calendar: calendar)
+        #expect(someday.map(\.displayTitle) == ["Write the interviewers' onboarding guide"])
+        #expect(someday.allSatisfy { $0.isSomeday })
+        let done = FindScreen.results(for: "done", language: lib.findQuery, library: lib, blocks: try blocks(phone),
+                                      now: now, calendar: calendar)
+        #expect(!done.isEmpty && done.allSatisfy { $0.isCompleted })
+        let times = done.compactMap(\.completedAt)
+        #expect(times == times.sorted(by: >))
+    }
+
+    /// A deadline is the row's value, red however far off (MacList's "Due
+    /// Mon"); the flag sits at the title's end until the task is done.
+    @Test func deadlinesAndTheFlagShowOnTheRow() throws {
+        let phone = try TestPhone(seeded: true)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let tour = try #require(phone.task("Reserve the Nishiki market tour"))
+        let due = try #require(PhoneTaskRow.trailing(for: tour, context: .today, now: now, calendar: calendar))
+        #expect(due.symbol == "flag" && due.tone == .deadline && due.text == "Today")
+        #expect(due.accessibilityLabel == "Deadline Today")
+        tour.deadline = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: now))
+        let ahead = try #require(PhoneTaskRow.trailing(for: tour, context: .list, now: now, calendar: calendar))
+        #expect(ahead.symbol == "flag" && ahead.tone == .deadline, "Red before its day too")
+        // Ticked, it's no longer a deadline to meet.
+        #expect(PhoneTaskRow.trailing(for: tour, closing: true, context: .list, now: now, calendar: calendar)?.symbol != "flag")
+
+        let task = try #require(phone.task("Start Piranesi"))
+        phone.env.actions.setFlagged(true, for: [task])
+        #expect(OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .done, starred: task.isFlagged, priority: .none, trailing: nil))
+        phone.env.actions.setFlagged(false, for: [task])
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
+    }
+
+    /// A tick dwells for the undo window, drawn done where it was, its
+    /// countdown draining to the write; ticking it again takes it back.
+    @Test func aTickDwellsWithItsCountdown() throws {
+        let phone = try TestPhone(seeded: true)
+        let actions = phone.env.actions
+        let task = try #require(phone.task("Start Piranesi"))
+        actions.complete([task])
+        #expect(actions.isClosing(task.id) && !task.isCompleted)
+        let window = try #require(actions.dwells[task.id])
+        #expect(abs(window.upperBound.timeIntervalSince(window.lowerBound) - (actions.dwell + 0.3)) < 0.001)
+        #expect(PhoneTaskRow.check(for: task, closing: true, now: phone.env.now, calendar: phone.env.settings.calendar) == .done)
+        #expect(OLUndoCountdown.left(of: window, at: window.lowerBound) == 1)
+        let middle = window.lowerBound.addingTimeInterval(window.upperBound.timeIntervalSince(window.lowerBound) / 2)
+        #expect(abs(OLUndoCountdown.left(of: window, at: middle) - 0.5) < 0.001)
+        #expect(OLUndoCountdown.left(of: window, at: window.upperBound.addingTimeInterval(1)) == 0)
+        actions.toggle(task)
+        #expect(!actions.isClosing(task.id) && actions.dwells[task.id] == nil && !task.isCompleted)
+    }
+
+    /// Calendar keeps a ticked task's row on its day while it dwells, so
+    /// its countdown shows there too.
+    @Test func calendarKeepsADwellingTickOnItsDay() throws {
+        let phone = try TestPhone(seeded: true)
+        let lib = try library(phone)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let today = calendar.startOfDay(for: now)
+        let day = CalendarDay(day: today, today: today, now: now, env: phone.env, library: lib,
+                              meetings: WidgetSnapshotSources.MeetingCache())
+        // One that doesn't repeat: a repeat rolls on to its next day at once.
+        let task = try #require(day.tasks.first { $0.recurrence == nil })
+        phone.env.actions.complete([task])
+        #expect(phone.env.actions.isClosing(task.id))
+        let dwelling = CalendarDay(day: today, today: today, now: now, env: phone.env, library: try library(phone),
+                                   meetings: WidgetSnapshotSources.MeetingCache())
+        #expect(dwelling.tasks.contains { $0.id == task.id })
+    }
+
+    /// Where and when a capture came in, the hours run together ("2h ago").
+    @Test func aCapturesSourceSaysWhen() throws {
+        let phone = try TestPhone(seeded: true)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let task = try #require(phone.task("Start Piranesi"))
+        task.createdAt = now.addingTimeInterval(-(2 * 3600 + 300))
+        #expect(InboxScreen.source(of: task, now: now, calendar: calendar).hasSuffix("2h ago"))
+        task.createdAt = now.addingTimeInterval(-25 * 60)
+        #expect(InboxScreen.source(of: task, now: now, calendar: calendar).hasSuffix("25 min ago"))
+    }
+
     // MARK: Activity, Settings, Trash
 
-    @Test func recentChangesNameWhatHappened() throws {
+    @Test func activityFindsFinishedTasksAndKeepsTheStreak() throws {
         let phone = try TestPhone(seeded: true)
-        let changes = ActivityChange.recent(in: phone.store, now: phone.env.now)
-        #expect(changes.first?.text == "Started Draft Q3 OKRs")
-        #expect(ActivityChange.ago(try #require(changes.first).date, now: phone.env.now) == "40 min ago")
-        #expect(changes.contains { $0.text == "Completed Standup notes" })
-        #expect(changes.contains { $0.text == "Trashed Prep board update slides (duplicate)" })
         let heatmap = try phone.store.activityHeatmap(now: phone.env.now, calendar: phone.env.settings.calendar)
         #expect(heatmap.total == 81)
         #expect(heatmap.streak == 6)
+        let found = ActivityScreen.finished(matching: "STANDUP notes", in: heatmap)
+        #expect(found.map(\.title) == ["Standup notes"])
+        #expect(ActivityScreen.finished(matching: "  ", in: heatmap).isEmpty)
+        #expect(ActivityScreen.finished(matching: "no such task", in: heatmap).isEmpty)
     }
 
     @Test func theLatestStepCanBeUndoneFromActivity() throws {
@@ -808,8 +912,9 @@ struct ScreenLogicTests {
 
     // MARK: Widgets
 
-    /// The widgets count Today as the iPhone's Today does, planned and starred
-    /// work too: "2 of 13 done", "11 open", in the order it draws the day.
+    /// The widgets count Today as the iPhone's Today does, planned work too
+    /// and not what's only flagged: "2 of 11 done", "9 open", in the order it
+    /// draws the day.
     @Test func theWidgetsCountTodayAsTheAppDoes() throws {
         let phone = try TestPhone(seeded: true)
         let publisher = WidgetSnapshotPublisher(store: phone.store, sources: .live(
@@ -818,7 +923,7 @@ struct ScreenLogicTests {
         // The widget's total: done, overdue, due and the rest of Today.
         let done = snapshot.completedTodayCount
         #expect(done == 2)
-        #expect(done + snapshot.overdueCount + snapshot.dueTodayCount + snapshot.plannedTodayCount == 13)
+        #expect(done + snapshot.overdueCount + snapshot.dueTodayCount + snapshot.plannedTodayCount == 11)
         #expect(snapshot.overdueCount == 3)
         let titles: [String] = snapshot.todayPlan.prefix(5).map { $0.title }
         #expect(titles == [
@@ -839,13 +944,13 @@ struct ScreenLogicTests {
         #expect(OLEstimateSlider.stops == OLEstimateSlider.stops.sorted())
     }
 
-    /// The toggle slides from the view Today just left, once.
-    @Test func theViewToggleKnowsWhereItCameFrom() throws {
+    /// Calendar knows the depth it just left, once.
+    @Test func calendarKnowsWhereItZoomedFrom() throws {
         let phone = try TestPhone()
-        #expect(phone.navigator.takeTodaySwitch() == nil)
+        #expect(phone.navigator.takeCalendarSwitch() == nil)
         phone.navigator.openTimeline(on: nil)
-        #expect(phone.navigator.takeTodaySwitch() == .list)
-        #expect(phone.navigator.takeTodaySwitch() == nil)
+        #expect(phone.navigator.takeCalendarSwitch() == .days)
+        #expect(phone.navigator.takeCalendarSwitch() == nil)
     }
 
     // MARK: Work

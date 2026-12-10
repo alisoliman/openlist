@@ -21,21 +21,6 @@ nonisolated struct ActivityCell: Equatable, Identifiable, Sendable {
 
 /// The heatmap's columns, built from the days the app publishes.
 nonisolated enum ActivityGrid {
-    /// `weeks` columns of seven days, oldest first, ending with the current
-    /// week. Days before the published history count as zero.
-    static func weeks(_ weeks: Int, activity: WidgetSnapshot.Activity, now: Date, calendar: Calendar = .current) -> [[ActivityCell]] {
-        let counts = ActivityDays(activity, calendar: calendar)
-        let today = calendar.startOfDay(for: now)
-        guard weeks > 0, let thisWeek = calendar.dateInterval(of: .weekOfYear, for: today)?.start else { return [] }
-        return (0..<weeks).map { column in
-            let weekOffset = column - (weeks - 1)
-            return (0..<7).compactMap { weekday -> ActivityCell? in
-                guard let day = calendar.date(byAdding: .day, value: weekOffset * 7 + weekday, to: thisWeek) else { return nil }
-                return ActivityCell(date: day, count: day > today ? nil : counts[day], isToday: day == today)
-            }
-        }
-    }
-
     /// 0 for none, then 1, 2–3, 4–6 and 7 or more: the Activity screen's
     /// legend, defined once in `Shared/ActivityBand.swift`.
     static func band(_ count: Int) -> Int { ActivityBand.level(count) }
@@ -90,33 +75,6 @@ nonisolated struct ActivityStats: Equatable, Sendable {
     }
 }
 
-/// One bar of Summary's "This week".
-nonisolated struct SummaryDay: Equatable, Identifiable, Sendable {
-    /// Start of the day.
-    var date: Date
-    /// "M".
-    var letter: String
-    /// Completions; `nil` for days still to come.
-    var count: Int?
-    var isToday: Bool
-
-    var id: Date { date }
-}
-
-nonisolated enum SummaryWeek {
-    /// The current week from the app's first weekday.
-    static func days(activity: WidgetSnapshot.Activity, now: Date, calendar: Calendar = .current) -> [SummaryDay] {
-        let counts = ActivityDays(activity, calendar: calendar)
-        let today = calendar.startOfDay(for: now)
-        guard let start = calendar.dateInterval(of: .weekOfYear, for: today)?.start else { return [] }
-        return (0..<7).compactMap { offset in
-            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
-            let letter = calendar.veryShortStandaloneWeekdaySymbols[calendar.component(.weekday, from: day) - 1]
-            return SummaryDay(date: day, letter: letter, count: day > today ? nil : counts[day], isToday: day == today)
-        }
-    }
-}
-
 /// Published day counts keyed by the start of each day.
 private nonisolated struct ActivityDays {
     private var counts: [Date: Int] = [:]
@@ -131,5 +89,18 @@ private nonisolated struct ActivityDays {
 
     func sum(where include: (Date) -> Bool) -> Int {
         counts.reduce(0) { include($1.key) ? $0 + $1.value : $0 }
+    }
+}
+
+extension ActivityGrid {
+    /// The last `count` days, oldest first and ending today: the 2030
+    /// heatmap, laid down its columns five days at a time.
+    static func days(_ count: Int, activity: WidgetSnapshot.Activity, now: Date, calendar: Calendar = .current) -> [ActivityCell] {
+        let counts = ActivityDays(activity, calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        return (0..<max(0, count)).compactMap { index in
+            calendar.date(byAdding: .day, value: index - (count - 1), to: today)
+                .map { ActivityCell(date: $0, count: counts[$0], isToday: $0 == today) }
+        }
     }
 }

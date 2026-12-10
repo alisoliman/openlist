@@ -52,14 +52,15 @@ final class AppSettings {
         }
     }
 
-    /// Light or dark for this run only, from a `-settings.appearance` launch
-    /// argument (UI tests and screenshots); otherwise `.system`. Openlist has
-    /// no appearance setting of its own: it follows the system's, as the HIG
-    /// asks (Dark Mode › Best practices: "Avoid offering an app-specific
-    /// appearance setting"). A choice saved by an earlier version is cleared
-    /// at launch, so nobody is left stuck in one appearance with no control
-    /// to leave it.
-    let appearance: Appearance
+    /// Every device follows the system by default, as MacSettings draws
+    /// Auto chosen (the 2030 canvas is light first, its dark appearance the
+    /// system's); an appearance someone picked stays theirs. A launch
+    /// override takes precedence for screenshot and UI-test runs.
+    var appearance: Appearance {
+        didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
+    }
+
+    static let defaultAppearance = Appearance.system
     /// Default for list documents and Today; lists may explicitly override it.
     var showsCompletedTasks: Bool {
         didSet { defaults.set(showsCompletedTasks, forKey: Key.showsCompleted) }
@@ -87,6 +88,10 @@ final class AppSettings {
     }
     var showsDockBadge: Bool {
         didSet { defaults.set(showsDockBadge, forKey: Key.dockBadge) }
+    }
+    /// Open tasks in Spotlight and Siri's suggestions, indexed on this Mac only.
+    var indexesTasksInSpotlight: Bool {
+        didSet { defaults.set(indexesTasksInSpotlight, forKey: Key.spotlight) }
     }
     var confirmsBeforeDeletingLists: Bool {
         didSet { defaults.set(confirmsBeforeDeletingLists, forKey: Key.confirmDelete) }
@@ -130,6 +135,14 @@ final class AppSettings {
     var reducesMotion: Bool {
         didSet { defaults.set(reducesMotion, forKey: Key.reducesMotion) }
     }
+
+    /// Whether the `-settings.reducesMotion` launch argument, as review
+    /// recordings pass it, turns Reduce motion on: YES, 1, true, or a Bool.
+    static func launchReducesMotion(_ argument: Any?) -> Bool {
+        // As `UserDefaults.bool(forKey:)` reads a string: yes, true or 1, any case.
+        argument as? Bool ?? (argument as? String).map { ["yes", "1", "true"].contains($0.lowercased()) } ?? false
+    }
+
     /// How long a finished task stays in place before it settles, 2–8 seconds.
     var undoDwellSeconds: Int {
         didSet { defaults.set(undoDwellSeconds, forKey: Key.undoDwell) }
@@ -161,23 +174,26 @@ final class AppSettings {
             Key.menuBarExtra: true,
             Key.quickCaptureHotKey: defaultQuickCaptureHotKey,
             Key.dockBadge: true,
+            Key.spotlight: true,
             Key.confirmDelete: true,
             Key.firstWeekday: 0,
             Key.mcpEnabled: false,
             Key.mcpAllowsWrites: false,
             Key.mcpPort: defaultMCPPort,
-            Key.serifTitles: true,
+            Key.serifTitles: false,
             Key.undoDwell: 5,
             Key.dailySnapshots: true,
             Key.haptics: true,
         ])
 
         let launchAppearance = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.appearance] as? String
-        appearance = Appearance(rawValue: launchAppearance ?? "") ?? .system
-        defaults.removeObject(forKey: Key.appearance)
+        appearance = Appearance(rawValue: launchAppearance ?? defaults.string(forKey: Key.appearance) ?? "") ?? Self.defaultAppearance
         showsCompletedTasks = defaults.bool(forKey: Key.showsCompleted)
         parsesNaturalLanguageDates = defaults.bool(forKey: Key.naturalLanguage)
-        defaultDestination = DefaultDestination(rawValue: defaults.string(forKey: Key.defaultDestination) ?? "") ?? .inbox
+        // Settings no longer offers where new tasks go or the question before
+        // deleting a list (MacSettings): what an older build saved gives way to
+        // the 2030 design's, the Inbox and asking.
+        defaultDestination = .inbox
         afterVoiceCapture = AfterVoiceCapture(rawValue: defaults.string(forKey: Key.afterVoiceCapture) ?? "") ?? .reviewBeforeSaving
         showsMenuBarExtra = defaults.bool(forKey: Key.menuBarExtra)
         quickCaptureHotKeyEnabled = defaults.bool(forKey: Key.quickCaptureHotKey)
@@ -185,28 +201,45 @@ final class AppSettings {
         voiceCaptureShortcut = defaults.data(forKey: Key.voiceCaptureShortcut)
             .flatMap { try? JSONDecoder().decode(CaptureShortcut.self, from: $0) } ?? .defaultVoice
         showsDockBadge = defaults.bool(forKey: Key.dockBadge)
-        confirmsBeforeDeletingLists = defaults.bool(forKey: Key.confirmDelete)
+        indexesTasksInSpotlight = defaults.bool(forKey: Key.spotlight)
+        confirmsBeforeDeletingLists = true
         firstWeekday = defaults.integer(forKey: Key.firstWeekday)
         hasSeededSampleData = defaults.bool(forKey: Key.seeded)
         mcpEnabled = defaults.bool(forKey: Key.mcpEnabled)
         mcpAllowsWrites = defaults.bool(forKey: Key.mcpAllowsWrites)
         mcpPort = defaults.integer(forKey: Key.mcpPort)
         takesDailySnapshots = defaults.bool(forKey: Key.dailySnapshots)
-        // The Mac took the iPhone's and iPad's honey in December 2026, as it
-        // had gone monochrome that November: every device moves to Honey once,
-        // then keeps whatever accent is chosen after that.
-        if !defaults.bool(forKey: Key.accentMovedToHoney) {
-            defaults.set(NextAccent.honey.rawValue, forKey: Key.accent)
-            defaults.set(true, forKey: Key.accentMovedToHoney)
-            defaults.set(true, forKey: Key.accentMovedToNeutral)
+        let savedAccent = defaults.string(forKey: Key.accent).flatMap(NextAccent.init(rawValue:))
+        // Earlier versions wrote Neutral even when a person never picked an
+        // accent. Track subsequent choices separately so picking Neutral in
+        // the new palette survives the next launch.
+        if !defaults.bool(forKey: Key.usesLavenderPalette), savedAccent == .neutral || savedAccent == .honey {
+            defaults.removeObject(forKey: Key.accent)
+            accent = .lavender
+        } else {
+            accent = savedAccent == .honey ? .lavender : savedAccent ?? .lavender
         }
-        accent = NextAccent(rawValue: defaults.string(forKey: Key.accent) ?? "") ?? .honey
-        density = NextDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .comfortable
-        serifTitles = defaults.bool(forKey: Key.serifTitles)
-        motion = NextMotion(rawValue: defaults.string(forKey: Key.motion) ?? "") ?? .expressive
+        defaults.set(true, forKey: Key.usesLavenderPalette)
+        // Nor the older design's Display settings: their 2030 values, whatever
+        // was saved, so a saved one can't change a look no setting can change back.
+        density = .comfortable
+        serifTitles = false
+        motion = .restrained
+        #if os(macOS)
+        // The Mac's Settings no longer offers its own Reduce motion, which
+        // only mirrored the system's (MacSettings): only a launch argument,
+        // as review recordings pass, still turns it on there.
+        #if DEBUG
+        reducesMotion = Self.launchReducesMotion(
+            UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.reducesMotion])
+        #else
+        reducesMotion = false
+        #endif
+        #else
         reducesMotion = defaults.bool(forKey: Key.reducesMotion)
+        #endif
         undoDwellSeconds = min(8, max(2, defaults.integer(forKey: Key.undoDwell)))
-        tasksFilterStyle = TasksFilterStyle(rawValue: defaults.string(forKey: Key.tasksFilterStyle) ?? "") ?? .query
+        tasksFilterStyle = .query
         playsHaptics = defaults.bool(forKey: Key.haptics)
     }
 
@@ -230,6 +263,7 @@ final class AppSettings {
         static let voiceCaptureHotKey = "settings.voiceCaptureHotKey"
         static let voiceCaptureShortcut = "settings.voiceCaptureShortcut"
         static let dockBadge = "settings.dockBadge"
+        static let spotlight = "settings.spotlight"
         static let confirmDelete = "settings.confirmDelete"
         static let firstWeekday = "settings.firstWeekday"
         static let seeded = "settings.hasSeededSampleData"
@@ -237,8 +271,7 @@ final class AppSettings {
         static let mcpAllowsWrites = "settings.mcpAllowsWrites"
         static let mcpPort = "settings.mcpPort"
         static let accent = "settings.accent"
-        static let accentMovedToNeutral = "settings.accentMovedToNeutral"
-        static let accentMovedToHoney = "settings.accentMovedToHoney"
+        static let usesLavenderPalette = "settings.usesLavenderPalette"
         static let density = "settings.density"
         static let serifTitles = "settings.serifTitles"
         static let motion = "settings.motion"
@@ -267,7 +300,7 @@ struct CaptureShortcut: Codable, Equatable {
             switch self {
             case .needsModifiers: "Use at least two modifiers: Control, Option, Shift or Command."
             case .unsupportedKey: "Choose a letter, number, punctuation key, Space or a function key."
-            case .quickAddCollision: "⇧⌥Space is reserved for typed Quick Add. Choose a different combination."
+            case .quickAddCollision: "⌃Space is reserved for typed Quick Add. Choose a different combination."
             case .inAppVoiceCollision: "⌥⌘R is reserved for voice capture inside Openlist. Choose a different combination."
             case .systemCollision: "This combination is an enabled macOS system shortcut. Choose a different combination."
             case .menuCollision: "This combination is used by an Openlist menu command. Choose a different combination."
@@ -281,12 +314,13 @@ struct CaptureShortcut: Codable, Equatable {
     var keyLabel = ""
 
     static let defaultVoice = Self(keyCode: 49, modifiers: [.control, .shift, .option])
-    static let typedQuickAdd = Self(keyCode: 49, modifiers: [.shift, .option])
+    static let typedQuickAdd = Self(keyCode: 49, modifiers: [.control])
 
     var validationFailure: ValidationFailure? {
+        // Typed Quick Add's ⌃Space says so, rather than asking for a second modifier.
+        if keyCode == Self.typedQuickAdd.keyCode, modifiers == Self.typedQuickAdd.modifiers { return .quickAddCollision }
         guard modifiers.subtracting(.supported).isEmpty, modifiers.rawValue.nonzeroBitCount >= 2 else { return .needsModifiers }
         guard Self.keyNames[keyCode] != nil else { return .unsupportedKey }
-        if keyCode == Self.typedQuickAdd.keyCode, modifiers == Self.typedQuickAdd.modifiers { return .quickAddCollision }
         if modifiers == [.option, .command], keyCode == 15 || keyLabel.lowercased() == "r" { return .inAppVoiceCollision }
         return nil
     }
@@ -313,16 +347,14 @@ struct CaptureShortcut: Codable, Equatable {
     ]
 }
 
-/// The accent the caret, focus, primary buttons, selection, progress, links
-/// and on-states take. Honey, the default, is the iPhone's and iPad's brand
-/// (`OL.accent`, SharediOS/OLTokens.swift), so the apps read as one product.
-/// Neutral is the ink itself, the monochrome Mac of November 2026; a hue is
-/// an opt-in.
+/// Lavender is the interface accent. Prior color choices remain selectable.
 enum NextAccent: String, CaseIterable, Identifiable {
-    case honey, neutral, violet, blue, green, orange
+    case lavender, honey, neutral, violet, blue, green, orange
+    static var allCases: [NextAccent] { [.lavender, .neutral, .violet, .blue, .green, .orange] }
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .lavender: "Lavender"
         case .honey: "Honey"
         case .neutral: "Neutral"
         case .violet: "Violet"
@@ -333,40 +365,37 @@ enum NextAccent: String, CaseIterable, Identifiable {
     }
     /// The accent as 0xRRGGBB, which the widget snapshot carries. A hue's
     /// `color` is built from it, so the widgets can never drift from the
-    /// app. Neutral's is the light appearance's ink, which the widgets turn
-    /// to their own ink in dark mode; Honey's is its light fill.
+    /// app. Neutral's is the widgets' token for the ink
+    /// (`WidgetSnapshot.neutralAccentHex`), which they draw as their own ink
+    /// in each appearance; the retired Honey's is Neutral's.
     nonisolated var hex: UInt32 {
         switch self {
-        case .honey: 0x8C6B31
-        case .neutral: 0x17161A
+        case .lavender: 0x5E6AD2
+        case .honey, .neutral: 0x17161A
         case .violet: 0x7C4DF0
         case .blue: 0x2F6FE0
         case .green: 0x1F8A6D
         case .orange: 0xC2532B
         }
     }
-    /// Neutral is the ink, near black on light paper and near white on dark,
-    /// as `NX.ink`; Honey is the phone's `OL.accent` fill in each appearance
-    /// and contrast; a hue is one sRGB value in both appearances. Spelled out
-    /// rather than `Color(hex:)` or `NX`: the dev-isolation checks build these
-    /// settings without Shared/ListAccent.swift or the Mac's tokens.
+    /// Neutral (and the retired Honey) is the ink, near black on light paper
+    /// and near white on dark, as `NX.ink` and the phone's `OL.accent`; a hue
+    /// is one sRGB value in both appearances. Spelled out rather than
+    /// `Color(hex:)` or `NX`: the dev-isolation checks build these settings
+    /// without Shared/ListAccent.swift or the Mac's tokens.
     var color: Color {
         switch self {
-        case .neutral: return Self.ink
-        case .honey: return Self.honeyFill
+        case .neutral, .honey: return Self.ink
         default:
             return Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
                          blue: Double(hex & 0xFF) / 255)
         }
     }
 
-    /// #17161A, or #F1EFEC in dark mode.
-    private static let ink: Color = Self.dynamic(light: 0x17161A, dark: 0xF1EFEC)
-
-    /// `OL.Pair.accent`: #8C6B31, #96702D in dark mode, and #6E5426 and
-    /// #715422 with Increase Contrast, each under white words at 4.5:1 (7:1).
-    private static let honeyFill: Color = Self.dynamic(light: 0x8C6B31, dark: 0x96702D,
-                                                       increasedLight: 0x6E5426, increasedDark: 0x715422)
+    /// `NX.ink` and `OL.Pair.ink`: #1D1D1F, or #F5F5F7 in dark mode, black
+    /// and white with Increase Contrast.
+    private static let ink: Color = Self.dynamic(light: 0x17181B, dark: 0xF7F8F8,
+                                                 increasedLight: 0x000000, increasedDark: 0xFFFFFF)
 
     static func dynamic(light: UInt32, dark: UInt32, increasedLight: UInt32? = nil, increasedDark: UInt32? = nil) -> Color {
         let increasedLight = increasedLight ?? light, increasedDark = increasedDark ?? dark

@@ -27,7 +27,7 @@ struct NXInspectorFold: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .accessibilityLabel(title)
         .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
     }
@@ -93,20 +93,40 @@ struct NXInspectorPlan: View {
             // takes and its slot. The duration and Find a Slot plan any day,
             // so the switch is a row beside them, not their heading.
             NXCapsTitle(text: "Planning")
-            HStack(spacing: 10) {
-                Image(systemName: "calendar.badge.clock")
-                    .font(.system(size: NXType.callout, weight: .medium))
-                    .foregroundStyle(NX.textTertiary)
-                    .accessibilityHidden(true)
-                Text("Plan for today")
-                    .font(.system(size: NXType.body))
-                    .foregroundStyle(task.isCompleted ? NX.textTertiary : NX.ink)
-                Spacer(minLength: 6)
-                // Planning skips completed tasks, so the switch fades, and says why.
-                NXToggle(isOn: workbench.isPlanned(task), label: "Plan for today") { workbench.plan([task.id]) }
+            VStack(alignment: .leading, spacing: 4) {
+                let onTodayByDate = Self.onTodayByDate(task)
+                HStack(spacing: 10) {
+                    Self.planIcon.foregroundStyle(NX.textTertiary).accessibilityHidden(true)
+                    Text("Plan for today")
+                        .font(.system(size: NXType.body))
+                        .foregroundStyle(task.isCompleted ? NX.textTertiary : NX.ink)
+                    Spacer(minLength: 6)
+                    // Planning skips completed tasks, so the switch fades, and
+                    // says why. An open task due today or earlier is on Today
+                    // whatever the switch says, so it shows On, locked, at
+                    // full strength, with why under it, rather than Off
+                    // beside a date of Today or a dimmed On that reads as Off.
+                    NXToggle(isOn: onTodayByDate != nil || workbench.isPlanned(task), label: "Plan for today",
+                             locked: !task.isCompleted && onTodayByDate != nil) {
+                        workbench.plan([task.id])
+                    }
                     .disabled(task.isCompleted)
                     .opacity(task.isCompleted ? 0.45 : 1)
-                    .help(task.isCompleted ? "Reopen this task to plan it" : "Plan for today (P)")
+                    .help(task.isCompleted ? "Reopen this task to plan it" : onTodayByDate ?? "Plan for today (P)")
+                    .accessibilityHint(onTodayByDate ?? "")
+                }
+                if let onTodayByDate {
+                    // Under the label, past the symbol's room; the switch's
+                    // hint says it to VoiceOver.
+                    HStack(alignment: .top, spacing: 10) {
+                        Self.planIcon.hidden()
+                        Text(onTodayByDate)
+                            .font(.system(size: NXType.caption))
+                            .foregroundStyle(NX.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityHidden(true)
+                }
             }
             HStack(spacing: 10) {
                 Image(systemName: "clock")
@@ -132,6 +152,20 @@ struct NXInspectorPlan: View {
             slotRow
             NXInspectorPlanOptions(task: task)
         }
+    }
+
+    /// Plan for today's symbol, which the caption under it keeps the room of.
+    private static var planIcon: some View {
+        Image(systemName: "calendar.badge.clock").font(.system(size: NXType.callout, weight: .medium))
+    }
+
+    /// Why an open task is on Today by its date, due today or earlier, as
+    /// the phone's detail says it; nil when Plan for today decides.
+    static func onTodayByDate(_ task: Block, now: Date = .now) -> String? {
+        guard !task.isCompleted, let due = task.dueDate else { return nil }
+        let offset = NXFormat.dayOffset(due, now: now)
+        guard offset <= 0 else { return nil }
+        return offset < 0 ? "It’s overdue, so it’s on Today already." : "It’s due today, so it’s on Today already."
     }
 
     /// The slider's place, the stop nearest the duration; a move sets the
@@ -230,7 +264,7 @@ struct NXDurationField: View {
                     Text(shown).frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
                 .focused($buttonFocused)
                 .help("Type a duration")
             }
@@ -244,7 +278,7 @@ struct NXDurationField: View {
         .padding(.horizontal, 6)
         .background(NX.ink(draft != nil ? 0.06 : hovering ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .strokeBorder(draft != nil ? style.focusRing : .clear, lineWidth: 1))
+            .strokeBorder(draft != nil ? style.focusRing : .clear, lineWidth: 2))
         .onHover { hovering = $0 }
         // The text, not its hover fill, lines up with what's beside it.
         .padding(alignment == .leading ? .leading : .trailing, -6)
@@ -358,7 +392,7 @@ struct NXInspectorPlanOptions: View {
             }
         }
         .padding(.top, 9)
-        .overlay(alignment: .top) { NXHairline(NX.ink(0.07)) }
+        .overlay(alignment: .top) { NXHairline(NX.border) }
     }
 
     private func toggle(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
@@ -420,7 +454,7 @@ struct NXInspectorSubtasks: View {
                             .animation(nil) { $0.foregroundStyle(!rows.isEmpty && done == rows.count ? NX.green : style.accentMark) }
                             .frame(width: proxy.size.width * fraction)
                     }
-                    .animation(NX.cssEase(400), value: fraction)
+                    .animation(.linear(duration: 0.4), value: fraction)
                 }
                 .frame(height: 3)
                 // No track until there's a subtask to count: an empty bar
@@ -431,6 +465,13 @@ struct NXInspectorSubtasks: View {
             .padding(.bottom, 6)
             ForEach(rows) { row in
                 NXInspectorSubtaskRow(row: row)
+            }
+            // A title that reads like a small project gets steps suggested on
+            // this Mac, while it has none (PhoneDraft).
+            if (rows.isEmpty && !task.isCompleted && StepSuggester.suggestsSteps(forTask: task.text))
+                || workbench.stepOffer.shows(.task(task.id)) {
+                NXStepOfferCard(target: .task(task.id), title: task.text) { workbench.addSuggestedStep($0, to: .task(task.id)) }
+                    .padding(.vertical, 6)
             }
             NXInspectorQuietAction(icon: "plus", title: "Add Subtask", fills: true) { workbench.addSubtask(to: task.id) }
         }
@@ -488,7 +529,7 @@ private struct NXInspectorSubtaskRow: View {
         .padding(.horizontal, 8)
         .background(hovering ? NX.ink(0.04) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         // The design's `opacity 300ms ease`, which eases nothing else.
-        .animation(NX.cssEase(300)) { $0.opacity(closing != nil ? 0.6 : 1) }
+        .animation(NX.ease(300)) { $0.opacity(closing != nil ? 0.6 : 1) }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { workbench.inspect(task.id) }
@@ -549,7 +590,7 @@ struct NXInspectorParentCrumb: View {
             .background(NX.ink(hovering ? 0.07 : 0.04), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         // Its hover shows at once, as the design's style-hover.
         .onHover { hovering = $0 }
         .accessibilityLabel("Subtask of \(parent.displayTitle)")

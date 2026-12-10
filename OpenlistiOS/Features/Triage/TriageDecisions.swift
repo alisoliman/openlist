@@ -1,0 +1,171 @@
+//
+//  TriageDecisions.swift
+//  OpenlistiOS
+//
+
+import SwiftUI
+
+/// What's changed on Filing's card before File: a list, a day, or both.
+struct TriageDraft: Equatable {
+    var listID: UUID?
+    /// The day picked in the date sheet, over the card's suggestion: a day,
+    /// at a time, Tonight or Someday.
+    var when: TaskWhen?
+
+    var isEmpty: Bool { listID == nil && when == nil }
+}
+
+/// What each decision on a Filing card does. Each is one step with Undo in
+/// the tray, and each is kept on its pass (`TriageSession`), so the counts
+/// and the finished tally agree.
+@MainActor
+struct TriageDecider {
+    let env: PhoneEnvironment
+    let mode: TriageMode
+
+    private var session: TriageSession { env.triage(for: mode) }
+
+    /// Hidden until `day`, when it comes back to Filing by itself; the
+    /// tray's Undo brings it back now.
+    /// Returns whether it was snoozed; false when it couldn't be (a failed
+    /// save), and the card stays.
+    @discardableResult
+    func snooze(_ task: Block, until day: Date) -> Bool {
+        guard env.actions.snooze([task], until: day) else { return false }
+        env.haptics.play(.selection)
+        session.finish(task.id, as: .snoozed)
+        return true
+    }
+
+    /// Files an Inbox card as `draft` picks it: moved to its list, dated (or
+    /// its day taken off, "none" typed), or both, as one step. Moved, it
+    /// leaves the Inbox; only dated, it waits there aside.
+    /// Returns whether the card was dealt with; false when filing it failed
+    /// (a failed save among them), and the card stays.
+    @discardableResult
+    func file(_ task: Block, as draft: TriageDraft) -> Bool {
+        let list = draft.listID.flatMap { env.store.list(id: $0) }
+        let moves = list.map { $0.id != task.listID } ?? false
+        let dates = draft.when.map { PhoneActions.changesDay($0, of: task) } ?? false
+        // The Inbox picked for an Inbox task, with no day: nothing to file,
+        // so it's set aside for another pass.
+        guard moves || dates else {
+            env.triage.keep(task.id)
+            return true
+        }
+        guard env.actions.file(task, to: list, when: dates ? draft.when : nil) else { return false }
+        if moves {
+            env.triage.finish(task.id, as: .filed)
+        } else if let due = env.store.block(id: task.id)?.dueDate ?? draft.when?.date {
+            env.triage.schedule(task.id, due: due)
+        } else {
+            env.triage.keep(task.id, as: .dated)
+        }
+        return true
+    }
+
+    /// Gives a No date card its day, or Someday, as one step: it leaves the
+    /// pass, and the tray's Undo brings it back.
+    /// Returns whether it was dated; false when it couldn't be, and the card
+    /// stays.
+    @discardableResult
+    func date(_ task: Block, as when: TaskWhen) -> Bool {
+        guard when.hasDay || when.isSomeday, env.actions.file(task, to: nil, when: when) else { return false }
+        env.haptics.play(.selection)
+        env.undatedTriage.finish(task.id, as: .dated)
+        return true
+    }
+}
+
+/// Filing's pickers for the card on show (`PhoneInbox`'s "Tap to change"):
+/// its day in the date sheet, and its list. On the page rather than on the
+/// card, which moves as cards are dealt. What a picker gives lands on the
+/// card it was opened on, once the picker has gone, never on the next.
+struct TriageSheets: ViewModifier {
+    let card: Block?
+    @Binding var draft: TriageDraft
+    @Binding var picksDate: Bool
+    @Binding var picksList: Bool
+    /// The day the card shows (changed, suggested, or said in its words),
+    /// which the date sheet opens on.
+    let shownWhen: TaskWhen?
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+    @Environment(\.olStyle) private var style
+    /// The card on show, so a day picked for one never lands on the next.
+    @State private var shownCard: UUID?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: card?.id, initial: true) { _, id in shownCard = id }
+            .sheet(isPresented: $picksDate) {
+                if let card {
+                    let id = card.id
+                    FilingDateSheet(card: card, shown: shownWhen) { when in
+                        guard shownCard == id else { return }
+                        draft.when = when
+                    }
+                    .environment(env)
+                    .environment(\.olStyle, style)
+                    .environment(\.appClock, env.clock)
+                }
+            }
+            .sheet(isPresented: $picksList) {
+                if let card {
+                    let id = card.id
+                    ListPickerSheet(title: "Move to", excluding: Set([card.listID].compactMap(\.self)),
+                                    suggested: library.suggestedDestination(for: card)) { list in
+                        guard shownCard == id else { return }
+                        draft.listID = list.id
+                    }
+                }
+            }
+    }
+}
+
+/// The day a Filing card files on, in the date sheet as drawn
+/// (`PhoneSwipeDate`): Today, Tonight, Tomorrow and Someday, the two weeks
+/// with what's on each, the Deadline, and the typed box with repeat and
+/// reminder. One tap closes it, and the card's day chip cross-fades to what
+/// was picked; File files it there. A day tapped keeps a timed card's time.
+/// The deadline, repeat and reminder are the task's own, so they change it
+/// at once, with Undo, as from any row.
+struct FilingDateSheet: View {
+    let card: Block
+    let shown: TaskWhen?
+    let pick: (TaskWhen) -> Void
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.dismiss) private var dismiss
+    @State private var meetings = WidgetSnapshotSources.MeetingCache()
+    @State private var followUp = DateSheetFollowUp()
+
+    var body: some View {
+        let now = env.now
+        let calendar = env.settings.calendar
+        DatePanel(title: card.displayTitle,
+                  current: (shown ?? .unscheduled).label(now: now, calendar: calendar),
+                  when: shown, deadline: card.deadline,
+                  busy: PhoneDateSheet.busy(env: env, meetings: meetings, now: now, calendar: calendar),
+                  now: now, calendar: calendar, repeatTask: card) { change in
+            let actions = env.actions
+            // As a row's date does: the chip changes once the sheet has gone;
+            // nothing, if it has gone already.
+            let kept = switch change {
+            case let .when(picked, keepsTime):
+                followUp.set { [when = Self.resolve(picked, keepsTime: keepsTime, over: shown, calendar: calendar)] in pick(when) }
+            case let .deadline(day):
+                followUp.set { actions.setDeadline([card], to: day) }
+            }
+            if kept { dismiss() }
+        }
+        .olDateSheet()
+        .onDisappear { followUp.run() }
+    }
+
+    /// `picked`, or with `keepsTime` (a tile or day tapped) the same day at
+    /// the time `shown` has.
+    static func resolve(_ picked: TaskWhen, keepsTime: Bool, over shown: TaskWhen?, calendar: Calendar) -> TaskWhen {
+        guard keepsTime, let shown, shown.includesTime, let day = picked.date, !picked.isEvening else { return picked }
+        return shown.moved(to: day, calendar: calendar)
+    }
+}

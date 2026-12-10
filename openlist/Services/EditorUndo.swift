@@ -25,6 +25,10 @@ private struct EditorBlockRecord: Equatable {
     var reminderAt: Date?
     var isStarred: Bool
     var priorityRaw: Int
+    var deadline: Date?
+    var somedayChosen: Bool
+    var eveningChosen: Bool
+    var sourceData: Data?
     var recurrenceData: Data?
     var labelIDs: [UUID]
     var note: String
@@ -58,6 +62,10 @@ private struct EditorBlockRecord: Equatable {
         reminderAt = model.reminderAt
         isStarred = model.isStarred
         priorityRaw = model.priorityRaw
+        deadline = model.deadline
+        somedayChosen = model.somedayChosen
+        eveningChosen = model.eveningChosen
+        sourceData = model.sourceData
         recurrenceData = model.recurrenceData
         labelIDs = model.labelIDs
         note = model.note
@@ -84,6 +92,7 @@ private struct EditorBlockRecord: Equatable {
         take(\.kindRaw); take(\.text); take(\.richData); take(\.sortIndex); take(\.listID); take(\.parentID)
         take(\.isCollapsed); take(\.createdAt); take(\.updatedAt); take(\.isCompleted); take(\.completedAt)
         take(\.dueDate); take(\.includesTime); take(\.reminderAt); take(\.isStarred); take(\.priorityRaw)
+        take(\.deadline); take(\.somedayChosen); take(\.eveningChosen); take(\.sourceData)
         take(\.recurrenceData); take(\.labelIDs); take(\.note); take(\.inboxMembershipData)
         take(\.schedulingEstimateMinutes); take(\.selectedForDay); take(\.deferredUntil)
         take(\.keepsSessionsTogether); take(\.tracksAwayFromMac); take(\.occurrenceID); take(\.mediaFilename)
@@ -107,6 +116,10 @@ private struct EditorBlockRecord: Equatable {
         if old == nil || old?.reminderAt != reminderAt { model.reminderAt = reminderAt }
         if old == nil || old?.isStarred != isStarred { model.isStarred = isStarred }
         if old == nil || old?.priorityRaw != priorityRaw { model.priorityRaw = priorityRaw }
+        if old == nil || old?.deadline != deadline { model.deadline = deadline }
+        if old == nil || old?.somedayChosen != somedayChosen { model.somedayChosen = somedayChosen }
+        if old == nil || old?.eveningChosen != eveningChosen { model.eveningChosen = eveningChosen }
+        if old == nil || old?.sourceData != sourceData { model.sourceData = sourceData }
         if old == nil || old?.recurrenceData != recurrenceData { model.recurrenceData = recurrenceData }
         if old == nil || old?.labelIDs != labelIDs { model.labelIDs = labelIDs }
         if old == nil || old?.note != note { model.note = note }

@@ -47,6 +47,11 @@ final class TriageSession {
             }
         }
 
+        /// The tally's word after its count: "1 filed", "2 in Trash".
+        var phrase: String {
+            self == .trashed ? "in Trash" : title.lowercased()
+        }
+
         var symbol: String {
             switch self {
             case .filed: "folder"
@@ -102,6 +107,16 @@ final class TriageSession {
     func rollOn(_ id: UUID, from date: Date) {
         rolled[id] = date
         deal(id, as: .done)
+    }
+
+    /// Cards whose step was taken back (File all's Undo): no longer dealt
+    /// with, while every other card this pass dealt with stays counted.
+    func undeal(_ ids: some Sequence<UUID>) {
+        for id in ids {
+            finished.remove(id)
+            dealt.remove(id)
+            decisions[id] = nil
+        }
     }
 
     private func deal(_ id: UUID, as decision: Decision) {

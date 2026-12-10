@@ -18,12 +18,16 @@ PART1=(ScreensUITests TaskSwipeUITests ListAppearanceUITests LaunchTests)
 PART2=(InteractionUITests PaperAppearanceUITests CaptureTriageUITests TaskDueMenuUITests TaskDetailContextUITests ShellUITests
     ListsTasksUITests)
 PART4=(IPadShellUITests)
+# Tools/capture-screens.sh's gallery and the motion frames, which skip
+# themselves unless asked to capture; a skipped test would fail the check
+# below, so no part runs them.
+CAPTURE=(CaptureGalleryUITests MotionFramesUITests)
 SELECT=()
 BUNDLES="OpenlistiOSTests OpenlistiOSUITests"
 DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
 case "${OPENLIST_IOS_PART:-}" in
     "")
-        for class in "${PART4[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
+        for class in "${PART4[@]}" "${CAPTURE[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
     1/3)
         SELECT=(-only-testing:OpenlistiOSTests)
         for class in "${PART1[@]}"; do SELECT+=("-only-testing:OpenlistiOSUITests/$class"); done ;;
@@ -33,7 +37,7 @@ case "${OPENLIST_IOS_PART:-}" in
     3/3)
         BUNDLES=OpenlistiOSUITests
         SELECT=(-only-testing:OpenlistiOSUITests)
-        for class in "${PART1[@]}" "${PART2[@]}" "${PART4[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
+        for class in "${PART1[@]}" "${PART2[@]}" "${PART4[@]}" "${CAPTURE[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
     ipad)
         BUNDLES=OpenlistiOSUITests
         for class in "${PART4[@]}"; do SELECT+=("-only-testing:OpenlistiOSUITests/$class"); done
@@ -48,7 +52,7 @@ xcrun simctl list runtimes | grep -q "$RUNTIME" || {
     echo "The iOS 27 simulator runtime is missing. Install it with: xcodebuild -downloadPlatform iOS" >&2
     exit 1
 }
-rm -rf "$OUT/Tests.xcresult"
+rm -rf "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult"
 mkdir -p "$OUT"
 if [[ -n "${OPENLIST_IOS_UDID:-}" ]]; then
     # A booted simulator costs gigabytes; reuse the caller's and leave it alone.
@@ -81,19 +85,38 @@ XCTESTRUN=$(ls -t "$DERIVED"/Build/Products/*.xctestrun | sed -n 1p)
 # driving the simulator; one that fails twice fails the check. The result
 # bundle has what a failure needs, so no sysdiagnose (ten minutes a failure).
 SECONDS=0
-# Each test's result also goes to the output as it lands, so a run that
-# stops short still says how far it got.
-xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "${SELECT[@]}" \
-    -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
-    -collect-test-diagnostics never \
-    -resultBundlePath "$OUT/Tests.xcresult" test-without-building 2>&1 | tee "$OUT/test.log" \
-    | { grep --line-buffered -E "^Test Case .*(passed|failed) \(|: error: -\[" || true; } \
-    | sed -l -E "s/^Test Case '-\[[A-Za-z]+\.([A-Za-z]+) ([A-Za-z0-9_]+)\]' /\1.\2 /" \
-    || { tail -100 "$OUT/test.log"; exit 1; }
+# Foreground terminations after typing can discard the simulator's saved
+# scene. Exercise SpringBoard restoration first on the fresh CI phone, before
+# the normal fixture relaunches. Both invocations reuse the same build.
+run_tests() {
+    local bundle=$1
+    shift
+    # The build is unsigned: the system resolves none of the widget
+    # extension's App Intents, so WidgetsUITests expects the control's crash
+    # and the List's empty preview here, and nowhere else.
+    TEST_RUNNER_OPENLIST_UNSIGNED_WIDGETS=1 xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
+        -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
+        -collect-test-diagnostics never \
+        -resultBundlePath "$OUT/$bundle.xcresult" test-without-building 2>&1 | tee -a "$OUT/test.log" \
+        | { grep --line-buffered -E "^Test Case .*(passed|failed) \(|: error: -\[" || true; } \
+        | sed -l -E "s/^Test Case '-\[[A-Za-z]+\.([A-Za-z]+) ([A-Za-z0-9_]+)\]' /\1.\2 /" \
+        || { tail -100 "$OUT/test.log"; return 1; }
+}
+
+: > "$OUT/test.log"
+RESTORATION=OpenlistiOSUITests/NavigationUITests/testThePlaceComesBackAfterTheSystemEndsTheApp
+case "${OPENLIST_IOS_PART:-}" in
+    ""|3/3)
+        run_tests Restoration "-only-testing:$RESTORATION"
+        xcrun xcresulttool get test-results tests --path "$OUT/Restoration.xcresult" --compact > "$OUT/restoration.json"
+        SELECT+=("-skip-testing:$RESTORATION")
+        ;;
+esac
+run_tests Tests "${SELECT[@]}"
 echo "Ran the tests${OPENLIST_IOS_PART:+ of part $OPENLIST_IOS_PART} in $((SECONDS / 60)) min $((SECONDS % 60)) s"
 xcrun xcresulttool get test-results tests --path "$OUT/Tests.xcresult" --compact > "$OUT/tests.json"
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/OpenlistiOS.app"
-python3 - "$APP" "$OUT/tests.json" "$BUNDLES" <<'PY'
+python3 - "$APP" "$OUT/tests.json" "$BUNDLES" "${OPENLIST_IOS_PART:-}" <<'PY'
 import json, plistlib, sys
 from pathlib import Path
 app, results = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text())
@@ -109,10 +132,20 @@ bundles = {node['name']: node for plan in results['testNodes'] for node in plan.
            if node.get('nodeType', '').endswith('test bundle')}
 def repetitions(case):
     return [child for child in case.get('children', []) if child.get('nodeType') == 'Repetition']
-# Passed, or passed on the run it was given after failing once.
+# Passed, or passed on the run it was given after failing once. An expected
+# failure counts only in WidgetsUITests, whose unsigned App Intents
+# (OPENLIST_UNSIGNED_WIDGETS above) it matches narrowly; anywhere else it
+# fails the check, so a new XCTExpectFailure can't quietly pass.
+EXPECTS_FAILURES = 'WidgetsUITests/'
 def succeeded(case):
     runs = repetitions(case)
-    return case.get('result') == 'Passed' or (bool(runs) and runs[-1].get('result') == 'Passed')
+    ok = ('Passed', 'Expected Failure') if (case.get('nodeIdentifier') or '').startswith(EXPECTS_FAILURES) else ('Passed',)
+    return case.get('result') in ok or (bool(runs) and runs[-1].get('result') in ok)
+if sys.argv[4] in ('', '3/3'):
+    restoration = json.loads(Path(sys.argv[2]).with_name('restoration.json').read_text())
+    isolated = [case for plan in restoration['testNodes'] for case in cases(plan)]
+    require(len(isolated) == 1 and isolated[0]['name'].split('(')[0] == 'testThePlaceComesBackAfterTheSystemEndsTheApp'
+            and succeeded(isolated[0]), 'the isolated scene restoration test must pass')
 passed = 0
 retried = []
 for name in sys.argv[3].split():
@@ -123,6 +156,11 @@ for name in sys.argv[3].split():
 # Each needed its second run: a flaky test, to be made deterministic.
 for case in retried:
     print(f'Passed only on its second run: {case}')
+for name in sys.argv[3].split():
+    for case in cases(bundles.get(name, {})):
+        runs = repetitions(case)
+        if case.get('result') == 'Expected Failure' or (runs and runs[-1].get('result') == 'Expected Failure'):
+            print(f'An expected failure (unsigned widgets): {case.get("nodeIdentifier") or case["name"]}')
 
 info = plistlib.loads((app / 'Info.plist').read_bytes())
 require(info['CFBundleIdentifier'] == 'solimanali.openlist.ios', 'app identifier')

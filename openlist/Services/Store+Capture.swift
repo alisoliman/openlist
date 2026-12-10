@@ -22,6 +22,16 @@ struct CaptureSnapshot {
     /// The note under the title, as the capture's note line or a shared
     /// link wrote it; empty for none.
     var note = ""
+    /// "someday": Someday, with no `date`.
+    var isSomeday = false
+    /// "tonight": the evening of `date`.
+    var isEvening = false
+    /// A `!` token (or a priority, which reads as the flag).
+    var isFlagged = false
+    /// The day it must be done by, apart from `date`.
+    var deadline: Date?
+    /// Where it came from: the Share sheet, voice, quick capture, an agent.
+    var source: TaskSource?
 }
 
 extension Store {
@@ -30,7 +40,7 @@ extension Store {
     /// A heading places the task after its own rows, before any subheading.
     /// Without a heading, capture appends to the document and opens its end.
     func saveCapture(_ snapshot: CaptureSnapshot, destinationID: UUID?, selectedForDay: Date? = nil,
-                     headingID: UUID? = nil) throws -> Block {
+                     headingID: UUID? = nil, calendar: Calendar = .current) throws -> Block {
         guard !snapshot.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw CaptureError.emptyTitle
         }
@@ -68,8 +78,13 @@ extension Store {
             }
             setPlainText(block, snapshot.title)
             block.dueDate = snapshot.date
-            block.selectedForDay = selectedForDay.map { Calendar.current.startOfDay(for: $0) }
+            block.selectedForDay = selectedForDay.map { calendar.startOfDay(for: $0) }
             block.includesTime = snapshot.includesTime
+            block.somedayChosen = snapshot.isSomeday && snapshot.date == nil
+            block.eveningChosen = snapshot.isEvening && snapshot.date != nil
+            block.deadline = snapshot.deadline.map { calendar.startOfDay(for: $0) }
+            block.source = snapshot.source
+            if snapshot.isFlagged { block.isStarred = true }
             block.recurrence = snapshot.recurrence?.anchored(to: snapshot.date)
             block.labelIDs = snapshot.labels.compactMap { findOrCreateLabel(named: $0)?.id }
             block.priority = snapshot.priority
@@ -251,11 +266,24 @@ extension Store {
             (block.dueDate, block.includesTime, block.recurrenceData, block.labelIDs, block.priorityRaw,
              block.schedulingEstimateMinutes)
         }
-        let text = block.text, before = fields()
+        func plan() -> (Bool, Bool, Bool, Date?) { (block.somedayChosen, block.eveningChosen, block.isStarred, block.deadline) }
+        let text = block.text, before = fields(), planned = plan()
         batch {
             let title = snapshot.title.trimmingCharacters(in: .whitespacesAndNewlines)
             if !title.isEmpty, title != block.text { setText(title, for: block) }
-            if let date = snapshot.date { setDueDate(date, includesTime: snapshot.includesTime, for: block) }
+            if let date = snapshot.date {
+                setDueDate(date, includesTime: snapshot.includesTime, for: block)
+                if snapshot.isEvening { block.eveningChosen = true }
+            } else if snapshot.isSomeday, !block.isSomeday {
+                block.isSomeday = true
+                block.reminderAt = nil
+                block.touch()
+            }
+            if snapshot.isFlagged, !block.isFlagged { block.isStarred = true; block.touch() }
+            if let deadline = snapshot.deadline.map({ Calendar.current.startOfDay(for: $0) }), deadline != block.deadline {
+                block.deadline = deadline
+                block.touch()
+            }
             if let rule = snapshot.recurrence { setRecurrence(rule, for: block) }
             for name in snapshot.labels {
                 if let label = findOrCreateLabel(named: name) { addLabel(label, to: block) }
@@ -263,6 +291,6 @@ extension Store {
             if snapshot.priority != .none { setPriority(snapshot.priority, for: block) }
             if snapshot.estimateMinutes > 0 { setTaskEstimate(snapshot.estimateMinutes, for: block) }
         }
-        return text != block.text || before != fields()
+        return text != block.text || before != fields() || planned != plan()
     }
 }

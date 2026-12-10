@@ -19,6 +19,10 @@
         <key>UTTypeIdentifier</key><string>app.openlist.plan-drag</string>
         <key>UTTypeDescription</key><string>Openlist Task to Plan</string>
         <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    </dict><dict>
+        <key>UTTypeIdentifier</key><string>app.openlist.task-drag</string>
+        <key>UTTypeDescription</key><string>Openlist Tasks</string>
+        <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict></array>
     <key>CFBundleURLTypes</key>
     <array><dict>

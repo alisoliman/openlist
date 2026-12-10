@@ -44,7 +44,7 @@ struct LabelMergeSheet: View {
                         }
                     }
                     .padding(5)
-                    .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 11, style: .continuous), NX.ink(0.1)))
+                    .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 11, style: .continuous), NX.border))
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Keep this label")

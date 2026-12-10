@@ -43,6 +43,8 @@ struct PhoneEnvironmentTests {
         phone.env.takeSharedCaptures(container: container)
         let guide = try #require(phone.task("Read the ryokan guide"))
         #expect(guide.listID == inbox.id && guide.note == "https://example.com/ryokan")
+        #expect(guide.source?.kind == .shareSheet && guide.source?.url?.absoluteString == "https://example.com/ryokan",
+                "A share keeps where it came from, its link read from an older share's note")
         let pass = try #require(phone.task("Pack the rail pass"))
         #expect(pass.listID == phone.list("Weekend in Kyoto")?.id && phone.store.labels(for: pass).map(\.name) == ["travel"])
         #expect(phone.task("https://example.com/onsen")?.listID == inbox.id, "A link alone goes by its address")
@@ -187,7 +189,7 @@ struct PhoneEnvironmentTests {
 
         phone.env.sceneWillResignActive(toBackground: true)
         // The drain yields before its first save.
-        for _ in 0..<50 where phone.store.context.hasChanges { try await Task.sleep(for: .milliseconds(20)) }
+        await phone.env.backgroundSaveFinished()
 
         #expect(task.isCompleted)
         #expect(!phone.env.actions.isClosing(task.id))
@@ -207,7 +209,7 @@ struct PhoneEnvironmentTests {
         phone.store.setPriority(.low, for: task)
         phone.env.sceneWillResignActive(toBackground: true)
         #expect(recorder.backgroundTasksBegun == 1)
-        for _ in 0..<50 where recorder.backgroundTasksEnded == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        await phone.env.backgroundSaveFinished()
         #expect(recorder.backgroundTasksEnded == 1)
         #expect(!phone.store.context.hasChanges)
     }

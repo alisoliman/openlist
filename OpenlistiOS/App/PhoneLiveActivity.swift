@@ -54,29 +54,43 @@ final class PhoneLiveActivity {
         // The activity counts on the system clock; a review session's pinned
         // clock is carried over onto it.
         let shift = Date.now.timeIntervalSince(now)
-        // Work started ahead of its slot counts from now; the bar always runs
-        // forwards, at least a minute long.
-        let start = min(work.start ?? now, now)
-        let end = max(now.addingTimeInterval(work.remainingMinutes * 60), start.addingTimeInterval(60))
+        // Focus's pomodoro, read from what the work recorded: its round, a
+        // break after a pause for one, and the round's clock.
+        let breakSince = work.state == .paused ? Self.breakStart(of: task, store: env.store) : nil
+        let pomodoro = Pomodoro.at(recorded: work.workedMinutes * 60, running: work.state == .working, breakSince: breakSince,
+                                   now: now)
         let state = WorkActivityAttributes.ContentState(
             phase: work.state == .working ? .working : .paused,
             title: task.displayTitle,
-            listLine: list.map { "\($0.isSystemInbox ? "📥" : $0.icon) \($0.displayTitle)" } ?? "",
-            endsAt: end.addingTimeInterval(shift),
-            startedAt: start.addingTimeInterval(shift),
-            pausedMinutesLeft: work.state == .paused ? work.minutesLeft : nil)
-        // The countdown runs on the activity's own clock; only a change of
-        // phase, task or more than a minute's drift is worth an update, while
-        // the activity is still up.
-        if key == lastKey, let lastState, lastState.phase == state.phase, lastState.title == state.title,
-           abs(lastState.endsAt.timeIntervalSince(state.endsAt)) < 60, Self.isLive(key) {
+            // The list's name alone: its emoji is no longer drawn.
+            listLine: list?.displayTitle ?? "",
+            endsAt: pomodoro.end.addingTimeInterval(shift),
+            startedAt: pomodoro.start.addingTimeInterval(shift),
+            pausedMinutesLeft: pomodoro.pausedRemaining.map { Int(($0 / 60).rounded(.up)) },
+            pomodoro: Pomodoro(round: pomodoro.round, phase: pomodoro.phase, start: pomodoro.start.addingTimeInterval(shift),
+                               end: pomodoro.end.addingTimeInterval(shift), pausedRemaining: pomodoro.pausedRemaining,
+                               afterRestRemaining: pomodoro.afterRestRemaining))
+        // The clocks run on the activity's own; only a change of task, phase,
+        // round or pause, or a clock a minute off, is worth an update, while
+        // the activity is still up (`FocusActivityState.needsUpdate`).
+        if key == lastKey, !state.needsUpdate(from: lastState, at: Date.now), Self.isLive(key) {
             return
         }
         lastKey = key
         lastState = state
-        let content = ActivityContent(state: state, staleDate: nil)
+        // Stale when the round or the break runs out, so the system draws it
+        // again then and the next round's clock takes over (`Pomodoro.advanced`).
+        let content = ActivityContent(state: state, staleDate: state.staleDate(at: Date.now))
         let attributes = WorkActivityAttributes(taskID: task.id.uuidString, occurrenceID: task.occurrenceID.uuidString)
         want(.show(content, attributes, key: key))
+    }
+
+    /// When `task`'s work paused for a break, if that's why it's paused: the
+    /// end of its last pause, when it was Focus's break.
+    static func breakStart(of task: Block, store: Store) -> Date? {
+        let last = store.workSessions(taskID: task.id).filter { $0.occurrenceID == task.occurrenceID }.lastPause
+        guard let last, last.pauseReason == Pomodoro.breakReason else { return nil }
+        return last.endedAt
     }
 
     /// Queues `state`, replacing any not yet begun, and runs the queue.

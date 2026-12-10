@@ -48,7 +48,7 @@ struct OLWeekScale: View {
         let ink = isSelected ? OL.onAccent : isPast ? OL.muted : OL.ink
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return Button {
-            withAnimation(style.animation(.snappy(duration: 0.22))) { selection = day }
+            withAnimation(style.animation(OLStyle.press)) { selection = day }
         } label: {
             VStack(spacing: 3) {
                 Group {
@@ -80,7 +80,7 @@ struct OLWeekScale: View {
             .contentShape(.rect(cornerRadius: 16))
             .contentShape(.hoverEffect, .rect(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(OLPressStyle(scale: 0.95))
+        .buttonStyle(OLPressStyle())
         .accessibilityLabel(OLFormat.eyebrowDate(day, calendar: calendar) + (isToday ? ", Today" : ""))
         .accessibilityValue(count == 0 ? "" : count == 1 ? "1 thing on" : "\(count) things on")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -366,18 +366,18 @@ struct OLDayAgenda: View {
         .padding(.vertical, 4)
     }
 
-    /// "Now · 10:40" on the red line the grid draws.
+    /// "Now · 10:40" on the ink line the grid draws: red is a deadline's.
     private func nowLine(_ now: Date, first: Bool) -> some View {
         // The words first, on one line where they fit; the rule takes the rest.
         HStack(spacing: 8) {
-            Circle().fill(OL.danger).frame(width: 8, height: 8)
+            Circle().fill(OL.ink).frame(width: 8, height: 8)
             Text("Now · \(CompactText.clock(now, calendar: calendar))")
                 .font(OLFont.meta.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(OL.danger)
+                .foregroundStyle(OL.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(1)
-            Rectangle().fill(OL.danger).frame(height: 2).frame(minWidth: 16)
+            Rectangle().fill(OL.ink).frame(height: 2).frame(minWidth: 16)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -483,7 +483,7 @@ struct OLDayAgenda: View {
             Text(when(item))
                 .font(OLFont.meta.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(item.kind == .due || missed ? OL.danger : item.kind == .working ? OL.accentText : OL.muted)
+                .foregroundStyle(item.kind == .working ? OL.accentText : OL.muted)
             Text(item.title.isEmpty ? (item.kind == .event ? "Busy" : "Untitled") : item.title)
                 .font(OLFont.rowTitle.weight(item.emphasis == .none ? .regular : .semibold))
                 .strikethrough(item.kind == .done, color: OL.muted)

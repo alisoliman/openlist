@@ -203,9 +203,10 @@ print(max(found, key=version)["identifier"] if found else "")' "$type")
     echo "$udid" >> "$WORK/simulators"
     xcrun simctl bootstatus "$udid" -b > "$WORK/$label-boot.log" 2>&1 || { tail -20 "$WORK/$label-boot.log" >&2; return 1; }
     # The fixture's Wednesday 23 September 2026, 10:40 (an ISO time also sets
-    # the iPad's date), and a full, quiet status bar.
+    # the iPad's date; simctl takes it only with milliseconds), and a full,
+    # quiet status bar.
     local fixture_time
-    fixture_time=$(python3 -c 'import datetime; print(datetime.datetime(2026, 9, 23, 10, 40).astimezone().isoformat())')
+    fixture_time=$(python3 -c 'import datetime; print(datetime.datetime(2026, 9, 23, 10, 40).astimezone().isoformat(timespec="milliseconds"))')
     xcrun simctl status_bar "$udid" override --time "$fixture_time" --dataNetwork wifi --wifiMode active --wifiBars 3 \
         --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
     for spec in "$@"; do

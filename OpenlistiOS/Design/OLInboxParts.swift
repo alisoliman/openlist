@@ -67,9 +67,7 @@ struct OLSegmentedProgress: View {
     /// Increase Contrast, so the steps to come still show.
     private var track: Color { contrast == .increased ? OL.line : OL.sunken }
 
-    private var fill: LinearGradient {
-        LinearGradient(colors: OL.ringColors, startPoint: .leading, endPoint: .trailing)
-    }
+    private var fill: Color { OL.accentRing }
 
     private func segments(total: Int, color: @escaping (Int) -> Color) -> some View {
         HStack(spacing: 3) {
@@ -116,7 +114,9 @@ struct OLTokenChip: View {
     var body: some View {
         HStack(spacing: 5) {
             if let dot { OLLabelDot(color: dot) }
-            if let glyph { Text(glyph).font(.system(size: 14 * scale)) }
+            if let glyph = OLListSymbol.drawn(glyph) {
+                Image(systemName: glyph).font(.system(size: 12 * scale, weight: .medium))
+            }
             if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: 12 * scale, weight: .bold))
@@ -130,41 +130,6 @@ struct OLTokenChip: View {
         .padding(.horizontal, 11)
         .frame(minHeight: Self.height)
         .background(fill, in: .capsule)
-    }
-}
-
-// MARK: - Stat tile
-
-/// A count in a small card (Fitness's stat cards): a glyph, the figure in
-/// the small stat's rounded type and its name under it. VoiceOver hears one
-/// element, "Filed, 2".
-struct OLStatTile: View {
-    let value: Int
-    let title: String
-    let symbol: String
-    var tint: Color = OL.muted
-    /// One line for every glyph, so the figures beside each other line up.
-    @ScaledMetric(relativeTo: .subheadline) private var glyphHeight: CGFloat = 22
-
-    init(_ value: Int, title: String, symbol: String, tint: Color = OL.muted) {
-        self.value = value
-        self.title = title
-        self.symbol = symbol
-        self.tint = tint
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(tint)
-                .frame(height: glyphHeight, alignment: .leading)
-                .accessibilityHidden(true)
-            OLHeroMetric(value, label: title, scale: .small)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .olCard()
     }
 }
 

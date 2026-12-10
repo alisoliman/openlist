@@ -29,8 +29,11 @@ struct PhoneWork {
     /// Minutes recorded on this occurrence so far, across its sessions: what
     /// Working leads with while the work runs or is paused.
     var workedMinutes: Double = 0
+    /// The moment it was read at, which the minutes left count from.
+    private var now: Date = .distantPast
 
     init(env: PhoneEnvironment, now: Date) {
+        self.now = now
         let calendar = env.calendar
         let blocks = calendar.visibleBlocks
         if let session = calendar.activeSession, let task = env.store.block(id: session.taskID), !task.isCompleted {
@@ -63,10 +66,28 @@ struct PhoneWork {
         }
     }
 
-    /// "50 min left", counting a started minute as left.
+    /// "50 min left".
     var leftText: String { "\(minutesLeft) min left" }
 
-    var minutesLeft: Int { max(0, Int(remainingMinutes.rounded(.up))) }
+    /// The minutes to its end as the clock reads them (`clockMinutes`), so
+    /// they agree with "in 50 min" for what's next on the same card; paused,
+    /// which no clock runs down, the minutes it has left, a started one
+    /// counted.
+    var minutesLeft: Int {
+        guard state != .paused, remainingMinutes > 0 else { return max(0, Int(remainingMinutes.rounded(.up))) }
+        return Self.clockMinutes(from: now, to: now.addingTimeInterval(remainingMinutes * 60))
+    }
+
+    /// Whole minutes from `now` to `date` as a clock reads them: from the
+    /// minute one falls in to the minute the other does, so every figure on
+    /// a screen counted from one reading agrees with the others and with the
+    /// clock in the status bar (at 10:40, 11:30 is 50 min away whether it's
+    /// the work's end or the next start). A later moment is at least 1.
+    nonisolated static func clockMinutes(from now: Date, to date: Date) -> Int {
+        guard date > now else { return 0 }
+        func minute(_ moment: Date) -> Double { (moment.timeIntervalSinceReferenceDate / 60).rounded(.down) }
+        return max(1, Int(minute(date) - minute(now)))
+    }
 
     /// Whole minutes worked, a started one not yet counted.
     var minutesWorked: Int { max(0, Int(workedMinutes.rounded(.down))) }

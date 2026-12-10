@@ -13,11 +13,7 @@ figures are WCAG ratios computed from the tokens' sRGB values, not estimated fro
 
 ## Summary
 
-> Since this review, both apps moved from the monochrome look it describes to
-> one warm palette: the iPhone and iPad in the ios-taste redesign
-> (`docs/design/IOS_TASTE.md`) and the Mac in December 2026, on the same honey
-> tokens (`docs/design/TASTE.md` › Rules). Its access and contrast rules still
-> stand; its notes on colour describe the earlier design.
+> This review records an earlier appearance. The [Openlist interface design](design/TASTE.md) describes the current visual system. The native accessibility checks below still apply.
 
 Openlist's thesis is a calm, monochrome paper notebook for tasks and notes. Ink on neutral
 paper carries everything, colour is kept for what it means (late, done, priority, a list's

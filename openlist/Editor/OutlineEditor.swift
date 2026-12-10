@@ -124,36 +124,36 @@ enum OutlineEdit: Equatable {
     }
 }
 
-/// One `/` menu entry: the design's five kinds, then the editor's other
-/// kinds, which only a query for them brings up.
+/// One `/` menu entry: MacList's Task, Heading and Image, then the editor's
+/// other kinds, which only a query for them brings up. (MacList's fourth,
+/// File, has no block kind yet.)
 struct OutlineSlashOption: Identifiable, Equatable {
     let kind: BlockKind
     let label: String
     let symbol: String
     /// The prefix that makes the same kind as it's typed, as the design's
-    /// card shows it. Only the design's five have one: no typed prefix
-    /// makes the other kinds.
+    /// card shows it, for the kinds a typed prefix makes.
     let hint: String
-    /// One of the kinds past the design's five.
+    /// One of the kinds past MacList's three, which a query brings up.
     let isExtra: Bool
     var id: BlockKind { kind }
 
     static let all: [OutlineSlashOption] = [
         OutlineSlashOption(kind: .task, label: "Task", symbol: "square", hint: "[ ]", isExtra: false),
         OutlineSlashOption(kind: .heading1, label: "Heading", symbol: "textformat.size.larger", hint: "#", isExtra: false),
-        OutlineSlashOption(kind: .heading2, label: "Subheading", symbol: "textformat.size", hint: "##", isExtra: false),
-        OutlineSlashOption(kind: .bullet, label: "Bullet", symbol: "list.bullet", hint: "-", isExtra: false),
-        OutlineSlashOption(kind: .paragraph, label: "Text", symbol: "text.alignleft", hint: ">", isExtra: false),
+        OutlineSlashOption(kind: .image, label: "Image", symbol: "photo", hint: "", isExtra: false),
+        OutlineSlashOption(kind: .heading2, label: "Subheading", symbol: "textformat.size", hint: "##", isExtra: true),
+        OutlineSlashOption(kind: .bullet, label: "Bullet", symbol: "list.bullet", hint: "-", isExtra: true),
+        OutlineSlashOption(kind: .paragraph, label: "Text", symbol: "text.alignleft", hint: ">", isExtra: true),
         OutlineSlashOption(kind: .heading3, label: "Heading 3", symbol: "textformat.size.smaller", hint: "", isExtra: true),
         OutlineSlashOption(kind: .numbered, label: "Numbered", symbol: "list.number", hint: "", isExtra: true),
         OutlineSlashOption(kind: .quote, label: "Quote", symbol: "text.quote", hint: "", isExtra: true),
         OutlineSlashOption(kind: .code, label: "Code", symbol: "chevron.left.forwardslash.chevron.right", hint: "", isExtra: true),
         OutlineSlashOption(kind: .divider, label: "Divider", symbol: "minus", hint: "", isExtra: true),
-        OutlineSlashOption(kind: .image, label: "Image", symbol: "photo", hint: "", isExtra: true),
     ]
 
-    /// With no query, the design's five, and for one letter just what the
-    /// design's filter by label brings up. From the second letter the
+    /// With no query, MacList's three, and for one letter just what a
+    /// filter of their labels brings up. From the second letter the
     /// editor's own search words find a kind too, so "h1" and "todo" still
     /// work, and the other kinds come up for their name or search words as
     /// typed from the start. As the design's, the query is the whole line
@@ -202,6 +202,9 @@ struct OutlineHooks {
     /// Shift-Return on a task, for a host that edits notes in place. `nil`
     /// leaves the key doing nothing there, as on the other lines.
     var editNote: ((UUID) -> Void)?
+    /// Return on a line with words, before the line splits: `true` takes the
+    /// key, as the host's composer does to ask Openlist a question typed there.
+    var willReturn: (_ id: UUID, _ text: String) -> Bool = { _, _ in false }
 }
 
 /// The editing half of the list document, under ``OutlinePolicy``'s rules.
@@ -717,6 +720,7 @@ final class OutlineEditor {
             return true
         }
 
+        if hooks.willReturn(block.id, content.string) { return true }
         let current = rows
         let index = current.firstIndex { $0.id == block.id }
         let showsSubtree = index.map { $0 + 1 < current.count && current[$0 + 1].depth > current[$0].depth } ?? false
@@ -926,6 +930,20 @@ final class OutlineEditor {
         }
     }
 
+    /// Takes back the line being written, a new one, as if nothing had been
+    /// typed: its words go, and the line with them, recording nothing in
+    /// Undo or the log. The host's composer does this when Return asks
+    /// Openlist a question rather than adds it. Any other line is left be.
+    /// Returns whether it went.
+    @discardableResult
+    func discardNewLine(_ id: UUID) -> Bool {
+        guard let edit = line, edit.blockID == id, edit.isNew, let block = env.store.block(id: id), block.isTask else { return false }
+        textStorage(editing: id)?.setAttributedString(NSAttributedString())
+        writeInLine(block) { env.store.setContent(block, attributed: NSAttributedString()) }
+        commitLine(removingEmpty: true, leaving: true)
+        return env.store.block(id: id) == nil
+    }
+
     /// Deletes a line, keeping what's under it where it shows, in a step of its own.
     func deleteLine(_ id: UUID) {
         guard let block = env.store.block(id: id), block.listID == document.listID else { return }
@@ -1036,6 +1054,10 @@ final class OutlineEditor {
 
     /// Whether a line is being written, whose typing the stack holds on top.
     var isWritingLine: Bool { line != nil }
+
+    /// Whether `id` is a line just added and being written for the first
+    /// time, not yet committed: what the host's composer may take back.
+    func isWritingNewLine(_ id: UUID) -> Bool { line.map { $0.blockID == id && $0.isNew } ?? false }
 
     /// The step the stack held under the line being written as the caret
     /// arrived, which Undo takes back when finishing the line registers none.

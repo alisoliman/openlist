@@ -11,37 +11,26 @@ extension Block {
     func isPlanned(on now: Date, calendar: Calendar = .current) -> Bool {
         selectedForDay.map { calendar.startOfDay(for: $0) <= calendar.startOfDay(for: now) } ?? false
     }
+
+    /// Whether the task's deadline is the day of `now` or an earlier one:
+    /// due, whatever day it's planned for, so Today holds it ("⚑ Due today").
+    func isDue(on now: Date, calendar: Calendar = .current) -> Bool {
+        deadline.map { calendar.startOfDay(for: $0) <= calendar.startOfDay(for: now) } ?? false
+    }
 }
 
 /// Tonight: the evening of a day, from 18:00, the hour capture reads
-/// "evening" as. Choosing Tonight dates a task today at that hour, and
-/// Today keeps the tasks due then apart from the day's own.
+/// "evening" as. Choosing Tonight makes a task this evening's
+/// (`Block.isEvening`), which Today keeps apart from the day's own; a task
+/// merely timed at 18:00 or later stays the day's, at its time.
 enum Tonight {
     static let hour = 18
-
-    /// The time Tonight dates a task from `now`: 18:00, or once that has
-    /// passed the next whole hour, as long as that is still today; nil
-    /// after the day's last.
-    static func time(now: Date, calendar: Calendar = .current) -> Date? {
-        let today = calendar.startOfDay(for: now)
-        guard let evening = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: now) else { return nil }
-        guard now >= evening else { return evening }
-        let hour = calendar.component(.hour, from: now) + 1
-        guard let next = calendar.date(byAdding: .hour, value: hour, to: today),
-              calendar.isDate(next, inSameDayAs: now) else { return nil }
-        return next
-    }
-
-    /// Whether a due date is tonight's, its day's evening: a time of its own
-    /// at 18:00 or later.
-    static func contains(_ due: Date, includesTime: Bool, calendar: Calendar = .current) -> Bool {
-        includesTime && calendar.component(.hour, from: due) >= hour
-    }
 }
 
-/// Today's tasks: overdue, due today, planned for today and starred, open or
-/// still in their completion dwell, and those done today. A nearby day shows
-/// its dated tasks, plan and completions without carrying other days forward.
+/// Today's tasks: overdue, due today, planned for today (or with a deadline
+/// today or earlier) and starred, open or still in their completion dwell,
+/// and those done today. A nearby day shows its dated tasks, plan and
+/// completions without carrying other days forward.
 struct TodayAgenda {
     enum Order {
         /// Each group in the order its tasks came, the lists' outline order,
@@ -56,11 +45,14 @@ struct TodayAgenda {
     /// Due on an earlier day. By day, as the design: a timed task whose time
     /// has passed today is still due today.
     private(set) var overdue: [Block] = []
-    /// Due today, before the evening or at no time.
+    /// Due today and not this evening's, at any time of day or none.
     private(set) var due: [Block] = []
-    /// Due today at 18:00 or later (`Tonight`).
+    /// This evening's (`Block.isEvening` on today), as the Mac's Tonight: a
+    /// task at 18:00 is the day's, at its time (PhoneToday, Pad and Main
+    /// draw "Pair hallway Zigbee sensor · 18:00" above Tonight).
     private(set) var tonight: [Block] = []
-    /// Planned for today with no due date, or one after today.
+    /// Planned for today, or with a deadline today or earlier
+    /// (`Block.isDue(on:)`), and with no due date or one after today.
     private(set) var planned: [Block] = []
     /// Starred with no due date, or one after today, and not planned.
     private(set) var starred: [Block] = []
@@ -72,11 +64,14 @@ struct TodayAgenda {
     /// Only Today shows context from other days inside an eligible task's outline.
     private let showsContextualSubtasks: Bool
 
-    var openCount: Int { overdue.count + due.count + tonight.count + planned.count + starred.count }
-    /// Done today out of everything Today holds, as the header's progress
-    /// and the "N done today" row count it.
+    /// What Today shows open: overdue, due, tonight and planned. A flag
+    /// alone doesn't put a task on Today (`starred`, for the views that
+    /// list flagged tasks apart), so it's no part of Today's count.
+    var openCount: Int { overdue.count + due.count + tonight.count + planned.count }
+    /// Done today out of everything Today shows, as its ring, the app's
+    /// badge and the widgets' ring count it.
     var progress: (done: Int, total: Int) { (doneToday.count, doneToday.count + openCount) }
-    /// Nothing is overdue, due, planned or starred.
+    /// Nothing is overdue, due, tonight's or planned.
     var isClear: Bool { openCount == 0 }
 
     /// - Parameters:
@@ -121,17 +116,26 @@ struct TodayAgenda {
                 // Only a task in its completion dwell keeps its place.
                 guard closing.contains(task.id) else { continue }
             }
+            // Someday is a choice to leave it off every day, until a
+            // deadline comes.
+            if task.isSomeday, !(isToday && task.isDue(on: now, calendar: calendar)) { continue }
             let day = offset(task)
             if isToday, let day, day < 0 { overdue.append(task) }
-            if day == 0, let date = task.dueDate {
-                if Tonight.contains(date, includesTime: task.includesTime, calendar: calendar) {
+            if day == 0 {
+                if task.isEvening {
                     tonight.append(task)
                 } else {
                     due.append(task)
                 }
             }
             if isToday ? (day ?? 1) > 0 : day != 0 {
-                if plannedOnDay(task) { planned.append(task) } else if isToday && task.isStarred { starred.append(task) }
+                // A deadline that's come puts it on Today, whenever it was
+                // planned for (`PhoneToday`'s "⚑ Today").
+                if plannedOnDay(task) || (isToday && task.isDue(on: now, calendar: calendar)) {
+                    planned.append(task)
+                } else if isToday && task.isStarred {
+                    starred.append(task)
+                }
             }
         }
         doneToday.sort(by: Block.byCompletionDate)
@@ -279,4 +283,108 @@ extension TodayAgenda {
         return TodayAgendaRows(overdue: overdueRows, due: dueRows, tonight: tonightRows, planned: plannedRows,
                                starred: starredRows, doneToday: doneRows)
     }
+}
+
+/// Openlist 2030's Today: every open task planned for today or an earlier
+/// day (by its when-date, `Block.dueDate`) that isn't Someday, every one
+/// already selected for today, and every one whose deadline is today or
+/// earlier, whatever its when-date ("⚑ Due today"), split into the day's
+/// main section and the quiet Tonight section at its end; and what was done
+/// today.
+struct TodayTasks {
+    /// Planned for today or earlier, selected for today, or due by a
+    /// deadline today or earlier, and not this evening's, in the order the
+    /// tasks came (the lists' outline order).
+    private(set) var main: [Block] = []
+    /// This evening's (`Block.isEvening` on today), in the order they came.
+    private(set) var tonight: [Block] = []
+    /// Completed today, most recently first.
+    private(set) var doneToday: [Block] = []
+
+    var openCount: Int { main.count + tonight.count }
+
+    /// - Parameters:
+    ///   - tasks: tasks Today may show, open and done, in the lists' outline
+    ///     order (`NextLibrary.tasksInOutlineOrder`).
+    init(tasks: [Block], now: Date = .now, calendar: Calendar = .current) {
+        let today = calendar.startOfDay(for: now)
+        for task in tasks where task.isTask {
+            if task.isCompleted {
+                if task.completedAt.map({ calendar.isDate($0, inSameDayAs: now) }) == true { doneToday.append(task) }
+                continue
+            }
+            guard Self.isOnToday(task, today: today, now: now, calendar: calendar) else { continue }
+            if task.isEvening, let due = task.dueDate, calendar.isDate(due, inSameDayAs: now) {
+                tonight.append(task)
+            } else {
+                main.append(task)
+            }
+        }
+        doneToday.sort(by: Block.byCompletionDate)
+    }
+
+    /// Whether an open task belongs on today (`belongsOnToday`).
+    static func isOnToday(_ task: Block, today: Date, now: Date, calendar: Calendar) -> Bool {
+        !task.isCompleted && belongsOnToday(task, today: today, now: now, calendar: calendar)
+    }
+
+    /// Whether a task, open or done, is one of today's: its when-date is
+    /// today or earlier, or it's selected for today, and it isn't Someday;
+    /// or its deadline is today or earlier, which holds it on Today even
+    /// moved to a later day or to Someday, as its red "Due today" asks.
+    static func belongsOnToday(_ task: Block, today: Date, now: Date, calendar: Calendar) -> Bool {
+        if task.isDue(on: now, calendar: calendar) { return true }
+        guard !task.isSomeday else { return false }
+        if let due = task.dueDate, calendar.startOfDay(for: due) <= today { return true }
+        return task.isPlanned(on: now, calendar: calendar)
+    }
+
+    /// The morning prompt's "N left from yesterday": open tasks whose
+    /// when-date is an earlier day, which neither "Move all to today" nor
+    /// "One by one" has moved yet (nor a selection for today), in the order
+    /// they came.
+    static func leftovers(in tasks: [Block], now: Date = .now, calendar: Calendar = .current) -> [Block] {
+        let today = calendar.startOfDay(for: now)
+        return tasks.filter { task in
+            guard task.isTask, !task.isCompleted, !task.isSomeday, let due = task.dueDate,
+                  calendar.startOfDay(for: due) < today else { return false }
+            return task.selectedForDay.map { !calendar.isDate($0, inSameDayAs: today) } ?? true
+        }
+    }
+
+    /// Open Someday tasks, in the order they came.
+    static func someday(in tasks: [Block]) -> [Block] {
+        tasks.filter { $0.isTask && !$0.isCompleted && $0.isSomeday }
+    }
+}
+
+/// How busy each of the date panel's days is, for its one to three dots:
+/// the open tasks planned for the day (not Someday) and the calendar events
+/// on it.
+enum BusyDays {
+    /// One count per day from `now`'s day, `days` of them; index 0 is today.
+    /// An event counts on every day it overlaps.
+    static func counts(tasks: [Block], events: [DateInterval] = [], from now: Date = .now, days: Int = 14,
+                       calendar: Calendar = .current) -> [Int] {
+        let start = calendar.startOfDay(for: now)
+        let starts = (0..<max(0, days)).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        var counts = Array(repeating: 0, count: starts.count)
+        guard let end = starts.last.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) else { return counts }
+        for task in tasks where task.isTask && !task.isCompleted && !task.isSomeday {
+            guard let due = task.dueDate, due >= start, due < end else { continue }
+            let index = TaskWhen.dayOffset(from: start, to: due, calendar: calendar)
+            if counts.indices.contains(index) { counts[index] += 1 }
+        }
+        for event in events {
+            for (index, day) in starts.enumerated() {
+                guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { continue }
+                // A zero-length event still sits on its day.
+                if event.start < next, event.end > day || event.start == day { counts[index] += 1 }
+            }
+        }
+        return counts
+    }
+
+    /// The dots a count draws: none, or one to three.
+    static func dots(for count: Int) -> Int { min(max(count, 0), 3) }
 }

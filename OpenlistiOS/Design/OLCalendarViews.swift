@@ -41,7 +41,7 @@ struct OLWeekStrip: View {
         let isSelected = calendar.isDate(day, inSameDayAs: selection)
         let isToday = calendar.isDate(day, inSameDayAs: today)
         return Button {
-            withAnimation(style.animation(.snappy(duration: 0.22))) { selection = day }
+            withAnimation(style.animation(OLStyle.press)) { selection = day }
         } label: {
             VStack(spacing: 2) {
                 Text(day.formatted(.dateTime.weekday(.abbreviated)))
@@ -70,7 +70,7 @@ struct OLWeekStrip: View {
             .contentShape(.rect(cornerRadius: 16))
             .contentShape(.hoverEffect, .rect(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(OLPressStyle(scale: 0.95))
+        .buttonStyle(OLPressStyle())
         .accessibilityLabel(OLFormat.eyebrowDate(day, calendar: calendar) + (isToday ? ", Today" : ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -116,7 +116,7 @@ struct OLDayStepper: View {
     }
 
     private func choose(_ day: Date) {
-        withAnimation(style.animation(.snappy(duration: 0.22))) { selection = day }
+        withAnimation(style.animation(OLStyle.press)) { selection = day }
     }
 }
 
@@ -199,7 +199,7 @@ struct OLTimelineGrid: View {
                 // text grows, so the hour grows too; only past the gutter's
                 // widest does it shrink to fit rather than run under the blocks.
                 Text(String(format: "%02d:00", hour))
-                    .font(OLFont.monoHour)
+                    .font(OLFont.hour)
                     .foregroundStyle(OL.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -214,21 +214,29 @@ struct OLTimelineGrid: View {
 
 /// The colours a task's block wears, as the Mac's Calendar and Today draw a
 /// session (`NXSessionLook`): a grey card with its checkbox in its list's
-/// colour, work under way solid ink, done a green tint, a slot gone by
-/// without work dashed red. What's on now, and next, is outlined a step heavier.
+/// colour, done a green tint, a slot gone by without work dashed red. Work
+/// under way is solid ink in light; in dark, where solid ink is a white
+/// slab, the brightest thing on the screen, it's the raised fill with ink
+/// words and an ink rule down its leading edge (`rule`). What's on now, and
+/// next, is outlined a step heavier.
 struct OLSessionLook {
     let kind: OLTimelineItem.Kind
     var emphasis: OLTimelineItem.Emphasis = .none
     var listColor: Color?
+    /// Dark mode, where work under way is raised rather than inverted.
+    var isDark = false
 
     private var working: Bool { kind == .working }
+    /// Work under way as the light screen draws it: ink, with the page's
+    /// words on it.
+    private var inverted: Bool { working && !isDark }
     private var done: Bool { kind == .done }
     private var missed: Bool { kind == .missed }
     /// Open and on time: the plain card the emphasis outlines.
     private var plain: Bool { !working && !done && !missed }
 
-    var foreground: Color { working ? OL.onAccent : done ? OL.muted : OL.ink }
-    var fill: Color { working ? OL.accent : done ? OL.success.opacity(0.1) : OL.surface }
+    var foreground: Color { inverted ? OL.onAccent : done ? OL.muted : OL.ink }
+    var fill: Color { inverted ? OL.accent : working ? OL.raised : done ? OL.success.opacity(0.1) : OL.surface }
     var ring: Color {
         if working || missed { return .clear }
         if done { return OL.success.opacity(0.28) }
@@ -239,12 +247,14 @@ struct OLSessionLook {
         }
     }
     var ringWidth: CGFloat { plain && emphasis == .now ? 1.5 : 1 }
+    /// The 3 pt ink rule down the leading edge of work under way in dark.
+    var rule: Color? { working && isDark ? OL.ink : nil }
     /// The checkbox's ring while the task is open.
-    var circle: Color { working ? OL.onAccent : listColor ?? OL.muted }
+    var circle: Color { inverted ? OL.onAccent : working ? OL.ink : listColor ?? OL.muted }
     /// The time and note under the title.
-    var detail: Color { working ? OL.onAccent.opacity(0.8) : missed ? OL.danger : OL.muted }
+    var detail: Color { inverted ? OL.onAccent.opacity(0.8) : working ? OL.ink : OL.muted }
     /// The dashes around a slot gone by.
-    static let missedDash = OL.danger.opacity(0.5)
+    static let missedDash = OL.muted.opacity(0.6)
 }
 
 /// A block's look, sized by the caller: a meeting a quiet grey block, its
@@ -260,6 +270,7 @@ struct OLTimelineBlock: View {
     var calendar: Calendar = .current
     /// Ticks the task from its checkbox; nil draws the checkbox alone.
     var check: (() -> Void)?
+    @Environment(\.colorScheme) private var colorScheme
 
     /// Tall enough for the time on a line of its own.
     static let twoLines: CGFloat = 38
@@ -303,7 +314,8 @@ struct OLTimelineBlock: View {
     // MARK: Session
 
     private var session: some View {
-        let look = OLSessionLook(kind: item.kind, emphasis: item.emphasis, listColor: item.listColor)
+        let look = OLSessionLook(kind: item.kind, emphasis: item.emphasis, listColor: item.listColor,
+                                 isDark: colorScheme == .dark)
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         let missed = item.kind == .missed
         let twoLines = height >= Self.twoLines && item.kind != .due
@@ -317,7 +329,7 @@ struct OLTimelineBlock: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !twoLines, let trailing, width >= Self.trailingRoom || item.kind == .due {
-                    time(trailing, color: item.kind == .due ? OL.danger : look.detail, fixed: true)
+                    time(trailing, color: look.detail, fixed: true)
                 }
             }
             if twoLines {
@@ -327,7 +339,8 @@ struct OLTimelineBlock: View {
             }
         }
         .padding(.vertical, 3)
-        .padding(.horizontal, 7)
+        .padding(.leading, look.rule == nil ? 7 : 10)
+        .padding(.trailing, 7)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(look.fill, in: shape)
         // Solid underneath a tint, so the grid and the now-line pass under it.
@@ -338,6 +351,9 @@ struct OLTimelineBlock: View {
             } else {
                 shape.strokeBorder(look.ring, lineWidth: look.ringWidth)
             }
+        }
+        .overlay(alignment: .leading) {
+            if let rule = look.rule { Rectangle().fill(rule).frame(width: 3) }
         }
         .clipShape(shape)
         .overlay(alignment: .topLeading) { checkTarget }
@@ -488,8 +504,8 @@ struct OLMeetingDetails: View {
         if !calendar.isDate(start, inSameDayAs: now), !calendar.isDate(end, inSameDayAs: now) || end <= now {
             return CompactText.day(start, now: now, calendar: calendar)
         }
-        if start > now { return "In \(OLFormat.span(OLFormat.minutes(from: now, to: start)))" }
-        if end > now { return "Now · \(OLFormat.span(OLFormat.minutes(from: now, to: end))) left" }
+        if start > now { return "In \(OLFormat.span(PhoneWork.clockMinutes(from: now, to: start)))" }
+        if end > now { return "Now · \(OLFormat.span(PhoneWork.clockMinutes(from: now, to: end))) left" }
         return "Ended " + NXFormat.relative(end, now: now)
     }
 
@@ -534,11 +550,12 @@ struct OLNowLine: View {
     var gutter: CGFloat = 52
 
     var body: some View {
+        // The ink, as the 2030 canvas keeps red for deadlines.
         Rectangle()
-            .fill(OL.danger)
+            .fill(OL.ink)
             .frame(height: 2)
             .overlay(alignment: .leading) {
-                Circle().fill(OL.danger).frame(width: 8, height: 8).offset(x: -5)
+                Circle().fill(OL.ink).frame(width: 8, height: 8).offset(x: -5)
             }
             .padding(.leading, gutter)
             .accessibilityElement()

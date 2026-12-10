@@ -39,10 +39,14 @@ nonisolated struct AppClock: Sendable {
     }
 
     /// The launch's clock: `OpenlistFixtureNow` from the launch environment in
-    /// a Debug review session, else the system clock.
+    /// a Debug review session, or from a review copy's Info.plist (which
+    /// screenshots launched without an environment use, as they do for
+    /// `OpenlistReviewSession`), else the system clock.
     static func forLaunch(environment: [String: String] = ProcessInfo.processInfo.environment) -> AppClock {
         #if DEBUG
-        if ReviewSession.identifier != nil, let value = environment["OpenlistFixtureNow"], let date = parse(value) {
+        let value = environment["OpenlistFixtureNow"]
+            ?? Bundle.main.object(forInfoDictionaryKey: "OpenlistFixtureNow") as? String
+        if ReviewSession.identifier != nil, let value, let date = parse(value) {
             return .pinned(at: date)
         }
         #endif

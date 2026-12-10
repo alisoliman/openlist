@@ -41,6 +41,24 @@ struct NXChipModel: Identifiable {
     /// A list chip drawn as the list's glyph alone, with no pill, its name
     /// under the pointer and to VoiceOver.
     var glyphOnly = false
+    /// A priority chip, drawn as its flag and level word, with no pill
+    /// (`NXPriorityFlag`).
+    var priority: TaskPriority?
+    /// Shown under the pointer, as a "+2" chip names the chips it folds.
+    var help: String?
+    /// What VoiceOver reads for it, when its label alone doesn't say.
+    var spoken: String?
+
+    /// The chip in words, for a "+N" chip that folds it: "Starred",
+    /// "Due Fri 25", a list's or label's name.
+    var spokenName: String {
+        switch id {
+        case "star": "Starred"
+        case "due": spoken ?? "Due \(label)"
+        case "planned": "Planned \(label)"
+        default: spoken ?? label
+        }
+    }
 }
 
 /// When a task row's chip plays chipIn, as each of the design's row chips
@@ -67,26 +85,32 @@ struct NXChip: View {
     @Environment(\.nextStyle) private var style
     let chip: NXChipModel
     var fresh = false
-    /// Tasks-screen chips: text only, colour only when it means something.
-    var quiet = false
     /// Starts hidden when the chip arrives fresh, so chipIn has somewhere to play from.
     @State private var appeared: Bool
 
-    init(chip: NXChipModel, fresh: Bool = false, quiet: Bool = false) {
+    init(chip: NXChipModel, fresh: Bool = false) {
         self.chip = chip
         self.fresh = fresh
-        self.quiet = quiet
-        // Quiet chips have no chipIn: the design's only change colour.
-        _appeared = State(initialValue: !fresh || quiet)
+        _appeared = State(initialValue: !fresh)
     }
 
     var body: some View {
-        if chip.glyphOnly, let list = chip.glyph {
+        if let priority = chip.priority {
+            // The checkbox already tells VoiceOver the priority.
+            NXPriorityFlag(priority: priority)
+                .help(chip.label)
+                .accessibilityHidden(true)
+        } else if chip.glyphOnly, let list = chip.glyph {
             NXListGlyph(list: list, size: NXType.callout)
                 .frame(minWidth: 14)
                 .help(chip.label)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("List \(chip.label)")
+        } else if chip.help != nil || chip.spoken != nil {
+            pill
+                .help(chip.help ?? chip.label)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(chip.spoken ?? chip.label)
         } else {
             pill
         }
@@ -96,7 +120,7 @@ struct NXChip: View {
         let (fg, bg) = colors
         // A chip that is only a symbol, like the star, needs no box to read.
         let bare = chip.label.isEmpty && chip.glyph == nil
-        return HStack(spacing: quiet ? 3 : 4) {
+        return HStack(spacing: 4) {
             if case let .label(color) = chip.tone {
                 Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
             }
@@ -114,32 +138,25 @@ struct NXChip: View {
                         Text(chip.label)
                     }
                 }
-                .font(.system(size: size, weight: quiet ? .medium : .semibold))
-                // The design's 1.2 line box: a chip is 19.2 pt, a quiet one 13.2.
+                .font(.system(size: size, weight: .semibold))
+                // The design's 1.2 line box: a chip is 19.2 pt.
                 .padding(.vertical, (size * 1.2 - NX.lineHeight(size)) / 2)
             }
         }
         .lineLimit(1)
         // The design's 200ms colour transition, as a chip changes tone in place.
-        .animation(NX.cssEase(200)) { $0.foregroundStyle(quiet ? quietColor(fg) : fg) }
-        .padding(.horizontal, quiet ? 0 : bare ? 2 : 7)
-        .padding(.vertical, quiet ? 0 : 3)
-        .animation(NX.cssEase(200)) {
-            $0.background(quiet || bare ? Color.clear : bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .animation(NX.ease(200)) { $0.foregroundStyle(fg) }
+        .padding(.horizontal, bare ? 2 : 7)
+        .padding(.vertical, 3)
+        .animation(NX.ease(200)) {
+            $0.background(bare ? Color.clear : bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .fixedSize()
         // With Reduce Motion chipIn only fades, as the overlay cards do.
         .scaleEffect(appeared || !style.slides ? 1 : 0.85)
         .offset(y: appeared || !style.slides ? 0 : 3)
         .opacity(appeared ? 1 : 0)
-        .onChange(of: fresh, initial: true) { _, isFresh in if isFresh, !quiet { pop() } }
-    }
-
-    private func quietColor(_ fg: Color) -> Color {
-        switch chip.tone {
-        case .over, .accent, .amber, .place: fg
-        default: NX.textTertiary
-        }
+        .onChange(of: fresh, initial: true) { _, isFresh in if isFresh { pop() } }
     }
 
     private func pop() {
@@ -151,18 +168,63 @@ struct NXChip: View {
     }
 
     private var colors: (Color, Color) {
-        if let list = chip.glyph, chip.tone == .neutral {
-            return (NXListTone.text(list.nxHex), NXListTone.wash(list.nxHex))
+        // A list's chip in the ink on the chips' grey, its emoji saying
+        // which: words are never in a list's colour.
+        if chip.glyph != nil, chip.tone == .neutral {
+            return (NX.textSecondary, NX.ink(0.05))
         }
         return switch chip.tone {
         case .neutral, .label: (NX.textTertiary, NX.ink(0.05))
         case .accent: (NX.textSecondary, NX.ink(0.05))
-        case .over: (NX.redText, NX.red.opacity(0.13))
+        // Late: red words and symbol on the chips' neutral fill, as the
+        // phone's late chip, never a red slab.
+        case .over: (NX.redText, NX.ink(0.05))
         case .green: (NX.greenText, NX.green.opacity(0.14))
         case .amber: (NX.amberText, NX.amber.opacity(0.18))
         case let .place(text, wash): (text, wash)
         }
     }
+}
+
+// MARK: - Priority
+
+/// A task's priority as the phone and the widgets mark it
+/// (`OLRowPriorityFlag`): SF Symbols' `flag.fill` one step smaller than its
+/// words, then the level's word, "Low", "Medium" or "High", both in the ink
+/// at every level. The word says the level, so it reads without colour or a
+/// count of bars, and red stays lateness's alone. `word: false` leaves the
+/// flag alone where there's no room, with the level under the pointer.
+/// Decorative: the checkbox or the words beside it say the priority.
+struct NXPriorityFlag: View {
+    let priority: TaskPriority
+    var word = true
+    var size: CGFloat = NXType.caption
+
+    var body: some View {
+        if priority != .none {
+            HStack(spacing: 3) {
+                Image(systemName: "flag.fill").imageScale(.small)
+                if word { Text(priority.title) }
+            }
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(NX.ink)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+// MARK: - A list's tile
+
+/// A list's emoji on its tile, wherever one sits on a tile (its card in
+/// Lists, its page's header): a neutral well (`NX.tile`), never a tint of the
+/// list's colour, so the emoji is
+/// the only colour on it and the tile reads on a card and on the page, in
+/// light, dark and Increase Contrast. The list's colour stays on its
+/// progress fill and its dot.
+enum NXListTile {
+    static var fill: Color { NX.tile }
 }
 
 // MARK: - Keys & small controls
@@ -227,43 +289,81 @@ struct NXToggle: View {
     let isOn: Bool
     /// What VoiceOver announces; the visible label sits beside the switch.
     var label: String = ""
+    /// Held where it is by something else, as a task due today is on Today
+    /// whatever its switch says: On with a lock on its knob and its track a
+    /// step dimmer, so it reads as on and unavailable, never as Off, and a
+    /// click does nothing. VoiceOver hears it dimmed, with the hint saying why.
+    var locked = false
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) { NXSwitch(isOn: isOn) }
-        .buttonStyle(.plain)
+        Button(action: action) { NXSwitch(isOn: isOn, locked: locked) }
+        .buttonStyle(NXSwitchButtonStyle())
+        .disabled(locked)
         .accessibilityLabel(label)
         .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
     }
 }
 
+/// A switch's button: no pressed or disabled dimming, which on the honey in
+/// dark mode turns On into a muddy track that reads as Off. A switch that
+/// can't change says so with its lock (`NXSwitch.locked`); one that fades
+/// does it itself.
+private struct NXSwitchButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.contentShape(Capsule())
+    }
+}
+
 /// The switch itself, as the inspector draws it: the design's
 /// `background 180ms ease` on the track and 200ms spring on the knob, at
-/// those speeds whatever the Motion setting. On, it takes the native
-/// switches' tint, so the two kinds match.
+/// those speeds whatever the Motion setting. On, its track is the accent as
+/// a mark (`NextStyle.switchTint`) under a white knob. While the accent is
+/// Neutral, On is the ink under a paper knob, as the primary button is: the
+/// ink on white in light mode, and in dark mode a white track and a dark
+/// knob, which stands off Off's grey track at 9:1 where the grey On did at
+/// 3.3:1 and read as Off.
 struct NXSwitch: View {
     @Environment(\.nextStyle) private var style
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     let isOn: Bool
+    /// A lock on the knob: on, and held there. The track dims a step, as a
+    /// switch that can't change does, and still stands off Off at 3:1.
+    var locked = false
+
+    private var neutral: Bool { style.accentChoice == .neutral }
+    private var onTrack: Color { neutral ? NX.primaryButton : style.switchTint }
+    private var knob: Color { neutral && isOn ? NX.onPrimary : .white }
 
     var body: some View {
         Capsule()
-            .animation(NX.cssEase(180)) { $0.foregroundStyle(isOn ? style.controlTint : NX.ink(0.16)) }
+            .animation(NX.ease(180)) { $0.foregroundStyle(isOn ? onTrack : NX.ink(0.16)) }
+            .opacity(locked && isOn ? 0.6 : 1)
             .frame(width: 34, height: 20)
             .overlay(alignment: .leading) {
                 // With Differentiate Without Color, On also carries the
                 // switch's "I" mark, as the system's labelled switches do.
                 if withoutColor && isOn {
-                    Capsule().fill(.white).frame(width: 1.5, height: 8).offset(x: 9).accessibilityHidden(true)
+                    Capsule().fill(knob).frame(width: 1.5, height: 8).offset(x: 9).accessibilityHidden(true)
                 }
             }
             .overlay(alignment: .leading) {
-                Circle().fill(.white)
+                Circle().fill(knob)
                     .frame(width: 16, height: 16)
                     .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
+                    .overlay {
+                        if locked {
+                            // The switch's own track colour, so it reads as
+                            // part of the switch.
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: NXGlyph.check, weight: .bold))
+                                .foregroundStyle(isOn ? onTrack : NX.textTertiary)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .offset(x: isOn ? 16 : 2)
-                    .animation(style.bounce(200), value: isOn)
+                    .animation(NX.ease(200), value: isOn)
             }
     }
 }
@@ -319,7 +419,6 @@ struct NXHoverButtonStyle: ButtonStyle {
     }
 
     private struct HoverBody: View {
-        @Environment(\.nextStyle) private var nextStyle
         let configuration: Configuration
         let style: NXHoverButtonStyle
         @State private var hovering = false
@@ -337,7 +436,7 @@ struct NXHoverButtonStyle: ButtonStyle {
                 // as it lets go, so a click always feels heard. Only the
                 // scale animates: a label the action changes changes at once.
                 // Reduce Motion keeps the fill alone.
-                .animation(NX.ease(pressed ? 90 : 180)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+                .nxPress(pressed)
                 .onHover { hovering = $0 }
         }
     }
@@ -351,13 +450,10 @@ struct NXPressStyle: ButtonStyle {
     }
 
     private struct PressBody: View {
-        @Environment(\.nextStyle) private var nextStyle
         let configuration: Configuration
 
         var body: some View {
-            let pressed = configuration.isPressed
-            configuration.label
-                .animation(NX.ease(pressed ? 90 : 180)) { $0.scaleEffect(pressed && nextStyle.slides ? 0.97 : 1) }
+            configuration.label.nxPress(configuration.isPressed)
         }
     }
 }
@@ -368,10 +464,10 @@ extension View {
         if let text { help(text) } else { self }
     }
 
-    /// The design's warm card shadow: hairline plus a soft drop.
-    func nxCardShadow(radius: CGFloat = 12, hairline: Double = 0.12, drop: Double = 0.09, y: CGFloat = 14, blur: CGFloat = 40) -> some View {
+    /// Overlays get a deeper shadow. In-flow cards only need an edge.
+    func nxCardShadow(radius: CGFloat = 12, drop: Double = 0.03, y: CGFloat = 1, blur: CGFloat = 0) -> some View {
         self
-            .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: radius, style: .continuous), NX.ink(hairline)))
+            .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: radius, style: .continuous), NX.border))
             .shadow(color: NX.shadowWarm.opacity(drop), radius: blur / 2, y: y)
     }
 }
@@ -429,7 +525,7 @@ struct NXScreenHeader<Trailing: View>: View {
                         .font(.system(size: NXType.callout, weight: .medium))
                         .foregroundStyle(NX.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                         .padding(.vertical, (NXType.callout * 1.2 - NX.lineHeight(NXType.callout)) / 2)
                 }
             }
@@ -446,10 +542,11 @@ struct NXScreenHeader<Trailing: View>: View {
         return nil
     }
 
-    /// Its place's wash, a list's own, or the ink's grey.
+    /// Its place's wash, or a list's neutral tile (`NXListTile.fill`), or
+    /// the ink's grey.
     private var tileFill: Color {
         if let place { return place.wash }
-        if case let .list(list) = tile { return NXListTone.wash(list.nxHex) }
+        if case .list = tile { return NXListTile.fill }
         return NX.ink(0.05)
     }
 
@@ -543,8 +640,7 @@ private struct NXHeaderFlow: Layout {
     }
 }
 
-/// A screen header's title: serif 34 on the design's 1.05 line box, or bold
-/// 27 on its 1.1 without serif titles. VoiceOver reads it as a heading.
+/// Screen titles wrap at narrow window sizes and retain their heading trait.
 struct NXHeaderTitle: View {
     @Environment(\.nextStyle) private var style
     let text: String
@@ -555,9 +651,7 @@ struct NXHeaderTitle: View {
             // Long names wrap, as the design's header does, rather than truncate.
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
-            // The design's 34px/1.05 line box, not the serif's taller metrics,
-            // or its sans 27px/1.1 over SwiftUI's line.
-            .padding(.vertical, style.serifTitles ? NX.serifLeading(34, lineHeight: 1.05) : (NXType.display * 1.1 - NX.lineHeight(NXType.display)) / 2)
+            .padding(.vertical, style.serifTitles ? NX.serifLeading(34, lineHeight: 1.05) : 0)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -568,8 +662,8 @@ private struct NXHeaderTitleType: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(style.serifTitles ? NX.serif(34) : .system(size: NXType.display, weight: .bold))
-            .kerning(style.serifTitles ? 0 : -0.27)
+            .font(style.serifTitles ? NX.serif(34) : .system(size: NXType.screenTitle, weight: .medium))
+            .kerning(style.serifTitles ? 0 : -1.056)
             .foregroundStyle(NX.ink)
     }
 }
@@ -651,7 +745,7 @@ struct NXProgress: View {
                     .font(.system(size: NXType.caption, weight: .medium))
                     .foregroundStyle(NX.textTertiary)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                     .fixedSize()
                 bar
             }
@@ -670,7 +764,7 @@ struct NXProgress: View {
                 .frame(width: 110 * fraction)
         }
         .frame(width: 110, height: 4)
-        .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.56), value: fraction)
+        .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
     }
 }
 
@@ -691,18 +785,16 @@ struct NXDayProgress: View {
                 Circle().stroke(NX.track, lineWidth: 6)
                 Circle()
                     .trim(from: 0, to: max(0.001, fraction))
-                    .stroke(fraction >= 1 ? AnyShapeStyle(NX.green)
-                                          : style.accentChoice == .honey ? AnyShapeStyle(AngularGradient(colors: NX.ringColors, center: .center))
-                                                                         : AnyShapeStyle(style.accentMark),
+                    .stroke(fraction >= 1 ? AnyShapeStyle(NX.green) : AnyShapeStyle(style.accentMark),
                             style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .opacity(done > 0 ? 1 : 0)
                 VStack(spacing: 0) {
                     Text("\(done)")
-                        .font(NX.rounded(NXType.largeTitle))
+                        .font(NX.figure(NXType.largeTitle))
                         .foregroundStyle(style.accentText)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(NXMotion.number(style))
                     Text("of \(total)")
                         .font(.system(size: NXType.micro, weight: .semibold))
                         .kerning(0.4)
@@ -712,13 +804,13 @@ struct NXDayProgress: View {
                 }
             }
             .frame(width: 58, height: 58)
-            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.56), value: fraction)
+            .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
             VStack(alignment: .leading, spacing: 3) {
                 Text(total - done > 0 ? "\(total - done) to go" : "All done")
                     .font(.system(size: NXType.headline, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(NXMotion.number(style))
                 if overdue > 0 {
                     Label("\(overdue) overdue", systemImage: "exclamationmark.circle.fill")
                         .labelStyle(NXTightLabel())
@@ -751,61 +843,42 @@ struct NXTightLabel: LabelStyle {
 struct NXSegmented<Value: Hashable>: View {
     let options: [(Value, String)]
     let selection: Value
+    /// Options that can't be chosen, each with why, which its help and
+    /// VoiceOver say.
+    var disabled: [Value: String] = [:]
     var onSelect: (Value) -> Void
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.0) { value, label in
+                let reason = disabled[value]
+                // One that can't be chosen is never drawn as chosen.
+                let isSelected = selection == value && reason == nil
                 Button { onSelect(value) } label: {
                     // The design's 500 12/1, so the control is its 28pt: 2 + 6 + 12 + 6 + 2.
                     Text(label)
                         .font(.system(size: NXType.callout, weight: .medium))
-                        .foregroundStyle(selection == value ? NX.ink : NX.textTertiary)
+                        .foregroundStyle(reason != nil ? NX.textQuaternary : isSelected ? NX.ink : NX.textTertiary)
                         .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background {
-                            if selection == value {
+                            if isSelected {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous).fill(NX.surface)
                                     .shadow(color: NX.ink(0.12), radius: 1, y: 1)
                             }
                         }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == value ? .isSelected : [])
+                .buttonStyle(NXPressStyle())
+                .disabled(reason != nil)
+                .help(reason ?? "")
+                .accessibilityHint(reason ?? "")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(2)
         .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-    }
-}
-
-/// Breathing dot used by the notch and the "Planned now" banner.
-struct NXBreathingDot: View {
-    @Environment(\.nextStyle) private var style
-    var color: Color
-    var active = true
-    var size: CGFloat = 7
-    @State private var dim = false
-
-    var body: some View {
-        Circle().fill(color)
-            .frame(width: size, height: size)
-            .opacity(active && dim ? 0.45 : 1)
-            .scaleEffect(active && dim ? 0.8 : 1)
-            .onAppear { restart() }
-            .onChange(of: active) { _, _ in restart() }
-            .onChange(of: style.slides) { _, _ in restart() }
-    }
-
-    private func restart() {
-        // Stops a breath already running, which would otherwise repeat on.
-        withTransaction(Transaction(animation: nil)) { dim = false }
-        // Reduce Motion holds it still: a pulse that never ends is the kind
-        // of motion it asks to stop.
-        guard active, style.slides else { return }
-        withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
     }
 }
 

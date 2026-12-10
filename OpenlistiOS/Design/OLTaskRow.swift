@@ -16,8 +16,11 @@ enum OLCheck: Equatable {
     case done
     /// Picked in Select: an `accent` fill.
     case selected
-    /// An open task's priority as its ring: high `danger`, medium `amber`,
-    /// low `info`. Late wins over priority, as in the widgets.
+    /// An open task with a priority: the plain open ring, as red means late
+    /// and nothing else (round 3); the row's meter shows priority. VoiceOver
+    /// hears it ("Open, high priority"), and with Differentiate Without
+    /// Color the ring's dash still says it. Late wins over priority, as in
+    /// the widgets.
     case priority(TaskPriority)
 
     var isFilled: Bool { self == .done || self == .selected }
@@ -46,14 +49,14 @@ struct OLCheckbox: View {
                 .contentShape(.circle)
                 .contentShape(.hoverEffect, .circle)
         }
-        .buttonStyle(OLPressStyle(scale: 0.9))
+        .buttonStyle(OLPressStyle())
         .frame(width: size, height: size)
         .accessibilityLabel(state == .done ? "Reopen \(title)" : state == .selected ? "Deselect \(title)" : "Complete \(title)")
         .accessibilityValue(spokenValue)
     }
 
-    /// "Completed", "Selected", or "Open" with what the ring's colour says:
-    /// late, or the task's priority.
+    /// "Completed", "Selected", or "Open" with what the ring says: late, or
+    /// the task's priority.
     private var spokenValue: String {
         switch state {
         case .done: "Completed"
@@ -76,7 +79,7 @@ struct OLCheckmark: View {
     var body: some View {
         ZStack {
             Circle().fill(fill)
-            Circle().strokeBorder(ring, style: StrokeStyle(lineWidth: 1.8, dash: ringDash))
+            Circle().strokeBorder(ring, style: StrokeStyle(lineWidth: 1.5, dash: ringDash))
             OLTick()
                 .trim(from: 0, to: state.isFilled ? 1 : 0)
                 .stroke(state == .selected ? OL.onAccent : OL.onSuccess,
@@ -85,24 +88,28 @@ struct OLCheckmark: View {
                 .opacity(state.isFilled ? 1 : 0)
         }
         .frame(width: size, height: size)
-        .animation(style.animation(OLStyle.checkbox), value: state)
-        // A tick lands: the box gives under the finger and springs back a
-        // little past full size as a ring of green goes out from it and
-        // fades, the one reward a task list owes every finished task. Under
-        // Reduce motion the tick draws as before, without the pop.
+        // The tick draws in; under Reduce Motion it fades in as quickly.
+        .animation(style.fading(OLStyle.snappy), value: state)
+        // A tick lands (`PhoneComplete`'s step 2): the box gives under the
+        // finger and springs past full size, to the artboard's 28 of 24,
+        // inside a 6 pt halo of the ink at .08, then settles. Under Reduce
+        // motion the tick draws as before, without the pop.
         .background {
             Circle()
-                .stroke(OL.success, lineWidth: 1.5)
+                .fill(OL.ink.opacity(0.08))
                 .keyframeAnimator(initialValue: Burst(), trigger: ticks) { ring, burst in
                     ring.scaleEffect(burst.scale).opacity(burst.opacity)
                 } keyframes: { _ in
                     KeyframeTrack(\.scale) {
                         MoveKeyframe(1)
-                        CubicKeyframe(1.9, duration: 0.45)
+                        SpringKeyframe(40.0 / 24, duration: 0.22, spring: .snappy)
+                        CubicKeyframe(40.0 / 24, duration: 0.18)
                     }
                     KeyframeTrack(\.opacity) {
-                        MoveKeyframe(0.6)
-                        CubicKeyframe(0, duration: 0.45)
+                        MoveKeyframe(0)
+                        CubicKeyframe(1, duration: 0.1)
+                        CubicKeyframe(1, duration: 0.2)
+                        CubicKeyframe(0, duration: 0.25)
                     }
                 }
         }
@@ -110,7 +117,8 @@ struct OLCheckmark: View {
             box.scaleEffect(scale)
         } keyframes: { _ in
             MoveKeyframe(0.86)
-            SpringKeyframe(1, duration: 0.4, spring: .init(duration: 0.4, bounce: 0.55))
+            SpringKeyframe(28.0 / 24, duration: 0.2, spring: .bouncy)
+            SpringKeyframe(1, duration: 0.3, spring: .init(duration: 0.3, bounce: 0.3))
         }
         .onChange(of: state) { old, new in
             if new == .done, old != .done, !style.reduceMotion { ticks += 1 }
@@ -127,7 +135,7 @@ struct OLCheckmark: View {
     }
 
     /// With Differentiate Without Color on, a priority shows in the ring's
-    /// shape as well as its hue: high stays solid, medium dashes, low dots.
+    /// shape: high stays solid, medium dashes, low dots.
     private var ringDash: [CGFloat] {
         guard differentiatesWithoutColor, case let .priority(priority) = state else { return [] }
         return priority.ringDash(diameter: size)
@@ -146,17 +154,12 @@ struct OLCheckmark: View {
 
     private var ring: Color {
         switch state {
-        case .open: OL.lineStrong
-        case .late: OL.danger
+        // A planned day gone by is no reason for red (PLAN.md, "When").
+        case .open, .late: OL.lineStrong
         case .done: OL.success
         case .selected: OL.accent
-        case let .priority(priority):
-            switch priority {
-            case .high: OL.danger
-            case .medium: OL.amber
-            case .low: OL.info
-            case .none: OL.lineStrong
-            }
+        // Priority never in the lateness red, nor any hue of its own.
+        case .priority: OL.lineStrong
         }
     }
 }
@@ -181,13 +184,17 @@ nonisolated struct OLTick: Shape {
 struct OLTrailing: Equatable {
     enum Tone: Equatable {
         case muted
-        /// Due today, or a time today: `accentText`.
+        /// Due today, or a time today: the secondary grey, as any day.
         case due
-        /// Late: `danger`.
+        /// A planned day gone by: the secondary grey too, as the 2030 plan
+        /// has it ("a when-date in the past is not red").
         case late
-        /// A star: `star`, the one orange.
+        /// A deadline, however far off: red, after its flag, the only red
+        /// in a row.
+        case deadline
+        /// The flag: the ink.
         case star
-        /// When a task was done, on an earlier day: `successText`.
+        /// When a task was done, on an earlier day: the secondary grey.
         case done
     }
 
@@ -198,16 +205,27 @@ struct OLTrailing: Equatable {
     var accessibilityLabel: String?
     /// It's the task's due date, which a row can offer to change in place.
     var isDue = false
+    /// A due date with a time ("18:00", "Fri 25, 18:00"): its chip wears a
+    /// clock rather than a calendar, as the Mac's does. The bell is for
+    /// reminders only.
+    var hasTime = false
 
     static func text(_ text: String, tone: Tone = .muted) -> OLTrailing { OLTrailing(text: text, tone: tone) }
-    static let star = OLTrailing(symbol: "star.fill", tone: .star, accessibilityLabel: "Starred")
+    static let star = OLTrailing(symbol: "flag.fill", tone: .star, accessibilityLabel: "Flagged")
+    /// A deadline: "Today", "Mon", in red after the flag, however far off;
+    /// read "Deadline Today" unless its words say it themselves ("Due
+    /// today", as the iPad spells it).
+    static func deadline(_ text: String, accessibilityLabel: String? = nil) -> OLTrailing {
+        OLTrailing(text: text, symbol: "flag", tone: .deadline,
+                   accessibilityLabel: accessibilityLabel ?? "Deadline \(text)")
+    }
     static func repeats(_ label: String, text: String? = nil, tone: Tone = .muted) -> OLTrailing {
         OLTrailing(text: text, symbol: "repeat", tone: tone, accessibilityLabel: text.map { "\(label), \($0)" } ?? label)
     }
 
-    /// A due date as `CompactText` words it: late in `danger`, today in the
-    /// accent, later days muted (the Mac's rule).
-    static func due(_ due: CompactText.Due, repeats: String? = nil) -> OLTrailing {
+    /// A due date as `CompactText` words it, in the secondary grey whatever
+    /// the day: only a deadline is red.
+    static func due(_ due: CompactText.Due, repeats: String? = nil, hasTime: Bool = false) -> OLTrailing {
         let tone: Tone = switch due.tone {
         case .late: .late
         case .today: .due
@@ -215,6 +233,7 @@ struct OLTrailing: Equatable {
         }
         var trailing = repeats.map { OLTrailing.repeats($0, text: due.text, tone: tone) } ?? OLTrailing(text: due.text, tone: tone)
         trailing.isDue = true
+        trailing.hasTime = hasTime
         return trailing
     }
 }
@@ -224,6 +243,8 @@ struct OLTrailingView: View {
     /// How far Dynamic Type has grown the value's text, which its glyph
     /// grows with: a star or a repeat says as much as the words beside it.
     @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
+    /// On an iPad's page, 14 pt, as `Pad` sets a row's time and deadline.
+    @Environment(\.olPadMetrics) private var pad
 
     init(_ trailing: OLTrailing) { self.trailing = trailing }
 
@@ -239,12 +260,12 @@ struct OLTrailingView: View {
                         .frame(width: 16 * scale, height: 16 * scale)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: (trailing.text == nil ? 15 : 13) * scale, weight: .medium))
+                        .font(.system(size: (trailing.text == nil ? 15 : 11) * scale, weight: .semibold))
                 }
             }
             if let text = trailing.text { Text(text) }
         }
-        .font(OLFont.trailing)
+        .font(pad ? .system(size: 14 * scale).monospacedDigit() : OLFont.trailing)
         .foregroundStyle(color)
         .fixedSize()
         .accessibilityElement(children: .ignore)
@@ -253,11 +274,9 @@ struct OLTrailingView: View {
 
     private var color: Color {
         switch trailing.tone {
-        case .muted: OL.muted
-        case .due: OL.accentText
-        case .late: OL.danger
+        case .muted, .due, .late, .done: OL.muted
+        case .deadline: OL.danger
         case .star: OL.star
-        case .done: OL.successText
         }
     }
 }
@@ -444,7 +463,7 @@ struct OLSeparatorLine: View {
     var body: some View {
         if let inset = separator.inset {
             Rectangle()
-                .fill(OL.line)
+                .fill(OL.rowLine)
                 .frame(height: 1)
                 .padding(.leading, inset)
                 .accessibilityHidden(true)

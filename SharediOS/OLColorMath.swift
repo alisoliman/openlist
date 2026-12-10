@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftUI
 
 /// The colour maths `OL`'s tokens were derived with
 /// (docs/design/ios-taste/derive_tokens.py), for colours that only exist at
@@ -114,6 +115,18 @@ nonisolated enum OLColorMath {
     static func under(_ fill: UInt32, words: UInt32, ratio: Double) -> UInt32 {
         walk(fill, darker: luminance(words) > luminance(fill)) { contrast($0, words) >= ratio }
     }
+
+    // MARK: Mixing and perceived difference
+
+    /// `a` with `share` of `b` through it, channel by channel, halves rounded
+    /// up, as derive_tokens.py's `mix`.
+    static func mix(_ a: UInt32, _ b: UInt32, _ share: Double) -> UInt32 {
+        [16, 8, 0].reduce(UInt32(0)) { result, shift in
+            let x = Double((a >> UInt32(shift)) & 0xFF), y = Double((b >> UInt32(shift)) & 0xFF)
+            return result | (UInt32((x * (1 - share) + y * share + 0.5).rounded(.down)) << UInt32(shift))
+        }
+    }
+
 }
 
 extension OLColorPair {

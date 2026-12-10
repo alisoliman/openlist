@@ -245,3 +245,117 @@ nonisolated enum AgendaLayout {
         return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60 + Double(parts.second ?? 0) / 3600
     }
 }
+
+/// The large Agenda's day as the 2030 artboard lists it: today's meetings and
+/// planned tasks as blocks in time order, each as tall as its length (a
+/// half-hour 44, an hour and a half 70, never under 40), the red now line
+/// between the last begun and the next, and "No time yet" under them with
+/// today's open tasks that have no time.
+nonisolated struct AgendaDayPlan: Equatable, Sendable {
+    struct Block: Equatable, Identifiable, Sendable {
+        var id: String
+        var title: String
+        /// "10:30" for a meeting or a task due at a time, "14:00–15:30" for a
+        /// planned block.
+        var time: String
+        var height: CGFloat
+        /// The meeting's calendar colour; `nil` for tasks, which take the ink.
+        var calendarHex: UInt32?
+        var start: Date
+        var end: Date
+        var taskID: UUID?
+        var isDone: Bool
+        /// Being recorded right now.
+        var isActive: Bool
+    }
+
+    var blocks: [Block]
+    /// Where the now line goes: before `blocks[nowIndex]`, after them all at
+    /// `blocks.count`. `nil` without blocks.
+    var nowIndex: Int?
+    /// Today's open tasks with no time and no block, in Today's order.
+    var untimed: [WidgetSnapshot.Item]
+
+    static let minimumHeight: CGFloat = 40
+
+    /// 31 points and 0.43 a minute: the artboard's 44 for half an hour and
+    /// 70 for ninety minutes, between 40 and 96.
+    static func height(minutes: Double) -> CGFloat {
+        min(96, max(minimumHeight, (31 + 0.433 * minutes).rounded()))
+    }
+
+    init(state: WidgetState) {
+        let calendar = state.calendar, now = state.now
+        let events = state.snapshot.agenda.filter { calendar.isDate($0.start, inSameDayAs: now) }
+        let planned = Set(events.compactMap(\.taskID))
+        let rows = state.dayRows(excluding: nil)
+        // A task due at a time today, with no block of its own, sits at its time.
+        let timed = rows.filter { item in
+            item.includesTime && !planned.contains(item.id) && item.dueDate.map { calendar.isDate($0, inSameDayAs: now) } == true
+        }
+        var blocks = events.map { event in
+            let minutes = event.end.timeIntervalSince(event.start) / 60
+            let isTask = event.kind == .task
+            return Block(id: event.id, title: event.title,
+                         time: isTask ? WidgetFormat.range(event.start, event.end, calendar: calendar)
+                                      : WidgetFormat.clock(event.start, calendar: calendar),
+                         height: Self.height(minutes: minutes), calendarHex: isTask ? nil : event.accentHex,
+                         start: event.start, end: event.end, taskID: event.taskID,
+                         isDone: event.isCompleted || (event.taskID.map { id in rows.contains { $0.id == id && state.isClosing($0) } } ?? false),
+                         isActive: event.isActive)
+        }
+        blocks += timed.compactMap { item in
+            item.dueDate.map {
+                Block(id: "due-\(item.occurrenceID)", title: item.title, time: WidgetFormat.clock($0, calendar: calendar),
+                      height: Self.minimumHeight, calendarHex: nil, start: $0, end: $0, taskID: item.id,
+                      isDone: state.isClosing(item), isActive: false)
+            }
+        }
+        blocks.sort { ($0.start, $0.title) < ($1.start, $1.title) }
+        self.blocks = blocks
+        nowIndex = blocks.isEmpty ? nil : (blocks.firstIndex { $0.start > now } ?? blocks.count)
+        untimed = rows.filter { item in
+            !item.isEvening && !planned.contains(item.id) && !timed.contains { $0.id == item.id }
+        }
+    }
+
+    /// The blocks that fit in `height` points, `spacing` apart, with the now
+    /// line's `lineHeight`: the next ones first, then the latest begun, so
+    /// what's ahead is never what's left out. Heights shrink toward the
+    /// minimum before a block is dropped.
+    func fitting(height: CGFloat, spacing: CGFloat, lineHeight: CGFloat) -> (blocks: [Block], nowIndex: Int?) {
+        guard !blocks.isEmpty, let nowIndex else { return ([], nil) }
+        func total(_ shown: [Block]) -> CGFloat {
+            shown.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, shown.count - 1)) + lineHeight
+        }
+        // Ahead first, then begun from the latest back.
+        let order = Array(blocks[nowIndex...].indices) + Array(blocks[..<nowIndex].indices.reversed())
+        var chosen: [Int] = []
+        for index in order {
+            let trial = (chosen + [index]).sorted().map { blocks[$0] }
+            let squeezed = trial.map { block -> Block in
+                var block = block
+                block.height = Self.minimumHeight
+                return block
+            }
+            if total(squeezed) <= height { chosen.append(index) } else if index >= nowIndex { break }
+        }
+        chosen.sort()
+        var shown = chosen.map { blocks[$0] }
+        // Give the room back, longest first, up to each block's own height.
+        var spare = height - total(shown.map { block -> Block in
+            var block = block
+            block.height = Self.minimumHeight
+            return block
+        })
+        for index in shown.indices { shown[index].height = Self.minimumHeight }
+        for index in chosen.indices.sorted(by: { blocks[chosen[$0]].height > blocks[chosen[$1]].height }) {
+            let want = blocks[chosen[index]].height - Self.minimumHeight
+            let give = min(want, max(0, spare))
+            shown[index].height += give
+            spare -= give
+        }
+        let line = chosen.firstIndex { $0 >= nowIndex } ?? chosen.count
+        return (shown, line)
+    }
+}

@@ -16,7 +16,7 @@ final class TaskDetailContextUITests: XCTestCase {
                              "The task title must actually render at accessibility XXXL")
         let parent = app.buttons["detail.parent"]
         reveal(parent, in: app)
-        XCTAssertEqual(parent.label, "Subtask of Book the ryokan, 1 of 3 subtasks complete")
+        XCTAssertEqual(parent.label, "Step of Book the ryokan, 1 of 3 steps done")
         XCTAssertGreaterThanOrEqual(parent.frame.height, 44)
         XCTAssertGreaterThanOrEqual(parent.frame.minX, app.frame.minX)
         XCTAssertLessThanOrEqual(parent.frame.maxX, app.frame.maxX)
@@ -44,37 +44,35 @@ final class TaskDetailContextUITests: XCTestCase {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:Start Piranesi"])
         app.launch()
         app.waitForScreen("screen.taskDetail", timeout: 45)
-        let plan = app.switches["detail.plan"]
-        reveal(plan, in: app)
-        XCTAssertTrue(plan.isEnabled)
-        XCTAssertEqual(plan.value as? String, "0")
-        plan.tap()
-        XCTAssertEqual(plan.value as? String, "1")
+        XCTAssertFalse(app.detailIsPlannedForToday())
+        app.buttons["detail.more"].tap()
+        app.buttons["Plan for today"].tap()
+        XCTAssertTrue(app.detailIsPlannedForToday())
 
         relaunch(app, route: "lists", screen: "screen.lists")
         app.buttons["Reading"].firstMatch.press(forDuration: 1)
         app.buttons["Archive"].tap()
         XCTAssertTrue(app.staticTexts["Archived “Reading”"].waitForExistence(timeout: 5))
         relaunch(app, route: "task:Start Piranesi", screen: "screen.taskDetail")
-        reveal(plan, in: app)
-        XCTAssertEqual(plan.value as? String, "1")
-        XCTAssertTrue(plan.isEnabled, "An existing selection must remain removable after archiving its list")
-        plan.tap()
-        XCTAssertEqual(plan.value as? String, "0")
-        XCTAssertFalse(plan.isEnabled, "Archived tasks cannot promise to appear in the active Today view")
+        // An existing selection stays removable after its list is archived.
+        app.buttons["detail.more"].tap()
+        XCTAssertTrue(app.buttons["Take off Today"].waitForExistence(timeout: 5))
+        app.buttons["Take off Today"].tap()
         snapshot("detail-archived-today-disabled")
+        // Archived tasks can't promise to appear on Today again.
+        app.buttons["detail.more"].tap()
+        XCTAssertTrue(app.buttons["Task history"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Plan for today"].exists)
+        XCTAssertFalse(app.buttons["Take off Today"].exists)
+        app.dismissMenu()
 
         relaunch(app, route: "task:Start Piranesi", screen: "screen.taskDetail")
-        reveal(plan, in: app)
-        XCTAssertEqual(plan.value as? String, "0")
-        XCTAssertFalse(plan.isEnabled)
-        XCTAssertTrue(app.buttons["detail.when"].label.contains("None"), "Changing Today membership preserves the due date")
+        XCTAssertFalse(app.detailIsPlannedForToday())
+        XCTAssertTrue(app.detailHasNoDueDate, "Changing Today membership preserves the due date")
     }
 
     @MainActor
     private func relaunch(_ app: XCUIApplication, route: String, screen: String) {
-        app.terminate()
-        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
         app.launchEnvironment["OpenlistOpenRoute"] = route
         app.launch()
         app.waitForScreen(screen, timeout: 30)

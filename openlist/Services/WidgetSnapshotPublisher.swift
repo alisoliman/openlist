@@ -17,11 +17,9 @@ import WidgetKit
 @MainActor
 struct WidgetSnapshotSources {
     var libraryID: UUID?
-    /// The app's accent as 0xRRGGBB: Honey's (`NextAccent.honey.hex`, spelled
-    /// out for the checks that build the publisher without the settings) until
-    /// the settings say otherwise.
-    var accentHex: @MainActor () -> UInt32 = { 0x8C6B31 }
-    var serifTitles: @MainActor () -> Bool = { true }
+    var appearance: @MainActor () -> String = { "system" }
+    var accentHex: @MainActor () -> UInt32 = { WidgetSnapshot.defaultAccentHex }
+    var serifTitles: @MainActor () -> Bool = { false }
     /// The calendar the app uses for weeks, honouring its first-weekday setting.
     var calendar: @MainActor () -> Calendar = { .current }
     /// Meetings and task blocks overlapping the interval, in any order.
@@ -274,7 +272,10 @@ final class WidgetSnapshotPublisher {
         for list in lists { listsByID[list.id] = list }
 
         let blocks = outlineBlocks()
+        // Only tasks in the lists the widgets show: a meeting's action items
+        // wait in its notes in the Inbox until they're filed.
         let tasks = ActiveTaskPolicy(hierarchy: hierarchy).tasks(in: blocks)
+            .filter { task in task.listID.map { listsByID[$0] != nil } ?? true }
         let inbox = InboxPolicy(hierarchy: hierarchy)
         let tasksByID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         /// Whether an open task sits above this one, through its parent tasks.
@@ -345,6 +346,7 @@ final class WidgetSnapshotPublisher {
         // forward from; `now` is the wall clock except in the check suites.
         snapshot.generatedAt = now
         snapshot.libraryID = sources.libraryID
+        snapshot.appearance = sources.appearance()
         snapshot.accentHex = sources.accentHex()
         snapshot.serifTitles = sources.serifTitles()
         snapshot.firstWeekday = calendar.firstWeekday
@@ -380,16 +382,17 @@ final class WidgetSnapshotPublisher {
             .sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
         snapshot.work = sources.work(now)
 
-        // The iPhone's Today, which also holds what's planned for today and
-        // starred, in the order it draws them: by the time each is placed
-        // today, from the agenda, else due.
+        // The iPhone's Today, which also holds what's planned for today, in
+        // the order it draws them: by the time each is placed today, from
+        // the agenda, else due.
         var slots: [UUID: Date] = [:]
         for event in snapshot.agenda where event.kind == .task && !event.isCompleted && calendar.isDate(event.start, inSameDayAs: now) {
             guard let id = event.taskID else { continue }
             slots[id] = min(slots[id] ?? event.start, event.start)
         }
         let today = TodayAgenda(tasks: tasks, now: now, calendar: calendar, order: .schedule, time: { slots[$0.id] })
-        snapshot.plannedTodayCount = today.planned.count + today.starred.count
+        // Today's own count: a flag alone doesn't put a task on Today.
+        snapshot.plannedTodayCount = today.planned.count
         // Capped group by group, as the rows above, so a long backlog never
         // pushes the day's own work out.
         let late = today.overdue.count
@@ -540,7 +543,9 @@ final class WidgetSnapshotPublisher {
             isStarred: task.isStarred,
             hasRepeat: task.recurrenceData != nil,
             priority: task.priorityRaw,
-            createdAt: task.createdAt
+            createdAt: task.createdAt,
+            deadline: task.deadline,
+            isEvening: task.isEvening
         )
     }
 

@@ -43,34 +43,48 @@ struct NavigationTests {
     static let id = UUID()
     static let allRoutes: [PhoneRoute] = [
         .today, .timeline, .activity, .taskDetail(id), .inbox, .triage(.inbox), .lists, .list(id), .find(""),
-        .settings, .trash, .working, .capture(CaptureRequest()), .work, .taskHistory(id), .planHours,
+        .settings, .trash, .working, .capture(CaptureRequest()), .calendar, .taskHistory(id), .planHours,
     ]
 
     @Test func everyRouteHasItsPresentation() {
         let expected: [PhoneRoute.Presentation] = [
-            .tab(.today), .mode(.today), .push, .push, .tab(.inbox), .fullScreenCover, .tab(.lists), .push, .push,
-            .sheet, .settingsStack, .fullScreenCover, .sheet, .tab(.work), .push, .settingsStack,
+            .tab(.today), .mode(.calendar), .push, .push, .push, .fullScreenCover, .tab(.lists), .push, .push,
+            .sheet, .settingsStack, .fullScreenCover, .sheet, .tab(.calendar), .push, .settingsStack,
         ]
         #expect(Self.allRoutes.map(\.presentation) == expected)
         #expect(Set(Self.allRoutes.map(\.screenIdentifier)).count == Self.allRoutes.count)
     }
 
+    /// Three places: Today, Lists and Calendar. The Inbox is a page of
+    /// Lists, pushed from its card or from Today's "to file".
     @Test func tabsHaveTheirRoots() {
+        #expect(PhoneTab.allCases == [.today, .lists, .calendar])
         let navigator = PhoneNavigator()
-        navigator.open(.inbox)
-        #expect(navigator.tab == .inbox)
-        #expect(navigator.visibleRoute == .inbox)
         navigator.open(.lists)
         #expect(navigator.visibleRoute == .lists)
+        navigator.open(.inbox)
+        #expect(navigator.tab == .lists && navigator.listsPath == [.inbox])
+        #expect(navigator.screen(below: .inbox) == .lists)
         navigator.open(.today)
         #expect(navigator.visibleRoute == .today)
-        navigator.open(.work)
-        #expect(navigator.visibleRoute == .work)
+        navigator.open(.inbox)
+        #expect(navigator.todayPath == [.inbox], "Today's to file pushes the Inbox on Today")
+        navigator.open(.calendar)
+        #expect(navigator.visibleRoute == .calendar)
         navigator.open(.taskDetail(Self.id))
-        #expect(navigator.workPath == [.taskDetail(Self.id)])
-        #expect(navigator.screen(below: .taskDetail(Self.id)) == .work)
-        navigator.select(.work)
-        #expect(navigator.workPath.isEmpty)
+        #expect(navigator.calendarPath == [.taskDetail(Self.id)])
+        #expect(navigator.screen(below: .taskDetail(Self.id)) == .calendar)
+        navigator.select(.calendar)
+        #expect(navigator.calendarPath.isEmpty)
+    }
+
+    /// A place saved by the four-tab dock comes back on the new tabs: the
+    /// Inbox's tab is Lists', Work's is Today's.
+    @Test func oldTabsDecodeOntoTheNewOnes() throws {
+        let decoder = JSONDecoder()
+        #expect(try decoder.decode(PhoneTab.self, from: Data(#""inbox""#.utf8)) == .lists)
+        #expect(try decoder.decode(PhoneTab.self, from: Data(#""work""#.utf8)) == .today)
+        #expect(try decoder.decode(PhoneTab.self, from: Data(#""calendar""#.utf8)) == .calendar)
     }
 
     @Test func anotherCaptureRequestKeepsTheCurrentDraft() {
@@ -79,21 +93,24 @@ struct NavigationTests {
         navigator.open(.capture(request))
         navigator.open(.capture(CaptureRequest(listens: true)))
         #expect(navigator.sheet == .capture(request))
+        #expect(navigator.captureListenRequestID == request.id, "Over a draft, its own Capture listens")
         navigator.dismissSheet()
+        // On its own, saying a task is voice's page (`PhoneVoice`).
         let voice = CaptureRequest(listens: true)
         navigator.open(.capture(voice))
-        navigator.open(.capture(CaptureRequest()))
-        #expect(navigator.sheet == .capture(voice))
+        #expect(navigator.voice == voice)
+        #expect(navigator.sheet == nil)
     }
 
-    @Test func timelineReplacesTodayInPlace() {
+    @Test func hoursReplaceCalendarsDaysInPlace() {
         let navigator = PhoneNavigator()
         navigator.open(.timeline)
-        #expect(navigator.tab == .today)
-        #expect(navigator.todayPath.isEmpty)
+        #expect(navigator.tab == .calendar)
+        #expect(navigator.calendarPath.isEmpty)
         #expect(navigator.visibleRoute == .timeline)
-        navigator.open(.today)
-        #expect(navigator.todayMode == .list)
+        navigator.open(.calendar)
+        #expect(navigator.calendarMode == .days)
+        #expect(navigator.visibleRoute == .calendar)
     }
 
     @Test func pushesGoOnTheStackInFront() {
@@ -143,47 +160,91 @@ struct NavigationTests {
         #expect(navigator.showsDock)
         navigator.open(.taskDetail(Self.id))
         #expect(!navigator.showsDock)
-        navigator.pop()
-        let token = UUID()
-        navigator.hidesDock(true, for: token)
+        // Its History is a page inside the task: no dock there either.
+        navigator.open(.taskHistory(Self.id))
         #expect(!navigator.showsDock)
-        navigator.hidesDock(false, for: token)
+        #expect(!navigator.showsScreenBar)
+        navigator.pop()
+        navigator.pop()
         #expect(navigator.showsDock)
     }
 
-    /// Beside the iPad's sidebar Settings is a place in the detail column:
-    /// its home tab's stack, with Trash and Activity pushed inside it, back
-    /// links and all; and it moves between the sheet and the column, with
-    /// what's open inside it, as the window gains or loses the sidebar.
-    @Test func settingsIsASidebarPlaceBesideTheSidebar() {
+    /// Beside the iPad's sidebar Settings is the phone's sheet, from Today's
+    /// More (`Pad` has no Settings in its sidebar), with Trash and Activity
+    /// pushed inside it; a Settings an earlier sidebar left at the bottom
+    /// of a stack goes back into its sheet, with what's open inside it, as
+    /// the window appears.
+    @Test func settingsIsASheetBesideTheSidebar() {
         let navigator = PhoneNavigator()
         navigator.layoutChanged(usesSidebar: true)
         navigator.open(.settings)
-        #expect(navigator.sheet == nil)
-        #expect(navigator.tab == PhoneRoute.settings.home)
-        #expect(navigator.path(for: navigator.tab) == [.settings])
+        #expect(navigator.sheet == .settings)
+        #expect(navigator.path(for: navigator.tab).isEmpty)
         navigator.open(.trash)
-        #expect(navigator.path(for: navigator.tab) == [.settings, .trash])
-        #expect(navigator.screen(below: .trash) == .settings)
-        navigator.open(.activity)
-        #expect(navigator.path(for: navigator.tab) == [.settings, .trash, .activity])
-        // Settings asked for again goes back to it rather than stacking a second.
-        navigator.open(.settings)
-        #expect(navigator.path(for: navigator.tab) == [.settings])
+        #expect(navigator.settingsPath == [.trash])
 
-        navigator.open(.trash)
-        navigator.layoutChanged(usesSidebar: false)
-        #expect(navigator.sheet == .settings && navigator.settingsPath == [.trash])
-        #expect(navigator.path(for: PhoneRoute.settings.home).isEmpty)
+        var place = PhoneNavigator.Place()
+        place.tab = .lists
+        place.lists = [.settings, .trash]
+        let restored = PhoneNavigator()
+        restored.restore(place, today: .now, hasWork: false)
+        #expect(restored.listsPath == [.settings, .trash])
+        restored.layoutChanged(usesSidebar: true)
+        #expect(restored.listsPath.isEmpty)
+        #expect(restored.sheet == .settings && restored.settingsPath == [.trash])
+    }
+
+    /// Capture restored or open as the window gains or loses the sidebar is
+    /// handed over: the popover or sheet up closes, then the other opens
+    /// with the same request; restoring it at launch just shows it.
+    @Test func captureMovesBetweenThePopoverAndTheSheet() async {
+        let navigator = PhoneNavigator()
+        var place = PhoneNavigator.Place()
+        let request = CaptureRequest(dueToday: true)
+        place.sheet = .capture(request)
+        navigator.restore(place, today: .now, hasWork: false)
         navigator.layoutChanged(usesSidebar: true)
-        #expect(navigator.sheet == nil)
-        #expect(navigator.path(for: navigator.tab) == [.settings, .trash])
+        #expect(navigator.sheet == .capture(request), "At launch it stays as it was")
 
-        // Trash asked for from elsewhere opens Settings first, under it.
-        let fresh = PhoneNavigator()
-        fresh.layoutChanged(usesSidebar: true)
-        fresh.open(.trash)
-        #expect(fresh.sheet == nil && fresh.path(for: fresh.tab) == [.settings, .trash])
+        navigator.layoutChanged(usesSidebar: false)
+        #expect(navigator.sheet == nil, "The popover closes first")
+        await navigator.waitingModalPresented()
+        #expect(navigator.sheet == .capture(request))
+        navigator.layoutChanged(usesSidebar: true)
+        await navigator.waitingModalPresented()
+        #expect(navigator.sheet == .capture(request))
+        navigator.layoutChanged(usesSidebar: true)
+        #expect(navigator.sheet == .capture(request), "No change, nothing moves")
+    }
+
+    /// The window's covering, which the iPad's key catcher keeps, is let go
+    /// as the window takes the dock, which has no catcher to say so.
+    @Test func theDockLetsTheWindowsCoveringGo() {
+        let navigator = PhoneNavigator()
+        navigator.layoutChanged(usesSidebar: true)
+        navigator.windowCovered(true)
+        #expect(navigator.windowIsCovered)
+        navigator.layoutChanged(usesSidebar: true)
+        #expect(navigator.windowIsCovered, "Still the sidebar: the catcher's word stands")
+        navigator.layoutChanged(usesSidebar: false)
+        #expect(!navigator.windowIsCovered)
+    }
+
+    /// A Triage cover restored into a window that turns out narrow stays a
+    /// cover; widened to the sidebar it becomes the Inbox's page.
+    @Test func triageStaysACoverInANarrowWindow() {
+        var place = PhoneNavigator.Place()
+        place.cover = .triage
+        place.tab = .lists
+        place.lists = [.inbox]
+        let narrow = PhoneNavigator()
+        narrow.restore(place, today: .now, hasWork: false)
+        narrow.layoutChanged(usesSidebar: false)
+        #expect(narrow.cover == .triage)
+        #expect(narrow.listsPath == [.inbox])
+        narrow.layoutChanged(usesSidebar: true)
+        #expect(narrow.cover == nil)
+        #expect(narrow.listsPath == [.inbox, .triage(.inbox)])
     }
 
     /// Beside the sidebar Triage is the Inbox's page, not a cover over the
@@ -194,16 +255,16 @@ struct NavigationTests {
         navigator.layoutChanged(usesSidebar: true)
         navigator.open(.triage(.undated))
         #expect(navigator.cover == nil)
-        #expect(navigator.tab == .inbox && navigator.inboxPath == [.triage(.undated)])
+        #expect(navigator.tab == .lists && navigator.listsPath == [.inbox, .triage(.undated)])
         #expect(navigator.triageMode == .undated)
         navigator.show(.triage(.inbox))
-        #expect(navigator.cover == nil && navigator.inboxPath == [.triage(.inbox)])
+        #expect(navigator.cover == nil && navigator.listsPath == [.inbox, .triage(.inbox)])
 
         let launched = PhoneNavigator()
         launched.show(.triage(.inbox))
         #expect(launched.cover == .triage)
         launched.layoutChanged(usesSidebar: true)
-        #expect(launched.cover == nil && launched.inboxPath == [.triage(.inbox)])
+        #expect(launched.cover == nil && launched.listsPath == [.inbox, .triage(.inbox)])
     }
 
     @Test func settingsIsASheetWithItsOwnStack() {
@@ -252,17 +313,17 @@ struct NavigationTests {
 
     /// A link to Working while the Settings sheet is up waits for it to go:
     /// the root presents one modal at a time.
-    @Test func aCoverWaitsForTheModalOnShowToClose() async throws {
+    @Test func aCoverWaitsForTheModalOnShowToClose() async {
         let navigator = PhoneNavigator()
         navigator.open(.settings)
         navigator.show(.working)
         #expect(navigator.sheet == nil && navigator.cover == nil)
-        try await Task.sleep(for: .milliseconds(700))
+        await navigator.waitingModalPresented()
         #expect(navigator.cover == .working)
         // And a sheet waits for a cover the same way.
         navigator.open(.capture(CaptureRequest()))
         #expect(navigator.cover == nil && navigator.sheet == nil)
-        try await Task.sleep(for: .milliseconds(700))
+        await navigator.waitingModalPresented()
         guard case .capture = navigator.sheet else { Issue.record("No capture sheet"); return }
     }
 
@@ -289,12 +350,15 @@ struct NavigationTests {
         let inbox = UUID()
         navigator.inboxListID = inbox
         navigator.show(.taskDetail(Self.id), in: inbox)
-        #expect(navigator.tab == .inbox)
-        #expect(navigator.inboxPath == [.taskDetail(Self.id)])
+        #expect(navigator.tab == .lists)
+        #expect(navigator.listsPath == [.inbox, .taskDetail(Self.id)])
+
+        navigator.show(.inbox)
+        #expect(navigator.tab == .lists && navigator.listsPath == [.inbox])
 
         navigator.show(.triage(.inbox))
-        #expect(navigator.tab == .inbox)
         #expect(navigator.cover == .triage)
+        #expect(navigator.tab == .lists && navigator.listsPath == [.inbox], "Triage closes onto the Inbox")
     }
 
     /// Triage opens on the pass asked for, and asked for the other while
@@ -313,7 +377,6 @@ struct NavigationTests {
         navigator.dismissCover()
         navigator.select(.lists)
         navigator.show(.triage(.undated))
-        #expect(navigator.tab == .inbox)
         #expect(navigator.cover == .triage && navigator.triageMode == .undated)
         #expect(PhoneRoute.triage(.undated).presentation == .fullScreenCover)
         #expect(PhoneRoute.triage(.undated).screenIdentifier == PhoneRoute.triage(.inbox).screenIdentifier)
@@ -345,9 +408,9 @@ struct NavigationTests {
 
     // MARK: Restoring
 
-    /// Today's list is always today; the Timeline keeps the day it browses,
+    /// Today is always today; Calendar's hours keep the day they browse,
     /// and captures from each default to the day they show.
-    @Test func todayIsTodayAndTheTimelineKeepsItsDay() throws {
+    @Test func todayIsTodayAndTheHoursKeepTheirDay() throws {
         let navigator = PhoneNavigator()
         let now = TestClock.mockupNow
         let calendar = TestClock.calendar
@@ -358,13 +421,16 @@ struct NavigationTests {
         #expect(navigator.selectedDay(now: now, calendar: calendar) == tomorrow)
         #expect(navigator.captureRequest.defaultDay(now: now) == tomorrow)
 
-        navigator.showTodayList()
+        navigator.select(.today)
         #expect(navigator.visibleRoute == .today)
         #expect(navigator.captureRequest.defaultDay(now: now) == now)
 
-        navigator.select(.inbox)
+        navigator.select(.lists)
         #expect(navigator.captureRequest.defaultDay(now: now) == nil)
-        navigator.select(.today)
+        navigator.open(.inbox)
+        #expect(navigator.captureRequest.defaultDay(now: now) == nil)
+        navigator.showCalendarDays()
+        #expect(navigator.captureRequest.defaultDay(now: now) == now)
 
         navigator.openTimeline(on: nil)
         navigator.selectDay(now, now: now, calendar: calendar)
@@ -383,6 +449,7 @@ struct NavigationTests {
         navigator.select(.today)
         navigator.openTimeline(on: TestClock.mockupNow.addingTimeInterval(86_400))
         navigator.captureDraft = CaptureDraft(text: "Book flights fri", listID: Self.id, dueDate: .cleared,
+                                              deadline: TestClock.mockupNow, literals: ["fri"],
                                               defaultDay: .init(date: nil))
         let data = try JSONEncoder().encode(navigator.place)
 
@@ -390,14 +457,65 @@ struct NavigationTests {
         #expect(restored.isAtLaunch)
         restored.restore(try JSONDecoder().decode(PhoneNavigator.Place.self, from: data),
                          today: TestClock.calendar.startOfDay(for: TestClock.mockupNow), hasWork: false)
-        #expect(restored.tab == .today)
-        #expect(restored.todayMode == .timeline)
-        // The toggle didn't move: nothing slides in from the list.
-        #expect(restored.todaySwitchedFrom == nil)
+        #expect(restored.tab == .calendar)
+        #expect(restored.calendarMode == .hours)
+        // Nothing switched: nothing slides in from the days.
+        #expect(restored.calendarSwitchedFrom == nil)
         #expect(restored.timelineDay == navigator.timelineDay)
         #expect(restored.listsPath == [.list(Self.id), .taskDetail(Self.id)])
         #expect(restored.captureDraft == navigator.captureDraft)
         #expect(!restored.isAtLaunch)
+    }
+
+    /// A draft saved before Capture kept deadlines and words kept as text
+    /// reads back without them.
+    @Test func anOlderCaptureDraftReadsBack() throws {
+        let json = #"{"text":"Book flights","dueDate":{"automatic":{}}}"#
+        let draft = try JSONDecoder().decode(CaptureDraft.self, from: Data(json.utf8))
+        #expect(draft.text == "Book flights" && draft.deadline == nil && draft.literals == nil)
+    }
+
+    /// A place the four-tab dock saved comes back on the three places: the
+    /// Inbox's tab on Lists with the Inbox at its root and its pages above
+    /// it, Work's on Today with what was pushed there, and a route this
+    /// version no longer has (Work's) left out rather than losing the place.
+    @Test func placesSavedByTheFourTabDockComeBack() throws {
+        let id = Self.id.uuidString
+        let today = TestClock.calendar.startOfDay(for: TestClock.mockupNow)
+        func restored(_ json: String) throws -> PhoneNavigator {
+            let place = try JSONDecoder().decode(PhoneNavigator.Place.self, from: Data(json.utf8))
+            let navigator = PhoneNavigator()
+            navigator.restore(place, today: today, hasWork: false)
+            return navigator
+        }
+        let inbox = try restored("""
+        {"tab":"inbox","today":[{"activity":{}}],"inbox":[{"taskDetail":{"_0":"\(id)"}}],"lists":[],
+         "work":[],"showsTimeline":false,"settingsPath":[],"coverPath":[],"triageMode":"inbox"}
+        """)
+        #expect(inbox.tab == .lists)
+        #expect(inbox.listsPath == [.inbox, .taskDetail(Self.id)])
+        #expect(inbox.todayPath == [.activity])
+
+        let work = try restored("""
+        {"tab":"work","today":[],"inbox":[],"lists":[{"list":{"_0":"\(id)"}}],
+         "work":[{"work":{}},{"taskDetail":{"_0":"\(id)"}}],"showsTimeline":false,"settingsPath":[],
+         "coverPath":[],"triageMode":"undated"}
+        """)
+        #expect(work.tab == .today)
+        #expect(work.todayPath == [.taskDetail(Self.id)], "Work's own route is gone; its pushed page stays")
+        #expect(work.listsPath == [.list(Self.id)])
+        #expect(work.triageMode == .undated)
+
+        // Work at its root, over an older Today stack: Today's root, not that stack.
+        let workRoot = try restored("""
+        {"tab":"work","today":[{"activity":{}}],"inbox":[],"lists":[],
+         "work":[{"work":{}}],"showsTimeline":false,"settingsPath":[],"coverPath":[],"triageMode":"inbox"}
+        """)
+        #expect(workRoot.tab == .today && workRoot.todayPath.isEmpty)
+
+        // Only a tab, as the leanest place the old dock wrote.
+        let bare = try restored(#"{"tab":"lists"}"#)
+        #expect(bare.tab == .lists && bare.listsPath.isEmpty && bare.calendarMode == .days)
     }
 
     /// Only what can still be shown comes back: screens pushed where they
@@ -472,6 +590,75 @@ struct NavigationTests {
         #expect(PhoneEnvironment.readSavedPlace(migrated, library: "other")?.legacy == nil)
     }
 
+    @Test func fourTabLegacyPlaceMigratesItsDraft() throws {
+        for oldTab in ["inbox", "work"] {
+            let phone = try TestPhone(seeded: true, restoresPlacesOverride: true)
+            let list = try #require(phone.list("Weekend in Kyoto"))
+            let draft = CaptureDraft(text: "Unfinished tomorrow", listID: list.id, dueDate: .cleared,
+                                     note: "Keep this note", deadline: TestClock.mockupNow, literals: ["tomorrow"])
+            let draftObject = try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft))
+            let legacy: [String: Any] = ["tab": oldTab, "today": [], "inbox": [], "lists": [],
+                                         "work": [], "showsTimeline": false, "settingsPath": [],
+                                         "coverPath": [], "triageMode": "inbox", "captureDraft": draftObject]
+            let data = try JSONSerialization.data(withJSONObject: legacy)
+            let migrated = try #require(phone.env.windowAppeared(restoring: data))
+            #expect(phone.navigator.captureDraft == draft)
+            #expect(phone.navigator.tab == (oldTab == "inbox" ? .lists : .today))
+            if oldTab == "inbox" { #expect(phone.navigator.listsPath == [.inbox]) }
+            let scoped = try #require(JSONSerialization.jsonObject(with: migrated) as? [String: Any])
+            let library = try #require(scoped["library"] as? String)
+            let reread = try #require(PhoneEnvironment.readSavedPlace(migrated, library: library))
+            #expect(!reread.legacy && reread.place == phone.navigator.place)
+        }
+    }
+
+    @Test func olderBarePlaceMigratesDraftWithoutNewerFields() throws {
+        let phone = try TestPhone(seeded: true, restoresPlacesOverride: true)
+        let list = try #require(phone.list("Weekend in Kyoto"))
+        let json = """
+        {"tab":"inbox","today":[],"inbox":[],"lists":[],"work":[],"showsTimeline":false,
+         "settingsPath":[],"coverPath":[],"triageMode":"inbox",
+         "captureDraft":{"text":"Unfinished task","listID":"\(list.id.uuidString)",
+                         "dueDate":{"automatic":{}},"note":"Unfinished note"}}
+        """
+        let migrated = try #require(phone.env.windowAppeared(restoring: Data(json.utf8)))
+        let draft = try #require(phone.navigator.captureDraft)
+        #expect(draft.text == "Unfinished task" && draft.note == "Unfinished note" && draft.listID == list.id)
+        #expect(draft.deadline == nil && draft.literals == nil)
+        let scoped = try #require(JSONSerialization.jsonObject(with: migrated) as? [String: Any])
+        let library = try #require(scoped["library"] as? String)
+        #expect(PhoneEnvironment.readSavedPlace(migrated, library: library)?.place.captureDraft == draft)
+    }
+
+    @Test func oldTimelineRestoresInCalendarWithoutMovingModernToday() throws {
+        let legacy = #"{"tab":"today","today":[{"activity":{}}],"inbox":[],"lists":[],"work":[],"showsTimeline":true}"#
+        let phone = try TestPhone(restoresPlacesOverride: true)
+        let migrated = try #require(phone.env.windowAppeared(restoring: Data(legacy.utf8)))
+        #expect(phone.navigator.tab == .calendar && phone.navigator.calendarMode == .hours)
+        #expect(phone.navigator.calendarPath == [.activity] && phone.navigator.todayPath.isEmpty)
+        let scope = try #require((JSONSerialization.jsonObject(with: migrated) as? [String: Any])?["library"] as? String)
+        #expect(PhoneEnvironment.readSavedPlace(migrated, library: scope)?.place == phone.navigator.place)
+
+        let scopedPhone = try TestPhone(restoresPlacesOverride: true)
+        let initial = try #require(scopedPhone.env.savedPlace(PhoneNavigator.Place()))
+        let ownScope = try #require((JSONSerialization.jsonObject(with: initial) as? [String: Any])?["library"] as? String)
+        let legacyObject = try JSONSerialization.jsonObject(with: Data(legacy.utf8))
+        let scoped = try JSONSerialization.data(withJSONObject: ["library": ownScope, "place": legacyObject])
+        #expect(scopedPhone.env.windowAppeared(restoring: scoped) == nil)
+        #expect(scopedPhone.navigator.tab == .calendar && scopedPhone.navigator.calendarPath == [.activity])
+
+        let inactive = legacy.replacingOccurrences(of: #""tab":"today""#, with: #""tab":"lists""#)
+        let inactivePlace = try JSONDecoder().decode(PhoneNavigator.Place.self, from: Data(inactive.utf8))
+        #expect(inactivePlace.tab == .lists && inactivePlace.calendar == [.activity] && inactivePlace.today.isEmpty)
+        let work = #"{"tab":"work","today":[{"activity":{}}],"inbox":[],"lists":[],"work":[{"taskDetail":{"_0":"00000000-0000-0000-0000-000000000001"}}],"showsTimeline":true}"#
+        let workPlace = try JSONDecoder().decode(PhoneNavigator.Place.self, from: Data(work.utf8))
+        #expect(workPlace.tab == .today && workPlace.calendar == [.activity])
+        #expect(workPlace.today == [.taskDetail(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)])
+        let modern = #"{"tab":"today","today":[{"activity":{}}],"calendar":[],"showsTimeline":true}"#
+        let modernPlace = try JSONDecoder().decode(PhoneNavigator.Place.self, from: Data(modern.utf8))
+        #expect(modernPlace.tab == .today && modernPlace.today == [.activity] && modernPlace.calendar.isEmpty)
+    }
+
     @Test func savedPlaceDoesNotOverrideLaunchRouteOrAnotherLibrary() throws {
         let first = try TestPhone(restoresPlacesOverride: true)
         var saved = PhoneNavigator.Place()
@@ -485,7 +672,16 @@ struct NavigationTests {
         routed.navigator.open(.inbox)
         let legacy = try JSONEncoder().encode(saved)
         #expect(routed.env.windowAppeared(restoring: legacy) == nil)
-        #expect(routed.navigator.tab == .inbox)
+        #expect(routed.navigator.tab == .today && routed.navigator.todayPath == [.inbox])
+
+        let matched = try TestPhone(restoresPlacesOverride: true)
+        let scoped = try #require(matched.env.savedPlace(saved))
+        #expect(matched.env.windowAppeared(restoring: scoped) == nil)
+        #expect(matched.navigator.tab == .lists)
+
+        let review = try TestPhone(restoresPlacesOverride: false)
+        #expect(review.env.windowAppeared(restoring: legacy) == nil)
+        #expect(review.navigator.tab == .today)
     }
 
     @Test func invalidSavedPlacesCannotBypassLibraryScope() throws {
@@ -498,6 +694,10 @@ struct NavigationTests {
         let invalid = try JSONSerialization.data(withJSONObject: object)
         #expect(PhoneEnvironment.readSavedPlace(invalid, library: "current")?.legacy == nil)
         #expect(PhoneEnvironment.readSavedPlace(Data("not json".utf8), library: "current")?.legacy == nil)
+        for json in ["{}", #"{"junk":1}"#, #"{"tab":"unknown"}"#, #"{"tab":123}"#] {
+            #expect(PhoneEnvironment.readSavedPlace(Data(json.utf8), library: "current") == nil)
+        }
+        #expect(PhoneEnvironment.readSavedPlace(Data(#"{"tab":"lists"}"#.utf8), library: "current")?.legacy == true)
     }
 
     /// A review session starts where its launch variables say: the window's
@@ -509,6 +709,64 @@ struct NavigationTests {
         phone.env.windowAppeared(restoring: try #require(phone.env.savedPlace(place)))
         #expect(phone.navigator.tab == .today)
         #expect(phone.env.hasShownWindow)
+    }
+
+    /// On a wide iPad a task opens in a column beside the page it came from:
+    /// the stack keeps both, the page's stack shows the page, another task
+    /// takes the column's place, its history pushes inside it, anything else
+    /// goes on the page beside it, and capture keeps that page's list.
+    @Test func aWideWindowOpensATaskBesideItsPage() {
+        let navigator = PhoneNavigator()
+        let list = UUID(), other = UUID(), child = UUID()
+        navigator.layoutChanged(usesSidebar: true)
+        navigator.taskColumnChanged(fits: true)
+        navigator.show(.list(list))
+        navigator.open(.taskDetail(Self.id))
+        #expect(navigator.listsPath == [.list(list), .taskDetail(Self.id)])
+        #expect(navigator.mainPath(for: .lists) == [.list(list)])
+        #expect(navigator.taskColumn(for: .lists) == [.taskDetail(Self.id)])
+        #expect(navigator.showsTaskColumn)
+        #expect(navigator.captureRequest.listID == list)
+
+        navigator.open(.taskDetail(other))
+        #expect(navigator.listsPath == [.list(list), .taskDetail(other)])
+        navigator.open(.taskHistory(other))
+        #expect(navigator.taskColumn(for: .lists) == [.taskDetail(other), .taskHistory(other)])
+        navigator.pop()
+        #expect(navigator.taskColumn(for: .lists) == [.taskDetail(other)])
+        navigator.open(.taskDetail(child))
+        navigator.closeTaskColumn()
+        #expect(navigator.listsPath == [.list(list)])
+
+        // A swipe back on the page takes its column with it.
+        navigator.open(.taskDetail(Self.id))
+        navigator.setMainPath([], for: .lists)
+        #expect(navigator.listsPath.isEmpty)
+
+        // Anything else goes on the page, closing the column.
+        navigator.show(.list(list))
+        navigator.open(.taskDetail(Self.id))
+        navigator.open(.find("#travel"))
+        #expect(navigator.listsPath == [.list(list), .find("#travel")])
+
+        // Narrower, the task pushes over the page as on the phone.
+        navigator.open(.taskDetail(Self.id))
+        navigator.taskColumnChanged(fits: false)
+        #expect(navigator.mainPath(for: .lists) == navigator.listsPath)
+        #expect(navigator.taskColumn(for: .lists).isEmpty)
+        navigator.open(.taskDetail(other))
+        #expect(navigator.listsPath == [.list(list), .find("#travel"), .taskDetail(Self.id), .taskDetail(other)])
+    }
+
+    /// The column splits off only task pages on top of the stack.
+    @Test func theTaskColumnTakesTheTaskPagesOnTop() {
+        let list = UUID(), other = UUID()
+        #expect(PhoneNavigator.taskColumnStart(in: []) == nil)
+        #expect(PhoneNavigator.taskColumnStart(in: [.list(list)]) == nil)
+        #expect(PhoneNavigator.taskColumnStart(in: [.taskDetail(Self.id)]) == 0)
+        #expect(PhoneNavigator.taskColumnStart(in: [.list(list), .taskDetail(Self.id), .taskHistory(Self.id)]) == 1)
+        #expect(PhoneNavigator.taskColumnStart(in: [.taskDetail(other), .find(""), .taskDetail(Self.id)]) == 2)
+        #expect(PhoneNavigator.taskColumnStart(in: [.taskDetail(Self.id), .list(list)]) == nil)
     }
 
     /// A task's page closed by sending it to Trash opens again with Undo,
@@ -555,7 +813,7 @@ struct NavigationTests {
         links.windowReady(true)
 
         #expect(links.receive(WidgetLink.calendar.url))
-        #expect(navigator.visibleRoute == .timeline)
+        #expect(navigator.visibleRoute == .calendar)
         #expect(links.receive(WidgetLink.inbox.url))
         #expect(navigator.visibleRoute == .inbox)
         #expect(links.receive(WidgetLink.activity.url))

@@ -113,10 +113,11 @@ do {
 }
 
 do {
-    // "next monday" skips ahead rather than picking the nearest one.
+    // "next monday" is the Monday after the coming one, as the owner's date
+    // panel reads it (OneClickDate's parse()).
     let parsed = DateParser.parse("review next monday", reference: reference)
     let d = day(parsed.date)
-    check(d?.day == 8, "next monday", describe(parsed.date))
+    check(d?.day == 15, "next monday", describe(parsed.date))
 }
 
 do {
@@ -636,6 +637,193 @@ do {
     let linked = NoteMarkdown.spans(in: "See [it](https://a.b/c) now").first { $0.kind == .link }
     check(linked?.address == "https://a.b/c" && linked?.group == NSRange(location: 4, length: 19), "a link knows where it goes and its extent")
     check(NoteMarkdown.spans(in: "go openlist://v1/A/task/B now").contains { $0.kind == .url }, "an item link in a sentence is a link")
+}
+
+// MARK: - Openlist 2030 dates
+
+print("── 2030 dates ──")
+
+// The design's own moment: Saturday 5 December 2026, 13:42, as the date
+// panel and capture artboards are drawn. A fixed English calendar keeps the
+// words the same wherever the checks run.
+let designCalendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.locale = Locale(identifier: "en_GB")
+    calendar.timeZone = Calendar.current.timeZone
+    return calendar
+}()
+let saturday = designCalendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 13, minute: 42))!
+@MainActor func on(_ day: Int, _ hour: Int? = nil, _ minute: Int = 0) -> Date {
+    designCalendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour ?? 0, minute: hour == nil ? 0 : minute))!
+}
+
+do {
+    // Everything the date panel's script parses.
+    func typed(_ text: String) -> TaskWhen? { DateParser.parseWhen(text, reference: saturday, calendar: designCalendar) }
+    check(typed("fri 3pm") == TaskWhen(date: on(11, 15), includesTime: true), "fri 3pm is Friday 11 at 15:00", "\(String(describing: typed("fri 3pm")))")
+    check(typed("3pm") == TaskWhen(date: on(5, 15), includesTime: true), "3pm alone is today at 15:00")
+    check(typed("12pm") == TaskWhen(date: on(5, 12), includesTime: true), "12pm is noon")
+    check(typed("9am") == TaskWhen(date: on(5, 9), includesTime: true), "9am alone is today, even after nine")
+    check(typed("12am") == TaskWhen(date: on(5, 0), includesTime: true), "12am is midnight")
+    check(typed("15:00") == TaskWhen(date: on(5, 15), includesTime: true), "15:00 is today at 15:00")
+    check(typed("at 18:30") == TaskWhen(date: on(5, 18, 30), includesTime: true), "at 18:30 keeps its minutes")
+    check(typed("tomorrow") == .day(on(6), calendar: designCalendar), "tomorrow")
+    check(typed("none") == .unscheduled && typed("No date") == .unscheduled && typed(" clear ") == .unscheduled,
+          "none, no date and clear are no day at all")
+    check(typed("nonesuch") == nil && typed("clearing") == nil, "only the whole words clear a day")
+    check(typed("tom") == .day(on(6), calendar: designCalendar) && typed("tomo") == typed("tom"), "tom and tomo are tomorrow while typing")
+    check(typed("tomorrow 9am") == TaskWhen(date: on(6, 9), includesTime: true), "tomorrow 9am")
+    check(typed("tod") == .day(on(5), calendar: designCalendar) && typed("today") == typed("tod"), "today, typed or partly")
+    check(typed("tonight") == .evening(of: on(5), calendar: designCalendar) && typed("toni") == typed("tonight"), "tonight is this evening")
+    check(typed("evening") == typed("tonight") && typed("eve") == typed("tonight"), "evening is tonight")
+    check(typed("tonight 9pm") == TaskWhen(date: on(5, 21), includesTime: true, isEvening: true), "tonight 9pm keeps the time and the evening")
+    check(typed("tomorrow evening") == .evening(of: on(6), calendar: designCalendar), "tomorrow evening")
+    check(typed("someday") == .someday && typed("some") == .someday && typed("someday 3pm") == .someday, "someday, with no day or time")
+    check(typed("next week") == .day(on(7), calendar: designCalendar) && typed("next w") == typed("next week"),
+          "next week is the coming Monday, as capture reads it")
+    check(typed("mon") == .day(on(7), calendar: designCalendar) && typed("monday") == typed("mon") && typed("thurs") == .day(on(10), calendar: designCalendar),
+          "weekday names, whole or from three letters")
+    // The owner's prototype on Saturday 5: "fri" is Fri 11, "next fri" a week
+    // after (Fri 18), and today's weekday a week on, never today.
+    check(typed("fri") == .day(on(11), calendar: designCalendar), "fri is the coming Friday")
+    check(typed("sat") == .day(on(12), calendar: designCalendar), "today's weekday is a week on, never today")
+    check(typed("next fri") == .day(on(18), calendar: designCalendar) && typed("next sat") == .day(on(12), calendar: designCalendar)
+          && typed("next sun") == .day(on(13), calendar: designCalendar), "next <weekday> is a week after the coming one")
+    check(typed("next we") == nil, "next we may still become next wednesday")
+    check(typed("next wed") == .day(on(16), calendar: designCalendar) && typed("next wednesday") == typed("next wed"),
+          "next wed is Wednesday a week after the coming one")
+    check(typed("next wee") == .day(on(7), calendar: designCalendar) && typed("next w") == typed("next week"),
+          "next w and next wee are next week")
+    // Capture reads weekdays the same way as the panel.
+    check(DateParser.parse("call mum fri", reference: saturday, calendar: designCalendar).date == on(11)
+          && DateParser.parse("call mum next fri", reference: saturday, calendar: designCalendar).date == on(18)
+          && DateParser.parse("call mum sat", reference: saturday, calendar: designCalendar).date == on(12)
+          && DateParser.parse("call mum this sat", reference: saturday, calendar: designCalendar).date == on(5),
+          "capture's weekdays match the panel's; \"this sat\" on a Saturday is today")
+    // The panel's calendar is the one every phrase is read in.
+    var farEast = Calendar(identifier: .gregorian)
+    farEast.timeZone = TimeZone(identifier: "Pacific/Kiritimati")!
+    let farDay = farEast.date(from: DateComponents(year: 2026, month: 12, day: 25))!
+    check(DateParser.parseWhen("25 dec", reference: saturday, calendar: farEast) == .day(farDay, calendar: farEast)
+          && DateParser.parseWhen("in 3 days", reference: saturday, calendar: farEast)?.date.map(farEast.startOfDay(for:))
+              == DateParser.parseWhen("in 3 days", reference: saturday, calendar: farEast)?.date,
+          "the panel reads every phrase in the calendar it's given")
+    check(typed("25 dec") == .day(on(25), calendar: designCalendar) && typed("dec 25") == typed("25 dec"), "a day and month")
+    check(typed("dec 25 3pm") == TaskWhen(date: on(25, 15), includesTime: true), "a day and month with a time")
+    check(typed("in 3 days") == .day(on(8), calendar: designCalendar), "any whole phrase capture reads")
+    for nonsense in ["", "  ", "fr", "xyz", "fri banana", "every monday", "25:00", "13pm", "call mum"] {
+        check(typed(nonsense) == nil, "\"\(nonsense)\" isn't understood")
+    }
+}
+
+do {
+    // The words the panel and rows show.
+    func describe(_ when: TaskWhen) -> String { when.description(now: saturday, calendar: designCalendar) }
+    func label(_ when: TaskWhen) -> String { when.label(now: saturday, calendar: designCalendar) }
+    check(describe(TaskWhen(date: on(11, 15), includesTime: true)) == "Friday 11 December, 15:00", "the preview line's full day and time",
+          describe(TaskWhen(date: on(11, 15), includesTime: true)))
+    check(describe(TaskWhen(date: on(7, 9), includesTime: true)) == "Monday 7 December, 09:00", "capture's understood line")
+    check(describe(.day(on(5), calendar: designCalendar)) == "Today" && describe(.day(on(6), calendar: designCalendar)) == "Tomorrow",
+          "today and tomorrow by name")
+    check(describe(TaskWhen(date: on(5, 15), includesTime: true)) == "Today, 15:00", "today with a time")
+    check(describe(.tonight(now: saturday, calendar: designCalendar)) == "Tonight" && describe(.someday) == "Someday", "tonight and someday")
+    check(describe(.evening(of: on(6), calendar: designCalendar)) == "Tomorrow evening", "tomorrow's evening")
+    check(describe(.day(on(5).addingTimeInterval(86_400 * 40), calendar: designCalendar)) == "Thursday 14 January 2027",
+          "another year's day carries its year")
+    check(label(.day(on(5), calendar: designCalendar)) == "Today" && label(.day(on(6), calendar: designCalendar)) == "Tomorrow"
+          && label(.day(on(4), calendar: designCalendar)) == "Yesterday", "chip labels for nearby days")
+    check(label(TaskWhen(date: on(11, 15), includesTime: true)) == "Fri 11 · 15:00", "a chip's day and time", label(TaskWhen(date: on(11, 15), includesTime: true)))
+    check(label(.day(on(14), calendar: designCalendar)) == "Mon 14", "a day in the two-week grid")
+    check(label(.someday) == "Someday" && label(.tonight(now: saturday, calendar: designCalendar)) == "Tonight" && label(.unscheduled) == "No date",
+          "someday, tonight and no date")
+    check(label(.day(on(31), calendar: designCalendar)) == "31 Dec", "a day past the grid by its date")
+    check(TaskDeadline.label(on(5), now: saturday, calendar: designCalendar) == "Due today"
+          && TaskDeadline.label(on(7), now: saturday, calendar: designCalendar) == "Due Mon"
+          && TaskDeadline.label(on(18), now: saturday, calendar: designCalendar) == "Due 18 Dec", "deadline labels")
+}
+
+do {
+    // The model's invariants, which the initialiser enforces.
+    check(TaskWhen(date: on(5), includesTime: true, isEvening: true, isSomeday: true) == .someday, "someday has no day, time or evening")
+    check(TaskWhen(date: nil, includesTime: true, isEvening: true) == .unscheduled, "no day has no time or evening")
+    let timed = TaskWhen(date: on(7, 9, 30), includesTime: true)
+    check(timed.moved(to: on(10), calendar: designCalendar) == TaskWhen(date: on(10, 9, 30), includesTime: true), "a day tapped keeps the time")
+    check(TaskWhen.tonight(now: saturday, calendar: designCalendar).moved(to: on(6), calendar: designCalendar) == .day(on(6), calendar: designCalendar),
+          "a day tapped for tonight's task is that day, not its evening")
+    check(TaskWhen.someday.at(hour: 14, now: saturday, calendar: designCalendar) == TaskWhen(date: on(5, 14), includesTime: true),
+          "a time for a Someday task plans it today")
+    check(timed.withoutTime(calendar: designCalendar) == .day(on(7), calendar: designCalendar), "Any time drops the time")
+    check(TaskWhen.nextWeek(now: on(7, 9), calendar: designCalendar) == .day(on(14), calendar: designCalendar), "next week from a Monday is the next Monday")
+    check(TaskWhen.nextWeek(now: on(6, 9), calendar: designCalendar) == .day(on(14), calendar: designCalendar)
+          && DateParser.parseWhen("next week", reference: on(6, 9), calendar: designCalendar) == .day(on(14), calendar: designCalendar),
+          "next week from a Sunday skips tomorrow's Monday, so it never repeats Tomorrow")
+    check(TaskWhen(date: on(5, 20), includesTime: true, isEvening: true).label(now: saturday, calendar: designCalendar) == "Tonight · 20:00"
+          && TaskWhen(date: on(6, 20), includesTime: true, isEvening: true).label(now: saturday, calendar: designCalendar)
+              == "Tomorrow · Evening · 20:00",
+          "an evening keeps its time in the chip")
+}
+
+do {
+    // Inline capture tokens: someday and tonight.
+    let someday = DateParser.parse("learn the cello someday", reference: saturday)
+    check(someday.isSomeday && someday.date == nil && !someday.isEmpty && someday.when == .someday, "someday plans a task for Someday")
+    check(consumed(someday, in: "learn the cello someday") == ["someday"] && someday.consumedParts == [.day], "someday is consumed as a day")
+    let tonight = DateParser.parse("dinner tonight", reference: saturday)
+    check(tonight.isEvening && tonight.when?.isEvening == true && tonight.when?.date == designCalendar.startOfDay(for: saturday), "tonight is this evening")
+    let timed = DateParser.parse("dinner tonight at 7pm", reference: saturday)
+    check(timed.isEvening && timed.includesTime && timed.when == TaskWhen(date: on(5, 19), includesTime: true, isEvening: true), "tonight at 7pm")
+    check(!DateParser.parse("call mum tomorrow", reference: saturday).isEvening, "other days aren't evenings")
+    let monday = DateParser.parse("Call notary about papers mon 9am", reference: saturday)
+    check(monday.when == TaskWhen(date: on(7, 9), includesTime: true), "mon 9am is Monday at 09:00")
+    check(DateParser.parse("call tom about the deck", reference: saturday).isEmpty, "a name like Tom is never tomorrow in a title")
+}
+
+do {
+    // A paused repeat makes no next occurrence, and older rules decode.
+    var paused = Recurrence.weekly
+    paused.isPaused = true
+    check(RecurrenceEngine.nextDate(rule: paused, dueDate: on(7), completedAt: on(7, 12)) == nil, "a paused repeat has no next occurrence")
+    paused.isPaused = false
+    check(RecurrenceEngine.nextDate(rule: paused, dueDate: on(7), completedAt: on(7, 12)) != nil, "resumed, it repeats again")
+    let old = Data(#"{"frequency":"weekly","interval":1,"weekdays":[2],"anchor":"dueDate","completedOccurrences":3}"#.utf8)
+    let decoded = Recurrence.decode(old)
+    check(decoded?.isPaused == false && decoded?.weekdays == [2] && decoded?.completedOccurrences == 3, "a rule saved before pausing decodes unpaused")
+    var stored = Recurrence.daily
+    stored.isPaused = true
+    check(Recurrence.decode(stored.jsonData)?.isPaused == true, "a paused rule round-trips")
+    check(stored.displayText == "Every day (paused)", "a paused rule says so")
+}
+
+do {
+    // PhoneRepeatMove: just this time, or from now on.
+    let mondays = Recurrence(frequency: .weekly, interval: 1, weekdays: [2])
+    let thursday = on(10)
+    check(mondays.keepingSchedule(of: on(7), calendar: designCalendar) == mondays, "a weekly rule on Mondays keeps its day")
+    check(RecurrenceEngine.nextDate(rule: mondays, dueDate: thursday, completedAt: thursday, calendar: designCalendar) == on(14),
+          "after a moved occurrence the series is back on Monday")
+    let everyWeek = Recurrence.weekly.keepingSchedule(of: on(7), calendar: designCalendar)
+    check(everyWeek.weekdays == [2], "an every-week rule learns its weekday before an occurrence moves")
+    check(mondays.movingSchedule(from: on(7), to: thursday, calendar: designCalendar)?.weekdays == [5], "from now on it repeats on Thursdays")
+    check(mondays.moveFromNowOnTitle(from: on(7), to: thursday, calendar: designCalendar) == "Repeat on Thursdays from now on",
+          "the question's second answer names the day")
+    check(Recurrence.daily.movingSchedule(from: on(7), to: thursday, calendar: designCalendar) == nil
+          && Recurrence.daily.moveFromNowOnTitle(from: on(7), to: thursday, calendar: designCalendar) == nil, "a daily rule has no day to move")
+    check(Recurrence.weekdaysOnly.movingSchedule(from: on(7), to: thursday, calendar: designCalendar) == nil, "a rule on several days only moves this time")
+    // A rule with no day of its own, moved to the same weekday or day of the month, isn't changed.
+    check(Recurrence.weekly.movingSchedule(from: on(7), to: on(14), calendar: designCalendar) == nil
+          && Recurrence.weekly.moveFromNowOnTitle(from: on(7), to: on(14), calendar: designCalendar) == nil,
+          "an every-week rule moved Monday to Monday asks nothing")
+    check(Recurrence.weekly.movingSchedule(from: on(7), to: thursday, calendar: designCalendar)?.weekdays == [5],
+          "an every-week rule moved to Thursday repeats on Thursdays")
+    let unpinned = Recurrence.monthly
+    let nextMonth = designCalendar.date(from: DateComponents(year: 2027, month: 1, day: 5))!
+    check(unpinned.movingSchedule(from: on(5), to: nextMonth, calendar: designCalendar) == nil
+          && unpinned.moveFromNowOnTitle(from: on(5), to: nextMonth, calendar: designCalendar) == nil,
+          "a monthly rule moved to the same day of the month asks nothing")
+    let monthly = Recurrence.monthly.anchored(to: on(5), calendar: designCalendar)
+    check(monthly.movingSchedule(from: on(5), to: on(12), calendar: designCalendar)?.dayOfMonth == 12
+          && monthly.moveFromNowOnTitle(from: on(5), to: on(12), calendar: designCalendar) == "Repeat on the 12th from now on",
+          "a monthly rule moves to the new day of the month")
 }
 
 // MARK: - Summary

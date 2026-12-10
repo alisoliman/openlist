@@ -1,0 +1,374 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "Main.dc.html": {
+   "h": 900,
+   "title": "Mac · Today",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "OneClickDate.dc.html": {
+   "h": 900,
+   "is_interactive": true,
+   "title": "Change a date (try it)",
+   "w": 1100,
+   "x": 1520,
+   "y": 0
+  },
+  "PhoneSwipeDate.dc.html": {
+   "h": 844,
+   "title": "iPhone · Change date",
+   "w": 390,
+   "x": 470,
+   "y": 1020
+  },
+  "PhoneToday.dc.html": {
+   "h": 844,
+   "title": "iPhone · Today",
+   "w": 390,
+   "x": 0,
+   "y": 1020
+  },
+  "PhoneInbox.dc.html": {
+   "x": 1440,
+   "y": 1020,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Filing (from Inbox or Today)"
+  },
+  "PhoneLists.dc.html": {
+   "x": 1910,
+   "y": 1020,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Lists"
+  },
+  "PhoneList.dc.html": {
+   "x": 2380,
+   "y": 1020,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · A list"
+  },
+  "PhoneTask.dc.html": {
+   "x": 2850,
+   "y": 1020,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Task"
+  },
+  "PhoneFocus.dc.html": {
+   "x": 3320,
+   "y": 1020,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Focus"
+  },
+  "PhoneCalendar.dc.html": {
+   "x": 3790,
+   "y": 1020,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Calendar (7 days, pinch for hours)"
+  },
+  "MacInbox.dc.html": {
+   "x": 0,
+   "y": 1984,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Inbox (try it)",
+   "is_interactive": true
+  },
+  "MacList.dc.html": {
+   "x": 1520,
+   "y": 1984,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · A list"
+  },
+  "MacFocus.dc.html": {
+   "x": 3040,
+   "y": 1984,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Focus"
+  },
+  "MacCapture.dc.html": {
+   "x": 0,
+   "y": 3004,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Quick capture"
+  },
+  "MacCommand.dc.html": {
+   "x": 1520,
+   "y": 3004,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Search and commands"
+  },
+  "MacCalendar.dc.html": {
+   "x": 3040,
+   "y": 3004,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Calendar"
+  },
+  "MacActivity.dc.html": {
+   "x": 0,
+   "y": 4024,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Activity (from the Today ring)"
+  },
+  "MacSettings.dc.html": {
+   "x": 1520,
+   "y": 4024,
+   "w": 1040,
+   "h": 720,
+   "title": "Mac · Settings"
+  },
+  "Pad.dc.html": {
+   "x": 2640,
+   "y": 4024,
+   "w": 1180,
+   "h": 820,
+   "title": "iPad · Today"
+  },
+  "PhoneCapture.dc.html": {
+   "x": 0,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · New task"
+  },
+  "PhoneVoice.dc.html": {
+   "x": 470,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Voice capture"
+  },
+  "PhoneSearch.dc.html": {
+   "x": 940,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Pull down to search"
+  },
+  "PhoneActivity.dc.html": {
+   "x": 1410,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Activity and log"
+  },
+  "PhoneSettings.dc.html": {
+   "x": 1880,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Settings"
+  },
+  "PhoneTrash.dc.html": {
+   "x": 2350,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Trash"
+  },
+  "PhoneLabels.dc.html": {
+   "x": 2820,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Flag and labels"
+  },
+  "PhoneRepeat.dc.html": {
+   "x": 3290,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Repeat and remind"
+  },
+  "PhoneListStyle.dc.html": {
+   "x": 3760,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · List appearance"
+  },
+  "PhoneTodayDark.dc.html": {
+   "x": 4230,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Today, dark"
+  },
+  "Widgets.dc.html": {
+   "x": 0,
+   "y": 6008,
+   "w": 1440,
+   "h": 1040,
+   "title": "Widgets and Live Activity"
+  },
+  "PhoneInboxList.dc.html": {
+   "x": 4980,
+   "y": 1020,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Inbox (special list)"
+  },
+  "PhoneMagicPlus.dc.html": {
+   "x": 0,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Drag + to place"
+  },
+  "PhoneSelect.dc.html": {
+   "x": 470,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Swipe left to select"
+  },
+  "PhoneComplete.dc.html": {
+   "x": 940,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Finishing a task"
+  },
+  "PhoneLongPress.dc.html": {
+   "x": 1410,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Long press"
+  },
+  "PhoneMorning.dc.html": {
+   "x": 1880,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Morning"
+  },
+  "PhoneDraft.dc.html": {
+   "x": 2350,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Suggested steps"
+  },
+  "MacMeeting.dc.html": {
+   "x": 2840,
+   "y": 7168,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Meeting notes"
+  },
+  "PhoneRepeatMove.dc.html": {
+   "x": 4700,
+   "y": 5044,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Moving a repeating task"
+  },
+  "MacAgentReview.dc.html": {
+   "x": 0,
+   "y": 8188,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Review what AI changed"
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-12-05T22:05:00Z",
+  "v": 1
+ },
+ "designSystems": [],
+ "launch": {
+  "view": "canvas"
+ },
+ "notes": {
+  "title": {
+   "kind": "title1",
+   "maxW": 5370,
+   "text": "Openlist 2030",
+   "w": 240,
+   "x": 0,
+   "y": -260
+  },
+  "why": {
+   "fill": "blue",
+   "size": 24,
+   "text": "Changing a date\n\nBefore: select task → Schedule popover → Due tab → pick → Done.\n\nNow: tap the date on any row. A small panel opens with a type box (it shows what it understood), Today / Tomorrow / Next week / Someday, two weeks of days with busy dots, and optional times. One tap on a day sets it and closes; Undo appears below.\n\nMac keys: D opens it, 1–7 picks the next days, ⌫ clears. iPhone: same panel as a bottom sheet.",
+   "w": 420,
+   "x": 940,
+   "y": 1020
+  },
+  "simple": {
+   "x": 4480,
+   "y": 1020,
+   "w": 420,
+   "size": "m",
+   "fill": "green",
+   "text": "Simpler, everywhere\n\n• Three places: Today, Lists, Calendar. Inbox is a special list: first in Lists, can’t be renamed or deleted, opens as a document with “File 3 tasks”. Today links to it as “3 to file”.\n• Activity opens from the Today ring.\n• One + adds wherever you are.\n• One flag, no priority levels.\n• Dates are days; type “3pm” for a time. Someday replaces No date.\n• Glass only on things that float.\n• Mac schedule slides in when needed (⌥⌘S or drag).\n• Pinch to zoom the calendar.\n• Settings that follow the system are gone."
+  },
+  "ideas": {
+   "x": 4360,
+   "y": 7168,
+   "w": 440,
+   "size": "m",
+   "fill": "gray",
+   "text": "From Things 3 and Superlist\n\n• When vs deadline: the date panel plans the day; a separate Deadline row is the only thing that turns red.\n• Tonight: a quiet section at the end of Today.\n• Drag the + to the exact spot, onto Inbox, or a list’s left edge for a heading.\n• Pull down anywhere to search; no search buttons.\n• Calendar events sit at the top of Today; Calendar opens as 7 days.\n• Swipe right = date, swipe left = select.\n• Finishing a task: spring, haptic, 5 s undo, slide away.\n• Meeting notes and suggested steps run on device.\n• Tasks keep a link to where they came from (Linear, Slack, mail)."
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "OneClickDate.dc.html",
+  "PhoneToday.dc.html",
+  "PhoneSwipeDate.dc.html",
+  "PhoneInbox.dc.html",
+  "PhoneLists.dc.html",
+  "PhoneList.dc.html",
+  "PhoneTask.dc.html",
+  "PhoneFocus.dc.html",
+  "PhoneCalendar.dc.html",
+  "MacInbox.dc.html",
+  "MacList.dc.html",
+  "MacFocus.dc.html",
+  "MacCapture.dc.html",
+  "MacCommand.dc.html",
+  "MacCalendar.dc.html",
+  "MacActivity.dc.html",
+  "MacSettings.dc.html",
+  "Pad.dc.html",
+  "PhoneCapture.dc.html",
+  "PhoneVoice.dc.html",
+  "PhoneSearch.dc.html",
+  "PhoneActivity.dc.html",
+  "PhoneSettings.dc.html",
+  "PhoneTrash.dc.html",
+  "PhoneLabels.dc.html",
+  "PhoneRepeat.dc.html",
+  "PhoneListStyle.dc.html",
+  "PhoneTodayDark.dc.html",
+  "Widgets.dc.html",
+  "PhoneInboxList.dc.html",
+  "PhoneMagicPlus.dc.html",
+  "PhoneSelect.dc.html",
+  "PhoneComplete.dc.html",
+  "PhoneLongPress.dc.html",
+  "PhoneMorning.dc.html",
+  "PhoneDraft.dc.html",
+  "MacMeeting.dc.html",
+  "PhoneRepeatMove.dc.html",
+  "MacAgentReview.dc.html"
+ ],
+ "pages": [],
+ "title": "Openlist 2030"
+}

@@ -73,14 +73,13 @@ struct TemplateCopySheet: View {
                     .onTapGesture { keepsRecurrence.toggle() }
                     .accessibilityHidden(true)
                     Toggle("Keep repeating rules", isOn: $keepsRecurrence)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
+                        .toggleStyle(NXSwitchToggleStyle())
                         .labelsHidden()
                         .accessibilityHint(hint)
                         .accessibilityIdentifier("template-keep-recurrence")
                         .padding(.trailing, 14)
                 }
-                .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 12, style: .continuous), NX.ink(0.12)))
+                .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 12, style: .continuous), NX.border))
             }
             if let error {
                 NXSheetError(error)

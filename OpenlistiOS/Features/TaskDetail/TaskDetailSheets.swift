@@ -5,90 +5,6 @@
 
 import SwiftUI
 
-/// Task detail's Labels: every label to tick on or off, and a new one by name.
-/// Each tick is one step with Undo in the tray. A name typed and not yet
-/// added is added as the sheet goes, however it goes.
-struct LabelPickerSheet: View {
-    let task: Block
-    @Environment(PhoneEnvironment.self) private var env
-    @Environment(\.phoneLibrary) private var library
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @FocusState private var naming: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Labels").font(OLFont.linkStrong)
-                Spacer()
-                Button("Done") { dismiss() }
-                    .buttonStyle(.olLink(strong: true))
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(.top, 14)
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(Array(library.labels.enumerated()), id: \.element.id) { index, label in
-                        let isOn = task.labelIDs.contains(label.id)
-                        Button { toggle(label, isOn: isOn) } label: {
-                            OLSettingsRow(label.name, dot: label.accent.color, separator: index == 0 ? .none : .inset(16)) {
-                                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 20))
-                                    .foregroundStyle(isOn ? OL.accentRing : OL.lineStrong)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(OLRowPressStyle())
-                        .accessibilityLabel("#\(label.name)")
-                        .accessibilityAddTraits(isOn ? .isSelected : [])
-                    }
-                    HStack(spacing: 12) {
-                        Image(systemName: "plus").foregroundStyle(OL.muted)
-                        TextField("New label", text: $name)
-                            .font(OLFont.rowTitle)
-                            .textInputAutocapitalization(.never)
-                            // A label is a name, not a word to correct.
-                            .autocorrectionDisabled()
-                            .focused($naming)
-                            .submitLabel(.done)
-                            .onSubmit {
-                                addNew()
-                                naming = true
-                            }
-                            .accessibilityIdentifier("labels.new")
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 52)
-                    .contentShape(.rect)
-                    .onTapGesture { naming = true }
-                    .overlay(alignment: .top) { OLSeparatorLine(separator: library.labels.isEmpty ? .none : .inset(16)) }
-                }
-                .olCard()
-                .padding(.vertical, 12)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .padding(.horizontal, OLMetrics.gutter)
-        .presentationDetents([.medium, .large])
-        .olSheet()
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(.escape) { dismiss() }
-        .onDisappear(perform: addNew)
-    }
-
-    private func toggle(_ label: TaskLabel, isOn: Bool) {
-        let text = isOn ? "Removed #\(label.name) · “\(task.displayTitle)”" : "Added #\(label.name) · “\(task.displayTitle)”"
-        env.actions.edit([task], text, icon: "number") { env.store.toggleLabel(id: label.id, on: $0) }
-    }
-
-    private func addNew() {
-        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-        guard !typed.isEmpty, let label = env.store.findOrCreateLabel(named: typed) else { return }
-        name = ""
-        if !task.labelIDs.contains(label.id) { toggle(label, isOn: false) }
-    }
-}
-
 extension PhoneEnvironment {
     /// When something the Store dated happened, on the app's clock. The Store
     /// dates history by the system clock as it's written; a review session's
@@ -107,7 +23,8 @@ extension PhoneEnvironment {
 /// change, its glyph saying what kind, the days set apart, and its creation
 /// at the end, so the page reads as the task's life rather than a log. As
 /// the Mac's inspector lists it, pushed from the task's page, with all
-/// activity a step on.
+/// activity a step on. On a wide page, its bar and column keep to a
+/// reading width, centred, so each change's time stays near its words.
 struct TaskHistoryScreen: View {
     let taskID: UUID
     @Environment(PhoneEnvironment.self) private var env
@@ -122,7 +39,16 @@ struct TaskHistoryScreen: View {
         let route = PhoneRoute.taskHistory(taskID)
         OLScreen(identifier: route.screenIdentifier) {
             OLTopBar { OLBackButton(env.backTitle(for: route)) { navigator.pop() } }
+                .modifier(HistoryColumn())
         } content: {
+            page(now: now).modifier(HistoryColumn())
+        }
+        .onAppear(perform: load)
+    }
+
+    @ViewBuilder private func page(now: Date) -> some View {
+        let navigator = env.navigator
+        VStack(alignment: .leading, spacing: 0) {
             if let task = env.store.block(id: taskID), task.isTask {
                 OLHeader("History", sub: task.displayTitle)
                 if let loadError {
@@ -154,7 +80,6 @@ struct TaskHistoryScreen: View {
                     .padding(.top, 80)
             }
         }
-        .onAppear(perform: load)
     }
 
     /// The changes by day, newest first, and Created last once the whole
@@ -201,6 +126,15 @@ struct TaskHistoryScreen: View {
         } catch {
             loadError = "Couldn’t read this task’s history."
         }
+    }
+}
+
+/// History's reading width: 640 pt, centred in a wider page.
+private struct HistoryColumn: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity)
     }
 }
 

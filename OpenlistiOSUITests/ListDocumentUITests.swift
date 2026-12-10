@@ -16,9 +16,8 @@ final class ListDocumentUITests: XCTestCase {
         let child = app.buttons["Email Kasuga about the tatami room"]
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: child)
         XCTAssertEqual(XCTWaiter().wait(for: [hidden], timeout: 5), .completed)
-        XCTAssertTrue(app.staticTexts["7 open"].exists, "Folding changes visibility, not the document's open count")
+        XCTAssertTrue(app.staticTexts["7 open · 2 of 9 done"].exists, "Folding changes visibility, not the document's open count")
 
-        app.terminate()
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         reveal(disclosure, in: app)
@@ -27,21 +26,21 @@ final class ListDocumentUITests: XCTestCase {
         XCTAssertTrue(child.waitForExistence(timeout: 5))
         XCTAssertEqual(disclosure.value as? String, "Expanded, 1 of 3 done")
 
+        // The swipe right a parent shares with every row: its date sheet.
         let task = app.descendants(matching: .any).matching(identifier: "task.swipe.Book the ryokan").firstMatch
-        let start = task.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 112, dy: 0)))
-        let star = task.buttons["task.swipe.second"]
-        XCTAssertTrue(star.waitForExistence(timeout: 5))
-        XCTAssertEqual(star.label, "Unstar")
-        star.tap()
-        XCTAssertTrue(app.staticTexts["Unstarred “Book the ryokan”"].waitForExistence(timeout: 5))
+        let start = task.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: task.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        // It's planned for tomorrow already; today moves it.
+        XCTAssertTrue(app.buttons["dateSheet.today"].waitForExistence(timeout: 5))
+        app.buttons["dateSheet.today"].tap()
+        XCTAssertTrue(app.staticTexts["Moved to Today"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         XCTAssertEqual(disclosure.value as? String, "Expanded, 1 of 3 done")
 
         app.buttons["Book the ryokan"].tap()
         app.waitForScreen("screen.taskDetail")
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Book the ryokan")
-        XCTAssertEqual(app.staticTexts["detail.subtaskCount"].label, "1 of 3")
+        XCTAssertEqual(app.descendants(matching: .any)["detail.steps"].label, "Steps, 1 of 3 done")
     }
 
     @MainActor
@@ -50,24 +49,23 @@ final class ListDocumentUITests: XCTestCase {
         let disclosure = app.buttons["Subtasks of Book the ryokan"]
         reveal(disclosure, in: app)
         disclosure.tap()
-        reveal(app.buttons["list.select"], in: app)
-        app.buttons["list.select"].tap()
-        app.waitForScreen("screen.select")
-        app.buttons["select.all"].tap()
-        XCTAssertTrue(app.staticTexts["5 selected"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "select.row")
-            .matching(NSPredicate(format: "label == %@", "Email Kasuga about the tatami room")).firstMatch.exists)
-        app.buttons["select.done"].tap()
-        app.waitForScreenToClose("screen.select")
+        app.pickFromMenu("list.options", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "The page itself selects")
+        XCTAssertFalse(app.buttons["Email Kasuga about the tatami room"].exists, "A folded subtask isn't there to pick")
+        let parent = app.buttons["Book the ryokan"]
+        for _ in 0..<6 where !parent.isHittable { app.swipeUp() }
+        parent.tap()
+        XCTAssertTrue(app.staticTexts["1 selected"].waitForExistence(timeout: 5))
+        app.buttons["select.done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["select.count"].waitForNonExistence(timeout: 5))
         reveal(disclosure, in: app)
         disclosure.tap()
-        reveal(app.buttons["list.select"], in: app)
-        app.buttons["list.select"].tap()
-        app.waitForScreen("screen.select")
-        app.buttons["select.all"].tap()
-        XCTAssertTrue(app.staticTexts["7 selected"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "select.row")
-            .matching(NSPredicate(format: "label == %@", "Compare Gion vs Arashiyama")).firstMatch.exists)
+        app.pickFromMenu("list.options", "Select tasks")
+        let child = app.buttons["Email Kasuga about the tatami room"]
+        for _ in 0..<6 where !child.isHittable { app.swipeUp() }
+        child.tap()
+        XCTAssertTrue(app.staticTexts["1 selected"].waitForExistence(timeout: 5), "Shown, a subtask is picked like any task")
+        XCTAssertFalse(app.screen("screen.taskDetail").exists)
     }
 
     @MainActor
@@ -91,7 +89,6 @@ final class ListDocumentUITests: XCTestCase {
         XCTAssertTrue(field.exists, "Return keeps the entry field available")
         snapshot(app, "list-inline-entry")
 
-        app.terminate()
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
 
@@ -168,7 +165,6 @@ final class ListDocumentUITests: XCTestCase {
         reveal(nextNote, in: app)
         snapshot(app, "\(prefix)-section-collapsed")
 
-        app.terminate()
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         reveal(heading, in: app)
@@ -183,28 +179,26 @@ final class ListDocumentUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Get passport photos"].exists)
         snapshot(app, "\(prefix)-subtasks-expanded")
 
-        reveal(app.buttons["list.select"], in: app)
-        app.buttons["list.select"].tap()
-        app.waitForScreen("screen.select")
-        app.buttons["select.all"].tap()
-        XCTAssertTrue(app.staticTexts["3 selected"].waitForExistence(timeout: 5))
-        let selectedRows = app.descendants(matching: .any).matching(identifier: "select.row")
-        for text in ["Before we go", "Bring the travel folder.", "In Kyoto", nextNoteText, "Get passport photos"] {
-            XCTAssertFalse(selectedRows.matching(NSPredicate(format: "label == %@", text)).firstMatch.exists,
-                           "Bulk selection must contain open tasks only")
-        }
+        app.pickFromMenu("list.options", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5))
+        // Only tasks select: a note or a heading tapped stays as it is.
+        let prose = app.staticTexts["Bring the travel folder."]
+        if prose.exists, prose.isHittable { prose.tap() }
+        XCTAssertTrue(app.staticTexts["0 selected"].exists, "Bulk selection must contain open tasks only")
         snapshot(app, "\(prefix)-tasks-only-selection")
-        app.buttons["select.done"].tap()
-        app.waitForScreenToClose("screen.select")
+        app.buttons["select.done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["select.count"].waitForNonExistence(timeout: 5))
 
-        app.terminate()
         app.launchEnvironment["OpenlistOpenRoute"] = "list:Travel notes"
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
         let note = app.staticTexts["Keep the train confirmation here."]
         reveal(note, in: app)
         XCTAssertFalse(app.staticTexts["Nothing here yet"].exists, "Prose is document content even without tasks")
-        XCTAssertFalse(app.buttons["list.select"].isEnabled)
+        app.buttons["list.options"].tap()
+        XCTAssertTrue(app.buttons["Select tasks"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Select tasks"].isEnabled)
+        app.dismissMenu()
         snapshot(app, "\(prefix)-paragraph-only")
     }
 

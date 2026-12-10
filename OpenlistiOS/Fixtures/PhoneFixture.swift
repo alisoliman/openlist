@@ -40,15 +40,39 @@ enum PhoneFixture {
         let today = calendar.startOfDay(for: now)
         guard let standup = calendar.date(bySettingHour: 9, minute: 30, second: 0, of: today),
               let sync = calendar.date(bySettingHour: 14, minute: 0, second: 0, of: today) else { return [] }
-        return [
+        return busyDay(today, calendar: calendar) + [
             FixedBusyTime(id: "fixture-team-standup", title: "Team standup", start: standup,
                           end: standup.addingTimeInterval(15 * 60),
                           location: links ? "https://us02web.zoom.us/j/81234567890?pwd=Q2F0Y2hVcA" : "Video call",
-                          calendarTitle: "Work"),
+                          calendarTitle: "Work", colorHex: 0xF07A3A),
             FixedBusyTime(id: "fixture-design-sync", title: "Design sync", start: sync, end: sync.addingTimeInterval(3600),
                           location: links ? "https://teams.microsoft.com/meet/38291045672?p=Xk2Lm9QwRt" : "Studio, 3rd floor",
-                          calendarTitle: "Work"),
+                          calendarTitle: "Work", colorHex: 0xF07A3A),
         ]
+    }
+
+    /// A busy day's other meetings, for Today's fold (`TodayEvents`): with
+    /// `OpenlistBusyDay=1` in a review session's launch environment, nine
+    /// more from 08:00 to 18:30. Debug only.
+    private static func busyDay(_ today: Date, calendar: Calendar) -> [FixedBusyTime] {
+        #if DEBUG
+        guard ReviewSession.identifier != nil, ProcessInfo.processInfo.environment["OpenlistBusyDay"] == "1" else { return [] }
+        let meetings: [(Int, Int, Int, String, UInt32)] = [
+            (8, 0, 30, "Gym with Jun", 0x2FA37A), (10, 0, 30, "Hiring sync", 0xD8457A),
+            (11, 0, 45, "1:1 with Mika", 0xF07A3A), (12, 30, 60, "Lunch with Ren", 0x2FA37A),
+            (13, 15, 30, "Vendor call", 0xF07A3A), (15, 30, 30, "Roadmap review", 0xF07A3A),
+            (16, 15, 45, "Interview: iOS engineer", 0xD8457A), (17, 15, 30, "Pick up the dry cleaning", 0x3A86F0),
+            (18, 30, 90, "Dinner at Kikunoi", 0x2FA37A),
+        ]
+        return meetings.compactMap { hour, minute, length, title, color in
+            guard let start = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today) else { return nil }
+            return FixedBusyTime(id: "fixture-busy-\(hour)-\(minute)", title: title, start: start,
+                                 end: start.addingTimeInterval(Double(length) * 60), location: nil,
+                                 calendarTitle: "Work", colorHex: color)
+        }
+        #else
+        return []
+        #endif
     }
 
     struct Seeded {
@@ -109,7 +133,7 @@ enum PhoneFixture {
 
             let kyoto = store.createList(title: "Weekend in Kyoto", icon: "🗻", accent: .violet, in: section)
             let home = store.createList(title: "Home", icon: "🏡", accent: .green, in: section)
-            let reading = store.createList(title: "Reading", icon: "📚", accent: .amber, in: section)
+            let reading = store.createList(title: "Reading", icon: "📚", accent: .teal, in: section)
             let q3 = store.createList(title: "Q3 planning", icon: "💼", accent: .blue, in: section)
             let hiring = store.createList(title: "Hiring loop", icon: "🎯", accent: .pink, in: section)
 
@@ -137,11 +161,15 @@ enum PhoneFixture {
                 return block
             }
 
-            // Inbox: six captures, newest first, 2 hours to 4 days old.
-            for (title, hours) in [("Send Jun the photos from Nara", 2), ("Cancel the gym trial before it renews", 5),
-                                   ("Call the dentist back about the crown", 24), ("Look into a standing desk for the study", 48),
-                                   ("Return the library books", 72), ("Gift ideas for Mika’s birthday", 96)] {
-                task(title, in: inbox, created: now.addingTimeInterval(-Double(hours) * 3600))
+            // Inbox: six captures, newest first, 2 hours to 4 days old, each
+            // with where it came from, as the Inbox says it.
+            for (title, hours, source) in [("Send Jun the photos from Nara", 2, TaskSource.shareSheet()),
+                                           ("Cancel the gym trial before it renews", 5, .voice),
+                                           ("Call the dentist back about the crown", 24, .quickCapture),
+                                           ("Look into a standing desk for the study", 48, .shareSheet()),
+                                           ("Return the library books", 72, .voice),
+                                           ("Gift ideas for Mika’s birthday", 96, .quickCapture)] {
+                task(title, in: inbox, created: now.addingTimeInterval(-Double(hours) * 3600)).source = source
             }
 
             // Weekend in Kyoto: 7 open, "1 done".
@@ -149,8 +177,15 @@ enum PhoneFixture {
             let ryokan = task("Book the ryokan", in: kyoto, labels: [travel], starred: true)
             subtask("Compare Gion vs Arashiyama", of: ryokan)
             subtask("Email Kasuga about the tatami room", of: ryokan)
-            subtask("Pay the ryokan deposit", of: ryokan, due: at(18), timed: true)
-            task("Reserve the Nishiki market tour", in: kyoto, due: day(-2), labels: [travel, food])
+            // This evening's: Today's Tonight (`Block.isEvening`).
+            subtask("Pay the ryokan deposit", of: ryokan, due: at(18), timed: true).eveningChosen = true
+            // What the ryokan's card shows: its day, a deadline and a note.
+            ryokan.dueDate = day(1)
+            ryokan.deadline = day(5)
+            ryokan.note = "Ask for a room with a garden view. They hold it for a week."
+            // Planned for Monday and due today: the row's one red.
+            let tour = task("Reserve the Nishiki market tour", in: kyoto, due: day(-2), labels: [travel, food])
+            tour.deadline = today
             let planters = task("Ask Mika to water the planters", in: kyoto, due: day(0))
             var everyWednesday = Recurrence.weekly
             everyWednesday.weekdays = [calendar.component(.weekday, from: today)]
@@ -164,10 +199,18 @@ enum PhoneFixture {
             task("Order new water filters", in: home, due: at(16, 30), timed: true, estimate: 10)
             task("Book the boiler service", in: home, due: day(9))
             task("Try the new ramen place", in: home)
+            // Done long ago (below): a capture about the dentist or a desk
+            // is suggested Home.
+            task("Book the dentist checkup", in: home)
+            task("Pay the dentist", in: home)
+            task("Assemble the standing desk", in: home)
 
             // Reading: 2 open.
             task("Finish The Overstory", in: reading, starred: true)
             task("Start Piranesi", in: reading)
+            // Done long ago, as the Home ones below: what the Inbox's
+            // suggestions read, so a capture about the library points here.
+            task("Return the overdue library book", in: reading)
 
             // Q3 planning: 4 open.
             let okrs = task("Draft Q3 OKRs", in: q3, labels: [focus], estimate: 90)
@@ -186,6 +229,8 @@ enum PhoneFixture {
                  created: at(17, 42, dayOffset: -2))
             task("Update the design role scorecard", in: hiring, due: at(13), timed: true, estimate: 30)
             task("Schedule the panel for Tomás", in: hiring, due: day(5))
+            // Someday: no day yet, on purpose, as Lists' Someday chip finds.
+            task("Write the interviewers' onboarding guide", in: hiring).somedayChosen = true
 
             seeded = Seeded(kyoto: kyoto, home: home, reading: reading, q3: q3, hiring: hiring, draftOKRs: okrs)
         }
@@ -205,6 +250,11 @@ enum PhoneFixture {
         }
 
         // Done: yesterday's subtask, and today's two ("2 done today").
+        // Done five months ago, before the activity's twelve weeks, so they
+        // count only as what the Inbox suggests from.
+        for title in ["Return the overdue library book", "Book the dentist checkup", "Pay the dentist", "Assemble the standing desk"] {
+            complete(tasks[title], at: at(10, 0, dayOffset: -150), in: store)
+        }
         complete(tasks["Compare Gion vs Arashiyama"], at: at(19, 10, dayOffset: -1), in: store)
         complete(tasks["Reply to Kasuga about the tatami room"], at: at(8, 28), in: store)
         complete(tasks["Standup notes"], at: at(9, 46), in: store,

@@ -25,7 +25,7 @@ enum NXEditor {
     static let heading2PointSize: CGFloat = 15.5
     /// 600 13.8/1.45, a Next extra the design has no line for.
     static let heading3PointSize: CGFloat = 13.8
-    static let codePointSize: CGFloat = 12.5
+    static let codePointSize: CGFloat = 14
     /// A numbered item's ordinal, in SF Mono beside the item's text.
     static let ordinalPointSize: CGFloat = 12.5
     /// Heading 1's letter-spacing, −0.01em.
@@ -102,37 +102,23 @@ enum NXEditor {
     nonisolated static let ink = inkColor(1)
     /// Text lines, quotes and notes: quieter than a task's title, but
     /// strong enough to read comfortably in long runs, about 7:1 on paper.
-    /// `NX.textSecondary` is this colour.
+    /// `NX.textSecondary` is the 2030 secondary, a step lighter.
     nonisolated static let secondaryInk = inkColor(light: 0.8, dark: 0.78)
     /// What a line shows before it's written, about 3:1 on paper, as
     /// `NX.textQuaternary`.
-    nonisolated static let placeholderInk = inkColor(light: 0.5, dark: 0.42)
+    nonisolated static let placeholderInk = inkColor(light: 0.61, dark: 0.54)
     /// Completed task text.
-    nonisolated static let completedInk = inkColor(0.42)
+    nonisolated static let completedInk = inkColor(light: 0.61, dark: 0.54)
     /// The strike through completed task text.
     nonisolated static let strikeInk = inkColor(0.36)
 
-    /// Next's hues, for the document's caret and links when the settings
-    /// choose one over Neutral's `ink`. `NextAccent.editorColor` picks it.
-    /// Honey's words, `NX.honeyText`: the caret and links read at 4.5:1 (7:1
-    /// with Increase Contrast) where its fill wouldn't in dark mode.
-    nonisolated static let accentHoney = NSColor(name: nil) { appearance in
-        let hex: UInt32 = switch NXContrast.match(appearance) {
-        case (true, false): 0xD0A963
-        case (true, true): 0xE9D6B5
-        case (false, true): 0x57431E
-        case (false, false): 0x795D2A
-        }
-        return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                       blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
     nonisolated static let accentViolet = NSColor(srgbRed: 0x7C / 255, green: 0x4D / 255, blue: 0xF0 / 255, alpha: 1)
     nonisolated static let accentBlue = NSColor(srgbRed: 0x2F / 255, green: 0x6F / 255, blue: 0xE0 / 255, alpha: 1)
     nonisolated static let accentGreen = NSColor(srgbRed: 0x1F / 255, green: 0x8A / 255, blue: 0x6D / 255, alpha: 1)
     nonisolated static let accentOrange = NSColor(srgbRed: 0xC2 / 255, green: 0x53 / 255, blue: 0x2B / 255, alpha: 1)
 
-    /// `NX.ink` (#17161A, #F1EFEC in dark mode) at `alpha`.
-    private nonisolated static func inkColor(_ alpha: CGFloat) -> NSColor {
+    /// `NX.ink` (#111214, #F4F4F6 in dark mode) at `alpha`.
+    nonisolated static func inkColor(_ alpha: CGFloat) -> NSColor {
         inkColor(light: alpha, dark: alpha)
     }
 
@@ -145,13 +131,13 @@ enum NXEditor {
         NSColor(name: nil) { appearance in
             switch NXContrast.match(appearance) {
             case (true, false):
-                NSColor(srgbRed: 0xF1 / 255, green: 0xEF / 255, blue: 0xEC / 255, alpha: dark)
+                NSColor(srgbRed: 0xF4 / 255, green: 0xF4 / 255, blue: 0xF6 / 255, alpha: dark)
             case (true, true):
                 NSColor(srgbRed: 1, green: 1, blue: 1, alpha: NXContrast.increasedAlpha(dark))
             case (false, true):
                 NSColor(srgbRed: 0, green: 0, blue: 0, alpha: NXContrast.increasedAlpha(light))
             case (false, false):
-                NSColor(srgbRed: 0x17 / 255, green: 0x16 / 255, blue: 0x1A / 255, alpha: light)
+                NSColor(srgbRed: 0x11 / 255, green: 0x12 / 255, blue: 0x14 / 255, alpha: light)
             }
         }
     }

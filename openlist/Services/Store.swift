@@ -69,6 +69,9 @@ final class Store {
     /// back, reported with ``reportRolledBack(_:)``, leaves nothing a save
     /// would bring back.
     private(set) var persistenceErrorIsRetryable = false
+    /// How many saves have failed: each one, even in the same words as the
+    /// last, so a notice dismissed for those words shows again.
+    private(set) var failedSaves = 0
     var editorNotice: String?
     /// Why the last export, Copy as Markdown, cover change, image or file,
     /// Duplicate, move, Copy Content and Subtasks or paste failed, or, on the
@@ -144,11 +147,18 @@ final class Store {
         return block
     }
 
-    func allLists(includeArchived: Bool = false) -> [TaskList] {
+    /// The lists, without archived ones unless asked. Meetings' notes
+    /// waiting in the Inbox aren't lists to capture into, pick, speak, index
+    /// or show in widgets until they're filed, so they're left out too unless
+    /// `includeWaitingMeetings` asks for them (the Inbox, export, sorting).
+    func allLists(includeArchived: Bool = false, includeWaitingMeetings: Bool = false) -> [TaskList] {
         let descriptor = FetchDescriptor<TaskList>(sortBy: [SortDescriptor(\.sortIndex)])
         let lists = (try? context.fetch(descriptor)) ?? []
         let hierarchy = ListHierarchy(lists)
-        return lists.filter { includeArchived ? hierarchy.availableIDs.contains($0.id) : hierarchy.activeIDs.contains($0.id) }
+        return lists.filter {
+            (includeArchived ? hierarchy.availableIDs.contains($0.id) : hierarchy.activeIDs.contains($0.id))
+                && (includeWaitingMeetings || !$0.waitsInInbox)
+        }
     }
 
     func listHierarchy() -> ListHierarchy {
@@ -161,7 +171,7 @@ final class Store {
         do { try persistChanges() } catch { persistenceError = error.localizedDescription; return nil }
         let child = TaskList()
         child.parentListID = parent.id
-        child.sortIndex = (allLists(includeArchived: true).map(\.sortIndex).max() ?? 0) + BlockTree.indexStep
+        child.sortIndex = (allLists(includeArchived: true, includeWaitingMeetings: true).map(\.sortIndex).max() ?? 0) + BlockTree.indexStep
         context.insert(child)
         log(.listCreated, title: child.displayTitle, list: child)
         do { try persistChanges(); return child }
@@ -324,7 +334,7 @@ final class Store {
         in section: SidebarSection? = nil
     ) -> TaskList {
         let list = TaskList(title: title, icon: icon, accent: accent)
-        let existing = allLists(includeArchived: true)
+        let existing = allLists(includeArchived: true, includeWaitingMeetings: true)
         list.sortIndex = (existing.map(\.sortIndex).max() ?? 0) + BlockTree.indexStep
 
         let target = section ?? defaultSection()
@@ -412,7 +422,7 @@ final class Store {
         // The default section is the fallback every new list is filed into, so
         // it has to survive.
         guard !section.isDefault else { return }
-        for list in allLists(includeArchived: true) where list.sectionID == section.id {
+        for list in allLists(includeArchived: true, includeWaitingMeetings: true) where list.sectionID == section.id {
             list.sectionID = nil
             // Deliberately still pinned: the user removed a grouping, not the
             // lists inside it.
@@ -484,6 +494,7 @@ final class Store {
                 uncommittedActivityIDs.formUnion(events.map(\.id))
                 for event in events { context.delete(event) }
                 context.processPendingChanges()
+                failedSaves += 1
                 throw error
             }
         }

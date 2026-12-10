@@ -54,7 +54,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         app.type("Renew the passport", into: field)
-        app.screen("screen.capture").buttons["Cancel"].tap()
+        app.swipeCaptureDown()
         let keep = app.buttons["Keep for later"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Discard"].exists)
@@ -75,7 +75,8 @@ final class NavigationUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
         app.buttons["Write interview feedback for Priya"].tap()
         app.waitForScreen("screen.taskDetail")
-        app.buttons["detail.history"].tap()
+        app.buttons["detail.more"].tap()
+        app.buttons["Task history"].tap()
         app.waitForScreen("screen.taskHistory")
         app.buttons["history.activity"].tap()
         app.waitForScreen("screen.activity")
@@ -85,15 +86,15 @@ final class NavigationUITests: XCTestCase {
         app.waitForScreen("screen.taskDetail")
     }
 
-    /// A task opened from Working pushes over the timer, and Back comes back
+    /// A task opened from Focus pushes over the timer, and Back comes back
     /// to it rather than to the tab underneath.
     func testWorkingKeepsItsOwnStack() {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "working"])
         app.launch()
         app.waitForScreen("screen.working", timeout: 20)
-        app.buttons["Task details"].firstMatch.tap()
+        app.buttons["focus.task"].firstMatch.tap()
         app.waitForScreen("screen.taskDetail")
-        app.buttons["Back to Working"].tap()
+        app.buttons["Back to Focus"].tap()
         app.waitForScreen("screen.working")
         app.buttons["working.close"].firstMatch.tap()
         app.waitForScreenToClose("screen.working")
@@ -116,16 +117,14 @@ final class NavigationUITests: XCTestCase {
     /// The system ending the app in the background puts it back where it
     /// was: the tab and the page on its stack.
     func testThePlaceComesBackAfterTheSystemEndsTheApp() {
-        let app = XCUIApplication.reviewSession(environment: ["OpenlistRestoresPlace": "1"])
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistRestoresPlace": "1"], preservingSystemScene: true)
         app.launch()
         app.waitForScreen("screen.today", timeout: 20)
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
         app.buttons["Weekend in Kyoto"].firstMatch.tap()
         app.waitForScreen("screen.list")
-        XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 10) || app.state == .runningBackground)
-        app.terminate()
+        app.terminateAfterGoingHome()
         app.launch()
         app.waitForScreen("screen.list", timeout: 20)
         XCTAssertTrue(app.dock("lists").exists || app.buttons["Back to Lists"].exists)

@@ -17,9 +17,27 @@ struct FixtureTests {
         #expect(lists.map(\.title) == ["Weekend in Kyoto", "Home", "Reading", "Q3 planning", "Hiring loop"])
         #expect(lists.map(\.icon) == ["🗻", "🏡", "📚", "💼", "🎯"])
         let open = lists.map { list in phone.store.blocks(inList: list.id).filter { $0.isTask && !$0.isCompleted }.count }
-        #expect(open == [7, 3, 2, 4, 3])
+        // Hiring's fourth is set aside for someday: open, and counted.
+        #expect(open == [7, 3, 2, 4, 4])
         #expect(Set(phone.store.allLabels().map(\.name)) == ["travel", "focus", "food"])
         #expect(phone.env.settings.firstWeekday == 2)
+    }
+
+    /// The Mac's review sample (`SampleData`) is this library: the same
+    /// lists, glyphs and colours, so both apps' captures show one library.
+    /// No list wears the amber, which reads as the app's own honey.
+    @Test func macSampleHasTheFixturesListsInTheirColours() throws {
+        let phone = try TestPhone(seeded: true)
+        let mac = try TestLibrary()
+        SampleData.seed(into: mac.store, now: TestClock.mockupNow)
+        func lists(_ store: Store) -> [String] {
+            store.allLists().filter { !$0.isSystemInbox }.map { "\($0.icon) \($0.title) \($0.accent.rawValue)" }
+        }
+        #expect(lists(phone.store) == ["🗻 Weekend in Kyoto violet", "🏡 Home green", "📚 Reading teal",
+                                       "💼 Q3 planning blue", "🎯 Hiring loop pink"])
+        #expect(lists(mac.store) == lists(phone.store))
+        func labels(_ store: Store) -> [String] { store.allLabels().map { "\($0.name) \($0.accent.rawValue)" }.sorted() }
+        #expect(labels(mac.store) == labels(phone.store))
     }
 
     @Test func inboxHoldsSixCapturesAgedAsTheMockup() throws {
@@ -30,13 +48,14 @@ struct FixtureTests {
         #expect(tasks.map { CompactText.age(of: $0.createdAt, now: TestClock.mockupNow) } == ["2h", "5h", "1d", "2d", "3d", "4d"])
     }
 
-    /// "2 of 13 done": 11 open, 3 of them late, and two done today.
+    /// "2 of 11 done": 9 open, 3 of them late, and two done today; the two
+    /// flagged alone aren't Today's.
     @Test func todayHasTheMockupsTasks() throws {
         let phone = try TestPhone(seeded: true)
         let tasks = try phone.container.mainContext.fetch(FetchDescriptor<Block>()).filter { phone.store.block(id: $0.id) != nil }
         let agenda = TodayAgenda(tasks: tasks.filter(\.isTask), now: TestClock.mockupNow, order: .schedule)
         #expect(agenda.progress.done == 2)
-        #expect(agenda.progress.total == 13)
+        #expect(agenda.progress.total == 11)
         #expect(agenda.overdue.map(\.text) == ["Close out Q2 retro actions", "Reserve the Nishiki market tour",
                                                "Fix the dripping bathroom tap"])
         #expect(Set(agenda.starred.map(\.text)) == ["Book the ryokan", "Finish The Overstory"])

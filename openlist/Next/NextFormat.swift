@@ -30,6 +30,20 @@ enum NXFormat {
         dayOffset(Store.nextWeekDay(from: now, calendar: calendar), now: now)
     }
 
+    /// A late due day as the phone and the widgets say it, "3d late"
+    /// (`CompactText.due`), so overdue reads the same on both; nil for today
+    /// or later.
+    static func late(_ date: Date, now: Date = .now) -> String? {
+        let offset = dayOffset(date, now: now)
+        return offset < 0 ? "\(-offset)d late" : nil
+    }
+
+    /// A late day in words, for VoiceOver: "3 days late", "1 day late".
+    static func spokenLate(_ date: Date, now: Date = .now) -> String? {
+        let days = -dayOffset(date, now: now)
+        return days > 0 ? (days == 1 ? "1 day late" : "\(days) days late") : nil
+    }
+
     /// "Today", "Tomorrow", "Yesterday", "Fri 25" within the week, else "3 Oct".
     static func dueLabel(_ date: Date?, now: Date = .now) -> String {
         guard let date else { return "No date" }
@@ -109,6 +123,15 @@ enum NXFormat {
             .joined(separator: " · ")
     }
 
+    /// A typed when, as the type box's chip reads it: an evening as the
+    /// date panel names it ("Tonight", "Tomorrow evening"), any other day
+    /// as `typedSchedule`; then the repeat. Nil for one with no day.
+    static func typedWhen(_ when: TaskWhen, repeat rule: String? = nil, now: Date = .now) -> String? {
+        guard let date = when.date else { return nil }
+        guard when.isEvening else { return typedSchedule(date, includesTime: when.includesTime, repeat: rule, now: now) }
+        return ([when.description(now: now)] + [rule].compactMap(\.self)).joined(separator: " · ")
+    }
+
     /// How long ago, in the unit a person would use: "just now", "5 min
     /// ago", "3 h ago", then calendar days, so a task done yesterday
     /// morning reads "yesterday" this evening rather than "2 days ago".
@@ -124,11 +147,16 @@ enum NXFormat {
 
     static func clock(_ date: Date) -> String { MomentText.clock(date) }
 
+    /// What was typed, echoed in a sentence that has only so much room, as
+    /// the command palette's "No actions match …".
     static func short(_ text: String) -> String {
         text.count > 30 ? String(text.prefix(29)) + "…" : text
     }
 
-    static func quoted(_ text: String) -> String { "“\(short(text))”" }
+    /// A task's, list's or file's name, whole, in quotes: the line it sits in
+    /// cuts it to the room it has (Activity's rows, `NXChangeLabel`; the
+    /// tray's two lines), not at a fixed length.
+    static func quoted(_ text: String) -> String { "“\(text)”" }
 
     /// Files kept with a task as the tray names them: "Attached “a.pdf” to
     /// “Task”", or "Attached 3 files to “Task”", counting only those kept.
@@ -196,6 +224,8 @@ struct CaptureParse {
     private static let sources: [(Kind, String)] = [
         (.label, #"(?<!\S)#[\p{L}0-9_-]+"#),
         (.priority, #"!(?:high|med|medium|low|[1-3])\b"#),
+        // A `!` on its own is the flag (PhoneCapture, MacCapture's hint bar).
+        (.priority, #"(?<!\S)!(?!\S)"#),
         (.estimate, #"~\d+\s?(?:m|min|h)\b"#),
     ]
 
@@ -355,6 +385,10 @@ struct CaptureParse {
         }
     }
 
+    /// Whether the text flags the task: a `!` on its own, or a priority
+    /// token, which now reads as the flag.
+    var isFlagged: Bool { first(.priority) != nil }
+
     /// Minutes from `~45m`/`~2h`, capped at the store's four-week limit so a huge number can't overflow.
     var estimateMinutes: Int? {
         guard let raw = first(.estimate)?.raw else { return nil }
@@ -369,12 +403,75 @@ struct CaptureParse {
     func snapshot(dueToday: Bool = false, labels extra: [String] = []) -> CaptureSnapshot {
         CaptureSnapshot(
             title: title,
-            date: schedule?.date ?? (dueToday ? NXFormat.day(offset: 0) : nil),
+            date: schedule?.isSomeday == true ? nil : schedule?.date ?? (dueToday ? NXFormat.day(offset: 0) : nil),
             includesTime: schedule?.includesTime ?? false,
             recurrence: schedule?.recurrence,
             labels: Array(Set(labels + extra)).sorted(),
             priority: priority ?? .none,
-            estimateMinutes: estimateMinutes ?? 0)
+            estimateMinutes: estimateMinutes ?? 0,
+            isSomeday: schedule?.isSomeday ?? false,
+            isEvening: schedule?.isEvening ?? false,
+            isFlagged: isFlagged)
+    }
+
+    /// When the text plans the task, in words, as PhoneCapture's understood
+    /// line shows it: "Monday 7 December, 09:00", "Tonight", "Someday"; nil
+    /// when it names no day.
+    func understood(now: Date = .now, calendar: Calendar = .current) -> String? {
+        schedule?.when?.description(now: now, calendar: calendar)
+    }
+
+    // MARK: List completion
+
+    /// The `@` word being typed and the lists it could name, as PhoneCapture
+    /// offers "Home" and "Home office" for `@Ho`.
+    struct ListCompletion: Equatable {
+        /// The `@` and what follows it, up to the cursor.
+        let range: Range<String.Index>
+        /// What's typed after the `@`.
+        let query: String
+        /// Lists whose name, or a word of it, starts with `query`; those
+        /// whose name does first, then in the order given.
+        let matches: [UUID]
+    }
+
+    /// The `@` word that ends at `cursor` (the end of `text` when nil), after
+    /// a space or the start, and the `lists` it could name, ignoring case and
+    /// accents. A name may have spaces, so "@Home of" still completes "Home
+    /// office". Nil when there's no such word or nothing matches.
+    static func listCompletion(in text: String, cursor: String.Index? = nil,
+                               lists: [(id: UUID, name: String)]) -> ListCompletion? {
+        let end = cursor ?? text.endIndex
+        let before = text[..<end]
+        var search = before.endIndex
+        while let at = before[..<search].lastIndex(of: "@") {
+            search = at
+            guard at == before.startIndex || before[before.index(before: at)].isWhitespace else { continue }
+            let query = String(before[before.index(after: at)...])
+            guard !query.contains(where: \.isNewline) else { return nil }
+            func folded(_ text: String) -> String {
+                text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            }
+            let typed = folded(query)
+            let named = lists.filter { folded($0.name).hasPrefix(typed) }
+            let worded = lists.filter { list in
+                !named.contains { $0.id == list.id }
+                    && folded(list.name).split(whereSeparator: \.isWhitespace).contains { $0.hasPrefix(typed) }
+            }
+            let matches = (named + worded).map(\.id)
+            guard !matches.isEmpty else { return nil }
+            return ListCompletion(range: at..<end, query: query, matches: matches)
+        }
+        return nil
+    }
+
+    /// `text` with the completion's `@` word replaced by `@name` and a space,
+    /// so typing carries on after it.
+    static func completing(_ completion: ListCompletion, with name: String, in text: String) -> String {
+        var result = text
+        let after = completion.range.upperBound < text.endIndex && text[completion.range.upperBound].isWhitespace
+        result.replaceSubrange(completion.range, with: "@" + name + (after ? "" : " "))
+        return result
     }
 
     /// The capture card's chips for `preview`, what this text saves, as the

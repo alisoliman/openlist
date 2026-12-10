@@ -22,7 +22,12 @@ struct MenuBarView: View {
         let style = env.workbench.style
         let due = dueTasks
         VStack(alignment: .leading, spacing: 0) {
+            if let focus = env.workbench.focus {
+                focusRow(focus)
+                hairline
+            }
             captureRow
+            meetingRow
             hairline
 
             if due.isEmpty {
@@ -51,6 +56,78 @@ struct MenuBarView: View {
         .tint(style.controlTint)
     }
 
+    /// Focus shrunk to the menu bar: its task and clock, Pause, and the
+    /// way back to the full window.
+    private func focusRow(_ focus: NXFocus) -> some View {
+        let workbench = env.workbench
+        let title = env.store.block(id: focus.taskID)?.displayTitle ?? "Focus"
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.ink).lineLimit(1)
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let clock = focus.clock(at: context.now)
+                    Text("\(Pomodoro.clock(clock.remaining(at: context.now))) · \(clock.phase == .focus ? "round \(clock.round) of \(Pomodoro.rounds)" : "break")")
+                        .font(.system(size: NXType.callout).monospacedDigit())
+                        .foregroundStyle(NX.textSecondary)
+                        .contentTransition(NXMotion.number(workbench.style))
+                }
+            }
+            Spacer(minLength: 4)
+            Button { workbench.toggleFocusPause() } label: {
+                Image(systemName: focus.isRunning ? "pause.fill" : "play.fill").font(.system(size: NXGlyph.chip))
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(NXIconButtonStyle(size: 28, radius: 8))
+            .help(focus.isRunning ? "Pause" : "Resume")
+            .accessibilityLabel(focus.isRunning ? "Pause" : "Resume")
+            Button {
+                workbench.expandFocus()
+                openWindow(id: WindowID.main)
+                NSApp.activate(ignoringOtherApps: true)
+                dismiss()
+            } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: NXGlyph.chip))
+            }
+            .buttonStyle(NXIconButtonStyle(size: 28, radius: 8))
+            .help("Open Focus")
+            .accessibilityLabel("Open Focus")
+        }
+        .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 8))
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Record meeting, or the one recording and Stop.
+    private var meetingRow: some View {
+        let meeting = env.workbench.meeting
+        return Button {
+            if meeting.isActive { meeting.stop() } else { meeting.start() }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: meeting.isActive ? "stop.circle" : "waveform")
+                    .font(.system(size: NXType.body))
+                    .foregroundStyle(meeting.isActive ? NX.deadline : NX.textSecondary)
+                    .frame(width: 15)
+                if case let .recording(since) = meeting.phase {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text("Stop recording · " + Pomodoro.clock(max(0, context.now.timeIntervalSince(since)).rounded(.down)))
+                            .font(.system(size: NXType.body).monospacedDigit())
+                    }
+                } else {
+                    Text(meeting.phase == .summarising ? "Summarising the meeting…" : meeting.isActive ? "Stop recording" : "Record meeting")
+                        .font(.system(size: NXType.body))
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.035), radius: 9,
+                                        padding: EdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10),
+                                        foreground: NX.ink, hoverForeground: NX.ink))
+        .disabled(meeting.phase == .summarising)
+        .padding(.horizontal, 6)
+        .padding(.bottom, 6)
+    }
+
     /// The design's add row (`NXAddRow`), opening Quick Add.
     private var captureRow: some View {
         Button {
@@ -73,7 +150,7 @@ struct MenuBarView: View {
         // Named as File ▸ Quick Add…, which it opens. The key only while it
         // opens capture from any app: off, or held by another app, it would
         // promise a key that does nothing.
-        .help(QuickCaptureHotKey.shared.isRegistered ? "Quick Add (⇧⌥Space)" : "Quick Add")
+        .help(QuickCaptureHotKey.shared.isRegistered ? "Quick Add (⌃Space)" : "Quick Add")
         .padding(6)
     }
 
@@ -158,7 +235,7 @@ struct MenuBarView: View {
     }
 
     private var hairline: some View {
-        NXHairline(NX.ink(0.08))
+        NXHairline(NX.border)
     }
 
     private var activeOpenTasks: [Block] {
@@ -246,12 +323,14 @@ struct MenuBarTaskRow: View {
         .onHover { hovering = $0 }
     }
 
-    /// The rows' own time and due chips (`NXRowChips`): a time stays grey
-    /// all day beside the darker Today, and only an earlier day reads as late.
+    /// The rows' own priority meter and due chip (`NXRowChips`): the
+    /// meter is where an open task's priority shows, as its ring doesn't;
+    /// the due chip is its day and time in one, and only an earlier day
+    /// reads as late.
     private var dueChips: [NXChipModel] {
         NXRowChips.chips(for: block, options: NXRowOptions(showList: false),
                          library: NextLibrary(lists: [], sections: [], labels: [], tasks: []), workbench: env.workbench)
-            .filter { $0.id == "time" || $0.id == "due" }
+            .filter { ["priority", "due"].contains($0.id) }
     }
 
     /// As a search hit opens a task: on its list's screen, the Inbox's being

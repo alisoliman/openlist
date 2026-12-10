@@ -937,4 +937,29 @@ try checkWorkCompanion()
 try checkManualMoveFeedback()
 try checkReadOnlyRecovery()
 try checkWorkPresencePolicy()
+
+/// Work a relaunch paused ("Openlist restarted") is still there to resume
+/// after the next relaunch: the first saves it, as a pause in the app does.
+func checkRestartPauseSurvivesAnotherRelaunch() throws {
+    let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
+    let store = Store(context: container.mainContext)
+    store.bootstrap()
+    let suite = UserDefaults(suiteName: "openlist.calendar.runtime.relaunch." + UUID().uuidString)!
+    let source = ExternalCalendarSource(defaults: suite, fixtureBusyTimes: [])
+    let task = Block(kind: .task, text: "Draft Q3 OKRs", listID: store.inboxList()!.id)
+    task.schedulingEstimateMinutes = 90
+    store.context.insert(task)
+    store.save()
+    let first = CalendarCoordinator(store: store, defaults: suite, externalCalendars: source)
+    first.bootstrap(now: date(14, 9), monitorsEnabled: false)
+    check(first.start(task: task, now: date(14, 9)), "work starts before the relaunches")
+    first.tick(now: date(14, 9, 1), checkClockGap: false)
+    let second = CalendarCoordinator(store: store, defaults: suite, externalCalendars: source)
+    second.bootstrap(now: date(14, 10), monitorsEnabled: false)
+    check(second.activeSession == nil && second.resumableTask?.id == task.id, "a relaunch pauses the open work and offers it")
+    let third = CalendarCoordinator(store: store, defaults: suite, externalCalendars: source)
+    third.bootstrap(now: date(14, 11), monitorsEnabled: false)
+    check(third.resumableTask?.id == task.id, "the next relaunch still offers the work the last one paused")
+}
+try checkRestartPauseSurvivesAnotherRelaunch()
 print("Passed \(checks) calendar runtime checks")

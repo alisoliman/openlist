@@ -3,6 +3,7 @@
 //  OpenlistiOS
 //
 
+import AudioToolbox
 import UIKit
 
 /// Haptic feedback from code, for actions that aren't a view's state change:
@@ -21,8 +22,10 @@ final class PhoneHaptics {
         case selection
         /// A star, a hold starting.
         case impact
-        /// An Undo.
+        /// An Undo, or the + dropped.
         case soft
+        /// The + picked up.
+        case rigid
     }
 
     private let isEnabled: () -> Bool
@@ -37,6 +40,22 @@ final class PhoneHaptics {
         self.init { [weak settings] in settings?.playsHaptics ?? false }
     }
 
+    /// How many soft clicks have played, for tests.
+    private(set) var clicks = 0
+
+    /// The soft click a tick lands with (`PhoneComplete`'s step 2): the
+    /// system's quietest tock, which the Ring/Silent switch silences as it
+    /// does every system sound. Off with the Haptics setting, as the tap it
+    /// goes with is.
+    func click() {
+        guard isEnabled() else { return }
+        clicks += 1
+        AudioServicesPlaySystemSound(Self.softClick)
+    }
+
+    /// The keyboard's tock.
+    static let softClick: SystemSoundID = 1104
+
     func play(_ feedback: Feedback) {
         guard isEnabled() else { return }
         lastPlayed = feedback
@@ -47,6 +66,7 @@ final class PhoneHaptics {
         case .selection: UISelectionFeedbackGenerator().selectionChanged()
         case .impact: UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case .soft: UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        case .rigid: UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
         }
     }
 }
