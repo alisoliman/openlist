@@ -976,7 +976,7 @@ private struct NXFreeTimeCard: View {
                 Button { workbench.openFocus(on: task.id) } label: {
                     primaryLabel(symbol: "scope", text: "Focus")
                 }
-                .buttonStyle(NXPressable(.dim))
+                .buttonStyle(NXPressable(.lift))
                 .help("Open Focus")
                 Button { workbench.toggleWorkPause() } label: {
                     Image(systemName: paused ? "play.fill" : "pause.fill").font(.system(size: NXGlyph.row, weight: .medium))
@@ -997,7 +997,7 @@ private struct NXFreeTimeCard: View {
                 Button { workbench.openFocus(on: task.id) } label: {
                     primaryLabel(symbol: "play.fill", text: "Start \(CalendarFreeTime.estimate(minutes))")
                 }
-                .buttonStyle(NXPressable(.dim))
+                .buttonStyle(NXPressable(.lift))
                 .help("Focus on it now")
                 Button { turn += 1 } label: {
                     Image(systemName: "forward.end").font(.system(size: NXGlyph.row, weight: .medium))

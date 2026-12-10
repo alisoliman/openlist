@@ -468,7 +468,8 @@ private struct NXDatePanel: View {
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(NXPressable(.well(21)))
+        // The chosen day, an ink capsule, lifts; the others take a well.
+        .buttonStyle(NXPressable(on ? .lift : .well(21)))
         .help(offset < 7 ? "\(day.formatted(.dateTime.weekday(.wide).day().month(.wide))) (\(offset + 1))" : "")
         .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide))
                             + (busy > 0 ? ", \(busy == 3 ? "3 or more" : "\(busy)") \(busy == 1 ? "thing" : "things") on" : ""))
