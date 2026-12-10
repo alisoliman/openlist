@@ -31,6 +31,8 @@ struct ListsScreen: View {
                 }
             }
             OLPageTitle("Lists")
+                // Pulling the page down searches; VoiceOver has it here.
+                .accessibilityAction(named: "Search") { navigator.openSearch() }
         } content: {
             if env.awaitsFirstImport(library) {
                 OLLoadingState("Getting your lists from iCloud…")

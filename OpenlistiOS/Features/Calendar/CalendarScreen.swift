@@ -31,6 +31,7 @@ private struct CalendarDaysPage: View {
     @Environment(\.showsWorkspaceToolbar) private var showsSidebar
     /// The calendars' busy time, read again only when they reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
+    @Environment(\.olStyle) private var style
 
     var body: some View {
         let navigator = env.navigator
@@ -39,21 +40,24 @@ private struct CalendarDaysPage: View {
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
         let shown = days.map { CalendarDay(day: $0, today: today, now: now, env: env, library: library, meetings: meetings) }
             .filter { $0.isToday || !$0.isEmpty || showsSidebar }
+        let taskIDs = shown.flatMap { $0.tasks.map(\.id) }
         OLScreen(identifier: PhoneRoute.calendar.screenIdentifier, mode: .dashboard) {
-            // ⋯ then +, the + at the trailing edge as the artboards put it
-            // (`PhoneCalendar`, `PhoneLists`).
+            // Only + ("New time block"), as PhoneCalendar draws it: pulling
+            // the page down searches and a left swipe selects, and VoiceOver
+            // has both as the title's actions.
             OLPageBar {
-                HStack(spacing: 8) {
-                    options
-                    // On the iPad's sidebar layout the toolbar's + adds.
-                    if !showsSidebar {
-                        OLRoundButton("plus", label: "New time block", identifier: "calendar.new") {
-                            navigator.open(.capture(CaptureRequest(dueToday: true)))
-                        }
+                // On the iPad's sidebar layout the toolbar's + adds.
+                if !showsSidebar {
+                    OLRoundButton("plus", label: "New time block", identifier: "calendar.new") {
+                        navigator.open(.capture(CaptureRequest(dueToday: true)))
                     }
                 }
             }
             OLPageTitle("Calendar")
+                .accessibilityAction(named: "Search") { navigator.openSearch() }
+                .accessibilityAction(named: "Select tasks") {
+                    env.selection.begin(in: PhoneRoute.calendar.screenIdentifier)
+                }
             Text("Next 7 days · pinch for hours")
                 .font(OLFont.meta)
                 .foregroundStyle(OL.muted)
@@ -67,28 +71,14 @@ private struct CalendarDaysPage: View {
             }
         }
         .environment(\.olRowDensity, .calendar)
+        // A row coming or going moves the page in one animation, its
+        // collapse (`olRow`) and the days under it together.
+        .animation(style.fading(OLStyle.snappy), value: taskIDs)
         .olSelectionScope(PhoneRoute.calendar.screenIdentifier)
+        // Rows done, moved or trashed while picked leave the selection.
+        .onChange(of: taskIDs) { _, ids in env.selection.keep(Set(ids)) }
         .olPullToSearch { navigator.openSearch() }
         .accessibilityAction(named: "Show today’s hours") { navigator.openTimeline(on: nil) }
-    }
-
-    /// The ⋯ menu: Search, which pulling the page down also opens, and
-    /// Select tasks, which a left swipe also starts unless Settings changed it.
-    private var options: some View {
-        let navigator = env.navigator
-        return Menu {
-            Button("Search", systemImage: "magnifyingglass") { navigator.openSearch() }
-                .accessibilityIdentifier("calendar.search")
-            Button("Select tasks", systemImage: "checkmark.circle") {
-                env.selection.begin(in: PhoneRoute.calendar.screenIdentifier)
-            }
-            .accessibilityIdentifier("calendar.select")
-        } label: {
-            OLRoundGlyph(symbol: "ellipsis")
-        }
-        .buttonStyle(OLPressStyle())
-        .accessibilityLabel("More")
-        .accessibilityIdentifier("calendar.options")
     }
 
     private func section(_ day: CalendarDay, calendar: Calendar) -> some View {
@@ -131,7 +121,7 @@ private struct CalendarDaysPage: View {
                 ForEach(day.tasks) { task in
                     PhoneTaskRow(task: task, context: .calendar, agendaDay: day.day)
                         // A row leaving collapses, the rest closing up with it.
-                        .transition(.olRow())
+                        .transition(.olRow(reduceMotion: style.reduceMotion))
                 }
                 if day.isEmpty {
                     Text("Nothing planned")

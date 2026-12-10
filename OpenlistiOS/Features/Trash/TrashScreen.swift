@@ -79,7 +79,7 @@ struct TrashScreen: View {
                             .overlay(alignment: .bottom) { Rectangle().fill(OL.line).frame(height: 1) }
                             // Restored or erased, it collapses as it goes
                             // and the rest close up with it.
-                            .transition(.olRow(slide: style.reduceMotion ? 0 : -80))
+                            .transition(.olRow(slide: -80, reduceMotion: style.reduceMotion))
                     }
                 }
                 .overlay(alignment: .top) { Rectangle().fill(OL.line).frame(height: 1) }

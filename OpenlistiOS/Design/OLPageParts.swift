@@ -443,16 +443,15 @@ struct OLPageRows<Item: Identifiable, Row: View>: View where Item.ID: Equatable 
     private var rows: some View {
         ForEach(items) { item in
             row(item, lined ? .inset(OLMetrics.taskIndent(depth(item))) : .none)
-                .transition(.olRow(slide: style.reduceMotion ? 0 : 70))
+                .transition(.olRow(slide: 70, reduceMotion: style.reduceMotion))
         }
     }
 }
 
 /// A row leaving a page collapses from its foot as it fades, so the rows
 /// below, which close up in the same animation, never pass under it: no
-/// text drawn over text (PLAN.md, "Lists never jump"). The same short
-/// collapse under Reduce Motion, where it only drops the slide: the rows
-/// below close up either way.
+/// text drawn over text (PLAN.md, "Lists never jump"). Under Reduce Motion
+/// it only fades, with no scale or slide.
 struct OLRowCollapse: ViewModifier {
     /// 1 on show, 0 gone.
     let shown: Double
@@ -467,8 +466,9 @@ struct OLRowCollapse: ViewModifier {
 extension AnyTransition {
     /// A page's row: it fades in where it goes, and leaves collapsing as it
     /// fades (`OLRowCollapse`), sliding `slide` points sideways as it goes
-    /// (a done row's 70 to the right).
-    static func olRow(slide: CGFloat = 0) -> AnyTransition {
+    /// (a done row's 70 to the right); under Reduce Motion it only fades.
+    static func olRow(slide: CGFloat = 0, reduceMotion: Bool = false) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
         let collapse = AnyTransition.modifier(active: OLRowCollapse(shown: 0), identity: OLRowCollapse(shown: 1))
         return .asymmetric(insertion: .opacity,
                            removal: slide == 0 ? collapse : collapse.combined(with: .offset(x: slide)))

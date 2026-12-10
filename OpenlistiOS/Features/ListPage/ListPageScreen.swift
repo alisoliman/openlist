@@ -144,6 +144,10 @@ struct ListPageScreen: View {
             }
         }
         .environment(\.olRowDensity, .list)
+        // A row coming or going moves the page in one animation, its
+        // collapse (`olRow`) and everything under it together.
+        .animation(style.fading(OLStyle.snappy),
+                   value: items.map { AnyHashable($0.id) } + page.completed.map { AnyHashable($0.id) })
         // The iPad's keys reach rows not drawn yet, the done ones while their
         // fold is open, whether or not any are open.
         .padRowOrder(Self.rowOrder(items, done: doneOpen ? page.completed : []))
@@ -215,7 +219,7 @@ struct ListPageScreen: View {
                         }
                     }
                     // A row leaving collapses, the rest closing up with it.
-                    .transition(.olRow())
+                    .transition(.olRow(reduceMotion: style.reduceMotion))
                 case let .taskEntry(heading):
                     let headingID = heading.id
                     ListSectionTaskEntry(headingID: headingID, headingTitle: heading.displayTitle,
