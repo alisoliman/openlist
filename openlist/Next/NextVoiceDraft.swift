@@ -196,8 +196,9 @@ final class NXVoiceDraft {
         if trigger == .fn { stop() }
     }
 
-    /// ↵: adds every row. While listening, once what was said is read;
-    /// while it's being read, the rows as they are now.
+    /// ↵: adds every row and everything still being heard. While
+    /// listening, once what was said is read; while Apple Intelligence reads
+    /// it, at once, read a sentence a task without it.
     func addAll() {
         if isListening {
             addsWhenRead = true
@@ -205,9 +206,11 @@ final class NXVoiceDraft {
             return
         }
         if isReading {
-            voice.cancel()
-            pending = ""
-            listeningEnded()
+            addsWhenRead = true
+            // `heard` saves what this reads; a reading not under way yet
+            // saves once it's done.
+            voice.skipReading()
+            return
         }
         save()
     }
@@ -250,10 +253,13 @@ final class NXVoiceDraft {
         case let .failed(failure):
             listeningEnded()
             pending = ""
-            // Nothing more heard over rows already waiting: they wait on.
+            // Nothing more heard over rows already waiting: they wait on,
+            // or are added when ↵ asked for them.
             if failure == .nothingHeard, !rows.isEmpty {
                 voice.dismissFailure()
+                if addsWhenRead { save() }
             } else if failure == .nothingHeard {
+                addsWhenRead = false
                 dismiss(after: 2.5)
             }
         case .idle:

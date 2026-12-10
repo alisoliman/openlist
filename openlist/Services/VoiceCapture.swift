@@ -52,6 +52,7 @@ final class VoiceCapture {
         var transcript: String
         var vocabulary: SpokenCapture.Vocabulary
         var now: Date
+        var splitsSentences = false
     }
 
     /// Which run of listening this is: a new one each start and cancel.
@@ -114,17 +115,25 @@ final class VoiceCapture {
     }
 
     /// Takes what was said now, read the way it is without Apple Intelligence
-    /// (one task, with the list, labels, priority, duration and date said),
-    /// rather than waiting for the model. What it then makes of it is dropped.
-    /// The tasks wait for review, even where they'd be saved at once: Skip
-    /// isn't an Add.
+    /// (one task, or with `splitsSentences` a task a sentence, corrections
+    /// made), rather than waiting for the model. What it then makes of it is
+    /// dropped. The tasks wait for review, even where they'd be saved at
+    /// once: Skip isn't an Add.
     func skipReading() {
         guard isUnderstanding, let reading else { return }
         session.requireReview()
-        finish(VoiceTaskInterpreter.Result(tasks: SpokenCapture.fallback(reading.transcript, vocabulary: reading.vocabulary,
-                                                                         reference: reading.now),
+        finish(VoiceTaskInterpreter.Result(tasks: Self.plainReading(reading.transcript, vocabulary: reading.vocabulary,
+                                                                    reference: reading.now,
+                                                                    splitsSentences: reading.splitsSentences),
                                            usedIntelligence: false),
                run: reading.run)
+    }
+
+    /// What was said, read without Apple Intelligence.
+    static func plainReading(_ transcript: String, vocabulary: SpokenCapture.Vocabulary, reference: Date,
+                             splitsSentences: Bool) -> [SpokenTask] {
+        guard splitsSentences else { return SpokenCapture.fallback(transcript, vocabulary: vocabulary, reference: reference) }
+        return SpokenReading.read(transcript, final: true, vocabulary: vocabulary, reference: reference).tasks.map(\.task)
     }
 
     func preserveForReview() {
@@ -177,12 +186,12 @@ final class VoiceCapture {
                 }, usedIntelligence: false)
             }
         } else {
-            reading = Reading(run: run, transcript: transcript, vocabulary: vocabulary, now: now)
+            reading = Reading(run: run, transcript: transcript, vocabulary: vocabulary, now: now, splitsSentences: splitsSentences)
             result = await (interpreter ?? VoiceTaskInterpreter()).interpret(transcript, vocabulary: vocabulary, reference: now,
                                                                              splitsSentences: splitsSentences)
         }
         #else
-        reading = Reading(run: run, transcript: transcript, vocabulary: vocabulary, now: now)
+        reading = Reading(run: run, transcript: transcript, vocabulary: vocabulary, now: now, splitsSentences: splitsSentences)
         result = await (interpreter ?? VoiceTaskInterpreter()).interpret(transcript, vocabulary: vocabulary, reference: now,
                                                                          splitsSentences: splitsSentences)
         #endif

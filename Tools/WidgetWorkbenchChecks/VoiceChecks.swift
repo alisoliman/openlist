@@ -68,6 +68,27 @@ func runVoiceWorkbenchChecks() async throws {
     check(captured("Voice enter").count == 2 && draft.added?.count == 2, "↵ while listening adds everything once it's read")
     workbench.undoLast()
 
+    // ↵ while what was said is being read adds all of it, the words still
+    // being said when listening stopped included.
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice reading one\nVoice reading two\n~Voice reading three"))
+    draft.stop()
+    check(draft.isReading, "stopped, what was said is being read")
+    draft.addAll()
+    await settle()
+    check(captured("Voice reading").map(\.text).sorted() == ["Voice reading one", "Voice reading three", "Voice reading two"]
+          && draft.added?.count == 3, "↵ while reading adds every row and the sentence that was still being said")
+    workbench.undoLast()
+    // ↵ over rows waiting, with nothing more heard, still adds them.
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice kept one\nVoice kept two"))
+    draft.stop()
+    await settle()
+    draft.start(shortcut, destination: toHome, source: .fixture("   "))
+    draft.addAll()
+    await settle()
+    check(captured("Voice kept").count == 2 && draft.added?.count == 2 && draft.failure == nil,
+          "↵ while saying more over rows waiting, with nothing more heard, adds the rows")
+    workbench.undoLast()
+
     // Escape forgets, and a late callback can't bring it back.
     draft.start(shortcut, destination: toHome, source: .fixture("Voice escaped"))
     let lateStop = draft.voice.listener.onStop
