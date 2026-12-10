@@ -138,6 +138,12 @@ struct MorningWalk: ViewModifier {
     @State private var settling = false
     /// The step whose sheet is up, until it closes.
     @State private var onShow: UUID?
+    /// The step whose sheet is going, until it has: no next step comes up
+    /// in between.
+    @State private var closing: UUID?
+    /// The step's pick, made once its sheet has gone (`onDismiss`), after
+    /// the walk has gone on from it: each step has its own.
+    @State private var followUp = DateSheetFollowUp()
 
     /// The next of `queue` still to walk: an open task, not done or deleted.
     static func next(in queue: [UUID], store: Store) -> UUID? {
@@ -167,21 +173,31 @@ struct MorningWalk: ViewModifier {
         let actions = env.actions
         let paused = Self.isPaused(settling: settling, asksRepeatMove: actions.asksRepeatMove,
                                    repeatMoveIsUp: actions.pendingRepeatMove != nil)
-        content.sheet(item: Binding(get: { paused ? nil : step() },
-                                    // Closed from within (a pick, its tasks
-                                    // gone) or swiped away.
-                                    set: { if $0 == nil, let shown = onShow { walkOn(from: shown) } })) { step in
-            PhoneDateSheet(request: DateSheetRequest(ids: [step.id]), eyebrow: step.position, settling: $settling)
+        content.sheet(item: Binding(get: { paused || closing != nil ? nil : step() },
+                                    // Closed from within (a pick, Cancel, its
+                                    // tasks gone) or swiped away.
+                                    set: { if $0 == nil, closing == nil { closing = onShow } }),
+                      onDismiss: dismissed) { step in
+            PhoneDateSheet(request: DateSheetRequest(ids: [step.id]), eyebrow: step.position, settling: $settling,
+                           followUp: followUp)
                 .environment(env)
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
                 .environment(\.appClock, env.clock)
                 .symbolEffectsRemoved(style.reduceMotion)
                 .onAppear { onShow = step.id }
-                // Gone another way: passed over while showing, or put away
-                // for somewhere else.
-                .onDisappear { walkOn(from: step.id) }
         }
+    }
+
+    /// A step's sheet has gone, however it went (picked, swiped away, passed
+    /// over while showing, put away for somewhere else): the walk goes on
+    /// from it, then its pick is made, which lets the next step come.
+    private func dismissed() {
+        if let shown = closing ?? onShow { walkOn(from: shown) }
+        closing = nil
+        let done = followUp
+        followUp = DateSheetFollowUp()
+        done.run()
     }
 
     private func step() -> WalkStep? {

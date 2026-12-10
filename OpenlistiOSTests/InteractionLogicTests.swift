@@ -127,25 +127,15 @@ struct InteractionLogicTests {
         #expect(task.deadline == nil)
     }
 
-    /// The deadline's month: a day tapped sets it, in the month on show or
-    /// one paged to with ‹ ›; the month and year wheel turning doesn't, even
-    /// where it has to take the month's last day.
-    @Test func theDeadlinePickerSetsOnADayTapOnly() throws {
-        let calendar = TestClock.calendar
-        func date(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
-            try #require(calendar.date(from: DateComponents(year: year, month: month, day: day)))
-        }
-        let day = try date(2026, 12, 9)
-        #expect(DatePanel.isDayTap(from: day, to: try date(2026, 12, 14), calendar: calendar))
-        #expect(DatePanel.isDayTap(from: day, to: try date(2027, 1, 14), calendar: calendar), "Paged to January, then tapped")
-        #expect(DatePanel.isDayTap(from: day, to: try date(2026, 11, 2), calendar: calendar), "Paged back, then tapped")
-        #expect(!DatePanel.isDayTap(from: day, to: try date(2027, 1, 9), calendar: calendar), "The wheel's month")
-        #expect(!DatePanel.isDayTap(from: day, to: try date(2027, 12, 9), calendar: calendar), "The wheel's year")
-        #expect(!DatePanel.isDayTap(from: day, to: day, calendar: calendar))
-        let thirtyFirst = try date(2027, 1, 31)
-        #expect(!DatePanel.isDayTap(from: thirtyFirst, to: try date(2027, 2, 28), calendar: calendar),
-                "The wheel to a shorter month takes its last day")
-        #expect(DatePanel.isDayTap(from: thirtyFirst, to: try date(2027, 2, 5), calendar: calendar))
+    /// The deadline's month: a tap on a day picks it, in any month paged
+    /// to; a tap on the day already chosen (which single selection reads as
+    /// letting it go) picks it again.
+    @Test func aDayTappedOnTheDeadlineCalendarPicksIt() {
+        let september30 = DateComponents(year: 2026, month: 9, day: 30)
+        let october30 = DateComponents(year: 2026, month: 10, day: 30)
+        #expect(DeadlineCalendar.picked(october30, chosen: september30) == october30, "The same day, a month on")
+        #expect(DeadlineCalendar.picked(nil, chosen: september30) == september30, "The chosen day tapped again")
+        #expect(DeadlineCalendar.picked(nil, chosen: nil) == nil)
     }
 
     /// Triage's Tonight is the evening itself, not 18:00.

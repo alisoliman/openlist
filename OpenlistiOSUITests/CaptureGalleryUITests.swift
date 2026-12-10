@@ -395,7 +395,7 @@ final class CaptureGalleryUITests: XCTestCase {
     func test38_date_sheet_deadline() {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.pickFromMenu("detail.add", "Deadline")
-        expect(app.datePickers["dateSheet.deadlineDay"], "The Deadline page")
+        expect(app.deadlineCalendar, "The Deadline page")
         snap(app, settle: 1)
     }
 
@@ -455,12 +455,13 @@ final class CaptureGalleryUITests: XCTestCase {
         expect(app.buttons["dateSheet.deadline"], "The date sheet")
         Thread.sleep(forTimeInterval: 0.8)
         app.buttons["dateSheet.deadline"].tap()
-        let month = app.datePickers["dateSheet.deadlineDay"]
+        let month = app.deadlineCalendar
         expect(month, "The Deadline page")
         Thread.sleep(forTimeInterval: 1)
         month.buttons["Next Month"].tap()
         Thread.sleep(forTimeInterval: 0.8)
-        month.buttons.matching(NSPredicate(format: "label CONTAINS 'October 14' OR label CONTAINS '14 October'")).firstMatch.tap()
+        month.buttons.matching(NSPredicate(format: "label CONTAINS %@", XCUIApplication.fixtureMonthDay(month: 10, day: 30)))
+            .firstMatch.tap()
         Thread.sleep(forTimeInterval: 2)
         snap(app, settle: 0.5)
     }

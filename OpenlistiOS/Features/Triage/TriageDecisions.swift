@@ -132,15 +132,15 @@ struct FilingDateSheet: View {
                   busy: PhoneDateSheet.busy(env: env, meetings: meetings, now: now, calendar: calendar),
                   now: now, calendar: calendar, repeatTask: card) { change in
             let actions = env.actions
-            switch change {
+            // As a row's date does: the chip changes once the sheet has gone;
+            // nothing, if it has gone already.
+            let kept = switch change {
             case let .when(picked, keepsTime):
-                let when = Self.resolve(picked, keepsTime: keepsTime, over: shown, calendar: calendar)
-                // As a row's date does: the chip changes once the sheet has gone.
-                followUp.set { pick(when) }
+                followUp.set { [when = Self.resolve(picked, keepsTime: keepsTime, over: shown, calendar: calendar)] in pick(when) }
             case let .deadline(day):
                 followUp.set { actions.setDeadline([card], to: day) }
             }
-            dismiss()
+            if kept { dismiss() }
         }
         .olDateSheet()
         .onDisappear { followUp.run() }
