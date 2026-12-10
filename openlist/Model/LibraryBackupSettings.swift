@@ -59,8 +59,8 @@ nonisolated struct LibraryBackupSettings: Codable, Equatable, Sendable {
         try validate()
         defaults.set(showsCompletedTasks, forKey: "settings.showsCompleted")
         defaults.set(parsesNaturalLanguageDates, forKey: "settings.naturalLanguage")
-        defaults.set(defaultDestination, forKey: "settings.defaultDestination")
-        defaults.set(confirmsBeforeDeletingLists, forKey: "settings.confirmDelete")
+        // Where new tasks go and the question before deleting a list are the
+        // 2030 design's now (AppSettings): an older backup's are read, not applied.
         defaults.set(firstWeekday, forKey: "settings.firstWeekday")
         defaults.set(todaySorting, forKey: TodaySorting.preferenceKey)
         defaults.set(listsSorting, forKey: ListGallerySorting.preferenceKey)

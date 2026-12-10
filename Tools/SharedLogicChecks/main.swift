@@ -992,8 +992,20 @@ do {
     fresh.appearance = .light
     fresh.serifTitles = true
     let restored = AppSettings(defaults: defaults)
-    check(restored.accent == .blue && restored.appearance == .light && restored.serifTitles,
-          "An upgrade preserves a selected hue, typeface and explicit appearance")
+    check(restored.accent == .blue && restored.appearance == .light && !restored.serifTitles,
+          "An upgrade preserves a selected hue and explicit appearance; an older build's serif titles give way")
+    // What Settings no longer offers comes back as the 2030 design has it,
+    // whatever an older build saved.
+    defaults.set("today", forKey: "settings.defaultDestination")
+    defaults.set(false, forKey: "settings.confirmDelete")
+    defaults.set("sentence", forKey: "settings.tasksFilterStyle")
+    defaults.set("compact", forKey: "settings.density")
+    defaults.set("playful", forKey: "settings.motion")
+    defaults.set(true, forKey: "settings.reducesMotion")
+    let upgraded = AppSettings(defaults: defaults)
+    check(upgraded.defaultDestination == .inbox && upgraded.confirmsBeforeDeletingLists && upgraded.tasksFilterStyle == .query
+          && upgraded.density == .comfortable && upgraded.motion == .restrained && !upgraded.serifTitles && !upgraded.reducesMotion,
+          "Settings no longer offered read as the 2030 design's, not as an older build saved them")
     restored.appearance = .system
     check(AppSettings(defaults: defaults).appearance == .system, "System remains an available appearance")
 }

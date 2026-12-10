@@ -186,7 +186,10 @@ final class AppSettings {
         appearance = Appearance(rawValue: launchAppearance ?? defaults.string(forKey: Key.appearance) ?? "") ?? Self.defaultAppearance
         showsCompletedTasks = defaults.bool(forKey: Key.showsCompleted)
         parsesNaturalLanguageDates = defaults.bool(forKey: Key.naturalLanguage)
-        defaultDestination = DefaultDestination(rawValue: defaults.string(forKey: Key.defaultDestination) ?? "") ?? .inbox
+        // Settings no longer offers where new tasks go or the question before
+        // deleting a list (MacSettings): what an older build saved gives way to
+        // the 2030 design's, the Inbox and asking.
+        defaultDestination = .inbox
         afterVoiceCapture = AfterVoiceCapture(rawValue: defaults.string(forKey: Key.afterVoiceCapture) ?? "") ?? .reviewBeforeSaving
         showsMenuBarExtra = defaults.bool(forKey: Key.menuBarExtra)
         quickCaptureHotKeyEnabled = defaults.bool(forKey: Key.quickCaptureHotKey)
@@ -195,7 +198,7 @@ final class AppSettings {
             .flatMap { try? JSONDecoder().decode(CaptureShortcut.self, from: $0) } ?? .defaultVoice
         showsDockBadge = defaults.bool(forKey: Key.dockBadge)
         indexesTasksInSpotlight = defaults.bool(forKey: Key.spotlight)
-        confirmsBeforeDeletingLists = defaults.bool(forKey: Key.confirmDelete)
+        confirmsBeforeDeletingLists = true
         firstWeekday = defaults.integer(forKey: Key.firstWeekday)
         hasSeededSampleData = defaults.bool(forKey: Key.seeded)
         mcpEnabled = defaults.bool(forKey: Key.mcpEnabled)
@@ -213,20 +216,26 @@ final class AppSettings {
             accent = savedAccent == .honey ? .lavender : savedAccent ?? .lavender
         }
         defaults.set(true, forKey: Key.usesLavenderPalette)
-        density = NextDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .comfortable
-        serifTitles = defaults.bool(forKey: Key.serifTitles)
-        motion = NextMotion(rawValue: defaults.string(forKey: Key.motion) ?? "") ?? .restrained
+        // Nor the older design's Display settings: their 2030 values, whatever
+        // was saved, so a saved one can't change a look no setting can change back.
+        density = .comfortable
+        serifTitles = false
+        motion = .restrained
         #if os(macOS)
         // The Mac's Settings no longer offers its own Reduce motion, which
         // only mirrored the system's (MacSettings): only a launch argument,
         // as review recordings pass, still turns it on there.
+        #if DEBUG
         let launchReduces = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.reducesMotion]
         reducesMotion = launchReduces as? Bool ?? (launchReduces as? String).map { ["YES", "1", "true"].contains($0) } ?? false
+        #else
+        reducesMotion = false
+        #endif
         #else
         reducesMotion = defaults.bool(forKey: Key.reducesMotion)
         #endif
         undoDwellSeconds = min(8, max(2, defaults.integer(forKey: Key.undoDwell)))
-        tasksFilterStyle = TasksFilterStyle(rawValue: defaults.string(forKey: Key.tasksFilterStyle) ?? "") ?? .query
+        tasksFilterStyle = .query
         playsHaptics = defaults.bool(forKey: Key.haptics)
     }
 
