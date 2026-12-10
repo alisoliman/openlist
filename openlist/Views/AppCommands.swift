@@ -322,6 +322,9 @@ struct AppCommands: Commands {
             Button("Activity") { besideCapture { env.workbench.go(.activity) } }
                 .keyboardShortcut("7", modifiers: .command)
                 .disabled(waits)
+            // Every change saved, which Activity's page no longer draws.
+            Button("Changes") { besideCapture { env.workbench.showsChanges = true } }
+                .disabled(waits)
             Button("Trash") { besideCapture { env.workbench.go(.trash) } }
                 .disabled(waits)
 

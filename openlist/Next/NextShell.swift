@@ -70,6 +70,12 @@ struct NextShell: View {
         // File ▸ Empty Trash…'s question, as Trash's Hold to Empty Trash asks it.
         // Empty Trash is what the person chose, so it's the default, on
         // Return, and not in the destructive style (Alerts › Buttons).
+        .sheet(isPresented: Bindable(env.workbench).showsChanges) {
+            NXChangesSheet()
+                .environment(env)
+                .environment(\.nextLibrary, library)
+                .environment(\.nextStyle, env.workbench.style)
+        }
         .sheet(isPresented: Bindable(env).confirmsEmptyingTrash) {
             NXConfirmationSheet(title: "Erase everything in Trash?", message: "This can’t be undone.",
                                 confirm: "Empty Trash", isDestructive: false, returnConfirms: true, action: emptyTrash)

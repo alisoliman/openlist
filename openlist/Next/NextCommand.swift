@@ -40,12 +40,13 @@ enum NXCommandItem: Identifiable, Equatable {
 /// The app's own commands ⌘K finds by name: Record meeting, or Stop
 /// recording while one records (MacMeeting).
 enum NXAppCommand: String, CaseIterable {
-    case recordMeeting, stopRecording
+    case recordMeeting, stopRecording, changes
 
     var title: String {
         switch self {
         case .recordMeeting: "Record meeting"
         case .stopRecording: "Stop recording meeting"
+        case .changes: "Changes"
         }
     }
 
@@ -53,6 +54,15 @@ enum NXAppCommand: String, CaseIterable {
         switch self {
         case .recordMeeting: "waveform"
         case .stopRecording: "stop.circle"
+        case .changes: "clock.arrow.circlepath"
+        }
+    }
+
+    /// More words it's found by than its title: Changes by "history" and "undo".
+    var searchWords: [String] {
+        switch self {
+        case .changes: ["history", "undo", "edits"]
+        default: []
         }
     }
 }
@@ -110,7 +120,7 @@ enum NXCommandPanel {
         return sections(hits: NXSearch.hits(overlays.search, workbench: workbench), query: workbench.searchQuery,
                         picksList: workbench.commandPicksList, selectedCount: selected.count,
                         lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
-                        commands: [workbench.meeting.isActive ? .stopRecording : .recordMeeting], meetingFiling: filing)
+                        commands: [workbench.meeting.isActive ? .stopRecording : .recordMeeting, .changes], meetingFiling: filing)
     }
 
     /// The sections for `hits` found for `query`, with `selectedCount` tasks
@@ -142,7 +152,10 @@ enum NXCommandPanel {
         let actions = needle.isEmpty ? NXCommandAction.allCases
             : found ? named + NXCommandAction.allCases.filter { !named.contains($0) } : named
         // The app's commands, found by what's typed.
-        let appCommands = commands.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
+        let appCommands = commands.filter { command in
+            !needle.isEmpty && (command.title.localizedStandardContains(needle)
+                                || command.searchWords.contains { $0.localizedStandardContains(needle) })
+        }
         if !appCommands.isEmpty { sections.append(NXCommandSection(title: "Commands", items: appCommands.map { .command($0) })) }
         // File Meeting, for the meeting on show that waits in the Inbox: all
         // its places with nothing typed or for "file" or "meeting", else the
@@ -209,6 +222,7 @@ enum NXCommandPanel {
             switch command {
             case .recordMeeting: workbench.meeting.start()
             case .stopRecording: workbench.meeting.stop()
+            case .changes: workbench.showsChanges = true
             }
         }
     }
