@@ -471,13 +471,17 @@ final class PhoneNavigator {
     }
 
     /// Date sheets a page presents itself (a task page's, the morning
-    /// walk's, Filing's), up now: the trays under them stay quiet, so a
-    /// toast raised in one is announced once, by the sheet's own.
-    private(set) var pageDateSheets = 0
+    /// walk's, Filing's), up now, by their own ids: the trays under them
+    /// stay quiet, so a toast raised in one is announced once, by the
+    /// sheet's own. A set, so a sheet that appears twice is counted once.
+    private(set) var pageDateSheets: Set<UUID> = []
+
+    /// Whether one of those is up.
+    var hasPageDateSheet: Bool { !pageDateSheets.isEmpty }
 
     /// A page's own date sheet came up, or went.
-    func pageDateSheet(_ up: Bool) {
-        pageDateSheets = max(0, pageDateSheets + (up ? 1 : -1))
+    func pageDateSheet(_ id: UUID, up: Bool) {
+        if up { pageDateSheets.insert(id) } else { pageDateSheets.remove(id) }
     }
 
     /// One of the page's own layers is up (the date sheet, Voice, Search, a

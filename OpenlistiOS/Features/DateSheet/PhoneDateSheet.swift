@@ -197,6 +197,8 @@ private struct DateSheetPresentation: ViewModifier {
     /// it stays under the sheet rather than over its field.
     @State private var earlier: TrayMessage.ID?
     @State private var opened = false
+    /// This sheet, to the navigator's count of page date sheets.
+    @State private var sheetID = UUID()
 
     func body(content: Content) -> some View {
         // As tall as what it holds; past the screen's room (the largest
@@ -215,9 +217,9 @@ private struct DateSheetPresentation: ViewModifier {
             .onAppear {
                 earlier = env.tray.message?.id
                 opened = true
-                env.navigator.pageDateSheet(true)
+                env.navigator.pageDateSheet(sheetID, up: true)
             }
-            .onDisappear { env.navigator.pageDateSheet(false) }
+            .onDisappear { env.navigator.pageDateSheet(sheetID, up: false) }
             .presentationDetents([.height(height)])
             .presentationCornerRadius(38)
             .presentationBackground(OL.card)
