@@ -14,7 +14,8 @@
 //  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "toggle <title>"
 //  (the task's checkbox, as a click on it does), "quick <words>" (Quick
-//  capture's panel, the words typed into it).
+//  capture's panel, the words typed into it), "voice stop|add|esc|undo|window",
+//  "voice hover <row>" and "voice drop <row>" (MacVoice's card).
 //
 
 #if DEBUG
@@ -61,6 +62,24 @@ enum ReviewScript {
                     // Quick capture's panel, as ⌃Space opens it, with words typed into it.
                     QuickCapturePanel.shared.show()
                     if !argument.isEmpty { QuickCapturePanel.shared.reviewType(argument) }
+                case "voice":
+                    // MacVoice's card: "voice stop", "voice add", "voice esc",
+                    // "voice undo", "voice hover <row>" (its ×, from 0) or
+                    // "voice drop <row>".
+                    guard let draft = VoicePanel.shared.draft else { continue }
+                    let words = argument.split(separator: " ").map(String.init)
+                    let row = words.count > 1 ? Int(words[1]).flatMap { draft.rows.indices.contains($0) ? draft.rows[$0].id : nil } : nil
+                    switch words.first {
+                    case "stop": draft.stop()
+                    case "add": draft.addAll()
+                    case "esc": draft.discard()
+                    case "undo": draft.undo()
+                    case "hover": draft.reviewHoverRow = row
+                    case "drop": if let row { draft.drop(row) }
+                    // ⌥⌘R's route, over Openlist's window whatever else is open.
+                    case "window": env.presentVoiceCapture()
+                    default: break
+                    }
                 case "pane":
                     // The Settings window's pane, as its sidebar picks it.
                     env.workbench.settingsPane = NXSettingsTab(rawValue: argument)

@@ -88,10 +88,10 @@ struct NextToolbar: View {
                 .accessibilityLabel("New Task")
 
                 // Named as File ▸ New Tasks by Voice…, which it does.
-                toolButton(icon: "mic", help: "New Tasks by Voice (⌥⌘R)") { workbench.openCapture(listens: true) }
+                toolButton(icon: "mic", help: "New Tasks by Voice (⌥⌘R)") { env.presentVoiceCapture() }
                 .fixedSize()
                 .accessibilityLabel("New Tasks by Voice")
-                .accessibilityHint("Opens voice capture and starts listening.")
+                .accessibilityHint("Listens for tasks to add to this page.")
                 .accessibilityIdentifier("toolbar.voice")
             }
             // The buttons keep their room; the crumb truncates first, down to its floor.

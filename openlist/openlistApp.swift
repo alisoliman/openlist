@@ -49,6 +49,8 @@ struct openlistApp: App {
             _env = State(initialValue: environment)
             // Quick Add floats in a panel of its own rather than a scene.
             QuickCapturePanel.shared.install(env: environment, container: loaded.container)
+            // So does voice capture's card and pill, over any app.
+            VoicePanel.shared.install(env: environment, container: loaded.container)
             // Menu-bar-only launches must also migrate files and start sync,
             // and take ⌃Space, which needs no window.
             applicationDelegate.onDidLaunch = { [weak environment] in

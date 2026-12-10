@@ -47,8 +47,10 @@ off initially; enabling it uses port **45874** and the client configuration key
 Development's global quick-capture shortcut is off initially so opening Dev
 does not take production's shortcut. You can enable it in Dev settings.
 The separate global voice shortcut is opt-in in every build, initially
-Control-Shift-Option-Space, and can be changed in Settings. Review fixtures never
-register either real global shortcut, even if their saved settings enable it.
+Control-Shift-Option-Space, and can be changed in Settings; so is Hold fn to
+talk, which asks for Input Monitoring only when turned on. Review fixtures never
+register either real global shortcut or the fn monitor, even if their saved
+settings enable them.
 `OPENLIST_DEV_CHECKS=1 ./Tools/run-mcp-checks.sh` verifies the development MCP
 defaults and exported client names through the actual local listener and helper.
 
@@ -125,7 +127,13 @@ variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calenda
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
 the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
 (6:18 into round two) or to `<m:ss>`,
-`agent-review` for an agent's changes on Today, `steps:<task title>` and
+`agent-review` for an agent's changes on Today, `voice[:fn|shortcut|window|review|added|denied|settings]`
+for the voice card and pill (MacVoice: listening on the artboard's tasks as held
+fn, the voice shortcut or ⌥⌘R over the window, waiting for ↵, the toast, a
+denied microphone, or Settings with Hold fn to talk on, whose
+`OpenlistFnHoldStatus=denied` shows Input Monitoring denied; `OpenlistVoiceFixture` says other tasks, a last line starting
+`~` is still being said, and `OpenlistVoiceFixturePace` says them a word at a
+time), `steps:<task title>` and
 `new-list:<name>` for suggested steps, `meeting[:inbox]` for a meeting's notes
 or the Inbox card, and `meeting-recording` or `meeting-summarising` for the
 recording indicator; `OpenlistReviewMeetings` = `week` in the copy's
@@ -135,7 +143,8 @@ motion, `OpenlistReviewScript` plays steps into the same review copy, such as
 `wait 5; key j; key d; key right; key 3; key cmd+z`, `click 89,181`,
 `hover <task title>`, `toggle <task title>`, `key space`, `zoom <hour height>`
 for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
-over the Calendar (`drop off` ends it) or `pane <name>` for a Settings pane
+over the Calendar (`drop off` ends it), `voice stop|add|esc|undo|window`, `voice hover <row>`
+and `voice drop <row>` for the voice card, or `pane <name>` for a Settings pane
 (`openlist/Services/ReviewScript.swift`). Both apps
 open on the same library and moment: the Mac's review sample
 (`openlist/Services/SampleData.swift`) is the iPhone fixture's
@@ -249,7 +258,7 @@ screenshots (`xcrun simctl launch` passes them as `SIMCTL_CHILD_<name>`):
 | `OpenlistReviewMeetings` | The review calendar: `NO` leaves no calendar connected, `none` gives a connected calendar with nothing on it; otherwise the fixture's meetings |
 | `OpenlistCaptureText` | Types its text into the Capture sheet |
 | `OpenlistVoiceRecording` | A recording's path, which voice capture listens to in place of the microphone (the Mac's Dev and Debug builds too) |
-| `OpenlistVoiceFixture` | Offline voice UX fixture: shows Listening until Done/Return, then reads each newline-separated task without a microphone, permission prompt or model (Debug/Dev review sessions only) |
+| `OpenlistVoiceFixture` | Offline voice UX fixture: shows Listening until Done/Return, then reads each newline-separated task without a microphone, permission prompt or model; a last line starting `~` is still being said (Debug/Dev review sessions only) |
 | `OpenlistComponentGallery=1` | Opens the design components' gallery (`OpenlistGalleryPage` 0–4 shows one part); Settings links to it too |
 | `OpenlistLibraryFailure` | Opens no library and shows the failure screen with its text as the reason, as a library that can't be read does |
 | `OpenlistRestoresPlace=1` | Puts back the place the scene saved, as release builds do after the system ends the app in the background (review sessions otherwise start where their launch variables say) |

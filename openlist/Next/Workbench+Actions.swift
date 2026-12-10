@@ -1187,10 +1187,10 @@ extension Workbench {
         })
     }
 
-    /// Tasks voice capture added, from the window's card or Quick Add's:
-    /// one Undo that takes them all back, one line in Changes, the fresh rows
-    /// and each list's pulse. Quick Add's card says what it added, so its
-    /// tray stays down.
+    /// Tasks added together, by voice (`NXVoiceDraft`), Siri, or lines
+    /// pasted into a capture card: one Undo that takes them all back, one
+    /// line in Changes, the fresh rows and each list's pulse. The voice card
+    /// and Quick Add say what they added, so their tray stays down.
     func didAddSpoken(_ blocks: [Block], opened: [UUID], showsTray: Bool = true, using manager: UndoManager? = nil) {
         guard !blocks.isEmpty else { return }
         let lists = Set(blocks.map(\.listID))
@@ -1212,12 +1212,8 @@ extension Workbench {
     /// It aims at the list on show, or the one asked for, only while that
     /// list takes tasks, as Quick Add's does: on an archived list's page, or
     /// one left in Trash, it aims at Inbox, so a chip is always lit.
-    /// With `listens`, it starts listening for tasks to be said.
-    func openCapture(listID: UUID? = nil, forToday: Bool? = nil, listens: Bool = false) {
-        guard !captureOpen else {
-            if listens, !voice.isActive { toggleVoice() }
-            return
-        }
+    func openCapture(listID: UUID? = nil, forToday: Bool? = nil) {
+        guard !captureOpen else { return }
         if gPressedAt != nil { endGoChord() }
         let routeListID: UUID? = if case let .list(id) = navigator.route { id } else { nil }
         // A draft a click away put aside comes back on the page it was
@@ -1245,19 +1241,13 @@ extension Workbench {
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         withAnimation(style.ease(260)) { captureOpen = true }
-        if listens { toggleVoice() }
     }
 
     /// Closes capture. A saved task is done with the draft; Escape, a click
     /// away, or search or the palette taking its place, `keepsDraft` for the
     /// next capture on this page for a few minutes, as Quick Add keeps its
-    /// own, tasks heard by voice included.
+    /// own, rows pasted included.
     func closeCapture(keepsDraft: Bool = false) {
-        if keepsDraft, voice.isActive {
-            voice.preserveForReview()
-            voice.stop()
-            return
-        }
         stashedCapture = keepsDraft && hasCaptureDraft
             ? StashedCapture(text: captureText, listID: captureListID, forToday: captureForToday, labelID: captureLabelID,
                              route: navigator.route, at: .now, spokenTasks: spokenTasks, note: captureNote,
@@ -1266,16 +1256,7 @@ extension Workbench {
         captureOpen = false
         clearCaptureText()
         captureNotice = nil
-        voice.cancel()
         spokenTasks = []
-    }
-
-    /// Voice capture on the window's card, its mic and ⌥⌘R: starts
-    /// listening, or stops and reads what was said.
-    func toggleVoice() {
-        voice.toggle(for: self, lists: store.allLists(), labels: store.allLabels()) { [weak self] outcome in
-            self?.completeCapture(outcome, keepOpen: false)
-        }
     }
 
     // MARK: Inbox triage

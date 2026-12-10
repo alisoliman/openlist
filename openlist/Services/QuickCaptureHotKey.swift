@@ -5,15 +5,9 @@ import Observation
 
 @Observable @MainActor
 final class QuickCaptureHotKey {
+    /// ⌃Space opens Quick Add; the voice shortcut, the voice card (`VoicePanel`).
     nonisolated enum Route: UInt32 {
         case typed = 1, voice = 2
-
-        @MainActor var request: QuickCaptureRequest? {
-            switch self {
-            case .typed: nil
-            case .voice: QuickCaptureRequest(listens: true)
-            }
-        }
     }
 
     enum Failure: Error, Equatable {

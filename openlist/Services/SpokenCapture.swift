@@ -13,39 +13,6 @@ struct SpokenTask: Identifiable {
     var snapshot: CaptureSnapshot
     /// A list the speaker named; nil files it where the capture is aimed.
     var listID: UUID?
-    /// The words its day, time and repeat were read from, for `line`.
-    var whenText: String?
-
-    /// The task as a capture line, to edit as typed text: its title, the
-    /// words its date was read from, then its labels, priority and estimate
-    /// as tokens, which the capture card tints and reads back the same way.
-    var line: String {
-        var parts = [snapshot.title]
-        if let whenText, !whenText.isEmpty { parts.append(whenText) }
-        parts += snapshot.labels.filter { !$0.contains(" ") }.map { "#" + $0 }
-        switch snapshot.priority {
-        case .high: parts.append("!high")
-        case .medium: parts.append("!med")
-        case .low: parts.append("!low")
-        case .none: break
-        }
-        let minutes = snapshot.estimateMinutes
-        if minutes > 0 { parts.append(minutes % 60 == 0 ? "~\(minutes / 60)h" : "~\(minutes)m") }
-        return parts.joined(separator: " ")
-    }
-}
-
-extension SpokenTask {
-    /// Whether `line`, typed into the capture field, saves this same task.
-    /// The capture puts a single heard task there, to edit before Add; one
-    /// that wouldn't read back the same (a title holding a date's words, or
-    /// dates the capture isn't reading) stays a row instead.
-    func fitsField(parsesDates: Bool, reference: Date) -> Bool {
-        let back = CaptureParse(line, parsesDates: parsesDates, reference: reference).snapshot()
-        return back.title == snapshot.title && back.date == snapshot.date && back.includesTime == snapshot.includesTime
-            && back.recurrence == snapshot.recurrence && Set(back.labels) == Set(snapshot.labels)
-            && back.priority == snapshot.priority && back.estimateMinutes == snapshot.estimateMinutes
-    }
 }
 
 extension SpokenTask {
@@ -135,7 +102,10 @@ enum SpokenCapture {
     static func task(from said: String, title: String? = nil, ownWords: String? = nil, when: String? = nil,
                      vocabulary: Vocabulary, reference: Date) -> SpokenTask? {
         let cues = cues(in: said, vocabulary: vocabulary)
-        let parse = CaptureParse(spokenTimes(cues.remainder), parsesDates: true, reference: reference)
+        // "Due Sunday": the day it must be done by, apart from its day.
+        var remainder = spokenTimes(cues.remainder)
+        let deadline = SpokenText.takeDeadline(from: &remainder, reference: reference)
+        let parse = CaptureParse(remainder, parsesDates: true, reference: reference)
         var schedule = parse.schedule
         var whenWords = parse.marks.filter { [.date, .time, .repeatRule].contains($0.kind) }
             .map { $0.raw.trimmingCharacters(in: CharacterSet(charactersIn: ".,")) }
@@ -148,8 +118,9 @@ enum SpokenCapture {
         }
         var name = tidyTitle(title.map { without(whenWords, in: $0, reference: reference) } ?? parse.title)
         if title != nil, let ownWords {
-            let own = tidyTitle(CaptureParse(spokenTimes(Self.cues(in: ownWords, vocabulary: vocabulary).remainder),
-                                             parsesDates: true, reference: reference).title)
+            var ownRemainder = spokenTimes(Self.cues(in: ownWords, vocabulary: vocabulary).remainder)
+            _ = SpokenText.takeDeadline(from: &ownRemainder, reference: reference)
+            let own = tidyTitle(CaptureParse(ownRemainder, parsesDates: true, reference: reference).title)
             let short = words(name), long = words(own)
             if long.count > short.count, long.starts(with: short) { name = own }
         }
@@ -167,9 +138,9 @@ enum SpokenCapture {
             isSomeday: schedule?.isSomeday ?? false,
             isEvening: schedule?.isEvening ?? false,
             isFlagged: cues.priority != nil || parse.isFlagged,
+            deadline: deadline.map { Calendar.current.startOfDay(for: $0) },
             source: .voice)
-        return SpokenTask(snapshot: snapshot, listID: cues.listID,
-                          whenText: whenWords.isEmpty ? nil : whenWords.joined(separator: " "))
+        return SpokenTask(snapshot: snapshot, listID: cues.listID)
     }
 
     /// A model's title without the day and time it was asked to leave out
@@ -361,8 +332,10 @@ enum SpokenCapture {
     }
 
     /// The list `spoken` names: the same name, or the one list whose name
-    /// contains it or is contained in it, singular or plural.
-    static func list(named spoken: String?, in lists: [(id: UUID, name: String)]) -> UUID? {
+    /// contains it or is contained in it, singular or plural. `exactly`
+    /// takes only the same name, singular or plural: "call mom at home" isn't
+    /// Home.
+    static func list(named spoken: String?, in lists: [(id: UUID, name: String)], exactly: Bool = false) -> UUID? {
         guard let spoken else { return nil }
         let heard = folded(spoken)
         guard heard.count >= 2 else { return nil }
@@ -372,6 +345,7 @@ enum SpokenCapture {
         if let exact = lists.first(where: { folded($0.name) == heard || stem(folded($0.name)) == stem(heard) }) {
             return exact.id
         }
+        if exactly { return nil }
         guard heard.count >= 3 else { return nil }
         let near = lists.filter {
             let name = folded($0.name)

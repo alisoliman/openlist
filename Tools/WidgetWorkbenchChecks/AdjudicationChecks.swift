@@ -43,62 +43,43 @@ func runWorkbenchAdjudicationChecks() async throws {
         }
     }
 
+    // The voice card's Undo reaches what ↵ added with the main window or
+    // without it, and outlives the window's own undo manager.
     let originalManager = workbench.undoManager
     defer { workbench.undoManager = originalManager }
-    settings.afterVoiceCapture = .saveAutomatically
+    settings.afterVoiceCapture = .reviewBeforeSaving
     for hasMainWindow in [true, false] {
         workbench.undoManager = hasMainWindow ? originalManager : nil
-        let draft = QuickCaptureDraft(store: store, settings: settings, request: QuickCaptureRequest(listID: home.id))
-        let tasks = [SpokenTask(snapshot: CaptureSnapshot(title: "Adjudication floating \(hasMainWindow)"))]
-        guard let outcome = draft.receiveVoice(tasks, afterCapture: .saveAutomatically),
-              case let .savedSeveral(saved, _, nil) = outcome else { preconditionFailure("Fixture capture did not save") }
-        let ids = saved.map(\.id)
-        var closes = 0
-        draft.complete(outcome, workbench: workbench, keepOpen: false, automatically: true) { _ in closes += 1 }
-        expect(closes == 0 && draft.notice?.text.contains("Added") == true && draft.canUndoCapture,
-               "1: floating success stays visible with reachable Undo (main window: \(hasMainWindow))")
-        if hasMainWindow { expect(workbench.canUndo, "1: floating capture also keeps normal main-window Undo") }
-        draft.undoCapture()
-        expect(ids.allSatisfy { store.block(id: $0) == nil },
-               "1: floating Undo removes its saved batch (main window: \(hasMainWindow))")
-        expect(!workbench.log.contains { $0.taskID.map(ids.contains) == true }, "1: floating Undo removes its matching Changes entries")
-        draft.endPresentation()
+        let voice = NXVoiceDraft(store: store, settings: settings)
+        voice.workbench = workbench
+        voice.start(.click, destination: NXVoiceDraft.Destination(listID: home.id), source: .fixture("Adjudication voice \(hasMainWindow)"))
+        voice.addAll()
+        for _ in 0..<30 { await Task.yield() }
+        let ids = store.blocks(inList: home.id).filter { $0.text == "Adjudication voice \(hasMainWindow)" }.map(\.id)
+        expect(ids.count == 1 && voice.added?.count == 1 && voice.canUndo,
+               "1: the voice toast says what was added, with Undo (main window: \(hasMainWindow))")
+        if hasMainWindow { expect(workbench.canUndo, "1: what the voice card added is also the window's to undo") }
+        voice.undo()
+        expect(ids.allSatisfy { store.block(id: $0) == nil }, "1: the toast's Undo removes its batch (main window: \(hasMainWindow))")
+        expect(!workbench.log.contains { $0.taskID.map(ids.contains) == true }, "1: Undo removes its matching Changes entries")
     }
     workbench.undoManager = originalManager
 
     var temporaryManager: UndoManager? = UndoManager()
     weak var retainedManager = temporaryManager
     workbench.undoManager = temporaryManager
-    let retainedDraft = QuickCaptureDraft(store: store, settings: settings, request: QuickCaptureRequest(listID: home.id))
-    let retainedTasks = [SpokenTask(snapshot: CaptureSnapshot(title: "Adjudication closed main window"))]
-    let retainedOutcome = retainedDraft.receiveVoice(retainedTasks, afterCapture: .saveAutomatically)!
-    retainedDraft.complete(retainedOutcome, workbench: workbench, keepOpen: false, automatically: true) { _ in }
+    let retained = NXVoiceDraft(store: store, settings: settings)
+    retained.workbench = workbench
+    retained.start(.click, destination: NXVoiceDraft.Destination(listID: home.id), source: .fixture("Adjudication closed main window"))
+    retained.addAll()
+    for _ in 0..<30 { await Task.yield() }
     workbench.undoManager = nil
     temporaryManager = nil
-    expect(retainedManager != nil && retainedDraft.canUndoCapture, "1: closing the main window cannot release the floating capture's Undo")
-    retainedDraft.undoCapture()
-    retainedDraft.endPresentation()
+    expect(retainedManager != nil && retained.canUndo, "1: closing the main window cannot release the voice card's Undo")
+    retained.undo()
     workbench.undoManager = originalManager
 
-    var drafts: [QuickCaptureDraft] = []
-    var closeCounts = [Int](repeating: 0, count: 4)
-    for index in closeCounts.indices {
-        let draft = QuickCaptureDraft(store: store, settings: settings, request: QuickCaptureRequest(listID: home.id))
-        let heard = [SpokenTask(snapshot: CaptureSnapshot(title: "Adjudication timer \(index)"))]
-        let outcome = draft.receiveVoice(heard, afterCapture: .saveAutomatically)!
-        draft.complete(outcome, workbench: workbench, keepOpen: false, automatically: true) { _ in closeCounts[index] += 1 }
-        drafts.append(draft)
-    }
-    drafts[1].captureText = "A later draft"
-    drafts[1].captureText = ""
-    let laterFailure = NXCaptureNotice(text: "Later manual recovery", failed: true)
-    drafts[2].show(laterFailure)
-    drafts[3].endPresentation()
-    try await Task.sleep(for: .milliseconds(3250))
-    expect(closeCounts == [1, 0, 0, 0], "1: success closes once, but an old timer cannot close a newer draft or ended presentation")
-    expect(drafts[2].notice == laterFailure, "1: an old success timer cannot erase a later failure")
-    drafts.forEach { $0.endPresentation() }
-
+    // Rows pasted into Quick add that a list can't take: the rest stay, with why.
     workbench.undoManager = nil
     let partialDraft = QuickCaptureDraft(store: store, settings: settings, request: QuickCaptureRequest(listID: home.id))
     let unavailable = store.createList(title: "Adjudication unavailable")
@@ -106,17 +87,24 @@ func runWorkbenchAdjudicationChecks() async throws {
     partialDraft.captureListID = unavailable.id
     let partialTasks = [SpokenTask(snapshot: CaptureSnapshot(title: "Adjudication saved subset"), listID: home.id),
                         SpokenTask(snapshot: CaptureSnapshot(title: "Adjudication unsaved remainder"))]
-    let partialOutcome = partialDraft.receiveVoice(partialTasks, afterCapture: .saveAutomatically)!
+    partialDraft.spokenTasks = partialTasks
     var partialCloses = 0
-    partialDraft.complete(partialOutcome, workbench: workbench, keepOpen: false, automatically: true) { _ in partialCloses += 1 }
+    partialDraft.complete(partialDraft.addCapture(), workbench: workbench, keepOpen: false) { _ in partialCloses += 1 }
     expect(partialCloses == 0 && partialDraft.notice?.failed == true && partialDraft.canUndoCapture
            && partialDraft.spokenTasks.map(\.id) == [partialTasks[1].id],
-           "1: partial failure keeps only unsaved tasks and independent Undo for the saved subset")
+           "1: partial failure keeps only unsaved rows and independent Undo for the saved subset")
     partialDraft.undoCapture()
     expect(partialDraft.spokenTasks.map(\.id) == [partialTasks[1].id] && partialDraft.notice?.failed == true,
            "1: undoing a partial success preserves the unsaved recovery rows and failure")
     partialDraft.endPresentation()
     workbench.undoManager = originalManager
+
+    let earlier = QuickCaptureDraft(store: store, settings: settings, request: QuickCaptureRequest(listID: home.id))
+    earlier.show(NXCaptureNotice(text: "A previous success"))
+    let laterFailure = NXCaptureNotice(text: "Manual recovery needed", failed: true)
+    earlier.show(laterFailure)
+    try await Task.sleep(for: .milliseconds(2250))
+    expect(earlier.notice == laterFailure, "1: a previous success timer cannot hide a later save error")
 
     let typedDraft = QuickCaptureDraft(store: store, settings: settings, request: QuickCaptureRequest(listID: home.id))
     typedDraft.captureText = "Adjudication ordinary typed task"
@@ -129,27 +117,6 @@ func runWorkbenchAdjudicationChecks() async throws {
     releasedDraft?.show(NXCaptureNotice(text: "Transient success"))
     releasedDraft = nil
     expect(observedDraft == nil, "1: a pending feedback timer does not retain its dismissed draft")
-
-    let hiddenDraft = QuickCaptureDraft(store: store, settings: settings, request: QuickCaptureRequest(listID: home.id))
-    var hiddenSaves = 0
-    hiddenDraft.voice.onHeard = { [weak hiddenDraft] heard in
-        guard let hiddenDraft else { return }
-        if hiddenDraft.receiveVoice(heard, afterCapture: hiddenDraft.voice.completionMode) != nil { hiddenSaves += 1 }
-    }
-    hiddenDraft.voice.start(.fixture("Adjudication completed while hidden"), vocabulary: SpokenCapture.Vocabulary(),
-                            afterCapture: .saveAutomatically)
-    let staleStop = hiddenDraft.voice.listener.onStop
-    hiddenDraft.voice.stop()
-    hiddenDraft.endPresentation()
-    for _ in 0..<20 { await Task.yield() }
-    expect(hiddenSaves == 0 && hiddenDraft.hasCaptureDraft && !hiddenDraft.voice.isActive,
-           "3: putting floating capture aside preserves completed understanding for review without hidden autosave")
-    hiddenDraft.voice.cancel()
-    hiddenDraft.voice.start(.fixture("A new recording"), vocabulary: SpokenCapture.Vocabulary())
-    staleStop?("A stale recording")
-    expect(hiddenDraft.voice.phase == .listening && hiddenSaves == 0,
-           "1/3: an old floating callback cannot stop or save a newer recording")
-    hiddenDraft.voice.cancel()
 
     _ = NSApplication.shared
     let window = RecorderCheckWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),

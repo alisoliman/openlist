@@ -186,11 +186,19 @@ final class AppEnvironment {
         WidgetCommandRouter.handler = { [weak widgetCommands] command in widgetCommands?.handle(command) }
         // Quick Add floats over the app in front. The link may have made
         // Openlist active; the card gives focus back as it closes.
-        widgetLinks.capture = { request in QuickCapturePanel.shared.showFromWidget(request) }
+        // Say Tasks (the control, Siri, the Quick Add widget's mic) listens in
+        // the voice panel instead, over the app in front.
+        widgetLinks.capture = { [weak self] request in
+            guard request.listens, let self else { return QuickCapturePanel.shared.showFromWidget(request) }
+            var destination = VoicePanel.anywhere(self)
+            if let list = self.store.list(id: request.listID), !list.isEffectivelyArchived { destination.listID = list.id }
+            destination.forToday = destination.forToday || request.dueToday
+            VoicePanel.shared.start(.click, destination: destination)
+        }
         widgetLinks.activate = { NSApp.activate(ignoringOtherApps: true) }
         widgetLinks.unavailable = { [weak localLinks] in localLinks?.error = .targetUnavailable }
         // Siri and Shortcuts: Add Tasks saves into the library and takes the
-        // tasks in as the window's capture does; Say Tasks opens Quick Add listening.
+        // tasks in as the window's capture does; Say Tasks opens the voice card listening.
         TaskIntentHost.library = { [weak self] in
             self?.bootstrap()
             return self?.store
@@ -285,7 +293,8 @@ final class AppEnvironment {
     /// (Today with its schedule shown),
     /// "date:<title>" (Today, with the date panel open on that task's row,
     /// "date:<title>|<typed>" with that typed into it) or
-    /// "move:<title>|<typed>" (moved there, the toast up).
+    /// "move:<title>|<typed>" (moved there, the toast up), or
+    /// "voice[:fn|shortcut|window|review|added|denied|settings]" (MacVoice).
     private func openLaunchRoute(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
         let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
@@ -371,6 +380,13 @@ final class AppEnvironment {
             // "quick-add:<text>" types that into it.
             Self.later(1.5) { QuickCapturePanel.shared.show() }
             if !name.isEmpty { Self.later(2) { QuickCapturePanel.shared.reviewType(name) } }
+        case "voice":
+            // MacVoice's card and pill, from a fixture: "voice" or
+            // "voice:fn" as held fn, "voice:shortcut", "voice:window" (⌥⌘R,
+            // over the window), "voice:review" (stopped, waiting for ↵),
+            // "voice:added" (the toast), "voice:denied", or "voice:settings"
+            // for Hold fn to talk in Settings.
+            reviewVoice(name)
         case "today-schedule":
             workbench.go(.today)
             workbench.showsTodaySchedule = true
@@ -507,6 +523,49 @@ final class AppEnvironment {
         }
     }
 
+    /// The voice card over the review library, saying the artboard's tasks
+    /// (`OpenlistVoiceFixture` says others), with a Travel list as MacVoice has.
+    private func reviewVoice(_ mode: String) {
+        // "voice:settings": Settings › General with Hold fn to talk on.
+        if mode == "settings" {
+            settings.voiceHoldsFn = true
+            FnHoldMonitor.shared.refresh(enabled: true)
+            return Self.later(1) { [workbench] in workbench.go(.settings) }
+        }
+        workbench.go(.today)
+        if !store.allLists().contains(where: { $0.displayTitle == "Travel" }) {
+            _ = store.createList(title: "Travel", icon: "✈️", accent: .pink, in: store.defaultSection())
+            store.save()
+        }
+        let said = ProcessInfo.processInfo.environment["OpenlistVoiceFixture"]
+            ?? "Renew my passport for the Travel list, due Sunday the 28th of February\n"
+            + "Call Manar about the flat tomorrow, put it in Home\n~Buy filters for the"
+        let source: VoiceListener.Source = switch mode {
+        case "denied": .fixtureFailure(.microphoneDenied)
+        case "review", "added": .fixture(said.replacingOccurrences(of: "\n~", with: "\n"))
+        default: .fixture(said)
+        }
+        let trigger: NXVoiceDraft.Trigger = switch mode {
+        case "shortcut": .key(settings.voiceCaptureShortcut.display)
+        case "window": .key("⌥⌘R")
+        case "review", "added": .click
+        default: .fn
+        }
+        Self.later(1.5) { [self] in
+            if mode == "window" {
+                VoicePanel.shared.startInWindow(source: source)
+            } else {
+                VoicePanel.shared.start(trigger, destination: VoicePanel.anywhere(self), source: source)
+            }
+            guard let draft = VoicePanel.shared.draft else { return }
+            switch mode {
+            case "review": Self.later(1) { draft.stop() }
+            case "added": Self.later(1) { draft.addAll() }
+            default: break
+            }
+        }
+    }
+
     private static func later(_ seconds: Double, _ body: @escaping @MainActor () async -> Void) {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
@@ -557,10 +616,12 @@ final class AppEnvironment {
         workbench.newTask()
     }
 
-    /// File ▸ New Tasks by Voice… (⌥⌘R): capture, listening for tasks to be
-    /// said, which Apple Intelligence reads into separate tasks where it can.
+    /// File ▸ New Tasks by Voice… (⌥⌘R): the voice card and pill over the
+    /// window, listening for tasks to file on the page on show, which Apple
+    /// Intelligence reads into separate tasks where it can; again while
+    /// listening, stops.
     func presentVoiceCapture() {
-        workbench.openCapture(listens: true)
+        VoicePanel.shared.startInWindow()
     }
 
     /// Opens an Openlist link, whether a widget sent it or someone put it in

@@ -203,19 +203,19 @@ final class NextKeyHandler {
             // Edit ▸ Search would close capture and drop the draft. Only ⌘K,
             // whose palette replaces capture in the design too, gets past it.
             if flags == .command && chars == "f" { return true }
-            // ⌥⌘R speaks tasks, or stops listening and reads them.
+            // ⌥⌘R says the tasks instead: the voice card takes the card's place.
             if flags == [.command, .option] && chars == "r" {
-                workbench.toggleVoice()
+                workbench.closeCapture(keepsDraft: true)
+                env.presentVoiceCapture()
                 return true
             }
             // The card's Return, Tab and Escape are its field's, as the
             // design binds them to its input: a name being written in the
             // sidebar beside it keeps its own.
             if isEditingText && overlays.editsSidebarField() { return false }
-            let voice = workbench.voice
             // ⌘V with more than one line copied: a task a line, as rows to
             // add together; ⇧⌘V pastes them into the field as one line.
-            if chars == "v", flags == .command || flags == [.command, .shift], !voice.isActive,
+            if chars == "v", flags == .command || flags == [.command, .shift],
                !workbench.captureAssist.focusesNote, let pasted = NSPasteboard.general.string(forType: .string),
                CaptureLines.tasks(in: pasted) != nil {
                 if flags == .command {
@@ -226,14 +226,14 @@ final class NextKeyHandler {
                 return true
             }
             // ⌥↩ opens the note line, and goes between it and the title.
-            if isEnter && flags == .option && !voice.isActive && workbench.spokenTasks.isEmpty {
+            if isEnter && flags == .option && workbench.spokenTasks.isEmpty {
                 workbench.captureAssist.writesNote = true
                 workbench.captureAssist.focusesNote.toggle()
                 return true
             }
             // The token being typed has its suggestions: ↑ and ↓ move through
             // them, Tab and Return take one, and Escape puts them away.
-            if !voice.isActive, workbench.spokenTasks.isEmpty, !workbench.captureAssist.focusesNote,
+            if workbench.spokenTasks.isEmpty, !workbench.captureAssist.focusesNote,
                flags.isEmpty || flags == .shift, let completion = workbench.captureCompletion() {
                 switch key {
                 case Key.up, Key.down:
@@ -250,12 +250,6 @@ final class NextKeyHandler {
                 }
             }
             if isEnter && !flags.contains(.command) {
-                // While listening, Return is done speaking; while what was
-                // said is read, it skips Apple Intelligence.
-                if voice.isActive {
-                    if voice.phase == .listening { voice.stop() } else { voice.skipReadingForReview() }
-                    return true
-                }
                 _ = workbench.createFromCapture(keepOpen: flags.contains(.shift))
                 return true
             }
@@ -263,18 +257,10 @@ final class NextKeyHandler {
                 workbench.cycleCaptureDestination(by: flags.contains(.shift) ? -1 : 1, among: library.lists.map(\.id))
                 return true
             }
-            // Escape skips the reading, keeping what was said, or stops
-            // listening; otherwise it closes the card, its draft and the
-            // tasks heard put aside for the next capture on this page, as a
-            // click away puts them.
+            // Escape closes the card, its draft and the rows pasted put aside
+            // for the next capture on this page, as a click away puts them.
             if key == Key.escape {
-                if voice.phase == .understanding {
-                    voice.skipReadingForReview()
-                } else if voice.isActive {
-                    voice.cancel()
-                } else {
-                    workbench.closeCapture(keepsDraft: true)
-                }
+                workbench.closeCapture(keepsDraft: true)
                 return true
             }
             return false
