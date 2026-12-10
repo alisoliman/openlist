@@ -60,6 +60,10 @@ struct NXVoiceOverlay: View {
         .animation(NXMotion.panel(style), value: showsPill)
         .animation(NXMotion.panel(style), value: added)
         .animation(NXMotion.panel(style), value: collapsing)
+        // The card grows as tasks arrive, all of it together, and rows move
+        // up as one goes.
+        .animation(NXMotion.state(style), value: draft.rows.map(\.id))
+        .animation(NXMotion.state(style), value: draft.pending.isEmpty)
         .environment(\.colorScheme, scheme)
     }
 
@@ -138,9 +142,6 @@ private struct NXVoiceCard: View {
             }
             .shadow(color: NX.voiceShadow, radius: 40, y: 30)
         }
-        // The card grows as tasks arrive, and rows move up as one goes.
-        .animation(NXMotion.state(style), value: rows.map(\.id))
-        .animation(NXMotion.state(style), value: draft.pending.isEmpty)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Voice capture")
     }
