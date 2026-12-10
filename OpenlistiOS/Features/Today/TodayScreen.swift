@@ -185,7 +185,18 @@ private struct TodayPage: View {
             if !run.main.isEmpty {
                 taskRows(run.main, slots: slots, day: day, lined: true)
                     .padding(.top, next == nil ? 18 : 16)
-            } else if clear && !first && !loading {
+            }
+            // Beside the sidebar, a repeat finished today (gone on to its
+            // next day) stays on the page too, after the run.
+            if inPlace, padShowsDone, !additional.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(additional) { completion in
+                        TodaySavedCompletionRow(completion: completion, separator: .task(nested: false))
+                    }
+                }
+                .padding(.horizontal, OLMetrics.contentInset)
+            }
+            if run.main.isEmpty, clear && !first && !loading {
                 Text(completedCount > 0 ? "All done for today." : "Nothing planned for today.")
                     .font(OLFont.note)
                     .foregroundStyle(OL.muted)
