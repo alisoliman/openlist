@@ -97,9 +97,9 @@ do {
     let agenda = TodayAgenda(tasks: tasks, closing: [closing.id], now: now)
     check(titles(agenda.overdue) == titles([tap, retro, nishiki, starLate]),
           "Overdue is every task due on an earlier day, starred or not, in the order given")
-    check(titles(agenda.due) == titles([planters, scorecard, filters, earlier, closing, subtask]),
+    check(titles(agenda.due) == titles([planters, deposit, scorecard, filters, earlier, closing, subtask]),
           "Due today goes by day, so a time already past today is still due today; subtasks count too")
-    check(titles(agenda.tonight) == titles([deposit]), "A task due today at 18:00 or later is Tonight's, not Due today's")
+    check(agenda.tonight.isEmpty, "A task at 18:00 is the day's, at its time; only an evening is Tonight's, as on the Mac")
     check(titles(agenda.planned) == titles([feedback, carried, starPlanned]),
           "Planned is picked for today or an earlier day, with no due date or a later one")
     check(!agenda.planned.contains { $0.id == tomorrowPlan.id } && !agenda.due.contains { $0.id == later.id },
@@ -107,7 +107,8 @@ do {
     check(titles(agenda.starred) == titles([ryokan, overstory]), "Starred leaves out planned, overdue and due tasks")
     check(titles(agenda.doneToday) == titles([closing, standup, kasuga]), "Done today is most recently done first")
     check(!agenda.doneToday.contains { $0.id == yesterday.id }, "A task done yesterday isn't done today")
-    check(agenda.progress == (3, 3 + 16) && agenda.openCount == 16 && !agenda.isClear, "Progress counts done today out of all of Today")
+    check(agenda.progress == (3, 3 + 14) && agenda.openCount == 14 && !agenda.isClear,
+          "Progress counts done today out of everything Today shows, not the flagged it leaves out")
     check(titles(agenda.scheduled) == titles(agenda.overdue + agenda.due + agenda.tonight + agenda.planned),
           "In outline order the run above Starred is the groups one after another")
     check(!TodayAgenda(tasks: tasks, now: now).due.contains { $0.id == closing.id },
@@ -136,13 +137,16 @@ do {
         let old = legacyToday(tasks, closing: [closing.id: true], isPlanned: plannedOn, now: moment)
         let new = TodayAgenda(tasks: tasks, closing: [closing.id], now: moment)
         // Tonight is the old Due today's evening, split out.
-        let oldTonight = old.due.filter { Tonight.contains($0.dueDate!, includesTime: $0.includesTime) }
+        let oldTonight = old.due.filter(\.isEvening)
         check(titles(new.overdue) == titles(old.overdue)
               && titles(new.due) == titles(old.due.filter { task in !oldTonight.contains { $0.id == task.id } })
               && titles(new.tonight) == titles(oldTonight)
               && titles(new.planned) == titles(old.planned) && titles(new.starred) == titles(old.starred)
-              && titles(new.doneToday) == titles(old.done) && new.progress == old.progress && new.isClear == old.clear,
-              "TodayAgenda draws the Mac's Today exactly as NXTodayPage did")
+              && titles(new.doneToday) == titles(old.done)
+              // Flagged alone, a task is no longer counted as Today's.
+              && new.progress == (old.progress.0, old.progress.1 - old.starred.count)
+              && new.isClear == (old.overdue + old.due + old.planned).isEmpty,
+              "TodayAgenda draws the Mac's Today as NXTodayPage did, flagged tasks aside")
         let custom = TodayAgenda(tasks: tasks, now: moment, isPlanned: { $0.id == later.id })
         let customOld = legacyToday(tasks, closing: [:], isPlanned: { $0.id == later.id }, now: moment)
         check(titles(custom.planned) == titles(customOld.planned) && titles(custom.starred) == titles(customOld.starred),
@@ -174,7 +178,7 @@ do {
     let todayDue = task("Due today") { $0.dueDate = at(0); $0.isStarred = true }
     let tomorrowDue = task("Due tomorrow") { $0.dueDate = at(1, 11); $0.includesTime = true }
     let dayAfterDue = task("Due the day after", under: tomorrowDue) { $0.dueDate = at(2, 9) }
-    let tomorrowEvening = task("Due tomorrow evening", under: dayAfterDue) { $0.dueDate = at(1, 18); $0.includesTime = true }
+    let tomorrowEvening = task("Due tomorrow evening", under: dayAfterDue) { $0.when = .evening(of: at(1)) }
     let carried = task("Planned yesterday") { $0.selectedForDay = at(-1) }
     let planned = task("Planned tomorrow, due earlier") { $0.selectedForDay = at(1); $0.dueDate = at(-1) }
     let slotted = task("Has only a slot tomorrow")
@@ -301,7 +305,7 @@ do {
           "Completed today doesn't repeat inline or closing tasks or expand unrelated open and older completed descendants")
     let allRows = rows.overdue + rows.due + rows.tonight + rows.planned + rows.starred + rows.doneToday
     check(Set(allRows.map(\.id)).count == allRows.count, "Each task appears at most once across all Today display groups")
-    check(agenda.openCount == 10 && agenda.progress == (7, 17)
+    check(agenda.openCount == 8 && agenda.progress == (7, 15)
           && agenda.due.map(\.id) == [dueChild, independent, early].map(\.id)
           && agenda.overdue.map(\.id) == [overdueGrandchild, overdue].map(\.id),
           "Display expansion doesn't change Today eligibility, counts, progress or action targets")

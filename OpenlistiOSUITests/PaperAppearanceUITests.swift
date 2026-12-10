@@ -178,7 +178,7 @@ final class PaperAppearanceUITests: XCTestCase {
         app.waitForScreen("screen.\(screen)", timeout: 45)
         if route == "today" {
             // The day's share done is the dock's Today ring's value.
-            let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '15% done'"),
+            let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '18% done'"),
                                                     object: app.dock("today"))
             let seeded = XCTWaiter().wait(for: [counted], timeout: 10) == .completed
             if !seeded { snapshot(app, "paper-invalid-fixture-launch") }

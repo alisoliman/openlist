@@ -63,9 +63,11 @@ struct TodayAgenda {
     /// Due on an earlier day. By day, as the design: a timed task whose time
     /// has passed today is still due today.
     private(set) var overdue: [Block] = []
-    /// Due today, before the evening or at no time.
+    /// Due today and not this evening's, at any time of day or none.
     private(set) var due: [Block] = []
-    /// Due this evening (`Block.isEvening`), or today at 18:00 or later (`Tonight`).
+    /// This evening's (`Block.isEvening` on today), as the Mac's Tonight: a
+    /// task at 18:00 is the day's, at its time (PhoneToday, Pad and Main
+    /// draw "Pair hallway Zigbee sensor · 18:00" above Tonight).
     private(set) var tonight: [Block] = []
     /// Planned for today, or with a deadline today or earlier
     /// (`Block.isDue(on:)`), and with no due date or one after today.
@@ -80,11 +82,14 @@ struct TodayAgenda {
     /// Only Today shows context from other days inside an eligible task's outline.
     private let showsContextualSubtasks: Bool
 
-    var openCount: Int { overdue.count + due.count + tonight.count + planned.count + starred.count }
-    /// Done today out of everything Today holds, as the header's progress
-    /// and the "N done today" row count it.
+    /// What Today shows open: overdue, due, tonight and planned. A flag
+    /// alone doesn't put a task on Today (`starred`, for the views that
+    /// list flagged tasks apart), so it's no part of Today's count.
+    var openCount: Int { overdue.count + due.count + tonight.count + planned.count }
+    /// Done today out of everything Today shows, as its ring, the app's
+    /// badge and the widgets' ring count it.
     var progress: (done: Int, total: Int) { (doneToday.count, doneToday.count + openCount) }
-    /// Nothing is overdue, due, planned or starred.
+    /// Nothing is overdue, due, tonight's or planned.
     var isClear: Bool { openCount == 0 }
 
     /// - Parameters:
@@ -134,8 +139,8 @@ struct TodayAgenda {
             if task.isSomeday, !(isToday && task.isDue(on: now, calendar: calendar)) { continue }
             let day = offset(task)
             if isToday, let day, day < 0 { overdue.append(task) }
-            if day == 0, let date = task.dueDate {
-                if task.isEvening || Tonight.contains(date, includesTime: task.includesTime, calendar: calendar) {
+            if day == 0 {
+                if task.isEvening {
                     tonight.append(task)
                 } else {
                     due.append(task)

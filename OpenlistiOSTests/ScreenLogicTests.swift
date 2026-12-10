@@ -922,8 +922,9 @@ struct ScreenLogicTests {
 
     // MARK: Widgets
 
-    /// The widgets count Today as the iPhone's Today does, planned and starred
-    /// work too: "2 of 13 done", "11 open", in the order it draws the day.
+    /// The widgets count Today as the iPhone's Today does, planned work too
+    /// and not what's only flagged: "2 of 11 done", "9 open", in the order it
+    /// draws the day.
     @Test func theWidgetsCountTodayAsTheAppDoes() throws {
         let phone = try TestPhone(seeded: true)
         let publisher = WidgetSnapshotPublisher(store: phone.store, sources: .live(
@@ -932,7 +933,7 @@ struct ScreenLogicTests {
         // The widget's total: done, overdue, due and the rest of Today.
         let done = snapshot.completedTodayCount
         #expect(done == 2)
-        #expect(done + snapshot.overdueCount + snapshot.dueTodayCount + snapshot.plannedTodayCount == 13)
+        #expect(done + snapshot.overdueCount + snapshot.dueTodayCount + snapshot.plannedTodayCount == 11)
         #expect(snapshot.overdueCount == 3)
         let titles: [String] = snapshot.todayPlan.prefix(5).map { $0.title }
         #expect(titles == [
