@@ -738,7 +738,8 @@ do {
           && TaskDeadline.label(on(7), now: saturday, calendar: designCalendar) == "Due Mon"
           && TaskDeadline.label(on(18), now: saturday, calendar: designCalendar) == "Due 18 Dec", "deadline labels")
     check(TaskDeadline.isUrgent(on(5), now: saturday, calendar: designCalendar) && TaskDeadline.isUrgent(on(1), now: saturday, calendar: designCalendar)
-          && !TaskDeadline.isUrgent(on(6), now: saturday, calendar: designCalendar), "a deadline is red today and after, not before")
+          && TaskDeadline.isUrgent(on(9), now: saturday, calendar: designCalendar),
+          "a deadline is red whatever its day: today, past and to come (MacList's \"Due Mon\")")
 }
 
 do {

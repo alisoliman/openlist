@@ -149,7 +149,7 @@ struct PhoneTaskRow: View {
                          calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
         // A deadline is the row's one red, and wins its value: "⚑ Today",
-        // red once it's today or past (PLAN.md, "Deadline").
+        // red whatever its day (`TaskDeadline.isUrgent`).
         if let deadline = task.deadline, !task.isCompleted, !closing {
             let label = TaskDeadline.label(deadline, now: now, calendar: calendar)
             let isDue = TaskDeadline.isUrgent(deadline, now: now, calendar: calendar)
