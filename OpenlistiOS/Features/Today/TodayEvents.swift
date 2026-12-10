@@ -25,6 +25,11 @@ struct TodayEvents: View {
     let calendar: Calendar
     @Environment(\.olStyle) private var style
     @State private var isOpen = false
+    /// Taps on the toggle, which tick; the fold closing itself doesn't.
+    @State private var toggles = 0
+    /// The toggle's line, as tall as its words at the reader's text size.
+    @ScaledMetric(relativeTo: .subheadline) private var toggleLine: CGFloat = 20
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// What shows of the day's events, and what the fold holds back.
     struct Fold: Equatable {
@@ -100,7 +105,7 @@ struct TodayEvents: View {
         }
         .animation(style.fading(OLStyle.smooth), value: fold)
         .onChange(of: folds) { _, folds in if !folds { isOpen = false } }
-        .olHaptic(.selection, trigger: isOpen)
+        .olHaptic(.selection, trigger: toggles)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Today’s events")
         .accessibilityIdentifier("today.events")
@@ -110,13 +115,17 @@ struct TodayEvents: View {
     /// "Show less". A 44 pt target that takes the height of an event line.
     private func toggle(_ fold: Fold, isOpen: Bool) -> some View {
         Button {
+            toggles += 1
             withAnimation(style.fading(OLStyle.smooth)) { self.isOpen.toggle() }
         } label: {
             HStack(spacing: 0) {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    // Under the bars, so the words start where the times do.
+                    // Under the bars, which don't grow with the text, so the
+                    // words start where the times do: it stops growing
+                    // before it would reach them.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .frame(width: 13, alignment: .leading)
                 Text(isOpen ? "Show less" : Self.summary(fold))
                     .font(.subheadline)
@@ -129,15 +138,21 @@ struct TodayEvents: View {
             .frame(minHeight: 44)
             .contentShape(.rect)
             // The pointer's highlight hugs the words, not the whole target.
-            .contentShape(.hoverEffect, Band(inset: 10))
+            .contentShape(.hoverEffect, Band(inset: max(0, bleed - 2)))
         }
         .buttonStyle(OLPressStyle())
-        // Laid out as a 20 pt line flush with the events.
+        // Laid out as a line of the events' own height.
         .padding(.horizontal, -Self.toggleOutset)
-        .padding(.vertical, -12)
+        // Only what the 44 pt target adds to the words' own line, which is
+        // nothing once large text makes the line that tall.
+        .padding(.vertical, -bleed)
         .accessibilityLabel(isOpen ? "Show fewer events" : "Show \(Self.spoken(fold))")
         .accessibilityIdentifier("today.events.more")
     }
+
+    /// How far the toggle's 44 pt target reaches above and below its line.
+    /// None at the accessibility sizes, where the words may wrap.
+    private var bleed: CGFloat { dynamicTypeSize.isAccessibilitySize ? 0 : max(0, (44 - toggleLine) / 2) }
 
     /// How far the toggle's target reaches past its words on each side.
     private static let toggleOutset: CGFloat = 8
