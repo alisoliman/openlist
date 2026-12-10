@@ -10,9 +10,11 @@
 //  Steps, separated by ";": "wait 1.5", "key d" (a character, or esc,
 //  return, delete, space, up, down, left, right, with cmd+, opt+, shift+ or ctrl+
 //  before it), "move 640,300" and
-//  "click 640,300" (points from the window's top-left), "type <words>" (a key
+//  "click 640,300" (points from the window's top-left), "hold 640,300" (a
+//  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "toggle <title>"
-//  (the task's checkbox, as a click on it does).
+//  (the task's checkbox, as a click on it does), "quick <words>" (Quick
+//  capture's panel, the words typed into it).
 //
 
 #if DEBUG
@@ -42,12 +44,23 @@ enum ReviewScript {
                     let xy = argument.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
                     guard xy.count == 2 else { continue }
                     pointer(CGPoint(x: xy[0], y: xy[1]), click: parts[0] == "click")
+                case "hold":
+                    // A click held a third of a second, so its press shows.
+                    let xy = argument.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+                    guard xy.count == 2 else { continue }
+                    pointer(CGPoint(x: xy[0], y: xy[1]), types: [.mouseMoved, .leftMouseDown])
+                    try? await Task.sleep(for: .milliseconds(330))
+                    pointer(CGPoint(x: xy[0], y: xy[1]), types: [.leftMouseUp])
                 case "hover":
                     // The row of the task with this title, or none.
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
                         predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
                     env.workbench.reviewHoverID = tasks.first(where: { $0.trashID == nil })?.id
+                case "quick":
+                    // Quick capture's panel, as ⌃Space opens it, with words typed into it.
+                    QuickCapturePanel.shared.show()
+                    if !argument.isEmpty { QuickCapturePanel.shared.reviewType(argument) }
                 case "pane":
                     // The Settings window's pane, as its sidebar picks it.
                     env.workbench.settingsPane = NXSettingsTab(rawValue: argument)
@@ -130,13 +143,16 @@ enum ReviewScript {
 
     /// A pointer move, or a click, at a point from the window's top-left.
     private static func pointer(_ point: CGPoint, click: Bool) {
+        pointer(point, types: click ? [.mouseMoved, .leftMouseDown, .leftMouseUp] : [.mouseMoved])
+    }
+
+    private static func pointer(_ point: CGPoint, types: [NSEvent.EventType]) {
         guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window, let content = window.contentView else { return }
         let location = NSPoint(x: point.x, y: content.frame.height - point.y)
         let screen = window.convertPoint(toScreen: location)
         if let main = NSScreen.screens.first {
             CGWarpMouseCursorPosition(CGPoint(x: screen.x, y: main.frame.height - screen.y))
         }
-        let types: [NSEvent.EventType] = click ? [.mouseMoved, .leftMouseDown, .leftMouseUp] : [.mouseMoved]
         for type in types {
             guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
                                                  timestamp: ProcessInfo.processInfo.systemUptime,
