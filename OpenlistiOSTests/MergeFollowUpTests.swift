@@ -252,6 +252,37 @@ struct MergeFollowUpTests {
         #expect(!OLCaptureButton.hint(says: false, drags: false).contains("hold"))
     }
 
+    // MARK: From the iPhone's interaction pass
+
+    /// Voice's toast counts the note with the steps.
+    @Test func voicesToastCountsTheNote() {
+        #expect(SpokenOutline.addedText(tasks: 1, steps: 3, notes: 1, place: "Inbox") == "Added a task, 3 steps and a note to Inbox")
+        #expect(SpokenOutline.addedText(tasks: 1, steps: 2, notes: 0, place: "Inbox") == "Added a task and 2 steps to Inbox")
+        #expect(SpokenOutline.addedText(tasks: 1, steps: 0, notes: 1, place: "Reading") == "Added a task and a note to Reading")
+        #expect(SpokenOutline.addedText(tasks: 1, steps: 0, notes: 0, place: "Inbox") == "Added to Inbox")
+        #expect(SpokenOutline.addedText(tasks: 2, steps: 1, notes: 2, place: "Inbox") == "Added 2 tasks, a step and 2 notes")
+        #expect(SpokenOutline.addedText(tasks: 2, steps: 0, notes: 0, place: "Inbox") == "Added 2 tasks")
+    }
+
+    /// When Voice can't listen it says so plainly, never the system's
+    /// words, and offers Try again only where listening again could help.
+    @Test func voiceSaysPlainlyWhenItCantListen() {
+        let raw = "No available audio format among modules or model not installed"
+        let words = VoiceCaptureScreen.failureWords(.failed(raw))
+        #expect(!words.contains(raw) && !words.contains("Voice capture stopped"))
+        #expect(VoiceCaptureScreen.canRetry(.failed(raw)) && VoiceCaptureScreen.canRetry(.nothingHeard))
+        #expect(!VoiceCaptureScreen.canRetry(.microphoneDenied) && !VoiceCaptureScreen.canRetry(.noMicrophone))
+    }
+
+    /// Pull-down search opens at a pull a finger makes easily, and putting
+    /// a lifted row down takes the panel's spring, a short fade under
+    /// Reduce Motion.
+    @Test func pullAndPutDownTimings() {
+        #expect(PullToSearch.threshold == 48)
+        #expect(PhoneLiftOverlay.leaveMilliseconds(reduceMotion: false) <= 350)
+        #expect(PhoneLiftOverlay.leaveMilliseconds(reduceMotion: true) <= 200)
+    }
+
     // MARK: Today
 
     /// A task whose deadline is today stays on Today moved to tomorrow, as
