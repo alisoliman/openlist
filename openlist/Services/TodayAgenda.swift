@@ -20,8 +20,9 @@ extension Block {
 }
 
 /// Tonight: the evening of a day, from 18:00, the hour capture reads
-/// "evening" as. Choosing Tonight dates a task today at that hour, and
-/// Today keeps the tasks due then apart from the day's own.
+/// "evening" as. Choosing Tonight makes a task this evening's
+/// (`Block.isEvening`), which Today keeps apart from the day's own; a task
+/// merely timed at 18:00 or later stays the day's, at its time.
 enum Tonight {
     static let hour = 18
 
