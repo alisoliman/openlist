@@ -127,18 +127,25 @@ struct InteractionLogicTests {
         #expect(task.deadline == nil)
     }
 
-    /// The deadline's month: a day tapped sets it; the month and year wheel
-    /// turning doesn't.
+    /// The deadline's month: a day tapped sets it, in the month on show or
+    /// one paged to with ‹ ›; the month and year wheel turning doesn't, even
+    /// where it has to take the month's last day.
     @Test func theDeadlinePickerSetsOnADayTapOnly() throws {
         let calendar = TestClock.calendar
-        let day = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 9)))
-        let tapped = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 14)))
-        let nextMonth = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 9)))
-        let nextYear = try #require(calendar.date(from: DateComponents(year: 2027, month: 12, day: 9)))
-        #expect(DatePanel.isDayTap(from: day, to: tapped, calendar: calendar))
-        #expect(!DatePanel.isDayTap(from: day, to: nextMonth, calendar: calendar))
-        #expect(!DatePanel.isDayTap(from: day, to: nextYear, calendar: calendar))
+        func date(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: year, month: month, day: day)))
+        }
+        let day = try date(2026, 12, 9)
+        #expect(DatePanel.isDayTap(from: day, to: try date(2026, 12, 14), calendar: calendar))
+        #expect(DatePanel.isDayTap(from: day, to: try date(2027, 1, 14), calendar: calendar), "Paged to January, then tapped")
+        #expect(DatePanel.isDayTap(from: day, to: try date(2026, 11, 2), calendar: calendar), "Paged back, then tapped")
+        #expect(!DatePanel.isDayTap(from: day, to: try date(2027, 1, 9), calendar: calendar), "The wheel's month")
+        #expect(!DatePanel.isDayTap(from: day, to: try date(2027, 12, 9), calendar: calendar), "The wheel's year")
         #expect(!DatePanel.isDayTap(from: day, to: day, calendar: calendar))
+        let thirtyFirst = try date(2027, 1, 31)
+        #expect(!DatePanel.isDayTap(from: thirtyFirst, to: try date(2027, 2, 28), calendar: calendar),
+                "The wheel to a shorter month takes its last day")
+        #expect(DatePanel.isDayTap(from: thirtyFirst, to: try date(2027, 2, 5), calendar: calendar))
     }
 
     /// Triage's Tonight is the evening itself, not 18:00.

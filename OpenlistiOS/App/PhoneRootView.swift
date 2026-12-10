@@ -131,7 +131,10 @@ private struct PhoneShell: View {
         .environment(\.phoneSelection, env.selection)
         // A repeating task moved to another day asks how (`PhoneRepeatMove`),
         // in the app's style: inside the environment that carries it.
-        .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil))
+        // Never over the date sheet or Voice, which present from here too;
+        // the date sheet makes its change once it has gone.
+        .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil
+                                          && env.navigator.dateSheet == nil && env.navigator.voice == nil))
         .environment(\.olStyle, style)
         .environment(\.olFocusZoom, OLFocusZoom(namespace: focusZoom))
         // Symbols' bounces and morphs go with the in-app Reduce motion as

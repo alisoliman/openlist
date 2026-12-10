@@ -13,9 +13,16 @@ import SwiftUI
 /// change the task's own.
 struct PhoneDateSheet: View {
     let request: DateSheetRequest
+    /// Over the title: where a walk through several is ("2 of 3"), as the
+    /// morning card's One by one has it.
+    var eyebrow: String?
+    /// True from a tap until its change is made on the page, once the sheet
+    /// has gone: the morning walk holds its next step until then.
+    var settling: Binding<Bool>?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
+    @State private var followUp = DateSheetFollowUp()
 
     var body: some View {
         let now = env.now
@@ -30,8 +37,15 @@ struct PhoneDateSheet: View {
                   busy: Self.busy(env: env, meetings: meetings, now: now, calendar: calendar),
                   now: now, calendar: calendar,
                   repeatTask: tasks.count == 1 ? first : nil,
+                  eyebrow: eyebrow,
+                  startsOnDeadline: request.picksDeadline,
+                  clears: tasks.contains { $0.dueDate != nil || $0.isSomeday },
                   apply: { change in apply(change, to: tasks) })
             .olDateSheet()
+            // Its tasks done or deleted meanwhile (another device, a
+            // widget): nothing left to date.
+            .onChange(of: tasks.isEmpty, initial: true) { _, empty in if empty { dismiss() } }
+            .onDisappear { followUp.run() }
     }
 
     /// What's on each of the next two weeks: open tasks planned for it and
@@ -46,20 +60,42 @@ struct PhoneDateSheet: View {
         return env.store.busyCounts(events: events, from: now, days: 14, calendar: calendar)
     }
 
-    /// Closes, then makes the change on the page underneath, where its row's
-    /// label rolls or the row moves, and the toast rises with Undo.
+    /// Closes, then once the sheet has gone makes the change on the page
+    /// underneath, where its row's label rolls or the row moves, and the
+    /// toast rises with Undo. A repeating task's question comes up then,
+    /// over nothing still leaving.
     private func apply(_ change: DatePanel.Change, to tasks: [Block]) {
         let actions = env.actions
         let selection = request.fromSelection ? env.selection : nil
-        dismiss()
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(280))
+        let settling = settling
+        settling?.wrappedValue = true
+        followUp.set {
             switch change {
             case let .when(when, keepsTime): actions.setWhen(tasks, to: when, keepsTime: keepsTime)
             case let .deadline(day): actions.setDeadline(tasks, to: day)
             }
             selection?.end()
+            // A repeating task's question is on its way by now
+            // (`asksRepeatMove`), so a walk waiting on this waits for it too.
+            settling?.wrappedValue = false
         }
+        dismiss()
+    }
+}
+
+/// What a date sheet does once it has gone: set by a pick, run once as the
+/// sheet disappears, so what it brings up next (a repeat's question, the
+/// morning walk's next step) never presents over a sheet still leaving.
+@MainActor
+final class DateSheetFollowUp {
+    private var action: (() -> Void)?
+
+    func set(_ action: @escaping () -> Void) { self.action = action }
+
+    func run() {
+        let action = action
+        self.action = nil
+        action?()
     }
 }
 
@@ -114,6 +150,15 @@ struct DatePanel: View {
     /// The one task whose repeat and reminder the buttons change; nil
     /// leaves them off (several tasks, or a capture).
     var repeatTask: Block?
+    /// Over the title, quieter: where a walk is ("2 of 3").
+    var eyebrow: String?
+    /// Opens on the Deadline's page, as a task page's deadline asks.
+    var startsOnDeadline = false
+    /// Offers × beside the current day, which clears it: the tasks have a
+    /// day, or Someday.
+    var clears = false
+    /// Offers the Deadline row; Filing's day, which files the card, doesn't.
+    var offersDeadline = true
     let apply: (Change) -> Void
 
     @Environment(PhoneEnvironment.self) private var env
@@ -121,10 +166,21 @@ struct DatePanel: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var typed = ""
     @FocusState private var typing: Bool
-    @State private var picksDeadline = false
+    /// The Deadline's page, once the row or Back has said; until then, as
+    /// the sheet opened.
+    @State private var showsDeadline: Bool?
     /// The tile or day just pressed, drawn in ink as the sheet closes.
     @State private var pressed: String?
-    @State private var deadlineDay = Date.now
+    /// The day on the Deadline's page, once one is turned to.
+    @State private var turnedDeadlineDay: Date?
+
+    private var picksDeadline: Bool { showsDeadline ?? startsOnDeadline }
+
+    /// The deadline's month opens on its day, or a week from today.
+    private var deadlineDay: Date {
+        turnedDeadlineDay ?? deadline
+            ?? calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now)) ?? now
+    }
 
     /// A busy day's dots (`#B4B6BB`), a step under the open ring's grey.
     static let busyDot = OLColorPair(light: 0xB4B6BB, dark: 0x56585E, increasedLight: 0x8E9096, increasedDark: 0x7A7D84)
@@ -164,7 +220,7 @@ struct DatePanel: View {
                 grid
             }
             VStack(alignment: .leading, spacing: 10) {
-                if !typing { deadlineRow }
+                if !typing, offersDeadline { deadlineRow }
                 if typing { understood(parsed) }
                 field(parsed)
             }
@@ -173,19 +229,49 @@ struct DatePanel: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if let eyebrow {
+                Text(eyebrow)
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(OL.muted)
+                    .contentTransition(.numericText())
+                    .accessibilityIdentifier("dateSheet.step")
+            }
             Text(title)
                 .font(.title3.weight(.bold))
                 .tracking(-0.3)
                 .lineLimit(3)
                 .foregroundStyle(OL.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text(current)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(OL.ink)
-                .contentTransition(.opacity)
-                .accessibilityIdentifier("dateSheet.current")
+            HStack(spacing: 2) {
+                Text(current)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(OL.ink)
+                    .contentTransition(.opacity)
+                    .accessibilityIdentifier("dateSheet.current")
+                if clears { clearButton }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// × after the day: no day, and not Someday. Its 44 pt target reaches
+    /// over the room around the line rather than spacing the header out.
+    private var clearButton: some View {
+        Button {
+            press("clear") { apply(.when(.unscheduled, keepsTime: false)) }
+        } label: {
+            Image(systemName: "xmark.circle.fill")
+                .font(.subheadline)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(OL.muted)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.circle)
+        }
+        .buttonStyle(OLPressStyle())
+        .padding(.vertical, -12)
+        .padding(.leading, -8)
+        .accessibilityLabel("Clear the date")
+        .accessibilityIdentifier("dateSheet.clear")
     }
 
     // MARK: Tiles
@@ -305,8 +391,8 @@ struct DatePanel: View {
         let urgent = deadline.map { TaskDeadline.isUrgent($0, now: now, calendar: calendar) } ?? false
         let value = deadline.map { TaskDeadline.label($0, now: now, calendar: calendar) } ?? "None"
         return Button {
-            deadlineDay = deadline ?? calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now)) ?? now
-            picksDeadline = true
+            turnedDeadlineDay = nil
+            showsDeadline = true
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: deadline == nil ? "flag" : "flag.fill")
@@ -332,19 +418,23 @@ struct DatePanel: View {
         .accessibilityIdentifier("dateSheet.deadline")
     }
 
-    /// A day tapped in the month on show: the same month and year, another
-    /// day. The month and year wheel moves those and keeps the day.
+    /// A day tapped, in the month on show or one paged to with ‹ ›: any
+    /// other day than the month and year wheel would give. The wheel moves
+    /// the month or year and keeps the day, or the month's last day when it
+    /// has fewer (31 January to 28 February).
     static func isDayTap(from old: Date, to new: Date, calendar: Calendar) -> Bool {
         let a = calendar.dateComponents([.year, .month, .day], from: old)
         let b = calendar.dateComponents([.year, .month, .day], from: new)
-        return a.year == b.year && a.month == b.month && a.day != b.day
+        guard a.year != b.year || a.month != b.month else { return a.day != b.day }
+        let days = calendar.range(of: .day, in: .month, for: new)?.count ?? 31
+        return b.day != min(a.day ?? 1, days)
     }
 
     /// The deadline's day picker: a month, Set, and No deadline when it has one.
     private var deadlinePage: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 8) {
-                Button { picksDeadline = false } label: {
+                Button { showsDeadline = false } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(OL.ink)
@@ -361,7 +451,7 @@ struct DatePanel: View {
             }
             DatePicker("Deadline", selection: Binding(get: { deadlineDay }, set: { day in
                 let tapped = Self.isDayTap(from: deadlineDay, to: day, calendar: calendar)
-                deadlineDay = day
+                turnedDeadlineDay = day
                 // A day tapped sets it; turning the month or year doesn't.
                 if tapped { press("deadline") { apply(.deadline(calendar.startOfDay(for: day))) } }
             }), displayedComponents: .date)

@@ -11,11 +11,14 @@ import Foundation
 // Foundation-only, so the voice checks build the navigator on the Mac.
 
 /// The tasks the date sheet opened on: one row's, swiped right or its date
-/// tapped, or a selection's.
+/// tapped, a selection's, or a task page's date or deadline.
 struct DateSheetRequest: Identifiable, Equatable {
     let ids: [UUID]
     /// Opened from a page's selection, which ends once a date is set.
     var fromSelection = false
+    /// Opened on its Deadline page: a task page's deadline, or its + menu's
+    /// Deadline.
+    var picksDeadline = false
     let id = UUID()
 }
 
