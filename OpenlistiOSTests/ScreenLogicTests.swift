@@ -346,7 +346,8 @@ struct ScreenLogicTests {
         #expect(agenda.tonight.map(\.displayTitle) == ["Pay the ryokan deposit"])
         #expect(!agenda.due.contains { $0.displayTitle == "Pay the ryokan deposit" })
         #expect(agenda.starred.map(\.displayTitle) == ["Book the ryokan", "Finish The Overstory"])
-        #expect(agenda.progress == (2, 13))
+        // Only flagged, those two aren't Today's, nor in its count.
+        #expect(agenda.progress == (2, 11))
     }
 
     // MARK: Timeline
