@@ -852,11 +852,14 @@ final class PhoneActions {
     /// done: the notice says the save failed, with Try again. Returns
     /// whether it was reported.
     @discardableResult
-    private func report(_ text: String, icon: String?, tone: TrayMessage.Tone, changes: UndoManager) -> Bool {
+    private func report(_ text: @autoclosure () -> String, icon: String?, tone: TrayMessage.Tone,
+                        changes: UndoManager) -> Bool {
         guard store.persistenceError == nil else {
             haptics.play(.error)
             return false
         }
+        // Written only once it's known to be saved.
+        let text = text()
         tray.show(text, icon: icon, tone: tone, seconds: max(5, traySeconds),
                   action: changes.canUndo ? { [weak self] in self?.undo(changes) } : nil)
         if changes.canUndo { offerToScene(text) { [weak self] in self?.undo(changes) } }
@@ -1059,7 +1062,7 @@ final class PhoneActions {
                 store.applyCapture(snapshot, to: task)
             }
         } failure: { "Couldn’t change “\(task.displayTitle)”. Try again." }
-        if succeeded, store.persistenceError == nil { requestReminderPermissionIfNeeded(for: [task]) }
+        if succeeded { requestReminderPermissionIfNeeded(for: [task]) }
         return succeeded
     }
 
@@ -1103,7 +1106,7 @@ final class PhoneActions {
             }
             return true
         } failure: { failure }
-        if succeeded, target?.hasDay == true, store.persistenceError == nil { requestReminderPermissionIfNeeded(for: [task]) }
+        if succeeded, target?.hasDay == true { requestReminderPermissionIfNeeded(for: [task]) }
         return succeeded
     }
 

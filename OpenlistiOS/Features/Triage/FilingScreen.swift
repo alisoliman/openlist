@@ -222,15 +222,21 @@ struct FilingScreen: View {
         Task { @MainActor in
             // The card leaves toward its list once it knows which way.
             try? await Task.sleep(for: .milliseconds(16))
+            var filed = false
             withAnimation(style.fading(OLStyle.smooth)) {
                 switch mode {
                 case .inbox:
-                    decider.file(card, as: TriageDraft(listID: list?.id, when: when))
+                    filed = decider.file(card, as: TriageDraft(listID: list?.id, when: when))
                 case .undated:
-                    if let when { decider.date(card, as: when) }
+                    filed = when.map { decider.date(card, as: $0) } ?? false
                 }
             }
-            env.haptics.play(.success)
+            if filed {
+                env.haptics.play(.success)
+            } else {
+                // Not filed (a failed save says why): the card springs back.
+                withAnimation(style.fading(OLStyle.snappy)) { drag = 0 }
+            }
         }
     }
 

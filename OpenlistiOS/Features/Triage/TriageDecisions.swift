@@ -36,13 +36,20 @@ struct TriageDecider {
     /// Files an Inbox card as `draft` picks it: moved to its list, dated (or
     /// its day taken off, "none" typed), or both, as one step. Moved, it
     /// leaves the Inbox; only dated, it waits there aside.
-    func file(_ task: Block, as draft: TriageDraft) {
+    /// Returns whether the card was dealt with; false when filing it failed
+    /// (a failed save among them), and the card stays.
+    @discardableResult
+    func file(_ task: Block, as draft: TriageDraft) -> Bool {
         let list = draft.listID.flatMap { env.store.list(id: $0) }
         let moves = list.map { $0.id != task.listID } ?? false
         let dates = draft.when.map { PhoneActions.changesDay($0, of: task) } ?? false
-        // The Inbox picked for an Inbox task, with no day: nothing to file.
-        guard moves || dates else { return env.triage.keep(task.id) }
-        guard env.actions.file(task, to: list, when: dates ? draft.when : nil) else { return }
+        // The Inbox picked for an Inbox task, with no day: nothing to file,
+        // so it's set aside for another pass.
+        guard moves || dates else {
+            env.triage.keep(task.id)
+            return true
+        }
+        guard env.actions.file(task, to: list, when: dates ? draft.when : nil) else { return false }
         if moves {
             env.triage.finish(task.id, as: .filed)
         } else if let due = env.store.block(id: task.id)?.dueDate ?? draft.when?.date {
@@ -50,14 +57,19 @@ struct TriageDecider {
         } else {
             env.triage.keep(task.id, as: .dated)
         }
+        return true
     }
 
     /// Gives a No date card its day, or Someday, as one step: it leaves the
     /// pass, and the tray's Undo brings it back.
-    func date(_ task: Block, as when: TaskWhen) {
-        guard when.hasDay || when.isSomeday, env.actions.file(task, to: nil, when: when) else { return }
+    /// Returns whether it was dated; false when it couldn't be, and the card
+    /// stays.
+    @discardableResult
+    func date(_ task: Block, as when: TaskWhen) -> Bool {
+        guard when.hasDay || when.isSomeday, env.actions.file(task, to: nil, when: when) else { return false }
         env.haptics.play(.selection)
         env.undatedTriage.finish(task.id, as: .dated)
+        return true
     }
 }
 
