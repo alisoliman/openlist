@@ -107,7 +107,12 @@ private struct PhoneShell: View {
         }
         // Voice (`PhoneVoice`), from holding the +.
         .fullScreenCover(item: $navigator.voice) { request in
-            VoiceCaptureScreen(request: request) { _ in navigator.voice = nil }
+            VoiceCaptureScreen(request: request, finished: { _ in navigator.voice = nil }, typeInstead: {
+                // New task for the same place, once Voice has gone.
+                var typed = request
+                typed.listens = false
+                navigator.open(.capture(typed))
+            })
                 .environment(env)
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
