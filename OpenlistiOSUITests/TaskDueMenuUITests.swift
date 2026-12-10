@@ -66,7 +66,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(deadline.waitForExistence(timeout: 5))
         XCTAssertTrue(deadline.label.contains("None"))
         deadline.tap()
-        XCTAssertTrue(app.datePickers["dateSheet.deadlineDay"].waitForExistence(timeout: 5), "It opens a day picker")
+        XCTAssertTrue(app.deadlineCalendar.waitForExistence(timeout: 5), "It opens a day picker")
         snapshot(app, "date-sheet-deadline")
         app.buttons["Back"].tap()
         XCTAssertTrue(app.buttons["dateSheet.tonight"].waitForExistence(timeout: 5))
@@ -154,22 +154,38 @@ final class TaskDueMenuUITests: XCTestCase {
         let tonight = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Tonight'"), object: when)
         XCTAssertEqual(XCTWaiter().wait(for: [tonight], timeout: 5), .completed, "Undo brings Tonight back")
 
-        // The + menu's Deadline opens the sheet on the Deadline's page.
+        // "none" typed takes the day off altogether; Undo puts it back.
+        when.tap()
+        let field = app.textFields["dateSheet.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("none")
+        XCTAssertTrue(app.buttons["dateSheet.understood"].waitForExistence(timeout: 5), "It reads none as no date")
+        field.typeText("\n")
+        XCTAssertTrue(app.screen("tray").staticTexts["Date cleared"].waitForExistence(timeout: 5))
+        XCTAssertTrue(when.label.contains("None"))
+        app.buttons.matching(identifier: "tray.action").firstMatch.tap()
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Tonight'"),
+                                                                        object: when)], timeout: 5), .completed)
+
+        // The + menu's Deadline opens the sheet on the Deadline's page, its
+        // month on 30 September, a week on.
         app.pickFromMenu("detail.add", "Deadline")
-        let month = app.datePickers["dateSheet.deadlineDay"]
+        let month = app.deadlineCalendar
         XCTAssertTrue(month.waitForExistence(timeout: 5), "It opens on the Deadline's page")
         snapshot(app, "task-deadline-page")
-        // A day tapped in the month paged to sets it and closes.
+        // The same day's number a month on, tapped, sets it and closes.
         let next = month.buttons["Next Month"]
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         next.tap()
-        let day = month.buttons.matching(NSPredicate(format: "label CONTAINS 'October 14' OR label CONTAINS '14 October'")).firstMatch
+        let day = month.buttons.matching(NSPredicate(format: "label CONTAINS %@",
+                                                     XCUIApplication.fixtureMonthDay(month: 10, day: 30))).firstMatch
         XCTAssertTrue(day.waitForExistence(timeout: 5))
         day.tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "A day in the month paged to sets the deadline")
         let deadline = app.buttons["detail.deadline"]
         XCTAssertTrue(deadline.waitForExistence(timeout: 5))
-        XCTAssertTrue(deadline.label.contains("14 Oct") || deadline.label.contains("Oct 14"), deadline.label)
+        XCTAssertTrue(deadline.label.contains("30") && deadline.label.contains("Oct"), deadline.label)
 
         // The deadline's chip opens on its page too, where it can go.
         deadline.tap()

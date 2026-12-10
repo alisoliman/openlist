@@ -72,7 +72,6 @@ struct DateSheetPathsTests {
     @Test func aDateSheetsChangeRunsOnce() {
         let followUp = DateSheetFollowUp()
         var runs = 0
-        followUp.run()
         followUp.set { runs += 1 }
         followUp.run()
         followUp.run()
@@ -100,17 +99,94 @@ struct DateSheetPathsTests {
         #expect(MorningWalk.isPaused(settling: false, asksRepeatMove: false, repeatMoveIsUp: true))
     }
 
-    /// A repeating leftover moved from the walk asks first: the question is
-    /// on its way the moment the day is made, before the walk goes on.
-    @Test func aRepeatingStepAsksBeforeTheWalkGoesOn() throws {
+    /// A repeating leftover's day, picked in the walk's sheet, is asked
+    /// there (`PhoneDateSheet.question`), not by the page after: answering
+    /// moves it with nothing else waiting to ask, and the walk holds only
+    /// while a pick settles.
+    @Test func aRepeatingStepIsAskedInTheSheet() throws {
         let phone = try TestPhone(seeded: true)
+        let calendar = phone.env.settings.calendar
         let planters = try #require(phone.task("Ask Mika to water the planters"))
-        #expect(planters.recurrence != nil)
-        let tomorrow = TaskWhen.tomorrow(now: phone.env.now, calendar: phone.env.settings.calendar)
-        #expect(phone.env.actions.setWhen([planters], to: tomorrow, keepsTime: true))
-        #expect(phone.env.actions.asksRepeatMove)
-        #expect(MorningWalk.isPaused(settling: false, asksRepeatMove: phone.env.actions.asksRepeatMove,
-                                     repeatMoveIsUp: phone.env.actions.pendingRepeatMove != nil))
+        let tomorrow = TaskWhen.tomorrow(now: phone.env.now, calendar: calendar)
+        let question = try #require(PhoneDateSheet.question(moving: planters, to: tomorrow, keepsTime: true, calendar: calendar))
+        RepeatMoveQuestion.move(question, fromNowOn: false, env: phone.env)
+        #expect(planters.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow.date!) } == true)
+        #expect(!phone.env.actions.asksRepeatMove && phone.env.actions.pendingRepeatMove == nil,
+                "Nothing else asks after the sheet has")
+        #expect(MorningWalk.isPaused(settling: true, asksRepeatMove: false, repeatMoveIsUp: false))
+        #expect(!MorningWalk.isPaused(settling: false, asksRepeatMove: false, repeatMoveIsUp: false))
+    }
+
+    /// Moving an overdue repeating task to Tonight asks about tonight.
+    @Test func aRepeatsQuestionForTonightSaysTonight() throws {
+        let phone = try TestPhone(seeded: true)
+        let calendar = phone.env.settings.calendar
+        let now = phone.env.now
+        let planters = try #require(phone.task("Ask Mika to water the planters"))
+        planters.dueDate = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))
+        let question = try #require(RepeatMoveRequest(task: planters, to: .tonight(now: now, calendar: calendar), calendar: calendar))
+        #expect(question.dayName(now: now, calendar: calendar) == "tonight")
+        let today = try #require(RepeatMoveRequest(task: planters, to: .today(now: now, calendar: calendar), calendar: calendar))
+        #expect(today.dayName(now: now, calendar: calendar) == "today")
+    }
+
+    // MARK: Gone mid-pick
+
+    /// A press's beat cancelled (the sheet went: a swipe down, a link, its
+    /// task gone) doesn't act; one let run does.
+    @Test func aPressGoneMidBeatDoesNothing() async throws {
+        let dwell = PressDwell()
+        var acted = 0
+        dwell.start(after: .milliseconds(60)) { acted += 1 }
+        dwell.cancel()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(acted == 0)
+        dwell.start(after: .milliseconds(30)) { acted += 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(acted == 1)
+    }
+
+    /// Once the sheet has gone it takes no more picks, so a walk is never
+    /// left settling with nothing to settle it; a pick made before it went
+    /// is made once, by whoever runs it.
+    @Test func aSheetGoneTakesNoMorePicks() {
+        let gone = DateSheetFollowUp()
+        gone.markGone()
+        var runs = 0
+        #expect(!gone.set { runs += 1 })
+        gone.run()
+        #expect(runs == 0 && gone.isGone)
+        let picked = DateSheetFollowUp()
+        #expect(picked.set { runs += 1 })
+        picked.markGone()
+        picked.run()
+        picked.run()
+        #expect(runs == 1)
+    }
+
+    // MARK: Clearing a day
+
+    /// "none", "no date" or "clear" typed is no day at all, as the Mac's ⌫.
+    @Test func typingNoneIsNoDay() {
+        let now = TestClock.mockupNow
+        for words in ["none", "No date", " clear "] {
+            #expect(DateParser.parseWhen(words, reference: now, calendar: TestClock.calendar) == .unscheduled, "\(words)")
+        }
+        #expect(DateParser.parseWhen("nonesuch", reference: now, calendar: TestClock.calendar) == nil)
+        // Capture's panel keeps it as a draft with no day.
+        #expect(CaptureDueDate(.unscheduled, calendar: TestClock.calendar) == .cleared)
+    }
+
+    /// The task page's date chip's Clear date: no day, with Undo.
+    @Test func theDateChipsClearDateTakesTheDayOff() throws {
+        let phone = try TestPhone(seeded: true)
+        let task = try #require(phone.task("Fix the dripping bathroom tap"))
+        let due = task.dueDate
+        TaskPropertyChips.clearDate(task, actions: phone.env.actions)
+        #expect(task.dueDate == nil && !task.isSomeday)
+        #expect(phone.env.tray.message?.text == "Date cleared")
+        phone.env.tray.performAction()
+        #expect(task.dueDate == due)
     }
 
     // MARK: Filing
@@ -168,6 +244,28 @@ struct DateSheetPathsTests {
                                   labels: phone.store.allLabels(), tasks: tasks)
         let queue = library.undatedQueue(blocks: blocks, triage: phone.env.undatedTriage, closing: [], now: phone.env.now)
         #expect(!queue.contains { $0.id == undated.id }, "Someday takes it off No date's pass")
+    }
+
+    /// Filing's evenings: this evening is "for tonight"; another day's, or
+    /// one with a time, keeps its day and time and says so.
+    @Test func filingsEveningsKeepTheirDayAndTime() throws {
+        let phone = try TestPhone(seeded: true)
+        let calendar = phone.env.settings.calendar
+        let now = phone.env.now
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: today))
+        let first = try #require(phone.task("Start Piranesi"))
+        #expect(phone.env.actions.file(first, to: nil, when: .evening(of: tomorrow, calendar: calendar)))
+        #expect(first.isEvening && first.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true)
+        #expect(phone.env.tray.message?.text == "“Start Piranesi” for tomorrow evening")
+        let eight = try #require(calendar.date(bySettingHour: 20, minute: 0, second: 0, of: today))
+        let second = try #require(phone.task("Finish The Overstory"))
+        #expect(phone.env.actions.file(second, to: nil, when: TaskWhen(date: eight, includesTime: true, isEvening: true)))
+        #expect(second.isEvening && second.includesTime && second.dueDate == eight, "Tonight at 20:00 keeps its 20:00")
+        #expect(phone.env.tray.message?.text == "“Finish The Overstory” for tonight, 20:00")
+        #expect(PhoneActions.filedWords(.tonight(now: now, calendar: calendar), now: now, calendar: calendar) == "for tonight")
+        #expect(PhoneActions.filedWords(.day(tomorrow, calendar: calendar), now: now, calendar: calendar) == "due tomorrow")
+        #expect(PhoneActions.filedWords(.someday, now: now, calendar: calendar) == "for someday")
     }
 
     /// Filing's Tonight files the evening itself, as the card shows it.
