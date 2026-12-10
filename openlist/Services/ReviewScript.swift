@@ -17,8 +17,11 @@
 //  capture's panel, the words typed into it), "new [<row title>|]<typed>"
 //  (the page's new-task row under that row, or at the top with no title,
 //  the words typed into it; "↵" or "⇧↵" at the end adds), "row <typed>"
-//  (more words typed into the open row, "↵" or "⇧↵" too) and "paste
-//  <line>/<line>" (lines pasted into the open new-task row).
+//  (more words typed into the open row, "↵" or "⇧↵" too), "paste
+//  <line>/<line>" (lines pasted into the open new-task row), "pastetext
+//  <line>/<line>" (lines pasted into the field being written, as Edit ▸
+//  Paste does, from a pasteboard of the script's own) and "undo" (Edit ▸
+//  Undo, from the field being written).
 //
 
 #if DEBUG
@@ -96,6 +99,13 @@ enum ReviewScript {
                     await write(argument, env: env)
                 case "paste":
                     env.workbench.addNewTasks(pasted: argument.replacingOccurrences(of: "/", with: "\n"))
+                case "pastetext":
+                    let pasteboard = NSPasteboard(name: NSPasteboard.Name("solimanali.openlist.review-script"))
+                    pasteboard.clearContents()
+                    pasteboard.setString(argument.replacingOccurrences(of: "/", with: "\n"), forType: .string)
+                    (window?.firstResponder as? NSTextView)?.readSelection(from: pasteboard, type: .string)
+                case "undo":
+                    _ = (window?.firstResponder ?? window)?.tryToPerform(Selector(("undo:")), with: nil)
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
