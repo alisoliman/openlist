@@ -909,9 +909,14 @@ check(DueDatePicker.commit("tomorrow at 6pm every week", to: cleaning.id, workbe
       && !cleaning.isEvening && cleaning.includesTime && cleaning.recurrence?.frequency == .weekly,
       "a day, a time and a repeat typed are all set")
 let again = DateParser.parse("tomorrow at 6pm every week")
-let stepBefore = undoManager.undoActionName
+// The step just taken closed (the run loop ends its group) and its toast
+// gone: the same when and repeat again add neither.
+spin(0.1)
+workbench.dismissTray()
+let revision = workbench.undoRevision
 check(workbench.setWhen([cleaning.id], to: again.when!, recurrence: again.recurrence).isEmpty
-      && undoManager.undoActionName == stepBefore, "the same when and repeat again is no step, and no toast")
+      && workbench.tray == nil && workbench.undoRevision == revision,
+      "the same when and repeat again is no Undo step, and no toast")
 undoManager.undo()
 check(cleaning.recurrence == nil && cleaning.dueDate == at(2026, 12, 1, 15), "in one step")
 check(!DueDatePicker.commit("whenever", to: cleaning.id, workbench: workbench) && cleaning.dueDate == at(2026, 12, 1, 15),
@@ -937,6 +942,26 @@ check(TaskSchedulePicker.dueRefusal(for: returned) == "A done task has no date t
       && TaskSchedulePicker.opening(.due, for: returned) == .repeatRule, "the popover's Due is off for it, and says why")
 check(TaskSchedulePicker.dueRefusal(for: cleaning) == nil && TaskSchedulePicker.opening(.due, for: cleaning) == .due
       && TaskSchedulePicker.opening(.labels, for: cleaning) == .due, "and on for an open one")
+// Nor do T, M, Due Today and Tomorrow, Clear Due Date, or a date set
+// outright; their commands are off for done tasks alone.
+workbench.schedule([returned.id], offset: 0)
+workbench.schedule([returned.id], offset: 1)
+workbench.schedule([returned.id], offset: nil)
+workbench.setDue(returned.id, date: at(2026, 12, 3), includesTime: false)
+check(returned.dueDate == at(2026, 12, 1), "no date command changes a done task's date")
+check(!workbench.canSchedule([returned]) && workbench.canSchedule([returned, cleaning]),
+      "the date commands are off for done tasks alone, on with an open one among them")
+// Its own Undo step, apart from the done task's completion above.
+spin(0.1)
+let mixedDue = cleaning.dueDate
+workbench.schedule([returned.id, cleaning.id], offset: 1)
+check(returned.dueDate == at(2026, 12, 1) && cleaning.dueDate != mixedDue, "with both, only the open one moves")
+undoManager.undo()
+check(cleaning.dueDate == mixedDue && returned.isCompleted, "(and Undo puts it back, the done task still done)")
+let dueTodayCommand = NXCommand(id: "today", icon: "calendar", label: "Due Today", needsTarget: true, schedules: true) {}
+check(!NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([returned]), query: "")
+      && NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([cleaning]), query: ""),
+      "⌘K offers a done task no date to change, and an open one its dates")
 
 // MARK: - Quitting
 

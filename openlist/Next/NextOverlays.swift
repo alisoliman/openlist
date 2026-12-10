@@ -1460,12 +1460,23 @@ struct NXCommand: Identifiable {
     var key = ""
     var tone: Color?
     var needsTarget = false
+    /// Changes a date, so it's offered only while a target can have one
+    /// (`Workbench.canSchedule`): not for done tasks alone.
+    var schedules = false
     /// Leaves the current screen or task, so focus isn't handed back to it.
     var navigates = false
     var run: @MainActor () -> Void
 }
 
 enum NXPalette {
+    /// Whether ⌘K lists `command`: one acting on tasks only with a target,
+    /// one changing a date only while a target can have one, and only those
+    /// whose words hold the query.
+    static func offers(_ command: NXCommand, hasTarget: Bool, canSchedule: Bool, query: String) -> Bool {
+        (!command.needsTarget || hasTarget) && (!command.schedules || canSchedule)
+            && (query.isEmpty || command.label.lowercased().contains(query))
+    }
+
     /// The commands the query matches, those that act on tasks only while
     /// one is focused or selected, unless `anyTarget` asks what would match
     /// with one.
@@ -1473,6 +1484,7 @@ enum NXPalette {
     static func commands(env: AppEnvironment, library: NextLibrary, anyTarget: Bool = false) -> [NXCommand] {
         let workbench = env.workbench
         let hasTarget = anyTarget || !workbench.targetTasks.isEmpty
+        let canSchedule = anyTarget || workbench.canSchedule(workbench.targetTasks)
         let query = workbench.paletteQuery.trimmingCharacters(in: .whitespaces).lowercased()
         func act(_ body: @escaping @MainActor ([UUID]) -> Void) -> @MainActor () -> Void {
             {
@@ -1496,10 +1508,10 @@ enum NXPalette {
         var all: [NXCommand] = [
             NXCommand(id: "done", icon: "checkmark.circle", label: "Mark as Done", key: "E", needsTarget: true,
                       run: act { workbench.complete($0) }),
-            NXCommand(id: "today", icon: "calendar", label: "Due Today", key: "T", needsTarget: true,
+            NXCommand(id: "today", icon: "calendar", label: "Due Today", key: "T", needsTarget: true, schedules: true,
                       run: act { workbench.schedule($0, offset: 0) }),
             NXCommand(id: "tomorrow", icon: "sun.horizon", label: "Due Tomorrow", key: "M", needsTarget: true,
-                      run: act { workbench.schedule($0, offset: 1) }),
+                      schedules: true, run: act { workbench.schedule($0, offset: 1) }),
             NXCommand(id: "plan", icon: "calendar.badge.clock", label: "Plan for Today", key: "P", needsTarget: true,
                       run: act { workbench.plan($0) }),
             NXCommand(id: "fit", icon: "sparkles", label: "Find a Slot", needsTarget: true,
@@ -1532,7 +1544,7 @@ enum NXPalette {
                           if !workbench.isTaskPageOpen, env.navigator.openTaskID != ids[0] { workbench.inspect(ids[0]) }
                           workbench.toggleTaskPage()
                       }),
-            NXCommand(id: "date", icon: "calendar", label: "Change Date…", key: "D", needsTarget: true,
+            NXCommand(id: "date", icon: "calendar", label: "Change Date…", key: "D", needsTarget: true, schedules: true,
                       run: act { ids in
                           let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
                           workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
@@ -1572,7 +1584,7 @@ enum NXPalette {
             }
         }
         let filtered = all.enumerated().filter { _, command in
-            (!command.needsTarget || hasTarget) && (query.isEmpty || command.label.lowercased().contains(query))
+            offers(command, hasTarget: hasTarget, canSchedule: canSchedule, query: query)
         }
         guard !query.isEmpty else { return filtered.map(\.element) }
         return filtered.sorted { a, b in

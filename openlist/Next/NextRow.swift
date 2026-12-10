@@ -999,9 +999,15 @@ struct NXTaskMenu: View {
                 workbench.reopen(completed)
             }
         }
+        // A done task has no date to change, as the date panel says: off
+        // when every target is done.
+        let schedules = workbench.canSchedule(tasks)
         Button("Due Today", systemImage: "calendar") { workbench.schedule(ids, offset: 0) }
+            .disabled(!schedules)
         Button("Due Tonight", systemImage: "moon") { workbench.scheduleTonight(ids) }
+            .disabled(!schedules)
         Button("Due Tomorrow", systemImage: "sun.horizon") { workbench.schedule(ids, offset: 1) }
+            .disabled(!schedules)
         // Both skip completed tasks, so they're off when every target is done,
         // as the inspector's plan switch and Task ▸'s items are.
         let plans = workbench.canPlan(tasks)

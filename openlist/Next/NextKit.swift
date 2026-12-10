@@ -852,16 +852,18 @@ struct NXSegmented<Value: Hashable>: View {
         HStack(spacing: 2) {
             ForEach(options, id: \.0) { value, label in
                 let reason = disabled[value]
+                // One that can't be chosen is never drawn as chosen.
+                let isSelected = selection == value && reason == nil
                 Button { onSelect(value) } label: {
                     // The design's 500 12/1, so the control is its 28pt: 2 + 6 + 12 + 6 + 2.
                     Text(label)
                         .font(.system(size: NXType.callout, weight: .medium))
-                        .foregroundStyle(reason != nil ? NX.textQuaternary : selection == value ? NX.ink : NX.textTertiary)
+                        .foregroundStyle(reason != nil ? NX.textQuaternary : isSelected ? NX.ink : NX.textTertiary)
                         .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background {
-                            if selection == value {
+                            if isSelected {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous).fill(NX.surface)
                                     .shadow(color: NX.ink(0.12), radius: 1, y: 1)
                             }
@@ -872,7 +874,7 @@ struct NXSegmented<Value: Hashable>: View {
                 .disabled(reason != nil)
                 .help(reason ?? "")
                 .accessibilityHint(reason ?? "")
-                .accessibilityAddTraits(selection == value ? .isSelected : [])
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(2)

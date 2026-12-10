@@ -219,8 +219,10 @@ extension Workbench {
 
     // MARK: Dates & flags
 
+    /// T, M, Due Today and Tomorrow, Clear Due Date: open tasks only
+    /// (`isSchedulable`), as the date panel takes them.
     func schedule(_ ids: [UUID], offset: Int?) {
-        let tasks = tasks(ids)
+        let tasks = tasks(ids).filter(Self.isSchedulable)
         guard !tasks.isEmpty else { return }
         let label = offset == nil ? "Cleared date on \(describe(tasks))"
             : "\(describe(tasks)) → \(NXFormat.dueLabel(NXFormat.day(offset: offset!)))"
@@ -283,6 +285,10 @@ extension Workbench {
     /// no date to change, as the date panel and the inspector's Due say
     /// (`doneTaskSchedule`).
     static func isSchedulable(_ task: Block) -> Bool { task.isTask && !task.isCompleted }
+
+    /// Whether any of `tasks` can be given a date: what turns the date
+    /// commands on, as `canPlan` turns Plan's.
+    func canSchedule(_ tasks: [Block]) -> Bool { tasks.contains(where: Self.isSchedulable) }
 
     /// Why a done task's date can't be changed, in the date panel's words.
     static let doneTaskSchedule = "A done task has no date to change."
@@ -409,7 +415,7 @@ extension Workbench {
     /// set the repeat. Named for where the task lands, as `schedule` is, and
     /// by the rule Changes names the saved change with after a relaunch.
     func setDue(_ id: UUID, date: Date, includesTime: Bool) {
-        guard let task = store.block(id: id), task.isTask else { return }
+        guard let task = store.block(id: id), Self.isSchedulable(task) else { return }
         let label = "\(describe([task])) → "
             + NXFormat.dueChange(date, includesTime: includesTime, from: task.dueDate, oldIncludesTime: task.includesTime)
         edit([task], label: label, icon: "calendar", tone: .accent) { task in

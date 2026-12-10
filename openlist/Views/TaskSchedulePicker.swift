@@ -62,15 +62,15 @@ struct TaskSchedulePicker: View {
 
             // The inspector rows' words, in their order.
             let refusal = Self.dueRefusal(for: block)
+            // Its own tabs, to VoiceOver too: each says whether it's the one
+            // on show, and Due, off for a done task, says why.
             NXSegmented(options: [(DetailPicker.due, "Due"), (.repeatRule, "Repeat"), (.reminder, "Reminder")],
                         selection: section, disabled: refusal.map { [.due: $0] } ?? [:]) { section = $0 }
-                .accessibilityRepresentation {
-                    Picker("Schedule section", selection: $section) {
-                        if refusal == nil { Text("Due").tag(DetailPicker.due) }
-                        Text("Repeat").tag(DetailPicker.repeatRule)
-                        Text("Reminder").tag(DetailPicker.reminder)
-                    }
-                    .pickerStyle(.segmented)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Schedule section")
+                // Done while Due is on show: it moves to Repeat.
+                .onChange(of: refusal != nil) { _, refused in
+                    if refused, section == .due { section = .repeatRule }
                 }
 
             ScrollView {
