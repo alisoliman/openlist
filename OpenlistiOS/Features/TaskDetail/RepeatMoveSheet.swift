@@ -142,6 +142,8 @@ struct RepeatMoveQuestion: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Move a repeating task")
         .accessibilityIdentifier("sheet.repeatMove")
+        // Another question in the same place takes its own answer.
+        .onChange(of: request.id) { answered = false }
     }
 
     private func give(_ fromNowOn: Bool?) {
