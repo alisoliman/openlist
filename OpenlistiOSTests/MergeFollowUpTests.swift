@@ -283,6 +283,44 @@ struct MergeFollowUpTests {
         #expect(PhoneLiftOverlay.leaveMilliseconds(reduceMotion: true) <= 200)
     }
 
+    /// Keep all on a new list's suggested steps, an editor's edit through
+    /// `perform`, is saved at once, not left to an autosave the app may be
+    /// ended before; its Undo is saved too.
+    @Test func anEditorEditThroughPerformIsSaved() throws {
+        let phone = try TestPhone(seeded: true)
+        let store = phone.store
+        let list = store.createList(title: "Lisbon trip")
+        store.save()
+        let before = try phone.savedTaskCount()
+        let added = phone.env.actions.perform("Added 2 tasks") { changes in
+            store.undoableEditorEdit(in: list.id, name: "Add Tasks", undoManager: changes) {
+                for step in ["Book flights", "Find a place in Alfama"] {
+                    let block = store.appendBlock(kind: .task, text: "", to: DocumentContext(listID: list.id))
+                    store.setPlainText(block, step)
+                }
+            }
+            return true
+        }
+        #expect(added)
+        #expect(try phone.savedTaskCount() == before + 2, "Saved as it's made")
+        phone.env.tray.performAction()
+        #expect(try phone.savedTaskCount() == before, "Undo is saved too")
+    }
+
+    /// Search's Open filter with nothing typed is every task across the
+    /// lists, what Lists' ⋯ once offered as All tasks; All waits for words.
+    @Test func searchsOpenFilterIsEveryTask() throws {
+        let phone = try TestPhone(seeded: true)
+        let blocks = try phone.container.mainContext.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil }))
+        let library = NextLibrary(lists: phone.store.allLists(includeArchived: true), sections: phone.store.allSections(),
+                                  labels: phone.store.allLabels(), tasks: blocks.filter(\.isTask))
+        let open = SearchResults(blocks: blocks, query: "", filter: .open, library: library)
+        #expect(open.items.count == library.open.count)
+        #expect(open.items.count > SearchResults.limit || open.items.count == library.open.count)
+        #expect(open.items.allSatisfy { $0.kind == .open })
+        #expect(SearchResults(blocks: blocks, query: "", filter: .all, library: library).items.isEmpty)
+    }
+
     // MARK: Today
 
     /// A task whose deadline is today stays on Today moved to tomorrow, as
