@@ -433,49 +433,6 @@ extension Workbench {
         return next
     }
 
-    /// The row's title changed from `old` to `new`. Lines that came in at
-    /// once, by Edit ▸ Paste, the field's menu or a drop, add a task each
-    /// where the row is, and the title stays as it was; a line break that
-    /// came in alone becomes a space.
-    /// The field's own Undo step for what came in goes from `editor`'s undo
-    /// manager, so the tasks are one clean step of their own, on the
-    /// workbench's, and the title's typing doesn't replay over the text put
-    /// back.
-    func newTaskTitleChanged(from old: String, to new: String, editor: NSTextView? = nil,
-                             pasteboard: String? = NSPasteboard.general.string(forType: .string)) {
-        guard new.contains(where: \.isNewline) else { return }
-        if let editor, let manager = editor.undoManager {
-            editor.breakUndoCoalescing()
-            manager.removeAllActions(withTarget: editor)
-            if let storage = editor.textStorage { manager.removeAllActions(withTarget: storage) }
-        }
-        let pasted = Self.pasted(from: old, to: new, pasteboard: pasteboard)
-        if CaptureLines.tasks(in: pasted) != nil, shownNewTask != nil {
-            newTaskDraft.captureText = old
-            addNewTasks(pasted: pasted)
-        } else {
-            newTaskDraft.captureText = NextKeyHandler.oneLine(new)
-        }
-    }
-
-    /// What came into the title, from `old` to `new`: what `new` has
-    /// between the two's common start and end; when that isn't lines, as a
-    /// paste over a selection that began or ended the same, the
-    /// pasteboard's lines the title now holds, else the whole lines the
-    /// change touched.
-    static func pasted(from old: String, to new: String, pasteboard: String?) -> String {
-        let start = zip(old, new).prefix { $0 == $1 }.count
-        let tail = min(zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count, min(old.count, new.count) - start)
-        let inserted = String(new.dropFirst(start).dropLast(tail))
-        if CaptureLines.tasks(in: inserted) != nil { return inserted }
-        if let pasteboard, CaptureLines.tasks(in: pasteboard) != nil, new.contains(pasteboard) { return pasteboard }
-        let characters = Array(new)
-        var from = start, to = characters.count - tail
-        while from > 0, !characters[from - 1].isNewline { from -= 1 }
-        while to < characters.count, !characters[to].isNewline { to += 1 }
-        return String(characters[from..<max(from, to)])
-    }
-
     /// Say it instead (fn): voice capture for the row's list and day,
     /// through the window's voice route; what's typed is kept for ⌘N.
     func sayNewTask() {
@@ -583,7 +540,12 @@ struct NXNewTaskCard: View {
     var gap: CGFloat = 12
     /// A narrow column (the Calendar's rail): the key hints step aside.
     var compact = false
-    @FocusState private var focus: NXNewTaskDraft.Field?
+    /// Where the keyboard is: the title (an AppKit field, `NXNewTaskTitleField`)
+    /// or the note.
+    @State private var titleFocused = false
+    @FocusState private var noteFocused: Bool
+    /// Bumped to put the keyboard in the title.
+    @State private var titleFocusRequest = 0
     /// How far the title has scrolled to keep the caret in view.
     @State private var scroll: CGFloat = 0
     /// The tokens read as they were last drawn, so a new one gets its wash.
@@ -591,8 +553,6 @@ struct NXNewTaskCard: View {
     @State private var freshTokens: Set<String> = []
     @State private var washLevel: Double = 0
     @State private var shown = false
-    /// The card's window, whose field editor took what was pasted.
-    @State private var window = NXWindowBox()
 
     /// What the page scrolls to, to keep the row in view.
     static let scrollID = "newtask"
@@ -658,7 +618,7 @@ struct NXNewTaskCard: View {
             take()
         }
         .onChange(of: draft.focusRequest) { take() }
-        .onChange(of: focus) { _, field in
+        .onChange(of: field) { _, field in
             draft.field = field
             if field == .note { draft.focusesNote = true } else if field == .title { draft.focusesNote = false }
             // A click away from an empty row closes it, once the keyboard
@@ -672,27 +632,22 @@ struct NXNewTaskCard: View {
             }
         }
         .onChange(of: Self.tokens(parse)) { old, new in wash(new.subtracting(old)) }
-        .onChange(of: draft.captureText) { old, new in
-            workbench.newTaskTitleChanged(from: old, to: new, editor: window.window?.firstResponder as? NSTextView)
-        }
-        .background { NXWindowReader(box: window) }
         .onDisappear { draft.field = nil }
         .id(Self.scrollID)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("New task")
     }
 
+    /// Which of its fields has the keyboard.
+    private var field: NXNewTaskDraft.Field? {
+        noteFocused ? .note : titleFocused ? .title : nil
+    }
+
     /// The keyboard back in the title, or the note when it was there.
     private func take() {
         let draft = env.workbench.newTaskDraft
         DispatchQueue.main.async {
-            focus = draft.focusesNote && draft.writesNote ? .note : .title
-            guard focus == .title else { return }
-            // After what's written, rather than all of it selected.
-            DispatchQueue.main.async {
-                guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor else { return }
-                editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
-            }
+            if draft.focusesNote && draft.writesNote { noteFocused = true } else { titleFocusRequest += 1 }
         }
     }
 
@@ -703,20 +658,15 @@ struct NXNewTaskCard: View {
     private func title(_ parse: CaptureParse, draft: NXNewTaskDraft) -> some View {
         @Bindable var draft = draft
         let font = Font.system(size: Self.titleSize, weight: .medium)
+        let workbench = env.workbench
         return ZStack(alignment: .leading) {
-            TextField("", text: $draft.captureText)
-                .textFieldStyle(.plain)
-                .font(font)
-                .foregroundStyle(.clear)
-                .focused($focus, equals: .title)
-                .accessibilityLabel("New task")
-                .accessibilityHint("Type the task. A date, @list or #list, #label or ! for the flag is read as you type. Return adds it and opens another; Shift-Return adds it and opens it.")
-                .accessibilityIdentifier("newtask.title")
-                .accessibilityActions {
-                    Button("Add Task") { env.workbench.addNewTask(then: .another) }
-                    Button("Add Task and Open It") { env.workbench.addNewTask(then: .details) }
-                    Button("Close") { env.workbench.closeNewTask() }
-                }
+            NXNewTaskTitleField(text: $draft.captureText, font: .systemFont(ofSize: Self.titleSize, weight: .medium),
+                                focusRequest: titleFocusRequest,
+                                onFocus: { titleFocused = $0 },
+                                onLines: { workbench.addNewTasks(pasted: $0) },
+                                actions: [("Add Task", { workbench.addNewTask(then: .another) }),
+                                          ("Add Task and Open It", { workbench.addNewTask(then: .details) }),
+                                          ("Close", { workbench.closeNewTask() })])
             styled(parse)
                 .font(font)
                 .lineLimit(1)
@@ -816,7 +766,7 @@ struct NXNewTaskCard: View {
             .font(.system(size: NXType.subhead))
             .foregroundStyle(NX.textSecondary)
             .lineLimit(1...6)
-            .focused($focus, equals: .note)
+            .focused($noteFocused)
             .accessibilityLabel("Note")
             .accessibilityHint("Saved under the task. Command-Up Arrow goes back to the title.")
             .accessibilityIdentifier("newtask.note")
@@ -830,7 +780,7 @@ struct NXNewTaskCard: View {
         let flagged = draft.isFlagged(parse)
         let repeats = draft.repeats(parse)
         let repeatDay = draft.snapshot(parse).date ?? .now
-        let inNote = focus == .note
+        let inNote = noteFocused
         HStack(spacing: 0) {
             Button { draft.toggleFlag() } label: {
                 Image(systemName: flagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
@@ -905,7 +855,7 @@ struct NXNewTaskCard: View {
     /// or the keyboard goes back to the title.
     private func toggleNote(_ draft: NXNewTaskDraft) {
         withAnimation(NXMotion.state(style)) { draft.captureAssist.writesNote = true }
-        draft.focusesNote = focus != .note
+        draft.focusesNote = !noteFocused
         draft.focusRequest += 1
     }
 

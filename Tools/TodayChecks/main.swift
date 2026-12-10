@@ -568,25 +568,68 @@ check(flaggedErrand.isFlagged && workbench.shownNewTask?.place.after == flaggedE
 workbench.todayFlaggedOnly = false
 workbench.closeNewTask()
 
-// Lines pasted by Edit ▸ Paste or a drop come in through the title.
+// What comes into the title, typed, pasted, dropped or ⌥↩, is read before
+// it's made, by the title's own field editor.
+check(NXNewTaskTitleEdit.reading("milk") == .accept, "words are typed as they are")
+check(NXNewTaskTitleEdit.reading("\n") == .flatten(" "), "⌥↩ alone is a space")
+check(NXNewTaskTitleEdit.reading("eggs\n") == .flatten("eggs "), "a line copied with its break is that line")
+check(NXNewTaskTitleEdit.reading("Milk\nEggs") == .lines("Milk\nEggs"), "two lines are a task each")
+let titleEditor = NXNewTaskTitleEditor(frame: .zero)
+titleEditor.isFieldEditor = true
+titleEditor.allowsUndo = true
+var linesIn: [String] = []
+titleEditor.onLines = { linesIn.append($0) }
+final class TitleUndo: NSObject, NSTextViewDelegate {
+    let manager = UndoManager()
+    func undoManager(for view: NSTextView) -> UndoManager? { manager }
+}
+let titleUndo = TitleUndo()
+titleEditor.delegate = titleUndo
+func pasteboard(_ text: String) -> NSPasteboard {
+    let board = NSPasteboard(name: NSPasteboard.Name("openlist.today-checks.\(UUID().uuidString)"))
+    board.clearContents()
+    board.setString(text, forType: .string)
+    return board
+}
+titleEditor.string = "Buy milk"
+titleEditor.setSelectedRange(NSRange(location: 3, length: 0))
+titleEditor.insertNewlineIgnoringFieldEditor(nil)
+spin(0.1)
+check(titleEditor.string == "Buy  milk" && titleEditor.selectedRange() == NSRange(location: 4, length: 0) && linesIn.isEmpty,
+      "⌥↩ mid-title is a space, the caret after it: the title doesn't split")
+titleEditor.string = "Buy "
+titleEditor.setSelectedRange(NSRange(location: 4, length: 0))
+titleEditor.readSelection(from: pasteboard("eggs\n"), type: .string)
+spin(0.1)
+check(titleEditor.string == "Buy eggs " && linesIn.isEmpty, "a single line pasted with its break joins the title")
+titleUndo.manager.removeAllActions()
+titleEditor.string = "Milk"
+titleEditor.setSelectedRange(NSRange(location: 0, length: 4))
+titleEditor.readSelection(from: pasteboard("Milk\nEggs"), type: .string)
+spin(0.1)
+check(titleEditor.string == "Milk" && linesIn == ["Milk\nEggs"], "two lines pasted over a selection are lines, and the title stays")
+// A drop reads its dragged text through the same pasteboard read.
+titleEditor.string = "Shop "
+titleEditor.setSelectedRange(NSRange(location: 5, length: 0))
+titleEditor.readSelection(from: pasteboard("Bread\nButter"), type: .string)
+spin(0.1)
+check(titleEditor.string == "Shop " && linesIn.last == "Bread\nButter", "so do lines dropped in")
+check(titleEditor.undoManager === titleUndo.manager && !titleUndo.manager.canUndo,
+      "and the field keeps no Undo step for lines it didn't take")
+titleEditor.insertText("x", replacementRange: titleEditor.selectedRange())
+spin(0.1)
+check(titleUndo.manager.canUndo, "where words it takes have theirs")
+titleEditor.delegate = nil
 workbench.focusID = onToday.id
 workbench.newTask()
 draft.captureText = "Buy "
-check(Workbench.pasted(from: "Buy ", to: "Buy Milk\nEggs", pasteboard: nil) == "Milk\nEggs", "what came in is found between the two")
-check(Workbench.pasted(from: "Milk", to: "Milk\nEggs", pasteboard: nil) == "Milk\nEggs",
-      "lines pasted over a selection that began the same are found whole")
-check(Workbench.pasted(from: "Pay rent", to: "Pay rent\nbills", pasteboard: "rent\nbills") == "rent\nbills",
-      "and with the pasteboard's lines, just those")
-check(Workbench.pasted(from: "Fix the ", to: "Fix the gate\nOil the lock", pasteboard: nil) == "gate\nOil the lock",
-      "typed words before a paste stay in the title")
-draft.captureText = "Buy Milk\nEggs"
-workbench.newTaskTitleChanged(from: "Buy ", to: "Buy Milk\nEggs", pasteboard: nil)
+titleEditor.onLines = { workbench.addNewTasks(pasted: $0) }
+titleEditor.readSelection(from: pasteboard("Milk\nEggs"), type: .string)
+spin(0.1)
 check(draft.captureText == "Buy " && roots(home).contains { store.block(id: $0)?.displayTitle == "Milk" }
-      && roots(home).contains { store.block(id: $0)?.displayTitle == "Eggs" }, "they add a task each, and the title stays as it was")
+      && roots(home).contains { store.block(id: $0)?.displayTitle == "Eggs" }, "they add a task each where the row is")
 undoManager.undo()
-draft.captureText = "Pay rent\n"
-workbench.newTaskTitleChanged(from: "Pay rent", to: "Pay rent\n", pasteboard: nil)
-check(draft.captureText == "Pay rent", "a line break alone goes")
+check(!roots(home).contains { store.block(id: $0)?.displayTitle == "Milk" }, "and one Undo takes them back")
 draft.clear()
 
 // Lines pasted from a daytime row follow what's on show: into Tonight with
