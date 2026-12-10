@@ -518,7 +518,7 @@ enum OLListSymbol: String, CaseIterable, Identifiable {
 
     /// What the icon stores to go back to the ring: the default the model
     /// gives a new list, an emoji, which isn't drawn.
-    static let ring = "📋"
+    static let ring = ListIcon.ring
 
     /// The symbol `icon` names, or nil for the ring (an emoji, or a symbol
     /// from elsewhere).

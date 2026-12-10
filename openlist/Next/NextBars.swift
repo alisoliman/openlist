@@ -164,9 +164,6 @@ struct NXTray: View {
         .allowsHitTesting(current)
     }
 
-    static func tint(_ tone: TrayTone) -> Color {
-        tone == .red ? .white : .white.opacity(0.8)
-    }
 }
 
 extension NX {

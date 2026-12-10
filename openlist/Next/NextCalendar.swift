@@ -757,7 +757,9 @@ private struct NXCalendarBlock: View {
         // the block in once it's no longer new.
         .task(id: fresh) {
             guard fresh else {
-                entered = true
+                // No longer new before its turn came (a second Plan): it
+                // still comes in, not snaps.
+                if entered != true { withAnimation(NXMotion.state(style)) { entered = true } }
                 return
             }
             entered = false

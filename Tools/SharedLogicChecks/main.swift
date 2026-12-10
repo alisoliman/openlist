@@ -1007,7 +1007,7 @@ do {
     check(upgraded.defaultDestination == .inbox && upgraded.confirmsBeforeDeletingLists && upgraded.tasksFilterStyle == .query
           && upgraded.density == .comfortable && upgraded.motion == .restrained && !upgraded.serifTitles && !upgraded.reducesMotion,
           "Settings no longer offered read as the 2030 design's, not as an older build saved them")
-    check((["YES", "1", "true", true] as [Any]).allSatisfy { AppSettings.launchReducesMotion($0) }
+    check((["YES", "yes", "1", "true", "TRUE", true] as [Any]).allSatisfy { AppSettings.launchReducesMotion($0) }
           && !([nil, "NO", "0", "", false] as [Any?]).contains { AppSettings.launchReducesMotion($0) },
           "Only a launch argument that says yes turns Reduce motion on")
     restored.appearance = .system

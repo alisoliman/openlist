@@ -254,6 +254,8 @@ try context.save()
 defaults.set(false, forKey: "settings.showsCompleted")
 defaults.set(false, forKey: "settings.naturalLanguage")
 defaults.set("today", forKey: "settings.defaultDestination")
+// Off as an older build could have saved it, so the backup must write the pinned value, not read this.
+defaults.set(false, forKey: "settings.confirmDelete")
 defaults.set(2, forKey: "settings.firstWeekday")
 defaults.set("priority", forKey: TodaySorting.preferenceKey)
 defaults.set("alphabetical", forKey: ListGallerySorting.preferenceKey)

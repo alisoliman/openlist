@@ -762,7 +762,8 @@ private struct NXScheduleSession: View {
 
     var body: some View {
         let workbench = env.workbench
-        let fresh = workbench.freshBlockTaskID == block.taskID
+        // Placed just now, by itself or among a Fit's blocks, as the Calendar reads it.
+        let fresh = workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID)
         let shown = entered ?? !fresh
         let task = env.store.block(id: block.taskID)
         let closing = workbench.closing[block.taskID] != nil
@@ -874,11 +875,13 @@ private struct NXScheduleSession: View {
         // come in, and leaves the block in once it's no longer new.
         .task(id: fresh) {
             guard fresh else {
-                entered = true
+                if entered != true { withAnimation(NXMotion.state(style)) { entered = true } }
                 return
             }
             entered = false
-            try? await Task.sleep(for: .milliseconds(16))
+            // One after another, as the Calendar's; all at once under Reduce Motion.
+            let delay = style.slides ? Double(workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0) * 0.14 : 0
+            try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
             guard !Task.isCancelled else { return }
             withAnimation(NXMotion.state(style)) { entered = true }
         }

@@ -139,7 +139,8 @@ final class AppSettings {
     /// Whether the `-settings.reducesMotion` launch argument, as review
     /// recordings pass it, turns Reduce motion on: YES, 1, true, or a Bool.
     static func launchReducesMotion(_ argument: Any?) -> Bool {
-        argument as? Bool ?? (argument as? String).map { ["YES", "1", "true"].contains($0) } ?? false
+        // As `UserDefaults.bool(forKey:)` reads a string: yes, true or 1, any case.
+        argument as? Bool ?? (argument as? String).map { ["yes", "1", "true"].contains($0.lowercased()) } ?? false
     }
 
     /// How long a finished task stays in place before it settles, 2–8 seconds.
