@@ -120,7 +120,9 @@ runs `OpenlistiOSUITests/CaptureGalleryUITests` (skipped unless
 disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
 variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calendar`,
 `tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
-`task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`,
+`task:<title>`, `search:<query>`, `actions`, `new-task:[<row title>|]<typed>` for
+Today's new-task row under that row (at the top with none) with the words
+typed into it, "↵" or "⇧↵" at the end adding, `quick-add`,
 `today-schedule`, `date:<task title>[|<typed>]` for the date panel open on a
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
 the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
@@ -135,7 +137,10 @@ motion, `OpenlistReviewScript` plays steps into the same review copy, such as
 `wait 5; key j; key d; key right; key 3; key cmd+z`, `click 89,181`,
 `hover <task title>`, `toggle <task title>`, `key space`, `zoom <hour height>`
 for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
-over the Calendar (`drop off` ends it) or `pane <name>` for a Settings pane
+over the Calendar (`drop off` ends it), `pane <name>` for a Settings pane,
+`new [<row title>|]<typed>` for the page's new-task row typed into, `row
+<typed>` for more typed into it, or `paste <line>/<line>` for lines pasted
+into it
 (`openlist/Services/ReviewScript.swift`). Both apps
 open on the same library and moment: the Mac's review sample
 (`openlist/Services/SampleData.swift`) is the iPhone fixture's

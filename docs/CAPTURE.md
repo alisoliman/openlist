@@ -1,10 +1,47 @@
 # Capture
 
-New tasks start in a capture: the Mac's card (N, ⌘N, or the toolbar's **New
-Task**), Quick Add floating over any app (⌃Space, the menu bar, a widget),
-the iPhone's Capture sheet (the dock's **+**), or by voice
-([Voice capture](VOICE_CAPTURE.md)). Each saves into the list it's aimed at,
-the Inbox unless a list's page opened it.
+New tasks start in a capture: on the Mac, a new-task row where you are (⌘N,
+Space or a page's **+**, below), Quick Add floating over any app (⌃Space,
+the menu bar, a widget), the iPhone's Capture sheet (the dock's **+**), or by
+voice ([Voice capture](VOICE_CAPTURE.md)). Each saves into the list it's
+aimed at, the Inbox unless a list's page opened it.
+
+## New task in place (Mac)
+
+⌘N, Space while nothing is being written, or the **+** in a page's header
+opens a white card row where you are (`openlist/Next/NextNewTask.swift`):
+under the focused row, in its section, or at the top of the page. Its task is
+for that place:
+
+| Page | The row opens | Its task |
+|---|---|---|
+| Today | under the focused row, or at the top | in that row's list, right after it (else the Inbox's first line), for today; in Tonight, for tonight |
+| A list (or the Inbox as a document) | under the focused line, past the lines under it, or at the top | that list, right after the line, at its level (else its first line) |
+| Inbox | at the end of the captures, where a new one lands | the Inbox |
+| Calendar | at the top of Not planned yet | the Inbox, for the day in view (today while the week shows it, else its first day) |
+| A label, Tasks | at the top | the Inbox (Tasks: the one list its sentence picked), with the label |
+
+Lists, Activity, Trash, Work, Settings and a meeting's notes have no rows to add
+among: ⌘N there opens Quick Add. The title reads tokens as every capture does,
+each turning secondary over a dotted rule, with a moment's wash as it's read;
+chips say what they set (the day, the list in its colour, labels, a repeat, a
+red deadline). After them: **Flag** (or `!`), **Deadline** (the date panel in
+deadline mode), **Repeat**, **Add a note** (⌘↓, ⌘↑ back) and **Say it
+instead**, voice capture for the same list and day. Keys:
+
+- **↵** adds the task and opens another row under it; **⇧↵** adds it and opens
+  its details. Tokens alone add nothing.
+- **esc** closes the row: an empty one goes; what's written is kept for the
+  next ⌘N, on any page. A click away from an empty row closes it too.
+- **Paste lines** to add one task a line, in order, where the row is, with one
+  Undo.
+
+Each task added has its Undo and a line in Changes; the toast shows only when
+it went somewhere off the page (with **Show**). A quiet line at the foot of
+each page says "**Space** or **⌘N** opens a row where you are · **⌃Space**
+captures from any app · paste lines for many tasks". Ask Openlist, which the
+composer this replaces offered, is in ⌘K: it offers **Ask Openlist** for what's
+typed (first when it reads as a question) and answers in its panel, on this Mac.
 
 ## What the words say
 
@@ -14,7 +51,7 @@ field show what Add saves:
 | Typed | Saves |
 |---|---|
 | `friday 6pm`, `in 2 weeks`, `every monday` | The day, time and repeat, while Settings reads dates from text |
-| `#errands` | A label; one nobody has yet shows as **New #errands** before Add makes it |
+| `#errands` | A label; one nobody has yet shows as **New #errands** before Add makes it. On the Mac, a `#word` no label goes by but a list does (`#home`, `#side-projects`) names that list |
 | `@Groceries`, `@Japan trip` | The list it goes to, in place of the one picked |
 | `!high`, `!med`, `!low` (`!3`–`!1`) | Priority |
 | `~15m`, `~2h` | The estimate |

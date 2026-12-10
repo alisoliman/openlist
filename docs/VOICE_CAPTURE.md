@@ -10,7 +10,7 @@ and estimate. Nothing said leaves the device.
 | | Mac | iPhone |
 |---|---|---|
 | Capture | the mic at the end of the capture field, or ⌥⌘R | the mic beside the Capture field |
-| Straight into listening | the toolbar mic immediately beside **New Task**, or File ▸ **New Tasks by Voice…** (⌥⌘R) | touch and hold the dock's **+**; no menu |
+| Straight into listening | the window toolbar's mic, the new-task row's **Say it instead**, or File ▸ **New Tasks by Voice…** (⌥⌘R) | touch and hold the dock's **+**; no menu |
 | Quick Add | ⌥⌘R in the floating card; an optional global voice shortcut, initially **⌃⇧⌥Space** | — |
 | Control | **Say Tasks** in Control Center or the menu bar | **Say Tasks** in Control Center, on the Lock Screen or the Action button |
 | Siri and Shortcuts | "Add tasks in Openlist", "Say tasks in Openlist" | the same |
