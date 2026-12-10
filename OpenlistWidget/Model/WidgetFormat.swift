@@ -29,25 +29,31 @@ nonisolated enum WidgetFormat {
         case 2...6:
             return dayLabel(due, calendar: calendar)
         default:
-            let month = calendar.shortMonthSymbols[calendar.component(.month, from: due) - 1]
-            return "\(calendar.component(.day, from: due)) \(month)"
+            return dayAndMonth(due, now: now, calendar: calendar)
         }
     }
 
     /// A deadline as a row ends with it, in red: "Today", "Tomorrow",
     /// "Yesterday", the weekday and day within the week ("Mon 30"), and the
-    /// day and month further off ("15 Mar"), so a far one can't pass for
-    /// next week's.
+    /// day and month further off ("15 Mar", "15 Mar 2027" in another year),
+    /// so a far one can't pass for next week's.
     static func deadlineText(_ deadline: Date, now: Date, calendar: Calendar = .current) -> String {
         switch dayOffset(from: now, to: deadline, calendar: calendar) {
         case 0: return "Today"
         case 1: return "Tomorrow"
         case -1: return "Yesterday"
         case -6...6: return dayLabel(deadline, calendar: calendar)
-        default:
-            let month = calendar.shortMonthSymbols[calendar.component(.month, from: deadline) - 1]
-            return "\(calendar.component(.day, from: deadline)) \(month)"
+        default: return dayAndMonth(deadline, now: now, calendar: calendar)
         }
+    }
+
+    /// "3 Oct", or "3 Oct 2027" in another year than `now`'s, so last
+    /// year's date can't pass for this year's.
+    static func dayAndMonth(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let month = calendar.shortMonthSymbols[calendar.component(.month, from: date) - 1]
+        let text = "\(calendar.component(.day, from: date)) \(month)"
+        let year = calendar.component(.year, from: date)
+        return year == calendar.component(.year, from: now) ? text : "\(text) \(year)"
     }
 
     /// Whole calendar days from `now` to `date`; negative in the past.

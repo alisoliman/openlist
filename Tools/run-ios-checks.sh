@@ -133,11 +133,13 @@ bundles = {node['name']: node for plan in results['testNodes'] for node in plan.
 def repetitions(case):
     return [child for child in case.get('children', []) if child.get('nodeType') == 'Repetition']
 # Passed, or passed on the run it was given after failing once. An expected
-# failure is WidgetsUITests' unsigned App Intents (OPENLIST_UNSIGNED_WIDGETS
-# above), matched narrowly there; anything else it records still fails.
+# failure counts only in WidgetsUITests, whose unsigned App Intents
+# (OPENLIST_UNSIGNED_WIDGETS above) it matches narrowly; anywhere else it
+# fails the check, so a new XCTExpectFailure can't quietly pass.
+EXPECTS_FAILURES = 'WidgetsUITests/'
 def succeeded(case):
     runs = repetitions(case)
-    ok = ('Passed', 'Expected Failure')
+    ok = ('Passed', 'Expected Failure') if (case.get('nodeIdentifier') or '').startswith(EXPECTS_FAILURES) else ('Passed',)
     return case.get('result') in ok or (bool(runs) and runs[-1].get('result') in ok)
 if sys.argv[4] in ('', '3/3'):
     restoration = json.loads(Path(sys.argv[2]).with_name('restoration.json').read_text())
@@ -154,6 +156,10 @@ for name in sys.argv[3].split():
 # Each needed its second run: a flaky test, to be made deterministic.
 for case in retried:
     print(f'Passed only on its second run: {case}')
+for name in sys.argv[3].split():
+    for case in cases(bundles.get(name, {})):
+        if case.get('result') == 'Expected Failure':
+            print(f'An expected failure (unsigned widgets): {case.get("nodeIdentifier") or case["name"]}')
 
 info = plistlib.loads((app / 'Info.plist').read_bytes())
 require(info['CFBundleIdentifier'] == 'solimanali.openlist.ios', 'app identifier')
