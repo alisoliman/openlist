@@ -10,7 +10,7 @@ import SwiftUI
 /// white card drops in under the day's events, "Good morning. 3 left from
 /// yesterday.", their titles, and two answers: Move all to today (one step,
 /// Undo in the tray; the titles move into Today's rows) or One by one (each
-/// in turn with the date sheet). Shown once a day: answering it, or leaving
+/// in turn in the date sheet). Shown once a day: answering it, or leaving
 /// Today, settles it until tomorrow. While it's up, the leftovers wait in it
 /// rather than in Today's rows.
 struct MorningCard: View {
@@ -108,16 +108,24 @@ struct MorningCard: View {
     }
 }
 
-/// One by one: each leftover in turn with the date sheet (iPhone milestone
-/// 2's date sheet takes this place once it lands), its title in the sheet's
-/// title, "1 of 3". Cancelling one leaves it as it was and goes on. A task
-/// done or deleted meanwhile is passed over, and a repeating one moved to
-/// another day asks how first (`PhoneRepeatMove`): the walk waits for the
-/// answer before the next.
+/// One by one: each leftover in turn in the date sheet (`PhoneSwipeDate`),
+/// "2 of 3" over its title. A tap sets the day and closes, and the row
+/// moves or its label rolls on Today before the next comes up. Swiped
+/// away, the sheet leaves it as it was and goes on. However a step closes,
+/// the walk goes on from it once. A task done or deleted meanwhile is
+/// passed over, and a repeating one moved to another day asks how first
+/// (`PhoneRepeatMove`): the walk waits for the answer before the next.
 struct MorningWalk: ViewModifier {
     @Binding var queue: [UUID]
     @Binding var total: Int
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+    @Environment(\.olStyle) private var style
+    /// A day picked, until it's made on Today once the sheet has gone: the
+    /// next step waits for it, and so for a repeat's question.
+    @State private var settling = false
+    /// The step whose sheet is up, until it closes.
+    @State private var onShow: UUID?
 
     /// The next of `queue` still to walk: an open task, not done or deleted.
     static func next(in queue: [UUID], store: Store) -> UUID? {
@@ -132,31 +140,54 @@ struct MorningWalk: ViewModifier {
         return Array(queue.dropFirst(index + 1))
     }
 
+    /// Where `shown` is in the walk, counting those passed over: "2 of 3".
+    static func position(of shown: UUID, in queue: [UUID], total: Int) -> String {
+        "\(total - queue.count + 1 + (queue.firstIndex(of: shown) ?? 0)) of \(total)"
+    }
+
+    /// Whether the next step must wait: a day picked and not yet made, or a
+    /// repeat's question on its way or up.
+    static func isPaused(settling: Bool, asksRepeatMove: Bool, repeatMoveIsUp: Bool) -> Bool {
+        settling || asksRepeatMove || repeatMoveIsUp
+    }
+
     func body(content: Content) -> some View {
         let actions = env.actions
-        let paused = actions.asksRepeatMove || actions.pendingRepeatMove != nil
-        content.sheet(item: Binding(get: { paused ? nil : Self.next(in: queue, store: env.store).map(WalkStep.init) },
-                                    // The step that went leaves the queue as its sheet does.
-                                    set: { _ in })) { step in
-            Group {
-                if let task = env.store.block(id: step.id) {
-                // Those passed over still count toward where the walk is.
-                let position = total - queue.count + 1 + (queue.firstIndex(of: step.id) ?? 0)
-                DuePickerSheet(title: "\(position) of \(total) · \(task.displayTitle)", date: task.dueDate,
-                               includesTime: task.includesTime, now: env.now,
-                               onTonight: { env.actions.scheduleTonight([task]) }) { date, timed in
-                    env.actions.schedule([task], on: date, includesTime: timed)
-                }
+        let paused = Self.isPaused(settling: settling, asksRepeatMove: actions.asksRepeatMove,
+                                   repeatMoveIsUp: actions.pendingRepeatMove != nil)
+        content.sheet(item: Binding(get: { paused ? nil : step() },
+                                    // Closed from within (a pick, its tasks
+                                    // gone) or swiped away.
+                                    set: { if $0 == nil, let shown = onShow { walkOn(from: shown) } })) { step in
+            PhoneDateSheet(request: DateSheetRequest(ids: [step.id]), eyebrow: step.position, settling: $settling)
                 .environment(env)
-                }
-            }
-            // However it went (picked, cancelled, gone while showing, or put
-            // away for a repeat's question), and whatever was passed over.
-            .onDisappear { queue = Self.after(step.id, in: queue) }
+                .environment(\.phoneLibrary, library)
+                .environment(\.olStyle, style)
+                .environment(\.appClock, env.clock)
+                .symbolEffectsRemoved(style.reduceMotion)
+                .onAppear { onShow = step.id }
+                // Gone another way: passed over while showing, or put away
+                // for somewhere else.
+                .onDisappear { walkOn(from: step.id) }
         }
+    }
+
+    private func step() -> WalkStep? {
+        Self.next(in: queue, store: env.store).map { id in
+            WalkStep(id: id, position: Self.position(of: id, in: queue, total: total))
+        }
+    }
+
+    /// Goes on from `id` once, whichever way its sheet closed first.
+    private func walkOn(from id: UUID) {
+        guard onShow == id else { return }
+        onShow = nil
+        queue = Self.after(id, in: queue)
     }
 
     private struct WalkStep: Identifiable {
         let id: UUID
+        /// "2 of 3", fixed as the step comes up.
+        let position: String
     }
 }
