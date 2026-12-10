@@ -450,9 +450,10 @@ private struct FilingCard: View {
                     listChip(list)
                         .accessibilityElement(children: .combine)
                 }
-                Button { picksDate = true } label: { dayChip(when) }
+                let day = dayWords(when)
+                Button { picksDate = true } label: { dayChip(when, words: day) }
                     .buttonStyle(OLPressStyle())
-                    .accessibilityLabel("Day, \(when.map { $0.label(now: now, calendar: calendar) } ?? "none")")
+                    .accessibilityLabel("Day, \(day.text)")
                     .accessibilityHint("Changes its day")
                     .accessibilityIdentifier("triage.day")
             }
@@ -503,19 +504,25 @@ private struct FilingCard: View {
         .transition(.opacity)
     }
 
-    /// The day it files on: "Mon 7", "Tonight" with the moon, "Someday";
-    /// "No date" in ink once "none" has the card's day coming off.
-    private func dayChip(_ when: TaskWhen?) -> some View {
+    /// What the day chip says, and whether it's a day to file on (in ink):
+    /// "Mon 7", "Tonight", "Someday"; "No date" once "none" has the card's
+    /// day coming off; else "Pick a day". Its VoiceOver label says the same.
+    private func dayWords(_ when: TaskWhen?) -> (text: String, shown: Bool) {
         let clears = when == .unscheduled && PhoneActions.changesDay(.unscheduled, of: task)
-        let shown = FilingScreen.dates(when) || clears
-        let label = shown ? (when ?? .unscheduled).label(now: now, calendar: env.settings.calendar) : "Pick a day"
+        guard FilingScreen.dates(when) || clears else { return ("Pick a day", false) }
+        return ((when ?? .unscheduled).label(now: now, calendar: env.settings.calendar), true)
+    }
+
+    /// The day it files on, with the moon for an evening.
+    private func dayChip(_ when: TaskWhen?, words: (text: String, shown: Bool)) -> some View {
+        let label = words.text
         return HStack(spacing: 8) {
             Image(systemName: when?.isEvening == true ? "moon" : when?.isSomeday == true ? "archivebox" : "calendar")
                 .font(.system(size: 14, weight: .medium))
             Text(label).lineLimit(1)
         }
         .font(OLFont.chip)
-        .foregroundStyle(shown ? OL.ink : OL.muted)
+        .foregroundStyle(words.shown ? OL.ink : OL.muted)
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
         .background(OL.sunken, in: .capsule)

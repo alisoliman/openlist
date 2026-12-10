@@ -487,7 +487,7 @@ final class PhoneNavigator {
     /// One of the page's own layers is up (the date sheet, Voice, Search, a
     /// lifted row): its keys and taps come first, so the iPad's keys and
     /// shortcuts stand back.
-    var layerIsUp: Bool { dateSheet != nil || voice != nil || search != nil || lift != nil }
+    var layerIsUp: Bool { dateSheet != nil || voice != nil || search != nil || lift != nil || hasPageDateSheet }
 
     /// Something the navigator doesn't own came over the window, or went.
     func windowCovered(_ covered: Bool) {
