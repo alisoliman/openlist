@@ -40,15 +40,17 @@ private struct CalendarDaysPage: View {
         let shown = days.map { CalendarDay(day: $0, today: today, now: now, env: env, library: library, meetings: meetings) }
             .filter { $0.isToday || !$0.isEmpty || showsSidebar }
         OLScreen(identifier: PhoneRoute.calendar.screenIdentifier, mode: .dashboard) {
+            // ⋯ then +, the + at the trailing edge as the artboards put it
+            // (`PhoneCalendar`, `PhoneLists`).
             OLPageBar {
                 HStack(spacing: 8) {
+                    options
                     // On the iPad's sidebar layout the toolbar's + adds.
                     if !showsSidebar {
                         OLRoundButton("plus", label: "New time block", identifier: "calendar.new") {
                             navigator.open(.capture(CaptureRequest(dueToday: true)))
                         }
                     }
-                    options
                 }
             }
             OLPageTitle("Calendar")
