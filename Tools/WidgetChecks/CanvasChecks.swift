@@ -22,6 +22,12 @@ func canvasChecks() {
     let flights = canvas.todayPlan[1]
     check(state.rowTrailing(for: flights).map { $0.text == "Today" && $0.isDeadline } == true,
           "a deadline today ends its row in red: \"Today\"")
+    var dueMonday = canvas.todayPlan[2]
+    dueMonday.deadline = calendar.date(byAdding: .day, value: 5, to: day)
+    check(state.rowTrailing(for: dueMonday).map { $0.isDeadline && $0.text != "Today" } == true,
+          "a deadline days off is red too, as every row draws one")
+    dueMonday.isCompleted = true
+    check(state.rowTrailing(for: dueMonday).map(\.isDeadline) != true, "a done task's deadline isn't drawn")
     var timed = canvas.todayPlan[2]
     timed.dueDate = time(18)
     timed.includesTime = true

@@ -47,11 +47,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         /// The one flag: starred, or given a priority by an older version.
         var isFlagged: Bool { isStarred || priority > 0 }
 
-        /// Whether the deadline is today or past, as the row draws it red.
-        func isDeadlineUrgent(at now: Date, calendar: Calendar = .current) -> Bool {
-            guard !isCompleted, let deadline else { return false }
-            return deadline < (calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now)
-        }
+        /// The deadline a row draws in red, however far off, as the app's
+        /// rows do (`OLTrailing.deadline`): an open task's, none once done.
+        var openDeadline: Date? { isCompleted ? nil : deadline }
 
         /// Late by day, as the app's Today screen and the design count it: due
         /// on an earlier day. A timed task whose time has passed today is

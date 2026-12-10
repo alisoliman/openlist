@@ -490,11 +490,11 @@ final class PhoneNavigator {
         dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection)
     }
 
-    /// Something is presented from the root: a sheet, a cover, the date
-    /// sheet, Voice, or the lifted row's list picker. Another can't present
-    /// over it.
+    /// Something is presented: from the root, a sheet, a cover, the date
+    /// sheet, Voice or the lifted row's list picker; or a date sheet a page
+    /// presents itself. Another can't present over it.
     private var presents: Bool {
-        sheet != nil || cover != nil || dateSheet != nil || voice != nil || liftMovesTaskID != nil
+        sheet != nil || cover != nil || dateSheet != nil || voice != nil || liftMovesTaskID != nil || hasPageDateSheet
     }
 
     /// Whether a held row can lift: nothing is presented and Search isn't

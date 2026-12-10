@@ -650,8 +650,8 @@ eveningTask.when = .tonight(now: now)
 store.save()
 let with2030 = publisher.buildSnapshot(now: now)
 let okrsItem = with2030.list(id: q3.id)?.openItems.first { $0.id == okrs.id }
-check(okrsItem?.deadline == okrs.deadline && okrsItem?.isFlagged == true && okrsItem?.isDeadlineUrgent(at: now) == true,
-      "a row carries its deadline, red today, and a priority as the flag")
+check(okrsItem?.deadline == okrs.deadline && okrsItem?.isFlagged == true && okrsItem?.openDeadline == okrs.deadline,
+      "a row carries its deadline, red, and a priority as the flag")
 check(with2030.list(id: q3.id)?.openItems.first { $0.id == eveningTask.id }?.isEvening == true, "a row says it's for tonight")
 check(with2030.todayPlan.contains { $0.id == eveningTask.id && $0.isEvening }, "tonight's task is on Today's plan")
 let dueLater = task("Return the library books", in: q3, index: 10)

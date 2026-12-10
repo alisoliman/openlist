@@ -189,8 +189,8 @@ struct OLTrailing: Equatable {
         /// A planned day gone by: the secondary grey too, as the 2030 plan
         /// has it ("a when-date in the past is not red").
         case late
-        /// A deadline today or past: red, after its flag, the only red in
-        /// a row.
+        /// A deadline, however far off: red, after its flag, the only red
+        /// in a row.
         case deadline
         /// The flag: the ink.
         case star

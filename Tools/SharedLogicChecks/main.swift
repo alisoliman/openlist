@@ -152,11 +152,6 @@ do {
         check(titles(custom.planned) == titles(customOld.planned) && titles(custom.starred) == titles(customOld.starred),
               "The workbench's own planned rule decides Planned")
     }
-    // Tonight from the morning is 18:00; through the evening the next whole
-    // hour; nothing once 23:00 has begun. 17:59 is still the day, 18:00 tonight.
-    check(Tonight.time(now: now) == at(0, 18) && Tonight.time(now: at(0, 17, 59)) == at(0, 18)
-          && Tonight.time(now: at(0, 18)) == at(0, 19) && Tonight.time(now: at(0, 21, 40)) == at(0, 22)
-          && Tonight.time(now: at(0, 23)) == nil, "Tonight is 18:00, or the next hour that's still today")
     check(carried.isPlanned(on: now) && feedback.isPlanned(on: now) && !tomorrowPlan.isPlanned(on: now)
           && tomorrowPlan.isPlanned(on: at(1)) && !ryokan.isPlanned(on: now),
           "A task is planned from the day it was picked for")

@@ -161,7 +161,7 @@ nonisolated extension WidgetState {
     /// today, or the day a late task was planned for ("Yesterday", "Thu 3"),
     /// in secondary ink: a past when-date is not red (PLAN.md, Model).
     func rowTrailing(for item: WidgetSnapshot.Item) -> (text: String, isDeadline: Bool)? {
-        if item.isDeadlineUrgent(at: now, calendar: calendar), let deadline = item.deadline {
+        if let deadline = item.openDeadline {
             let offset = WidgetFormat.dayOffset(from: now, to: deadline, calendar: calendar)
             return (offset == 0 ? "Today" : WidgetFormat.dayLabel(deadline, calendar: calendar), true)
         }

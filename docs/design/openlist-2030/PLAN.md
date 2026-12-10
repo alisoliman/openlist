@@ -88,7 +88,8 @@ Dark (`PhoneTodayDark`, `PhoneFocus`, `MacFocus`, Live Activity): ground
 `#000000`, text `#F4F4F6`, secondary `#A1A3AA`, tertiary/ring `#6B6E76`,
 hairline `rgba(255,255,255,.07)`, well `rgba(255,255,255,.07–.08)`, dock
 `rgba(28,28,30,.92)` with `rgba(255,255,255,.06)` rim, selected tab
-`rgba(255,255,255,.18)`, primary button `#F4F4F6` with `#111214` glyph,
+outlined in the ink at .55 (owner's change; the artboard's well was
+`rgba(255,255,255,.18)`), primary button `#F4F4F6` with `#111214` glyph,
 deadline `#FF8A80`, panels `#0E0F12`. Derive the remaining dark roles from
 these, keeping the same contrast steps.
 
@@ -229,7 +230,9 @@ Per surface:
 - Pull down anywhere (Today, Lists, a list, Calendar) to search
   (`PhoneSearch`): field + Cancel at the top, All/Open/Done/Notes filters,
   matches highlighted in bold.
-- Settings opens as a sheet from Today's ⋯ menu (and Lists' ⋯).
+- Settings opens as a sheet from Today's ⋯ menu. Lists and Calendar draw no
+  ⋯ (their artboards have only +): Search is the pull-down, Select a left
+  swipe or the page title's VoiceOver actions.
 - Activity opens from the Today ring (the tab icon, long-press or the ring
   in Today's header if present) and from Settings.
 - Focus is a full-screen dark page from Up next's ▶ or a task's ▶.
@@ -293,15 +296,20 @@ VoiceOver labels as the artboard's `aria-label`s, and the interaction works
 on device.
 
 ### iPhone (390×844 artboards)
-1. `PhoneToday` — Today: ⋯ (View options: group, show done, settings),
-   34 pt title, calendar events of the day as `10:30  Coffee Habits with
-   Manar` lines with the calendar's 3 px bar, "3 to file" pill → Inbox, Up
+1. `PhoneToday` — Today: ⋯ (View options: group, show done, show events,
+   settings), 34 pt title, calendar events of the day as `10:30  Coffee
+   Habits with Manar` lines with the calendar's 3 px bar (owner's change: a
+   day of more than four folds to what's on now and the next three, with
+   "5 more · 3 earlier" opening the rest in place; Show events and Settings
+   › Events on Today hide them), "3 to file" pill → Inbox, Up
    next block (eyebrow `Next · 14:00 · 90 min`, 17/700 title, ▶ in a 44 pt
    well → Focus), rows (open ring 22, title 16, trailing time or red
    deadline), Tonight section (moon + "Tonight"), "Done today" fold.
 2. `PhoneSwipeDate` — Date sheet (swipe right on a row or tap its date):
    title + current label, Today/Tonight/Tomorrow/Someday tiles, 2-week grid
-   with busy dots (1–3 dots from that day's tasks and events), Deadline row,
+   with busy dots (1–3 dots from that day's tasks and events), Deadline row
+   (a mode of the same panel, as `OneClickDate` draws it: on, the tiles and
+   the grid set the deadline, typed days reach further, "none" clears it),
    type field "Type a date or time" that shows what it understood, repeat and
    reminder buttons. One tap sets and closes; toast with Undo.
 3. `PhoneInbox` — Filing card (Inbox's "File 3 tasks", Today's "3 to file"):

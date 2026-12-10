@@ -60,7 +60,9 @@ extension Store {
     func setDeadline(_ day: Date?, for tasks: [Block], calendar: Calendar = .current, undoManager: UndoManager? = nil,
                      actionName: String = "Change Deadline") -> [Block] {
         let deadline = day.map { calendar.startOfDay(for: $0) }
-        return changeFields(of: tasks.filter(\.isTask), undoManager: undoManager, actionName: actionName) { task in
+        // A done task's dates don't change, as `setWhen` keeps it.
+        return changeFields(of: tasks.filter { $0.isTask && !$0.isCompleted }, undoManager: undoManager,
+                            actionName: actionName) { task in
             guard task.deadline != deadline else { return }
             task.deadline = deadline
             task.touch()

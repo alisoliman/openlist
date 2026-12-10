@@ -25,19 +25,6 @@ extension Block {
 /// merely timed at 18:00 or later stays the day's, at its time.
 enum Tonight {
     static let hour = 18
-
-    /// The time Tonight dates a task from `now`: 18:00, or once that has
-    /// passed the next whole hour, as long as that is still today; nil
-    /// after the day's last.
-    static func time(now: Date, calendar: Calendar = .current) -> Date? {
-        let today = calendar.startOfDay(for: now)
-        guard let evening = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: now) else { return nil }
-        guard now >= evening else { return evening }
-        let hour = calendar.component(.hour, from: now) + 1
-        guard let next = calendar.date(byAdding: .hour, value: hour, to: today),
-              calendar.isDate(next, inSameDayAs: now) else { return nil }
-        return next
-    }
 }
 
 /// Today's tasks: overdue, due today, planned for today (or with a deadline
