@@ -111,6 +111,132 @@ final class TaskDueMenuUITests: XCTestCase {
         snapshot(app, "today-tonight")
     }
 
+    /// The task page's date and deadline open the date sheet as a row's
+    /// date does: a tile sets the day and the chip rolls to it, Tonight
+    /// plans the evening, × clears it with Undo, and the deadline opens on
+    /// its own page, where a day in a month paged to sets it.
+    @MainActor
+    func testTheTaskPageSetsItsDateAndDeadlineInTheDateSheet() {
+        let app = launch("task:Fix the dripping bathroom tap", screen: "taskDetail")
+        let when = app.buttons["detail.when"]
+        let sheet = app.screen("dateSheet")
+        XCTAssertTrue(when.waitForExistence(timeout: 5))
+        XCTAssertTrue(when.label.contains("Yesterday"))
+        when.tap()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "The page's date opens the date sheet")
+        XCTAssertEqual(app.staticTexts["dateSheet.current"].label, "Yesterday")
+        XCTAssertTrue(app.buttons["dateSheet.day.13"].exists, "Two weeks of days")
+        snapshot(app, "task-date-sheet")
+        app.buttons["dateSheet.tomorrow"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "One tap sets it and closes")
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
+        XCTAssertTrue(when.label.contains("Tomorrow"))
+
+        when.tap()
+        XCTAssertTrue(app.buttons["dateSheet.tonight"].waitForExistence(timeout: 5))
+        app.buttons["dateSheet.tonight"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tonight"].waitForExistence(timeout: 5))
+        XCTAssertTrue(when.label.contains("Tonight"))
+
+        // × beside the day clears it; Undo puts it back.
+        when.tap()
+        let clear = app.buttons["dateSheet.clear"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Date cleared"].waitForExistence(timeout: 5))
+        XCTAssertTrue(when.label.contains("None"))
+        app.buttons.matching(identifier: "tray.action").firstMatch.tap()
+        let tonight = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Tonight'"), object: when)
+        XCTAssertEqual(XCTWaiter().wait(for: [tonight], timeout: 5), .completed, "Undo brings Tonight back")
+
+        // The + menu's Deadline opens the sheet on the Deadline's page.
+        app.pickFromMenu("detail.add", "Deadline")
+        let month = app.datePickers["dateSheet.deadlineDay"]
+        XCTAssertTrue(month.waitForExistence(timeout: 5), "It opens on the Deadline's page")
+        snapshot(app, "task-deadline-page")
+        // A day tapped in the month paged to sets it and closes.
+        let next = month.buttons["Next Month"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        next.tap()
+        let day = month.buttons.matching(NSPredicate(format: "label CONTAINS 'October 14' OR label CONTAINS '14 October'")).firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 5))
+        day.tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "A day in the month paged to sets the deadline")
+        let deadline = app.buttons["detail.deadline"]
+        XCTAssertTrue(deadline.waitForExistence(timeout: 5))
+        XCTAssertTrue(deadline.label.contains("14 Oct") || deadline.label.contains("Oct 14"), deadline.label)
+
+        // The deadline's chip opens on its page too, where it can go.
+        deadline.tap()
+        let none = app.buttons["dateSheet.clearDeadline"]
+        XCTAssertTrue(none.waitForExistence(timeout: 5))
+        none.tap()
+        XCTAssertTrue(deadline.waitForNonExistence(timeout: 5), "No deadline takes the chip away")
+    }
+
+    /// One by one walks yesterday's leftovers in the date sheet, "1 of 3"
+    /// over each: swiped away or a day picked, each step closes and the
+    /// next comes up, once.
+    @MainActor
+    func testTheMorningWalkGoesOnHoweverAStepCloses() {
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "today", "OpenlistMorning": "1"])
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 45)
+        let oneByOne = app.buttons["morning.oneByOne"]
+        XCTAssertTrue(oneByOne.waitForExistence(timeout: 10), "The morning card offers One by one")
+        oneByOne.tap()
+        let sheet = app.screen("dateSheet")
+        let step = app.staticTexts["dateSheet.step"]
+        func expectStep(_ label: String) {
+            let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", label),
+                                                  object: step)
+            XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 8), .completed, "Step \(label)")
+        }
+        expectStep("1 of 3")
+        snapshot(app, "morning-walk")
+        // Swiped away: left as it was, and the next comes up.
+        let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 10))
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 600)))
+        expectStep("2 of 3")
+        // A day picked: set, and the next comes up.
+        app.buttons["dateSheet.today"].tap()
+        expectStep("3 of 3")
+        app.buttons["dateSheet.tomorrow"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        sleep(2)
+        XCTAssertFalse(sheet.exists, "The walk ends after the last")
+    }
+
+    /// Moving a repeating task from the date sheet asks how
+    /// (`PhoneRepeatMove`) once the sheet has gone, and Just this time
+    /// moves it.
+    @MainActor
+    func testMovingARepeatingTaskFromTheDateSheetAsksFirst() {
+        let app = launch("today", screen: "today")
+        let title = "Ask Mika to water the planters"
+        let row = app.screen("task.swipe.\(title)")
+        reveal(row, in: app)
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        let sheet = app.screen("dateSheet")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        app.buttons["dateSheet.tomorrow"].tap()
+        let once = app.buttons["repeatMove.once"]
+        XCTAssertTrue(once.waitForExistence(timeout: 5), "Moving one occurrence asks how")
+        XCTAssertFalse(sheet.exists, "Over the page, the date sheet gone")
+        snapshot(app, "repeat-move-from-date-sheet")
+        once.tap()
+        let moved = app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@",
+                                                                        "Moved “\(title)”", "just this time"))
+        XCTAssertTrue(moved.firstMatch.waitForExistence(timeout: 5))
+        let due = app.buttons["task.due.\(title)"]
+        if due.waitForExistence(timeout: 3) {
+            XCTAssertEqual(due.value as? String, "Tomorrow")
+        } else {
+            XCTAssertTrue(row.waitForNonExistence(timeout: 5), "It leaves Today for tomorrow")
+        }
+    }
+
     @MainActor
     private func launch(_ route: String, screen: String) -> XCUIApplication {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": route])
