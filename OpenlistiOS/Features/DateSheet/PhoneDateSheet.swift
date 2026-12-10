@@ -592,8 +592,8 @@ struct DatePanel: View {
                 }
                 .accessibilityIdentifier("dateSheet.field")
             if let repeatTask {
-                DateSheetRepeatMenu(task: repeatTask, now: now, calendar: calendar)
-                DateSheetReminderMenu(task: repeatTask, now: now, calendar: calendar)
+                DateSheetRepeatMenu(task: repeatTask, when: when, now: now, calendar: calendar)
+                DateSheetReminderMenu(task: repeatTask, when: when, now: now, calendar: calendar)
             }
         }
         .padding(.leading, 18)
@@ -620,12 +620,15 @@ struct DatePanel: View {
 /// repeat sheet.
 private struct DateSheetRepeatMenu: View {
     let task: Block
+    /// The day the sheet shows: the task's own, or the one Filing's card
+    /// files it on.
+    let when: TaskWhen?
     let now: Date
     let calendar: Calendar
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
-        let day = task.dueDate ?? now
+        let day = when?.date ?? now
         let weekday = calendar.component(.weekday, from: day)
         let rule = task.recurrence
         Menu {
@@ -684,6 +687,8 @@ private struct DateSheetRepeatMenu: View {
 /// The reminder button: none, at the task's time, or a morning's.
 private struct DateSheetReminderMenu: View {
     let task: Block
+    /// The day the sheet shows, which the reminders are offered around.
+    let when: TaskWhen?
     let now: Date
     let calendar: Calendar
     @Environment(PhoneEnvironment.self) private var env
@@ -714,19 +719,20 @@ private struct DateSheetReminderMenu: View {
     /// before at 09:00, or with no day, tomorrow at 09:00; only times to come.
     private var options: [(title: String, date: Date)] {
         var options: [(String, Date)] = []
-        let day = calendar.startOfDay(for: task.dueDate ?? calendar.date(byAdding: .day, value: 1, to: now) ?? now)
+        let due = when?.date
+        let day = calendar.startOfDay(for: due ?? calendar.date(byAdding: .day, value: 1, to: now) ?? now)
         func morning(_ offset: Int) -> Date? {
             calendar.date(byAdding: .day, value: offset, to: day)
                 .flatMap { calendar.date(bySettingHour: 9, minute: 0, second: 0, of: $0) }
         }
-        if task.includesTime, let due = task.dueDate {
+        if when?.includesTime == true, let due {
             options.append(("At \(TaskWhen.clock(due, calendar: calendar))", due))
             options.append(("15 minutes before", due.addingTimeInterval(-15 * 60)))
         }
         if let morning = morning(0) {
-            options.append((task.dueDate == nil ? "Tomorrow at 09:00" : "That day at 09:00", morning))
+            options.append((due == nil ? "Tomorrow at 09:00" : "That day at 09:00", morning))
         }
-        if task.dueDate != nil, let before = morning(-1) { options.append(("The day before at 09:00", before)) }
+        if due != nil, let before = morning(-1) { options.append(("The day before at 09:00", before)) }
         return options.filter { $0.1 > now }.map { (title: $0.0, date: $0.1) }
     }
 }
