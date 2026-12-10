@@ -260,7 +260,11 @@ final class WidgetsUITests: XCTestCase {
             springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.73))
                 .press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.73)))
             sleep(2)
-            found = try renderedText(matchesAnyOf: ["Next", "Nothing else planned"])
+            // A task of the canvas day, or its end, not just the gallery's
+            // own "Up next" heading (whose "next" would match "Next").
+            found = try renderedText(matchesAnyOf: ["Excellence proposal", "Book Lisbon flights", "Reply to Manar",
+                                                    "Ship OpenRay notes", "Pair Zigbee sensor", "Pack for Lisbon",
+                                                    "Nothing else planned"])
                 && renderedText(matchesAnyOf: ["Up next"])
         }
         snap("lock-gallery-openlist-2")

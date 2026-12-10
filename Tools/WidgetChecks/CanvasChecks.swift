@@ -26,6 +26,13 @@ func canvasChecks() {
     dueMonday.deadline = calendar.date(byAdding: .day, value: 5, to: day)
     check(state.rowTrailing(for: dueMonday).map { $0.isDeadline && $0.text != "Today" } == true,
           "a deadline days off is red too, as every row draws one")
+    var dueInMarch = canvas.todayPlan[2]
+    dueInMarch.deadline = calendar.date(byAdding: .day, value: 40, to: day)
+    let marchLabel = dueInMarch.deadline.map {
+        "\(calendar.component(.day, from: $0)) \(calendar.shortMonthSymbols[calendar.component(.month, from: $0) - 1])"
+    }
+    check(state.rowTrailing(for: dueInMarch).map { $0.isDeadline && $0.text == marchLabel } == true,
+          "a deadline weeks off names its month, so it can't pass for next week's")
     dueMonday.isCompleted = true
     check(state.rowTrailing(for: dueMonday).map(\.isDeadline) != true, "a done task's deadline isn't drawn")
     var timed = canvas.todayPlan[2]

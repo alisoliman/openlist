@@ -156,14 +156,13 @@ nonisolated extension WidgetState {
         return rows.filter { !$0.isEvening } + rows.filter(\.isEvening)
     }
 
-    /// The trailing word on a row, as Today's rows end: the deadline in red
-    /// when it's today or past ("Today", "Mon 30"), else "18:00" for a time
+    /// The trailing word on a row, as Today's rows end: the deadline in red,
+    /// however far off ("Today", "Tomorrow", "Mon 30", "15 Mar"), else "18:00" for a time
     /// today, or the day a late task was planned for ("Yesterday", "Thu 3"),
     /// in secondary ink: a past when-date is not red (PLAN.md, Model).
     func rowTrailing(for item: WidgetSnapshot.Item) -> (text: String, isDeadline: Bool)? {
         if let deadline = item.openDeadline {
-            let offset = WidgetFormat.dayOffset(from: now, to: deadline, calendar: calendar)
-            return (offset == 0 ? "Today" : WidgetFormat.dayLabel(deadline, calendar: calendar), true)
+            return (WidgetFormat.deadlineText(deadline, now: now, calendar: calendar), true)
         }
         guard let due = item.dueDate else { return nil }
         if item.isOverdue(at: now, calendar: calendar) {
