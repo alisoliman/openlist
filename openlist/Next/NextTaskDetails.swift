@@ -116,6 +116,9 @@ struct NXTaskDetailsCard: View {
         .padding(.horizontal, NXDetailsMetrics.side)
         .frame(width: NXDetailsMetrics.width(room: room))
         .frame(maxHeight: .infinity)
+        // What scrolls under the card's edge stays inside its corners; its
+        // shadow, drawn behind, falls outside them.
+        .clipShape(shape)
         .background {
             ZStack {
                 shape.fill(.ultraThinMaterial)
@@ -126,7 +129,6 @@ struct NXTaskDetailsCard: View {
             .shadow(color: NX.edgeShadow, radius: 1, y: 1)
             .shadow(color: NX.detailsShadow, radius: 30, y: 24)
         }
-        .clipShape(shape)
         .contentShape(shape)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Task details")
@@ -158,11 +160,11 @@ struct NXTaskDetails: View {
     @Environment(\.nextLibrary) private var library
     @Environment(\.openURL) private var openURL
     let task: Block
-    var place: NXDetailsPlace = .card
+    let place: NXDetailsPlace
     @State private var title = SyncedTextDraft()
     @State private var note = SyncedTextDraft()
     @State private var clicks = NXTaskDetailsClicks()
-    @State private var fields = NXTaskFields()
+    @State private var fields: NXTaskFields
     /// The field being written, as its text view reports it.
     @State private var focus: NXTaskText.Role?
     /// The note's `/` menu, while it's open.
@@ -174,6 +176,13 @@ struct NXTaskDetails: View {
     @State private var showsCalendarHistory = false
     /// The chips' popover on show: labels, repeat, reminder or estimate.
     @State private var picker: NXDetailsPicker?
+
+    init(task: Block, place: NXDetailsPlace = .card) {
+        self.task = task
+        self.place = place
+        // Return on the page's open row writes the card's title, not a window's.
+        _fields = State(initialValue: NXTaskFields(isCard: place == .card))
+    }
 
     private var workbench: Workbench { env.workbench }
 
@@ -242,7 +251,6 @@ struct NXTaskDetails: View {
                     .allowsHitTesting(false)
             }
         }
-        .popover(isPresented: $deferring, arrowEdge: .bottom) { TaskDeferralPicker(block: task).environment(env) }
         .sheet(isPresented: $showsCalendarHistory) { CalendarHistoryView(taskID: task.id).environment(env) }
         .onAppear {
             load()
@@ -374,6 +382,8 @@ struct NXTaskDetails: View {
             .fixedSize()
             .help("More")
             .accessibilityLabel("More")
+            // Defer Work… opens from the menu it was chosen in.
+            .popover(isPresented: $deferring, arrowEdge: .bottom) { TaskDeferralPicker(block: task).environment(env) }
             if place == .card {
                 Button { env.navigator.closeTask() } label: {
                     Image(systemName: "xmark").font(.system(size: NXGlyph.chip + 2, weight: .medium))

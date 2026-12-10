@@ -100,14 +100,18 @@ struct NXTaskText: NSViewRepresentable {
 final class NXTaskFields {
     private weak var title: NXTaskTextView?
     private weak var note: NXTaskTextView?
+    /// The details card's beside the page, rather than a task window's.
+    private let isCard: Bool
     /// The title of the details card on show beside the screen.
     private static weak var shownTitle: NXTaskTextView?
+
+    init(isCard: Bool = true) { self.isCard = isCard }
 
     fileprivate func register(_ view: NXTaskTextView) {
         switch view.role {
         case .title:
             title = view
-            Self.shownTitle = view
+            if isCard { Self.shownTitle = view }
         case .note: note = view
         }
     }
