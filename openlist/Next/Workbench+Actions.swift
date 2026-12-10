@@ -238,7 +238,9 @@ extension Workbench {
     /// grid does), Tonight, Someday or no date, with the toast's "Moved to
     /// Fri 11 · 15:00" and its Undo for four seconds. A task moved off today
     /// leaves Today: its selection for today goes too (`Store.applyWhen`).
-    func setWhen(_ ids: [UUID], to when: TaskWhen, keepsTime: Bool = false) {
+    /// A `recurrence`, as a typed "every monday" brings, is set in the same
+    /// step.
+    func setWhen(_ ids: [UUID], to when: TaskWhen, keepsTime: Bool = false, recurrence: Recurrence? = nil) {
         let now = Date.now
         func target(_ task: Block) -> TaskWhen {
             guard keepsTime, let day = when.date, !when.includesTime, !when.isEvening else { return when }
@@ -251,15 +253,17 @@ extension Workbench {
         let tasks = tasks(ids).filter { task in
             guard task.isTask, !task.isCompleted else { return false }
             let staysToday = target(task).day().map { $0 <= start } ?? false
-            return task.when != target(task) || (!staysToday && task.isPlanned(on: now))
+            return task.when != target(task) || recurrence != nil || (!staysToday && task.isPlanned(on: now))
         }
         guard !tasks.isEmpty else { return }
-        let words = (tasks.count == 1 ? target(tasks[0]) : when).label(now: now)
+        var words = (tasks.count == 1 ? target(tasks[0]) : when).label(now: now)
+        if let recurrence { words += " · \(recurrence.displayText)" }
         let cleared = !when.hasDay && !when.isSomeday
         let label = cleared ? "Cleared date on \(describe(tasks))" : "\(describe(tasks)) → \(words)"
         edit(tasks, label: label, icon: "calendar", tone: .accent, trayText: cleared ? "Date cleared" : "Moved to \(words)",
              dwell: NXMotion.toastDwell) { task in
             store.applyWhen(target(task), to: task, now: now)
+            if let recurrence { store.setRecurrence(recurrence, for: task) }
         }
         if when.hasDay { onScheduleReminders?(tasks.map(\.id)) }
     }
@@ -280,10 +284,10 @@ extension Workbench {
         }
     }
 
-    /// Due tonight (`Tonight.time`), timed tasks too; nothing once the day's
-    /// last hour has begun.
+    /// This evening (`TaskWhen.tonight`), Today's quiet Tonight section: a
+    /// day's evening with no time of its own, so a timed task gives up its
+    /// time. Offered at any hour, as the date panel's tile is.
     func scheduleTonight(_ ids: [UUID]) {
-        // This evening, Today's quiet Tonight section (`TaskWhen.tonight`).
         setWhen(ids, to: .tonight())
         selection = []
     }

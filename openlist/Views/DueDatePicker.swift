@@ -73,7 +73,9 @@ struct DueDatePicker: View {
             }
         }
         .onAppear(perform: load)
-        .onChange(of: block.dueDate) { _, _ in load() }
+        // Its evening and its time too: Tonight and a time change the
+        // pills and the switch as a new day does.
+        .onChange(of: block.when) { _, _ in load() }
         .onPreferenceChange(NXPendingCustomValueKey.self) { typedTime = $0 }
         // A phrase typed and not yet set is set by Done and by a click away,
         // as Return sets it, with a time typed as Custom… after it. Done
@@ -128,11 +130,20 @@ struct DueDatePicker: View {
     /// false, changing nothing, while it isn't a date.
     private func commitPhrase() -> Bool {
         guard !typedPhrase.isEmpty else { return true }
-        let parsed = DateParser.parse(typedPhrase)
-        guard let date = parsed.date else { return false }
-        env.workbench.setDue(block.id, date: date, includesTime: parsed.includesTime, recurrence: parsed.recurrence)
+        guard Self.commit(typedPhrase, to: block.id, workbench: env.workbench) else { return false }
         typedPhrase = ""
         load()
+        return true
+    }
+
+    /// A typed phrase's when, as the date panel sets it (`setWhen`): its
+    /// day, its time, the evening "tonight" names, and a repeat it brings,
+    /// in one Undo step. False, changing nothing, while it names no day.
+    @discardableResult
+    static func commit(_ phrase: String, to id: UUID, workbench: Workbench) -> Bool {
+        let parsed = DateParser.parse(phrase)
+        guard parsed.date != nil, let when = parsed.when else { return false }
+        workbench.setWhen([id], to: when, recurrence: parsed.recurrence)
         return true
     }
 

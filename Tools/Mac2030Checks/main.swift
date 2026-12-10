@@ -891,6 +891,28 @@ check(beat.shows(.task(lisbon.id)) && beat.steps.count == 1, "nor does × on the
 beat.settle(beat.steps[0].id)
 check(!beat.shows(.task(lisbon.id)), "then it settles and the offer ends")
 
+// MARK: - The due picker's typed phrase
+
+// "tonight" typed in the Schedule popover is the evening, as its Tonight
+// pill and the date panel set it, not a bare day.
+let cleaning = task("Collect the dry cleaning")
+cleaning.dueDate = at(2026, 12, 1, 15)
+cleaning.includesTime = true
+store.save()
+check(DueDatePicker.commit("tonight", to: cleaning.id, workbench: workbench), "the picker takes a typed tonight")
+check(cleaning.isEvening && !cleaning.includesTime && cleaning.dueDate == Calendar.current.startOfDay(for: .now),
+      "typed tonight plans it for this evening, its time given up, as the Tonight pill does")
+check(cleaning.when == .tonight(), "the same when the pill sets")
+undoManager.undo()
+check(!cleaning.isEvening && cleaning.includesTime && cleaning.dueDate == at(2026, 12, 1, 15), "one Undo puts its old time back")
+check(DueDatePicker.commit("tomorrow at 6pm every week", to: cleaning.id, workbench: workbench)
+      && !cleaning.isEvening && cleaning.includesTime && cleaning.recurrence?.frequency == .weekly,
+      "a day, a time and a repeat typed are all set")
+undoManager.undo()
+check(cleaning.recurrence == nil && cleaning.dueDate == at(2026, 12, 1, 15), "in one step")
+check(!DueDatePicker.commit("whenever", to: cleaning.id, workbench: workbench) && cleaning.dueDate == at(2026, 12, 1, 15),
+      "words that name no day change nothing")
+
 // MARK: - Quitting
 
 let memo = task("Write the quarterly memo")
