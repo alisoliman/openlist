@@ -570,7 +570,7 @@ struct NXTextHoverStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(hovering ? hover : color)
                 .onHover { hovering = $0 }
-                .animation(NX.ease(160), value: hovering)
+                .animation(NXMotion.hover, value: hovering)
         }
     }
 }

@@ -275,7 +275,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             ZStack {
                 shape.animation(NX.ease(editing ? 180 : 700)) { $0.foregroundStyle(highlight) }
                 shape.animation(NX.ease(120)) { $0.foregroundStyle(chosen ? style.selectedFill : .clear) }
-                shape.animation(NX.ease(washes ? 80 : 160)) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
+                shape.animation(NXMotion.hover) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
             }
         }
         .contentShape(Rectangle())
@@ -625,7 +625,7 @@ struct NXScheduleChip: View {
                 // A wash under the chip's own fill.
                 .background {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .animation(NX.ease(140)) { $0.foregroundStyle(NX.ink(hovering ? 0.07 : 0)) }
+                        .animation(NXMotion.hover) { $0.foregroundStyle(NX.ink(hovering ? 0.07 : 0)) }
                 }
                 // While its panel is open, the date in the ink, as the 2030 rows draw it.
                 .overlay {

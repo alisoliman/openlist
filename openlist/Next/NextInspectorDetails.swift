@@ -454,7 +454,7 @@ struct NXInspectorSubtasks: View {
                             .animation(nil) { $0.foregroundStyle(!rows.isEmpty && done == rows.count ? NX.green : style.accentMark) }
                             .frame(width: proxy.size.width * fraction)
                     }
-                    .animation(NX.ease(400), value: fraction)
+                    .animation(.linear(duration: 0.4), value: fraction)
                 }
                 .frame(height: 3)
                 // No track until there's a subtask to count: an empty bar

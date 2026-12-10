@@ -214,7 +214,7 @@ private struct NXListCard: View {
                         }
                     }
                     .clipShape(Capsule())
-                    .animation(NX.ease(500), value: fraction)
+                    .animation(.linear(duration: 0.5), value: fraction)
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(peek) { task in
                         HStack(spacing: 7) {
@@ -238,7 +238,7 @@ private struct NXListCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 12, style: .continuous), hovering ? style.focusRing : NX.border))
         .shadow(color: .black.opacity(0.03), radius: 0, y: 1)
-        .animation(NX.ease(100), value: hovering)
+        .animation(NXMotion.hover, value: hovering)
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
@@ -266,7 +266,7 @@ private struct NXNewListCard: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(NX.ink(hovering ? 0.22 : 0.13), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .animation(NX.ease(120), value: hovering)
+            .animation(NXMotion.hover, value: hovering)
         }
         .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }

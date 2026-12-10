@@ -764,7 +764,7 @@ struct NXProgress: View {
                 .frame(width: 110 * fraction)
         }
         .frame(width: 110, height: 4)
-        .animation(style.ease(400), value: fraction)
+        .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
     }
 }
 
@@ -804,7 +804,7 @@ struct NXDayProgress: View {
                 }
             }
             .frame(width: 58, height: 58)
-            .animation(style.ease(400), value: fraction)
+            .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
             VStack(alignment: .leading, spacing: 3) {
                 Text(total - done > 0 ? "\(total - done) to go" : "All done")
                     .font(.system(size: NXType.headline, weight: .semibold))
@@ -897,7 +897,7 @@ struct NXBreathingDot: View {
         // Reduce Motion holds it still: a pulse that never ends is the kind
         // of motion it asks to stop.
         guard active, style.lively else { return }
-        withAnimation(NX.ease(1600).repeatForever(autoreverses: true)) { dim = true }
+        withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { dim = true }
     }
 }
 
