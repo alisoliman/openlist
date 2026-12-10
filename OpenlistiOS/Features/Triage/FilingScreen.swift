@@ -503,17 +503,19 @@ private struct FilingCard: View {
         .transition(.opacity)
     }
 
-    /// The day it files on: "Mon 7", "Tonight" with the moon, "Someday".
+    /// The day it files on: "Mon 7", "Tonight" with the moon, "Someday";
+    /// "No date" in ink once "none" has the card's day coming off.
     private func dayChip(_ when: TaskWhen?) -> some View {
-        let dated = FilingScreen.dates(when)
-        let label = dated ? (when ?? .unscheduled).label(now: now, calendar: env.settings.calendar) : "Pick a day"
+        let clears = when == .unscheduled && PhoneActions.changesDay(.unscheduled, of: task)
+        let shown = FilingScreen.dates(when) || clears
+        let label = shown ? (when ?? .unscheduled).label(now: now, calendar: env.settings.calendar) : "Pick a day"
         return HStack(spacing: 8) {
             Image(systemName: when?.isEvening == true ? "moon" : when?.isSomeday == true ? "archivebox" : "calendar")
                 .font(.system(size: 14, weight: .medium))
             Text(label).lineLimit(1)
         }
         .font(OLFont.chip)
-        .foregroundStyle(dated ? OL.ink : OL.muted)
+        .foregroundStyle(shown ? OL.ink : OL.muted)
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
         .background(OL.sunken, in: .capsule)

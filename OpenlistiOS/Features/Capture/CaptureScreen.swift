@@ -914,7 +914,7 @@ struct CaptureScreen: View {
         if let deadline { snapshot.deadline = deadline }
         let target = destination(parse)
         do {
-            let block = try env.store.saveCapture(snapshot, destinationID: target?.id)
+            let block = try env.store.saveCapture(snapshot, destinationID: target?.id, calendar: env.settings.calendar)
             place(block)
             env.actions.reportCapture(block)
             guard keepsOpen else { return finish() }

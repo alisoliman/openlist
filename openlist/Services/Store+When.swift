@@ -38,7 +38,7 @@ extension Store {
         let previousDue = task.dueDate, wasTimed = task.includesTime
         task.when = when
         if when.hasDay {
-            shiftReminder(on: task, fromDue: previousDue, timed: wasTimed)
+            shiftReminder(on: task, fromDue: previousDue, timed: wasTimed, calendar: calendar)
         } else {
             task.reminderAt = nil
         }

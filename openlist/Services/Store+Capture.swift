@@ -40,7 +40,7 @@ extension Store {
     /// A heading places the task after its own rows, before any subheading.
     /// Without a heading, capture appends to the document and opens its end.
     func saveCapture(_ snapshot: CaptureSnapshot, destinationID: UUID?, selectedForDay: Date? = nil,
-                     headingID: UUID? = nil) throws -> Block {
+                     headingID: UUID? = nil, calendar: Calendar = .current) throws -> Block {
         guard !snapshot.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw CaptureError.emptyTitle
         }
@@ -78,11 +78,11 @@ extension Store {
             }
             setPlainText(block, snapshot.title)
             block.dueDate = snapshot.date
-            block.selectedForDay = selectedForDay.map { Calendar.current.startOfDay(for: $0) }
+            block.selectedForDay = selectedForDay.map { calendar.startOfDay(for: $0) }
             block.includesTime = snapshot.includesTime
             block.somedayChosen = snapshot.isSomeday && snapshot.date == nil
             block.eveningChosen = snapshot.isEvening && snapshot.date != nil
-            block.deadline = snapshot.deadline.map { Calendar.current.startOfDay(for: $0) }
+            block.deadline = snapshot.deadline.map { calendar.startOfDay(for: $0) }
             block.source = snapshot.source
             if snapshot.isFlagged { block.isStarred = true }
             block.recurrence = snapshot.recurrence?.anchored(to: snapshot.date)

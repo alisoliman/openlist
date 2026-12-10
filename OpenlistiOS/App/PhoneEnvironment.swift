@@ -477,7 +477,8 @@ final class PhoneEnvironment {
             snapshot.source = .shareSheet(title: capture.pageTitle, url: link)
             guard !snapshot.title.isEmpty else { continue }
             do {
-                saved.append(try store.saveCapture(snapshot, destinationID: parse.listID ?? store.inboxList()?.id))
+                saved.append(try store.saveCapture(snapshot, destinationID: parse.listID ?? store.inboxList()?.id,
+                                                   calendar: settings.calendar))
             } catch {
                 unsaved.append(capture)
             }

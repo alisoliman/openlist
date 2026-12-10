@@ -178,14 +178,14 @@ extension Store {
     ///
     /// A reminder is meaningful relative to its occurrence ("15 minutes
     /// before"), so rescheduling the task has to carry it along.
-    func shiftReminder(on block: Block, fromDue previousDue: Date?, timed wasTimed: Bool) {
+    func shiftReminder(on block: Block, fromDue previousDue: Date?, timed wasTimed: Bool, calendar: Calendar = .current) {
         guard
             let reminder = block.reminderAt,
             let previousDue,
             let newDue = block.dueDate
         else { return }
         block.reminderAt = ReminderOffset.reminder(reminder, movedFrom: previousDue, timed: wasTimed,
-                                                   to: newDue, timed: block.includesTime, calendar: .current)
+                                                   to: newDue, timed: block.includesTime, calendar: calendar)
     }
 
     /// Kept as a mutation callsite marker. OS state only follows committed

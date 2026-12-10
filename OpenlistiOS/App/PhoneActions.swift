@@ -1094,15 +1094,9 @@ final class PhoneActions {
             }
             if let target, let moved = store.block(id: task.id) {
                 let before = TaskFields(moved)
-                store.batch {
-                    if target.isEvening || !target.hasDay {
-                        // The evening (with its time, if it has one),
-                        // Someday or no day, as the model plans them.
-                        store.applyWhen(target, to: moved, now: now, calendar: calendar)
-                    } else {
-                        setDue(target.date, includesTime: target.includesTime, for: moved)
-                    }
-                }
+                // As the model plans any day, evening, Someday or none,
+                // taking back a pick for today it no longer keeps.
+                store.batch { store.applyWhen(target, to: moved, now: now, calendar: calendar) }
                 registerRestore([before], over: [TaskFields(moved)], on: changes)
             }
             return true
@@ -1112,9 +1106,9 @@ final class PhoneActions {
     }
 
     /// Whether filing `task` on `when` changes its day: a day or Someday,
-    /// or no day for a task that has one.
+    /// or no day for a task that has one, or is picked for today.
     static func changesDay(_ when: TaskWhen, of task: Block) -> Bool {
-        when.hasDay || when.isSomeday || task.dueDate != nil || task.isSomeday
+        when.hasDay || when.isSomeday || task.dueDate != nil || task.isSomeday || task.selectedForDay != nil
     }
 
     /// Filing's words for `when`: "due tomorrow", "for tonight" (this
