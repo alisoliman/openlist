@@ -873,34 +873,6 @@ struct NXSegmented<Value: Hashable>: View {
     }
 }
 
-/// Breathing dot used by the notch and the "Planned now" banner.
-struct NXBreathingDot: View {
-    @Environment(\.nextStyle) private var style
-    var color: Color
-    var active = true
-    var size: CGFloat = 7
-    @State private var dim = false
-
-    var body: some View {
-        Circle().fill(color)
-            .frame(width: size, height: size)
-            .opacity(active && dim ? 0.45 : 1)
-            .scaleEffect(active && dim ? 0.8 : 1)
-            .onAppear { restart() }
-            .onChange(of: active) { _, _ in restart() }
-            .onChange(of: style.lively) { _, _ in restart() }
-    }
-
-    private func restart() {
-        // Stops a breath already running, which would otherwise repeat on.
-        withTransaction(Transaction(animation: nil)) { dim = false }
-        // Reduce Motion holds it still: a pulse that never ends is the kind
-        // of motion it asks to stop.
-        guard active, style.lively else { return }
-        withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { dim = true }
-    }
-}
-
 /// Modifiers for current keyboard state.
 enum NXModifiers {
     static var command: Bool { NSEvent.modifierFlags.contains(.command) }
