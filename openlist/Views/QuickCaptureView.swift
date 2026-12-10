@@ -392,7 +392,7 @@ final class QuickCaptureDraft: NXCaptureDraft {
 enum QuickCaptureKey {
     case add(keepOpen: Bool)
     case step(Int)
-    /// ⌥⌘R: speak tasks, or stop listening.
+    /// ⌥⌘R: say the tasks instead, on the voice card.
     case voice
     case close
     /// ↓ or ↑, through the suggestions.

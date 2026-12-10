@@ -195,13 +195,19 @@ final class VoiceListener {
                 confirmed = lines.dropLast().joined(separator: "\n") + "\n"
                 tentative = String(last.dropFirst())
             } else {
-                // Every line said in full.
+                #if os(macOS)
+                // Every line said in full, as the Mac's card reads a line a row.
                 confirmed = text.hasSuffix("\n") ? text : text + "\n"
+                #else
+                confirmed = text
+                #endif
             }
             state = preparing ? .preparing(progress: nil) : .listening
             if !preparing {
                 listeningSince = .now
+                #if os(macOS)
                 playFixture(run: run)
+                #endif
             }
             return
         case let .fixtureFailure(failure):
@@ -249,8 +255,8 @@ final class VoiceListener {
         if let analyzer { Task { await analyzer.cancelAndFinishNow() } }
     }
 
-    #if DEBUG
-    /// A fixture's voice, for recordings of the listening card: a level
+    #if DEBUG && os(macOS)
+    /// A fixture's voice, for recordings of the Mac's listening card: a level
     /// that rises and falls like speech and, with
     /// `OpenlistVoiceFixturePace` (seconds a word), its words said one at
     /// a time, each line settling once it's all said.

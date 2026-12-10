@@ -84,9 +84,11 @@ final class VoicePanel: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// ⌥⌘R and File ▸ New Tasks by Voice…: over the main window, filing
-    /// into the page on show; again while listening, stops.
-    func startInWindow(_ env: AppEnvironment, source: VoiceListener.Source = .capture) {
+    /// ⌥⌘R and File ▸ New Tasks by Voice… (`AppEnvironment.presentVoiceCapture`),
+    /// and a mic in the window: over the main window, filing into the page
+    /// on show; again while listening, stops.
+    func startInWindow(source: VoiceListener.Source = .capture) {
+        guard let env else { return }
         let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }
         start(.key("⌥⌘R"), destination: env.workbench.voiceDestination(), anchor: window.map { .window($0) } ?? .screen,
               source: source)

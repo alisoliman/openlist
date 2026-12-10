@@ -65,6 +65,11 @@ struct NXVoiceOverlay: View {
         .animation(NXMotion.state(style), value: draft.rows.map(\.id))
         .animation(NXMotion.state(style), value: draft.pending.isEmpty)
         .environment(\.colorScheme, scheme)
+        // VoiceOver hears each task as it's understood.
+        .onChange(of: draft.rows.last?.id) { old, new in
+            guard draft.isListening, new != nil, new != old, let title = draft.rows.last?.task.snapshot.title else { return }
+            AccessibilityNotification.Announcement(title).post()
+        }
     }
 
     /// The card shows once there's something to show: words, tasks, a
@@ -97,6 +102,21 @@ private struct NXVoiceCard: View {
     /// The rows waiting, or as ↵ sent them off.
     let rows: [NXVoiceDraft.Row]
 
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows) { row in
+                NXVoiceRow(draft: draft, row: row)
+                    .transition(NXMotion.transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: 6)),
+                        removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .leading))), style))
+            }
+            if !draft.pending.isEmpty {
+                NXVoicePendingRow(words: draft.pending, listening: draft.isListening)
+                    .transition(.opacity)
+            }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !rows.isEmpty || !draft.pending.isEmpty {
@@ -105,17 +125,14 @@ private struct NXVoiceCard: View {
                     .foregroundStyle(NX.textSecondary)
                     .padding(EdgeInsets(top: 0, leading: 6, bottom: 2, trailing: 6))
                     .accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(rows) { row in
-                        NXVoiceRow(draft: draft, row: row)
-                            .transition(NXMotion.transition(.asymmetric(
-                                insertion: .opacity.combined(with: .offset(y: 6)),
-                                removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .leading))), style))
-                    }
-                    if !draft.pending.isEmpty {
-                        NXVoicePendingRow(words: draft.pending, listening: draft.isListening)
-                            .transition(.opacity)
-                    }
+                // Past five tasks the card stops growing and scrolls, the
+                // newest in view.
+                if rows.count > 5 {
+                    ScrollView(.vertical) { list }
+                        .frame(height: 380)
+                        .defaultScrollAnchor(.bottom)
+                } else {
+                    list
                 }
             }
             if let failure = draft.failure, rows.isEmpty {
@@ -327,13 +344,13 @@ private struct NXVoiceChipView: View {
         case let .list(id):
             NXVoiceListRing(listID: id)
         case .day:
-            Image(systemName: "calendar").font(.system(size: 12, weight: .medium))
+            Image(systemName: "calendar").font(.system(size: NXType.callout, weight: .medium))
         case .deadline:
-            Image(systemName: "flag").font(.system(size: 12, weight: .medium))
+            Image(systemName: "flag").font(.system(size: NXType.callout, weight: .medium))
         case .label:
-            Image(systemName: "number").font(.system(size: 11, weight: .semibold)).foregroundStyle(NX.textSecondary)
+            Image(systemName: "number").font(.system(size: NXType.caption, weight: .semibold)).foregroundStyle(NX.textSecondary)
         case .flag:
-            Image(systemName: "flag.fill").font(.system(size: 12, weight: .medium)).foregroundStyle(NX.deadline)
+            Image(systemName: "flag.fill").font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.deadline)
         }
     }
 
@@ -445,7 +462,7 @@ private struct NXVoicePill: View {
             if draft.isListening {
                 Button(action: draft.stop) {
                     Image(systemName: "stop")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: NXType.micro, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
                         .background(.white.opacity(0.12), in: Circle())

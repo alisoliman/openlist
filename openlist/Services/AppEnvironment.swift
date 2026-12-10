@@ -553,7 +553,7 @@ final class AppEnvironment {
         }
         Self.later(1.5) { [self] in
             if mode == "window" {
-                VoicePanel.shared.startInWindow(self, source: source)
+                VoicePanel.shared.startInWindow(source: source)
             } else {
                 VoicePanel.shared.start(trigger, destination: VoicePanel.anywhere(self), source: source)
             }
@@ -621,7 +621,7 @@ final class AppEnvironment {
     /// Intelligence reads into separate tasks where it can; again while
     /// listening, stops.
     func presentVoiceCapture() {
-        VoicePanel.shared.startInWindow(self)
+        VoicePanel.shared.startInWindow()
     }
 
     /// Opens an Openlist link, whether a widget sent it or someone put it in
