@@ -85,8 +85,9 @@ final class WidgetsUITests: XCTestCase {
     }
 
     /// The Home Screen gallery's Openlist widgets, each with its name and
-    /// words and the artboard's day drawn in it: Today and Up next with the
-    /// day's tasks or what's next, Quick add with "3 to file", Activity's
+    /// words and the artboard's day drawn in it: Today with what's done
+    /// ("5 done today"), Up next with what's next and never that, Quick add
+    /// with "3 to file", Activity's
     /// "6-day streak", the List's Side projects and the Agenda's "No time
     /// yet". Every page is walked, so each kind's sizes are seen.
     @MainActor
@@ -129,11 +130,13 @@ final class WidgetsUITests: XCTestCase {
         // The artboard's day, which the gallery draws around the real clock:
         // what's next moves through the day, the open tasks don't.
         let day = ["Excellence proposal", "Book Lisbon flights", "Reply to Manar", "Pair Zigbee sensor", "Pack for Lisbon"]
+        // Today's large size says what's done ("5 done today"), which Up
+        // next never draws, so neither can pass for the other.
         let kinds: [GalleryKind] = [
             GalleryKind(name: "Today", words: "Your day’s ring and what’s next. Tick tasks off without opening the app.",
-                        drawn: day),
+                        drawn: ["done today"]),
             GalleryKind(name: "Up next", words: "What’s next today, with ▶ to start focus, and the day’s tasks to tick.",
-                        drawn: day),
+                        drawn: day, unlike: ["done today"]),
             GalleryKind(name: "Quick add", words: "Add a task, or say it. Shows what’s waiting in Inbox.",
                         drawn: ["3 to file", "Send Jun the photos"]),
             GalleryKind(name: "Activity", words: "What you’ve finished, day by day, and your streak.", drawn: ["6-day streak"]),
@@ -147,10 +150,17 @@ final class WidgetsUITests: XCTestCase {
         // the last (the dots' value doesn't follow the pages).
         var lastPage = ""
         for page in 1...24 {
-            let shown = kinds.filter { springboard.staticTexts[$0.words].firstMatch.exists }
+            // The page on show, not one peeking in from beside it.
+            let screen = springboard.frame
+            let shown = kinds.filter { kind in
+                let words = springboard.staticTexts[kind.words].firstMatch
+                return words.exists && screen.contains(CGPoint(x: words.frame.midX, y: words.frame.midY))
+            }
             for kind in shown {
                 seen.insert(kind.name)
-                if !drawn.contains(kind.name), try renderedText(matchesAnyOf: kind.drawn, timeout: 4) { drawn.insert(kind.name) }
+                guard !drawn.contains(kind.name), try renderedText(matchesAnyOf: kind.drawn, timeout: 4) else { continue }
+                let other = try kind.unlike.isEmpty ? false : renderedText(matchesAnyOf: kind.unlike, timeout: 0)
+                if !other { drawn.insert(kind.name) }
             }
             snap("gallery-openlist-\(page)")
             let read = try recognizedText()
@@ -259,10 +269,6 @@ final class WidgetsUITests: XCTestCase {
     /// extension's crash is expected, and only that.
     @MainActor
     func testSayTasksControl() throws {
-        let unsigned = XCTExpectedFailure.Options()
-        unsigned.isStrict = false
-        unsigned.issueMatcher = { $0.compactDescription.contains("Critical process OpenlistiOSWidget crashed") }
-        XCTExpectFailure("An unsigned build's extension can't resolve the control's intent", options: unsigned)
         let app = XCUIApplication.reviewSession()
         app.launch()
         app.waitForScreen("screen.today", timeout: 20)
@@ -284,6 +290,15 @@ final class WidgetsUITests: XCTestCase {
             XCTFail("Control Center's editing must offer Add a Control. \(springboard.debugDescription)")
             return
         }
+        // Only the gallery draws the control: the extension's crash there,
+        // on an unsigned build, is expected, and nothing else. XCTest records
+        // a crash from its own monitor, not from the step that caused it, so
+        // a closure can't hold it: the expectation covers the test, and its
+        // matcher takes that crash alone.
+        let unsigned = XCTExpectedFailure.Options()
+        unsigned.isStrict = false
+        unsigned.issueMatcher = { $0.compactDescription.contains("Critical process OpenlistiOSWidget crashed") }
+        XCTExpectFailure("An unsigned build's extension can't resolve the control's intent", options: unsigned)
         addControl.tap()
         sleep(2)
         let search = springboard.searchFields.firstMatch
@@ -306,6 +321,8 @@ final class WidgetsUITests: XCTestCase {
         var words: String
         /// Words of the artboard's day it draws, any one of them.
         var drawn: [String]
+        /// Words that mean it's another kind's page.
+        var unlike: [String] = []
         /// Configured through an App Intent (the List's list).
         var configured = false
     }
