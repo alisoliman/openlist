@@ -27,7 +27,7 @@ struct NXInspectorFold: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .accessibilityLabel(title)
         .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
     }
@@ -264,7 +264,7 @@ struct NXDurationField: View {
                     Text(shown).frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
                 .focused($buttonFocused)
                 .help("Type a duration")
             }
@@ -590,7 +590,7 @@ struct NXInspectorParentCrumb: View {
             .background(NX.ink(hovering ? 0.07 : 0.04), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         // Its hover shows at once, as the design's style-hover.
         .onHover { hovering = $0 }
         .accessibilityLabel("Subtask of \(parent.displayTitle)")

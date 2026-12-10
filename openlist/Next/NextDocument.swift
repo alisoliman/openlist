@@ -613,7 +613,7 @@ private struct NXDocumentCaret: View {
                 // A 20-point target, the Mac's minimum, around the 16-point caret.
                 .contentShape(Rectangle().inset(by: -2))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .focusable(false)
         .onHover { hovering = $0 }
         .help((open ? "Collapse" : "Expand") + (keyed ? (open ? " (←)" : " (→)") : ""))
@@ -1249,7 +1249,7 @@ private struct NXSlashCard: View {
             .animation(NXMotion.hover, value: selected)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .focusable(false)
         .onHover { inside in
             // A row that comes up under a still pointer, as the card opens

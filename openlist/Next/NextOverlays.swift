@@ -449,7 +449,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NXPressStyle())
             .help(writesNote ? "Back to the title (⌥↩)" : "Add a note (⌥↩)")
             .accessibilityLabel(writesNote ? "Back to the title" : "Add a note")
             if voice != nil {
@@ -460,7 +460,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
                 .help("Say Tasks (⌥⌘R)")
                 .accessibilityLabel("Say tasks")
                 .accessibilityHint("Listens for one or more tasks, with their dates, lists and labels.")
@@ -629,7 +629,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
                 .fixedSize()
                 .help("Where it goes (⇥ for the next list)")
                 .accessibilityLabel("List: \(list.displayTitle)")
@@ -737,7 +737,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                             .frame(width: 20, height: 20)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NXPressStyle())
                     .help("Leave Out")
                     .accessibilityLabel("Leave out “\(task.snapshot.title)”")
                 }
@@ -813,7 +813,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     @ViewBuilder private var captureUndoButton: some View {
         if let undoCapture {
             Button("Undo", action: undoCapture)
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
                 .foregroundStyle(style.accentText)
                 .help("Undo added tasks (⌘Z)")
                 .accessibilityLabel("Undo added tasks")
@@ -916,7 +916,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             .fixedSize()
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .accessibilityLabel("Add to \(list.displayTitle)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
         // The design's `background 140ms ease`.
@@ -1019,7 +1019,7 @@ private struct NXCaptureTokenChip: View {
                 }
                 .opacity(hovering ? 0.75 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }
         .help("Keep “\(chip.raw ?? chip.label)” as text")
         .accessibilityLabel(chip.label)
@@ -1040,7 +1040,7 @@ private struct NXCaptureSuggestions: View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(completion.options) { option in
                 Button { choose(option) } label: { row(option, isOn: option == highlighted) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NXPressStyle())
             }
         }
         .accessibilityElement(children: .contain)
@@ -1116,7 +1116,7 @@ private struct NXVoicePanel: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NXPressStyle())
             .disabled(reading && !voice.canSkipReading)
             .help(voice.phase == .listening ? "Done (↩)" : reading ? "Skip Apple Intelligence" : "Stop")
             .accessibilityLabel(voice.phase == .listening ? "Done speaking" : reading ? "Skip Apple Intelligence" : "Stop")

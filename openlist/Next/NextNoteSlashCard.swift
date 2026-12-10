@@ -67,7 +67,7 @@ struct NXNoteSlashCard: View {
             .background(selected ? style.selectedFill : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .focusable(false)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

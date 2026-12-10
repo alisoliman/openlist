@@ -330,7 +330,7 @@ private struct NXTasksQueryBar: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
             }
         }
         .fixedSize()

@@ -27,8 +27,9 @@ enum NXMotion {
     /// A press: down to 0.96 over 100 ms, and back.
     static let press = Animation.easeOut(duration: 0.1)
     static let pressScale: CGFloat = 0.96
-    /// A filled button under the pointer dims to .94, the design's brightness(.94).
-    static let filledHoverBrightness: Double = -0.06
+    /// A filled button under the pointer dims to .94, the design's
+    /// brightness(.94), which multiplies each channel.
+    static let filledHoverBrightness: Double = 0.94
     /// The toast rises this far as it fades in, and stays this long.
     static let toastRise: CGFloat = 12
     static let toastDwell: Double = 4
@@ -119,7 +120,8 @@ struct NXPressable: ButtonStyle {
                             .animation(NXMotion.hover, value: lit || pressed)
                     }
                 }
-                .animation(NXMotion.hover) { $0.brightness(hover == .dim && lit ? NXMotion.filledHoverBrightness : 0) }
+                // The design's brightness(.94): every channel times .94.
+                .animation(NXMotion.hover) { $0.colorMultiply(Color(white: hover == .dim && lit ? NXMotion.filledHoverBrightness : 1)) }
                 .nxPress(pressed)
                 .onHover { hovering = $0 }
         }

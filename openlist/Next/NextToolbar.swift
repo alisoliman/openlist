@@ -283,7 +283,7 @@ struct NXWorkNotch: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .focused($triggerFocused)
         .accessibilityLabel("\(paused ? "Paused" : "Working") on \(task.displayTitle). Show work details.")
         .accessibilityValue("\(NXFormat.mmss(elapsed)) of \(Int(estimate / 60)) minutes")

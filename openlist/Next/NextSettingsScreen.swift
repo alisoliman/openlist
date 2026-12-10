@@ -907,6 +907,8 @@ struct NXBareButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius, style: .continuous))
+            // The shared press, as every custom tappable's (NXMotion).
+            .nxPress(configuration.isPressed)
     }
 }
 

@@ -864,7 +864,7 @@ struct NXSegmented<Value: Hashable>: View {
                         }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
                 .accessibilityAddTraits(selection == value ? .isSelected : [])
             }
         }

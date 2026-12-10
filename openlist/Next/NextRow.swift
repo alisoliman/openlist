@@ -501,7 +501,7 @@ struct NXCheckbox: View {
             }
             .contentShape(Rectangle().inset(by: -5))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
         .accessibilityLabel("\(filled ? "Reopen" : "Complete") \(title.isEmpty ? "task" : title)")
         // Its value says it's done, and an open task's priority, which the
