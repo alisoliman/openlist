@@ -748,10 +748,20 @@ private struct NXCalendarBlock: View {
             NXCalendarDrag.Source(taskID: block.taskID, block: block, minutes: max(5, Int(block.durationMinutes.rounded())),
                                   grab: Double(pointer.y + 1) / hourHeight * 60)
         })
-        .onChange(of: workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID),
-                  initial: true) { _, fresh in
-            // One after another, or all at once with Reduce Motion.
-            if fresh { enter(after: style.slides ? Double(workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0) * 0.14 : 0) }
+        // A block just placed comes in, one after another, or all at once with
+        // Reduce Motion; a task that starts over as that changes, and leaves
+        // the block in once it's no longer new.
+        .task(id: workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID)) {
+            let fresh = workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID)
+            guard fresh else {
+                entered = true
+                return
+            }
+            entered = false
+            let delay = style.slides ? Double(workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0) * 0.14 : 0
+            try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
+            guard !Task.isCancelled else { return }
+            withAnimation(NXMotion.state(style)) { entered = true }
         }
         .help("\(title), \(time)")
         .contextMenu {
@@ -797,13 +807,6 @@ private struct NXCalendarBlock: View {
         ([title, "\(NXFormat.clock(start)) to \(NXFormat.clock(end))"] + (state.map { [$0] } ?? [])).joined(separator: ", ")
     }
 
-    private func enter(after delay: Double) {
-        entered = false
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
-            withAnimation(NXMotion.state(style)) { entered = true }
-        }
-    }
 }
 
 // MARK: - The rail
