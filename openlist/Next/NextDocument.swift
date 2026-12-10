@@ -657,7 +657,8 @@ private struct NXDocumentTask: View {
                 NXDocumentEditing.end()
                 workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift)
             }) {
-                NXLineText(row: row, context: context, editing: editing)
+                // An open card's title is semibold, as MacList draws it.
+                NXLineText(row: row, context: context, editing: editing, emphasized: role == .head(last: true) || role == .head(last: false))
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
                     .overlay(alignment: .topLeading) {
                         if !editing { NXDocumentStrike(struck: struck, closing: closing != nil, width: strikeWidth) }
@@ -1038,6 +1039,9 @@ private struct NXLineText: View {
     let row: BlockRow
     let context: NXLineContext
     let editing: Bool
+    /// Drawn semibold while it isn't being written, as an open card's
+    /// title: only its look, never what's saved, which writing it saves.
+    var emphasized = false
 
     var body: some View {
         let block = row.block
@@ -1092,7 +1096,8 @@ private struct NXLineText: View {
             dimsStruck: !(block.isTask && editing),
             drawsStrike: !block.isTask,
             verticalInset: NXEditor.lineBoxInset(for: block.kind),
-            attributedText: context.contents.content(of: block, store: env.store),
+            attributedText: emphasized && !editing ? Self.semibold(context.contents.content(of: block, store: env.store))
+                                                   : context.contents.content(of: block, store: env.store),
             placeholder: editing ? Self.placeholder(for: block.kind, tasksOnly: context.tasksOnly) : "",
             isFocused: editor.isFocused(id),
             pendingCaret: editor.pendingCaret(for: id),
@@ -1104,6 +1109,21 @@ private struct NXLineText: View {
             callbacks: callbacks
         )
         .anchorPreference(key: EditorTextBoundsKey.self, value: .bounds) { [id: $0] }
+    }
+
+    /// `text` with each font at least semibold, its other traits kept.
+    static func semibold(_ text: NSAttributedString) -> NSAttributedString {
+        let copy = NSMutableAttributedString(attributedString: text)
+        copy.enumerateAttribute(.font, in: NSRange(location: 0, length: copy.length)) { value, range, _ in
+            guard let font = value as? NSFont else { return }
+            let weight = (font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any])?[.weight] as? CGFloat ?? 0
+            guard weight < NSFont.Weight.semibold.rawValue else { return }
+            var traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any] ?? [:]
+            traits[.weight] = NSFont.Weight.semibold.rawValue
+            let descriptor = font.fontDescriptor.addingAttributes([.traits: traits])
+            copy.addAttribute(.font, value: NSFont(descriptor: descriptor, size: font.pointSize) ?? font, range: range)
+        }
+        return copy
     }
 
     /// The design's placeholders, and the editor's for its other kinds.
