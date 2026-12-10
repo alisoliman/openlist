@@ -1105,6 +1105,50 @@ do {
 }
 
 do {
+    // A deadline that's come holds its task on Today, whenever it's planned
+    // for: Mac, iPhone, iPad and the widgets alike (the Pad, PhoneToday and
+    // Main artboards' "Due today" rows).
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    func task(_ title: String, _ configure: (Block) -> Void = { _ in }) -> Block {
+        let block = store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: home.id))
+        configure(block)
+        return block
+    }
+    let movedOn = task("Reserve the market tour") { $0.dueDate = at(1, 0); $0.deadline = at(0, 0) }
+    let missed = task("File the tax return") { $0.deadline = at(-2, 0) }
+    let tonightDue = task("Pack for Lisbon") { $0.when = .tonight(now: now); $0.deadline = at(0, 0) }
+    let somedayDue = task("Renew the passport") { $0.isSomeday = true; $0.deadline = at(0, 0) }
+    let ahead = task("Book the flights") { $0.dueDate = at(1, 0); $0.deadline = at(1, 0) }
+    let doneDue = task("Pay the deposit") { $0.dueDate = at(2, 0); $0.deadline = at(0, 0); $0.isCompleted = true; $0.completedAt = at(0, 9) }
+    store.save()
+    let start = calendar.startOfDay(for: now)
+
+    let sections = store.todayTasks(now: now)
+    check(titles(sections.main) == titles([movedOn, missed, somedayDue]),
+          "Today keeps a task whose deadline is today or past, moved to a later day, undated or Someday")
+    check(titles(sections.tonight) == titles([tonightDue]), "A deadline today doesn't take a task out of Tonight")
+    check(!sections.main.contains { $0.id == ahead.id }, "A deadline still to come leaves the task on its own day")
+    check(TodayTasks.belongsOnToday(doneDue, today: start, now: now, calendar: calendar)
+          && !TodayTasks.isOnToday(doneDue, today: start, now: now, calendar: calendar),
+          "One done today was one of today's, though no longer open on it")
+    check(TodayTasks.isOnToday(movedOn, today: start, now: now, calendar: calendar), "The MCP's today filter keeps it too")
+    let nextWeek = task("Send the visa forms") { $0.dueDate = at(6, 0); $0.deadline = at(1, 0) }
+    let later = calendar.date(byAdding: .day, value: 2, to: now) ?? now
+    check(TodayTasks(tasks: [nextWeek], now: now).main.isEmpty && TodayTasks(tasks: [nextWeek], now: later).main.map(\.id) == [nextWeek.id],
+          "Once its deadline has come, a task planned for later joins Today")
+
+    let agenda = TodayAgenda(tasks: [movedOn, missed, tonightDue, somedayDue, ahead, doneDue], now: now)
+    check(titles(agenda.planned) == titles([movedOn, missed, somedayDue]) && titles(agenda.tonight) == titles([tonightDue]),
+          "The phone's and widgets' agenda holds them too")
+    check(titles(agenda.scheduled) == titles([tonightDue, movedOn, missed, somedayDue]) && agenda.starred.isEmpty,
+          "They're among the day's scheduled tasks the widgets list")
+    check(TodayAgenda(tasks: [movedOn], on: at(1), now: now).due.map(\.id) == [movedOn.id]
+          && TodayAgenda(tasks: [missed], on: at(1), now: now).planned.isEmpty,
+          "Another day's agenda keeps to its own day")
+}
+
+do {
     // Today's sections, leftovers, Someday and busy days.
     let store = try makeStore()
     let home = store.createList(title: "Home")
