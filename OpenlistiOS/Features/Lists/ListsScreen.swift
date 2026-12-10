@@ -84,25 +84,6 @@ struct ListsScreen: View {
             .contextMenu { ListMenuItems(list: list) }
             .accessibilityIdentifier("lists.list.\(list.id.uuidString)")
     }
-
-    /// The summary with each "·" part kept whole, so a large text size
-    /// wraps it between parts ("6 in Inbox"), never inside one.
-    static func unbroken(_ summary: String) -> String {
-        summary.components(separatedBy: " · ")
-            .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
-            .joined(separator: " · ")
-    }
-
-    /// "25 open · 19 in lists · 6 in Inbox": one sentence for both views, so
-    /// the cards (the lists) and the Tasks view (the Inbox too) never seem to
-    /// disagree. Nil for a library with nothing in it yet.
-    static func summary(open: Int, inbox: Int, hasLists: Bool) -> String? {
-        guard hasLists || open > 0 else { return nil }
-        if open == 0 { return "Nothing open" }
-        if inbox == 0 { return "\(open) open" }
-        if inbox == open { return "\(open) open, all in Inbox" }
-        return "\(open) open · \(open - inbox) in lists · \(inbox) in Inbox"
-    }
 }
 
 /// What a list holds, for its card and its page: open and all tasks, how
