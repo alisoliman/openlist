@@ -104,8 +104,10 @@ enum ReviewScript {
 
     /// A key, with modifiers before it: "cmd+z", "opt+cmd+s".
     private static func key(_ spec: String) {
-        // The key window, as a key press goes: the Quick Add panel when it's up.
-        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window else { return }
+        // The key window, as a key press goes: the Quick Add panel when it's
+        // up, or the sheet over the main window (with the screen locked, no
+        // window is key).
+        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window.map({ $0.attachedSheet ?? $0 }) else { return }
         var parts = spec.count > 1 ? spec.split(separator: "+").map(String.init) : [spec]
         let name = parts.count > 1 ? parts.removeLast() : spec
         var flags: NSEvent.ModifierFlags = []
