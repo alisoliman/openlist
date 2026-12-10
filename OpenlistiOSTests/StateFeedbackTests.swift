@@ -104,8 +104,9 @@ struct StateFeedbackTests {
         let store = failing.store, actions = failing.actions
         let task = try store.saveCapture(CaptureSnapshot(title: "Water the herbs"), destinationID: nil)
         failing.savesFail = true
-        actions.edit([task], "Starred “Water the herbs”", icon: "star") { store.toggleStar($0) }
-        #expect(store.persistenceError != nil)
+        #expect(!actions.edit([task], "Starred “Water the herbs”", icon: "star") { store.toggleStar($0) })
+        #expect(!task.isStarred, "Put back as it was")
+        #expect(store.persistenceError != nil && !store.persistenceErrorIsRetryable, "The notice says so, with nothing to retry")
         #expect(actions.tray.message == nil, "Nothing says it was starred")
         #expect(actions.haptics.lastPlayed == .error)
         let list = store.createList(title: "Garden")
@@ -117,9 +118,9 @@ struct StateFeedbackTests {
         failing.savesFail = false
         store.save()
         #expect(store.persistenceError == nil)
+        #expect(actions.edit([task], "Starred “Water the herbs”", icon: "star") { store.toggleStar($0) })
         #expect(task.isStarred)
-        actions.edit([task], "Unstarred “Water the herbs”", icon: "star") { store.toggleStar($0) }
-        #expect(actions.tray.message?.text == "Unstarred “Water the herbs”")
+        #expect(actions.tray.message?.text == "Starred “Water the herbs”")
     }
 
     /// A step whose save fails isn't done: perform says so, so Move all
@@ -155,19 +156,43 @@ struct StateFeedbackTests {
         let capture = try #require(phone.task("Look into a standing desk for the study"))
         let undated = try #require(phone.task("Start Piranesi"))
         let home = try #require(phone.list("Home"))
+        let inbox = capture.listID
         let tomorrow = TaskWhen.tomorrow(now: env.now, calendar: env.settings.calendar)
         let day = try #require(tomorrow.date)
-        env.tray.dismiss()
-        failure.isOn = true
-        #expect(!TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(listID: home.id)))
-        #expect(!TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(when: tomorrow)))
-        #expect(!TriageDecider(env: env, mode: .undated).date(undated, as: tomorrow))
-        #expect(!TriageDecider(env: env, mode: .inbox).snooze(capture, until: day))
-        #expect(env.triage.finished.isEmpty && env.triage.later.isEmpty && env.triage.scheduled.isEmpty)
-        #expect(env.undatedTriage.finished.isEmpty)
-        // Nothing says it went: at most, why it didn't, with nothing to undo.
-        #expect(env.tray.message.map { $0.tone == .danger && !env.tray.isActionAvailable(for: $0.id) } ?? true)
-        #expect(env.haptics.lastPlayed == .error)
+        func inInbox() throws -> Bool {
+            try library(phone).inboxQueue(triage: env.triage, closing: [], now: env.now).contains { $0.id == capture.id }
+        }
+        func inNoDate() throws -> Bool {
+            let blocks = try phone.container.mainContext.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil }))
+            return try library(phone).undatedQueue(blocks: blocks, triage: env.undatedTriage, closing: [], now: env.now)
+                .contains { $0.id == undated.id }
+        }
+        #expect(try inInbox() && inNoDate())
+        #expect(capture.dueDate == nil && undated.dueDate == nil)
+        // Each with saves failing, from a clean start: not made, and the card
+        // stays in its queue, as it was.
+        func decide(_ what: Comment, _ decision: () -> Bool) throws {
+            env.tray.dismiss()
+            env.haptics.play(.selection)
+            failure.isOn = true
+            #expect(!decision(), what)
+            // Nothing says it went: at most, why it didn't, with nothing to undo.
+            #expect(env.tray.message.map { $0.tone == .danger && !env.tray.isActionAvailable(for: $0.id) } ?? true, what)
+            #expect(env.haptics.lastPlayed == .error, what)
+            failure.isOn = false
+            env.store.save()
+            #expect(capture.listID == inbox && capture.dueDate == nil && capture.deferredUntil == nil, what)
+            #expect(undated.dueDate == nil && undated.deferredUntil == nil, what)
+            #expect(try inInbox(), what)
+            #expect(try inNoDate(), what)
+            #expect(env.triage.finished.isEmpty && env.triage.later.isEmpty && env.triage.scheduled.isEmpty, what)
+            #expect(env.undatedTriage.finished.isEmpty, what)
+        }
+        try decide("Moved") { TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(listID: home.id)) }
+        try decide("Dated") { TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(when: tomorrow)) }
+        try decide("No date dated") { TriageDecider(env: env, mode: .undated).date(undated, as: tomorrow) }
+        try decide("Snoozed") { TriageDecider(env: env, mode: .inbox).snooze(capture, until: day) }
+        try decide("No date snoozed") { TriageDecider(env: env, mode: .undated).snooze(undated, until: day) }
     }
 
     @Test func aFailedSaveIsTheNoticesWithTryAgain() throws {

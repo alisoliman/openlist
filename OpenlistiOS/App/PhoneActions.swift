@@ -868,16 +868,22 @@ final class PhoneActions {
 
     /// Changes fields of `tasks` in one save, with Undo that restores only the
     /// fields this step changed: star, due date, plan for today, labels…
-    /// A change the save failed to keep is left to the notice, as `report`'s.
-    /// Returns whether it was made and kept: false for no tasks, or a failed
-    /// save.
+    /// A change its save failed to keep is put back as it was, and the
+    /// notice says so (`Store.commitTaskChange`): a snoozed card stays where
+    /// it was. Returns whether it was made and kept: false for no tasks, or
+    /// a failed save.
     @discardableResult
     func edit(_ tasks: [Block], _ text: String?, icon: String? = nil, _ change: (Block) -> Void) -> Bool {
         let tasks = tasks.filter(\.isTask)
         guard !tasks.isEmpty else { return false }
         let before = tasks.map(TaskFields.init)
-        store.batch { for task in tasks { change(task) } }
-        guard store.persistenceError == nil else {
+        let updated = tasks.map(\.updatedAt)
+        let kept = store.commitTaskChange(failure: tasks.count == 1 ? "The task could not be changed." : "The tasks could not be changed.") {
+            for task in tasks { change(task) }
+        } restoring: {
+            Self.putBack(before, updated: updated, of: tasks)
+        }
+        guard kept, store.persistenceError == nil else {
             haptics.play(.error)
             return false
         }
@@ -1107,10 +1113,19 @@ final class PhoneActions {
                 }
             }
             if let target, let moved = store.block(id: task.id) {
-                let before = TaskFields(moved)
+                let before = TaskFields(moved), updated = moved.updatedAt
                 // As the model plans any day, evening, Someday or none,
-                // taking back a pick for today it no longer keeps.
-                store.batch { store.applyWhen(target, to: moved, now: now, calendar: calendar) }
+                // taking back a pick for today it no longer keeps. Not
+                // saved, it's put back, and the card stays where it was;
+                // the tray says so, once.
+                guard store.commitTaskChange(failure: "The task could not be dated.", {
+                    store.applyWhen(target, to: moved, now: now, calendar: calendar)
+                }, restoring: {
+                    Self.putBack([before], updated: [updated], of: [moved])
+                }) else {
+                    if !store.persistenceErrorIsRetryable { _ = takeError(\.persistenceError) }
+                    return false
+                }
                 registerRestore([before], over: [TaskFields(moved)], on: changes)
             }
             return true
@@ -1152,6 +1167,15 @@ final class PhoneActions {
         guard let manager = sceneUndoManager else { return }
         manager.registerUndo(withTarget: self) { _ in MainActor.assumeIsolated { undo() } }
         manager.setActionName(name)
+    }
+
+    /// Tasks' fields as they were before a change that wasn't kept, and
+    /// when they last changed, so nothing marks them changed.
+    private static func putBack(_ fields: [TaskFields], updated: [Date], of tasks: [Block]) {
+        for ((field, date), task) in zip(zip(fields, updated), tasks) where field.id == task.id {
+            field.apply(to: task, replacing: nil)
+            task.updatedAt = date
+        }
     }
 
     private func registerRestore(_ fields: [TaskFields], over replaced: [TaskFields], on manager: UndoManager) {

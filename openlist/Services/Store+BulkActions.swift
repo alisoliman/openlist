@@ -229,9 +229,33 @@ extension Store {
         return roots.map(\.id)
     }
 
+    /// A change to tasks made and saved as one step. If its save fails, what
+    /// it changed is put back (`restoring`, after the context's rollback) and
+    /// reported as rolled back, so nothing shows a change that wasn't kept:
+    /// a snoozed card, say, stays in its queue. False, changing nothing, when
+    /// what was already waiting couldn't be saved first; that stays to try
+    /// again. Inside a batch, the batch saves it.
+    @discardableResult
+    func commitTaskChange(failure: String, _ body: () -> Void, restoring: () -> Void) -> Bool {
+        guard !isSavingSuspended, !isRecordingEditorEdit else {
+            body()
+            return true
+        }
+        do {
+            try commitBulkMutation(body, restoring: restoring, failure: failure)
+            return true
+        } catch {
+            if persistenceError == nil {
+                persistenceError = "Your latest changes could not be saved. \(error.localizedDescription)"
+            }
+            return false
+        }
+    }
+
     /// Pending typing is saved before the atomic operation starts. A failed
     /// initial save leaves drafts retryable; rollback is limited to this action.
-    private func commitBulkMutation(_ body: () throws -> Void, restoring: () -> Void = {}) throws {
+    private func commitBulkMutation(_ body: () throws -> Void, restoring: () -> Void = {},
+                                    failure: String = "The selected items could not be changed.") throws {
         guard !isSavingSuspended, !isRecordingEditorEdit else { throw BulkActionError.busy }
         try persistChanges()
         let previousCompletionCycles = pendingCompletionCycleIDs
@@ -253,7 +277,7 @@ extension Store {
             pendingCompletionCycleIDs = previousCompletionCycles
             pendingReopenedCycleIDs = previousReopenedCycles
             refreshAllReminders()
-            reportRolledBack("The selected items could not be changed. \(error.localizedDescription)")
+            reportRolledBack("\(failure) \(error.localizedDescription)")
             throw error
         }
     }
