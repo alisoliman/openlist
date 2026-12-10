@@ -130,12 +130,19 @@ struct NXChangesSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    // Esc closes it too, with nothing in the sheet focused,
+                    // which an exit command needs.
+                    .background {
+                        Button("Close") { dismiss() }
+                            .keyboardShortcut(.cancelAction)
+                            .opacity(0)
+                            .accessibilityHidden(true)
+                    }
             }
             .padding(16)
         }
         .frame(width: 640, height: 560)
         .background(NX.card)
-        .onExitCommand { dismiss() }
         .onDisappear { pendingRefresh?.cancel() }
         .task { loadEvents() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
