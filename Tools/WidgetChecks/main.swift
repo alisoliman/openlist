@@ -621,7 +621,7 @@ do {
           "the heatmap's five steps are the artboard's ink strengths")
 }
 
-// MARK: - Activity and Summary
+// MARK: - Activity
 
 do {
     let weekCalendar = sample.calendar(base: calendar)
@@ -640,10 +640,6 @@ do {
     check(quiet.today == 0 && quiet.streak == 1, "an empty today does not break the streak")
     check(ActivityStats(activity: WidgetSnapshot.Activity(streak: 3, today: 1), now: now, calendar: weekCalendar).streak == 3,
           "without published days the app's totals are used")
-
-    let week = SummaryWeek.days(activity: sample.activity, now: now, calendar: weekCalendar)
-    check(week.map(\.letter) == ["M", "T", "W", "T", "F", "S", "S"], "the week starts on the app's first weekday")
-    check(week.map(\.count) == [0, 0, 2, nil, nil, nil, nil] && week[2].isToday, "this week's counts, with days to come empty")
 }
 
 // MARK: - Agenda layout

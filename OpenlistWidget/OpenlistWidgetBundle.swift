@@ -6,7 +6,7 @@
 import SwiftUI
 import WidgetKit
 
-/// The Mac's widgets: the 2030 `Widgets` artboard's, and Summary.
+/// The Mac's widgets: the 2030 `Widgets` artboard's, and no others.
 @main
 struct OpenlistWidgetBundle: WidgetBundle {
     /// In the order the widget gallery lists them.
@@ -17,7 +17,6 @@ struct OpenlistWidgetBundle: WidgetBundle {
         ActivityWidget()
         ListWidget()
         AgendaWidget()
-        SummaryWidget()
         SayTasksControl()
     }
 }

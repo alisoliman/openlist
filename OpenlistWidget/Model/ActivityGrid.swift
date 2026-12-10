@@ -90,33 +90,6 @@ nonisolated struct ActivityStats: Equatable, Sendable {
     }
 }
 
-/// One bar of Summary's "This week".
-nonisolated struct SummaryDay: Equatable, Identifiable, Sendable {
-    /// Start of the day.
-    var date: Date
-    /// "M".
-    var letter: String
-    /// Completions; `nil` for days still to come.
-    var count: Int?
-    var isToday: Bool
-
-    var id: Date { date }
-}
-
-nonisolated enum SummaryWeek {
-    /// The current week from the app's first weekday.
-    static func days(activity: WidgetSnapshot.Activity, now: Date, calendar: Calendar = .current) -> [SummaryDay] {
-        let counts = ActivityDays(activity, calendar: calendar)
-        let today = calendar.startOfDay(for: now)
-        guard let start = calendar.dateInterval(of: .weekOfYear, for: today)?.start else { return [] }
-        return (0..<7).compactMap { offset in
-            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
-            let letter = calendar.veryShortStandaloneWeekdaySymbols[calendar.component(.weekday, from: day) - 1]
-            return SummaryDay(date: day, letter: letter, count: day > today ? nil : counts[day], isToday: day == today)
-        }
-    }
-}
-
 /// Published day counts keyed by the start of each day.
 private nonisolated struct ActivityDays {
     private var counts: [Date: Int] = [:]
