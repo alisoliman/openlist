@@ -5,7 +5,6 @@
 
 import Foundation
 import CoreGraphics
-import UIKit
 import SwiftData
 import Testing
 @testable import OpenlistiOS
@@ -128,30 +127,6 @@ struct InteractionLogicTests {
         #expect(task.deadline == nil)
     }
 
-    /// The deadline's month, through its selection's delegate: a tap on a
-    /// day picks it, in any month paged to; a tap on the day already chosen
-    /// is let through (single selection would let it go) and picks it again,
-    /// still drawn chosen.
-    @Test func aDayTappedOnTheDeadlineCalendarPicksIt() throws {
-        let calendar = TestClock.calendar
-        var picked: [Date] = []
-        let september30 = try #require(calendar.date(from: DateComponents(year: 2026, month: 9, day: 30)))
-        let month = DeadlineCalendar(day: september30, calendar: calendar, tint: .black) { picked.append($0) }
-        let coordinator = month.makeCoordinator()
-        coordinator.selected = calendar.dateComponents([.year, .month, .day], from: september30)
-        let selection = UICalendarSelectionSingleDate(delegate: coordinator)
-        let october30 = DateComponents(year: 2026, month: 10, day: 30)
-        #expect(coordinator.dateSelection(selection, canSelectDate: october30))
-        coordinator.dateSelection(selection, didSelectDate: october30)
-        #expect(picked.last == calendar.date(from: october30), "The same day's number, a month on")
-        // The chosen day tapped again: UIKit asks whether it may let it go
-        // (no date), which must be allowed for the tap to reach the
-        // delegate; then it's picked again, still drawn chosen.
-        #expect(coordinator.dateSelection(selection, canSelectDate: nil))
-        coordinator.dateSelection(selection, didSelectDate: nil)
-        #expect(picked.count == 2 && picked.last == calendar.date(from: october30))
-        #expect(selection.selectedDate?.day == 30 && selection.selectedDate?.month == 10)
-    }
 
     /// Triage's Tonight is the evening itself, not 18:00.
     @Test func filingForTonightPlansTheEvening() throws {

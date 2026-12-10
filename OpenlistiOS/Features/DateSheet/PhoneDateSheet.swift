@@ -4,7 +4,6 @@
 //
 
 import SwiftUI
-import UIKit
 
 /// The date sheet (`PhoneSwipeDate`), the iPhone's form of the Mac's date
 /// panel: the task and when it is now; Today, Tonight, Tomorrow and Someday;
@@ -252,7 +251,7 @@ struct DatePanel: View {
     var repeatTask: Block?
     /// Over the title, quieter: where a walk is ("2 of 3").
     var eyebrow: String?
-    /// Opens on the Deadline's page, as a task page's deadline asks.
+    /// Opens with the Deadline row on, as a task page's deadline asks.
     var startsOnDeadline = false
     let apply: (Change) -> Void
 
@@ -265,8 +264,9 @@ struct DatePanel: View {
     /// held while the sheet closes: the keyboard going mustn't spread the
     /// days back out under a sheet on its way down.
     @State private var heldCompact: Bool?
-    /// The Deadline's page, once the row or Back has said; until then, as
-    /// the sheet opened.
+    /// The Deadline row on (`OneClickDate`'s Deadline mode), once it's been
+    /// tapped; until then, as the sheet opened. While it's on, the tiles,
+    /// the two weeks and a typed day pick the deadline.
     @State private var showsDeadline: Bool?
     /// The tile or day just pressed, drawn in ink as the sheet closes.
     @State private var pressed: String?
@@ -279,22 +279,11 @@ struct DatePanel: View {
     /// days put away.
     private var compact: Bool { heldCompact ?? typing }
 
-    /// The deadline's month opens on its day, or a week from today.
-    private var deadlineDay: Date {
-        deadline ?? calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now)) ?? now
-    }
-
     /// A busy day's dots (`#B4B6BB`), a step under the open ring's grey.
     static let busyDot = OLColorPair(light: 0xB4B6BB, dark: 0x56585E, increasedLight: 0x8E9096, increasedDark: 0x7A7D84)
 
     var body: some View {
-        Group {
-            if picksDeadline {
-                deadlinePage.transition(style.reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
-            } else {
-                main.transition(style.reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
-            }
-        }
+        main
         .padding(.horizontal, 24)
         .padding(.top, 28)
         // The sheet adds the home indicator's room under this.
@@ -360,29 +349,35 @@ struct DatePanel: View {
     private var tiles: some View {
         let today = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
-        let offset = when?.dayOffset(now: now, calendar: calendar)
-        let evening = when?.isEvening == true
+        // While the Deadline row is on: the deadline's day, and only a day
+        // can be one, so Tonight and Someday step back.
+        let deadlines = picksDeadline
+        let offset = deadlines ? deadline.map { TaskWhen.dayOffset(from: now, to: $0, calendar: calendar) }
+            : when?.dayOffset(now: now, calendar: calendar)
+        let evening = !deadlines && when?.isEvening == true
         let short = { (day: Date) in TaskWhen.shortDay(day, offset: 2, now: now, calendar: calendar) }
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
             tile("Today", short(today), on: offset == 0 && !evening) {
-                apply(.when(.today(now: now, calendar: calendar), keepsTime: true))
+                apply(deadlines ? .deadline(today) : .when(.today(now: now, calendar: calendar), keepsTime: true))
             }
-            tile("Tonight", "After \(Tonight.hour):00", on: offset == 0 && evening) {
+            tile("Tonight", "After \(Tonight.hour):00", on: offset == 0 && evening, disabled: deadlines) {
                 apply(.when(.tonight(now: now, calendar: calendar), keepsTime: false))
             }
             tile("Tomorrow", short(tomorrow), on: offset == 1 && !evening) {
-                apply(.when(.tomorrow(now: now, calendar: calendar), keepsTime: true))
+                apply(deadlines ? .deadline(tomorrow) : .when(.tomorrow(now: now, calendar: calendar), keepsTime: true))
             }
-            tile("Someday", "No rush", on: when?.isSomeday == true) {
+            tile("Someday", "No rush", on: !deadlines && when?.isSomeday == true, disabled: deadlines) {
                 apply(.when(.someday, keepsTime: false))
             }
         }
     }
 
-    /// A quick day: 60 pt on a well, or in ink when it's the task's.
-    private func tile(_ name: String, _ sub: String, on: Bool, action: @escaping () -> Void) -> some View {
+    /// A quick day: 60 pt on a well, or in ink when it's the task's; faint
+    /// and still when the Deadline row has it step back.
+    private func tile(_ name: String, _ sub: String, on: Bool, disabled: Bool = false,
+                      action: @escaping () -> Void) -> some View {
         let lit = pressed.map { $0 == name } ?? on
         return Button {
             press(name, then: action)
@@ -398,6 +393,8 @@ struct DatePanel: View {
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(OLPressStyle())
+        .disabled(disabled)
+        .opacity(disabled ? 0.4 : 1)
         .accessibilityLabel("\(name), \(sub)")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("dateSheet.\(name.lowercased())")
@@ -409,6 +406,7 @@ struct DatePanel: View {
         let today = calendar.startOfDay(for: now)
         let days = (0..<14).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
         let chosen: Int? = {
+            if picksDeadline { return deadline.map { TaskWhen.dayOffset(from: now, to: $0, calendar: calendar) } }
             guard let when, let offset = when.dayOffset(now: now, calendar: calendar) else { return nil }
             return offset == 0 && when.isEvening ? nil : offset
         }()
@@ -440,7 +438,11 @@ struct DatePanel: View {
         let dots = BusyDays.dots(for: count)
         let name = day.formatted(Date.FormatStyle(calendar: calendar).day().month(.wide))
         return Button {
-            press(key) { apply(.when(.day(day, calendar: calendar), keepsTime: true)) }
+            // The deadline's day while its row is on; a tap on the chosen
+            // day picks it again.
+            press(key) {
+                apply(picksDeadline ? .deadline(calendar.startOfDay(for: day)) : .when(.day(day, calendar: calendar), keepsTime: true))
+            }
         } label: {
             VStack(spacing: 4) {
                 Text(day.formatted(Date.FormatStyle(calendar: calendar).day()))
@@ -468,82 +470,78 @@ struct DatePanel: View {
 
     // MARK: Deadline
 
+    /// The Deadline row (`OneClickDate`): tapped, it's on, outlined in ink
+    /// with "Pick a day", and the tiles, the two weeks and a typed day pick
+    /// the deadline; tapped again, it's off. Off, it shows the deadline (red
+    /// once it's today or past) with × to take it off, or "None".
     private var deadlineRow: some View {
+        let picking = picksDeadline
         let urgent = deadline.map { TaskDeadline.isUrgent($0, now: now, calendar: calendar) } ?? false
-        let value = deadline.map { TaskDeadline.label($0, now: now, calendar: calendar) } ?? "None"
-        return Button {
-            showsDeadline = true
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: deadline == nil ? "flag" : "flag.fill")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(OL.danger)
-                    .frame(width: 20)
-                Text("Deadline").foregroundStyle(OL.ink)
-                Spacer(minLength: 8)
-                Text(value).foregroundStyle(urgent ? OL.danger : OL.muted)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(OL.lineStrong)
+        let value = picking ? "Pick a day" : deadline.map { TaskDeadline.label($0, now: now, calendar: calendar) } ?? "None"
+        return HStack(spacing: 4) {
+            Button {
+                showsDeadline = !picking
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: deadline == nil ? "flag" : "flag.fill")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(OL.danger)
+                        .frame(width: 20)
+                    Text("Deadline").foregroundStyle(OL.ink)
+                    Spacer(minLength: 8)
+                    Text(value)
+                        .foregroundStyle(!picking && urgent ? OL.danger : OL.muted)
+                        .contentTransition(.opacity)
+                    if !picking, deadline == nil {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(OL.lineStrong)
+                    }
+                }
+                .frame(minHeight: 48)
+                .contentShape(.rect)
             }
-            .font(.subheadline)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
-            .overlay { Capsule(style: .continuous).strokeBorder(OL.Tint.wellStrong.color, lineWidth: 1) }
-            .contentShape(Capsule(style: .continuous))
-        }
-        .buttonStyle(OLPressStyle())
-        .accessibilityLabel("Deadline, \(value)")
-        .accessibilityHint("Picks the day it’s due by")
-        .accessibilityIdentifier("dateSheet.deadline")
-    }
-
-    /// The deadline's day picker: a month, Set, and No deadline when it has one.
-    private var deadlinePage: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 8) {
-                Button { showsDeadline = false } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(OL.ink)
+            .buttonStyle(OLPressStyle())
+            .accessibilityLabel("Deadline, \(value)")
+            .accessibilityHint(picking ? "Back to the day it’s planned for" : "Picks the day it’s due by")
+            .accessibilityAddTraits(picking ? .isSelected : [])
+            .accessibilityIdentifier("dateSheet.deadline")
+            if !picking, deadline != nil {
+                Button {
+                    press("clearDeadline") { apply(.deadline(nil)) }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(OL.muted)
                         .frame(width: 44, height: 44)
-                        .background(OL.sunken, in: .circle)
-                        .contentShape(.circle)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(OLPressStyle())
-                .accessibilityLabel("Back")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Deadline").font(.title3.weight(.bold)).tracking(-0.3).foregroundStyle(OL.ink)
-                    Text(title).font(.footnote).foregroundStyle(OL.muted).lineLimit(1)
-                }
-            }
-            // A day tapped sets it, in any month paged to, the one already
-            // chosen too; paging the months doesn't.
-            // A chosen day's fill that holds 4.5:1 with its white figures,
-            // in dark and with Increase Contrast too.
-            DeadlineCalendar(day: deadlineDay, calendar: calendar, tint: OL.Pair.chosenDay.uiColor) { day in
-                press("deadline") { apply(.deadline(calendar.startOfDay(for: day))) }
-            }
-            .accessibilityIdentifier("dateSheet.deadlineDay")
-            HStack(spacing: 16) {
-                if deadline != nil {
-                    Button("No deadline") { press("deadline") { apply(.deadline(nil)) } }
-                        .buttonStyle(.olLink())
-                        .accessibilityIdentifier("dateSheet.clearDeadline")
-                }
-                Spacer(minLength: 0)
-                // The day shown chosen, as it is, without finding it.
-                Button("Set") { press("deadline") { apply(.deadline(calendar.startOfDay(for: deadlineDay))) } }
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(OL.onAccent)
-                    .padding(.horizontal, 20)
-                    .frame(minHeight: 44)
-                    .background(OL.accent, in: Capsule(style: .continuous))
-                    .buttonStyle(OLPressStyle())
-                    .accessibilityLabel("Set deadline")
-                    .accessibilityIdentifier("dateSheet.setDeadline")
+                .padding(.trailing, -10)
+                .accessibilityLabel("Clear the deadline")
+                .accessibilityIdentifier("dateSheet.clearDeadline")
             }
         }
+        .font(.subheadline)
+        .padding(.horizontal, 16)
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(picking ? OL.ink : OL.Tint.wellStrong.color, lineWidth: picking ? 1.5 : 1)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// What a typed `parsed` sets while the Deadline row is on: its day, or
+    /// ("none") no deadline; a time, Tonight or Someday can't be one.
+    func deadlineChange(_ parsed: TaskWhen) -> Change? {
+        if parsed == .unscheduled { return .deadline(nil) }
+        return parsed.date.map { .deadline(calendar.startOfDay(for: $0)) }
+    }
+
+    /// What a typed `parsed` sets: the planned day, or the deadline while its
+    /// row is on.
+    private func typedChange(_ parsed: TaskWhen) -> Change? {
+        picksDeadline ? deadlineChange(parsed) : .when(parsed, keepsTime: false)
     }
 
     // MARK: Typing
@@ -551,10 +549,11 @@ struct DatePanel: View {
     /// What the box read, to set with a tap or Return, cross-fading as the
     /// words change; or how to say it, while it reads nothing.
     @ViewBuilder private func understood(_ parsed: TaskWhen?) -> some View {
-        if let parsed {
-            Button { press("typed") { apply(.when(parsed, keepsTime: false)) } } label: {
+        if let parsed, let change = typedChange(parsed) {
+            let words = Self.words(change, now: now, calendar: calendar)
+            Button { press("typed") { apply(change) } } label: {
                 HStack {
-                    Text(parsed.description(now: now, calendar: calendar))
+                    Text(words)
                         .font(.subheadline.weight(.semibold))
                         .contentTransition(.opacity)
                         .lineLimit(1)
@@ -570,7 +569,7 @@ struct DatePanel: View {
                 .contentShape(Capsule(style: .continuous))
             }
             .buttonStyle(OLPressStyle())
-            .accessibilityLabel("Set to \(parsed.description(now: now, calendar: calendar))")
+            .accessibilityLabel(picksDeadline ? "Set the deadline: \(words)" : "Set to \(words)")
             .accessibilityIdentifier("dateSheet.understood")
             .animation(style.fading(OLStyle.press), value: parsed)
         } else {
@@ -594,7 +593,7 @@ struct DatePanel: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onSubmit {
-                    if let parsed { press("typed") { apply(.when(parsed, keepsTime: false)) } }
+                    if let parsed, let change = typedChange(parsed) { press("typed") { apply(change) } }
                 }
                 .accessibilityIdentifier("dateSheet.field")
             if let repeatTask {
@@ -608,6 +607,15 @@ struct DatePanel: View {
         .background(OL.sunken, in: Capsule(style: .continuous))
         .contentShape(Capsule(style: .continuous))
         .onTapGesture { typing = true }
+    }
+
+    /// What `change` says in the understood line: "Friday 11 December, 15:00",
+    /// or a deadline's "Due Fri", "No deadline".
+    static func words(_ change: Change, now: Date, calendar: Calendar) -> String {
+        switch change {
+        case let .when(when, _): when.description(now: now, calendar: calendar)
+        case let .deadline(day): day.map { TaskDeadline.label($0, now: now, calendar: calendar) } ?? "No deadline"
+        }
     }
 
     /// Lights what was pressed and closes through `action` a beat later, so
@@ -740,92 +748,5 @@ private struct DateSheetReminderMenu: View {
         }
         if due != nil, let before = morning(-1) { options.append(("The day before at 09:00", before)) }
         return options.filter { $0.1 > now }.map { (title: $0.0, date: $0.1) }
-    }
-}
-
-/// The Deadline page's month (`UICalendarView`, as the graphical picker
-/// draws it): a tap on a day picks it, in any month paged to, the day
-/// already chosen too, which a date picker's binding can't tell from paging
-/// or the month wheel.
-struct DeadlineCalendar: UIViewRepresentable {
-    let day: Date
-    let calendar: Calendar
-    let tint: UIColor
-    let pick: (Date) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeUIView(context: Context) -> UICalendarView {
-        let view = UICalendarView()
-        view.calendar = calendar
-        view.locale = calendar.locale ?? .current
-        view.timeZone = calendar.timeZone
-        view.tintColor = tint
-        let components = calendar.dateComponents([.year, .month, .day], from: day)
-        let selection = UICalendarSelectionSingleDate(delegate: context.coordinator)
-        selection.setSelected(components, animated: false)
-        context.coordinator.selected = components
-        context.coordinator.given = components
-        view.selectionBehavior = selection
-        view.visibleDateComponents = components
-        view.setContentCompressionResistancePriority(.required, for: .vertical)
-        return view
-    }
-
-    /// Follows a new day, calendar, locale or time zone from the page,
-    /// leaving the month on show where it was paged to.
-    func updateUIView(_ view: UICalendarView, context: Context) {
-        let coordinator = context.coordinator
-        coordinator.parent = self
-        view.tintColor = tint
-        if view.calendar != calendar { view.calendar = calendar }
-        let locale = calendar.locale ?? .current
-        if view.locale != locale { view.locale = locale }
-        if view.timeZone != calendar.timeZone { view.timeZone = calendar.timeZone }
-        let components = calendar.dateComponents([.year, .month, .day], from: day)
-        if components != coordinator.given, let selection = view.selectionBehavior as? UICalendarSelectionSingleDate {
-            coordinator.given = components
-            coordinator.selected = components
-            selection.setSelected(components, animated: false)
-        }
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UICalendarView, context: Context) -> CGSize? {
-        let width = proposal.width ?? 360
-        let fitted = uiView.systemLayoutSizeFitting(CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-                                                    withHorizontalFittingPriority: .required,
-                                                    verticalFittingPriority: .fittingSizeLevel)
-        return CGSize(width: width, height: fitted.height)
-    }
-
-    /// The day a tap picked: the day tapped, or the one already chosen when
-    /// the tap was on it (single selection reads that as letting it go).
-    static func picked(_ tapped: DateComponents?, chosen: DateComponents?) -> DateComponents? {
-        tapped ?? chosen
-    }
-
-    final class Coordinator: NSObject, UICalendarSelectionSingleDateDelegate {
-        var parent: DeadlineCalendar
-        /// The day drawn chosen.
-        var selected: DateComponents?
-        /// The day the page last gave, which a new one replaces.
-        var given: DateComponents?
-
-        init(_ parent: DeadlineCalendar) { self.parent = parent }
-
-        func dateSelection(_ selection: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?) {
-            guard let picked = DeadlineCalendar.picked(dateComponents, chosen: selected),
-                  let date = parent.calendar.date(from: picked) else { return }
-            // The day stays drawn as chosen, a re-tap included.
-            if dateComponents == nil { selection.setSelected(picked, animated: false) }
-            selected = picked
-            parent.pick(date)
-        }
-
-        /// Any day, the chosen one too: a tap on it asks to let it go
-        /// (`didSelectDate(nil)`), which picks it again.
-        func dateSelection(_ selection: UICalendarSelectionSingleDate, canSelectDate dateComponents: DateComponents?) -> Bool {
-            true
-        }
     }
 }

@@ -283,13 +283,6 @@ nonisolated enum OL {
         /// The tab on show, a selected row (opaque, over the dock)
         static let selection = OLColorPair(light: 0xDCDCDB, dark: 0x434345)
         // END GENERATED PAIRS
-        /// A calendar's chosen day under its white figures, which
-        /// `UICalendarView` also draws today's numeral and its arrows in, on
-        /// the sheet's card (the Deadline page): the ink in light; in dark a
-        /// grey 4.5:1 with white and 3:1 on the dark card, the same with
-        /// Increase Contrast, which can't strengthen one without weakening
-        /// the other. Hand-picked, outside the generated pairs.
-        static let chosenDay = OLColorPair(light: 0x111214, dark: 0x707075, increasedLight: 0x000000, increasedDark: 0x707075)
 
         /// The app's own sets, palest first: each one's fill (under ink) and
         /// its words, glyphs and rings on a surface (the ink).
