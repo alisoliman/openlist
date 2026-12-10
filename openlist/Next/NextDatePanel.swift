@@ -257,6 +257,11 @@ private struct NXDatePanel: View {
             guard let seed else { return }
             typed += seed.text
             fieldFocused = true
+            // Focusing the box selects what's in it, and the next key would
+            // type over the seed: the caret goes after it once the box has
+            // made its selection. (A selection binding would put the box's
+            // own step on the window's undo stack, ahead of the toast's.)
+            DispatchQueue.main.async { Self.moveCaretToEnd() }
         }
     }
 
@@ -318,6 +323,14 @@ private struct NXDatePanel: View {
         .accessibilityLabel(request.picksDeadline
                             ? "Set the deadline: \(when.date.map { TaskDeadline.label($0, now: now) } ?? "")"
                             : "Set to \(when.description(now: now))")
+    }
+
+    /// The caret after the type box's text, in the window whose field editor has it.
+    private static func moveCaretToEnd() {
+        let windows = NSApp.windows.filter(\.isKeyWindow) + NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
+        guard let editor = windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: \.isFieldEditor)
+        else { return }
+        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
     }
 
     private func applyTyped() {
