@@ -669,7 +669,8 @@ struct NextInspector: View {
                 .help(Workbench.doneTaskSchedule)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Date \(dueText)")
-                .accessibilityHint(Workbench.doneTaskSchedule)
+                // Its state, said with hints off too.
+                .accessibilityValue(Self.doneDateValue)
             }
             listMenu
             if !labels.isEmpty {
@@ -754,7 +755,7 @@ struct NextInspector: View {
         .buttonStyle(Self.detailStyle(set: false))
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Add a date, labels, a repeat, a reminder or a priority")
+        .help(Self.addHelp(unset, priority: task.priority == .none))
         .accessibilityLabel("Add a detail")
         // The pickers of what isn't set open from here, each on its own anchor.
         .background {
@@ -770,6 +771,26 @@ struct NextInspector: View {
                 }
             }
         }
+    }
+
+    /// What a done task's read-only date says to VoiceOver as its value.
+    static let doneDateValue = "Done; " + Workbench.doneTaskSchedule.prefix(1).lowercased()
+        + Workbench.doneTaskSchedule.dropFirst()
+
+    /// The + menu's tooltip: what it offers, in its order, "Add a date,
+    /// labels, a repeat, a reminder or a priority", without what it doesn't
+    /// (a done task's date).
+    static func addHelp(_ unset: [DetailPicker], priority: Bool) -> String {
+        let names = unset.map { detail in
+            switch detail {
+            case .due: "a date"
+            case .labels: "labels"
+            case .repeatRule: "a repeat"
+            case .reminder: "a reminder"
+            }
+        } + (priority ? ["a priority"] : [])
+        guard let last = names.last else { return "Add a detail" }
+        return "Add " + (names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " or " + last)
     }
 
     private static func addTitle(_ detail: DetailPicker) -> String {
