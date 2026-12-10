@@ -750,7 +750,8 @@ private struct NXCalendarBlock: View {
         })
         .onChange(of: workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID),
                   initial: true) { _, fresh in
-            if fresh { enter(after: Double(workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0) * 0.14) }
+            // One after another, or all at once with Reduce Motion.
+            if fresh { enter(after: style.slides ? Double(workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0) * 0.14 : 0) }
         }
         .help("\(title), \(time)")
         .contextMenu {
@@ -873,13 +874,22 @@ private struct NXCalendarRail: View {
                 .padding(.bottom, 8)
                 .animation(NXMotion.state(style), value: tasks.map(\.id))
             }
-            // Each of Plan's rows goes as its block comes in, 140 ms apart.
-            .onChange(of: env.workbench.freshBlockQueue) { _, queue in
-                guard !queue.isEmpty else { landed = []; return }
+            // Each of Plan's rows goes as its block comes in, 140 ms apart,
+            // or all in one fade with Reduce Motion. A new queue, or none,
+            // starts over; one shown here first, from a Plan made elsewhere,
+            // plays too.
+            .task(id: env.workbench.freshBlockQueue) {
+                landed = []
+                let queue = env.workbench.freshBlockQueue
+                guard !queue.isEmpty else { return }
+                guard style.slides else {
+                    withAnimation(NXMotion.fade) { landed = Set(queue) }
+                    return
+                }
                 for (index, id) in queue.enumerated() {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Double(index) * 0.14) {
-                        withAnimation(NXMotion.state(style)) { _ = landed.insert(id) }
-                    }
+                    if index > 0 { try? await Task.sleep(for: .milliseconds(140)) }
+                    guard !Task.isCancelled else { return }
+                    withAnimation(NXMotion.state(style)) { _ = landed.insert(id) }
                 }
             }
             .scrollIndicators(.never)
