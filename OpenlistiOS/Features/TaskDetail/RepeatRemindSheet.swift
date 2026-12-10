@@ -124,8 +124,12 @@ struct RepeatRemindSheet: View {
         OLChoiceList(choices: Self.choices(for: rule, due: task.dueDate, now: env.now, calendar: calendar),
                      selection: kind, pick: { set(kind: $0) }, identifier: "repeat.choice")
         .padding(.top, 12)
-        weekdayDots(rule: rule, kind: kind)
-            .padding(.top, 10)
+        // The days only for Every week, whose days they pick (`PhoneRepeat`).
+        if kind == .weekly {
+            weekdayDots(rule: rule, kind: kind)
+                .padding(.top, 10)
+                .transition(.opacity)
+        }
         if let rule {
             OLSheetLabel("Next one counts from")
                 .padding(.top, 16)
@@ -140,8 +144,7 @@ struct RepeatRemindSheet: View {
     }
 
     /// The week's days as 36 pt dots, from the week's first day: the ones it
-    /// repeats on in ink. A tap picks Every week on that day, or adds or
-    /// takes it away.
+    /// repeats on in ink. A tap adds the day or takes it away.
     private func weekdayDots(rule: Recurrence?, kind: Kind) -> some View {
         let days = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
         let on = Self.repeatingDays(rule, due: task.dueDate, calendar: calendar)
