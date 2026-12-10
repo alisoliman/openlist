@@ -10,15 +10,15 @@ struct EditorTextBoundsKey: PreferenceKey {
 
 enum SlashMenuLayout {
     /// Whether the list document's Turn into card, `height` tall, opens
-    /// above its line rather than 6pt below it, where the design puts it.
-    /// Below whenever it fits on the visible page, else above when it fits
+    /// above its line, where MacList puts it, rather than 6pt below it.
+    /// Above whenever it fits on the visible page, else below when it fits
     /// there, else on the side with more room. `line` and `viewport` share
     /// one coordinate space.
     static func cardOpensAbove(line: CGRect, height: CGFloat, viewport: CGRect) -> Bool {
         guard !viewport.isNull, !viewport.isEmpty else { return false }
-        let below = viewport.maxY - line.maxY - 6
-        guard below < height else { return false }
         let above = line.minY - viewport.minY - 6
-        return above >= height || above > below
+        guard above < height else { return true }
+        let below = viewport.maxY - line.maxY - 6
+        return below < height && above > below
     }
 }
