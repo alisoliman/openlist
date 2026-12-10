@@ -21,8 +21,12 @@ struct PhoneDateSheet: View {
     var settling: Binding<Bool>?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.olStyle) private var style
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var followUp = DateSheetFollowUp()
+    /// A repeating task's day picked: `PhoneRepeatMove`'s question, asked
+    /// in the sheet's place rather than after it has gone.
+    @State private var asking: RepeatMoveRequest?
 
     var body: some View {
         let now = env.now
@@ -30,17 +34,29 @@ struct PhoneDateSheet: View {
         let tasks = request.ids.compactMap { env.store.block(id: $0) }.filter { $0.isTask && !$0.isCompleted }
         let first = tasks.first
         let labels = Set(tasks.map { $0.when.label(now: now, calendar: calendar) })
-        DatePanel(title: tasks.count == 1 ? first?.displayTitle ?? "Task" : "\(tasks.count) tasks",
-                  current: labels.count == 1 ? labels.first ?? "No date" : "Different days",
-                  when: labels.count == 1 ? first?.when : nil,
-                  deadline: tasks.count == 1 ? first?.deadline : nil,
-                  busy: Self.busy(env: env, meetings: meetings, now: now, calendar: calendar),
-                  now: now, calendar: calendar,
-                  repeatTask: tasks.count == 1 ? first : nil,
-                  eyebrow: eyebrow,
-                  startsOnDeadline: request.picksDeadline,
-                  clears: tasks.contains { $0.dueDate != nil || $0.isSomeday },
-                  apply: { change in apply(change, to: tasks) })
+        Group {
+            if let asking {
+                RepeatMoveQuestion(request: asking) { fromNowOn in
+                    guard let fromNowOn else { return dismiss() }
+                    let env = env
+                    close { RepeatMoveQuestion.move(asking, fromNowOn: fromNowOn, env: env) }
+                }
+                .transition(style.reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+            } else {
+                DatePanel(title: tasks.count == 1 ? first?.displayTitle ?? "Task" : "\(tasks.count) tasks",
+                          current: labels.count == 1 ? labels.first ?? "No date" : "Different days",
+                          when: labels.count == 1 ? first?.when : nil,
+                          deadline: tasks.count == 1 ? first?.deadline : nil,
+                          busy: Self.busy(env: env, meetings: meetings, now: now, calendar: calendar),
+                          now: now, calendar: calendar,
+                          repeatTask: tasks.count == 1 ? first : nil,
+                          eyebrow: eyebrow,
+                          startsOnDeadline: request.picksDeadline,
+                          apply: { change in apply(change, to: tasks) })
+                    .transition(style.reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
+            }
+        }
+        .animation(style.fading(OLStyle.smooth), value: asking)
             .olDateSheet()
             // Its tasks done or deleted meanwhile (another device, a
             // widget): nothing left to date.
@@ -60,23 +76,42 @@ struct PhoneDateSheet: View {
         return env.store.busyCounts(events: events, from: now, days: 14, calendar: calendar)
     }
 
-    /// Closes, then once the sheet has gone makes the change on the page
-    /// underneath, where its row's label rolls or the row moves, and the
-    /// toast rises with Undo. A repeating task's question comes up then,
-    /// over nothing still leaving.
+    /// One repeating task moved to another day asks how first, in the
+    /// sheet. Anything else closes it, then once the sheet has gone makes the
+    /// change on the page underneath, where its row's label rolls or the row
+    /// moves, and the toast rises with Undo.
     private func apply(_ change: DatePanel.Change, to tasks: [Block]) {
+        if case let .when(when, keepsTime) = change, tasks.count == 1,
+           let question = Self.question(moving: tasks[0], to: when, keepsTime: keepsTime, calendar: env.settings.calendar) {
+            asking = question
+            return
+        }
         let actions = env.actions
-        let selection = request.fromSelection ? env.selection : nil
-        let settling = settling
-        settling?.wrappedValue = true
-        followUp.set {
+        close {
             switch change {
             case let .when(when, keepsTime): actions.setWhen(tasks, to: when, keepsTime: keepsTime)
             case let .deadline(day): actions.setDeadline(tasks, to: day)
             }
+        }
+    }
+
+    /// The question moving `task` to `when` asks, as `PhoneActions.setWhen`
+    /// would: a repeating task's occurrence going to another day or evening.
+    static func question(moving task: Block, to when: TaskWhen, keepsTime: Bool, calendar: Calendar) -> RepeatMoveRequest? {
+        guard let day = when.date else { return nil }
+        let target = keepsTime && !when.includesTime && !when.isEvening ? task.when.moved(to: day, calendar: calendar) : when
+        return RepeatMoveRequest(task: task, to: target, calendar: calendar)
+    }
+
+    /// Closes, and once the sheet has gone runs `change`, ends a selection it
+    /// came from, and lets a walk waiting on it go on.
+    private func close(_ change: @escaping () -> Void) {
+        let selection = request.fromSelection ? env.selection : nil
+        let settling = settling
+        settling?.wrappedValue = true
+        followUp.set {
+            change()
             selection?.end()
-            // A repeating task's question is on its way by now
-            // (`asksRepeatMove`), so a walk waiting on this waits for it too.
             settling?.wrappedValue = false
         }
         dismiss()
@@ -154,11 +189,6 @@ struct DatePanel: View {
     var eyebrow: String?
     /// Opens on the Deadline's page, as a task page's deadline asks.
     var startsOnDeadline = false
-    /// Offers × beside the current day, which clears it: the tasks have a
-    /// day, or Someday.
-    var clears = false
-    /// Offers the Deadline row; Filing's day, which files the card, doesn't.
-    var offersDeadline = true
     let apply: (Change) -> Void
 
     @Environment(PhoneEnvironment.self) private var env
@@ -228,7 +258,7 @@ struct DatePanel: View {
                 grid
             }
             VStack(alignment: .leading, spacing: 10) {
-                if !compact, offersDeadline { deadlineRow }
+                if !compact { deadlineRow }
                 if compact { understood(parsed) }
                 field(parsed)
             }
@@ -250,36 +280,13 @@ struct DatePanel: View {
                 .lineLimit(3)
                 .foregroundStyle(OL.ink)
                 .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 2) {
-                Text(current)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(OL.ink)
-                    .contentTransition(.opacity)
-                    .accessibilityIdentifier("dateSheet.current")
-                if clears { clearButton }
-            }
+            Text(current)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(OL.ink)
+                .contentTransition(.opacity)
+                .accessibilityIdentifier("dateSheet.current")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// × after the day: no day, and not Someday. Its 44 pt target reaches
-    /// over the room around the line rather than spacing the header out.
-    private var clearButton: some View {
-        Button {
-            press("clear") { apply(.when(.unscheduled, keepsTime: false)) }
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .font(.subheadline)
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(OL.muted)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.circle)
-        }
-        .buttonStyle(OLPressStyle())
-        .padding(.vertical, -12)
-        .padding(.leading, -8)
-        .accessibilityLabel("Clear the date")
-        .accessibilityIdentifier("dateSheet.clear")
     }
 
     // MARK: Tiles
