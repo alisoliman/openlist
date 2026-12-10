@@ -282,6 +282,7 @@ do {
 }
 
 await runVoiceAdjudicationChecks()
+try await runSpokenCorrectionChecks()
 try runVoiceCompletionChecks()
 try await runVoiceSessionChecks()
 runCaptureGestureChecks()

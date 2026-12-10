@@ -135,7 +135,10 @@ enum SpokenCapture {
     static func task(from said: String, title: String? = nil, ownWords: String? = nil, when: String? = nil,
                      vocabulary: Vocabulary, reference: Date) -> SpokenTask? {
         let cues = cues(in: said, vocabulary: vocabulary)
-        let parse = CaptureParse(spokenTimes(cues.remainder), parsesDates: true, reference: reference)
+        // "Due Sunday": the day it must be done by, apart from its day.
+        var remainder = spokenTimes(cues.remainder)
+        let deadline = SpokenText.takeDeadline(from: &remainder, reference: reference)
+        let parse = CaptureParse(remainder, parsesDates: true, reference: reference)
         var schedule = parse.schedule
         var whenWords = parse.marks.filter { [.date, .time, .repeatRule].contains($0.kind) }
             .map { $0.raw.trimmingCharacters(in: CharacterSet(charactersIn: ".,")) }
@@ -148,8 +151,9 @@ enum SpokenCapture {
         }
         var name = tidyTitle(title.map { without(whenWords, in: $0, reference: reference) } ?? parse.title)
         if title != nil, let ownWords {
-            let own = tidyTitle(CaptureParse(spokenTimes(Self.cues(in: ownWords, vocabulary: vocabulary).remainder),
-                                             parsesDates: true, reference: reference).title)
+            var ownRemainder = spokenTimes(Self.cues(in: ownWords, vocabulary: vocabulary).remainder)
+            _ = SpokenText.takeDeadline(from: &ownRemainder, reference: reference)
+            let own = tidyTitle(CaptureParse(ownRemainder, parsesDates: true, reference: reference).title)
             let short = words(name), long = words(own)
             if long.count > short.count, long.starts(with: short) { name = own }
         }
@@ -167,6 +171,7 @@ enum SpokenCapture {
             isSomeday: schedule?.isSomeday ?? false,
             isEvening: schedule?.isEvening ?? false,
             isFlagged: cues.priority != nil || parse.isFlagged,
+            deadline: deadline.map { Calendar.current.startOfDay(for: $0) },
             source: .voice)
         return SpokenTask(snapshot: snapshot, listID: cues.listID,
                           whenText: whenWords.isEmpty ? nil : whenWords.joined(separator: " "))

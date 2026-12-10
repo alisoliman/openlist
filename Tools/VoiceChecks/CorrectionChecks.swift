@@ -1,0 +1,107 @@
+import Foundation
+
+/// Spoken corrections ("make that Friday", "move that to Home", "actually
+/// Friday", "scratch that", "delete that"), spoken deadlines ("due Sunday"),
+/// and the Mac's live reading of what's said a sentence at a time
+/// (`SpokenCorrection`, `SpokenReading`), without a microphone or a model.
+@MainActor
+func runSpokenCorrectionChecks() async throws {
+    let store = try makeStore()
+    let inbox = store.inboxList()!
+    let home = store.createList(title: "Home")
+    let travel = store.createList(title: "Travel")
+    let vocabulary = SpokenCapture.Vocabulary(lists: [inbox, home, travel], labels: [])
+    // Wednesday 23 September 2026: Friday is the 25th, tomorrow the 24th.
+    func read(_ said: String) -> SpokenCorrection? { SpokenCorrection.read(said, vocabulary: vocabulary, reference: now) }
+    func amendment(_ said: String) -> SpokenAmendment? {
+        if case let .amend(amendment)? = read(said) { return amendment }
+        return nil
+    }
+    func tasks(_ said: String) -> [SpokenTask] {
+        SpokenReading.read(said, final: true, vocabulary: vocabulary, reference: now).tasks.map(\.task)
+    }
+
+    // What each correction says.
+    check(day(amendment("Make that Friday.")?.schedule?.date)?.day == 25, "“Make that Friday” moves the last task to Friday")
+    check(day(amendment("make that tomorrow")?.schedule?.date)?.day == 24, "“make that tomorrow” moves it to tomorrow")
+    check(amendment("Move that to Home.")?.listID == home.id && amendment("Move that to Home.")?.schedule == nil,
+          "“Move that to Home” files it into Home, keeping its day")
+    check(amendment("Move it to the Travel list")?.listID == travel.id, "“to the Travel list” names the list")
+    check(day(amendment("Actually, Friday.")?.schedule?.date)?.day == 25, "“Actually Friday” moves it to Friday")
+    check(day(amendment("No, actually make that Friday at 3")?.schedule?.date)?.hour == 15,
+          "A time said with the day is its time, an afternoon one as spoken times are")
+    check(amendment("make it urgent")?.priority == .high, "“make it urgent” flags it")
+    check(day(amendment("make that due Friday")?.deadline)?.day == 25 && amendment("make that due Friday")?.schedule == nil,
+          "“make that due Friday” sets its deadline, not its day")
+    for drop in ["Scratch that.", "delete that", "Oh, scratch that", "Delete the last one.", "Never mind."] {
+        check(read(drop) == .drop, "“\(drop)” drops the last task")
+    }
+    for task in ["Make that cake for Friday", "Move the car tomorrow", "Actually call the bank", "Delete the old photos",
+                 "Make that appointment with the dentist"] {
+        check(read(task) == nil, "“\(task)” is a task, not a correction")
+    }
+
+    // Read in what was said, they change or drop the task before them.
+    let friday = tasks("Call Manar about the flat tomorrow. Make that Friday.")
+    check(friday.count == 1 && friday[0].snapshot.title == "Call Manar about the flat" && day(friday[0].snapshot.date)?.day == 25,
+          "A correction amends the task said before it")
+    let comma = tasks("Call Manar about the flat tomorrow, make that Friday.")
+    check(comma.count == 1 && day(comma[0].snapshot.date)?.day == 25, "A correction after a comma amends the same sentence's task")
+    let moved = tasks("Call Manar about the flat tomorrow. Move that to Home.")
+    check(moved.count == 1 && moved[0].listID == home.id && day(moved[0].snapshot.date)?.day == 24,
+          "“Move that to Home” keeps the day said")
+    let scratched = tasks("Buy oat milk. Pay the rent. Scratch that.")
+    check(scratched.map(\.snapshot.title) == ["Buy oat milk"], "“Scratch that” drops the last task only")
+    check(tasks("Scratch that. Buy oat milk.").map(\.snapshot.title) == ["Buy oat milk"],
+          "A correction with nothing before it corrects nothing")
+
+    // The artboard's tasks, with what's said after each applied to it.
+    let said = "Renew my passport. It's for the Travel list, due Sunday the 28th of February. "
+        + "Call Manar about the flat tomorrow, put it in Home. Buy filters for the"
+    let live = SpokenReading.read(said, final: false, vocabulary: vocabulary, reference: now)
+    check(live.tasks.map(\.task.snapshot.title) == ["Renew my passport", "Call Manar about the flat"],
+          "While listening, each finished sentence is a task: \(live.tasks.map(\.task.snapshot.title))")
+    let passport = live.tasks[0].task.snapshot
+    check(live.tasks[0].task.listID == travel.id && passport.date == nil
+          && day(passport.deadline)?.month == 2 && day(passport.deadline)?.day == 28 && day(passport.deadline)?.year == 2027,
+          "A sentence that only says more (its list and deadline) is the task before it's")
+    check(live.tasks[1].task.listID == home.id && day(live.tasks[1].task.snapshot.date)?.day == 24, "“put it in Home” files it")
+    check(live.pending == "Buy filters for the", "The sentence still being said waits, unread")
+    let more = SpokenReading.read(said + " air purifier. Make that Friday.", final: false, vocabulary: vocabulary, reference: now)
+    check(more.tasks.map(\.key).prefix(2) == live.tasks.map(\.key).prefix(2) && more.tasks.count == 3
+          && day(more.tasks[2].task.snapshot.date)?.day == 25 && more.pending.isEmpty,
+          "Saying more keeps the rows already heard, and corrects the newest")
+    let final = SpokenReading.read(said, final: true, vocabulary: vocabulary, reference: now)
+    check(final.tasks.count == 3 && final.tasks[2].task.snapshot.title == "Buy filters for the" && final.pending.isEmpty,
+          "Once listening ends, the last sentence is read too")
+    check(SpokenReading.sentences(in: "Call the bank at 9 a.m. tomorrow. Buy milk").complete == ["Call the bank at 9 a.m. tomorrow."],
+          "“a.m.” doesn't end a sentence")
+    check(SpokenReading.read("Water the ferns\nBuy compost\n", final: false, vocabulary: vocabulary, reference: now).tasks.count == 2,
+          "A new line ends a sentence, as the fixture's lines do")
+
+    // Deadlines said with a task.
+    let rent = SpokenCapture.task(from: "Pay the rent, it's due tomorrow", vocabulary: vocabulary, reference: now)!
+    check(rent.snapshot.title == "Pay the rent" && day(rent.snapshot.deadline)?.day == 24 && rent.snapshot.date == nil,
+          "“it's due tomorrow” is a deadline, not a day")
+    let due = SpokenCapture.task(from: "Ask why the invoice is due so soon", vocabulary: vocabulary, reference: now)!
+    check(due.snapshot.title == "Ask why the invoice is due so soon" && due.snapshot.deadline == nil, "A “due” with no day after it stays a word")
+
+    // The interpreter takes corrections out before reading, and makes each
+    // to the last task read before it, whatever reads the words.
+    let parts = SpokenCorrection.parts(of: "Call Manar tomorrow and email Sam. Make that Friday. Buy milk. Scratch that.",
+                                       vocabulary: vocabulary, reference: now)
+    check(parts.count == 4, "Corrections part what was said: \(parts.count)")
+    var asked: [String] = []
+    let result = await VoiceTaskInterpreter.reading(parts) { words in
+        asked.append(words)
+        // A stand-in for the model: a task for each "and".
+        let tasks = words.components(separatedBy: " and ").compactMap {
+            SpokenCapture.task(from: $0, vocabulary: vocabulary, reference: now)
+        }
+        return VoiceTaskInterpreter.Result(tasks: tasks, usedIntelligence: true)
+    }
+    check(asked == ["Call Manar tomorrow and email Sam.", "Buy milk."], "Only the tasks are read, never a correction: \(asked)")
+    check(result.tasks.map(\.snapshot.title) == ["Call Manar", "Email Sam"] && day(result.tasks[1].snapshot.date)?.day == 25
+          && day(result.tasks[0].snapshot.date)?.day == 24 && result.usedIntelligence,
+          "Each correction applies to the last task read before it")
+}
