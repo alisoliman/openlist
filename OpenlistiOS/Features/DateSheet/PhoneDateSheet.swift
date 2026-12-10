@@ -515,7 +515,9 @@ struct DatePanel: View {
             }
             // A day tapped sets it, in any month paged to, the one already
             // chosen too; paging the months doesn't.
-            DeadlineCalendar(day: deadlineDay, calendar: calendar, tint: UIColor(OL.accent)) { day in
+            // The controls' ink, which holds its contrast against a chosen
+            // day's white figures in dark too.
+            DeadlineCalendar(day: deadlineDay, calendar: calendar, tint: OL.Pair.controlTint.uiColor) { day in
                 press("deadline") { apply(.deadline(calendar.startOfDay(for: day))) }
             }
             .accessibilityIdentifier("dateSheet.deadlineDay")
@@ -526,7 +528,7 @@ struct DatePanel: View {
                         .accessibilityIdentifier("dateSheet.clearDeadline")
                 }
                 Spacer(minLength: 0)
-                // The day already chosen, which a tap wouldn't change.
+                // The day shown chosen, as it is, without finding it.
                 Button("Set") { press("deadline") { apply(.deadline(calendar.startOfDay(for: deadlineDay))) } }
                     .font(.body.weight(.semibold))
                     .foregroundStyle(OL.onAccent)
@@ -759,15 +761,29 @@ struct DeadlineCalendar: UIViewRepresentable {
         let selection = UICalendarSelectionSingleDate(delegate: context.coordinator)
         selection.setSelected(components, animated: false)
         context.coordinator.selected = components
+        context.coordinator.given = components
         view.selectionBehavior = selection
         view.visibleDateComponents = components
         view.setContentCompressionResistancePriority(.required, for: .vertical)
         return view
     }
 
+    /// Follows a new day, calendar, locale or time zone from the page,
+    /// leaving the month on show where it was paged to.
     func updateUIView(_ view: UICalendarView, context: Context) {
-        context.coordinator.parent = self
+        let coordinator = context.coordinator
+        coordinator.parent = self
         view.tintColor = tint
+        if view.calendar != calendar { view.calendar = calendar }
+        let locale = calendar.locale ?? .current
+        if view.locale != locale { view.locale = locale }
+        if view.timeZone != calendar.timeZone { view.timeZone = calendar.timeZone }
+        let components = calendar.dateComponents([.year, .month, .day], from: day)
+        if components != coordinator.given, let selection = view.selectionBehavior as? UICalendarSelectionSingleDate {
+            coordinator.given = components
+            coordinator.selected = components
+            selection.setSelected(components, animated: false)
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UICalendarView, context: Context) -> CGSize? {
@@ -786,7 +802,10 @@ struct DeadlineCalendar: UIViewRepresentable {
 
     final class Coordinator: NSObject, UICalendarSelectionSingleDateDelegate {
         var parent: DeadlineCalendar
+        /// The day drawn chosen.
         var selected: DateComponents?
+        /// The day the page last gave, which a new one replaces.
+        var given: DateComponents?
 
         init(_ parent: DeadlineCalendar) { self.parent = parent }
 
@@ -799,8 +818,10 @@ struct DeadlineCalendar: UIViewRepresentable {
             parent.pick(date)
         }
 
+        /// Any day, the chosen one too: a tap on it asks to let it go
+        /// (`didSelectDate(nil)`), which picks it again.
         func dateSelection(_ selection: UICalendarSelectionSingleDate, canSelectDate dateComponents: DateComponents?) -> Bool {
-            dateComponents != nil
+            true
         }
     }
 }
