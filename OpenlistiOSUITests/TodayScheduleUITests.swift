@@ -107,6 +107,34 @@ final class TodayScheduleUITests: XCTestCase {
         snap(app, "today-now-slot")
     }
 
+    /// A busy day folds (`TodayEvents`): at 10:40 three of its eleven
+    /// meetings are over, so the next three show with "5 more · 3 earlier";
+    /// opened, the whole day shows, those over quieter; and Show events in
+    /// ⋯ hides them all.
+    @MainActor
+    func testABusyDayFoldsItsEvents() {
+        let app = launch(environment: ["OpenlistBusyDay": "1"])
+        let more = app.buttons["today.events.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        XCTAssertEqual(more.label, "Show 5 more events and 3 earlier")
+        XCTAssertTrue(app.element(beginningWith: "11:00, 1:1 with Mika").exists)
+        XCTAssertFalse(app.element(beginningWith: "18:30, Dinner at Kikunoi").exists)
+        XCTAssertFalse(app.element(beginningWith: "08:00, Gym with Jun").exists)
+        snap(app, "today-busy-folded")
+
+        more.tap()
+        XCTAssertTrue(app.element(beginningWith: "18:30, Dinner at Kikunoi").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.element(beginningWith: "08:00, Gym with Jun, over").exists)
+        XCTAssertEqual(more.label, "Show fewer events")
+        snap(app, "today-busy-open")
+
+        app.buttons["today.options"].tap()
+        let toggle = app.buttons["Show events"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["today.events"].waitForNonExistence(timeout: 5))
+    }
+
     /// Once the day's work is done and no calendar has anything, Today
     /// shows neither events nor Up next.
     @MainActor
