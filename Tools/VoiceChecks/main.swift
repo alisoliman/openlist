@@ -267,6 +267,6 @@ try await runVoiceSessionChecks()
 runCaptureGestureChecks()
 runPhoneCaptureEntryChecks()
 runVoiceShortcutChecks()
-runFnHoldChecks()
+try await runFnHoldChecks()
 
 print("Voice checks passed (\(checks) checks)")

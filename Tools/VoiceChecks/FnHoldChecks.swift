@@ -1,10 +1,11 @@
+import CoreGraphics
 import Foundation
 
 /// Hold fn to talk's state machine (`FnHoldGesture`): a hold starts, a tap
 /// or a shortcut with fn never does, and letting go stops; and the monitor
 /// never watches keys in a review session. No Input Monitoring needed.
 @MainActor
-func runFnHoldChecks() {
+func runFnHoldChecks() async throws {
     var gesture = FnHoldGesture()
     // A quick tap does what macOS does with fn, and nothing here.
     check(gesture.handle(.fnDown(withModifiers: false)) == .arm(1), "fn down arms the hold's timer")
@@ -34,4 +35,36 @@ func runFnHoldChecks() {
     check(review.status == .reviewSession, "Review sessions never install the fn monitor")
     review.refresh(enabled: false)
     check(review.status == .off, "Turned off, the monitor stands down")
+
+    // The tap's life, with Input Monitoring granted and taken away, and keys
+    // played in as the tap would see them.
+    var allowed = true, starts = 0, stops = 0
+    let monitor = FnHoldMonitor(allowsRegistration: true, permitted: { allowed }, request: { allowed }, makeTap: { _ in true })
+    monitor.onStart = { starts += 1; return true }
+    monitor.onStop = { stops += 1 }
+    func hold() async throws {
+        monitor.receive(.flagsChanged, keyCode: 63, flags: .maskSecondaryFn)
+        try await Task.sleep(for: .milliseconds(Int(FnHoldGesture.threshold * 1000) + 120))
+    }
+    monitor.refresh(enabled: true, asks: true)
+    check(monitor.status == .on, "Allowed, the monitor watches fn")
+    try await hold()
+    check(starts == 1, "A hold starts listening")
+    allowed = false
+    monitor.recheckPermission()
+    check(monitor.status == .denied && stops == 1, "Input Monitoring taken away mid-hold: the tap goes, listening stops, Settings says denied")
+    allowed = true
+    monitor.recheckPermission()
+    check(monitor.status == .on, "Allowed again, it watches fn again once Openlist is back in front")
+    try await hold()
+    allowed = false
+    monitor.receive(.tapDisabledByUserInput, keyCode: 0, flags: [])
+    check(monitor.status == .denied && starts == 2 && stops == 2, "The tap turned off by macOS without the permission isn't turned back on")
+    allowed = true
+    monitor.refresh(enabled: true)
+    try await hold()
+    monitor.refresh(enabled: false)
+    check(starts == 3 && stops == 3 && monitor.status == .off, "Turning the switch off mid-hold stops listening")
+    monitor.receive(.flagsChanged, keyCode: 63, flags: [])
+    check(stops == 3, "and letting go afterwards stops nothing more")
 }

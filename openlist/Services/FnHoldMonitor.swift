@@ -117,9 +117,18 @@ final class FnHoldMonitor {
     @ObservationIgnored private var source: CFRunLoopSource?
     @ObservationIgnored private var activation: NSObjectProtocol?
     @ObservationIgnored private var enabled = false
+    /// Whether Input Monitoring is allowed now, and asking for it.
+    @ObservationIgnored private let permitted: () -> Bool
+    @ObservationIgnored private let request: () -> Bool
+    /// Makes the tap; the checks stand in one that needs no permission.
+    @ObservationIgnored private let makeTap: ((FnHoldMonitor) -> Bool)?
 
-    init(allowsRegistration: Bool) {
+    init(allowsRegistration: Bool, permitted: @escaping () -> Bool = { CGPreflightListenEventAccess() },
+         request: @escaping () -> Bool = { CGRequestListenEventAccess() }, makeTap: ((FnHoldMonitor) -> Bool)? = nil) {
         self.allowsRegistration = allowsRegistration
+        self.permitted = permitted
+        self.request = request
+        self.makeTap = makeTap
     }
 
     /// Where Input Monitoring is allowed, in System Settings.
@@ -146,15 +155,28 @@ final class FnHoldMonitor {
             #endif
             return
         }
-        var allowed = CGPreflightListenEventAccess()
-        if !allowed, asks { allowed = CGRequestListenEventAccess() }
+        var allowed = permitted()
+        if !allowed, asks { allowed = request() }
+        // Whether it's granted or revoked later, it shows once Openlist is back in front.
+        watchActivation()
         guard allowed else {
             uninstall()
             status = .denied
-            watchForPermission()
             return
         }
         status = install() ? .on : .failed
+    }
+
+    /// Input Monitoring turned off in System Settings while the switch is
+    /// on: the tap goes, a hold under way stops, and Settings says so.
+    func recheckPermission() {
+        guard enabled, allowsRegistration else { return }
+        if status == .on, !permitted() {
+            uninstall()
+            status = .denied
+        } else if status == .denied || status == .failed {
+            refresh(enabled: true)
+        }
     }
 
     /// Listening ended another way: letting go of fn no longer stops it.
@@ -162,20 +184,18 @@ final class FnHoldMonitor {
         gesture.release()
     }
 
-    /// Permission granted in System Settings shows here once Openlist is
-    /// back in front.
-    private func watchForPermission() {
+    /// Permission granted or revoked in System Settings shows here once
+    /// Openlist is back in front.
+    private func watchActivation() {
         guard activation == nil else { return }
         activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
                                                             queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.enabled, self.status == .denied else { return }
-                self.refresh(enabled: true)
-            }
+            MainActor.assumeIsolated { self?.recheckPermission() }
         }
     }
 
     private func install() -> Bool {
+        if let makeTap { return makeTap(self) }
         if tap != nil { return true }
         let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, context in
@@ -197,19 +217,31 @@ final class FnHoldMonitor {
         return true
     }
 
+    /// Takes the tap down. A hold under way stops listening, as letting go would.
     private func uninstall() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         tap = nil
         source = nil
         fnIsDown = false
+        let held = gesture.isHolding
         gesture = FnHoldGesture()
+        if held { onStop?() }
     }
 
-    private func receive(_ type: CGEventType, keyCode: Int64, flags: CGEventFlags) {
+    /// An event the tap saw. Internal, so the checks can play keys in.
+    func receive(_ type: CGEventType, keyCode: Int64, flags: CGEventFlags) {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            // macOS turns a tap off when the permission goes, too.
+            if permitted() {
+                if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            } else {
+                recheckPermission()
+            }
         case .flagsChanged:
             // fn is key 63; the 🌐 key of newer keyboards reports 179.
             let fn = flags.contains(.maskSecondaryFn)
