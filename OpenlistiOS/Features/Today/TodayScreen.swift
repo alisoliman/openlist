@@ -212,6 +212,11 @@ private struct TodayPage: View {
             }
         }
         .environment(\.olRowDensity, .today)
+        // A row coming or going moves the whole page in one animation: the
+        // sections under its run (Tonight, Done today) close up in step
+        // with the rows inside it, never ahead of them, so nothing is drawn
+        // over anything (PLAN.md, "Lists never jump").
+        .animation(style.fading(OLStyle.snappy), value: (run.main + run.tonight + rows.doneToday).map(\.id))
         // Beside the sidebar a row done stays where it was (`Pad`).
         .environment(\.olDoneStaysInPlace, inPlace && padShowsDone)
         .olSelectionScope(PhoneRoute.today.screenIdentifier)
@@ -328,9 +333,6 @@ private struct TodayPage: View {
                 // A leftover moved from the morning card travels here from its title.
                 .modifier(MorningTravel(id: task.id, namespace: morningTitles, isOn: movingFromMorning.contains(task.id)))
         }
-        // Moved as one when the page shifts, so the due menus drawn over
-        // the rows move with them.
-        .geometryGroup()
     }
 
     /// `tasks`' rows from the outline, once each and in `tasks`' order, all

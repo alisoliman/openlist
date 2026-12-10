@@ -378,7 +378,16 @@ struct OLTaskChipRow<DueControl: View>: View {
     /// written, when the row leaves for Done today.
     private func leave(at window: ClosedRange<Date>?) async {
         guard let window, !staysInPlace else {
-            leaving = false
+            // Written, it stays slid away as it goes, not snapping back for
+            // its last frames; a page that keeps done rows brings it home
+            // once it's plainly staying. Taken back (Undo), it comes home now.
+            if state == .done, leaving, !staysInPlace {
+                try? await Task.sleep(for: .milliseconds(600))
+                guard !Task.isCancelled else { return }
+                withAnimation(style.fading(OLStyle.snappy)) { leaving = false }
+            } else {
+                leaving = false
+            }
             return
         }
         let wait = window.upperBound.timeIntervalSinceNow - Self.leaveDuration
