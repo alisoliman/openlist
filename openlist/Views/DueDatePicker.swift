@@ -144,10 +144,11 @@ struct DueDatePicker: View {
             presetPill("Today", symbol: "sun.max", detail: shortWeekday(0), day: day(0), isOn: isDue(day(0)) && !isTonight) {
                 env.workbench.schedule([block.id], offset: 0)
             }
-            if let tonight = Tonight.time(now: .now, calendar: calendar) {
-                presetPill("Tonight", symbol: "moon", detail: NXFormat.clock(tonight), day: tonight, isOn: isDue(tonight) && isTonight) {
-                    env.workbench.scheduleTonight([block.id])
-                }
+            // Always offered, as the date panel's Tile: tonight is this
+            // evening's, whatever the hour.
+            presetPill("Tonight", symbol: "moon", detail: "After \(Tonight.hour):00", day: day(0),
+                       isOn: isDue(day(0)) && isTonight) {
+                env.workbench.scheduleTonight([block.id])
             }
             presetPill("Tomorrow", symbol: "sun.horizon", detail: shortWeekday(1), day: day(1)) {
                 env.workbench.schedule([block.id], offset: 1)
@@ -202,9 +203,9 @@ struct DueDatePicker: View {
         day.flatMap { day in block.dueDate.map { calendar.isDate($0, inSameDayAs: day) } } ?? false
     }
 
-    private var isTonight: Bool {
-        block.dueDate.map { Tonight.contains($0, includesTime: block.includesTime, calendar: calendar) } ?? false
-    }
+    /// Tonight's: an evening task, as Today's Tonight takes it, not any
+    /// task timed after 18:00.
+    private var isTonight: Bool { block.isEvening }
 
     private func day(_ offset: Int) -> Date? {
         calendar.date(byAdding: .day, value: offset, to: .now)
