@@ -199,9 +199,17 @@ struct NXTodayView: View {
                             }
                             .padding(.top, 20)
                         }
-                        NXTodayEvents(schedule: schedule, now: now)
-                        NXTodayFilePill(count: library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count)
-                        NXTodayUpNext(schedule: schedule, now: now)
+                        // While a review is open, Today is as MacAgentReview
+                        // draws it: the changes, then the rows, without the
+                        // day's events, the Inbox's pill or Up next.
+                        if review == nil {
+                            Group {
+                                NXTodayEvents(schedule: schedule, now: now)
+                                NXTodayFilePill(count: library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count)
+                                NXTodayUpNext(schedule: schedule, now: now)
+                            }
+                            .transition(.opacity)
+                        }
                         NXTodayRuns(model: model, now: now)
                         if review != nil {
                             NXAgentFootnote()
