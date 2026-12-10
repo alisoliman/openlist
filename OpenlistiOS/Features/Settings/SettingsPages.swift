@@ -386,7 +386,8 @@ private struct LabelsPage: View {
     }
 
     private func row(_ label: TaskLabel, first: Bool) -> some View {
-        let count = env.store.blockCount(for: label)
+        // The open tasks Find shows for it, not those in archived lists.
+        let count = library.openCount(label: label.id)
         let key = library.findQuery.key(for: label)
         return Button {
             // In the main workspace, not inside Settings: the sheet goes
@@ -422,7 +423,7 @@ private struct LabelsPage: View {
             Button("Delete", systemImage: "trash", role: .destructive) { delete(label) }
         }
         .accessibilityLabel(label.name)
-        .accessibilityValue(count == 1 ? "1 task" : "\(count) tasks")
+        .accessibilityValue(count == 1 ? "1 open task" : "\(count) open tasks")
         .accessibilityHint("Shows its tasks")
         .accessibilityAction(named: "Rename") {
             name = label.name
