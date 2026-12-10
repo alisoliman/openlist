@@ -143,6 +143,13 @@ struct NXListMenuUnavailable: View {
             Toggle("Show Tasks Only", isOn: .constant(false))
             Menu("Hours") {}
             Divider()
+            Menu("Sort") {}
+            Menu("Completed Tasks") {}
+            Divider()
+            Button("Icon & Colour…") {}
+            Button("Add Description") {}
+            Menu("Cover") {}
+            Divider()
             Button("Move List…") {}
             Button("New Child List") {}
             Divider()
@@ -195,13 +202,14 @@ private struct NXListPageOptions: View {
         })) {
             ForEach(TaskList.CompletedVisibility.allCases) { Text($0.title).tag($0) }
         }
-        Divider()
-        // The Inbox keeps its own icon and colour.
+        // The Inbox keeps its own icon and colour, and its pages draw no
+        // description or cover.
         if !list.isSystemInbox {
+            Divider()
             Button("Icon & Colour…") { workbench.listPageRequest = .appearance(list.id) }
+            Button(list.summary.isEmpty ? "Add Description" : "Edit Description") { workbench.listPageRequest = .describe(list.id) }
+            Menu("Cover") { coverItems }
         }
-        Button(list.summary.isEmpty ? "Add Description" : "Edit Description") { workbench.listPageRequest = .describe(list.id) }
-        Menu("Cover") { coverItems }
     }
 
     /// The cover's own choices: a local image, how it shows, and removing it.
