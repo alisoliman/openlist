@@ -641,6 +641,10 @@ final class PadKeyCatcherView: UIView {
     var isActive = false
     /// The window was covered when last looked at.
     private var wasCovered = false
+    /// The window's scene isn't in the foreground and active (the app
+    /// switcher, Control Centre, another app over it): nothing to look at
+    /// every second until it is again.
+    private var sceneIsInactive = false
     /// Bumped as the window is looked at again, so only the latest look
     /// schedules the next.
     private var looks = 0
@@ -652,6 +656,9 @@ final class PadKeyCatcherView: UIView {
                      UIWindow.didResignKeyNotification, UIFocusSystem.didUpdateNotification] {
             center.addObserver(self, selector: #selector(somethingChanged), name: name, object: nil)
         }
+        center.addObserver(self, selector: #selector(sceneActivated), name: UIScene.didActivateNotification, object: nil)
+        center.addObserver(self, selector: #selector(sceneDeactivating), name: UIScene.willDeactivateNotification,
+                           object: nil)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -666,11 +673,29 @@ final class PadKeyCatcherView: UIView {
             looks += 1
             report(covered: false)
         } else {
+            sceneIsInactive = window?.windowScene?.activationState != .foregroundActive
             reevaluate()
         }
     }
 
     @objc private func somethingChanged() { reevaluate() }
+
+    @objc private func sceneActivated(_ note: Notification) { sceneChanged(note, inactive: false) }
+    @objc private func sceneDeactivating(_ note: Notification) { sceneChanged(note, inactive: true) }
+
+    /// The window's own scene went inactive, or came back: the looks stop,
+    /// or start again.
+    private func sceneChanged(_ note: Notification, inactive: Bool) {
+        guard let scene = window?.windowScene, (note.object as? UIScene) === scene else { return }
+        sceneIsInactive = inactive
+        reevaluate()
+    }
+
+    /// Whether the window is looked at again a second after each look:
+    /// while it's key in a scene in the foreground and active.
+    static func keepsLooking(isKey: Bool, sceneIsInactive: Bool) -> Bool {
+        isKey && !sceneIsInactive
+    }
 
     /// Says whether the window is covered, as it changes.
     func report(covered isCovered: Bool) {
@@ -682,9 +707,10 @@ final class PadKeyCatcherView: UIView {
     /// Takes first responder while the gate is in charge and gives it up
     /// whenever it isn't, for whatever has the keys then. UIKit says nothing
     /// as a page's own sheet, an alert or a menu comes or goes, so while
-    /// its window is key it looks again every second (the presented chain
-    /// and a shallow look for a menu); a window that isn't key, or focus
-    /// moving, tells it when to look again.
+    /// its window is key and its scene active it looks again every second
+    /// (the presented chain and a shallow look for a menu); a window that
+    /// isn't key, its scene going inactive or coming back, or focus moving,
+    /// tells it when to look again.
     func reevaluate() {
         looks += 1
         let look = looks
@@ -697,7 +723,7 @@ final class PadKeyCatcherView: UIView {
             } else if isFirstResponder {
                 resignFirstResponder()
             }
-            guard window.isKeyWindow else { return }
+            guard Self.keepsLooking(isKey: window.isKeyWindow, sceneIsInactive: sceneIsInactive) else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 guard let self, look == looks else { return }
                 reevaluate()
