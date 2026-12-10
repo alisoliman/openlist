@@ -165,8 +165,11 @@ struct MergeFollowUpTests {
         #expect(PadTaskRow.dragged(piranesi, selection: selection, scope: "screen.list.other", isClosing: false) == [piranesi.id],
                 "Another page's selection isn't this row's")
         let standup = try #require(phone.task("Standup notes"))
-        #expect(PadTaskRow.dragged(standup, selection: selection, scope: scope, isClosing: false) == [tap.id, piranesi.id],
-                "A done row isn't picked into it")
+        #expect(PadTaskRow.dragged(standup, selection: selection, scope: scope, isClosing: false) == [standup.id],
+                "A done row, which can't be picked, drags only itself")
+        #expect(PadTaskRow.dragged(tap, selection: selection, scope: scope, isClosing: true) == [tap.id],
+                "So does one dwelling")
+        #expect(selection.ids == [tap.id, piranesi.id])
     }
 
     /// The key catcher looks at its window every second only while the
@@ -308,17 +311,67 @@ struct MergeFollowUpTests {
     }
 
     /// Search's Open filter with nothing typed is every task across the
-    /// lists, what Lists' ⋯ once offered as All tasks; All waits for words.
+    /// lists, past the 60 a search shows, in Find's order (by day, then the
+    /// lists' order); All waits for words.
     @Test func searchsOpenFilterIsEveryTask() throws {
         let phone = try TestPhone(seeded: true)
-        let blocks = try phone.container.mainContext.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil }))
-        let library = NextLibrary(lists: phone.store.allLists(includeArchived: true), sections: phone.store.allSections(),
-                                  labels: phone.store.allLabels(), tasks: blocks.filter(\.isTask))
-        let open = SearchResults(blocks: blocks, query: "", filter: .open, library: library)
+        let store = phone.store
+        let list = store.createList(title: "Many")
+        for index in 0..<70 {
+            let task = store.appendBlock(kind: .task, text: "Step \(index)", to: DocumentContext(listID: list.id))
+            if index == 69 { task.dueDate = phone.env.now }
+        }
+        store.save()
+        let library = try library(phone)
+        let blocks = try blocks(phone)
+        let open = SearchResults(blocks: blocks, query: "", filter: .open, library: library,
+                                 now: phone.env.now, calendar: phone.env.settings.calendar)
+        #expect(open.items.count > SearchResults.limit)
         #expect(open.items.count == library.open.count)
-        #expect(open.items.count > SearchResults.limit || open.items.count == library.open.count)
         #expect(open.items.allSatisfy { $0.kind == .open })
+        let steps = open.items.map(\.title).filter { $0.hasPrefix("Step ") }
+        #expect(steps.first == "Step 69", "A dated one ahead of the undated")
+        #expect(Array(steps.dropFirst().prefix(3)) == ["Step 0", "Step 1", "Step 2"], "The undated in the list's order")
         #expect(SearchResults(blocks: blocks, query: "", filter: .all, library: library).items.isEmpty)
+    }
+
+    /// A label's name, bare or as "#travel", finds the tasks that wear it.
+    @Test func searchFindsTasksByLabel() throws {
+        let phone = try TestPhone(seeded: true)
+        let library = try library(phone)
+        let travel = try #require(library.labels.first { $0.name == "travel" })
+        let wearing = Set(library.tasks.filter { $0.labelIDs.contains(travel.id) && !$0.isCompleted }.map(\.id))
+        #expect(!wearing.isEmpty)
+        for query in ["#travel", "travel"] {
+            let found = SearchResults(blocks: try blocks(phone), query: query, filter: .open, library: library)
+            #expect(wearing.isSubset(of: Set(found.items.map(\.id))), "\(query) finds every open task labelled travel")
+        }
+    }
+
+    /// Find's Open chip on its own is every open task (the iPad's way to
+    /// all of them); Open and Done each turn the other off; archived lists
+    /// show only for Done alone, nothing typed.
+    @Test func findsOpenChipAndArchivedLists() throws {
+        let phone = try TestPhone(seeded: true)
+        let library = try library(phone)
+        let pool = library.tasksInOutlineOrder(blocks: try blocks(phone))
+        let open = FindScreen.results(for: "open", language: library.findQuery, pool: pool, now: phone.env.now,
+                                      calendar: phone.env.settings.calendar)
+        #expect(open.count == library.open.count && open.allSatisfy { !$0.isCompleted })
+        #expect(FindScreen.filters.first == FindScreen.openWord)
+        #expect(FindScreen.showsArchivedLists(tokens: [], filters: ["done"], text: ""))
+        #expect(!FindScreen.showsArchivedLists(tokens: [], filters: ["done"], text: "tap"))
+        #expect(!FindScreen.showsArchivedLists(tokens: ["#travel"], filters: ["done"], text: ""))
+        #expect(!FindScreen.showsArchivedLists(tokens: [], filters: ["done", "today"], text: ""))
+    }
+
+    private func library(_ phone: TestPhone) throws -> NextLibrary {
+        NextLibrary(lists: phone.store.allLists(includeArchived: true), sections: phone.store.allSections(),
+                    labels: phone.store.allLabels(), tasks: try blocks(phone).filter(\.isTask))
+    }
+
+    private func blocks(_ phone: TestPhone) throws -> [Block] {
+        try phone.container.mainContext.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil }))
     }
 
     // MARK: Today
@@ -331,13 +384,42 @@ struct MergeFollowUpTests {
         let env = phone.env
         let calendar = env.settings.calendar
         let tour = try #require(phone.task("Reserve the Nishiki market tour"))
+        let before = TodayAgenda(tasks: try library(phone).tasks, now: env.now, calendar: calendar).progress
         env.actions.setWhen([tour], to: .tomorrow(now: env.now, calendar: calendar))
-        let tasks = try phone.container.mainContext.fetch(FetchDescriptor<Block>())
-            .filter { $0.isTask && phone.store.block(id: $0.id) != nil }
-        let agenda = TodayAgenda(tasks: tasks, now: env.now, calendar: calendar, order: .schedule)
+        let library = try library(phone)
+        let agenda = TodayAgenda(tasks: library.tasks, now: env.now, calendar: calendar, order: .schedule)
         #expect(agenda.planned.contains { $0.id == tour.id })
         #expect(!agenda.overdue.contains { $0.id == tour.id })
-        #expect(TodayTasks(tasks: tasks, now: env.now, calendar: calendar).main.contains { $0.id == tour.id })
+        #expect(TodayTasks(tasks: library.tasks, now: env.now, calendar: calendar).main.contains { $0.id == tour.id })
+        // Still counted: the ring's total and the badge don't drop it.
+        #expect(agenda.progress == before, "The ring counts it as it did")
+        #expect(PhoneBadge.count(.today, env: env, library: library) == before.total - before.done)
+        // And the widgets' Today lists it.
+        let publisher = WidgetSnapshotPublisher(store: phone.store, sources: .live(
+            calendar: env.calendar, settings: env.settings, libraryID: env.libraryID, isAppActive: { true }))
+        let snapshot = publisher.buildSnapshot(now: env.now)
+        #expect(snapshot.todayPlan.contains { $0.id == tour.id })
+    }
+
+    /// Today's ring, the badge and the widgets count what Today shows and
+    /// nothing else (no task that's only flagged): finish every task Today
+    /// shows and the ring is full, the badge clear.
+    @Test func finishingWhatTodayShowsFillsTheRingAndClearsTheBadge() throws {
+        let phone = try TestPhone(seeded: true)
+        let env = phone.env
+        let calendar = env.settings.calendar
+        let agenda = TodayAgenda(tasks: try library(phone).tasks, now: env.now, calendar: calendar)
+        #expect(!agenda.starred.isEmpty, "The fixture has tasks only flagged, which Today doesn't show")
+        env.actions.complete(agenda.overdue + agenda.due + agenda.tonight + agenda.planned, settleNow: true)
+        let library = try library(phone)
+        let after = TodayAgenda(tasks: library.tasks, now: env.now, calendar: calendar)
+        #expect(after.isClear)
+        #expect(after.progress.done == after.progress.total && after.progress.total > 0, "The ring is full")
+        #expect(PhoneBadge.count(.today, env: env, library: library) == 0, "The badge is clear")
+        let publisher = WidgetSnapshotPublisher(store: phone.store, sources: .live(
+            calendar: env.calendar, settings: env.settings, libraryID: env.libraryID, isAppActive: { true }))
+        let snapshot = publisher.buildSnapshot(now: env.now)
+        #expect(snapshot.overdueCount + snapshot.dueTodayCount + snapshot.plannedTodayCount == 0, "The widgets' ring too")
     }
 
     /// Beside the iPad's sidebar, Today keeps what's done today struck
