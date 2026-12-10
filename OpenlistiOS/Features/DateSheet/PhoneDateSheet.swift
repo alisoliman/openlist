@@ -208,9 +208,9 @@ private struct DateSheetPresentation: ViewModifier {
             // Its repeat and reminder change the task with the sheet still
             // up: their toast and Undo show on it, not behind it.
             .overlay(alignment: .bottom) {
-                if opened, env.tray.message.map({ $0.id != earlier }) ?? true {
-                    TrayHost(announces: true).padding(.bottom, 8)
-                }
+                // Always there, so a toast that takes the page's one's place
+                // rises in as any does.
+                TrayHost(announces: true, ignoring: opened ? earlier : env.tray.message?.id).padding(.bottom, 8)
             }
             .onAppear {
                 earlier = env.tray.message?.id

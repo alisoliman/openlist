@@ -692,13 +692,17 @@ private struct DockHost: View {
 /// The app's tray, where the view it's in draws it.
 struct TrayHost: View {
     var announces = true
+    /// A toast this host leaves to another: the page's, already up when the
+    /// date sheet over it opened. One that takes its place rises here.
+    var ignoring: TrayMessage.ID?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
 
     var body: some View {
         let tray = env.tray
+        let shown = tray.message.flatMap { $0.id == ignoring ? nil : $0 }
         ZStack {
-            if let message = tray.message {
+            if let message = shown {
                 OLTrayView(message: message, action: { tray.performAction() }, dismiss: { tray.dismiss(message.id) },
                            announces: announces)
                     .id(message.id)
@@ -711,8 +715,8 @@ struct TrayHost: View {
         }
         // The outgoing toast crosses the dock while animating away. Once
         // dismissed it must not swallow a tap intended for the tab below.
-        .allowsHitTesting(tray.message != nil)
-        .animation(style.fading(OLStyle.snappy), value: tray.message?.id)
+        .allowsHitTesting(shown != nil)
+        .animation(style.fading(OLStyle.snappy), value: shown?.id)
     }
 }
 
