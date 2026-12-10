@@ -314,6 +314,9 @@ struct OLTaskChipRow<DueControl: View>: View {
     @State private var valueFrame: CGRect?
     /// The dwell is ending: the row slides away (`PhoneComplete`'s step 4).
     @State private var leaving = false
+    /// Done, the row stays where it is, struck through (the iPad's Today,
+    /// `Pad`): no slide away.
+    @Environment(\.olDoneStaysInPlace) private var staysInPlace
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.olRowDensity) private var density
     @Environment(\.olStyle) private var style
@@ -367,7 +370,7 @@ struct OLTaskChipRow<DueControl: View>: View {
     /// Slides the row away just before its dwell ends and the tick is
     /// written, when the row leaves for Done today.
     private func leave(at window: ClosedRange<Date>?) async {
-        guard let window else {
+        guard let window, !staysInPlace else {
             leaving = false
             return
         }
@@ -582,4 +585,10 @@ struct OLSelectionMark: View {
         .animation(style.fading(OLStyle.snappy), value: isOn)
         .accessibilityHidden(true)
     }
+}
+
+extension EnvironmentValues {
+    /// A row done stays where it was, struck through, rather than sliding
+    /// away into Done today (the iPad's Today, `Pad`).
+    @Entry var olDoneStaysInPlace = false
 }

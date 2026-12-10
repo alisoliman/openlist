@@ -212,6 +212,8 @@ private struct TodayPage: View {
             }
         }
         .environment(\.olRowDensity, .today)
+        // Beside the sidebar a row done stays where it was (`Pad`).
+        .environment(\.olDoneStaysInPlace, inPlace && padShowsDone)
         .olSelectionScope(PhoneRoute.today.screenIdentifier)
         .olPullToSearch { navigator.openSearch() }
         // Rows ticked, moved or trashed while selected leave the selection.
