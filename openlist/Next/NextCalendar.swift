@@ -759,7 +759,7 @@ private struct NXCalendarBlock: View {
             guard fresh else {
                 // No longer new before its turn came (a second Plan): it
                 // still comes in, not snaps.
-                if entered != true { withAnimation(NXMotion.state(style)) { entered = true } }
+                if entered == false { withAnimation(NXMotion.state(style)) { entered = true } } else { entered = true }
                 return
             }
             entered = false

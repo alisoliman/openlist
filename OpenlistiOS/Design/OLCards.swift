@@ -106,8 +106,6 @@ struct OLListGrid<Content: View>: View {
     }
 }
 
-// MARK: - C26 List page header
-
 // MARK: - C27 Now card
 
 /// Today's Now card (the Mac's schedule summary): what's on now and what

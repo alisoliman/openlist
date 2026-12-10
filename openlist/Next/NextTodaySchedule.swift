@@ -875,7 +875,7 @@ private struct NXScheduleSession: View {
         // come in, and leaves the block in once it's no longer new.
         .task(id: fresh) {
             guard fresh else {
-                if entered != true { withAnimation(NXMotion.state(style)) { entered = true } }
+                if entered == false { withAnimation(NXMotion.state(style)) { entered = true } } else { entered = true }
                 return
             }
             entered = false
