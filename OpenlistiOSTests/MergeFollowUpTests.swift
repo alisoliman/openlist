@@ -417,9 +417,9 @@ struct MergeFollowUpTests {
     }
 
     /// Search's order of the lists is worked out when first asked for, even
-    /// for an empty library, and kept, keystroke after keystroke, until a
-    /// save or a sync (`invalidate`) or a task coming or going: then a
-    /// reorder shows.
+    /// for an empty library, and kept, keystroke after keystroke, while the
+    /// outline is as it was; a reorder of the same tasks, saved or not, is
+    /// seen the next time `places` is asked, with nothing else told.
     @Test func searchsOrderFollowsAReorder() throws {
         let phone = try TestPhone(seeded: true)
         let store = phone.store
@@ -430,25 +430,28 @@ struct MergeFollowUpTests {
         let order = SearchOrder()
         #expect(!order.isWorkedOut)
         var places = order.places(library: try library(phone), blocks: try blocks(phone))
-        #expect(order.isWorkedOut)
+        #expect(order.isWorkedOut && order.workings == 1)
         #expect((places[first.id] ?? .max) < (places[second.id] ?? .max))
+        // Keystrokes over the same outline: worked out once.
+        for _ in 0..<3 { places = order.places(library: try library(phone), blocks: try blocks(phone)) }
+        #expect(order.workings == 1, "Kept while nothing moves")
+        // The same tasks, reordered and not saved: seen at once.
+        let count = try blocks(phone).count
         first.sortIndex = second.sortIndex + 1
-        store.save()
-        // Until it's told, the order it has is kept: no walk per keystroke.
+        #expect(try blocks(phone).count == count, "The same count")
         places = order.places(library: try library(phone), blocks: try blocks(phone))
-        #expect((places[first.id] ?? .max) < (places[second.id] ?? .max), "Kept")
-        order.invalidate()
-        #expect(!order.isWorkedOut)
-        places = order.places(library: try library(phone), blocks: try blocks(phone))
-        #expect((places[second.id] ?? .max) < (places[first.id] ?? .max), "Worked out again after the save")
-        // One added is placed without waiting for a save.
-        let third = store.appendBlock(kind: .task, text: "Gamma", to: DocumentContext(listID: list.id))
-        places = order.places(library: try library(phone), blocks: try blocks(phone))
-        #expect(places[third.id] != nil)
-        // An empty library is worked out once too, and kept.
+        #expect((places[second.id] ?? .max) < (places[first.id] ?? .max), "A reorder is seen")
+        #expect(order.workings == 2)
+        // Reparented, too.
+        second.parentID = first.id
+        _ = order.places(library: try library(phone), blocks: try blocks(phone))
+        #expect(order.workings == 3)
+        // An empty library is worked out once, and kept.
         let empty = SearchOrder()
         let none = NextLibrary(lists: [], sections: [], labels: [], tasks: [])
         #expect(empty.places(library: none, blocks: []).isEmpty && empty.isWorkedOut)
+        _ = empty.places(library: none, blocks: [])
+        #expect(empty.workings == 1)
     }
 
     /// Find's Open chip, chip only: on its own every open task (the iPad's

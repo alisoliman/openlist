@@ -22,7 +22,8 @@ struct SearchScreen: View {
     @State private var filter: SearchFilter = .all
     @State private var started = false
     @State private var shown = false
-    /// The lists' order of the tasks, worked out once, not per keystroke.
+    /// The lists' order of the tasks, kept while the outline is as it was,
+    /// not worked out again per keystroke.
     @State private var order = SearchOrder()
     @FocusState private var focused: Bool
 
@@ -79,10 +80,6 @@ struct SearchScreen: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { close() }
         .accessibilityIdentifier("screen.search")
-        // A save here or a sync from elsewhere may have moved a task: the
-        // lists' order is worked out again when it's next needed.
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in order.invalidate() }
-        .onChange(of: env.remoteChangeCount) { order.invalidate() }
         .onAppear {
             guard !started else { return }
             started = true
@@ -378,29 +375,47 @@ struct SearchResults {
 }
 
 /// The tasks' places in the lists' order, for Search to sort its open
-/// results by: worked out once, when first needed, and kept, not walked
-/// again for every keystroke, until a save or a sync may have moved a task
-/// (`invalidate`, which Search calls on both) or a block comes or goes.
+/// results by: worked out when first needed and kept while the outline
+/// is as it was (`fingerprint`), so a keystroke only reads where things
+/// are rather than ordering them all again. A move, saved, synced or not
+/// yet saved, is seen the next time it's asked for.
 @MainActor
 final class SearchOrder {
-    /// Whether `places` holds the order: false until it's first asked
-    /// for, and again after `invalidate`.
+    /// Whether `places` holds an order: false until it's first asked for.
     private(set) var isWorkedOut = false
-    private var count = 0
+    /// How many times it has ordered the tasks.
+    private(set) var workings = 0
+    private var fingerprint = 0
     private var cached: [UUID: Int] = [:]
 
     func places(library: NextLibrary, blocks: [Block]) -> [UUID: Int] {
-        if !isWorkedOut || blocks.count != count {
+        let fingerprint = Self.fingerprint(library: library, blocks: blocks)
+        if !isWorkedOut || fingerprint != self.fingerprint {
             cached = Self.places(library: library, blocks: blocks)
-            count = blocks.count
+            self.fingerprint = fingerprint
             isWorkedOut = true
+            workings += 1
         }
         return cached
     }
 
-    /// Something was saved, or synced in: the order is worked out again
-    /// when it's next asked for.
-    func invalidate() { isWorkedOut = false }
+    /// Where everything is, cheaply: each list's id, place and sorting, and
+    /// each block's id, list, parent and place. One read of each, no text.
+    static func fingerprint(library: NextLibrary, blocks: [Block]) -> Int {
+        var hasher = Hasher()
+        for list in library.lists {
+            hasher.combine(list.id)
+            hasher.combine(list.sortIndex)
+            hasher.combine(list.sortingRaw)
+        }
+        for block in blocks {
+            hasher.combine(block.id)
+            hasher.combine(block.listID)
+            hasher.combine(block.parentID)
+            hasher.combine(block.sortIndex)
+        }
+        return hasher.finalize()
+    }
 
     static func places(library: NextLibrary, blocks: [Block]) -> [UUID: Int] {
         Dictionary(library.tasksInOutlineOrder(blocks: blocks).enumerated().map { ($1.id, $0) },
