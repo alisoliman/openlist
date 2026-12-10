@@ -55,7 +55,8 @@ extension PhoneEnvironment {
 struct PhoneNoticeBanner: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
-    /// A notice that can't be cleared, hidden until its text changes.
+    /// A notice that can't be cleared, hidden until its text changes or
+    /// another save fails.
     @State private var hidden: String?
 
     var body: some View {
@@ -110,6 +111,8 @@ struct PhoneNoticeBanner: View {
             }
         }
         .animation(style.fading(OLStyle.progress), value: env.notice)
+        // Another failed save, in the same words or not: shown again.
+        .onChange(of: env.store.failedSaves) { hidden = nil }
     }
 
     /// Saves again. A save that fails again may say the same words, so it's

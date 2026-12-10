@@ -249,9 +249,7 @@ extension Store {
             try commitBulkMutation(body, restoring: restoring, failure: failure)
             return true
         } catch {
-            if persistenceError == nil {
-                persistenceError = "Your latest changes could not be saved. \(error.localizedDescription)"
-            }
+            // Said by the notice: put back, or still waiting to try again.
             return false
         }
     }
@@ -261,7 +259,13 @@ extension Store {
     private func commitBulkMutation(_ body: () throws -> Void, restoring: () -> Void = {},
                                     failure: String = "The selected items could not be changed.") throws {
         guard !isSavingSuspended, !isRecordingEditorEdit else { throw BulkActionError.busy }
-        try persistChanges()
+        do {
+            try persistChanges()
+        } catch {
+            // What was waiting stays, to try again, as `save()` leaves it.
+            persistenceError = "Your latest changes could not be saved. \(error.localizedDescription)"
+            throw error
+        }
         let previousCompletionCycles = pendingCompletionCycleIDs
         let previousReopenedCycles = pendingReopenedCycleIDs
         isSavingSuspended = true
@@ -332,15 +336,17 @@ extension Store {
                         parent.touch()
                     }
                 }, restoring: {
+                    // Only where the rollback left what was tried showing,
+                    // as `moveSelection`'s.
                     for (id, position) in source {
                         if let model = snapshot.blocks[id] {
-                            position.apply(to: model)
-                            if let date = updatedAt[id] { model.updatedAt = date }
+                            if BulkBlockPosition(model) != position { position.apply(to: model) }
+                            if let date = updatedAt[id], model.updatedAt != date { model.updatedAt = date }
                         }
                     }
                     if let expansionToRestore, let parent = snapshot.blocks[expansionToRestore.parentID] {
-                        parent.isCollapsed = expansionToRestore.after
-                        if let date = updatedAt[parent.id] { parent.updatedAt = date }
+                        if parent.isCollapsed != expansionToRestore.after { parent.isCollapsed = expansionToRestore.after }
+                        if let date = updatedAt[parent.id], parent.updatedAt != date { parent.updatedAt = date }
                     }
                 })
                 store.registerBulkMove(source: desired, desired: source,

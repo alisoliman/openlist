@@ -173,12 +173,13 @@ struct StateFeedbackTests {
         #expect(!store.hasUnsavedChanges)
         let changed = (capture.updatedAt, undated.updatedAt)
         // With saves failing: not made, said once, and both cards as they were.
-        func decide(_ what: Comment, _ decision: () -> Bool) throws {
+        func decide(_ what: Comment, says words: String, _ decision: () -> Bool) throws {
             env.tray.dismiss()
             env.haptics.play(.selection)
             failure.isOn = true
             #expect(!decision(), what)
             #expect(env.tray.message?.tone == .danger, what)
+            #expect(env.tray.message?.text.hasPrefix(words) == true, "\(env.tray.message?.text ?? "nothing") says \(words)")
             #expect(env.tray.message.map { !env.tray.isActionAvailable(for: $0.id) } == true, "Nothing to undo: \(what)")
             #expect(store.persistenceError == nil && store.actionError == nil, "Said once, in the tray: \(what)")
             #expect(env.haptics.lastPlayed == .error, what)
@@ -192,13 +193,65 @@ struct StateFeedbackTests {
             #expect(env.undatedTriage.finished.isEmpty, what)
         }
         // One after another, nothing saved between them.
-        try decide("Moved") { TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(listID: home.id)) }
-        try decide("Dated") { TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(when: tomorrow)) }
-        try decide("No date dated") { TriageDecider(env: env, mode: .undated).date(undated, as: tomorrow) }
-        try decide("Snoozed") { TriageDecider(env: env, mode: .inbox).snooze(capture, until: day) }
-        try decide("No date snoozed") { TriageDecider(env: env, mode: .undated).snooze(undated, until: day) }
+        try decide("Moved", says: "The selected items could not be changed.") {
+            TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(listID: home.id))
+        }
+        try decide("Dated", says: "Couldn’t date “Look into a standing desk for the study”.") {
+            TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(when: tomorrow))
+        }
+        try decide("No date dated", says: "Couldn’t date “Start Piranesi”.") {
+            TriageDecider(env: env, mode: .undated).date(undated, as: tomorrow)
+        }
+        try decide("Snoozed", says: "Couldn’t snooze “Look into a standing desk for the study”.") {
+            TriageDecider(env: env, mode: .inbox).snooze(capture, until: day)
+        }
+        try decide("No date snoozed", says: "Couldn’t snooze “Start Piranesi”.") {
+            TriageDecider(env: env, mode: .undated).snooze(undated, until: day)
+        }
         failure.isOn = false
         #expect(!store.hasUnsavedChanges)
+    }
+
+    /// With a save already failing and changes waiting, Filing's decisions
+    /// leave it to the notice and its Try again: no tray, the error's
+    /// haptic, the card as it was. Each failure counts, so a notice
+    /// dismissed for the same words shows again.
+    @Test func aFilingDecisionBehindAFailedSaveIsLeftToTheNotice() throws {
+        let failure = SaveFailure()
+        let phone = try TestPhone(seeded: true) { context in
+            if failure.isOn { throw CocoaError(.fileWriteOutOfSpace) }
+            try context.save()
+        }
+        let env = phone.env, store = phone.store
+        let capture = try #require(phone.task("Look into a standing desk for the study"))
+        let home = try #require(phone.list("Home"))
+        let inbox = capture.listID
+        let tomorrow = TaskWhen.tomorrow(now: env.now, calendar: env.settings.calendar)
+        let day = try #require(tomorrow.date)
+        store.save()
+        failure.isOn = true
+        store.toggleStar(capture)
+        #expect(store.persistenceErrorIsRetryable, "A change waiting, to try again")
+        var failed = store.failedSaves
+        func decide(_ what: Comment, _ decision: () -> Bool) {
+            env.tray.dismiss()
+            env.haptics.play(.selection)
+            #expect(!decision(), what)
+            #expect(env.tray.message == nil, "No tray: \(what)")
+            #expect(env.haptics.lastPlayed == .error, what)
+            #expect(env.notice?.retriesSave == true, "The notice's Try again stays: \(what)")
+            #expect(store.failedSaves > failed, "Counted: \(what)")
+            failed = store.failedSaves
+        }
+        decide("Moved") { TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(listID: home.id)) }
+        decide("Dated") { TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(when: tomorrow)) }
+        decide("Snoozed") { TriageDecider(env: env, mode: .inbox).snooze(capture, until: day) }
+        // Try again saves the change that was waiting, and only that.
+        failure.isOn = false
+        store.save()
+        #expect(store.persistenceError == nil)
+        #expect(capture.isStarred && capture.listID == inbox && capture.dueDate == nil && capture.deferredUntil == nil)
+        #expect(env.triage.finished.isEmpty && env.triage.later.isEmpty && env.triage.scheduled.isEmpty)
     }
 
     /// Moved, but its day's save failing: the move stands, with its Undo,
