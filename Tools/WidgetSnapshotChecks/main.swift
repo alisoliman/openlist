@@ -654,6 +654,14 @@ check(okrsItem?.deadline == okrs.deadline && okrsItem?.isFlagged == true && okrs
       "a row carries its deadline, red today, and a priority as the flag")
 check(with2030.list(id: q3.id)?.openItems.first { $0.id == eveningTask.id }?.isEvening == true, "a row says it's for tonight")
 check(with2030.todayPlan.contains { $0.id == eveningTask.id && $0.isEvening }, "tonight's task is on Today's plan")
+let dueLater = task("Return the library books", in: q3, index: 10)
+dueLater.dueDate = Calendar.current.date(byAdding: .day, value: 3, to: Calendar.current.startOfDay(for: now))
+dueLater.deadline = Calendar.current.startOfDay(for: now)
+store.save()
+check(publisher.buildSnapshot(now: now).todayPlan.contains { $0.id == dueLater.id && $0.deadline == dueLater.deadline },
+      "a task due today by its deadline is on Today's plan, whatever day it's planned for")
+store.deleteBlock(dueLater)
+store.save()
 let encodedItem = try JSONSerialization.jsonObject(with: WidgetSnapshotStore.encode(with2030)) as! [String: Any]
 var olderItems = (encodedItem["lists"] as! [[String: Any]]).flatMap { $0["openItems"] as! [[String: Any]] }
 olderItems = olderItems.map { $0.filter { !["deadline", "isEvening"].contains($0.key) } }
