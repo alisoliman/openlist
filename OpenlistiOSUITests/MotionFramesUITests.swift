@@ -56,7 +56,9 @@ final class MotionFramesUITests: XCTestCase {
     func testPlusDroppedBetweenRows() throws {
         let app = launch()
         let plus = app.buttons["dock.capture"]
-        let above = app.buttons["Order new water filters"]
+        // High on the page, so the gap and the rows under it show above
+        // New task's sheet.
+        let above = app.buttons["Close out Q2 retro actions"]
         XCTAssertTrue(plus.waitForExistence(timeout: 10) && above.waitForExistence(timeout: 5))
         let start = Date()
         let target = above.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.0))
