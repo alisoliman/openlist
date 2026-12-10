@@ -48,6 +48,9 @@ struct PhoneTaskRow: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olOpenTaskID) private var openTaskID
     @Environment(\.olSelectionScope) private var selectionScope
+    /// A page of the iPad's main column, which words a deadline as the Mac
+    /// does (`Pad`'s "Due today").
+    @Environment(\.olPadMetrics) private var isPadPage
 
     var body: some View {
         let actions = env.actions
@@ -56,7 +59,8 @@ struct PhoneTaskRow: View {
         let isOpen = openTaskID == task.id
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
-                            showsDueToday: showsDueToday, showsStar: false, now: env.now, calendar: env.settings.calendar)
+                            showsDueToday: showsDueToday, showsStar: false, spellsDeadline: isPadPage,
+                            now: env.now, calendar: env.settings.calendar)
         // The list's glyph beside its name, as the Mac's rows wear it; not
         // beside Today's "Subtask of …", which names a task.
         let list = subtitle == nil ? nil : library.list(task.listID)
@@ -137,16 +141,21 @@ struct PhoneTaskRow: View {
     /// The one value at a row's end. `showsStar`: an undated starred task
     /// on a list's page gives its star here, for a row that doesn't mark it
     /// itself (`OLTaskChipRow`'s `starred:`), which then shows it as a mark.
+    /// `spellsDeadline`: a deadline in the Mac's words, "⚑ Due today", as the
+    /// iPad's main column draws it (`Pad`), not the phone's "⚑ Today".
     static func trailing(for task: Block, closing: Bool = false, context: PhoneRowContext, slot: Date? = nil,
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
-                         showsStar: Bool = true, now: Date, calendar: Calendar) -> OLTrailing? {
+                         showsStar: Bool = true, spellsDeadline: Bool = false, now: Date,
+                         calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
         // A deadline is the row's one red, and wins its value: "⚑ Today",
         // red once it's today or past (PLAN.md, "Deadline").
         if let deadline = task.deadline, !task.isCompleted, !closing {
             let label = TaskDeadline.label(deadline, now: now, calendar: calendar)
+            let isDue = TaskDeadline.isUrgent(deadline, now: now, calendar: calendar)
+            if spellsDeadline { return .deadline(label, isDue: isDue, accessibilityLabel: label) }
             let text = label.hasPrefix("Due ") ? String(label.dropFirst(4)).capitalizedFirst : label
-            return .deadline(text, isDue: TaskDeadline.isUrgent(deadline, now: now, calendar: calendar))
+            return .deadline(text, isDue: isDue)
         }
         if context == .calendar {
             guard !task.isCompleted || closing else { return nil }

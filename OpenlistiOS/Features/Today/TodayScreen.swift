@@ -11,6 +11,8 @@ import SwiftUI
 /// their calendar's bar, "3 to file" when the Inbox has captures, Up next
 /// with ▶ to start focus, the day's tasks straight on the page with a
 /// hairline between them, a quiet Tonight, and Done today folded at the end.
+/// Beside the iPad's sidebar (`Pad`), as the Mac's (`Main`), what's done
+/// today stays struck through where it was instead, with no fold.
 struct TodayScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -41,6 +43,27 @@ struct TodayScreen: View {
     }
 }
 
+extension TodayScreen {
+    /// The iPad's run (`Pad`, as the Mac's `Main`): the day's rows with
+    /// those done today struck through where they were, each placed as if
+    /// it were still open (its day, its time, Tonight's), and any done
+    /// today that was never one of the day's after the run, in the order
+    /// they were done.
+    static func doneInPlace(outline: [BlockRow], agenda: TodayAgenda, day: Date, now: Date, calendar: Calendar,
+                            closing: Set<UUID>, slots: [UUID: Date], excluding: UUID?,
+                            waiting: Set<UUID>) -> (main: [BlockRow], tonight: [BlockRow]) {
+        let done = agenda.doneToday.map(\.id)
+        // A task kept in place reads as one still dwelling.
+        let placed = TodayAgenda(tasks: outline.map(\.block), on: day, now: now, calendar: calendar,
+                                 closing: closing.union(done), order: .schedule, time: { slots[$0.id] })
+        let ofTheDay = placed.overdue + placed.due + placed.planned
+        let onDay = Set((ofTheDay + placed.tonight).map(\.id))
+        let after = agenda.doneToday.filter { !onDay.contains($0.id) }.reversed()
+        let main = TodayPage.rows(ofTheDay + after, in: outline, excluding: excluding).filter { !waiting.contains($0.id) }
+        return (main, TodayPage.rows(placed.tonight, in: outline, excluding: excluding))
+    }
+}
+
 private struct TodayPage: View {
     let outline: [BlockRow]
     let parents: [UUID: Block]
@@ -54,6 +77,9 @@ private struct TodayPage: View {
     @State private var completionHistory = ActivityHeatmapCache()
     @State private var completionHistoryUnreadable = false
     @State private var showsDone = false
+    /// Beside the iPad's sidebar, whether what's done today stays on show
+    /// where it was, struck through (`Pad`); View options' Show done.
+    @AppStorage("today.pad.showsDone", store: ReviewSession.defaults) private var padShowsDone = true
     @AppStorage("today.groupsByList", store: ReviewSession.defaults) private var groupsByList = false
     /// The morning prompt (`MorningCard`): the day it was last settled, its
     /// drop once Today shows, and One by one's walk.
@@ -88,6 +114,13 @@ private struct TodayPage: View {
         let open = Self.rows(agenda.overdue + agenda.due + agenda.planned, in: outline, excluding: next?.taskID)
             .filter { !waiting.contains($0.id) }
         let tonight = Self.rows(agenda.tonight, in: outline, excluding: next?.taskID)
+        // What the page draws: the open rows; beside the iPad's sidebar,
+        // with what's done today among them (`Pad`).
+        let inPlace = showsWorkspaceToolbar
+        let run = inPlace && padShowsDone
+            ? TodayScreen.doneInPlace(outline: outline, agenda: agenda, day: day, now: now, calendar: calendar,
+                               closing: env.actions.closing, slots: slots, excluding: next?.taskID, waiting: waiting)
+            : (main: open, tonight: tonight)
         let events = schedule.items.filter { $0.kind == .meeting && $0.meeting?.isAllDayHold != true }
         let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: now).count
         let historyDay = completionHistory.heatmap?.days.first { $0.id == day }
@@ -149,8 +182,8 @@ private struct TodayPage: View {
                 }
                 .padding(.top, 20)
             }
-            if !open.isEmpty {
-                taskRows(open, slots: slots, day: day, lined: true)
+            if !run.main.isEmpty {
+                taskRows(run.main, slots: slots, day: day, lined: true)
                     .padding(.top, next == nil ? 18 : 16)
             } else if clear && !first && !loading {
                 Text(completedCount > 0 ? "All done for today." : "Nothing planned for today.")
@@ -160,14 +193,14 @@ private struct TodayPage: View {
                     .padding(.top, 20)
                     .accessibilityIdentifier("today.clear")
             }
-            if !tonight.isEmpty {
+            if !run.tonight.isEmpty {
                 OLQuietHeader("Tonight", symbol: "moon")
                     .padding(.top, 14)
                     .accessibilityIdentifier("today.tonight")
-                taskRows(tonight, slots: slots, day: day, lined: true, linesFirst: false)
+                taskRows(run.tonight, slots: slots, day: day, lined: true, linesFirst: false)
                     .padding(.top, 2)
             }
-            if completedCount > 0 {
+            if completedCount > 0, !inPlace {
                 TodayCompletedSection(rows: rows.doneToday, additional: additional, day: day,
                                       isExpanded: $showsDone, subtitle: subtitle(for:visibleIDs:))
                     .padding(.top, 2)
@@ -234,7 +267,7 @@ private struct TodayPage: View {
         return Menu {
             Section("View options") {
                 Toggle("Group by list", systemImage: "square.stack", isOn: $groupsByList)
-                Toggle("Show done", systemImage: "checkmark.circle", isOn: $showsDone)
+                Toggle("Show done", systemImage: "checkmark.circle", isOn: showsWorkspaceToolbar ? $padShowsDone : $showsDone)
             }
             Section {
                 // Pulling the page down searches; this is the same, for
@@ -285,10 +318,11 @@ private struct TodayPage: View {
         let firstID = rows.first?.id
         return OLPageRows(rows, lined: lined, depth: \.depth) { row, separator in
             let task = row.block
+            // One done where it was says nothing of when (`Pad`).
             PhoneTaskRow(task: task, context: .today, depth: row.depth,
                          subtitle: subtitle(for: task, visibleIDs: visibleIDs),
                          separator: !linesFirst && row.id == firstID ? .none : separator,
-                         slot: slots[task.id], agendaDay: day)
+                         slot: slots[task.id], agendaDay: day, showsCompletion: false)
                 // A leftover moved from the morning card travels here from its title.
                 .modifier(MorningTravel(id: task.id, namespace: morningTitles, isOn: movingFromMorning.contains(task.id)))
         }
