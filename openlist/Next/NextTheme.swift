@@ -152,8 +152,10 @@ enum NX {
 
     // MARK: Motion
 
+    /// A change over about `ms`: a spring without bounce, as the 2030
+    /// motion's springs, not curves (PLAN.md, "Motion and micro-interactions").
     static func ease(_ ms: Double) -> Animation {
-        .timingCurve(0.25, 0.46, 0.45, 0.94, duration: ms / 1000)
+        .smooth(duration: ms / 1000)
     }
 
     static let shadowWarm = Color.black

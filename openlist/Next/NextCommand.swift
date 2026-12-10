@@ -222,7 +222,7 @@ struct NXCommandLayer: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(style.slides ? .easeOut(duration: 0.18) : NXMotion.fade, value: navigator.isSearchOpen)
+        .animation(style.slides ? .smooth(duration: 0.18) : NXMotion.fade, value: navigator.isSearchOpen)
     }
 }
 
