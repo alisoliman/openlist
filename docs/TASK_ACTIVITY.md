@@ -21,8 +21,9 @@ saves to its task while it is written (the new task at Return, its title as
 typed, the line itself if it is left empty) is left out of history as it saves,
 on the one-second editor debounce or an explicit editor action, and written once
 the line ends: **Added**, **Edited** or **Removed an empty line**, or nothing
-for a new line left empty. Inspector titles and notes commit on submit, focus
-end, closing the inspector, app focus loss, or quit. A save for another explicit action also
+for a new line left empty. Titles and notes written in a task's details card
+commit on submit, focus end, moving to another task, closing the card, app focus
+loss, or quit. A save for another explicit action also
 commits current model edits. Saving without a tracked change adds
 no event. Sample data does not generate an invented action history.
 
@@ -67,7 +68,7 @@ history; whole-library backups do (see [manual backup and restore](LIBRARY_BACKU
 | Writer | Save boundary |
 | --- | --- |
 | Outline rich/plain text and captions | Document change debounce; explicit editor-action save. A line's history is written with the first save after it ends |
-| Inspector task title | Store text debounce; submit/blur/disappear save |
+| Details card task title and note | Store text debounce; submit/blur/disappear save |
 | Due-date pickers, completion, recurrence, moves | Existing Store save/batch boundary |
 | List title, summary, appearance, sorting | Existing synchronous Store save |
 | Attachments and structural editor operations | Existing save and Undo commit boundary |

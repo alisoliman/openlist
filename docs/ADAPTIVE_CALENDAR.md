@@ -9,8 +9,8 @@ current time has a marker, and movement respects Reduce Motion.
 
 ## Put work into the plan
 
-Open a task’s inspector and turn on **Plan for today**, choose **Task → Plan for
-Today**, or press **P** on a selected row. The calendar draws only work placed on
+Choose **Plan for Today** in a task’s menu, in its details card’s **⋯** too, choose
+**Task → Plan for Today**, or press **P** on a selected row. The calendar draws only work placed on
 it: a task picked for today, or due soon, waits under **Not planned yet** until
 **Plan** or **Task → Find a Slot** places it (see
 [Place a task](#place-a-task-or-move-its-planned-time)). The rolling plan behind
@@ -26,10 +26,11 @@ before: a date without a time permits work through the end of that local day; a
 date with a time is an exact cutoff. Existing starred work remains in Today but
 starring alone does not automatically put it on the calendar.
 
-The default estimate is **30 minutes**. Edit a task’s **Duration** in its
-inspector, typed as `45`, `45m`, `1h30`, `1.5 hours` or `1:15` or stepped by five
-minutes with **−** and **+**, or change the inherited default in **Settings >
-Calendar**. **Reset to …** under **More options** removes an individual override. An estimate is the expected total active time for
+The default estimate is **30 minutes**. Give a task its own **Estimate** from
+the **+** in its details card, or its estimate chip once it has one: pick a
+length, or type `45`, `45m`, `1h30`, `1.5 hours` or `1:15`, or change the
+inherited default in **Settings > Calendar**. **Clear** removes an individual
+override, and **Use …** takes the length tasks like it took. An estimate is the expected total active time for
 the current occurrence, so previously recorded work reduces its remaining time.
 
 That plan first considers deadlines at risk, then work selected for today,
@@ -37,8 +38,8 @@ then other upcoming deadlines. Earlier deadlines and task priority break ties;
 priority orders tasks selected for today. Flexible work uses available slots,
 with overflow moving into later days. Work can split into sessions with a
 configurable **25-minute** minimum by default. Short tasks can use shorter slots.
-Turn on **Keep together** to require one uninterrupted session for the
-remaining work.
+Turn on **Keep Sessions Together** (the details card’s **⋯ › Planning**) to
+require one uninterrupted session for the remaining work.
 
 ## Today's schedule
 
@@ -58,12 +59,9 @@ fits each into the next free slot, as **Find a Slot** does. Planning shows on th
 schedule as it lands. With no calendar connected, the schedule says so quietly and
 offers **Connect Calendars**, the same access Settings asks for.
 
-On a wide window the schedule is a column beside the task groups. While a task is
-open in the inspector, the column gives that side to the inspector rather than
-narrowing the tasks. On a narrow window it folds to its now and next lines above
-the groups, and **Schedule** unfolds the day's hours. Which of the two applies
-depends on the room the page has without the inspector, so opening a task never
-moves the rows. `TodaySchedule` (in `openlist/Views`) picks the day, now and
+On a wide window the schedule is a column beside the task groups. On a narrow
+window it folds to its now and next lines above the groups, and **Schedule**
+unfolds the day's hours. `TodaySchedule` (in `openlist/Views`) picks the day, now and
 next out of `CalendarCoordinator.visibleBlocks` and the calendars' busy time; it
 never plans.
 
@@ -142,13 +140,13 @@ Routine moves animate quietly. Background calendar nudges use silent macOS notif
 when notification permission is available; the in-app work notch remains
 available without that permission. Clicking a nudge, or its **Open plan**, opens the
 main window on the Calendar, again if it was closed, on the slot's day, whichever range
-it was stepped to, with the task in the inspector.
+it was stepped to, with the task's details open.
 
 When a meeting or a break leaves the working block no more room, work keeps
 recording and the work notch names what it is running into. The end of available
 hours only stops the block growing, as the planner never places work past it. A
 placement it runs over with no room left that day stays where it is, beside the
-running work. **Defer…** pauses work, removes that occurrence’s placements, and
+running work. **Defer Work…** (the details card’s **⋯ › Planning**) pauses work, removes that occurrence’s placements, and
 chooses the day from which the task is picked for today; nothing puts it back on
 the calendar by itself, and **Plan** looks for time from that day. Its deadline
 stays unchanged, so deferral can reveal a deadline conflict.
@@ -242,7 +240,7 @@ paused. Reduce Motion uses a simple fade.
 
 ## Work history and duration suggestions
 
-**History**, under **More options** in task details, opens recorded sessions and
+**Calendar History…**, under **⋯ › Planning** in a task's details card, opens recorded sessions and
 completion history. Session records retain the task title, occurrence,
 start, end, and pause reason. Completion records preserve each occurrence,
 including recurring tasks and completed descendants. History remains available
@@ -256,8 +254,8 @@ Corrections affect remaining work and future suggestions.
 Suggestions use recorded active work from similar **completed** tasks: earlier
 occurrences of the same task or titles sharing substantial words. Up to 20 matching
 completed occurrences contribute to a median rounded to five minutes. Planned
-estimates and unfinished work are not training examples. **More options** in task
-details offers **Use …**, whose VoiceOver hint gives its sample count. Suggestions never
+estimates and unfinished work are not training examples. The estimate popover in a
+task's details offers **Use …**, whose help gives its sample count. Suggestions never
 change estimates without that approval.
 
 ## Local storage and iCloud

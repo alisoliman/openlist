@@ -38,8 +38,8 @@ Snooze puts a capture away until a day: it leaves triage's queue, its counts (th
 dock's badge and the widgets') and No date's pass, and comes back by itself
 that morning, on every device, as `Block.deferredUntil` syncs with the task.
 It isn't planned for that day, so it doesn't land on Today as well. Rows show
-the day it's back; Stop snoozing on the iPhone's task page, or Clear beside
-"Snoozed until" in the Mac's inspector, brings it back at once, as Undo does.
+the day it's back; Stop snoozing on the iPhone's task page, or **Stop Snoozing**
+under the "Snoozed until" chip in the Mac's task details, brings it back at once, as Undo does.
 
 ## iPhone
 
