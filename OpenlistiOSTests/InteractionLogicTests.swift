@@ -144,8 +144,10 @@ struct InteractionLogicTests {
         #expect(coordinator.dateSelection(selection, canSelectDate: october30))
         coordinator.dateSelection(selection, didSelectDate: october30)
         #expect(picked.last == calendar.date(from: october30), "The same day's number, a month on")
-        // The chosen day tapped again: let go of, picked again, drawn chosen.
-        #expect(coordinator.dateSelection(selection, canSelectDate: october30))
+        // The chosen day tapped again: UIKit asks whether it may let it go
+        // (no date), which must be allowed for the tap to reach the
+        // delegate; then it's picked again, still drawn chosen.
+        #expect(coordinator.dateSelection(selection, canSelectDate: nil))
         coordinator.dateSelection(selection, didSelectDate: nil)
         #expect(picked.count == 2 && picked.last == calendar.date(from: october30))
         #expect(selection.selectedDate?.day == 30 && selection.selectedDate?.month == 10)

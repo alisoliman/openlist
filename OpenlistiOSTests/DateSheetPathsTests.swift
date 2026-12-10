@@ -78,6 +78,22 @@ struct DateSheetPathsTests {
         #expect(runs == 1)
     }
 
+    /// The trays under a page's own date sheet stay quiet while it's up,
+    /// counted by its id: a sheet that appears twice is still one, and its
+    /// going leaves none.
+    @Test func aPageDateSheetIsCountedOnce() throws {
+        let phone = try TestPhone()
+        let navigator = phone.navigator
+        let sheet = UUID(), other = UUID()
+        navigator.pageDateSheet(sheet, up: true)
+        navigator.pageDateSheet(sheet, up: true)
+        #expect(navigator.hasPageDateSheet)
+        navigator.pageDateSheet(sheet, up: false)
+        #expect(!navigator.hasPageDateSheet, "Appearing twice, gone once, is gone")
+        navigator.pageDateSheet(other, up: false)
+        #expect(!navigator.hasPageDateSheet)
+    }
+
     // MARK: The morning walk
 
     /// "2 of 3" over each step's title, counting those passed over.
@@ -324,6 +340,24 @@ struct DateSheetPathsTests {
         let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: phone.env.now)))
         #expect(PhoneActions.filedWords(.evening(of: yesterday, calendar: calendar), now: phone.env.now, calendar: calendar)
                 == "for yesterday evening")
+    }
+
+    /// Filing a day takes back a pick for today it no longer keeps, and
+    /// "none" clears a Today pick too.
+    @Test func filingTakesBackATodayPick() throws {
+        let phone = try TestPhone(seeded: true)
+        let calendar = phone.env.settings.calendar
+        let today = calendar.startOfDay(for: phone.env.now)
+        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: today))
+        let task = try #require(phone.task("Start Piranesi"))
+        task.selectedForDay = today
+        #expect(phone.env.actions.file(task, to: nil, when: .day(tomorrow, calendar: calendar)))
+        #expect(task.selectedForDay == nil && task.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true)
+        let picked = try #require(phone.task("Finish The Overstory"))
+        picked.selectedForDay = today
+        #expect(PhoneActions.changesDay(.unscheduled, of: picked))
+        #expect(phone.env.actions.file(picked, to: nil, when: .unscheduled))
+        #expect(picked.selectedForDay == nil)
     }
 
     /// Filing's Tonight files the evening itself, as the card shows it.

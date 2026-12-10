@@ -337,6 +337,13 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "None")
         XCTAssertFalse(due.isSelected, "Not lit once the day is cleared")
+        // An evening keeps its own time.
+        due.tap()
+        XCTAssertTrue(typed.waitForExistence(timeout: 5))
+        typed.tap()
+        typed.typeText("tonight 8pm\n")
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
+        XCTAssertEqual(due.value as? String, "Tonight · 20:00")
         due.tap()
         XCTAssertTrue(typed.waitForExistence(timeout: 5))
         typed.tap()
