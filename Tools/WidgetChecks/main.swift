@@ -625,12 +625,9 @@ do {
 
 do {
     let weekCalendar = sample.calendar(base: calendar)
-    let small = ActivityGrid.weeks(10, activity: sample.activity, now: now, calendar: weekCalendar)
-    check(small.count == 10 && small.allSatisfy { $0.count == 7 }, "the small heatmap has ten weeks of seven days")
-    check(small.last?[0].date == at(0, day: -2) && small.first?[0].date == at(0, day: -65), "columns run from nine weeks ago to this week, Monday first")
-    check(small.last?[2].isToday == true && small.last?[2].count == 2, "today sits in the current week with its count")
-    check(small.last?[3...].allSatisfy(\.isFuture) == true && small.last?[..<3].allSatisfy { !$0.isFuture } == true, "days still to come are empty")
-    check(ActivityGrid.weeks(21, activity: sample.activity, now: now, calendar: weekCalendar).count == 21, "the medium heatmap has 21 weeks")
+    let cells = ActivityGrid.days(30, activity: sample.activity, now: now, calendar: weekCalendar)
+    check(cells.count == 30 && cells.last?.isToday == true && cells.last?.count == 2 && cells.first?.date == at(0, day: -29),
+          "the heatmap's days run from 29 days ago to today, today with its count")
     check([0, 1, 2, 3, 4, 6, 7, 12].map(ActivityGrid.band) == [0, 1, 2, 2, 3, 3, 4, 4], "bands are 0, 1, 2–3, 4–6 and 7+")
 
     let stats = ActivityStats(activity: sample.activity, now: now, calendar: weekCalendar)

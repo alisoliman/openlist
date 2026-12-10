@@ -21,21 +21,6 @@ nonisolated struct ActivityCell: Equatable, Identifiable, Sendable {
 
 /// The heatmap's columns, built from the days the app publishes.
 nonisolated enum ActivityGrid {
-    /// `weeks` columns of seven days, oldest first, ending with the current
-    /// week. Days before the published history count as zero.
-    static func weeks(_ weeks: Int, activity: WidgetSnapshot.Activity, now: Date, calendar: Calendar = .current) -> [[ActivityCell]] {
-        let counts = ActivityDays(activity, calendar: calendar)
-        let today = calendar.startOfDay(for: now)
-        guard weeks > 0, let thisWeek = calendar.dateInterval(of: .weekOfYear, for: today)?.start else { return [] }
-        return (0..<weeks).map { column in
-            let weekOffset = column - (weeks - 1)
-            return (0..<7).compactMap { weekday -> ActivityCell? in
-                guard let day = calendar.date(byAdding: .day, value: weekOffset * 7 + weekday, to: thisWeek) else { return nil }
-                return ActivityCell(date: day, count: day > today ? nil : counts[day], isToday: day == today)
-            }
-        }
-    }
-
     /// 0 for none, then 1, 2–3, 4–6 and 7 or more: the Activity screen's
     /// legend, defined once in `Shared/ActivityBand.swift`.
     static func band(_ count: Int) -> Int { ActivityBand.level(count) }
