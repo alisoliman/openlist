@@ -626,11 +626,16 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                         NXListIcon(list: list, size: 13)
                         Text(list.displayTitle)
                     }
+                    // Room for the hover well, which reaches out past the words.
+                    .padding(.horizontal, 6)
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(NXPressStyle())
+                .buttonStyle(NXPressable(.well(8)))
                 .fixedSize()
+                .padding(.horizontal, -6)
                 .help("Where it goes (⇥ for the next list)")
                 .accessibilityLabel("List: \(list.displayTitle)")
             }
