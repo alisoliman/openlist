@@ -129,7 +129,11 @@ struct PadRowDrop: ViewModifier {
                     let env = env
                     Task { @MainActor in
                         let ids = await PadTaskDrag.load(providers)
-                        if PadDrop.drop(ids, on: target, env: env) { env.haptics.play(.soft) }
+                        guard PadDrop.drop(ids, on: target, env: env) else { return }
+                        env.haptics.play(.soft)
+                        // A page's selection dropped whole is done with, as
+                        // the select bar's actions end it.
+                        if env.selection.isActive, Set(ids) == Set(env.selection.ids) { env.selection.end() }
                     }
                     return true
                 }
@@ -177,10 +181,22 @@ struct PadTaskRow: ViewModifier {
         keys != nil && !padPages.isEmpty
     }
 
+    /// What holding the row drags: the row alone; while its page selects,
+    /// the selection, with the row picked if it can be (an open one).
+    static func dragged(_ task: Block, selection: PhoneSelection, scope: String?, isClosing: Bool) -> [UUID] {
+        guard selection.isSelecting(in: scope) else { return [task.id] }
+        if !task.isCompleted, !isClosing { selection.pick(task.id) }
+        return selection.ids.isEmpty ? [task.id] : selection.ids
+    }
+
     func body(content: Content) -> some View {
         if let keys, Self.applies(keys: keys, padPages: padPages) {
             let focused = keys.taskID == task.id
-            let selecting = env.selection.isSelecting(in: selectionScope)
+            let selection = env.selection
+            let selecting = selection.isSelecting(in: selectionScope)
+            let isClosing = env.actions.isClosing(task.id)
+            // In hand while the page selects: every row picked, this one too.
+            let count = selecting ? selection.count + (selection.contains(task.id) || task.isCompleted || isClosing ? 0 : 1) : 1
             content
                 // No menu while the page selects: a held row there is a pick.
                 .contextMenu { if !selecting { PhoneTaskMenu(task: task) } }
@@ -196,10 +212,13 @@ struct PadTaskRow: ViewModifier {
                 .animation(style.fading(OLStyle.snappy), value: focused)
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { keys.report(task.id, frame: $0) }
                 .onDisappear { keys.report(task.id, frame: nil) }
+                // While the page selects, the selection travels together,
+                // as the sidebar's places take it (`PadRowDrop`).
                 .onDrag {
-                    PadTaskDrag.provider(for: [task.id])
+                    PadTaskDrag.provider(for: Self.dragged(task, selection: selection, scope: selectionScope,
+                                                           isClosing: env.actions.isClosing(task.id)))
                 } preview: {
-                    PadDragPreview(title: task.displayTitle, count: 1)
+                    PadDragPreview(title: task.displayTitle, count: max(1, count))
                 }
                 // The keys scroll to it by its task.
                 .id(task.id)
