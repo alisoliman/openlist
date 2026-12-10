@@ -795,7 +795,12 @@ final class Workbench {
     /// leaving starts its countdown over, so a reach for Undo late in the
     /// countdown never finds it gone.
     func holdTray(_ hovering: Bool) {
-        guard let message = tray, hovering != trayHeld else { return }
+        // Off the tray it's never held, with a tray up or none.
+        guard let message = tray else {
+            if !hovering { trayHeld = false }
+            return
+        }
+        guard hovering != trayHeld else { return }
         trayHeld = hovering
         trayTask?.cancel()
         if !hovering { dismissTray(message.id, after: message.dwell ?? style.dwell + 0.3) }
@@ -811,6 +816,8 @@ final class Workbench {
 
     func dismissTray() {
         trayTask?.cancel()
+        // Gone from under the pointer, it holds nothing that comes after it.
+        trayHeld = false
         withAnimation(NXMotion.state(style)) { tray = nil }
     }
 

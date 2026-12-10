@@ -196,6 +196,28 @@ undoManager.undo()
 spin(0.05)
 check(timed.deadline == nil && calendar.isDateInToday(timed.dueDate!) && workbench.tray?.text.hasPrefix("Undid") == true,
       "an Undo takes only the toast of the change it undoes")
+// Another change's toast, up as this one's Undo comes, stays its own: this
+// Undo says what it took rather than clear it.
+workbench.separateUndoStep()
+workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
+workbench.showTray("Another change", icon: "calendar", undoable: true, dwell: NXMotion.toastDwell, batch: -1)
+undoManager.undo()
+spin(0.05)
+check(calendar.isDateInToday(timed.dueDate!) && workbench.tray?.text.hasPrefix("Undid") == true,
+      "an Undo leaves a toast with another change's batch for what it took to say")
+// Held under the pointer as Undo takes it, the toast holds nothing after it.
+workbench.separateUndoStep()
+workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
+workbench.holdTray(true)
+check(workbench.trayHeld, "a toast under the pointer is held")
+undoManager.undo()
+spin(0.05)
+check(workbench.tray == nil && !workbench.trayHeld, "and Undo, taking it, lets go of the hold")
+workbench.showTray("Next", icon: "calendar", dwell: 0.1)
+spin(0.4)
+check(workbench.tray == nil, "so the next toast goes by itself")
+workbench.holdTray(false)
+check(!workbench.trayHeld, "and the pointer leaving with no toast up holds nothing")
 
 // MARK: - The date panel's keys
 
