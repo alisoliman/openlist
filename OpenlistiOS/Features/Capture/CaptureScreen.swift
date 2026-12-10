@@ -264,7 +264,9 @@ struct CaptureScreen: View {
     private func toolbar(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
         let done = spoken.isEmpty && parse.title.isEmpty && added != nil && !hasDraft
         let canAdd = done || !spoken.isEmpty || !parse.title.isEmpty
-        let dated = dueDate != .automatic || parse.first(.date) != nil || parse.first(.time) != nil
+        // Lit when Add would give it a day (a default one, Today's, too) or
+        // Someday, as the artboard draws it: not once the day is cleared.
+        let dated = Self.showsDate(snapshot)
         return HStack(spacing: 4) {
           if makesHeading {
             Label("Heading", systemImage: "number")
@@ -283,7 +285,7 @@ struct CaptureScreen: View {
             // No × for it on the canvas: VoiceOver's actions, or "none"
             // typed in the date panel, give a draft no day.
             .accessibilityActions {
-                if dated { Button("Clear date") { dueDate = .cleared } }
+                if Self.showsDate(snapshot) { Button("Clear date") { dueDate = .cleared } }
             }
             tool(label: "List", identifier: "capture.list", on: parse.listID != nil || listID != request.listID) {
                 Image(systemName: "folder")
@@ -467,6 +469,12 @@ struct CaptureScreen: View {
     }
 
     /// The date button's value: "Fri 25, 18:00", "Tonight", "Someday", "None".
+    /// What Add would save has a day, or Someday: the date button is lit,
+    /// and Clear date is offered.
+    static func showsDate(_ snapshot: CaptureSnapshot) -> Bool {
+        snapshot.date != nil || snapshot.isSomeday
+    }
+
     private func dateValue(_ snapshot: CaptureSnapshot) -> String {
         if snapshot.isSomeday { return "Someday" }
         guard let date = snapshot.date else { return "None" }

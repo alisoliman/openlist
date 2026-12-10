@@ -95,7 +95,9 @@ struct TaskPropertyChips: View {
         // No × for it on the canvas: VoiceOver's actions, or "none" typed in
         // the date sheet, take the day off.
         .accessibilityActions {
-            if !task.isCompleted, task.dueDate != nil || task.isSomeday {
+            // Whatever the chip shows: a day, Someday, or Today picked
+            // without a date of its own.
+            if !task.isCompleted, label != nil {
                 Button("Clear date") { Self.clearDate(task, actions: env.actions) }
             }
         }
