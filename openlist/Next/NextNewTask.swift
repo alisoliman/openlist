@@ -360,25 +360,14 @@ extension Workbench {
         let parse = draft.captureParse()
         guard !parse.title.isEmpty else { return nil }
         let destination = draft.captureDestinationID(parse)
-        guard let block = saveNewTask(draft.snapshot(parse), into: destination, row: row, spot: row.place.spot)?.block else {
-            return nil
-        }
+        guard let block = saveNewTask(draft.snapshot(parse), into: destination, place: row.place, spot: row.place.spot)?.block
+        else { return nil }
         let here = shows(block, on: row.place)
         announceAdded([block], here: here)
         draft.clear()
         switch next {
         case .another:
-            var place = row.place
-            if place.followsRows, here {
-                // Under the task just added, in its section: Tonight's when
-                // it went there, the day's when it didn't.
-                place.after = block.id
-                place.spot = .after(block.id)
-                place.listID = block.listID
-                if place.route == .today {
-                    place.tonight = block.isEvening && block.dueDate.map { Calendar.current.isDateInToday($0) } == true
-                }
-            }
+            let place = self.place(after: block, from: row.place)
             draft.aim(at: place)
             newTaskRow = NXNewTaskRow(id: row.id, place: place)
             draft.focusRequest += 1
@@ -397,19 +386,22 @@ extension Workbench {
     func addNewTasks(pasted text: String) -> Bool {
         guard let row = shownNewTask, let lines = CaptureLines.tasks(in: text) else { return false }
         let draft = newTaskDraft
-        var spot = row.place.spot
+        // Each line is added as ↵ would add it: where the row is, which then
+        // follows the task when the page shows it, into Tonight and out.
+        var place = row.place
         var added: [Block] = [], opened: [UUID] = []
         for line in lines {
             let parse = CaptureParse(line, parsesDates: settings.parsesNaturalLanguageDates, lists: draft.captureLists,
                                      labels: store.allLabels().map(\.name))
             guard !parse.title.isEmpty else { continue }
-            let destination = parse.listID ?? draft.captureListID ?? store.inboxList()?.id
-            guard let saved = saveNewTask(draft.lineSnapshot(parse), into: destination, row: row, spot: spot,
+            let destination = parse.listID ?? place.listID ?? store.inboxList()?.id
+            guard let saved = saveNewTask(draft.lineSnapshot(parse), into: destination, place: place, spot: place.spot,
                                           registers: false) else { break }
             let block = saved.block
             added.append(block)
             opened += saved.opened.filter { !opened.contains($0) }
-            if row.place.followsRows, destination == row.place.listID { spot = .after(block.id) }
+            place = self.place(after: block, from: place)
+            draft.aim(at: place)
         }
         guard !added.isEmpty else { return true }
         let lists = Set(added.map(\.listID))
@@ -420,36 +412,68 @@ extension Workbench {
         snap(label, icon: "plus.circle", tone: .accent, ids: added.map(\.id), showsTray: !here)
         flash(\.fresh, added.map(\.id), for: 1200)
         for listID in lists { pulse(list: listID) }
-        // The row follows the last of them it placed.
-        if row.place.followsRows, case let .after(id) = spot, id != row.place.after {
-            var place = row.place
-            place.after = id
-            place.spot = spot
-            newTaskRow = NXNewTaskRow(id: row.id, place: place)
-        }
+        // The row follows the last of them on show.
+        if place != row.place { newTaskRow = NXNewTaskRow(id: row.id, place: place) }
         return true
+    }
+
+    /// Where the row goes once `block` is added from `place`: under it, in
+    /// its section (Tonight's when it went there, the day's when it didn't),
+    /// on a page that lists its tasks in their lists' order and shows it;
+    /// else where it was.
+    private func place(after block: Block, from place: NXNewTaskPlace) -> NXNewTaskPlace {
+        guard place.followsRows, shows(block, on: place) else { return place }
+        var next = place
+        next.after = block.id
+        next.spot = .after(block.id)
+        next.listID = block.listID
+        if next.route == .today {
+            next.tonight = block.isEvening && block.dueDate.map { Calendar.current.isDateInToday($0) } == true
+        }
+        return next
     }
 
     /// The row's title changed from `old` to `new`. Lines that came in at
     /// once, by Edit ▸ Paste, the field's menu or a drop, add a task each
     /// where the row is, and the title stays as it was; a line break that
     /// came in alone becomes a space.
-    func newTaskTitleChanged(from old: String, to new: String) {
+    /// The field's own Undo step for what came in goes from `editor`'s undo
+    /// manager, so the tasks are one clean step of their own, on the
+    /// workbench's, and the title's typing doesn't replay over the text put
+    /// back.
+    func newTaskTitleChanged(from old: String, to new: String, editor: NSTextView? = nil,
+                             pasteboard: String? = NSPasteboard.general.string(forType: .string)) {
         guard new.contains(where: \.isNewline) else { return }
-        let inserted = Self.inserted(from: old, to: new)
-        if CaptureLines.tasks(in: inserted) != nil, shownNewTask != nil {
+        if let editor, let manager = editor.undoManager {
+            editor.breakUndoCoalescing()
+            manager.removeAllActions(withTarget: editor)
+            if let storage = editor.textStorage { manager.removeAllActions(withTarget: storage) }
+        }
+        let pasted = Self.pasted(from: old, to: new, pasteboard: pasteboard)
+        if CaptureLines.tasks(in: pasted) != nil, shownNewTask != nil {
             newTaskDraft.captureText = old
-            addNewTasks(pasted: inserted)
+            addNewTasks(pasted: pasted)
         } else {
             newTaskDraft.captureText = NextKeyHandler.oneLine(new)
         }
     }
 
-    /// What `new` has that `old` hadn't, between the two's common start and end.
-    static func inserted(from old: String, to new: String) -> String {
+    /// What came into the title, from `old` to `new`: what `new` has
+    /// between the two's common start and end; when that isn't lines, as a
+    /// paste over a selection that began or ended the same, the
+    /// pasteboard's lines the title now holds, else the whole lines the
+    /// change touched.
+    static func pasted(from old: String, to new: String, pasteboard: String?) -> String {
         let start = zip(old, new).prefix { $0 == $1 }.count
-        let tail = zip(old.dropFirst(start).reversed(), new.dropFirst(start).reversed()).prefix { $0 == $1 }.count
-        return String(new.dropFirst(start).dropLast(tail))
+        let tail = min(zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count, min(old.count, new.count) - start)
+        let inserted = String(new.dropFirst(start).dropLast(tail))
+        if CaptureLines.tasks(in: inserted) != nil { return inserted }
+        if let pasteboard, CaptureLines.tasks(in: pasteboard) != nil, new.contains(pasteboard) { return pasteboard }
+        let characters = Array(new)
+        var from = start, to = characters.count - tail
+        while from > 0, !characters[from - 1].isNewline { from -= 1 }
+        while to < characters.count, !characters[to].isNewline { to += 1 }
+        return String(characters[from..<max(from, to)])
     }
 
     /// Say it instead (fn): voice capture for the row's list and day,
@@ -489,9 +513,9 @@ extension Workbench {
     /// row's own list, else at its end, opening a folded heading there.
     /// Returns the task and the folded headings its saving opened, which
     /// its Undo folds again.
-    private func saveNewTask(_ snapshot: CaptureSnapshot, into destination: UUID?, row: NXNewTaskRow, spot: CaptureSpot,
+    private func saveNewTask(_ snapshot: CaptureSnapshot, into destination: UUID?, place: NXNewTaskPlace, spot: CaptureSpot,
                              registers: Bool = true) -> (block: Block, opened: [UUID])? {
-        let spot = destination == row.place.listID ? spot : .end
+        let spot = destination == place.listID ? spot : .end
         let folded = spot == .end ? destination.map(store.foldedSections(atEndOf:)) ?? [] : []
         let block: Block
         do {
@@ -567,6 +591,8 @@ struct NXNewTaskCard: View {
     @State private var freshTokens: Set<String> = []
     @State private var washLevel: Double = 0
     @State private var shown = false
+    /// The card's window, whose field editor took what was pasted.
+    @State private var window = NXWindowBox()
 
     /// What the page scrolls to, to keep the row in view.
     static let scrollID = "newtask"
@@ -646,7 +672,10 @@ struct NXNewTaskCard: View {
             }
         }
         .onChange(of: Self.tokens(parse)) { old, new in wash(new.subtracting(old)) }
-        .onChange(of: draft.captureText) { old, new in workbench.newTaskTitleChanged(from: old, to: new) }
+        .onChange(of: draft.captureText) { old, new in
+            workbench.newTaskTitleChanged(from: old, to: new, editor: window.window?.firstResponder as? NSTextView)
+        }
+        .background { NXWindowReader(box: window) }
         .onDisappear { draft.field = nil }
         .id(Self.scrollID)
         .accessibilityElement(children: .contain)
@@ -800,6 +829,7 @@ struct NXNewTaskCard: View {
         let workbench = env.workbench
         let flagged = draft.isFlagged(parse)
         let repeats = draft.repeats(parse)
+        let repeatDay = draft.snapshot(parse).date ?? .now
         let inNote = focus == .note
         HStack(spacing: 0) {
             Button { draft.toggleFlag() } label: {
@@ -828,7 +858,7 @@ struct NXNewTaskCard: View {
                 Button("Never") { draft.setRepeat(nil) }.disabled(repeats == nil)
                 Divider()
                 ForEach(Self.repeats, id: \.title) { option in
-                    Toggle(option.title, isOn: Binding(get: { Self.same(repeats, option.rule) },
+                    Toggle(option.title, isOn: Binding(get: { Self.same(repeats, option.rule, day: repeatDay) },
                                                        set: { if $0 { draft.setRepeat(option.rule) } }))
                 }
             } label: {
@@ -861,10 +891,14 @@ struct NXNewTaskCard: View {
     }
 
     /// Whether `rule` is Repeat's `option`, its days of the month and
-    /// anchor aside, as a typed "every month" is Every month.
-    private static func same(_ rule: Recurrence?, _ option: Recurrence) -> Bool {
-        guard let rule else { return false }
-        return rule.frequency == option.frequency && rule.interval == option.interval && rule.weekdays == option.weekdays
+    /// anchor aside, as a typed "every month" is Every month. A weekly rule
+    /// on only the weekday of `day`, the one it starts on, as the parse
+    /// reads a typed "every week" or "weekly", is Every week.
+    static func same(_ rule: Recurrence?, _ option: Recurrence, day: Date, calendar: Calendar = .current) -> Bool {
+        guard let rule, rule.frequency == option.frequency, rule.interval == option.interval else { return false }
+        if rule.weekdays == option.weekdays { return true }
+        return option.frequency == .weekly && option.weekdays.isEmpty
+            && rule.weekdays == [calendar.component(.weekday, from: day)]
     }
 
     /// ⌘↓, and the note button: the note line opens and takes the keyboard,

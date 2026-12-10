@@ -572,15 +572,65 @@ workbench.closeNewTask()
 workbench.focusID = onToday.id
 workbench.newTask()
 draft.captureText = "Buy "
-check(Workbench.inserted(from: "Buy ", to: "Buy Milk\nEggs") == "Milk\nEggs", "what came in is found between the two")
+check(Workbench.pasted(from: "Buy ", to: "Buy Milk\nEggs", pasteboard: nil) == "Milk\nEggs", "what came in is found between the two")
+check(Workbench.pasted(from: "Milk", to: "Milk\nEggs", pasteboard: nil) == "Milk\nEggs",
+      "lines pasted over a selection that began the same are found whole")
+check(Workbench.pasted(from: "Pay rent", to: "Pay rent\nbills", pasteboard: "rent\nbills") == "rent\nbills",
+      "and with the pasteboard's lines, just those")
+check(Workbench.pasted(from: "Fix the ", to: "Fix the gate\nOil the lock", pasteboard: nil) == "gate\nOil the lock",
+      "typed words before a paste stay in the title")
 draft.captureText = "Buy Milk\nEggs"
-workbench.newTaskTitleChanged(from: "Buy ", to: "Buy Milk\nEggs")
+workbench.newTaskTitleChanged(from: "Buy ", to: "Buy Milk\nEggs", pasteboard: nil)
 check(draft.captureText == "Buy " && roots(home).contains { store.block(id: $0)?.displayTitle == "Milk" }
       && roots(home).contains { store.block(id: $0)?.displayTitle == "Eggs" }, "they add a task each, and the title stays as it was")
 undoManager.undo()
 draft.captureText = "Pay rent\n"
-workbench.newTaskTitleChanged(from: "Pay rent", to: "Pay rent\n")
+workbench.newTaskTitleChanged(from: "Pay rent", to: "Pay rent\n", pasteboard: nil)
 check(draft.captureText == "Pay rent", "a line break alone goes")
+draft.clear()
+
+// Lines pasted from a daytime row follow what's on show: into Tonight with
+// a task for tonight, and not after a task that went off the page.
+workbench.closeNewTask()
+workbench.drawnLibrary = library()
+workbench.visibleIDs = model().rowIDs
+workbench.focusID = onToday.id
+workbench.newTask()
+check(workbench.addNewTasks(pasted: "Buy oat milk\nRead the paper tonight"), "two lines, the second for tonight")
+let paper = roots(home).compactMap { store.block(id: $0) }.first { $0.displayTitle == "Read the paper" }!
+check(paper.isEvening && workbench.shownNewTask?.place.after == paper.id && workbench.shownNewTask?.place.tonight == true
+      && draft.tonight, "the row follows into Tonight, its draft with it")
+undoManager.undo()
+workbench.closeNewTask()
+workbench.focusID = onToday.id
+workbench.newTask()
+let anchored = workbench.shownNewTask!.place
+check(workbench.addNewTasks(pasted: "Water the ferns\nService the bike tomorrow"), "a line for tomorrow too")
+let ferns = roots(home).compactMap { store.block(id: $0) }.first { $0.displayTitle == "Water the ferns" }!
+check(workbench.shownNewTask?.place.after == ferns.id && workbench.shownNewTask?.place.after != anchored.after,
+      "the row follows the last task on show, not the one off the page")
+undoManager.undo()
+workbench.todayFlaggedOnly = true
+workbench.closeNewTask()
+workbench.focusID = nil
+workbench.newTask()
+let flaggedTop = workbench.shownNewTask!.place
+check(workbench.addNewTasks(pasted: "Unflagged one\nUnflagged two"), "unflagged lines with only the flagged shown")
+check(workbench.shownNewTask?.place == flaggedTop, "leave the row where it was")
+undoManager.undo()
+workbench.todayFlaggedOnly = false
+workbench.closeNewTask()
+
+// Repeat's ticks: a typed "every week" is Every week.
+let wednesdayRule = Recurrence(frequency: .weekly, interval: 1, weekdays: [calendar.component(.weekday, from: now)])
+check(NXNewTaskCard.same(wednesdayRule, .weekly, day: now) && !NXNewTaskCard.same(wednesdayRule, .weekdaysOnly, day: now),
+      "a weekly rule on the day it starts ticks Every week")
+check(!NXNewTaskCard.same(Recurrence(frequency: .weekly, interval: 1, weekdays: [2, 4]), .weekly, day: now),
+      "one on other days doesn't")
+workbench.newTask()
+draft.captureText = "Bins out every week"
+check(draft.repeats(draft.captureParse()).map { NXNewTaskCard.same($0, .weekly, day: draft.snapshot(draft.captureParse()).date ?? now) } == true,
+      "as typed")
 draft.clear()
 
 // Undo after a paste folds again the headings it opened.
