@@ -211,13 +211,15 @@ extension Store {
                 parentToExpand.touch()
             }
         }, restoring: {
+            // Only where the rollback left what was tried showing: a
+            // rollback that put everything back leaves nothing to save.
             for (id, model) in touched {
-                before[id]?.apply(to: model)
-                if let date = updatedAt[id] { model.updatedAt = date }
+                if let position = before[id], BulkBlockPosition(model) != position { position.apply(to: model) }
+                if let date = updatedAt[id], model.updatedAt != date { model.updatedAt = date }
             }
             if let parentToExpand, let expansion {
-                parentToExpand.isCollapsed = expansion.before
-                if let parentUpdatedAt { parentToExpand.updatedAt = parentUpdatedAt }
+                if parentToExpand.isCollapsed != expansion.before { parentToExpand.isCollapsed = expansion.before }
+                if let parentUpdatedAt, parentToExpand.updatedAt != parentUpdatedAt { parentToExpand.updatedAt = parentUpdatedAt }
             }
         })
         let after = touched.mapValues(BulkBlockPosition.init)
@@ -229,12 +231,14 @@ extension Store {
         return roots.map(\.id)
     }
 
-    /// A change to tasks made and saved as one step. If its save fails, what
-    /// it changed is put back (`restoring`, after the context's rollback) and
-    /// reported as rolled back, so nothing shows a change that wasn't kept:
-    /// a snoozed card, say, stays in its queue. False, changing nothing, when
-    /// what was already waiting couldn't be saved first; that stays to try
-    /// again. Inside a batch, the batch saves it.
+    /// A change to tasks made and saved as one step. If its save fails, the
+    /// context's rollback puts it back and it's reported as rolled back, so
+    /// nothing shows a change that wasn't kept: Filing's card stays in its
+    /// queue. `restoring` puts back only what the rollback left showing what
+    /// was tried (SwiftData can, after a real failed save), so a rollback
+    /// that put everything back leaves nothing to save. False, changing
+    /// nothing, when what was already waiting couldn't be saved first; that
+    /// stays to try again. Inside a batch, the batch saves it.
     @discardableResult
     func commitTaskChange(failure: String, _ body: () -> Void, restoring: () -> Void) -> Bool {
         guard !isSavingSuspended, !isRecordingEditorEdit else {

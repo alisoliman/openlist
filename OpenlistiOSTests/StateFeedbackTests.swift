@@ -104,9 +104,8 @@ struct StateFeedbackTests {
         let store = failing.store, actions = failing.actions
         let task = try store.saveCapture(CaptureSnapshot(title: "Water the herbs"), destinationID: nil)
         failing.savesFail = true
-        #expect(!actions.edit([task], "Starred “Water the herbs”", icon: "star") { store.toggleStar($0) })
-        #expect(!task.isStarred, "Put back as it was")
-        #expect(store.persistenceError != nil && !store.persistenceErrorIsRetryable, "The notice says so, with nothing to retry")
+        actions.edit([task], "Starred “Water the herbs”", icon: "star") { store.toggleStar($0) }
+        #expect(store.persistenceError != nil)
         #expect(actions.tray.message == nil, "Nothing says it was starred")
         #expect(actions.haptics.lastPlayed == .error)
         let list = store.createList(title: "Garden")
@@ -118,9 +117,9 @@ struct StateFeedbackTests {
         failing.savesFail = false
         store.save()
         #expect(store.persistenceError == nil)
-        #expect(actions.edit([task], "Starred “Water the herbs”", icon: "star") { store.toggleStar($0) })
         #expect(task.isStarred)
-        #expect(actions.tray.message?.text == "Starred “Water the herbs”")
+        actions.edit([task], "Unstarred “Water the herbs”", icon: "star") { store.toggleStar($0) }
+        #expect(actions.tray.message?.text == "Unstarred “Water the herbs”")
     }
 
     /// A step whose save fails isn't done: perform says so, so Move all
@@ -143,16 +142,17 @@ struct StateFeedbackTests {
     }
 
     /// Filing's decisions whose save fails aren't made: filing, dating and
-    /// snoozing say so (and Filing springs the card back), the card stays
-    /// on its pass, nothing says it went (a failed move says why), and the
-    /// haptic is the error's.
+    /// snoozing say so (and Filing springs the card back), and what they
+    /// changed is put back, leaving nothing to save, so the card stays in
+    /// its queue as it was. It's said once, in the tray, with nothing to
+    /// undo or try again; one failure after another too.
     @Test func filingDecisionsWhoseSaveFailsArentMade() throws {
         let failure = SaveFailure()
         let phone = try TestPhone(seeded: true) { context in
             if failure.isOn { throw CocoaError(.fileWriteOutOfSpace) }
             try context.save()
         }
-        let env = phone.env
+        let env = phone.env, store = phone.store
         let capture = try #require(phone.task("Look into a standing desk for the study"))
         let undated = try #require(phone.task("Start Piranesi"))
         let home = try #require(phone.list("Home"))
@@ -167,20 +167,23 @@ struct StateFeedbackTests {
             return try library(phone).undatedQueue(blocks: blocks, triage: env.undatedTriage, closing: [], now: env.now)
                 .contains { $0.id == undated.id }
         }
+        store.save()
         #expect(try inInbox() && inNoDate())
         #expect(capture.dueDate == nil && undated.dueDate == nil)
-        // Each with saves failing, from a clean start: not made, and the card
-        // stays in its queue, as it was.
+        #expect(!store.hasUnsavedChanges)
+        let changed = (capture.updatedAt, undated.updatedAt)
+        // With saves failing: not made, said once, and both cards as they were.
         func decide(_ what: Comment, _ decision: () -> Bool) throws {
             env.tray.dismiss()
             env.haptics.play(.selection)
             failure.isOn = true
             #expect(!decision(), what)
-            // Nothing says it went: at most, why it didn't, with nothing to undo.
-            #expect(env.tray.message.map { $0.tone == .danger && !env.tray.isActionAvailable(for: $0.id) } ?? true, what)
+            #expect(env.tray.message?.tone == .danger, what)
+            #expect(env.tray.message.map { !env.tray.isActionAvailable(for: $0.id) } == true, "Nothing to undo: \(what)")
+            #expect(store.persistenceError == nil && store.actionError == nil, "Said once, in the tray: \(what)")
             #expect(env.haptics.lastPlayed == .error, what)
-            failure.isOn = false
-            env.store.save()
+            #expect(!store.hasUnsavedChanges, "Put back, nothing to save: \(what)")
+            #expect(capture.updatedAt == changed.0 && undated.updatedAt == changed.1, what)
             #expect(capture.listID == inbox && capture.dueDate == nil && capture.deferredUntil == nil, what)
             #expect(undated.dueDate == nil && undated.deferredUntil == nil, what)
             #expect(try inInbox(), what)
@@ -188,11 +191,41 @@ struct StateFeedbackTests {
             #expect(env.triage.finished.isEmpty && env.triage.later.isEmpty && env.triage.scheduled.isEmpty, what)
             #expect(env.undatedTriage.finished.isEmpty, what)
         }
+        // One after another, nothing saved between them.
         try decide("Moved") { TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(listID: home.id)) }
         try decide("Dated") { TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(when: tomorrow)) }
         try decide("No date dated") { TriageDecider(env: env, mode: .undated).date(undated, as: tomorrow) }
         try decide("Snoozed") { TriageDecider(env: env, mode: .inbox).snooze(capture, until: day) }
         try decide("No date snoozed") { TriageDecider(env: env, mode: .undated).snooze(undated, until: day) }
+        failure.isOn = false
+        #expect(!store.hasUnsavedChanges)
+    }
+
+    /// Moved, but its day's save failing: the move stands, with its Undo,
+    /// the tray says the day wasn't kept, and the day is put back.
+    @Test func aMoveStandsWhenItsDayIsntKept() throws {
+        let failure = SaveFailure()
+        var saves = 0
+        let phone = try TestPhone(seeded: true) { context in
+            saves += 1
+            if failure.isOn, saves > 1 { throw CocoaError(.fileWriteOutOfSpace) }
+            try context.save()
+        }
+        let env = phone.env
+        let capture = try #require(phone.task("Look into a standing desk for the study"))
+        let home = try #require(phone.list("Home"))
+        let inbox = capture.listID
+        let tomorrow = TaskWhen.tomorrow(now: env.now, calendar: env.settings.calendar)
+        env.store.save()
+        saves = 0
+        failure.isOn = true
+        #expect(env.actions.file(capture, to: home, when: tomorrow))
+        failure.isOn = false
+        #expect(capture.listID == home.id && capture.dueDate == nil)
+        #expect(env.tray.message?.text == "Moved “Look into a standing desk for the study” to Home; couldn’t date it")
+        #expect(env.store.persistenceError == nil, "Said once, in the tray")
+        env.tray.performAction()
+        #expect(capture.listID == inbox)
     }
 
     @Test func aFailedSaveIsTheNoticesWithTryAgain() throws {
@@ -200,6 +233,12 @@ struct StateFeedbackTests {
         phone.store.persistenceError = "Couldn’t save your latest changes."
         #expect(phone.env.notice?.retriesSave == true)
         #expect(phone.env.notice?.clears == nil)
+        // One put back has nothing to try again, and Dismiss clears it.
+        phone.store.reportRolledBack("The list could not be moved.")
+        let rolledBack = try #require(phone.env.notice)
+        #expect(!rolledBack.retriesSave && rolledBack.clears == .persistenceError)
+        phone.env.dismiss(rolledBack)
+        #expect(phone.store.persistenceError == nil)
         phone.store.persistenceError = nil
         phone.store.trashError = "Couldn’t erase that. Try again."
         #expect(phone.env.notice?.retriesSave == false)

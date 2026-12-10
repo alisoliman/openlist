@@ -810,13 +810,15 @@ final class PhoneActions {
     /// Returns whether it was done and saved.
     @discardableResult
     func perform(_ text: @autoclosure () -> String, icon: String? = nil, tone: TrayMessage.Tone = .success,
-                 _ body: (UndoManager) -> Bool, failure: () -> String = { "That didn’t work. Try again." }) -> Bool {
+                 _ body: (UndoManager) -> Bool, failure: () -> String? = { "That didn’t work. Try again." }) -> Bool {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         let succeeded = body(changes)
         changes.endUndoGrouping()
         guard succeeded else {
-            fail(failure())
+            // Nil: the notice says it already (changes waiting to save, with
+            // Try again), and the tray doesn't again.
+            if let message = failure() { fail(message) } else { haptics.play(.error) }
             return false
         }
         // Made but not saved isn't done: the caller hears so.
@@ -868,22 +870,29 @@ final class PhoneActions {
 
     /// Changes fields of `tasks` in one save, with Undo that restores only the
     /// fields this step changed: star, due date, plan for today, labels…
-    /// A change its save failed to keep is put back as it was, and the
-    /// notice says so (`Store.commitTaskChange`): a snoozed card stays where
-    /// it was. Returns whether it was made and kept: false for no tasks, or
-    /// a failed save.
+    /// A change the save failed to keep is left to the notice, as `report`'s,
+    /// to try again. With `rollsBack` (Filing's snooze, which takes a card
+    /// off its queue), it's put back instead (`Store.commitTaskChange`), so
+    /// the card stays, and the tray says why, once.
+    /// Returns whether it was made and kept: false for no tasks, or a failed
+    /// save.
     @discardableResult
-    func edit(_ tasks: [Block], _ text: String?, icon: String? = nil, _ change: (Block) -> Void) -> Bool {
+    func edit(_ tasks: [Block], _ text: String?, icon: String? = nil, rollsBack failure: String? = nil,
+              _ change: (Block) -> Void) -> Bool {
         let tasks = tasks.filter(\.isTask)
         guard !tasks.isEmpty else { return false }
         let before = tasks.map(TaskFields.init)
-        let updated = tasks.map(\.updatedAt)
-        let kept = store.commitTaskChange(failure: tasks.count == 1 ? "The task could not be changed." : "The tasks could not be changed.") {
-            for task in tasks { change(task) }
-        } restoring: {
-            Self.putBack(before, updated: updated, of: tasks)
+        if let failure {
+            let updated = tasks.map(\.updatedAt)
+            guard store.commitTaskChange(failure: failure, { for task in tasks { change(task) } },
+                                         restoring: { Self.putBack(before, updated: updated, of: tasks) }) else {
+                if let reason = failureReason(failure) { fail(reason) } else { haptics.play(.error) }
+                return false
+            }
+        } else {
+            store.batch { for task in tasks { change(task) } }
         }
-        guard kept, store.persistenceError == nil else {
+        guard store.persistenceError == nil else {
             haptics.play(.error)
             return false
         }
@@ -1054,7 +1063,9 @@ final class PhoneActions {
         guard !open.isEmpty else { return false }
         let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
         let when = CompactText.day(day, now: clock.now, calendar: settings.calendar).lowercasedDay
-        return edit(open, "Snoozed \(what) until \(when)", icon: "moon.zzz") { store.snooze($0, until: day) }
+        return edit(open, "Snoozed \(what) until \(when)", icon: "moon.zzz", rollsBack: "Couldn’t snooze \(what).") {
+            store.snooze($0, until: day)
+        }
     }
 
     /// Triage's edit line written over a task as one step: a new title, and
@@ -1097,40 +1108,47 @@ final class PhoneActions {
         let now = clock.now
         let calendar = settings.calendar
         let day = target.flatMap { Self.filedWords($0, now: now, calendar: calendar) }
-        let text = if moves, let list {
-            ["Moved “\(task.displayTitle)” to \(list.displayTitle)", day].compactMap(\.self).joined(separator: ", ")
+        let movedWords = list.map { "Moved “\(task.displayTitle)” to \($0.displayTitle)" }
+        let text = if moves, let movedWords {
+            [movedWords, day].compactMap(\.self).joined(separator: ", ")
         } else {
             "“\(task.displayTitle)” \(day ?? "")"
         }
-        var failure = "Couldn’t file “\(task.displayTitle)”. Try again."
-        let succeeded = perform(text, icon: moves ? "arrow.right.circle" : "calendar", tone: .accent) { [store] changes in
+        var failure: String? = "Couldn’t file “\(task.displayTitle)”. Try again."
+        // Moved, but its day not kept: the move stands, with its Undo, and
+        // the tray says the day didn't.
+        var undated = false
+        let succeeded = perform(undated ? "\(movedWords ?? text); couldn’t date it" : text,
+                                icon: moves ? "arrow.right.circle" : "calendar", tone: .accent) { [store] changes in
             if moves, let list {
                 do {
                     guard try !store.moveSelection([task.id], to: list.id, undoManager: changes).isEmpty else { return false }
                 } catch {
-                    failure = takeError(\.actionError) ?? "Couldn’t move that. Try again."
+                    failure = failureReason("Couldn’t move that. Try again.")
                     return false
                 }
             }
             if let target, let moved = store.block(id: task.id) {
                 let before = TaskFields(moved), updated = moved.updatedAt
+                let dateFailure = "Couldn’t date “\(task.displayTitle)”."
                 // As the model plans any day, evening, Someday or none,
                 // taking back a pick for today it no longer keeps. Not
-                // saved, it's put back, and the card stays where it was;
-                // the tray says so, once.
-                guard store.commitTaskChange(failure: "The task could not be dated.", {
+                // saved, it's put back, and the card stays where it was.
+                guard store.commitTaskChange(failure: dateFailure, {
                     store.applyWhen(target, to: moved, now: now, calendar: calendar)
                 }, restoring: {
                     Self.putBack([before], updated: [updated], of: [moved])
                 }) else {
-                    if !store.persistenceErrorIsRetryable { _ = takeError(\.persistenceError) }
-                    return false
+                    failure = failureReason(dateFailure)
+                    guard moves else { return false }
+                    undated = true
+                    return true
                 }
                 registerRestore([before], over: [TaskFields(moved)], on: changes)
             }
             return true
         } failure: { failure }
-        if succeeded, target?.hasDay == true { requestReminderPermissionIfNeeded(for: [task]) }
+        if succeeded, !undated, target?.hasDay == true { requestReminderPermissionIfNeeded(for: [task]) }
         return succeeded
     }
 
@@ -1169,13 +1187,25 @@ final class PhoneActions {
         manager.setActionName(name)
     }
 
-    /// Tasks' fields as they were before a change that wasn't kept, and
-    /// when they last changed, so nothing marks them changed.
+    /// Tasks' fields as they were before a change that wasn't kept, where
+    /// the rollback left any showing what was tried: only those that differ
+    /// are written, and when they last changed, so a rollback that put
+    /// everything back leaves nothing to save.
     private static func putBack(_ fields: [TaskFields], updated: [Date], of tasks: [Block]) {
         for ((field, date), task) in zip(zip(fields, updated), tasks) where field.id == task.id {
-            field.apply(to: task, replacing: nil)
-            task.updatedAt = date
+            let shown = TaskFields(task)
+            if shown != field { field.apply(to: task, replacing: shown) }
+            if task.updatedAt != date { task.updatedAt = date }
         }
+    }
+
+    /// Why a step failed, said once, in the tray: the Store's refusal or the
+    /// change it put back, taken from the notice, else `fallback`. Nil while
+    /// the notice offers Try again for changes still waiting to save: it
+    /// says it.
+    private func failureReason(_ fallback: String) -> String? {
+        if store.persistenceErrorIsRetryable { return nil }
+        return takeError(\.actionError) ?? takeError(\.persistenceError) ?? fallback
     }
 
     private func registerRestore(_ fields: [TaskFields], over replaced: [TaskFields], on manager: UndoManager) {

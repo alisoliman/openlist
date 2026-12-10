@@ -16,15 +16,17 @@ struct PhoneNotice: Equatable {
     /// A save that failed, which Try again makes again.
     var retriesSave = false
 
-    enum Clearable: Equatable { case editorNotice, actionError, trashError, labelMaintenanceError }
+    enum Clearable: Equatable { case persistenceError, editorNotice, actionError, trashError, labelMaintenanceError }
 }
 
 extension PhoneEnvironment {
     var notice: PhoneNotice? {
         // Try again only where saving again can mend it: a change that failed
         // and was put back has nothing left to save.
+        // One put back is cleared on dismissal, as the Mac's is.
         if let text = store.persistenceError {
-            return PhoneNotice(text: text, clears: nil, retriesSave: store.persistenceErrorIsRetryable)
+            let retries = store.persistenceErrorIsRetryable
+            return PhoneNotice(text: text, clears: retries ? nil : .persistenceError, retriesSave: retries)
         }
         if let text = store.actionError { return PhoneNotice(text: text, clears: .actionError) }
         if let text = store.trashError { return PhoneNotice(text: text, clears: .trashError) }
@@ -38,6 +40,7 @@ extension PhoneEnvironment {
 
     func dismiss(_ notice: PhoneNotice) {
         switch notice.clears {
+        case .persistenceError: store.persistenceError = nil
         case .editorNotice: store.editorNotice = nil
         case .actionError: store.actionError = nil
         case .trashError: store.trashError = nil
