@@ -367,8 +367,9 @@ on device.
 27. `Pad` — iPad Today (see IA).
 
 ### Mac (1440×900 unless noted)
-28. `Main` — Today with the date panel open on a row: row hover shows date
-    chip, flag and ⋯; open row is white with an ink date chip.
+28. `Main` — Today with the date panel open on a row: a hovered row keeps
+    its time and shows Change date, Flag and ⋯ as icon buttons; the open
+    row is white with an ink date chip.
 29. `OneClickDate` — The date panel's behaviour (prototype; read its script):
     type box parses `fri 3pm`, `tomorrow`, `next week`, `tonight`,
     `someday`, weekday names; preview line with ↵; quick tiles; 14-day grid

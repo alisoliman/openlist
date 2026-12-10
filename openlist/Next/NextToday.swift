@@ -715,26 +715,26 @@ struct NXTodayRow: View {
     private func trailing(open: Bool, tools: Bool, selected: Bool) -> some View {
         let workbench = env.workbench
         HStack(spacing: 4) {
-            if !open {
+            if open {
+                // The open row's date in an ink chip (Main); under the
+                // pointer the row keeps its words and shows Change date,
+                // Flag and More, as Main's hovered row does.
+                NXDateChip(label: chipLabel, open: true) { workbench.closeDatePanel() }
+                    .transition(.opacity)
+            } else {
                 meta(tools: tools)
                 if selected { NXSelectionMark() }
-            }
-            // The date as a chip under the pointer (Main: "row hover shows
-            // date chip, flag and ⋯"), which opens the panel and turns ink
-            // while it's open: one chip, so it changes in place. A done
-            // task's date stays as it was done.
-            if open || (tools && !task.isCompleted) {
-                let when = task.when
-                let dated = when.hasDay || when.isSomeday
-                // Planned for today without a day of its own, it's Today's.
-                let planned = !dated && task.isPlanned(on: now)
-                NXDateChip(label: planned ? "Today" : when.label(now: now), open: open, none: !dated && !planned) {
-                    if open { workbench.closeDatePanel() } else { openDatePanel() }
-                }
-                .transition(.opacity)
-            }
-            if tools {
-                Group {
+                if tools {
+                    Group {
+                    // A done task's date stays as it was done.
+                    if !task.isCompleted {
+                        Button { openDatePanel() } label: {
+                            Image(systemName: "calendar").font(.system(size: NXGlyph.row))
+                        }
+                        .buttonStyle(NXIconButtonStyle())
+                        .help("Change date  D")
+                        .accessibilityLabel("Change date")
+                    }
                     Button { workbench.star([task.id]) } label: {
                         Image(systemName: task.isFlagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
                             .contentTransition(.symbolEffect(.replace))
@@ -756,16 +756,24 @@ struct NXTodayRow: View {
                     .fixedSize()
                     .help("More")
                     .accessibilityLabel("More")
+                    }
+                    .transition(.opacity)
                 }
-                .transition(.opacity)
             }
         }
     }
 
+    /// The open chip's words: the task's day, or Today for a task planned
+    /// for today without a day of its own.
+    private var chipLabel: String {
+        let when = task.when
+        if !when.hasDay, !when.isSomeday, task.isPlanned(on: now) { return "Today" }
+        return when.label(now: now)
+    }
+
     /// What a row says at rest: a red deadline, the time, a late or later
     /// day in the secondary ink (a when-date is never red), and the flag.
-    /// With the tools up, their date chip says the day and their Flag button
-    /// the flag; the words and the glyph step aside.
+    /// With the tools up, their Flag button says it; the glyph steps aside.
     @ViewBuilder private func meta(tools: Bool) -> some View {
         let done = task.isCompleted
         if !done, let deadline = task.deadline {
@@ -779,7 +787,7 @@ struct NXTodayRow: View {
             .padding(.trailing, 4)
             .accessibilityElement(children: .combine)
         }
-        if !done, !tools, let due = task.dueDate {
+        if !done, let due = task.dueDate {
             let offset = NXFormat.dayOffset(due, now: now)
             // Today's time alone; a late or later day as its chip says it.
             let words = offset == 0 ? (task.includesTime ? NXFormat.clock(due) : nil) : task.when.label(now: now)
@@ -816,8 +824,6 @@ struct NXDateChip: View {
     @Environment(\.nextStyle) private var style
     let label: String
     var open = false
-    /// No date yet: "No date" in the secondary ink, as the prototype's.
-    var none = false
     let action: () -> Void
 
     var body: some View {
@@ -828,7 +834,7 @@ struct NXDateChip: View {
                     .contentTransition(NXMotion.number(style))
                     .animation(NXMotion.state(style), value: label)
             }
-            .foregroundStyle(open ? NX.onPrimary : none ? NX.textSecondary : NX.ink)
+            .foregroundStyle(open ? NX.onPrimary : NX.ink)
             .frame(height: 30)
             .padding(.horizontal, 10)
             .background(open ? NX.ink : NX.well, in: Capsule())
