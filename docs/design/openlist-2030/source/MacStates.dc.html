@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Openlist, permission and error states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#111214}a:hover{color:#111214}
+button{font-family:inherit;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ib:hover{background:rgba(17,18,20,.06)!important}
+
+</style>
+</helmet>
+<div style="width:1440px;height:900px;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:#111214;position:relative;overflow:hidden;background:#EEECE9;background-image:radial-gradient(760px 560px at 90% 0%,rgba(255,255,255,.18),transparent 70%),radial-gradient(620px 500px at 0% 100%,rgba(255,255,255,.16),transparent 70%);padding:40px 48px;display:flex;flex-direction:column">
+<div style="display:flex;align-items:baseline;gap:16px"><h1 style="margin:0;font-size:34px;font-weight:700;letter-spacing:-.025em">When things don’t work</h1>
+  <span style="font-size:14px;color:#63656B">Same wording on iPhone, shown as sheets</span></div>
+<div style="margin-top:24px;flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:20px">
+  <div style="display:flex;flex-direction:column;gap:12px"><div style="font-size:13px;font-weight:600;color:#63656B">Microphone off</div>
+  <div style="flex:1;border-radius:22px;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;padding:28px"><div style="width:380px;border-radius:20px;padding:20px;background:rgba(255,255,255,.92);backdrop-filter:blur(30px) saturate(1.8);border:1px solid rgba(255,255,255,.95);box-shadow:0 24px 64px rgba(30,30,60,.22)">
+  <div style="display:flex;gap:12px;align-items:flex-start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#63656B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><div><div style="font-size:15px;font-weight:600">Openlist can’t hear you</div>
+  <div style="margin-top:4px;font-size:13px;color:#63656B;line-height:1.45">Microphone access is off. Speech stays on this Mac either way.</div></div></div>
+  <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end"><button style="height:36px;padding:0 16px;border-radius:18px;border:0;background:rgba(17,18,20,.06);color:#111214;font-size:13px;font-weight:500">Type instead</button><button style="height:36px;padding:0 16px;border-radius:18px;border:0;background:#111214;color:#fff;font-size:13px;font-weight:600">Open Settings</button></div></div></div></div><div style="display:flex;flex-direction:column;gap:12px"><div style="font-size:13px;font-weight:600;color:#63656B">Calendar not allowed yet</div>
+  <div style="flex:1;border-radius:22px;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;padding:28px"><div style="width:380px;text-align:center">
+  <div style="display:flex;justify-content:center;gap:6px"><span style="width:44px;height:60px;border-radius:8px;background:rgba(17,18,20,0.06)"></span><span style="width:44px;height:84px;border-radius:8px;background:rgba(17,18,20,0.09)"></span><span style="width:44px;height:44px;border-radius:8px;background:rgba(17,18,20,0.06)"></span><span style="width:44px;height:70px;border-radius:8px;background:rgba(17,18,20,0.08)"></span></div>
+  <div style="margin-top:18px;font-size:15px;font-weight:600">See your events next to your tasks</div>
+  <div style="margin-top:4px;font-size:13px;color:#63656B;line-height:1.45">Openlist reads busy time to plan around it. It never edits your calendars.</div>
+  <div style="margin-top:14px"><button style="height:36px;padding:0 16px;border-radius:18px;border:0;background:#111214;color:#fff;font-size:13px;font-weight:600">Allow calendar</button></div></div></div></div><div style="display:flex;flex-direction:column;gap:12px"><div style="font-size:13px;font-weight:600;color:#63656B">Offline</div>
+  <div style="flex:1;border-radius:22px;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;padding:28px"><div style="width:380px">
+  <div style="border-radius:16px;padding:6px;background:rgba(255,255,255,.7)">
+    <li style="display:flex;align-items:center;gap:12px;height:42px;padding:0 10px;border-radius:11px;"><button aria-label="Complete" style="width:18px;height:18px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button><span style="flex:1;font-size:15px;">Book Lisbon flights</span><span style="font-size:13px;color:#63656B">Today</span></li><li style="display:flex;align-items:center;gap:12px;height:42px;padding:0 10px;border-radius:11px;"><button aria-label="Complete" style="width:18px;height:18px;border-radius:50%;border:1.5px solid #9A9CA2;background:transparent;flex-shrink:0;padding:0"></button><span style="flex:1;font-size:15px;">Reply to Manar about the documents</span></li></div>
+  <div style="margin-top:14px;display:flex;align-items:center;gap:8px;font-size:13px;color:#63656B"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#63656B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z"/></svg><span>Offline. Changes are saved here and sync when you’re back.</span></div></div></div></div><div style="display:flex;flex-direction:column;gap:12px"><div style="font-size:13px;font-weight:600;color:#63656B">Sync conflict (rare)</div>
+  <div style="flex:1;border-radius:22px;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;padding:28px"><div style="width:400px;border-radius:20px;padding:18px;background:rgba(255,255,255,.92);backdrop-filter:blur(30px) saturate(1.8);border:1px solid rgba(255,255,255,.95);box-shadow:0 24px 64px rgba(30,30,60,.22)">
+  <div style="font-size:15px;font-weight:600">Changed on two devices</div>
+  <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
+    <label style="display:flex;gap:12px;padding:12px;border-radius:14px;background:rgba(17,18,20,.04)"><span style="margin-top:2px;width:16px;height:16px;border-radius:50%;border:1.5px solid #9A9CA2;flex-shrink:0;box-sizing:border-box"></span>
+  <span style="flex:1"><span style="display:block;font-size:12px;font-weight:600;color:#63656B">iPhone · 09:41</span><span style="display:block;font-size:14px;margin-top:2px">Call the landlord about the boiler</span><span style="font-size:12px;color:#63656B">Fri 11 · 10:00</span></span></label>
+    <label style="display:flex;gap:12px;padding:12px;border-radius:14px;background:rgba(17,18,20,.04)"><span style="margin-top:2px;width:16px;height:16px;border-radius:50%;border:1.5px solid #9A9CA2;flex-shrink:0;box-sizing:border-box"></span>
+  <span style="flex:1"><span style="display:block;font-size:12px;font-weight:600;color:#63656B">This Mac · 09:43</span><span style="display:block;font-size:14px;margin-top:2px">Call the landlord about the boiler and the window</span><span style="font-size:12px;color:#63656B">Sat 12</span></span></label></div>
+  <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button style="height:36px;padding:0 16px;border-radius:18px;border:0;background:rgba(17,18,20,.06);color:#111214;font-size:13px;font-weight:500">Keep both</button><button style="height:36px;padding:0 16px;border-radius:18px;border:0;background:#111214;color:#fff;font-size:13px;font-weight:600">Keep selected</button></div></div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
