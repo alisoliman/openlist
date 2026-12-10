@@ -158,12 +158,18 @@ enum NXCommandPanel {
         }
         if !appCommands.isEmpty { sections.append(NXCommandSection(title: "Commands", items: appCommands.map { .command($0) })) }
         // File Meeting, for the meeting on show that waits in the Inbox: all
-        // its places with nothing typed or for "file" or "meeting", else the
-        // lists the words name.
+        // its places with nothing typed or for the start of "file" or
+        // "meeting", else the lists a word of whose name starts as typed. Two
+        // letters at least, so a letter or two inside a word floods nothing.
         if let meetingFiling {
             let places: [NXCommandItem] = [.fileMeeting(nil, "Keep as a List")] + meetingFiling.map { .fileMeeting($0.id, $0.title) }
-            let asked = needle.isEmpty || "file meeting".localizedStandardContains(needle)
-            let shown = asked ? places : places.filter { if case let .fileMeeting(_, title) = $0 { title.localizedStandardContains(needle) } else { false } }
+            let words = needle.lowercased()
+            let asked = needle.isEmpty || words.count >= 2 && ["file", "meeting", "file meeting"].contains { $0.hasPrefix(words) }
+            let shown = asked ? places : words.count < 2 ? [] : places.filter { place in
+                guard case let .fileMeeting(_, title) = place else { return false }
+                let name = title.lowercased()
+                return name.hasPrefix(words) || name.split(separator: " ").contains { $0.hasPrefix(words) }
+            }
             if !shown.isEmpty { sections.append(NXCommandSection(title: "File Meeting", items: shown)) }
         }
         if selectedCount > 0, !actions.isEmpty {

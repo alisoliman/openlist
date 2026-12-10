@@ -247,6 +247,12 @@ check(filing.map(\.title) == ["File Meeting"] && filing[0].items == [.fileMeetin
 check(NXCommandPanel.sections(hits: [], query: "wor", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
                               meetingFiling: [(home.id, "Home"), (work.id, "Work")]).first?.items == [.fileMeeting(work.id, "Work")],
       "and typed words narrow it to the lists they name")
+check(["e", "in", "me eti"].allSatisfy { query in
+        !NXCommandPanel.sections(hits: [], query: query, picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                                 meetingFiling: [(home.id, "Home"), (work.id, "Work")]).contains { $0.title == "File Meeting" } }
+      && NXCommandPanel.sections(hits: [], query: "fi", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                                 meetingFiling: [(home.id, "Home"), (work.id, "Work")]).first?.items.count == 3,
+      "only the start of a word does: a letter or two inside one finds no place to file")
 let nothing = NXCommandPanel.sections(hits: [], query: "zzz", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])
 check(nothing.isEmpty, "a search that finds nothing offers nothing, so the panel says Nothing matches")
 let commands = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])
