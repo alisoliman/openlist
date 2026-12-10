@@ -130,6 +130,8 @@ private struct CalendarDaysPage: View {
                 }
                 ForEach(day.tasks) { task in
                     PhoneTaskRow(task: task, context: .calendar, agendaDay: day.day)
+                        // A row leaving collapses, the rest closing up with it.
+                        .transition(.olRow())
                 }
                 if day.isEmpty {
                     Text("Nothing planned")

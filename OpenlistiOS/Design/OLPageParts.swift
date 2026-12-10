@@ -435,16 +435,43 @@ struct OLPageRows<Item: Identifiable, Row: View>: View where Item.ID: Equatable 
         }
         .padding(.horizontal, OLMetrics.contentInset)
         // Rows never jump: one added fades in where it goes, one done slides
-        // right as it fades and the rest close up (PLAN.md, "Finishing").
+        // right as it collapses and the rest close up with it (PLAN.md,
+        // "Finishing", "Lists never jump").
         .animation(style.fading(OLStyle.snappy), value: items.map(\.id))
     }
 
     private var rows: some View {
         ForEach(items) { item in
             row(item, lined ? .inset(OLMetrics.taskIndent(depth(item))) : .none)
-                .transition(style.reduceMotion ? .opacity
-                    : .asymmetric(insertion: .opacity, removal: .offset(x: 70).combined(with: .opacity)))
+                .transition(.olRow(slide: style.reduceMotion ? 0 : 70))
         }
+    }
+}
+
+/// A row leaving a page collapses from its foot as it fades, so the rows
+/// below, which close up in the same animation, never pass under it: no
+/// text drawn over text (PLAN.md, "Lists never jump"). The same short
+/// collapse under Reduce Motion, where it only drops the slide: the rows
+/// below close up either way.
+struct OLRowCollapse: ViewModifier {
+    /// 1 on show, 0 gone.
+    let shown: Double
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(x: 1, y: max(0.001, shown), anchor: .top)
+            .opacity(shown)
+    }
+}
+
+extension AnyTransition {
+    /// A page's row: it fades in where it goes, and leaves collapsing as it
+    /// fades (`OLRowCollapse`), sliding `slide` points sideways as it goes
+    /// (a done row's 70 to the right).
+    static func olRow(slide: CGFloat = 0) -> AnyTransition {
+        let collapse = AnyTransition.modifier(active: OLRowCollapse(shown: 0), identity: OLRowCollapse(shown: 1))
+        return .asymmetric(insertion: .opacity,
+                           removal: slide == 0 ? collapse : collapse.combined(with: .offset(x: slide)))
     }
 }
 

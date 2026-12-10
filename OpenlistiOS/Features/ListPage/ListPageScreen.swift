@@ -204,14 +204,18 @@ struct ListPageScreen: View {
             ForEach(items) { item in
                 switch item {
                 case let .block(row, _):
-                    if row.block.isTask {
-                        ListDocumentTaskRow(row: row, separator: .none,
-                                            canDisclose: document.canDisclose(row), progress: document.progress(for: row.block))
-                    } else {
-                        ListDocumentTextRow(row: row, canDisclose: document.canDisclose(row))
+                    Group {
+                        if row.block.isTask {
+                            ListDocumentTaskRow(row: row, separator: .none,
+                                                canDisclose: document.canDisclose(row), progress: document.progress(for: row.block))
+                        } else {
+                            ListDocumentTextRow(row: row, canDisclose: document.canDisclose(row))
+                        }
                     }
                 case let .taskEntry(heading):
                     let headingID = heading.id
+                    // A row leaving collapses, the rest closing up with it.
+                    .transition(.olRow())
                     ListSectionTaskEntry(headingID: headingID, headingTitle: heading.displayTitle,
                                          activeSection: $activeSection, draft: draft(for: headingID)) { title in
                         addTask(title, under: headingID)
