@@ -817,22 +817,29 @@ private struct NXCalendarRail: View {
     let now: Date
     /// Plan at…'s picker: the task, as the block it would become.
     @State private var planning: PlannedBlock?
+    /// Plan's tasks whose blocks have come in on the calendar: until then
+    /// each stays in the list, so they leave one after another as the
+    /// blocks arrive (`Workbench.freshBlockQueue`).
+    @State private var landed: Set<UUID> = []
 
     /// 300 inside its 16pt sides.
     static let width: CGFloat = 332
 
     var body: some View {
         let calendar = env.settings.calendar
-        let tasks = Self.unplanned(library: library, workbench: env.workbench, now: now, calendar: calendar)
+        let waiting = Self.unplanned(library: library, workbench: env.workbench, now: now, calendar: calendar)
+        let landing = env.workbench.freshBlockQueue.filter { id in !landed.contains(id) && !waiting.contains { $0.id == id } }
+            .compactMap { env.store.block(id: $0) }
+        let tasks = (waiting + landing).sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
         VStack(alignment: .leading, spacing: 14) {
-            NXFreeTimeCard(now: now, candidates: tasks)
+            NXFreeTimeCard(now: now, candidates: waiting)
             HStack {
                 Text("Not planned yet")
                     .font(.system(size: NXType.row, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Button { env.workbench.fit(tasks.map(\.id)) } label: {
+                Button { env.workbench.fit(waiting.map(\.id)) } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkle").font(.system(size: NXGlyph.chip, weight: .semibold))
                         Text("Plan").font(.system(size: NXType.body, weight: .semibold))
@@ -844,8 +851,8 @@ private struct NXCalendarRail: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(NXPressable(.dim))
-                .disabled(tasks.isEmpty)
-                .opacity(tasks.isEmpty ? 0.4 : 1)
+                .disabled(waiting.isEmpty)
+                .opacity(waiting.isEmpty ? 0.4 : 1)
                 .help("Place everything in free time")
             }
             ScrollView {
@@ -865,6 +872,15 @@ private struct NXCalendarRail: View {
                 }
                 .padding(.bottom, 8)
                 .animation(NXMotion.state(style), value: tasks.map(\.id))
+            }
+            // Each of Plan's rows goes as its block comes in, 140 ms apart.
+            .onChange(of: env.workbench.freshBlockQueue) { _, queue in
+                guard !queue.isEmpty else { landed = []; return }
+                for (index, id) in queue.enumerated() {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Double(index) * 0.14) {
+                        withAnimation(NXMotion.state(style)) { _ = landed.insert(id) }
+                    }
+                }
             }
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
