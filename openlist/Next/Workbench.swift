@@ -407,9 +407,19 @@ final class Workbench {
     /// The log batches that report completions made outside Next's rows,
     /// which never stand for one of Next's own saved late.
     @ObservationIgnored var outsideCompletionBatches: Set<Int> = []
+    /// Where the library's changes are undone: `sharedUndo` in the app, a
+    /// manager of their own in the checks.
     @ObservationIgnored weak var undoManager: UndoManager? {
-        didSet { if oldValue !== undoManager { observeUndo() } }
+        didSet {
+            guard oldValue !== undoManager else { return }
+            observeUndo()
+            // Undo's name and state read the new one.
+            undoRevision += 1
+        }
     }
+    /// The app's one Undo, kept here so it outlives any window: the main
+    /// window and the tasks' own windows all undo from it (`NXSharedUndo`).
+    @ObservationIgnored let sharedUndo = UndoManager()
     @ObservationIgnored private var batchCounter = 0
     /// The newest batch Clear all activity history took out of the log.
     @ObservationIgnored private var clearedBatch = 0
@@ -465,6 +475,7 @@ final class Workbench {
         self.settings = settings
         self.calendar = calendar
         self.defaults = defaults
+        undoManager = sharedUndo
         // Notes no longer show under their tasks.
         defaults?.removeObject(forKey: Self.retiredOpenNotesKey)
         // The details card has the design's width.

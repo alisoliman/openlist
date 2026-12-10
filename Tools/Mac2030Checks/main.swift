@@ -1129,22 +1129,39 @@ check(crumb(demoStep) == (openRay.id, demo.id) && crumb(deeper) == (openRay.id, 
 check(crumb(ring) == (other.id, nil) && crumb(loose) == (nil, nil) && release.id != openRay.id,
       "a later section's task names its own heading, and one before any heading none")
 
-// A task's own window, once key, undoes what's changed while it is, in its
-// own Undo, and the main window takes Undo back when it's key again.
-let undoWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 200, height: 200), styleMask: [.titled, .closable],
-                          backing: .buffered, defer: true)
-workbench.adoptUndo(of: undoWindow)
-check(workbench.undoManager === undoWindow.undoManager && undoWindow.undoManager !== undoManager,
-      "a task window that becomes key has the workbench's changes undone in it")
+// One Undo for the app: the workbench owns it, every window given it, and
+// what's shown over them, undo from it, and closing a window loses nothing.
+let fresh = Workbench(store: store, navigator: Navigator(defaults: nil), settings: AppSettings(defaults: defaults),
+                      calendar: coordinator, defaults: nil)
+check(fresh.undoManager === fresh.sharedUndo, "a workbench undoes into its own shared manager from the start")
+func offscreenWindow() -> NSWindow {
+    NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 200, height: 200), styleMask: [.titled, .closable],
+             backing: .buffered, defer: true)
+}
+var taskWindowForUndo: NSWindow? = offscreenWindow()
+let mainForUndo = offscreenWindow(), popoverForUndo = offscreenWindow(), unrelated = offscreenWindow()
+NXSharedUndo.share(workbench.sharedUndo, with: mainForUndo)
+NXSharedUndo.share(workbench.sharedUndo, with: taskWindowForUndo!)
+mainForUndo.addChildWindow(popoverForUndo, ordered: .above)
+check(mainForUndo.undoManager === workbench.sharedUndo && taskWindowForUndo?.undoManager === workbench.sharedUndo,
+      "the main window and a task window undo from the one manager")
+check(popoverForUndo.undoManager === workbench.sharedUndo, "so does what's shown over them")
+check(unrelated.undoManager != nil && unrelated.undoManager !== workbench.sharedUndo, "and a window not given it keeps its own")
+workbench.undoManager = workbench.sharedUndo
 spin(0.1)
-let stepsInWindow = store.children(of: chipped.id, listID: home.id).count
-workbench.addStep("Undone in its window", to: chipped.id)
+let stepsShared = store.children(of: chipped.id, listID: home.id).count
+workbench.addStep("Added from a task window", to: chipped.id)
 spin(0.1)
-check(store.children(of: chipped.id, listID: home.id).count == stepsInWindow + 1
-      && undoWindow.undoManager?.undoActionName.hasPrefix("Added step") == true
-      && !undoManager.undoActionName.hasPrefix("Added step “Undone"), "a step added there is in its Undo, not the main window's")
-undoWindow.undoManager?.undo()
-check(store.children(of: chipped.id, listID: home.id).count == stepsInWindow, "and its Undo takes it away")
+check(taskWindowForUndo?.undoManager?.undoActionName.hasPrefix("Added step") == true
+      && mainForUndo.undoManager?.undoActionName == taskWindowForUndo?.undoManager?.undoActionName,
+      "a change made in a task window is Edit ▸ Undo's next in every window")
+taskWindowForUndo = nil
+check(workbench.sharedUndo.canUndo, "closing that window loses nothing")
+mainForUndo.undoManager?.undo()
+check(store.children(of: chipped.id, listID: home.id).count == stepsShared, "and the main window's Undo takes it back")
+mainForUndo.undoManager?.redo()
+check(store.children(of: chipped.id, listID: home.id).count == stepsShared + 1, "Redo puts it back from there too")
+mainForUndo.removeChildWindow(popoverForUndo)
 workbench.undoManager = undoManager
 
 // The card's size: the design's 460 inside 24pt sides, narrower in a narrow window.

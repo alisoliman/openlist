@@ -993,15 +993,11 @@ struct NXAddRow: View {
 }
 
 /// What a task's details change in their own ⋯ menu: no Open Details,
-/// their planning after Find a Slot, the note written in them, and in a
-/// task's own window, the main window brought forward for what shows there.
+/// their planning after Find a Slot, and the note written in them.
 struct NXTaskMenuDetails {
     var planning: AnyView
     /// Edit Note and Add Note: the details' own note takes the keyboard.
     var writeNote: () -> Void
-    /// Before what shows in the main window (Focus, a copy's details, Use
-    /// as Template…): nothing from the card, the main window from a task's window.
-    var showMain: () -> Void
 }
 
 /// Right-click actions for a row or the current selection, and a task's
@@ -1012,6 +1008,10 @@ struct NXTaskMenu: View {
     let ids: [UUID]
     /// The details' own menu, for the task they show.
     var details: NXTaskMenuDetails?
+    /// Before what shows in the main window (a task's details, Focus, a
+    /// copy, Use as Template…): from a task's own window, the main window
+    /// comes forward, opened again if it was closed.
+    var showMain: (() -> Void)?
 
     var body: some View {
         let workbench = env.workbench
@@ -1058,15 +1058,23 @@ struct NXTaskMenu: View {
         Divider()
         if ids.count == 1 {
             if details == nil {
-                Button("Open Details", systemImage: "sidebar.right") { workbench.inspect(ids[0]) }
+                Button("Open Details", systemImage: "sidebar.right") {
+                    showMain?()
+                    workbench.inspect(ids[0])
+                }
             }
             // Written in the details, never in the row.
             Button(tasks.first?.note.isEmpty == false ? "Edit Note" : "Add Note", systemImage: "text.alignleft") {
-                if let details { details.writeNote() } else { workbench.writeNote(ids[0]) }
+                if let details {
+                    details.writeNote()
+                } else {
+                    showMain?()
+                    workbench.writeNote(ids[0])
+                }
             }
             // Off where work can't start, a done task included, as Task ▸'s is.
             Button("Start Focus", systemImage: "play") {
-                details?.showMain()
+                showMain?()
                 workbench.openFocus(on: ids[0])
             }
                 .disabled(tasks.first.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } == nil)
@@ -1075,11 +1083,11 @@ struct NXTaskMenu: View {
             Button("Copy Content and Subtasks", systemImage: "list.bullet.clipboard") { workbench.copyContent(ids[0]) }
             Divider()
             Button("Duplicate", systemImage: "plus.square.on.square") {
-                details?.showMain()
+                showMain?()
                 workbench.duplicate(ids[0])
             }
             Button("Use as Template…", systemImage: "doc.on.doc") {
-                details?.showMain()
+                showMain?()
                 env.templateCopyRequest = TemplateCopyRequest(source: .task(ids[0]))
             }
         }

@@ -19,7 +19,10 @@
 //  new window does), "window <title>" (the keys and clicks after it go to the
 //  task window of that title, as if it had become key; "window main" back to
 //  the main window), "undo" and "redo" (that window's Undo, as Edit ▸ Undo
-//  sends it), "quick <words>"
+//  sends it), "undo-state" (each window's Undo and Redo, written to the
+//  session's temporary folder), "closewindow" (the task window picked, or
+//  the main window, closed),
+//  "quick <words>"
 //  (Quick capture's panel, the words typed into it).
 //
 
@@ -111,6 +114,22 @@ enum ReviewScript {
                     if let target = targetWindow ?? window {
                         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: target)
                     }
+                case "undo-state":
+                    // Each window's Undo and Redo as Edit ▸ shows them, into the
+                    // session's temporary folder, for the recording to read.
+                    let lines = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.map { window in
+                        let manager = window.undoManager
+                        return "\(window.title)\t\(manager?.canUndo == true ? manager!.undoMenuItemTitle : "Undo (off)")"
+                            + "\t\(manager?.canRedo == true ? manager!.redoMenuItemTitle : "Redo (off)")"
+                            + "\t\(manager.map { $0 === env.workbench.sharedUndo } == true ? "shared" : "own")"
+                    }
+                    let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("openlist-undo-state.txt")
+                    let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+                    try? (previous + lines.joined(separator: "\n") + "\n--\n").write(to: file, atomically: true, encoding: .utf8)
+                case "closewindow":
+                    // The task window picked, or with none the main window.
+                    (targetWindow ?? window)?.performClose(nil)
+                    targetTitle = nil
                 case "undo", "redo":
                     let manager = (targetWindow ?? window)?.undoManager
                     if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }

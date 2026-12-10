@@ -167,9 +167,12 @@ struct RootView: View {
         return false
     }
 
+    /// The window undoes from the app's one Undo (`NXSharedUndo`), as the
+    /// tasks' own windows do.
     private func installUndo(in window: NSWindow?) {
         guard let window else { return }
-        env.workbench.undoManager = window.undoManager
+        NXSharedUndo.share(env.workbench.sharedUndo, with: window)
+        env.workbench.undoManager = env.workbench.sharedUndo
         env.workbench.installCompletionUndo()
     }
 

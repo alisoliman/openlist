@@ -613,7 +613,8 @@ private struct NXDetailsStepRow: View {
                 .animation(NXMotion.hover, value: hovering)
         }
         .onHover { hovering = $0 }
-        .contextMenu { NXTaskMenu(ids: [task.id]) }
+        // From a task's own window, what opens in the main window brings it forward.
+        .contextMenu { NXTaskMenu(ids: [task.id], showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) }) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(task.displayTitle)
         .accessibilityValue(closing != nil ? "Completing" : done ? "Completed" : "Open")

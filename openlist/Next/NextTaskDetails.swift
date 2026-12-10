@@ -410,8 +410,8 @@ struct NXTaskDetails: View {
                     planning: AnyView(NXDetailsPlanningItems(task: task, place: place, deferring: $deferring,
                                                              showsHistory: $showsCalendarHistory)),
                     // Once the menu has closed, so the note keeps the keyboard.
-                    writeNote: { DispatchQueue.main.async { fields.write(.note) } },
-                    showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) }))
+                    writeNote: { DispatchQueue.main.async { fields.write(.note) } }),
+                    showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) })
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: NXGlyph.bar, weight: .medium))
             }

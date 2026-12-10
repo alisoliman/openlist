@@ -90,7 +90,6 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
         var taskID: UUID
         weak var view: NSView?
         private var monitor: Any?
-        private var keyObserver: NSObjectProtocol?
 
         init(env: AppEnvironment, taskID: UUID) {
             self.env = env
@@ -106,24 +105,12 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
 
         func uninstall() {
             if let monitor { NSEvent.removeMonitor(monitor) }
-            if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
             monitor = nil
-            keyObserver = nil
         }
 
-        /// Changes made while the window is key are undone in it
-        /// (`Workbench.adoptUndo`): from the moment it's up, if it's key, and
-        /// each time it becomes key.
+        /// The window undoes from the app's one Undo (`NXSharedUndo`).
         func adopt(_ window: NSWindow) {
-            if window.isKeyWindow { env.workbench.adoptUndo(of: window) }
-            guard keyObserver == nil else { return }
-            keyObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window,
-                                                                 queue: .main) { [weak self, weak window] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let window else { return }
-                    self.env.workbench.adoptUndo(of: window)
-                }
-            }
+            NXSharedUndo.share(env.workbench.sharedUndo, with: window)
         }
 
         private func handle(_ event: NSEvent) -> Bool {
@@ -164,14 +151,48 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
     }
 }
 
-extension Workbench {
-    /// A task's own window took the keys: what's changed from here on is
-    /// undone in it, by its Edit ▸ Undo and ⌘Z, as the main window takes it
-    /// back when it's key again (`RootView`). Each window keeps its own
-    /// history, as a Mac app's windows do, so a task window's Undo works with
-    /// the main window behind it or closed.
-    func adoptUndo(of window: NSWindow) {
-        guard let manager = window.undoManager, manager !== undoManager else { return }
-        undoManager = manager
+/// The app's one Undo in every window that shows the library: a window
+/// given the workbench's manager returns it as its own, and so do the
+/// sheets and popovers over it. Edit ▸ Undo and ⌘Z then undo from it in any
+/// of them, with its titles and state; a field's typing goes onto it too,
+/// on top, so it's taken back first while the field is written; and closing
+/// a window loses nothing. SwiftUI's windows keep the undo manager AppKit
+/// made them, whatever their delegate says, so `undoManager` itself answers.
+enum NXSharedUndo {
+    nonisolated(unsafe) private static let key = UnsafeRawPointer(UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1))
+    private static var installed = false
+
+    /// `window`, and what's shown over it, undo from `manager`.
+    static func share(_ manager: UndoManager, with window: NSWindow) {
+        objc_setAssociatedObject(window, key, manager, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        install()
+    }
+
+    /// The manager `window` shares, its own or the window it's shown over.
+    static func manager(for window: NSWindow) -> UndoManager? {
+        var current: NSWindow? = window
+        var depth = 0
+        while let candidate = current, depth < 8 {
+            if let manager = objc_getAssociatedObject(candidate, key) as? UndoManager { return manager }
+            current = candidate.sheetParent ?? candidate.parent
+            depth += 1
+        }
+        return nil
+    }
+
+    /// `NSWindow.undoManager` answers with the shared manager where there is
+    /// one, and as before everywhere else.
+    private static func install() {
+        guard !installed else { return }
+        installed = true
+        let selector = #selector(getter: NSWindow.undoManager)
+        guard let method = class_getInstanceMethod(NSWindow.self, selector) else { return }
+        typealias Getter = @convention(c) (NSWindow, Selector) -> UndoManager?
+        let original = unsafeBitCast(method_getImplementation(method), to: Getter.self)
+        // AppKit asks for it on the main thread, as it does for every window.
+        let replacement: @convention(block) (NSWindow) -> UndoManager? = { window in
+            MainActor.assumeIsolated { manager(for: window) } ?? original(window, selector)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(replacement))
     }
 }
