@@ -223,6 +223,10 @@ private struct NXDatePanel: View {
     let request: NXDatePanelRequest
     @State private var typed = ""
     @FocusState private var fieldFocused: Bool
+    /// A key seeded the type box, whose caret goes after it once it has the keyboard.
+    @State private var caretAfterSeed = false
+    /// The window the panel is in, whose field editor is the type box's.
+    @State private var window = NXWindowBox()
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var repeatOpen = false
     @State private var reminderOpen = false
@@ -256,13 +260,20 @@ private struct NXDatePanel: View {
         .onChange(of: env.workbench.datePanelSeed) { _, seed in
             guard let seed else { return }
             typed += seed.text
-            fieldFocused = true
             // Focusing the box selects what's in it, and the next key would
             // type over the seed: the caret goes after it once the box has
-            // made its selection. (A selection binding would put the box's
-            // own step on the window's undo stack, ahead of the toast's.)
-            DispatchQueue.main.async { Self.moveCaretToEnd() }
+            // the keyboard. (A selection binding would put the box's own step
+            // on the window's undo stack, ahead of the toast's.)
+            if fieldFocused { placeCaret() } else { caretAfterSeed = true }
+            fieldFocused = true
         }
+        .onChange(of: fieldFocused) { _, focused in
+            guard focused, caretAfterSeed else { return }
+            caretAfterSeed = false
+            // Now, or once the field editor has taken over on the next turn.
+            if !placeCaret() { DispatchQueue.main.async { placeCaret() } }
+        }
+        .background { NXWindowReader(box: window) }
     }
 
     private var background: some View {
@@ -325,12 +336,14 @@ private struct NXDatePanel: View {
                             : "Set to \(when.description(now: now))")
     }
 
-    /// The caret after the type box's text, in the window whose field editor has it.
-    private static func moveCaretToEnd() {
-        let windows = NSApp.windows.filter(\.isKeyWindow) + NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
-        guard let editor = windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: \.isFieldEditor)
-        else { return }
+    /// The caret after the type box's text: the panel's window's field
+    /// editor, while it holds what's typed, so no other field's moves.
+    @discardableResult
+    private func placeCaret() -> Bool {
+        guard let editor = window.window?.firstResponder as? NSTextView, editor.isFieldEditor, editor.string == typed
+        else { return false }
         editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+        return true
     }
 
     private func applyTyped() {
@@ -550,4 +563,34 @@ private struct NXDatePanel: View {
 extension NX {
     /// The date panel's shadow, `0 24px 60px rgba(30,30,60,.2)`.
     static let panelShadow = dynamicAlpha(light: (0x1E1E3C, 0.2), dark: (0x000000, 0.6))
+}
+
+/// Holds a view's window, weakly, for what its SwiftUI needs of AppKit.
+final class NXWindowBox {
+    weak var window: NSWindow?
+}
+
+/// Reports the window it's drawn in into `box`.
+struct NXWindowReader: NSViewRepresentable {
+    let box: NXWindowBox
+
+    func makeNSView(context: Context) -> Reader {
+        let view = Reader()
+        view.box = box
+        return view
+    }
+
+    func updateNSView(_ nsView: Reader, context: Context) {
+        nsView.box = box
+        box.window = nsView.window
+    }
+
+    final class Reader: NSView {
+        var box: NXWindowBox?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            box?.window = window
+        }
+    }
 }
