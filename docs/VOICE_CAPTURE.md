@@ -283,9 +283,10 @@ sandbox container.
 For deterministic UI/lifecycle checks, **OpenlistVoiceFixture** instead supplies
 newline-separated tasks. It stays listening until Done/Return, then uses the
 normal completion and saving paths without microphone access, model downloads,
-or Apple Intelligence. A last line starting with `~` is still being said, as
-the card's caret line shows it; `OpenlistVoiceFixturePace` (seconds a word)
-says the lines a word at a time, with a moving level, for recordings. These
+or Apple Intelligence. On the Mac, a last line starting with `~` is still
+being said, as the card's caret line shows it, the level moves as if spoken,
+and `OpenlistVoiceFixturePace` (seconds a word) says the lines a word at a
+time, for recordings. These
 are honored only inside a Debug/Dev review session, and test UX and
 lifecycle, not recognition quality. On the Mac, `OpenlistOpenRoute=voice[:fn|shortcut|window|review|added|denied|settings]`
 opens the card on the artboard's tasks, and `OpenlistReviewScript`'s `voice
