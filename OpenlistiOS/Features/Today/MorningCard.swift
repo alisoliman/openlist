@@ -9,19 +9,13 @@ import SwiftUI
 /// day with open tasks planned for earlier days (`TodayTasks.leftovers`), a
 /// white card drops in under the day's events, "Good morning. 3 left from
 /// yesterday.", their titles, and two answers: Move all to today (one step,
-/// Undo in the tray; the titles move into Today's rows) or One by one (each
+/// Undo in the tray; the card collapses and the rows rise into Today) or One by one (each
 /// in turn in the date sheet). Shown once a day: answering it, or leaving
 /// Today, settles it until tomorrow. While it's up, the leftovers wait in it
 /// rather than in Today's rows.
 struct MorningCard: View {
     let leftovers: [Block]
     let now: Date
-    /// Move all's beat: the titles hand over to their rows, which come in
-    /// where they are.
-    var handsOver = false
-    /// Each title's middle in the window as it's laid out, for its row to
-    /// come from on Move all.
-    var titleMoved: (UUID, CGFloat) -> Void = { _, _ in }
     let moveAll: () -> Void
     let oneByOne: () -> Void
     @Environment(\.olStyle) private var style
@@ -41,8 +35,6 @@ struct MorningCard: View {
                         .font(.subheadline)
                         .foregroundStyle(OL.mutedStrong)
                         .lineLimit(2)
-                        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midY }) { titleMoved(task.id, $0) }
-                        .opacity(handsOver ? 0 : 1)
                 }
                 if leftovers.count > 5 {
                     Text("and \(leftovers.count - 5) more")
