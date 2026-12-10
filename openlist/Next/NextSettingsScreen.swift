@@ -209,6 +209,7 @@ private struct NXSettingsGroups: View {
                     }
                     NXQuickCaptureSetting()
                     NXVoiceShortcutSetting()
+                    NXFnHoldSetting()
                     NXSettingToggle(label: "Save spoken tasks without review", hint: "",
                                     isOn: Binding(get: { settings.afterVoiceCapture == .saveAutomatically },
                                                   set: { settings.afterVoiceCapture = $0 ? .saveAutomatically : .reviewBeforeSaving }))
