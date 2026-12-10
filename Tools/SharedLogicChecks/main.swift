@@ -1313,6 +1313,42 @@ do {
     let task = try store.saveCapture(snapshot, destinationID: completed.listID)
     check(task.isFlagged && task.isStarred && task.priority == .none && task.listID == home.id, "saving a flagged capture flags the task, not a priority")
 
+    // MacNewTask's `#home`: a `#word` is a label when one goes by that name,
+    // else the list of that name; `@` stays a list; without the labels
+    // given, every `#word` is a label, as before.
+    let hashed = CaptureParse("Call the landlord fri 10am #home", reference: saturday, lists: lists, labels: ["legal"])
+    check(hashed.listID == home.id && hashed.listName == "Home" && hashed.labels.isEmpty && hashed.title == "Call the landlord",
+          "#home names the Home list when no label is called home")
+    check(hashed.first(.list)?.raw == "#home" && hashed.chips(for: hashed.snapshot(), forToday: false, now: saturday).contains { $0.kind == .list },
+          "its token is the list's, and so is its chip")
+    let labelled = CaptureParse("File the deeds #home", reference: saturday, lists: lists, labels: ["Home"])
+    check(labelled.listID == nil && labelled.labels == ["home"], "a label called home keeps #home a label")
+    check(CaptureParse("Pack #travel @Home", lists: lists, labels: []).listID == home.id
+          && CaptureParse("Pack #travel @Home", lists: lists, labels: []).labels == ["travel"],
+          "an @ list comes first, and the # word stays a label beside it")
+    check(CaptureParse("Desk #home-office", lists: lists, labels: []).listID == office.id, "a list's spaces can be typed as -")
+    check(CaptureParse("Tidy #garage", lists: lists, labels: []).labels == ["garage"], "a # word naming no list is a new label")
+    check(CaptureParse("Call #home", lists: lists).listID == nil, "without the labels given, # is always a label")
+
+    // Where a capture goes in its list: the end, the start, or after a line.
+    let spots = store.createList(title: "Spots")
+    let one = try store.saveCapture(CaptureSnapshot(title: "One"), destinationID: spots.id)
+    let two = try store.saveCapture(CaptureSnapshot(title: "Two"), destinationID: spots.id)
+    let zero = try store.saveCapture(CaptureSnapshot(title: "Zero"), destinationID: spots.id, spot: .start)
+    let between = try store.saveCapture(CaptureSnapshot(title: "Between"), destinationID: spots.id, spot: .after(one.id))
+    check(store.children(of: nil, listID: spots.id).map(\.id) == [zero.id, one.id, between.id, two.id],
+          "a capture goes at the end, the start, or straight after a line")
+    let stray = try store.saveCapture(CaptureSnapshot(title: "Stray"), destinationID: spots.id, spot: .after(task.id))
+    check(store.children(of: nil, listID: spots.id).last?.id == stray.id, "after a line in another list, it goes at the end")
+    let child = store.insertChild(kind: .task, text: "Under one", of: one, at: .last)
+    let afterTree = try store.saveCapture(CaptureSnapshot(title: "After one's steps"), destinationID: spots.id, spot: .after(one.id))
+    check(afterTree.parentID == nil && child.parentID == one.id
+          && store.children(of: nil, listID: spots.id).map(\.id).prefix(3) == [zero.id, one.id, afterTree.id],
+          "after a line with steps, at its level, past its steps")
+    let empty = store.createList(title: "Empty")
+    let only = try store.saveCapture(CaptureSnapshot(title: "Only"), destinationID: empty.id, spot: .start)
+    check(store.children(of: nil, listID: empty.id).map(\.id) == [only.id], "the start of an empty list is its first line")
+
     let someday = CaptureParse("Learn the cello someday", reference: saturday).snapshot(dueToday: true)
     check(someday.isSomeday && someday.date == nil, "someday stays off today even where captures are due today")
     let cello = try store.saveCapture(someday, destinationID: home.id)
