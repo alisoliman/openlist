@@ -186,16 +186,6 @@ private struct TodayPage: View {
                 taskRows(run.main, slots: slots, day: day, lined: true)
                     .padding(.top, next == nil ? 18 : 16)
             }
-            // Beside the sidebar, a repeat finished today (gone on to its
-            // next day) stays on the page too, after the run.
-            if inPlace, padShowsDone, !additional.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(additional) { completion in
-                        TodaySavedCompletionRow(completion: completion, separator: .task(nested: false))
-                    }
-                }
-                .padding(.horizontal, OLMetrics.contentInset)
-            }
             if run.main.isEmpty, clear && !first && !loading {
                 Text(completedCount > 0 ? "All done for today." : "Nothing planned for today.")
                     .font(OLFont.note)
@@ -203,6 +193,19 @@ private struct TodayPage: View {
                     .padding(.horizontal, OLMetrics.contentInset)
                     .padding(.top, 20)
                     .accessibilityIdentifier("today.clear")
+            }
+            // Beside the sidebar, a repeat finished today (gone on to its
+            // next day) stays on the page too, after the run, lined as its
+            // rows are.
+            if inPlace, padShowsDone, !additional.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(additional.enumerated()), id: \.element.id) { index, completion in
+                        TodaySavedCompletionRow(completion: completion,
+                                                separator: index == 0 && run.main.isEmpty ? .none : .task(nested: false))
+                    }
+                }
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, run.main.isEmpty ? 12 : 0)
             }
             if !run.tonight.isEmpty {
                 OLQuietHeader("Tonight", symbol: "moon")
@@ -227,7 +230,8 @@ private struct TodayPage: View {
         // sections under its run (Tonight, Done today) close up in step
         // with the rows inside it, never ahead of them, so nothing is drawn
         // over anything (PLAN.md, "Lists never jump").
-        .animation(style.fading(OLStyle.snappy), value: (run.main + run.tonight + rows.doneToday).map(\.id))
+        .animation(style.fading(OLStyle.snappy),
+                   value: (run.main + run.tonight + rows.doneToday).map(\.id) + additional.map(\.id))
         // Beside the sidebar a row done stays where it was (`Pad`).
         .environment(\.olDoneStaysInPlace, inPlace && padShowsDone)
         .olSelectionScope(PhoneRoute.today.screenIdentifier)
