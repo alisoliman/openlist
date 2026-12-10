@@ -1162,6 +1162,16 @@ check(store.children(of: chipped.id, listID: home.id).count == stepsShared, "and
 mainForUndo.undoManager?.redo()
 check(store.children(of: chipped.id, listID: home.id).count == stepsShared + 1, "Redo puts it back from there too")
 mainForUndo.removeChildWindow(popoverForUndo)
+// A sheet keeps its own, so ⌘Z in it never reaches past the modal.
+let sheetForUndo = offscreenWindow()
+mainForUndo.orderFront(nil)
+mainForUndo.beginSheet(sheetForUndo)
+spin(0.1)
+if sheetForUndo.sheetParent === mainForUndo {
+    check(sheetForUndo.undoManager !== workbench.sharedUndo, "a sheet over a sharing window keeps its own Undo")
+}
+mainForUndo.endSheet(sheetForUndo)
+mainForUndo.orderOut(nil)
 workbench.undoManager = undoManager
 
 // The card's size: the design's 460 inside 24pt sides, narrower in a narrow window.
@@ -1253,5 +1263,10 @@ paletteEnv.workbench.focusID = cleaning.id
 let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
 check(openActions.contains(.action(.changeDate)) && openActions.contains(.action(.planToday))
       && openActions.contains(.action(.moveToList)), "and an open one all three")
+
+// A list page's document undoes into the workbench's, whatever window is key.
+let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id), sorting: .manual, env: paletteEnv)
+check(pageEditor.windowUndoManager() === paletteEnv.workbench.undoManager && paletteEnv.workbench.undoManager === paletteEnv.workbench.sharedUndo,
+      "a list page's edits go onto the app's one Undo, not the key window's")
 
 print("✅ \(checks) Mac 2030 checks passed")

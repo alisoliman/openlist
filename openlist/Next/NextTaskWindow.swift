@@ -30,7 +30,6 @@ struct NXTaskWindow: View {
                     .padding(.bottom, 20)
                     .padding(.horizontal, NXDetailsMetrics.side)
                     .overlay { NXDatePanelLayer(taskWindowID: task.id) }
-                    .background { NXTaskWindowKeys(taskID: task.id) }
                     .navigationTitle(task.displayTitle)
             } else {
                 NXCentredEmpty(icon: "checklist", title: "This task is gone",
@@ -40,6 +39,9 @@ struct NXTaskWindow: View {
             }
         }
         .frame(minWidth: 420, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity, alignment: .top)
+        // Its keys and its share of the one Undo, whether the task is there
+        // or already in Trash as the window's restored.
+        .background { taskID.map { NXTaskWindowKeys(taskID: $0) } }
         .background(NX.card)
         .environment(\.nextLibrary, library)
         .environment(\.nextStyle, style)
@@ -153,7 +155,7 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
 
 /// The app's one Undo in every window that shows the library: a window
 /// given the workbench's manager returns it as its own, and so do the
-/// sheets and popovers over it. Edit ▸ Undo and ⌘Z then undo from it in any
+/// popovers shown from it. Edit ▸ Undo and ⌘Z then undo from it in any
 /// of them, with its titles and state; a field's typing goes onto it too,
 /// on top, so it's taken back first while the field is written; and closing
 /// a window loses nothing. SwiftUI's windows keep the undo manager AppKit
@@ -168,13 +170,15 @@ enum NXSharedUndo {
         install()
     }
 
-    /// The manager `window` shares, its own or the window it's shown over.
+    /// The manager `window` shares, its own or that of the window a popover
+    /// or child window is shown from. A sheet or a file panel keeps its own,
+    /// so ⌘Z in it never reaches past the modal.
     static func manager(for window: NSWindow) -> UndoManager? {
         var current: NSWindow? = window
         var depth = 0
         while let candidate = current, depth < 8 {
             if let manager = objc_getAssociatedObject(candidate, key) as? UndoManager { return manager }
-            current = candidate.sheetParent ?? candidate.parent
+            current = candidate.parent
             depth += 1
         }
         return nil
@@ -189,9 +193,10 @@ enum NXSharedUndo {
         guard let method = class_getInstanceMethod(NSWindow.self, selector) else { return }
         typealias Getter = @convention(c) (NSWindow, Selector) -> UndoManager?
         let original = unsafeBitCast(method_getImplementation(method), to: Getter.self)
-        // AppKit asks for it on the main thread, as it does for every window.
+        // AppKit asks on the main thread; anywhere else the window answers as before.
         let replacement: @convention(block) (NSWindow) -> UndoManager? = { window in
-            MainActor.assumeIsolated { manager(for: window) } ?? original(window, selector)
+            guard Thread.isMainThread else { return original(window, selector) }
+            return MainActor.assumeIsolated { manager(for: window) } ?? original(window, selector)
         }
         method_setImplementation(method, imp_implementationWithBlock(replacement))
     }

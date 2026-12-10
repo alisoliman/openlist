@@ -1448,8 +1448,8 @@ final class OutlineEditor {
 
     private var undoManager: UndoManager? { windowUndoManager() }
 
-    /// The window's undo manager. Checks, which have no key window, stand in
-    /// one of their own.
+    /// Where the document's edits are undone: the app's one Undo, as the list
+    /// page sets it, else the key window's. Checks stand in one of their own.
     @ObservationIgnored var windowUndoManager: () -> UndoManager? = { NSApp?.keyWindow?.undoManager }
 
     /// The pasteboard ⌘V reads Openlist content from. Checks stand in one of

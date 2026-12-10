@@ -31,6 +31,17 @@ struct NXDocumentOutline: View {
     }
 }
 
+extension OutlineEditor {
+    /// A list page's editor: its edits go onto the app's one Undo, whichever
+    /// window has the keys as a line commits, or none (`NXSharedUndo`).
+    static func forPage(document: DocumentContext, sorting: ListSorting, env: AppEnvironment) -> OutlineEditor {
+        let editor = OutlineEditor(env: env, document: document, sorting: sorting)
+        let workbench = env.workbench
+        editor.windowUndoManager = { [weak workbench] in workbench?.undoManager }
+        return editor
+    }
+}
+
 private struct NXDocumentLines: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -52,7 +63,7 @@ private struct NXDocumentLines: View {
         let document = DocumentContext(listID: list.id)
         // SwiftUI keeps the first editor for the view's lifetime and drops the
         // one built on each later init. Building one only assigns its inputs.
-        _editor = State(initialValue: OutlineEditor(env: env, document: document, sorting: list.sorting))
+        _editor = State(initialValue: OutlineEditor.forPage(document: document, sorting: list.sorting, env: env))
         _fetched = OutlineEditor.blocksQuery(for: document)
     }
 

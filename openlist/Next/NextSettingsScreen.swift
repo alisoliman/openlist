@@ -123,15 +123,25 @@ struct NextSettingsWindow: View {
 }
 
 /// The window without its title bar: its traffic lights sit over the
-/// sidebar, as the design draws them.
+/// sidebar, as the design draws them. It undoes from the app's one Undo
+/// (`NXSharedUndo`), so ⌘Z takes back a label changed in its Labels pane.
 private struct NXSettingsWindowChrome: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Probe() }
+    @Environment(AppEnvironment.self) private var env
+
+    func makeNSView(context: Context) -> NSView {
+        let probe = Probe()
+        probe.sharedUndo = env.workbench.sharedUndo
+        return probe
+    }
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class Probe: NSView {
+        weak var sharedUndo: UndoManager?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
+            if let sharedUndo { NXSharedUndo.share(sharedUndo, with: window) }
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.styleMask.insert(.fullSizeContentView)
