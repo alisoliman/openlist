@@ -783,7 +783,9 @@ final class Workbench {
                                   dwell: dwell, batch: batch)
         withAnimation(NXMotion.state(style)) { tray = message }
         trayTask?.cancel()
-        guard !trayHeld else { return }
+        // The hold was the toast's this one replaces (its Undo, taken under
+        // the pointer): a new message counts down from the start.
+        trayHeld = false
         // A dwell of its own is exact (the date toast's 4 s); the Undo
         // window's waits out the tray's arrival too.
         dismissTray(message.id, after: dwell ?? style.dwell + 0.3)
@@ -792,13 +794,14 @@ final class Workbench {
     /// The pointer came onto the tray or left it. On it, the tray stays;
     /// leaving starts its countdown over, so a reach for Undo late in the
     /// countdown never finds it gone.
-    func holdTray(_ hovering: Bool) {
+    func holdTray(_ hovering: Bool, for id: TrayMessage.ID) {
         // Off the tray it's never held, with a tray up or none.
         guard let message = tray else {
             if !hovering { trayHeld = false }
             return
         }
-        guard hovering != trayHeld else { return }
+        // A toast on its way out speaks for itself, not the one now up.
+        guard message.id == id, hovering != trayHeld else { return }
         trayHeld = hovering
         trayTask?.cancel()
         if !hovering { dismissTray(message.id, after: message.dwell ?? style.dwell + 0.3) }

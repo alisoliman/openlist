@@ -148,9 +148,9 @@ struct NXTray: View {
         .frame(minHeight: 48)
         .padding(.leading, 18)
         .padding(.trailing, undoes || message.destination != nil ? 6 : 18)
-        .onHover { workbench.holdTray($0) }
+        .onHover { workbench.holdTray($0, for: message.id) }
         // Replaced by the selection bar under the pointer, it hears no exit.
-        .onDisappear { workbench.holdTray(false) }
+        .onDisappear { workbench.holdTray(false, for: message.id) }
         .onAppear { undid = live }
         .onChange(of: live) { _, now in if current { undid = now } }
         .environment(\.colorScheme, .dark)

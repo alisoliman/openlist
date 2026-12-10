@@ -208,7 +208,7 @@ check(calendar.isDateInToday(timed.dueDate!) && workbench.tray?.text.hasPrefix("
 // Held under the pointer as Undo takes it, the toast holds nothing after it.
 workbench.separateUndoStep()
 workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
-workbench.holdTray(true)
+workbench.holdTray(true, for: workbench.tray!.id)
 check(workbench.trayHeld, "a toast under the pointer is held")
 undoManager.undo()
 spin(0.05)
@@ -216,8 +216,36 @@ check(workbench.tray == nil && !workbench.trayHeld, "and Undo, taking it, lets g
 workbench.showTray("Next", icon: "calendar", dwell: 0.1)
 spin(0.4)
 check(workbench.tray == nil, "so the next toast goes by itself")
-workbench.holdTray(false)
+workbench.holdTray(false, for: UUID())
 check(!workbench.trayHeld, "and the pointer leaving with no toast up holds nothing")
+// Any other toast held as its Undo comes: the "Undid" that replaces it,
+// in its place under the pointer, counts down from the start.
+workbench.separateUndoStep()
+workbench.star([timed.id])
+check(workbench.tray?.undoable == true && workbench.tray?.dwell == nil, "a flag's toast is the Undo window's")
+workbench.holdTray(true, for: workbench.tray!.id)
+undoManager.undo()
+spin(0.05)
+check(workbench.tray?.text.hasPrefix("Undid") == true && !workbench.trayHeld,
+      "and its Undo, taken under the pointer, says so with no hold left over")
+workbench.holdTray(true, for: workbench.tray!.id)
+workbench.showTray("Next", icon: "calendar", dwell: 0.1)
+check(!workbench.trayHeld, "a new message replacing a held toast isn't held")
+spin(0.4)
+check(workbench.tray == nil, "and goes by itself")
+// A toast fading out speaks only for itself: its exit leaves the one now up held.
+workbench.showTray("First", icon: "calendar", dwell: 5)
+let leaving = workbench.tray!.id
+workbench.dismissTray()
+workbench.showTray("Second", icon: "calendar", dwell: 5)
+let shown = workbench.tray!.id
+workbench.holdTray(true, for: shown)
+workbench.holdTray(false, for: leaving)
+check(workbench.trayHeld, "a leaving toast's exit doesn't let go of the toast under the pointer")
+workbench.holdTray(true, for: leaving)
+workbench.holdTray(false, for: shown)
+check(!workbench.trayHeld, "nor does it hold one, which the pointer leaving lets go")
+workbench.dismissTray()
 
 // MARK: - The date panel's keys
 
