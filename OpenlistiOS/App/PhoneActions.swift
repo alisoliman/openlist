@@ -817,8 +817,16 @@ final class PhoneActions {
             fail(failure())
             return false
         }
-        report(text, icon: icon, tone: tone, changes: changes)
-        return true
+        // Saved now, not left to a later autosave: an editor's edit
+        // (`undoableEditorEdit`'s appendBlock, setPlainText) doesn't save
+        // itself, and the app can be ended before an autosave comes.
+        saveIfNeeded()
+        return report(text, icon: icon, tone: tone, changes: changes)
+    }
+
+    /// Writes what's changed and not yet saved.
+    private func saveIfNeeded() {
+        if store.hasUnsavedChanges { store.save() }
     }
 
     /// An undo manager for a step made in parts over time (File all's
@@ -1143,6 +1151,8 @@ final class PhoneActions {
         store.withActivityBatch(UUID()) {
             while changes.canUndo { changes.undo() }
         }
+        // An editor's edit taken back doesn't save itself either.
+        saveIfNeeded()
         haptics.play(.soft)
         afterUndo?()
     }
