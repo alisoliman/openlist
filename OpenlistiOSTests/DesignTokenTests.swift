@@ -251,12 +251,18 @@ struct DesignTokenTests {
         }
     }
 
-    /// A calendar's chosen day keeps its white figures legible: 4.5:1 in
-    /// every scheme, with and without Increase Contrast.
-    @Test func aChosenDayKeepsItsFiguresLegible() {
+    /// A calendar's chosen day keeps its white figures legible, 4.5:1, and
+    /// as today's numeral and the arrows it holds 3:1 on the sheet's card;
+    /// Increase Contrast weakens neither.
+    @Test func aChosenDayKeepsItsFiguresAndArrowsLegible() {
+        let day = OL.Pair.chosenDay, card = OL.Pair.card
         for scheme in Self.schemes {
-            #expect(Self.contrast(0xFFFFFF, OL.Pair.chosenDay.hex(for: scheme)) >= 4.5)
-            #expect(Self.contrast(0xFFFFFF, OL.Pair.chosenDay.hex(for: scheme, contrast: .increased)) >= 4.5)
+            let onWhite = Self.contrast(0xFFFFFF, day.hex(for: scheme))
+            let onCard = Self.contrast(day.hex(for: scheme), card.hex(for: scheme))
+            let onWhiteIncreased = Self.contrast(0xFFFFFF, day.hex(for: scheme, contrast: .increased))
+            let onCardIncreased = Self.contrast(day.hex(for: scheme, contrast: .increased), card.hex(for: scheme, contrast: .increased))
+            #expect(onWhite >= 4.5 && onCard >= 3, "\(scheme)")
+            #expect(onWhiteIncreased >= onWhite && onCardIncreased >= onCard, "Increase Contrast weakens neither, \(scheme)")
         }
     }
 
