@@ -68,6 +68,8 @@ private struct TodayPage: View {
     @State private var arrivals: [UUID: Int] = [:]
     /// Move all's leftovers, held on the card while it collapses.
     @State private var leavingCard: [Block]?
+    /// The card's height as it stands, which Move all collapses from.
+    @State private var morningCardHeight: CGFloat?
     /// Move all's beat until the collapsed card goes, which leaving Today
     /// cancels.
     @State private var morningBeat: Task<Void, Never>?
@@ -143,12 +145,16 @@ private struct TodayPage: View {
                                 morningSettled = dayKey
                             })
                     // Move all collapses it into its top edge as the rows
-                    // below close up: clipped to its shrinking height (its
-                    // shadow's room while it stands), so nothing of it is
-                    // drawn over them; no second tap.
+                    // below close up: from its measured height to none
+                    // (a frame can't animate from its natural size), and
+                    // clipped to that from the start (while it stands, its
+                    // shadow has room), so nothing of it is drawn over them;
+                    // no second tap.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !collapsing { morningCardHeight = $0 } }
                     .opacity(collapsing ? 0 : 1)
-                    .frame(height: collapsing ? 0 : nil, alignment: .top)
-                    .clipShape(Rectangle().inset(by: collapsing ? 0 : -48))
+                    .frame(height: collapsing ? 0 : morningCardHeight, alignment: .top)
+                    .clipShape(collapsing ? AnyShape(Rectangle()) : AnyShape(Rectangle().inset(by: -64)))
                     .allowsHitTesting(!collapsing)
                     .padding(.top, collapsing ? 0 : 18)
                     // Drops in from the top.
@@ -249,7 +255,10 @@ private struct TodayPage: View {
                 store.moveLeftoversToToday(now: now, calendar: calendar, excluding: closing, undoManager: changes) > 0
             }
         }
-        morningSettled = dayKey
+        // The stored day is written after the card is held or answered on
+        // the page: its write carries no animation, and alone would drop
+        // the card at once.
+        defer { morningSettled = dayKey }
         guard !style.reduceMotion else {
             withAnimation(style.fading(OLStyle.smooth)) {
                 morningAnswered = dayKey
