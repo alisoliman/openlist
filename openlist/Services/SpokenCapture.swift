@@ -581,20 +581,20 @@ extension Store {
     /// task gets `labels` too (a label screen's own). A failure stops there,
     /// with the tasks before it saved and it and the rest returned unsaved.
     func saveSpokenTasks(_ tasks: [SpokenTask], destinationID: UUID?, undatedDay: Date? = nil,
-                         labels: [String] = []) -> SpokenSave {
+                         labels: [String] = [], calendar: Calendar = .current) -> SpokenSave {
         var result = SpokenSave()
         for (index, task) in tasks.enumerated() {
             let named = task.listID.flatMap { list(id: $0) }.flatMap { $0.isEffectivelyArchived ? nil : $0 }
             let destination = named?.id ?? destinationID
             var snapshot = task.snapshot
             if snapshot.date == nil, let undatedDay {
-                snapshot.date = Calendar.current.startOfDay(for: undatedDay)
+                snapshot.date = calendar.startOfDay(for: undatedDay)
                 snapshot.includesTime = false
             }
             for label in labels where !snapshot.labels.contains(label) { snapshot.labels.append(label) }
             let folded = (list(id: destination) ?? inboxList()).map { foldedSections(atEndOf: $0.id) } ?? []
             do {
-                result.saved.append(try saveCapture(snapshot, destinationID: destination))
+                result.saved.append(try saveCapture(snapshot, destinationID: destination, calendar: calendar))
                 result.opened += folded.filter { !$0.isCollapsed }.map(\.id)
             } catch {
                 result.unsaved = Array(tasks[index...])

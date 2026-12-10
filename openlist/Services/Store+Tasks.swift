@@ -128,13 +128,13 @@ extension Store {
 
     /// Gives the task a day (or a moment), or clears it. It is no longer
     /// Someday or an evening: `setWhen` sets those.
-    func setDueDate(_ date: Date?, includesTime: Bool = false, for block: Block) {
+    func setDueDate(_ date: Date?, includesTime: Bool = false, for block: Block, calendar: Calendar = .current) {
         let previousDue = block.dueDate, wasTimed = block.includesTime
         block.dueDate = date
         block.includesTime = date == nil ? false : includesTime
         block.somedayChosen = false
         block.eveningChosen = false
-        if date != nil { shiftReminder(on: block, fromDue: previousDue, timed: wasTimed) }
+        if date != nil { shiftReminder(on: block, fromDue: previousDue, timed: wasTimed, calendar: calendar) }
         block.touch()
 
         if date == nil {

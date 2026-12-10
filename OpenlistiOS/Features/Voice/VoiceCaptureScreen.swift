@@ -377,7 +377,7 @@ struct VoiceCaptureScreen: View {
         guard cards.contains(where: { $0.task != nil }) else { return close(added: false) }
         guard preview.beginAdding() else { return }
         let saved = VoicePreview.save(cards, into: env.store, destinationID: destination?.id,
-                                      undatedDay: request.defaultDay(now: env.now))
+                                      undatedDay: request.defaultDay(now: env.now), calendar: env.settings.calendar)
         guard saved.error == nil else {
             preview.addingFailed()
             saveError = "Couldn’t add “\(saved.unsavedTitle ?? "it")”. Try again."

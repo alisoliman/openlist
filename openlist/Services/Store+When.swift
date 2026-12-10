@@ -44,7 +44,10 @@ extension Store {
         }
         let today = calendar.startOfDay(for: now)
         let staysToday = when.day(calendar: calendar).map { $0 <= today } ?? false
-        if !staysToday, let selected = task.selectedForDay, calendar.startOfDay(for: selected) <= today {
+        if !when.hasDay {
+            // No day at all (none, or Someday): no pick for a day either.
+            task.selectedForDay = nil
+        } else if !staysToday, let selected = task.selectedForDay, calendar.startOfDay(for: selected) <= today {
             task.selectedForDay = nil
         }
         task.touch()

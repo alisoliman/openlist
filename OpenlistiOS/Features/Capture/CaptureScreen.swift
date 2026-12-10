@@ -468,7 +468,6 @@ struct CaptureScreen: View {
         }
     }
 
-    /// The date button's value: "Fri 25, 18:00", "Tonight", "Someday", "None".
     /// What Add would save has a day, or Someday: the date button is lit,
     /// and Clear date is offered.
     static func showsDate(_ snapshot: CaptureSnapshot) -> Bool {
@@ -576,7 +575,7 @@ struct CaptureScreen: View {
     /// Adds the tasks heard, each to the list it named or the one picked.
     private func addSpoken() {
         guard !spoken.isEmpty else { return }
-        let result = env.store.saveSpokenTasks(spoken, destinationID: destination?.id)
+        let result = env.store.saveSpokenTasks(spoken, destinationID: destination?.id, calendar: env.settings.calendar)
         spoken = result.unsaved
         if !result.saved.isEmpty { env.actions.reportCapture(result.saved) }
         guard result.error != nil else {
