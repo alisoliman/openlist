@@ -259,8 +259,8 @@ them.
   it. A when-date in the past is not red; Today shows it (morning prompt
   below) and its chip says "Yesterday"/the day in secondary ink.
 - **Deadline**: new `Block.deadline: Date?` (a day). Drawn with the flag
-  glyph, red when today or past ("Due today", "Due Mon"), else secondary.
-  The only red in a row.
+  glyph, always red ("Due today", "Due Mon", as MacList draws a future one
+  in red on its red wash). The only red in a row.
 - **Someday**: new `Block.isSomeday: Bool`. Setting it clears `dueDate`;
   setting a day clears it. Lists' "Someday" chip lists them.
 - **Tonight**: new `Block.isEvening: Bool`: the evening of its `dueDate`

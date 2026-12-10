@@ -470,7 +470,6 @@ private struct NXDatePanel: View {
     private func deadline(task: Block?, now: Date) -> some View {
         let picking = request.picksDeadline
         let day = task?.deadline
-        let urgent = day.map { TaskDeadline.isUrgent($0, now: now) } ?? false
         let value = picking ? "Pick a day" : day.map { TaskDeadline.label($0, now: now) } ?? "None"
         return HStack(spacing: 4) {
             Button { env.workbench.toggleDatePanelDeadline() } label: {
@@ -482,7 +481,7 @@ private struct NXDatePanel: View {
                     Text("Deadline").foregroundStyle(NX.ink)
                     Spacer()
                     Text(value)
-                        .foregroundStyle(picking ? NX.textSecondary : urgent ? NX.deadline : NX.textSecondary)
+                        .foregroundStyle(picking || day == nil ? NX.textSecondary : NX.deadline)
                         .contentTransition(NXMotion.number(style))
                 }
                 .font(.system(size: NXType.body))

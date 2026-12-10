@@ -766,13 +766,13 @@ struct NXTodayRow: View {
     @ViewBuilder private func meta(tools: Bool) -> some View {
         let done = task.isCompleted
         if !done, let deadline = task.deadline {
-            // The deadline: red when it's today or past, the only red in a row.
+            // The deadline: red, however far off, the only red in a row.
             HStack(spacing: 4) {
                 Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
                 Text(TaskDeadline.label(deadline, now: now)).contentTransition(NXMotion.number(style))
             }
             .font(.system(size: NXType.body))
-            .foregroundStyle(TaskDeadline.isUrgent(deadline, now: now) ? NX.deadline : NX.textSecondary)
+            .foregroundStyle(NX.deadline)
             .padding(.trailing, 4)
             .accessibilityElement(children: .combine)
         }

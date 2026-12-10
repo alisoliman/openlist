@@ -141,12 +141,12 @@ struct PhoneTaskRow: View {
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
                          showsStar: Bool = true, now: Date, calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
-        // A deadline is the row's one red, and wins its value: "⚑ Today",
-        // red once it's today or past (PLAN.md, "Deadline").
+        // A deadline is the row's one red, however far off, and wins its
+        // value: "⚑ Today", "⚑ Mon" (PLAN.md, "Deadline").
         if let deadline = task.deadline, !task.isCompleted, !closing {
             let label = TaskDeadline.label(deadline, now: now, calendar: calendar)
             let text = label.hasPrefix("Due ") ? String(label.dropFirst(4)).capitalizedFirst : label
-            return .deadline(text, isDue: TaskDeadline.isUrgent(deadline, now: now, calendar: calendar))
+            return .deadline(text)
         }
         if context == .calendar {
             guard !task.isCompleted || closing else { return nil }

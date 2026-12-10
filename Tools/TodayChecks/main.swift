@@ -38,8 +38,8 @@ check(parse("") == nil && parse("groceries") == nil, "nothing, or words that are
 check(parse("fri 3pm")?.description(now: wednesday) == "Friday 25 September, 15:00", "the understood line, as the design writes it")
 check(TaskWhen.evening(of: at(2026, 9, 23)).label(now: wednesday) == "Tonight", "a row's chip says Tonight")
 check(TaskWhen.day(at(2026, 9, 25), hour: 15).label(now: wednesday) == "Fri 25 · 15:00", "and a day with its time")
-check(TaskDeadline.label(at(2026, 9, 23), now: wednesday) == "Due today" && TaskDeadline.isUrgent(at(2026, 9, 22), now: wednesday)
-      && !TaskDeadline.isUrgent(at(2026, 9, 24), now: wednesday), "a deadline's words, red today or past")
+check(TaskDeadline.label(at(2026, 9, 23), now: wednesday) == "Due today" && TaskDeadline.label(at(2026, 9, 25), now: wednesday) == "Due Fri",
+      "a deadline's words")
 
 // MARK: - The app
 
