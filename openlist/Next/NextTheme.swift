@@ -22,7 +22,6 @@ enum NX {
     /// The inset sidebar card, white at 55% over the ground's lights.
     static let sidebar = dynamicAlpha(light: (0xFFFFFF, 0.55), dark: (0xFFFFFF, 0.06),
                                       increasedLight: (0xFFFFFF, 0.8), increasedDark: (0xFFFFFF, 0.1))
-    static let inspector = card
     static let surface = dynamic(light: 0xFFFFFF, dark: 0x1A1B1F, increasedLight: 0xFFFFFF, increasedDark: 0x222328)
     /// Hairlines: the ink at 7%, as the rows' rules.
     static let border = ink(0.07)

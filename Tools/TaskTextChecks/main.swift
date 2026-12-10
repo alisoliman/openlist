@@ -1,8 +1,8 @@
-// Checks the inspector's title and note text views (NXInspectorText): the
-// design's line boxes, a completed title's strike, the note's and the
-// title's keys, a title kept to one line, text at rest shown alone, and the
-// focus a view taken away gives back. Compiled against the real
-// openlist/Next/NextInspectorText.swift by Tools/run-inspector-text-checks.sh.
+// Checks the details card's title and note text views (NXTaskText, MacTask):
+// the design's line boxes, type and ink, a completed title's strike, the
+// note's and the title's keys, a title kept to one line, text at rest shown
+// alone, and the focus a view taken away gives back. Compiled against the
+// real openlist/Next/NextTaskText.swift by Tools/run-task-text-checks.sh.
 
 import AppKit
 import SwiftUI
@@ -31,27 +31,21 @@ MainActor.assumeIsolated {
     let host = NSView(frame: window.contentLayoutRect)
     window.contentView = host
 
-    @MainActor func view(_ role: NXInspectorText.Role, _ text: String = "", width: CGFloat = 300) -> NXInspectorTextView {
-        let view = NXInspectorTextView.make(role: role)
+    @MainActor func view(_ role: NXTaskText.Role, _ text: String = "", width: CGFloat = 300) -> NXTaskTextView {
+        let view = NXTaskTextView.make(role: role)
         view.show(text)
         view.frame = NSRect(x: 0, y: 0, width: width, height: view.height(fittingWidth: width))
         host.addSubview(view)
         return view
     }
 
-    // One line in its box, and each more a box further down: 13.5/1.6 for
-    // the note, 20/1.25 for the title, and the page's 14.5/1.65 note.
-    let sizes: [(role: NXInspectorText.Role, large: Bool, box: CGFloat)] = [
-        (.note, false, 13.5 * 1.6), (.title, false, 20 * 1.25), (.note, true, 14.5 * 1.65),
-    ]
-    for (role, large, box) in sizes {
-        let name = large ? "page \(role)" : "\(role)"
-        func make() -> NXInspectorTextView {
-            let view = NXInspectorTextView.make(role: role)
-            if large { view.setSize(large: true, serif: false) }
-            return view
-        }
-        check(close(NXInspectorTextView.metrics(role, large: large).lineBox, box), "\(name) line box")
+    // One line in its box, and each more a box further down: MacTask's
+    // 15/1.6 for the note and 26/1.2 for the title.
+    let sizes: [(role: NXTaskText.Role, box: CGFloat)] = [(.note, 15 * 1.6), (.title, 26 * 1.2)]
+    for (role, box) in sizes {
+        let name = "\(role)"
+        func make() -> NXTaskTextView { NXTaskTextView.make(role: role) }
+        check(close(NXTaskTextView.metrics(role).lineBox, box), "\(name) line box")
         for count in 1...4 {
             let text = Array(repeating: "Hg", count: count).joined(separator: "\n")
             let lines = make()
@@ -59,7 +53,7 @@ MainActor.assumeIsolated {
             let height = lines.height(fittingWidth: 300)
             check(close(height, CGFloat(count) * box), "\(count) \(name) lines stand \(count) boxes", "\(height) against \(CGFloat(count) * box)")
         }
-        // A line wrapped at the panel's width falls on the same pitch.
+        // A line wrapped at the card's width falls on the same pitch.
         let long = make()
         long.show(String(repeating: "Wrapped words go on ", count: 8))
         let height = long.height(fittingWidth: 180)
@@ -67,6 +61,16 @@ MainActor.assumeIsolated {
         check(lines >= 2 && close(lines, lines.rounded()), "wrapped \(name) lines fall on its pitch", "\(height)")
         check(close(make().height(fittingWidth: 300), box), "an empty \(name) is one box tall")
     }
+    // The title's 700 at −0.02em, and the note's strong secondary ink, as MacTask sets them.
+    let titleFont = NXTaskTextView.metrics(.title).font
+    check(titleFont.pointSize == 26 && NSFontManager.shared.weight(of: titleFont) >= 9, "the title is 700 26", "\(titleFont)")
+    check(close(NXTaskTextView.metrics(.title).attributes[.kern] as? CGFloat ?? 0, -0.52), "the title is set at −0.02em")
+    check((NXTaskTextView.metrics(.note).attributes[.foregroundColor] as? NSColor) === NXEditor.strongInk
+          && NXTaskTextView.metrics(.note).font.pointSize == 15, "the note is 15 in the strong secondary ink")
+    var strong: NSColor?
+    NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { strong = NXEditor.strongInk.usingColorSpace(.sRGB) }
+    check(strong.map { Int(($0.redComponent * 255).rounded()) == 0x3A && Int(($0.blueComponent * 255).rounded()) == 0x42 } == true,
+          "which is #3A3C42 on light paper")
 
     // A completed task's title: grey and struck, what's typed too.
     let title = view(.title, "Buy milk")
@@ -87,7 +91,7 @@ MainActor.assumeIsolated {
 
     // The title stays one line: every break finishes it, and typed, pasted
     // or dropped breaks become spaces.
-    check(NXInspectorTextView.oneLine("a\r\nb\nc\rd\u{2028}e") == "a b c d e", "each break is a space, \\r\\n one")
+    check(NXTaskTextView.oneLine("a\r\nb\nc\rd\u{2028}e") == "a b c d e", "each break is a space, \\r\\n one")
     for selector in [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
                      #selector(NSResponder.insertLineBreak(_:)), #selector(NSResponder.insertParagraphSeparator(_:))] {
         check(window.makeFirstResponder(title), "the title takes the keyboard")
@@ -100,7 +104,7 @@ MainActor.assumeIsolated {
     title.setSelectedRange(NSRange(location: title.string.utf16.count, length: 0))
     title.insertText(" and\neggs", replacementRange: NSRange(location: NSNotFound, length: 0))
     check(title.string == "Buy milk and eggs", "typed breaks become spaces", title.string)
-    let board = NSPasteboard(name: NSPasteboard.Name("InspectorTextChecks-\(UUID().uuidString)"))
+    let board = NSPasteboard(name: NSPasteboard.Name("TaskTextChecks-\(UUID().uuidString)"))
     board.clearContents()
     board.setString(" bread\nbutter\r\njam", forType: .string)
     title.setSelectedRange(NSRange(location: title.string.utf16.count, length: 0))
@@ -135,7 +139,7 @@ MainActor.assumeIsolated {
     check(window.firstResponder !== note, "Esc finishes the note")
     settle()
     check(focus == [true, false], "the note says it let the keyboard go", "\(focus)")
-    check(note.acceptableDragTypes.isEmpty, "a drop on the note at rest is the panel's")
+    check(note.acceptableDragTypes.isEmpty, "a drop on the note at rest is the card's")
     for (flags, code) in [(NSEvent.ModifierFlags.command, UInt16(36)), (.command, 76)] {
         check(window.makeFirstResponder(note), "the note takes the keyboard for ⌘Return")
         let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
@@ -197,22 +201,22 @@ MainActor.assumeIsolated {
     window.makeFirstResponder(nil)
     check(window.undoManager?.canUndo == false, "finishing the note leaves no typing to undo")
 
-    // Taken away while written, as the panel moves on, its typing goes too.
+    // Taken away while written, as the card moves on, its typing goes too.
     let dropped = view(.title)
     check(window.makeFirstResponder(dropped), "a fresh title takes the keyboard")
     dropped.insertText("typed", replacementRange: NSRange(location: NSNotFound, length: 0))
     settle()
     dropped.removeFromSuperview()
     check(window.undoManager?.canUndo == true, "typing outlives a view taken away")
-    NXInspectorText.dismantleNSView(dropped, coordinator: NXInspectorText.Coordinator())
+    NXTaskText.dismantleNSView(dropped, coordinator: NXTaskText.Coordinator())
     check(window.undoManager?.canUndo == false, "a view taken away leaves no typing to undo")
 
-    // Hosted as the panel hosts it: typing reaches the draft, and the view
+    // Hosted as the card hosts it: typing reaches the draft, and the view
     // stands its lines' boxes tall.
     let box = Box()
     box.text = "One\nTwo"
-    let fields = NXInspectorFields()
-    let hosting = NSHostingView(rootView: NXInspectorText(role: .note, text: Binding(get: { box.text }, set: { box.text = $0 }),
+    let fields = NXTaskFields()
+    let hosting = NSHostingView(rootView: NXTaskText(role: .note, text: Binding(get: { box.text }, set: { box.text = $0 }),
                                                           caretColor: .systemPurple, fields: fields, onFocus: { _ in })
                                     .frame(width: 300))
     hosting.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
@@ -220,21 +224,21 @@ MainActor.assumeIsolated {
     hosting.layoutSubtreeIfNeeded()
     let hostedHeight = hosting.fittingSize.height
     // Laid out on the display's pixels, which round it up a fraction of a point.
-    check(hostedHeight >= 2 * 13.5 * 1.6 && hostedHeight - 2 * 13.5 * 1.6 < 1, "a hosted two-line note stands two boxes tall", "\(hostedHeight)")
+    check(hostedHeight >= 2 * 15 * 1.6 && hostedHeight - 2 * 15 * 1.6 < 1, "a hosted two-line note stands two boxes tall", "\(hostedHeight)")
     fields.write(.note)
-    let hosted = window.firstResponder as? NXInspectorTextView
+    let hosted = window.firstResponder as? NXTaskTextView
     check(hosted?.string == "One\nTwo" && hosted?.selectedRange().location == 7, "the note takes the caret at its end")
     hosted?.insertText("!", replacementRange: NSRange(location: NSNotFound, length: 0))
     check(box.text == "One\nTwo!", "typing reaches the draft", box.text)
     window.makeFirstResponder(nil)
 
-    // Taken away while written, as the panel's title is for another task,
+    // Taken away while written, as the card's title is for another task,
     // the view says it let the keyboard go, unless the one in its place has
     // it by then.
     var titleFocus: [Bool] = []
-    let titleFields = NXInspectorFields()
+    let titleFields = NXTaskFields()
     let titleView = { (key: Int) in
-        AnyView(NXInspectorText(role: .title, text: .constant("Task \(key)"), caretColor: .systemPurple, fields: titleFields,
+        AnyView(NXTaskText(role: .title, text: .constant("Task \(key)"), caretColor: .systemPurple, fields: titleFields,
                                 onFocus: { titleFocus.append($0) })
             .id(key)
             .frame(width: 300))
@@ -252,19 +256,19 @@ MainActor.assumeIsolated {
     check(titleFocus == [true, false], "a title taken away while written says it let go", "\(titleFocus)")
     titleFields.write(.title)
     settle()
-    check((window.firstResponder as? NXInspectorTextView)?.string == "Task 2" && titleFocus == [true, false, true],
+    check((window.firstResponder as? NXTaskTextView)?.string == "Task 2" && titleFocus == [true, false, true],
           "the title in its place takes the keyboard", "\(titleFocus)")
     swapping.rootView = titleView(3)
     swapping.layoutSubtreeIfNeeded()
     titleFields.write(.title)
     settle()
-    check((window.firstResponder as? NXInspectorTextView)?.string == "Task 3" && titleFocus.last == true
+    check((window.firstResponder as? NXTaskTextView)?.string == "Task 3" && titleFocus.last == true
             && titleFocus.count == 4, "one taken away doesn't take the focus from the one in its place", "\(titleFocus)")
     window.makeFirstResponder(nil)
 
     // MARK: The note as a document
 
-    func hidden(_ view: NXInspectorTextView, _ piece: String, nth: Int = 0) -> Bool {
+    func hidden(_ view: NXTaskTextView, _ piece: String, nth: Int = 0) -> Bool {
         let source = view.string as NSString
         var range = NSRange(location: 0, length: 0), from = 0
         for _ in 0...nth {
@@ -278,7 +282,7 @@ MainActor.assumeIsolated {
         }
         return all
     }
-    func caret(_ view: NXInspectorTextView, at location: Int) {
+    func caret(_ view: NXTaskTextView, at location: Int) {
         view.setSelectedRange(NSRange(location: location, length: 0))
         view.selectionDidChangeInNote()
     }
@@ -320,7 +324,7 @@ MainActor.assumeIsolated {
     boxes.onCommit = { commits += 1 }
     boxes.toggleBox(at: 0)
     check(boxes.string == "- [x] Pay\n- [x] Book" && commits == 1, "a box at rest ticks and saves", boxes.string)
-    func wordsWidth(_ view: NXInspectorTextView, _ piece: String) -> CGFloat {
+    func wordsWidth(_ view: NXTaskTextView, _ piece: String) -> CGFloat {
         guard let layout = view.layoutManager, let container = view.textContainer else { return 0 }
         layout.ensureLayout(for: container)
         let range = (view.string as NSString).range(of: piece)
@@ -388,7 +392,7 @@ MainActor.assumeIsolated {
     check(window.makeFirstResponder(words), "the note takes the keyboard to be linked")
     let hotel = (words.string as NSString).range(of: "Fujiya Hotel")
     words.setSelectedRange(hotel)
-    let linkBoard = NSPasteboard(name: NSPasteboard.Name("InspectorTextChecks-link-\(UUID().uuidString)"))
+    let linkBoard = NSPasteboard(name: NSPasteboard.Name("TaskTextChecks-link-\(UUID().uuidString)"))
     linkBoard.clearContents()
     linkBoard.setString("https://www.fujiyahotel.jp/en/", forType: .string)
     check(words.readSelection(from: linkBoard, type: .string), "an address pasted over words is taken")
@@ -426,5 +430,5 @@ MainActor.assumeIsolated {
     window.makeFirstResponder(nil)
 }
 
-print(failures == 0 ? "✅ \(checks) inspector text checks passed" : "❌ \(failures)/\(checks) failed")
+print(failures == 0 ? "✅ \(checks) task text checks passed" : "❌ \(failures)/\(checks) failed")
 exit(failures == 0 ? 0 : 1)

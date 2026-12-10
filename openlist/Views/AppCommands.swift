@@ -193,23 +193,22 @@ struct AppCommands: Commands {
                 .keyboardShortcut("d", modifiers: .command)
                 .disabled(targets.isEmpty)
             // ⌘↩ finishes a note being written in the list document or the
-            // inspector, as the design's does. A disabled item leaves the key
-            // to the note, where an enabled one would take it first.
+            // details, as the design's does. A disabled item leaves the key
+            // to the note, where an enabled one would take it first. On the
+            // task the details card shows, ⌘↩ completes it (`NextKeyHandler`).
             Button("Open Details") { env.send(.openDetails) }
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(single == nil || env.workbench.isWritingInspectorNote)
+                .disabled(single == nil || env.workbench.isWritingDetailsNote)
             // The note is written in the details: ⇧↩ from a row or a line
             // being written, which can't be a key here, as a menu would take
             // it from every text field.
             Button(single.map { $0.note.isEmpty } ?? true ? "Add Note" : "Edit Note") {
                 if let single { env.workbench.writeNote(single.id) }
             }
-                .disabled(single == nil || keepsCapture || env.workbench.isWritingInspectorNote)
-            // The open task over the whole main pane, and back beside the
-            // screen; with none open, the one target opens there.
-            Button(env.workbench.isTaskPageOpen ? "Collapse Details" : "Expand Details") {
-                if env.workbench.inspectedTaskID == nil, let single { env.workbench.inspect(single.id) }
-                env.workbench.toggleTaskPage()
+                .disabled(single == nil || keepsCapture || env.workbench.isWritingDetailsNote)
+            // The task the details show, or the one target, in a window of its own.
+            Button("Open in New Window") {
+                if let id = env.workbench.inspectedTaskID ?? single?.id { env.workbench.openInWindow(id) }
             }
                 .keyboardShortcut(.return, modifiers: [.command, .shift])
                 .disabled(!env.isMainWindowKey || keepsCapture || (env.workbench.inspectedTaskID == nil && single == nil))
@@ -340,10 +339,9 @@ struct AppCommands: Commands {
 
             Divider()
 
-            // The task opened out as a page goes back beside its screen first.
-            Button("Back") { besideCapture { env.workbench.goBack() } }
+            Button("Back") { besideCapture { env.navigator.goBack() } }
                 .keyboardShortcut("[", modifiers: .command)
-                .disabled(waits || !env.workbench.canGoBack)
+                .disabled(waits || !env.navigator.canGoBack)
             Button("Forward") { besideCapture { env.navigator.goForward() } }
                 .keyboardShortcut("]", modifiers: .command)
                 .disabled(waits || !env.navigator.canGoForward)
@@ -363,15 +361,15 @@ struct AppCommands: Commands {
             }
                 .keyboardShortcut("s", modifiers: [.option, .command])
                 .disabled(waits)
-            // The details beside the screen, on the key the system gives an
-            // inspector (Keyboards › Standard keyboard shortcuts). Closed,
+            // The details card beside the screen, on the key the system gives
+            // an inspector (Keyboards › Standard keyboard shortcuts). Closed,
             // they open on the one target, as Task ▸ Open Details does.
             let showsDetails = env.workbench.inspectedTaskID != nil
             Button(showsDetails ? "Hide Details" : "Show Details") {
                 if env.workbench.inspectedTaskID == nil { env.send(.openDetails) } else { besideCapture { env.navigator.closeTask() } }
             }
                 .keyboardShortcut("i", modifiers: [.command, .option])
-                .disabled(showsDetails ? waits : single == nil || env.workbench.isWritingInspectorNote)
+                .disabled(showsDetails ? waits : single == nil || env.workbench.isWritingDetailsNote)
 
             Divider()
 
@@ -417,6 +415,7 @@ struct AppCommands: Commands {
     private func installOpeners() {
         env.openMainWindow = { [openWindow] in openWindow(id: WindowID.main) }
         env.showShortcuts = { [openWindow] in openWindow(id: WindowID.shortcuts) }
+        env.workbench.openTaskWindow = { [openWindow] in openWindow(id: WindowID.task, value: $0) }
     }
 
     /// What the Task menu acts on, only while the main window is key: the

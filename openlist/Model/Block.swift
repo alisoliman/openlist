@@ -77,7 +77,7 @@ final class Block {
     /// JSON-encoded `Recurrence`.
     var recurrenceData: Data?
     var labelIDs: [UUID] = []
-    /// Free-form note shown under the title in the list document and the inspector.
+    /// Free-form note shown under the title in the list document and the task's details.
     var note: String = ""
 
     /// Inert legacy queue payload, retained for CloudKit and backup compatibility.

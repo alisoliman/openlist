@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// A task's work history, from the inspector: its work sessions and each
+/// A task's work history, from its details' Planning menu: its work sessions and each
 /// time it was completed.
 struct CalendarHistoryView: View {
     let taskID: UUID
@@ -108,7 +108,7 @@ struct CalendarHistoryView: View {
 }
 
 /// Where a completed occurrence was planned, folded under the quiet chevron
-/// the inspector's disclosures use.
+/// the disclosures use.
 private struct PlannedIntervalsDisclosure: View {
     let intervals: [CompletionCalendarInterval]
     @State private var isExpanded = false

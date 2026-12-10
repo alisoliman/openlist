@@ -266,7 +266,7 @@ struct MenuBarView: View {
     }
 }
 
-/// A compact task row inside the menu bar popover, like the inspector's
+/// A compact task row inside the menu bar popover, like the details card's
 /// subtask rows, with the time and due chips rows show and the rows' density.
 struct MenuBarTaskRow: View {
     let block: Block
@@ -334,7 +334,7 @@ struct MenuBarTaskRow: View {
     }
 
     /// As a search hit opens a task: on its list's screen, the Inbox's being
-    /// triage, focused and in the inspector, over a window cleared for it.
+    /// triage, focused and in its details, over a window cleared for it.
     private func open() {
         openWindow(id: WindowID.main)
         NSApp.activate(ignoringOtherApps: true)

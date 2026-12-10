@@ -7,7 +7,7 @@ import SwiftData
 import SwiftUI
 
 /// The Schedule popover's Due tab: quick presets plus a calendar and optional
-/// time. Each change goes through the workbench, as the inspector's due pills
+/// time. Each change goes through the workbench, as the date panel's days
 /// do: one Undo step, with its tray.
 struct DueDatePicker: View {
     let block: Block
@@ -155,7 +155,7 @@ struct DueDatePicker: View {
 
     private var presets: some View {
         NXFlow(spacing: 4) {
-            // As the inspector's pills: a timed task keeps its time.
+            // As the date panel's days: a timed task keeps its time.
             presetPill("Today", symbol: "sun.max", detail: shortWeekday(0), day: day(0), isOn: isDue(day(0)) && !isTonight) {
                 env.workbench.schedule([block.id], offset: 0)
             }
@@ -180,7 +180,7 @@ struct DueDatePicker: View {
             // The Due row's None, as the design clears a date: a grey pill,
             // not the red it keeps for deleting things, on while there's none.
             let none = block.dueDate == nil
-            NXInspectorPill(isOn: none) {
+            NXPickerPill(isOn: none) {
                 typedPhrase = ""
                 env.workbench.schedule([block.id], offset: nil)
                 load()
@@ -198,7 +198,7 @@ struct DueDatePicker: View {
     private func presetPill(_ title: String, symbol: String, detail: String, day: Date?, isOn: Bool? = nil,
                             action: @escaping () -> Void) -> some View {
         let isOn = isOn ?? isDue(day)
-        return NXInspectorPill(isOn: isOn) {
+        return NXPickerPill(isOn: isOn) {
             // A day picked another way replaces the phrase typed for one.
             typedPhrase = ""
             action()

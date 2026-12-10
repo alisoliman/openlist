@@ -17,7 +17,7 @@ struct NXRowOptions {
     /// The group's heading is the star, as Today's Starred: rows don't repeat it.
     var starInHeading = false
     /// The most chips a row shows; the rest fold into a "+N" chip, whose
-    /// help and VoiceOver name them. The inspector shows them all.
+    /// help and VoiceOver name them. The details card shows them all.
     var maxChips = 3
     /// The clock the due and done-ago chips read. Screens on a timeline pass its
     /// date so rows refresh with it; nil reads the time when the row draws.
@@ -52,7 +52,8 @@ struct NextTaskRow: View {
             NXStrikeText(text: task.displayTitle,
                          struck: closing ?? task.isCompleted,
                          closing: closing != nil,
-                         dimmed: task.isCompleted && closing == nil)
+                         dimmed: task.isCompleted && closing == nil,
+                         weight: env.navigator.openTaskID == task.id ? .semibold : .regular)
                 // A glyph with no room after the last line takes the next.
                 .padding(.bottom, placement?.wraps == true ? NXNoteGlyph.linePitch : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -164,7 +165,8 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         let id = task.id
         let closing = workbench.closing[id]
         let flying = workbench.flying.contains(id)
-        let focused = workbench.focusID == id || env.navigator.openTaskID == id
+        let opened = env.navigator.openTaskID == id && !editing
+        let focused = workbench.focusID == id || opened
         let selected = workbench.selection.contains(id)
         let fresh = workbench.fresh.contains(id)
         let entering = fresh && !entered && entrance != nil
@@ -172,8 +174,8 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         let freshChip = workbench.freshChip.contains(id)
 
         HStack(alignment: .top, spacing: 0) {
-            if indent > 0 {
-                Color.clear.frame(width: indent, height: 1)
+            if indent > 0 || opened {
+                Color.clear.frame(width: indent + (opened ? NXListRowMetrics.openInset : 0), height: 1)
             }
             NXCheckbox(filled: task.isCompleted || closing != nil,
                        closing: closing, priority: task.priority, title: task.displayTitle) {
@@ -227,7 +229,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         // and the bars above them, and nothing moves as it comes and goes.
         .overlay(alignment: .topTrailing) {
             Button {
-                // The inspector takes the keys, not the line being written.
+                // The details take the keys, not the line being written.
                 NXDocumentEditing.end()
                 workbench.inspect(task.id)
             } label: {
@@ -268,15 +270,18 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             // follows the pointer at once. Each animation covers only its
             // colour, so a row that resizes in the same update never drags
             // its background.
-            let chosen = (focused || selected) && !editing
+            let chosen = (focused || selected) && !editing && !opened
             let highlight = editing ? NX.ink(0.035) : !chosen && (fresh || restored) ? NX.highlightFill : Color.clear
             let washes = hovering && hoverFill && !editing && !focused && !selected && !fresh && !restored
             ZStack {
                 shape.animation(NX.ease(editing ? 180 : 700)) { $0.foregroundStyle(highlight) }
                 shape.animation(NX.ease(120)) { $0.foregroundStyle(chosen ? style.selectedFill : .clear) }
                 shape.animation(NXMotion.hover) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
+                NXOpenRowBackground(radius: 9, shown: opened && !selected)
+                    .animation(NXMotion.state(style), value: opened)
             }
         }
+        .animation(NXMotion.state(style), value: opened)
         .contentShape(Rectangle())
         // rowIn: a freshly captured row slides down into place.
         .opacity(entering ? 0 : 1)
@@ -392,6 +397,8 @@ struct NXStrikeText: View {
     /// the secondary ink.
     var dimmedColor: Color = NX.ink(0.42)
     var strikeColor: Color = NX.ink(0.36)
+    /// 600 on a row whose details are open (MacTask).
+    var weight: Font.Weight = .regular
 
     var body: some View {
         // The design's 1.45 line height: the extra leading goes between lines
@@ -399,7 +406,7 @@ struct NXStrikeText: View {
         let line = NX.lineHeight(size)
         let leading = max(0, size * 1.45 - line)
         Text(text)
-            .font(.system(size: size))
+            .font(.system(size: size, weight: weight))
             .lineSpacing(leading)
             .foregroundStyle(dimmed ? dimmedColor : NX.ink)
             .fixedSize(horizontal: false, vertical: true)
@@ -442,6 +449,21 @@ struct NXStrikeText: View {
     private static var lineWidths: [LineWidthKey: CGFloat] = [:]
 }
 
+/// A row whose details are open beside the page (MacTask): white, ringed
+/// 1.5pt in the ink, fading in and out with the row's move.
+struct NXOpenRowBackground: View {
+    let radius: CGFloat
+    let shown: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        shape.fill(NX.rowRaised)
+            .overlay(shape.strokeBorder(NX.ink, lineWidth: 1.5))
+            .opacity(shown ? 1 : 0)
+            .accessibilityHidden(true)
+    }
+}
+
 /// The round checkbox with its pop, tick and completion ring.
 struct NXCheckbox: View {
     @Environment(\.nextStyle) private var style
@@ -453,10 +475,6 @@ struct NXCheckbox: View {
     /// Spoken with the action, e.g. "Complete Buy milk".
     var title = ""
     var size: CGFloat = 16
-    /// The list row's pop: the box grows at the dwell's start and the tick
-    /// springs in. Without it, as the design's inspector boxes, only the fill
-    /// fades, over a fixed 200ms, and the outline and tick change at once.
-    var pops = true
     var action: () -> Void
 
     var body: some View {
@@ -464,28 +482,23 @@ struct NXCheckbox: View {
             ZStack {
                 // The design's row box: its fill's `background 200*ms ease`, and
                 // its outline's `border-color 160ms ease` whatever the Motion
-                // setting. Its inspector boxes ease only the fill, `background
-                // 200ms ease`, also whatever the setting.
-                // A tick is the ink's, settling or done (Openlist 2030).
+                // setting. A tick is the ink's, settling or done (Openlist 2030).
                 Circle()
-                    .animation(pops ? NXMotion.state(style) : NX.ease(200)) {
+                    .animation(NXMotion.state(style)) {
                         $0.foregroundStyle(filled ? NX.ink : .clear)
                     }
                 Circle()
                     .strokeBorder(lineWidth: 1.5)
-                    .animation(pops ? NX.ease(160) : nil) {
+                    .animation(NX.ease(160)) {
                         $0.foregroundStyle(filled ? .clear : NX.openRing)
                     }
-                // The design's row tick: a 140ms fade and a 200ms spring, at
-                // those speeds whatever the Motion setting. Its inspector
-                // ticks show and go at once.
-                // On the accent while it settles, then on done's green.
+                // The design's row tick: a 140ms fade and a spring.
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.6, weight: .heavy))
                     .foregroundStyle(NX.onPrimary)
-                    .animation(pops ? NX.ease(140) : nil) { $0.opacity(filled ? 1 : 0) }
+                    .animation(NX.ease(140)) { $0.opacity(filled ? 1 : 0) }
                     // The tick springs in (`NXMotion.bouncy`), or fades with Reduce Motion.
-                    .animation(pops ? NXMotion.tick(style) : nil) { $0.scaleEffect(filled || !pops || !style.slides ? 1 : 0.3) }
+                    .animation(NXMotion.tick(style)) { $0.scaleEffect(filled || !style.slides ? 1 : 0.3) }
                     .accessibilityHidden(true)
             }
             .frame(width: size, height: size)
@@ -977,11 +990,16 @@ struct NXAddRow: View {
     private func open() { env.workbench.openCapture(listID: listID, forToday: forToday) }
 }
 
-/// Right-click actions for a row or the current selection.
+/// Right-click actions for a row or the current selection, and the details
+/// card's ⋯, which has no Open Details and adds its planning.
 struct NXTaskMenu: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     let ids: [UUID]
+    /// The details card's own menu, for the task it shows.
+    var inDetails = false
+    /// What the details card adds after Plan for Today and Find a Slot.
+    var planning: AnyView?
 
     var body: some View {
         let workbench = env.workbench
@@ -1009,12 +1027,13 @@ struct NXTaskMenu: View {
         Button("Due Tomorrow", systemImage: "sun.horizon") { workbench.schedule(ids, offset: 1) }
             .disabled(!schedules)
         // Both skip completed tasks, so they're off when every target is done,
-        // as the inspector's plan switch and Task ▸'s items are.
+        // as Task ▸'s items are.
         let plans = workbench.canPlan(tasks)
         Button("Plan for Today", systemImage: "calendar.badge.clock") { workbench.plan(ids) }
             .disabled(!plans)
         Button("Find a Slot", systemImage: "sparkles") { workbench.fit(ids) }
             .disabled(!plans)
+        if let planning { planning }
         // The one flag toggles, so it reads every target as Task ▸ does: all flagged unflags them.
         let unflags = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
         Button(unflags ? "Unflag" : "Flag", systemImage: unflags ? "flag.slash" : "flag") { workbench.star(ids) }
@@ -1026,7 +1045,9 @@ struct NXTaskMenu: View {
         }
         Divider()
         if ids.count == 1 {
-            Button("Open Details", systemImage: "sidebar.right") { workbench.inspect(ids[0]) }
+            if !inDetails {
+                Button("Open Details", systemImage: "sidebar.right") { workbench.inspect(ids[0]) }
+            }
             // Written in the details, never in the row.
             Button(tasks.first?.note.isEmpty == false ? "Edit Note" : "Add Note", systemImage: "text.alignleft") {
                 workbench.writeNote(ids[0])

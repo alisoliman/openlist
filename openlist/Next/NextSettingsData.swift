@@ -148,7 +148,7 @@ struct NXDataSettings: View {
         guard env.workbench.resetLibrary() else { return }
         // The page stays open: replacing the route with itself still clears
         // the selection of tasks that are gone, as the reset has closed the
-        // inspector. A list's or label's screen goes with them.
+        // details card. A list's or label's screen goes with them.
         switch env.navigator.route {
         case .list, .label: env.navigator.replace(with: .today)
         case let route: env.navigator.replace(with: route)
@@ -311,7 +311,7 @@ private struct LibraryRestorePreview: View {
             .padding(.vertical, 12)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NX.inspector, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(NX.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.border))
             Text("This replaces the library shown on this Mac with a local-only restored copy. It does not replace, reset or merge your iCloud library. Your original library and a recovery backup are kept.")
                 .font(.system(size: NXType.body))

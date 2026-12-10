@@ -5,7 +5,7 @@
 
 import Foundation
 
-/// Wording shared by rows, the tray and the inspector.
+/// Wording shared by rows, the tray and the details card.
 enum NXFormat {
     static var calendar: Calendar { Calendar.current }
 
@@ -69,7 +69,7 @@ enum NXFormat {
         MomentText.day(date, now: now, year: true)
     }
 
-    /// A day and time in the Due row's words, as the inspector's Reminder
+    /// A day and time in the Due row's words, as the details' reminder chip
     /// pill reads: "Fri 25 09:00", in a sentence "today 09:00".
     static func dueAndClock(_ date: Date, inSentence: Bool = false, now: Date = .now) -> String {
         MomentText.moment(date, year: false, inSentence: inSentence, now: now)

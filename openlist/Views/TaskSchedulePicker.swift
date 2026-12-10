@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One scheduling surface; switching sections never dismisses the popover or
 /// commits an untouched control. Edits go through the workbench, as the
-/// inspector's pills do. Like the design's cards, it fits what it shows, up
+/// details' chips do. Like the design's cards, it fits what it shows, up
 /// to a height past which the section scrolls.
 struct TaskSchedulePicker: View {
     let block: Block
@@ -60,7 +60,7 @@ struct TaskSchedulePicker: View {
                     .buttonStyle(NXPanelButtonStyle(kind: .secondary, size: .small))
             }
 
-            // The inspector rows' words, in their order.
+            // The schedule's words, in their order.
             let refusal = Self.dueRefusal(for: block)
             // Its own tabs, to VoiceOver too: each says whether it's the one
             // on show, and Due, off for a done task, says why.
@@ -122,5 +122,62 @@ struct TaskSchedulePicker: View {
             self.typedValue = nil
         }
         dismiss()
+    }
+}
+
+/// The schedule pickers' small toggle pills: a darker grey and ink words
+/// when on, faint grey when off. As the design's, they have no hover; only choosing one
+/// changes its fill.
+struct NXPickerPill<Label: View>: View {
+    @Environment(\.nextStyle) private var style
+    let isOn: Bool
+    var padding = EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8)
+    /// The label's line box, 12/1: the label is this tall, and text or a
+    /// symbol running taller overflows it evenly, as CSS lays out line-height 1.
+    /// A fixed box, not half-leading, as SF Symbols stand taller than the
+    /// design's icons.
+    var line: CGFloat = NXType.callout
+    let action: () -> Void
+    @ViewBuilder var label: () -> Label
+
+    var body: some View {
+        Button(action: action) {
+            label()
+                .font(.system(size: NXType.callout, weight: .medium))
+                .lineLimit(1)
+                .frame(height: line)
+                .padding(padding)
+                .modifier(NXPickerPillFade(isOn: isOn, on: (style.chosenText, style.chosenFill),
+                                              off: (NX.textSecondary, NX.ink(0.05))))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(NXPressStyle())
+    }
+}
+
+/// The design's pill `transition: background 140ms ease, color 140ms ease`:
+/// the text's and the fill's colours fade, while the label, and the width it
+/// takes, change at once, as CSS moves neither. The colours follow in a step
+/// of their own, since an animation scoped to them wouldn't reach the text.
+private struct NXPickerPillFade: ViewModifier {
+    let isOn: Bool
+    let on: (text: Color, fill: Color)
+    let off: (text: Color, fill: Color)
+    /// The colours shown, `isOn`'s once it has changed.
+    @State private var shown: Bool
+
+    init(isOn: Bool, on: (text: Color, fill: Color), off: (text: Color, fill: Color)) {
+        self.isOn = isOn
+        self.on = on
+        self.off = off
+        _shown = State(initialValue: isOn)
+    }
+
+    func body(content: Content) -> some View {
+        let colors = shown ? on : off
+        content
+            .foregroundStyle(colors.text)
+            .background(colors.fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .onChange(of: isOn) { _, now in withAnimation(NX.ease(140)) { shown = now } }
     }
 }

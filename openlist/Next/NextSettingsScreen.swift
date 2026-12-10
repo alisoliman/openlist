@@ -829,7 +829,7 @@ struct NXSettingDetail<Content: View>: View {
             .padding(.vertical, 4)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NX.inspector, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(NX.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.border))
             .padding(.horizontal, 14)
             .padding(.bottom, 14)

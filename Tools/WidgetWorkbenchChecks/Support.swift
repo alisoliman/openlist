@@ -21,6 +21,7 @@ nonisolated enum AppGroup {
 enum WindowID {
     static let main = "main"
     static let shortcuts = "shortcuts"
+    static let task = "task"
 }
 
 /// The MCP server needs its Swift package; the settings screen reads only this.

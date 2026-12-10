@@ -91,7 +91,7 @@ enum CalendarFreeTime {
         /// Which takes the first columns: 0 for work going on or paused, 1
         /// for meetings, 2 for tasks.
         let tier: Int
-        /// The task with the keyboard or open in the inspector, brought into
+        /// The task with the keyboard or open in its details, brought into
         /// view if it would be hidden.
         let focused: Bool
 

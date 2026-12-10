@@ -974,36 +974,6 @@ final class OutlineEditor {
         line?.stepBelow = undoStepName
     }
 
-    /// The inspector's Add subtask: a task line at the end of `taskID`'s
-    /// subtasks, which takes the caret. The task, and whatever folds it
-    /// away, open first so the new line shows. A task two levels deep
-    /// takes none, as the design's indent allows no deeper.
-    ///
-    /// As the design's, the line follows the last line under the task, at
-    /// that line's depth, as Return there would add it: a task whose last
-    /// subtask has one of its own gets another beside that one. It stays
-    /// within two levels, and under a task or list item.
-    func appendSubtask(to taskID: UUID) {
-        let current = blocks
-        guard let task = current.first(where: { $0.id == taskID }), task.isTask else { return }
-        let depth = BlockTree.ancestors(of: task, in: current).count
-        guard depth < OutlinePolicy.maximumDepth else { return }
-        unfold(toShow: taskID)
-        env.store.setCollapsed(false, for: task)
-        let lines = BlockTree.flatten(current, root: taskID, respectCollapse: false)
-        let lineByID = Dictionary(lines.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var last = lines.last
-        while let line = last, let parentID = line.block.parentID, parentID != taskID,
-              depth + 1 + line.depth > OutlinePolicy.maximumDepth
-                || lineByID[parentID].map({ !OutlinePolicy.nests($0.block.kind) }) ?? true {
-            last = lineByID[parentID]
-        }
-        addLine(covering: [taskID]) {
-            if let last { env.store.insertBlock(kind: .task, after: last.block) }
-            else { env.store.insertChild(kind: .task, of: task, at: .last) }
-        }
-    }
-
     /// Opens the tasks and headings that fold `id` away, and
     /// keeps the done top-level task it sits under on show.
     func unfold(toShow id: UUID) {
@@ -1984,7 +1954,7 @@ final class OutlineEditor {
     }
 
     func openTaskDidChange(_ openTaskID: UUID?) {
-        // Closing the inspector hands control back to the list.
+        // Closing the details hands control back to the list.
         if openTaskID == nil { env.activeDocument = document }
     }
 

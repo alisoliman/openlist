@@ -475,7 +475,7 @@ private struct NXDayColumn: View {
 
     /// The day's items, at their times, with what takes the first columns:
     /// the work going on or paused, then meetings, then tasks; the task with
-    /// the keyboard or open in the inspector is marked, to be brought into
+    /// the keyboard or open in its details is marked, to be brought into
     /// view if it's hidden.
     private func arrange() -> [CalendarFreeTime.DayItem] {
         let y = { (time: Date) in Double(top(time)) }

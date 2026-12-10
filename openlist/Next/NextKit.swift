@@ -284,39 +284,7 @@ struct NXKeycap: View {
     }
 }
 
-/// The design's 34×20 switch.
-struct NXToggle: View {
-    let isOn: Bool
-    /// What VoiceOver announces; the visible label sits beside the switch.
-    var label: String = ""
-    /// Held where it is by something else, as a task due today is on Today
-    /// whatever its switch says: On with a lock on its knob and its track a
-    /// step dimmer, so it reads as on and unavailable, never as Off, and a
-    /// click does nothing. VoiceOver hears it dimmed, with the hint saying why.
-    var locked = false
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) { NXSwitch(isOn: isOn, locked: locked) }
-        .buttonStyle(NXSwitchButtonStyle())
-        .disabled(locked)
-        .accessibilityLabel(label)
-        .accessibilityValue(isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
-    }
-}
-
-/// A switch's button: no pressed or disabled dimming, which on the honey in
-/// dark mode turns On into a muddy track that reads as Off. A switch that
-/// can't change says so with its lock (`NXSwitch.locked`); one that fades
-/// does it itself.
-private struct NXSwitchButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.contentShape(Capsule())
-    }
-}
-
-/// The switch itself, as the inspector draws it: the design's
+/// The design's 34×20 switch, for `NXSwitchToggleStyle`: the design's
 /// `background 180ms ease` on the track and 200ms spring on the knob, at
 /// those speeds whatever the Motion setting. On, its track is the accent as
 /// a mark (`NextStyle.switchTint`) under a white knob. While the accent is
@@ -328,9 +296,6 @@ struct NXSwitch: View {
     @Environment(\.nextStyle) private var style
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     let isOn: Bool
-    /// A lock on the knob: on, and held there. The track dims a step, as a
-    /// switch that can't change does, and still stands off Off at 3:1.
-    var locked = false
 
     private var neutral: Bool { style.accentChoice == .neutral }
     private var onTrack: Color { neutral ? NX.primaryButton : style.switchTint }
@@ -339,7 +304,6 @@ struct NXSwitch: View {
     var body: some View {
         Capsule()
             .animation(NX.ease(180)) { $0.foregroundStyle(isOn ? onTrack : NX.ink(0.16)) }
-            .opacity(locked && isOn ? 0.6 : 1)
             .frame(width: 34, height: 20)
             .overlay(alignment: .leading) {
                 // With Differentiate Without Color, On also carries the
@@ -352,16 +316,6 @@ struct NXSwitch: View {
                 Circle().fill(knob)
                     .frame(width: 16, height: 16)
                     .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
-                    .overlay {
-                        if locked {
-                            // The switch's own track colour, so it reads as
-                            // part of the switch.
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: NXGlyph.check, weight: .bold))
-                                .foregroundStyle(isOn ? onTrack : NX.textTertiary)
-                                .accessibilityHidden(true)
-                        }
-                    }
                     .offset(x: isOn ? 16 : 2)
                     .animation(NX.ease(200), value: isOn)
             }

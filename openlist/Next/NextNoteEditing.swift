@@ -34,7 +34,6 @@ struct NXNoteStyleKey: Equatable {
     let caretLine: Int?
     /// The inline construct the caret's inside, whose markers show.
     let group: NSRange?
-    let large: Bool
     let accent: ObjectIdentifier
 }
 
@@ -224,7 +223,10 @@ nonisolated final class NXNoteLayoutManager: NSLayoutManager {
 
 // MARK: - The note's styling and editing
 
-extension NXInspectorTextView {
+extension NXTaskTextView {
+    /// The room a blank line leaves between two paragraphs at rest.
+    static let paragraphGap: CGFloat = 8
+
     var noteLayout: NXNoteLayoutManager? { layoutManager as? NXNoteLayoutManager }
 
     /// The note's Markdown as it reads, with its syntax out of sight: a
@@ -246,7 +248,7 @@ extension NXInspectorTextView {
         let group = caret.flatMap { caret in
             spans.first { span in span.group.map { caret >= $0.location && caret <= NSMaxRange($0) } ?? false }?.group
         }
-        let key = NXNoteStyleKey(text: text, writing: isWriting, caretLine: caretLine, group: group, large: isLarge,
+        let key = NXNoteStyleKey(text: text, writing: isWriting, caretLine: caretLine, group: group,
                                  accent: ObjectIdentifier(accent))
         guard key != noteStyleKey else { return }
         noteStyleKey = key
@@ -286,7 +288,15 @@ extension NXInspectorTextView {
             let onCaret = caretLine == line.range.location
             switch line.kind {
             case .text:
-                break
+                // A blank line between paragraphs stands 8pt, MacTask's gap
+                // between them, except while the caret is on it.
+                if line.range.length == 0, !onCaret, index > 0, index < lines.count - 1 {
+                    paragraph(line) {
+                        $0.lineSpacing = 0
+                        $0.minimumLineHeight = Self.paragraphGap
+                        $0.maximumLineHeight = Self.paragraphGap
+                    }
+                }
             case let .heading(level):
                 hide(line.prefix)
                 storage.addAttributes([.font: metrics.headingFonts[min(max(level, 1), 3) - 1], .foregroundColor: NXEditor.ink],

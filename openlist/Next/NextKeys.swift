@@ -125,7 +125,7 @@ final class NextKeyHandler {
         let isComposing = (responder as? NSTextInputClient)?.hasMarkedText() == true
         let isEnter = key == Key.enter || key == Key.keypadEnter
 
-        // After Return, Backspace, Tab, Add subtask or a line turning into
+        // After Return, Backspace, Tab or a line turning into
         // another kind, the list document's caret is on its way to a line,
         // and after ⇧↩ or Edit Note the details' note is about to take the keyboard. Keys
         // typed meanwhile wait for it, in order, rather than type into the
@@ -157,7 +157,8 @@ final class NextKeyHandler {
 
         // The date panel takes its keys first: Esc closes it; with its type
         // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
-        if workbench.datePanel != nil, let handled = handleDatePanel(event, key: key, flags: flags,
+        if let panel = workbench.datePanel, !NXDatePanelAnchor.isInTaskWindow(panel.anchor),
+           let handled = handleDatePanel(event, key: key, flags: flags,
                                                                      isEditingText: isEditingText) {
             return handled
         }
@@ -322,7 +323,7 @@ final class NextKeyHandler {
             }
         }
 
-        // An open sentence-bar menu takes Esc before the inspector, the selection and the focus do.
+        // An open sentence-bar menu takes Esc before the details, the selection and the focus do.
         if key == Key.escape && flags.isEmpty && !isComposing && workbench.tasksMenu != nil
             && navigator.route == .tasks {
             workbench.tasksMenu = nil
@@ -334,12 +335,11 @@ final class NextKeyHandler {
         if flags == .command, chars == "z", isEditingText { workbench.document?.prepareForUndo() }
 
         // Esc puts Today's answer card away wherever the keyboard is, once
-        // nothing above Today (the date panel, capture, search, a task's
-        // page), a G chord or an input method has a use for it, and no field
+        // nothing above Today (the date panel, capture or search), a G chord or an input method has a use for it, and no field
         // is being edited. Its own selected text is read-only, so it counts
         // as not editing; the composer's field dismisses it itself.
         if key == Key.escape, flags.isEmpty, !isComposing, workbench.composerAsk.isShown,
-           navigator.route == .today || { if case .list = navigator.route { true } else { false } }(), !workbench.isTaskPageOpen, workbench.datePanel == nil, !workbench.captureOpen,
+           navigator.route == .today || { if case .list = navigator.route { true } else { false } }(), workbench.datePanel == nil, !workbench.captureOpen,
            !navigator.isSearchOpen, !navigator.isCommandPaletteOpen,
            !isEditingText || (responder as? NSTextView)?.isEditable == false {
             workbench.composerAsk.dismiss()
@@ -351,6 +351,14 @@ final class NextKeyHandler {
         // So do controls and views outside the shell's own hosting view, such
         // as pickers and date fields.
         if isForeign(responder) { return false }
+
+        // ⌘↩ completes the task the details card shows, or reopens it, as
+        // its footer says, while its row or the card has the keys.
+        if flags == .command, isEnter, workbench.selection.isEmpty, let open = workbench.inspectedTaskID,
+           workbench.detailsHaveKeys || workbench.focusID == nil || workbench.focusID == open {
+            workbench.toggleCompletion([open])
+            return true
+        }
 
         if flags == .command {
             switch chars {
@@ -430,21 +438,19 @@ final class NextKeyHandler {
     private static let unrepeated: Set<UInt16> = [Key.delete, Key.forwardDelete, Key.enter, Key.keypadEnter,
                                                   Key.space, Key.tab, Key.escape]
 
-    /// Whether the list document is moving its caret, or opening to write a
-    /// subtask, or the details' note is about to take the keyboard, and keys
-    /// should wait for where they're going.
+    /// Whether the list document is moving its caret, or the details' note
+    /// is about to take the keyboard, and keys should wait for where they're
+    /// going.
     private func isAwaitingKeyboard(in window: NSWindow) -> Bool {
         let workbench = env.workbench
         if workbench.document?.isMovingCaret == true { return true }
-        if workbench.pendingSubtaskParentID != nil, let requested = workbench.subtaskRequestedAt,
-           Date.now.timeIntervalSince(requested) < 0.4 { return true }
         guard let requested = workbench.noteWritingRequestedAt, !Self.isWritingNote(in: window) else { return false }
         return Date.now.timeIntervalSince(requested) < 0.4
     }
 
     /// The details' note has the keyboard.
     private static func isWritingNote(in window: NSWindow) -> Bool {
-        (window.firstResponder as? NXInspectorTextView)?.role == .note
+        (window.firstResponder as? NXTaskTextView)?.role == .note
     }
 
     /// ↑/↓ move `index`, Return runs the current item, Escape closes, and Tab
@@ -529,7 +535,7 @@ final class NextKeyHandler {
         guard event.buttonNumber == 3 || event.buttonNumber == 4, let window = view?.window, event.window === window,
               window.attachedSheet == nil, NSApp.modalWindow == nil, !env.workbench.captureOpen else { return false }
         if event.buttonNumber == 3 {
-            if env.workbench.canGoBack { env.workbench.goBack() }
+            if env.navigator.canGoBack { env.navigator.goBack() }
         } else if env.navigator.canGoForward {
             env.navigator.goForward()
         }
@@ -586,10 +592,10 @@ final class NextKeyHandler {
             // A row already open in the details is written in: in its line in
             // the list on show, else in the details' title.
             if let id = workbench.focusID, id == navigator.openTaskID, workbench.selection.isEmpty {
-                if !workbench.isTaskPageOpen, let document = workbench.document, document.shows(id) {
+                if let document = workbench.document, document.shows(id) {
                     document.edit(id)
                 } else {
-                    NXInspectorFields.writeShownTitle()
+                    NXTaskFields.writeShownTitle()
                 }
                 return true
             }
@@ -615,7 +621,7 @@ final class NextKeyHandler {
             if let id = workbench.focusID, env.store.block(id: id)?.isTask == true {
                 // On a list page the task opens into its card (MacList).
                 if let document = workbench.document, document.shows(id) { workbench.toggleExpanded(id) }
-                else if !workbench.isTaskPageOpen { workbench.toggleDetails(id) }
+                else { workbench.toggleDetails(id) }
                 return true
             }
             return !NSApp.isFullKeyboardAccessEnabled
@@ -624,8 +630,7 @@ final class NextKeyHandler {
             if workbench.expandedTaskID != nil {
                 withAnimation(NXMotion.state(workbench.style)) { workbench.expandedTaskID = nil }
             }
-            // The page goes back beside the screen first; the next Esc closes it.
-            else if workbench.inspectedTaskID != nil, workbench.isTaskPageOpen { workbench.toggleTaskPage() }
+            // The details card closes.
             else if workbench.inspectedTaskID != nil { navigator.closeTask() }
             else if !workbench.selection.isEmpty {
                 workbench.clearSelection()
@@ -693,6 +698,13 @@ final class NextKeyHandler {
         case "p": workbench.plan(ids)
         // D changes the date, in the date panel by the focused row; ⌫ trashes.
         case "d":
+            // From the details card's date chip while the card has the keys,
+            // or its task's row isn't on the page.
+            if let open = workbench.inspectedTaskID, ids == [open],
+               workbench.detailsHaveKeys || !workbench.visibleIDs.contains(open) {
+                workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.details(open), byKey: true, hangsFromRow: false)
+                return true
+            }
             let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
             workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
         // On the Inbox, snoozed until tomorrow, or with ⇧ until next week:

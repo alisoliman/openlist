@@ -13,8 +13,9 @@
 //  "click 640,300" (points from the window's top-left), "hold 640,300" (a
 //  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "toggle <title>"
-//  (the task's checkbox, as a click on it does), "quick <words>" (Quick
-//  capture's panel, the words typed into it).
+//  (the task's checkbox, as a click on it does), "open <title>" (its
+//  details card, as a double click opens it), "close" (the card closed, as
+//  Esc does), "quick <words>" (Quick capture's panel, the words typed into it).
 //
 
 #if DEBUG
@@ -86,6 +87,13 @@ enum ReviewScript {
                           let day = calendar.date(byAdding: .day, value: offset, to: monday),
                           let start = calendar.date(bySettingHour: time[0], minute: time[1], second: 0, of: day) else { continue }
                     env.workbench.reviewDrop = Workbench.ReviewDrop(taskID: task.id, start: start)
+                case "open":
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    if let task = tasks.first(where: { $0.trashID == nil }) { env.workbench.inspect(task.id) }
+                case "close":
+                    env.navigator.closeTask()
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(

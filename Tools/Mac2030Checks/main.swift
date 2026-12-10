@@ -927,7 +927,7 @@ check(NXFormat.typedWhen(.tonight(), repeat: "Every day") == "Tonight · Every d
 check(NXFormat.typedWhen(TaskWhen(date: at(2026, 12, 1, 15), includesTime: true))
       == NXFormat.typedSchedule(at(2026, 12, 1, 15), includesTime: true), "any other day as before")
 
-// A done task's date isn't changed from the Mac's inspector either: the
+// A done task's date isn't changed from the Mac's schedule popover either: the
 // schedule popover opens on Repeat with Due turned off, in the date
 // panel's words, and a phrase for it is refused rather than seeming set.
 let returned = task("Return the library books")
@@ -988,12 +988,114 @@ check(RecurrencePicker.showsNextOccurrences(undatedDone), "and lists what comes 
 undoManager.undo()
 check(undatedDone.isCompleted && undatedDone.dueDate == nil && undatedDone.somedayChosen,
       "Undo puts it back done, without a date, someday")
-check(NextInspector.addHelp([.due, .labels, .repeatRule, .reminder], priority: true)
-      == "Add a date, labels, a repeat, a reminder or a priority"
-      && NextInspector.addHelp([.labels, .repeatRule, .reminder], priority: true) == "Add labels, a repeat, a reminder or a priority"
-      && NextInspector.addHelp([.reminder], priority: false) == "Add a reminder" && NextInspector.addHelp([], priority: false) == "Add a detail",
-      "the inspector's + says what it offers, no date for a done task")
-check(NextInspector.doneDateValue == "Done; a done task has no date to change.", "a done task's date says why it's read only")
+// The details card's chips (MacTask): a done task keeps its date to read,
+// and its + offers no deadline or estimate; an open one's offers what
+// isn't set, in the menu's order, and goes once everything is.
+check(NXDetailsChips.addable(for: returned, hasLabels: false) == [.repeatRule, .reminder, .label, .flag],
+      "a done task's + offers a repeat, a reminder, a label and the flag")
+check(NXDetailsChips.addable(for: cleaning, hasLabels: true).first == .deadline
+      && !NXDetailsChips.addable(for: cleaning, hasLabels: true).contains(.label),
+      "an open one's starts with the deadline, and has no label once it has one")
+check(NXDetailsChips.chips(for: returned, labels: []).first == .date, "the done task's date stays, to read")
+let chipped = task("Record the demo GIF")
+chipped.dueDate = at(2026, 12, 6)
+chipped.deadline = at(2026, 12, 7)
+chipped.source = TaskSource(.linear, title: "OPS-142", url: URL(string: "https://linear.app/x/OPS-142"))
+chipped.isStarred = true
+chipped.schedulingEstimateMinutes = 45
+let releaseLabel = TaskLabel(name: "release", accent: .blue)
+store.context.insert(releaseLabel)
+chipped.labelIDs = [releaseLabel.id]
+store.save()
+check(NXDetailsChips.chips(for: chipped, labels: [releaseLabel])
+      == [.date, .deadline, .label(releaseLabel.id), .source, .flag, .estimate, .add],
+      "chips go date, red deadline, labels, the source's link, then what else is set, and the +")
+check(TaskSource(.linear, title: "OPS-142").label == "Linear · OPS-142", "the source chip says Linear · OPS-142")
+check(NXTaskHistory.deadlineChip(at(2026, 12, 7), now: at(2026, 12, 5, 10)) == "Due Mon 7"
+      && NXTaskHistory.deadlineChip(at(2026, 12, 6), now: at(2026, 12, 5, 10)) == "Due tomorrow",
+      "the deadline chip says Due Mon 7, and tomorrow's in words")
+
+// Its History: the agent's change by name, the saved history in a few
+// words, and how the task came, newest first, with short times.
+let made = at(2026, 12, 1, 9)
+func historyEvent(_ kind: ActivityKind, at moment: Date, before: TaskActivityState? = nil,
+                  after: TaskActivityState? = nil) -> ActivityEvent {
+    let event = ActivityEvent(kind: kind, title: "Record the demo GIF", blockID: chipped.id, listID: home.id, listTitle: "Home")
+    event.timestamp = moment
+    if before != nil || after != nil { event.change = TaskActivityChange(before: before, after: after) }
+    return event
+}
+func historyState(due: Date?, deadline: Date? = nil, list: String = "Home") -> TaskActivityState {
+    TaskActivityState(title: "Record the demo GIF", dueDate: due, includesTime: false, isCompleted: false, listID: home.id,
+                      listTitle: list, listIcon: "", occurrenceID: UUID(), isSomeday: false, isEvening: false,
+                      deadline: deadline)
+}
+let saved = [historyEvent(.created, at: made),
+             historyEvent(.scheduled, at: made.addingTimeInterval(600), before: historyState(due: at(2026, 12, 6)),
+                          after: historyState(due: at(2026, 12, 6), deadline: at(2026, 12, 7))),
+             historyEvent(.scheduled, at: at(2026, 12, 3, 9), before: historyState(due: nil),
+                          after: historyState(due: at(2026, 12, 4))),
+             historyEvent(.moved, at: at(2026, 12, 3, 10), before: historyState(due: nil),
+                          after: historyState(due: nil, list: "Side projects"))]
+let agentBefore = AgentTaskState(chipped)
+var agentAfter = agentBefore
+var agentEarlier = agentBefore
+agentEarlier.dueDate = at(2026, 12, 5)
+agentAfter.dueDate = at(2026, 12, 6)
+let agentMove = AgentChange(kind: .moved, taskID: chipped.id, title: chipped.text, agent: "Claude", at: at(2026, 12, 5, 10, 38),
+                            before: agentEarlier, after: agentAfter)
+let historyNow = at(2026, 12, 5, 10, 40)
+let history = NXTaskHistory.lines(source: chipped.source, createdAt: made, events: saved, agentChange: agentMove, now: historyNow)
+check(history.map(\.text) == ["Moved to tomorrow by Claude", "Moved to Side projects", "Scheduled for Fri 4",
+                              "Deadline set to Mon 7", "Created from Linear"], "History reads \(history.map(\.text))")
+let duplicate = historyEvent(.scheduled, at: at(2026, 12, 5, 10, 38), before: historyState(due: at(2026, 12, 5)),
+                             after: historyState(due: at(2026, 12, 6)))
+check(NXTaskHistory.lines(source: nil, createdAt: made, events: saved + [duplicate], agentChange: agentMove,
+                          now: historyNow).count == history.count,
+      "the agent's change isn't said twice")
+check(NXTaskHistory.lines(source: nil, createdAt: made, events: [], agentChange: nil).map(\.text) == ["Created"],
+      "a task older than its history still says it was made")
+check(NXTaskHistory.time(at(2026, 12, 5, 10, 38), now: historyNow) == "2 min"
+      && NXTaskHistory.time(at(2026, 12, 5, 8, 5), now: historyNow) == "08:05"
+      && NXTaskHistory.time(at(2026, 12, 4, 9), now: historyNow) == "Yesterday"
+      && NXTaskHistory.time(made, now: historyNow) == "Tue"
+      && NXTaskHistory.time(at(2026, 11, 2), now: historyNow) == "2 Nov", "History's times read 2 min, 08:05, Yesterday, Tue, 2 Nov")
+
+// Add a step: a task after the last, one Undo step, logged.
+spin(0.1)
+let stepsBefore = store.children(of: chipped.id, listID: home.id).count
+workbench.addStep("Record at 2x", to: chipped.id)
+let addedStep = store.children(of: chipped.id, listID: home.id).last
+check(store.children(of: chipped.id, listID: home.id).count == stepsBefore + 1 && addedStep?.text == "Record at 2x"
+      && addedStep?.isTask == true, "Add a step adds a task under it, last")
+check(workbench.log.first?.label.hasPrefix("Added step “Record at 2x”") == true, "logged as an added step")
+undoManager.undo()
+check(store.children(of: chipped.id, listID: home.id).count == stepsBefore, "and Undo takes it away")
+
+// The card has the keys once it's clicked: D, ⌫ and ⌘↩ act on its task,
+// not the row the focus was on.
+workbench.navigator.openTask(chipped.id)
+workbench.focusID = cleaning.id
+check(workbench.targetIDs == [cleaning.id], "the focused row is the target while the page has the keys")
+workbench.detailsHaveKeys = true
+check(workbench.targetIDs == [chipped.id], "the card's task once the card has them")
+workbench.selection = [cleaning.id]
+workbench.visibleIDs = [cleaning.id]
+check(workbench.targetIDs == [cleaning.id], "a selection still comes first")
+workbench.selection = []
+workbench.detailsHaveKeys = false
+workbench.navigator.closeTask()
+// Opening a list page's open card's task in the details closes the card.
+workbench.expandedTaskID = chipped.id
+workbench.inspect(chipped.id)
+check(workbench.expandedTaskID == nil && workbench.navigator.openTaskID == chipped.id,
+      "its details take the place of the list page's open card")
+workbench.navigator.closeTask()
+// The card's size: the design's 460 inside 24pt sides, narrower in a narrow window.
+check(NXDetailsMetrics.width == 510 && NXDetailsMetrics.width(room: 1166) == 510
+      && NXDetailsMetrics.width(room: 700) == NXDetailsMetrics.minimumWidth,
+      "the card is 510pt across, and gives way to 380 in a narrow window")
+check(NXDetailsMetrics.taken(room: 1166) == 510 + 44 - 28, "and takes its width and margins from the page, less its overlap")
 // T, M and D on done tasks alone say why they do nothing; Tonight that
 // changes nothing keeps the selection.
 workbench.dismissTray()

@@ -1,31 +1,25 @@
 //
-//  NextInspectorText.swift
+//  NextTaskText.swift
 //  openlist
 //
 
 import AppKit
 import SwiftUI
 
-/// The inspector's title or note, written in place: a native extra, as the
-/// design's are static text. A text view rather than a SwiftUI field, which
-/// on macOS draws neither a strike nor a paragraph's line spacing, so that a
-/// completed task's title is struck through and wrapped lines fall on their
-/// line box: a serif 26/1.1 title (600 20/1.25 with serif titles off), and
-/// a 400 13.5/1.6 note set for reading, as the task's body; the page's a
-/// step larger.
-struct NXInspectorText: NSViewRepresentable {
+/// The details card's title or note, written in place (MacTask): a text view
+/// rather than a SwiftUI field, which on macOS draws neither a strike nor a
+/// paragraph's line spacing, so that a completed task's title is struck
+/// through and wrapped lines fall on their line box: a 700 26/1.2 title at
+/// −0.02em, and a 400 15/1.6 note in the strong secondary ink, set for
+/// reading, as the task's body.
+struct NXTaskText: NSViewRepresentable {
     enum Role { case title, note }
     let role: Role
     @Binding var text: String
     /// A completed task's title: ink 0.45, struck through.
     var done = false
-    /// Set at the page's larger size.
-    var large = false
-    /// The title in the screens' display serif: a screen title's size on
-    /// the page, the serif's heading step in the panel.
-    var serif = false
     let caretColor: NSColor
-    let fields: NXInspectorFields
+    let fields: NXTaskFields
     /// It took the keyboard, or let it go.
     let onFocus: (Bool) -> Void
     /// Tab from the title, ⇧Tab from the note: the other one. Without it, they
@@ -40,8 +34,8 @@ struct NXInspectorText: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> NXInspectorTextView {
-        let view = NXInspectorTextView.make(role: role)
+    func makeNSView(context: Context) -> NXTaskTextView {
+        let view = NXTaskTextView.make(role: role)
         view.delegate = context.coordinator
         fields.register(view)
         context.coordinator.parent = self
@@ -49,12 +43,12 @@ struct NXInspectorText: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: NXInspectorTextView, context: Context) {
+    func updateNSView(_ view: NXTaskTextView, context: Context) {
         context.coordinator.parent = self
         update(view)
     }
 
-    private func update(_ view: NXInspectorTextView) {
+    private func update(_ view: NXTaskTextView) {
         view.onFocus = onFocus
         view.onSwitch = onSwitch
         view.openLink = openLink
@@ -63,29 +57,28 @@ struct NXInspectorText: NSViewRepresentable {
         if view.insertionPointColor != caretColor { view.insertionPointColor = caretColor }
         if view.accent !== caretColor { view.accent = caretColor }
         if view.isDone != done { view.isDone = done }
-        if view.isLarge != large || view.isSerif != serif { view.setSize(large: large, serif: serif) }
         // Set from outside: another task's, a commit's trim, or Undo.
         if view.string != text { view.show(text) }
     }
 
-    /// Taken away while written, as the panel moves on to another task, the
+    /// Taken away while written, as the card moves on to another task, the
     /// view is never told it let the keyboard go; its typing leaves Undo all
-    /// the same, and it tells the panel so itself.
-    static func dismantleNSView(_ view: NXInspectorTextView, coordinator: Coordinator) {
+    /// the same, and it tells the card so itself.
+    static func dismantleNSView(_ view: NXTaskTextView, coordinator: Coordinator) {
         view.leave(replacedIn: coordinator.parent?.fields)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NXInspectorTextView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NXTaskTextView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 1 else { return nil }
         return CGSize(width: width, height: nsView.height(fittingWidth: width))
     }
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
-        var parent: NXInspectorText?
+        var parent: NXTaskText?
 
         func textDidChange(_ notification: Notification) {
-            guard let view = notification.object as? NXInspectorTextView else { return }
+            guard let view = notification.object as? NXTaskTextView else { return }
             view.restyle()
             view.invalidateIntrinsicContentSize()
             // The placeholder comes and goes with the text.
@@ -96,21 +89,21 @@ struct NXInspectorText: NSViewRepresentable {
         /// The caret never rests inside a line's hidden syntax.
         func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRanges old: [NSValue],
                       toCharacterRanges new: [NSValue]) -> [NSValue] {
-            guard let view = textView as? NXInspectorTextView, view.role == .note else { return new }
+            guard let view = textView as? NXTaskTextView, view.role == .note else { return new }
             return view.snapped(new, from: old)
         }
     }
 }
 
-/// The panel's title and note, for the keys that go from one to the other.
+/// The card's title and note, for the keys that go from one to the other.
 @MainActor
-final class NXInspectorFields {
-    private weak var title: NXInspectorTextView?
-    private weak var note: NXInspectorTextView?
-    /// The title of the details on show, beside the screen or as its page.
-    private static weak var shownTitle: NXInspectorTextView?
+final class NXTaskFields {
+    private weak var title: NXTaskTextView?
+    private weak var note: NXTaskTextView?
+    /// The title of the details card on show beside the screen.
+    private static weak var shownTitle: NXTaskTextView?
 
-    fileprivate func register(_ view: NXInspectorTextView) {
+    fileprivate func register(_ view: NXTaskTextView) {
         switch view.role {
         case .title:
             title = view
@@ -120,13 +113,13 @@ final class NXInspectorFields {
     }
 
     /// Whether the title or the note on screen has the keyboard.
-    fileprivate func isWriting(_ role: NXInspectorText.Role) -> Bool {
+    fileprivate func isWriting(_ role: NXTaskText.Role) -> Bool {
         (role == .title ? title : note)?.isWriting == true
     }
 
     /// Puts the caret at the end of the title or the note, as the design's
     /// ⇧Tab puts it at the end of the line the note is under.
-    func write(_ role: NXInspectorText.Role) {
+    func write(_ role: NXTaskText.Role) {
         guard let view = role == .title ? title : note else { return }
         Self.write(view)
     }
@@ -137,20 +130,20 @@ final class NXInspectorFields {
     /// The note's `/` menu, put away.
     func closeSlash() { note?.closeSlash() }
 
-    /// Return on the row of the task the details show: the caret goes to
-    /// the end of their title.
+    /// Return on the row of the task the card shows: the caret goes to the
+    /// end of its title.
     static func writeShownTitle() {
         guard let shownTitle else { return }
         write(shownTitle)
     }
 
-    private static func write(_ view: NXInspectorTextView) {
+    private static func write(_ view: NXTaskTextView) {
         guard let window = view.window, window.makeFirstResponder(view) else { return }
         view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
     }
 }
 
-/// The text view behind `NXInspectorText`. The note keeps the list
+/// The text view behind `NXTaskText`. The note keeps the list
 /// document's note keys: Return breaks the line, or goes on to a list's next
 /// item; Esc, Tab and ⌘Return finish it; ⇧Tab goes back to the title. It's
 /// written in Markdown, drawn as it reads: see `styleNote`. The title stays one line, as
@@ -158,21 +151,18 @@ final class NXInspectorFields {
 /// on to the note when one shows, and a paste's or a drop's line breaks
 /// become spaces. At rest either shows its text alone, as the design's
 /// static text: no selection, and no spelling marks.
-final class NXInspectorTextView: NSTextView {
-    private(set) var role: NXInspectorText.Role = .note
+final class NXTaskTextView: NSTextView {
+    private(set) var role: NXTaskText.Role = .note
     var isDone = false {
         didSet { if isDone != oldValue { restyle(); needsDisplay = true } }
     }
-    /// At the page's larger size, and in its serif.
-    private(set) var isLarge = false
-    private(set) var isSerif = false
     /// The note's links, in the caret's accent.
     var accent: NSColor = NXEditor.ink {
         didSet { if accent !== oldValue { restyle() } }
     }
     var onFocus: ((Bool) -> Void)?
     var onSwitch: (() -> Void)?
-    /// Whether it has the keyboard, and what the panel was last told.
+    /// Whether it has the keyboard, and what the card was last told.
     private(set) var isWriting = false
     private var reportedWriting = false
     /// The note checks spelling only while it's written; what Edit ▸
@@ -203,7 +193,7 @@ final class NXInspectorTextView: NSTextView {
         /// `size × line-height`.
         let lineBox: CGFloat
         /// The first line's height as laid out: the line box, or the face's
-        /// own line where that's taller, as the serif's is.
+        /// own line where that’s taller.
         let line: CGFloat
         /// What the line box leaves over TextKit's own line: all of it goes
         /// between wrapped lines, and half of it above the first and below
@@ -231,7 +221,7 @@ final class NXInspectorTextView: NSTextView {
             line = max(lineBox, natural)
             leading = max(0, lineBox - natural)
             attributes = Self.attributes(font: font, color: color, leading: leading, kern: kern)
-            doneAttributes = Self.attributes(font: font, color: NXInspectorTextView.doneInk, leading: leading, kern: kern, struck: true)
+            doneAttributes = Self.attributes(font: font, color: NXTaskTextView.doneInk, leading: leading, kern: kern, struck: true)
             headingFonts = headings.map { NSFont.systemFont(ofSize: $0, weight: .semibold) }
         }
 
@@ -246,56 +236,24 @@ final class NXInspectorTextView: NSTextView {
         }
     }
 
-    /// A large title, as Superlist heads a task.
-    private static let titleMetrics = Metrics(size: 20, weight: .semibold, lineHeight: 1.25, color: NXEditor.ink)
-    /// A reading size, with the open line box long notes need, in the list
-    /// document's reading ink, `NX.textSecondary`.
-    private static let noteMetrics = Metrics(size: 13.5, weight: .regular, lineHeight: 1.6, color: NXEditor.secondaryInk,
-                                             headings: [17, 15, 13.5])
-    /// The page's title in a screen title's 700 27, and its note a step
-    /// larger to read at length.
-    private static let pageTitleMetrics = Metrics(size: 27, weight: .bold, lineHeight: 1.15, color: NXEditor.ink, kern: -0.27)
-    private static let pageNoteMetrics = Metrics(size: 14.5, weight: .regular, lineHeight: 1.65, color: NXEditor.secondaryInk,
-                                                 headings: [18.5, 16.5, 14.5])
-    /// A screen's serif title, 34/1.05.
-    private static let pageSerifTitleMetrics = Metrics(font: serifFont(34), lineHeight: 1.05, color: NXEditor.ink)
-    /// The panel's title in the serif at its heading step, 26/1.1, as the
-    /// Working card and the triage card set a task on its own.
-    private static let panelSerifTitleMetrics = Metrics(font: serifFont(26), lineHeight: 1.1, color: NXEditor.ink)
+    /// The card's title, 700 26/1.2 at −0.02em (MacTask).
+    private static let titleMetrics = Metrics(size: 26, weight: .bold, lineHeight: 1.2, color: NXEditor.ink,
+                                              kern: -0.02 * 26)
+    /// The card's note, 400 15/1.6 in the strong secondary ink, #3A3C42,
+    /// with the open line box long notes need.
+    private static let noteMetrics = Metrics(size: 15, weight: .regular, lineHeight: 1.6, color: NXEditor.strongInk,
+                                             headings: [19, 17, 15])
 
-    private static func serifFont(_ size: CGFloat) -> NSFont {
-        NSFont(name: "InstrumentSerif-Regular", size: size)
-            ?? NSFont(descriptor: NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? NSFont.systemFont(ofSize: size).fontDescriptor,
-                      size: size) ?? .systemFont(ofSize: size)
+    static func metrics(_ role: NXTaskText.Role) -> Metrics {
+        role == .title ? titleMetrics : noteMetrics
     }
 
-    static func metrics(_ role: NXInspectorText.Role, large: Bool = false, serif: Bool = false) -> Metrics {
-        switch (role, large) {
-        case (.title, false): serif ? panelSerifTitleMetrics : titleMetrics
-        case (.title, true): serif ? pageSerifTitleMetrics : pageTitleMetrics
-        case (.note, false): noteMetrics
-        case (.note, true): pageNoteMetrics
-        }
-    }
+    var metrics: Metrics { Self.metrics(role) }
 
-    var metrics: Metrics { Self.metrics(role, large: isLarge, serif: isSerif) }
+    /// The card's line boxes, `size × line-height`.
+    static func lineBox(_ role: NXTaskText.Role) -> CGFloat { metrics(role).lineBox }
 
-    /// Sets the text at the page's size and face, or back at the panel's.
-    func setSize(large: Bool, serif: Bool) {
-        isLarge = large
-        isSerif = serif
-        textContainerInset = NSSize(width: 0, height: metrics.leading / 2)
-        noteStyleKey = nil
-        textStorage.map { $0.setAttributes(attributes, range: NSRange(location: 0, length: $0.length)) }
-        restyle()
-        invalidateIntrinsicContentSize()
-        needsDisplay = true
-    }
-
-    /// The panel's line boxes, `size × line-height`.
-    static func lineBox(_ role: NXInspectorText.Role) -> CGFloat { metrics(role).lineBox }
-
-    static func leading(_ role: NXInspectorText.Role) -> CGFloat { metrics(role).leading }
+    static func leading(_ role: NXTaskText.Role) -> CGFloat { metrics(role).leading }
 
     /// `text` with each line break a space, as the list document's paste
     /// joins them (`BlockNSTextView.joiningLines`).
@@ -303,7 +261,7 @@ final class NXInspectorTextView: NSTextView {
         BlockNSTextView.joiningLines(NSAttributedString(string: text)).string
     }
 
-    static func make(role: NXInspectorText.Role) -> NXInspectorTextView {
+    static func make(role: NXTaskText.Role) -> NXTaskTextView {
         let storage = NSTextStorage()
         // The note draws its bullets, boxes, rules and bookmarks under its words.
         let layout = role == .note ? NXNoteLayoutManager() : NSLayoutManager()
@@ -312,7 +270,7 @@ final class NXInspectorTextView: NSTextView {
         container.lineFragmentPadding = 0
         layout.addTextContainer(container)
         storage.addLayoutManager(layout)
-        let view = NXInspectorTextView(frame: .zero, textContainer: container)
+        let view = NXTaskTextView(frame: .zero, textContainer: container)
         view.role = role
         view.isRichText = false
         view.importsGraphics = false
@@ -466,18 +424,18 @@ final class NXInspectorTextView: NSTextView {
     }
 
     /// Taken away while written: it lets the keyboard go without being told,
-    /// so the panel's focus, and Task ▸ Open Details, don't stay on it.
-    func leave(replacedIn fields: NXInspectorFields?) {
+    /// so the card's focus, and Task ▸ Open Details, don't stay on it.
+    func leave(replacedIn fields: NXTaskFields?) {
         dropTyping()
         guard isWriting else { return }
         isWriting = false
         reportWriting(replacedIn: fields)
     }
 
-    /// Tells the panel once the change is over, never in the middle of the
+    /// Tells the card once the change is over, never in the middle of the
     /// update that took the view away, and only what still holds by then:
     /// not that a view taken away let go, once the one in its place has the keyboard.
-    private func reportWriting(replacedIn fields: NXInspectorFields? = nil) {
+    private func reportWriting(replacedIn fields: NXTaskFields? = nil) {
         DispatchQueue.main.async { [self] in
             guard isWriting != reportedWriting, fields?.isWriting(role) != true else { return }
             reportedWriting = isWriting
@@ -518,7 +476,7 @@ final class NXInspectorTextView: NSTextView {
 
     private func handle(_ selector: Selector) -> Bool {
         switch selector {
-        // Esc saves and lets go; the next Esc closes the panel.
+        // Esc saves and lets go; the next Esc closes the card.
         case #selector(cancelOperation(_:)):
             finish()
         // Tab leaves the note, as it leaves the design's textarea, rather
@@ -641,7 +599,7 @@ final class NXInspectorTextView: NSTextView {
     }
 
     /// Only while it's being written does text dropped on it go in. Until
-    /// then a drop is the panel's, which keeps dropped files with the task.
+    /// then a drop is the card's, which keeps dropped files with the task.
     override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
         isWriting ? [.string] : []
     }

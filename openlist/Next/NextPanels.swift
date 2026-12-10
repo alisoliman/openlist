@@ -94,7 +94,7 @@ struct NXPanelButtonStyle: ButtonStyle {
 }
 
 /// A quiet chevron that shows or hides the part below it, as the design's
-/// carets do: right while closed, down once open. The inspector's More
+/// carets do: right while closed, down once open. The More
 /// options and Full history, Work history's Originally planned and a
 /// matched note's Full note share it. Its text lines up with the column.
 struct NXDisclosureButton: View {

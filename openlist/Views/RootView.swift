@@ -130,7 +130,7 @@ struct RootView: View {
         }
         .onChange(of: env.navigator.documentOwnsEditorCommands) { _, ownsCommands in
             // Switching the Inbox's presentation can remove the editor
-            // without changing the route or closing an inspector.
+            // without changing the route or closing a task's details.
             if !ownsCommands {
                 env.activeDocument = nil
                 focusClearedFor = nil

@@ -80,9 +80,9 @@ for mode in [CopyMode.duplicate, .template(keepingRecurrence: false)] {
     check(MediaStore.shared.fileContents(filename: copiedFilename) == nil, "Undo removes only the copied media file")
     check(retainedChild.modelContext == nil || retainedChild.isDeleted, "Undo invalidates the retained copied child task")
     check(retainedAttachment.modelContext == nil || retainedAttachment.isDeleted, "Undo invalidates the retained copied attachment")
-    check(retained.modelContext == nil || retained.isDeleted, "Retained inspector model is invalidated by the saved deletion")
+    check(retained.modelContext == nil || retained.isDeleted, "Retained details model is invalidated by the saved deletion")
     check(store.labels(for: retained).isEmpty, "Late label lookup does not fault an invalidated model")
-    // Force the retained views to render after the inspector would normally
+    // Force the retained views to render after the details card would normally
     // disappear. Deleted models must neither fault nor show stale controls.
     host.rootView = RetainedInspector(block: retained, attachment: retainedAttachment).environment(env)
     host.layoutSubtreeIfNeeded()
@@ -103,7 +103,7 @@ for mode in [CopyMode.duplicate, .template(keepingRecurrence: false)] {
     }
     host.rootView = RetainedInspector(block: restored, attachment: store.attachments(for: id).first!).environment(env)
     host.layoutSubtreeIfNeeded()
-    check(host.fittingSize.height > 30, "Redo's freshly resolved model renders in the inspector again")
+    check(host.fittingSize.height > 30, "Redo's freshly resolved model renders in the details again")
     check(MediaStore.shared.fileContents(filename: copiedFilename) == attachment.contentData, "Redo restores independent copied media")
     check(store.attachments(for: id).first?.filename == copiedFilename, "Redo restores the original copied attachment identity")
     check(BlockTree.descendants(of: id, in: store.blocks(inList: list.id)).count == 1, "Redo restores the nested procedure")
@@ -181,7 +181,7 @@ for paste in [false, true] {
     window.contentView = nil
 }
 
-// The inspector's title, note and a label made in its picker go through the
+// The details card's title, note and a label made in its picker go through the
 // workbench as editor edits: Undo puts back only what the edit changed, and a
 // label the edit made leaves with it and comes back, the same one, on Redo.
 do {
@@ -198,13 +198,13 @@ do {
     // A popover schedules it meanwhile.
     store.setDueDate(.now, for: task)
     undo.undo()
-    check(store.block(id: task.id)?.text == "Book flights", "Undoing an inspector title edit puts the title back")
-    check(store.block(id: task.id)?.dueDate != nil, "Undoing an inspector title edit leaves a date set since")
+    check(store.block(id: task.id)?.text == "Book flights", "Undoing a details title edit puts the title back")
+    check(store.block(id: task.id)?.dueDate != nil, "Undoing a details title edit leaves a date set since")
     edit("Edited note on “Book flights”") { store.setNote("Window seat", for: task) }
     store.setPriority(.high, for: task)
     undo.undo()
-    check(store.block(id: task.id)?.note == "", "Undoing an inspector note edit puts the note back")
-    check(store.block(id: task.id)?.priority == .high, "Undoing an inspector note edit leaves a priority set since")
+    check(store.block(id: task.id)?.note == "", "Undoing a details note edit puts the note back")
+    check(store.block(id: task.id)?.priority == .high, "Undoing a details note edit leaves a priority set since")
     edit("Added #travel · “Book flights”", labels: true) {
         if let label = store.findOrCreateLabel(named: "travel") { store.addLabel(label, to: task) }
     }
@@ -264,7 +264,7 @@ do {
     store.save()
 }
 
-// A file taken off a task in the inspector's Files is one Undo step: Undo
+// A file taken off a task in the details card's files is one Undo step: Undo
 // puts the file back, its bytes and its cached copy too, and Redo takes it
 // off again. Nothing goes for good in one click.
 do {
@@ -303,7 +303,7 @@ do {
     check(reported == 1 && (orphan.modelContext == nil || orphan.isDeleted), "A file on no live task goes without a step")
 }
 
-// Files attached in the inspector's Files are one Undo step too, as taking
+// Files attached in the details card are one Undo step too, as taking
 // one off is: Undo takes them off again, their cached copies with them, and
 // Redo puts them back, bytes and all, after the files already there.
 do {
@@ -489,4 +489,4 @@ do {
           || lightHex(NX.ground) == "#EEECE9" && lightHex(NX.textSecondary) == "#63656B"
           && lightHex(NX.textTertiary) == "#9A9CA2" && lightHex(NX.deadline) == "#C2362F", "The 2030 light tokens")
 }
-print("✅ \(checks) hidden inspector copy/Undo/Redo lifetime checks passed")
+print("✅ \(checks) hidden details copy/Undo/Redo lifetime checks passed")

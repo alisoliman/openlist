@@ -106,7 +106,7 @@ struct NextOverlays: View {
             }
         }
         // The design's fadeIn and popIn play at their own speeds whatever the
-        // Motion setting, which paces only rows, screens and the inspector.
+        // Motion setting, which paces only rows, screens and the details.
         .animation(NX.ease(140), value: workbench.captureOpen)
         .animation(NX.ease(140), value: navigator.isSearchOpen)
         .animation(NX.ease(140), value: navigator.isCommandPaletteOpen)
@@ -1295,7 +1295,7 @@ enum NXSearch {
         workbench.searchIndex == 0 && isAnswering(session, workbench: workbench)
     }
 
-    /// Tasks open in the inspector on their Next screen and lists on theirs.
+    /// Tasks open in their details on their Next screen and lists on theirs.
     /// Notes, headings, summaries and archived content are revealed in the
     /// list's document, as the app's search always has, for the visit only:
     /// the list's saved presentation stays (`Navigator.reveal`). A listed
@@ -1537,13 +1537,8 @@ enum NXPalette {
         all += [
             NXCommand(id: "details", icon: "sidebar.right", label: "Open Details", key: "↩", needsTarget: true, navigates: true,
                       run: act { workbench.inspect($0[0]) }),
-            NXCommand(id: "page", icon: workbench.isTaskPageOpen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                      label: workbench.isTaskPageOpen ? "Collapse Details" : "Expand Details", key: "⇧⌘↩",
-                      needsTarget: true, navigates: true,
-                      run: act { ids in
-                          if !workbench.isTaskPageOpen, env.navigator.openTaskID != ids[0] { workbench.inspect(ids[0]) }
-                          workbench.toggleTaskPage()
-                      }),
+            NXCommand(id: "window", icon: "macwindow", label: "Open in New Window", key: "⇧⌘↩",
+                      needsTarget: true, navigates: true, run: act { workbench.openInWindow($0[0]) }),
             NXCommand(id: "date", icon: "calendar", label: "Change Date…", key: "D", needsTarget: true, schedules: true,
                       run: act { ids in
                           let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]

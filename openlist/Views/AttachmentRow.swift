@@ -2,8 +2,14 @@ import AppKit
 import SwiftData
 import SwiftUI
 
+/// A file kept with a task, as the details card draws it (MacTask): a 52pt
+/// card on a faint well, radius 14, with its 36pt thumbnail, its name and
+/// its size. A click opens it; Remove is under the pointer and in its menu;
+/// the last card carries "Attach a file".
 struct AttachmentRow: View {
     let attachment: Attachment
+    /// The paperclip that attaches another file, on the last card.
+    var attaches: (() -> Void)?
     let onDelete: () -> Void
 
     @Environment(AppEnvironment.self) private var env
@@ -19,9 +25,9 @@ struct AttachmentRow: View {
         }
     }
 
-    /// The thumbnail's longest side, in pixels: enough to fill its 28pt
+    /// The thumbnail's longest side, in pixels: enough to fill its 36pt
     /// square from an image up to three times as wide as it's tall.
-    private var thumbnailPixels: Int { Int((28 * 3 * displayScale).rounded(.up)) }
+    private var thumbnailPixels: Int { Int((36 * 3 * displayScale).rounded(.up)) }
 
     private var thumbnailKey: String? {
         attachment.isImage ? "\(attachment.filename)@\(thumbnailPixels)" : nil
@@ -36,55 +42,77 @@ struct AttachmentRow: View {
     }
 
     private var liveContent: some View {
-        HStack(spacing: 8) {
-            if let image = thumbnailImage {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 28, height: 28)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            } else if attachment.isImage, thumbnail?.key != thumbnailKey {
-                // The thumbnail's square while it's decoded.
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(NX.ink(0.06))
-                    .frame(width: 28, height: 28)
-            } else {
-                Image(systemName: "doc")
-                    .font(.system(size: NXType.body, weight: .medium))
-                    .foregroundStyle(NX.ink(0.5))
-                    .frame(width: 28, height: 28)
-                    .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        let tile = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return HStack(spacing: 12) {
+            Group {
+                if let image = thumbnailImage {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else if attachment.isImage, thumbnail?.key != thumbnailKey {
+                    // The thumbnail's square while it's decoded.
+                    tile.fill(NX.ink(0.06))
+                } else {
+                    // A file that isn't a picture: its kind on the design's dark tile.
+                    tile.fill(LinearGradient(colors: [Color(hex: 0x2B2D35), Color(hex: 0x6B6E76)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay {
+                            Image(systemName: "doc")
+                                .font(.system(size: NXGlyph.row, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
+                }
             }
+            .frame(width: 36, height: 36)
+            .clipShape(tile)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(attachment.displayName)
-                    .font(.system(size: NXType.body, weight: .medium))
+                    .font(.system(size: NXType.subhead, weight: .medium))
                     .foregroundStyle(NX.ink)
                     .lineLimit(1)
+                    .truncationMode(.middle)
                 Text(attachment.formattedSize)
-                    .font(.system(size: NXType.caption, weight: .medium))
-                    .foregroundStyle(NX.textTertiary)
+                    .font(.system(size: NXType.callout))
+                    .foregroundStyle(NX.textSecondary)
+                    .monospacedDigit()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer(minLength: 4)
-
-            Button("Open Attachment", systemImage: "arrow.up.forward.square", action: openAttachment)
-                .labelStyle(.iconOnly)
-                .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .icon))
-                .help("Open")
-
-            Button("Remove Attachment", systemImage: "trash", action: onDelete)
-                .labelStyle(.iconOnly)
-                .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .icon))
-                .help("Remove from task")
-                .accessibilityLabel("Remove attachment \(attachment.displayName)")
+            if isHovering {
+                Button("Remove Attachment", systemImage: "xmark", action: onDelete)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .icon))
+                    .help("Remove from task")
+                    .accessibilityLabel("Remove attachment \(attachment.displayName)")
+                    .transition(.opacity)
+            }
+            if let attaches {
+                Button(action: attaches) {
+                    Image(systemName: "paperclip").font(.system(size: NXGlyph.bar, weight: .medium))
+                        .foregroundStyle(NX.icon)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(NXPressable(.well(10)))
+                .help("Attach a file")
+                .accessibilityLabel("Attach a file")
+            }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background(isHovering ? NX.ink(0.04) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, 12)
+        .frame(height: 52)
+        .background(NX.ink(isHovering ? 0.06 : 0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .animation(NXMotion.hover, value: isHovering)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
-        .onTapGesture(count: 2, perform: openAttachment)
+        .onTapGesture(perform: openAttachment)
+        .contextMenu {
+            Button("Open", action: openAttachment)
+            Button("Remove from Task", role: .destructive, action: onDelete)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(attachment.displayName), \(attachment.formattedSize)")
+        .accessibilityAction(named: "Open", openAttachment)
         .task(id: thumbnailKey) { await loadThumbnail() }
     }
 

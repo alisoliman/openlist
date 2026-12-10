@@ -33,7 +33,6 @@ struct NXDatePanelRequest: Equatable {
 enum NXDatePanelAnchor {
     static func row(_ id: UUID) -> String { "row:\(id)" }
     static func chip(_ id: UUID) -> String { "chip:\(id)" }
-    static func inspector(_ id: UUID) -> String { "inspector:\(id)" }
 }
 
 /// A character typed while the panel's type box didn't have the keyboard.
@@ -150,15 +149,18 @@ extension Workbench {
 struct NXDatePanelLayer: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
+    /// A task's own window's layer, which shows only the panels its chips
+    /// open, as the main window's shows only its own.
+    var inTaskWindow = false
     @State private var panelHeight: CGFloat = 372
     /// No anchor reported in time: the panel opens centred instead.
     @State private var anchorless = false
 
     var body: some View {
         let workbench = env.workbench
+        let request = workbench.datePanel.flatMap { NXDatePanelAnchor.isInTaskWindow($0.anchor) == inTaskWindow ? $0 : nil }
         GeometryReader { geo in
             let pane = geo.frame(in: .global)
-            let request = workbench.datePanel
             let shown = request != nil && (workbench.datePanelAnchor != nil || anchorless)
             ZStack(alignment: .topLeading) {
                 if request != nil {
@@ -183,9 +185,9 @@ struct NXDatePanelLayer: View {
             }
             .animation(NXMotion.panel(style), value: shown)
         }
-        .task(id: workbench.datePanel?.anchor) {
+        .task(id: request?.anchor) {
             anchorless = false
-            guard workbench.datePanel != nil else { return }
+            guard request != nil else { return }
             try? await Task.sleep(for: .milliseconds(150))
             if !Task.isCancelled, workbench.datePanelAnchor == nil { anchorless = true }
         }

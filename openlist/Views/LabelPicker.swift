@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 /// Attach existing labels or create a new one inline, through the workbench,
-/// as the inspector's label chips do: one Undo step, with its tray. As the
+/// as the details card's label chips do: one Undo step, with its tray. As the
 /// design's small menus, a highlighted row is what Return picks: the best
 /// match once something is typed, or the row ↑ and ↓ or the pointer move to.
 /// Create comes last, so Return makes a label only when none holds the name.

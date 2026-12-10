@@ -32,25 +32,21 @@ func runWindowWorkbenchChecks() {
     workbench.flushClosings()
     check(bags.trashID != nil && plants.trashID != nil, "fixture: the rows land in Trash")
 
-    // Back from a task opened out as a page puts it back beside its screen
-    // first, as the crumb reads, then goes back through the history.
+    // The details belong to the window: Back and Forward keep them open.
     workbench.go(.today)
     workbench.go(.calendar)
     navigator.openTask(flights.id)
-    workbench.toggleTaskPage()
-    check(workbench.isTaskPageOpen && workbench.canGoBack && workbench.backRoute == .calendar,
-          "with a task opened out, Back goes to the screen under it")
-    workbench.goBack()
-    check(!workbench.isTaskPageOpen && navigator.route == .calendar && navigator.openTaskID == flights.id,
-          "Back puts the page back beside its screen, the details still open")
-    check(workbench.backRoute == .today, "then Back names the page before")
-    workbench.goBack()
-    check(navigator.route == .today && navigator.openTaskID == flights.id, "and goes there, the details with it")
-    navigator.pruneHistory { _ in false }
-    workbench.toggleTaskPage()
-    check(workbench.canGoBack && !navigator.canGoBack, "with no history, Back still puts the page back")
-    workbench.goBack()
-    check(!workbench.isTaskPageOpen && !workbench.canGoBack && navigator.route == .today, "and then has nowhere to go")
+    navigator.goBack()
+    check(navigator.route == .today && navigator.openTaskID == flights.id, "Back keeps the details open")
+    // Open in new window hands the task to a window of its own and closes
+    // the card; with no window to open, nothing changes.
+    var opened: [UUID] = []
+    workbench.openInWindow(flights.id)
+    check(navigator.openTaskID == flights.id, "with no window to open it in, the card stays")
+    workbench.openTaskWindow = { opened.append($0) }
+    workbench.openInWindow(flights.id)
+    check(opened == [flights.id] && navigator.openTaskID == nil, "Open in new window opens its window and closes the card")
+    workbench.openTaskWindow = nil
 
     // Delete everything takes the pages it took away out of the history,
     // and the task out of the details.

@@ -107,7 +107,7 @@ struct TemplateCopySheet: View {
     private func createCopy() {
         do {
             // One change with Undo in the tray: a task's copy opens in the
-            // inspector, a list's on its page.
+            // details card, a list's on its page.
             switch request.source {
             case let .task(id):
                 try env.workbench.copyAsTemplate(id, keepingRecurrence: keepsRecurrence)
