@@ -384,21 +384,25 @@ struct MergeFollowUpTests {
         let env = phone.env
         let calendar = env.settings.calendar
         let tour = try #require(phone.task("Reserve the Nishiki market tour"))
+        let publisher = WidgetSnapshotPublisher(store: phone.store, sources: .live(
+            calendar: env.calendar, settings: env.settings, libraryID: env.libraryID, isAppActive: { true }))
+        func widgetsOpen() -> Int {
+            let snapshot = publisher.buildSnapshot(now: env.now)
+            return snapshot.overdueCount + snapshot.dueTodayCount + snapshot.plannedTodayCount
+        }
         let before = TodayAgenda(tasks: try library(phone).tasks, now: env.now, calendar: calendar).progress
+        let widgetsBefore = widgetsOpen()
         env.actions.setWhen([tour], to: .tomorrow(now: env.now, calendar: calendar))
         let library = try library(phone)
         let agenda = TodayAgenda(tasks: library.tasks, now: env.now, calendar: calendar, order: .schedule)
         #expect(agenda.planned.contains { $0.id == tour.id })
         #expect(!agenda.overdue.contains { $0.id == tour.id })
         #expect(TodayTasks(tasks: library.tasks, now: env.now, calendar: calendar).main.contains { $0.id == tour.id })
-        // Still counted: the ring's total and the badge don't drop it.
+        // Still counted: the ring's total, the badge and the widgets' ring
+        // don't drop it.
         #expect(agenda.progress == before, "The ring counts it as it did")
         #expect(PhoneBadge.count(.today, env: env, library: library) == before.total - before.done)
-        // And the widgets' Today lists it.
-        let publisher = WidgetSnapshotPublisher(store: phone.store, sources: .live(
-            calendar: env.calendar, settings: env.settings, libraryID: env.libraryID, isAppActive: { true }))
-        let snapshot = publisher.buildSnapshot(now: env.now)
-        #expect(snapshot.todayPlan.contains { $0.id == tour.id })
+        #expect(widgetsOpen() == widgetsBefore, "The widgets count it as they did, as planned now, not late")
     }
 
     /// Today's ring, the badge and the widgets count what Today shows and
