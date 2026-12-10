@@ -238,8 +238,8 @@ private struct NXDatePanel: View {
         let parsed = DateParser.parseWhen(typed, reference: now)
         VStack(alignment: .leading, spacing: 10) {
             field
-            // While the Deadline row is on, only a day can be one.
-            if let parsed, !request.picksDeadline || parsed.hasDay {
+            // While the Deadline row is on, only a day can be one, or none.
+            if let parsed, !request.picksDeadline || parsed.hasDay || parsed == .unscheduled {
                 // The understood line cross-fades as you type.
                 preview(parsed, now: now).padding(.top, -4)
                     .transition(.opacity)
@@ -320,7 +320,7 @@ private struct NXDatePanel: View {
     private func preview(_ when: TaskWhen, now: Date) -> some View {
         Button(action: applyTyped) {
             HStack {
-                Text(request.picksDeadline ? (when.date.map { TaskDeadline.label($0, now: now) } ?? "No day")
+                Text(request.picksDeadline ? (when.date.map { TaskDeadline.label($0, now: now) } ?? "No deadline")
                                            : when.description(now: now))
                     .font(.system(size: NXType.body, weight: .semibold))
                     .lineLimit(1)
@@ -337,7 +337,7 @@ private struct NXDatePanel: View {
         .buttonStyle(NXPressable(.dim))
         .help("Set (↩)")
         .accessibilityLabel(request.picksDeadline
-                            ? "Set the deadline: \(when.date.map { TaskDeadline.label($0, now: now) } ?? "")"
+                            ? when.date.map { "Set the deadline: \(TaskDeadline.label($0, now: now))" } ?? "No deadline"
                             : "Set to \(when.description(now: now))")
     }
 
@@ -353,7 +353,11 @@ private struct NXDatePanel: View {
 
     private func applyTyped() {
         guard let when = DateParser.parseWhen(typed, reference: .now) else { return }
-        if request.picksDeadline, !when.hasDay { return }
+        if request.picksDeadline {
+            // "none" or "clear" takes the deadline off, as ⌫ does.
+            if when == .unscheduled { return env.workbench.clearDatePanel() }
+            guard when.hasDay else { return }
+        }
         env.workbench.applyDatePanel(when)
     }
 

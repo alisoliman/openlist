@@ -146,13 +146,24 @@ private struct TodayPage: View {
     /// The morning prompt (`MorningCard`): the day it was last settled, its
     /// drop once Today shows, and One by one's walk.
     @AppStorage(MorningCard.settledKey, store: ReviewSession.defaults) private var morningSettled = ""
+    /// The day the card was answered on this page: hides it inside the
+    /// answer's animation, which the stored day can't (a defaults write
+    /// carries no transaction), so it leaves rather than vanishing.
+    @State private var morningAnswered: String?
     @State private var morningDropped = false
-    /// The leftovers on their way from the morning card into the rows.
-    @State private var movingFromMorning: Set<UUID> = []
+    /// The leftovers on their way from the morning card into the rows, in
+    /// the order they rise in.
+    @State private var arrivals: [UUID: Int] = [:]
+    /// Move all's leftovers, held on the card while it collapses.
+    @State private var leavingCard: [Block]?
+    /// The card's height as it stands, which Move all collapses from.
+    @State private var morningCardHeight: CGFloat?
+    /// Move all's beat until the collapsed card goes, which leaving Today
+    /// cancels.
+    @State private var morningBeat: Task<Void, Never>?
     @Environment(\.olStyle) private var style
     @State private var walk: [UUID] = []
     @State private var walkTotal = 0
-    @Namespace private var morningTitles
 
     var body: some View {
         let navigator = env.navigator
@@ -170,7 +181,7 @@ private struct TodayPage: View {
         // a flag alone doesn't put a task on Today. In the day's order, each
         // on its own line; a subtask whose task isn't here says whose it is.
         let dayKey = MorningCard.dayKey(day, calendar: calendar)
-        let leftovers = MorningCard.isOffered && morningSettled != dayKey
+        let leftovers = MorningCard.isOffered && morningSettled != dayKey && morningAnswered != dayKey
             ? TodayTasks.leftovers(in: outline.map(\.block), now: now, calendar: calendar).filter { !env.actions.isClosing($0.id) } : []
         let waiting = Set(leftovers.map(\.id))
         let open = Self.rows(agenda.overdue + agenda.due + agenda.planned, in: outline, excluding: next?.taskID)
@@ -219,15 +230,35 @@ private struct TodayPage: View {
                     .transition(.asymmetric(insertion: .opacity,
                                             removal: .opacity.animation(style.fading(.smooth(duration: 0.15)))))
             }
-            if !leftovers.isEmpty, morningDropped {
-                MorningCard(leftovers: leftovers, now: now, namespace: morningTitles,
-                            moveAll: { moveLeftovers(leftovers.count, dayKey: dayKey) },
+            if let titles = leavingCard ?? (morningDropped && !leftovers.isEmpty ? leftovers : nil) {
+                let collapsing = leavingCard != nil
+                MorningCard(leftovers: titles, now: now,
+                            moveAll: { moveLeftovers(leftovers, dayKey: dayKey) },
                             oneByOne: {
+                                // Once, and not while Move all is collapsing it.
+                                guard leavingCard == nil, morningAnswered != dayKey, !leftovers.isEmpty else { return }
                                 walkTotal = leftovers.count
                                 walk = leftovers.map(\.id)
+                                withAnimation(style.fading(OLStyle.smooth)) { morningAnswered = dayKey }
                                 morningSettled = dayKey
                             })
-                    .padding(.top, 18)
+                    // Move all collapses it into its top edge as the rows
+                    // below close up: from its measured height to none
+                    // (a frame can't animate from its natural size), and
+                    // clipped to that from the start (while it stands, its
+                    // shadow has room), so nothing of it is drawn over them;
+                    // no second tap.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !collapsing { morningCardHeight = $0 } }
+                    .opacity(collapsing ? 0 : 1)
+                    .frame(height: collapsing ? 0 : morningCardHeight, alignment: .top)
+                    .clipShape(collapsing ? AnyShape(Rectangle()) : AnyShape(Rectangle().inset(by: -64)))
+                    .allowsHitTesting(!collapsing)
+                    // Gone for VoiceOver, keys and Switch Control too.
+                    .disabled(collapsing)
+                    .accessibilityHidden(collapsing)
+                    .padding(.top, collapsing ? 0 : 18)
+                    // Drops in from the top.
                     .transition(style.reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
             if toFile > 0 {
@@ -307,7 +338,14 @@ private struct TodayPage: View {
             guard !Task.isCancelled else { return }
             withAnimation(style.fading(OLStyle.smooth)) { morningDropped = true }
         }
-        .onDisappear { if !leftovers.isEmpty, morningDropped { morningSettled = dayKey } }
+        .onDisappear {
+            if !leftovers.isEmpty, morningDropped { morningSettled = dayKey }
+            // Left mid-beat: the card goes now rather than staying collapsed.
+            if morningBeat != nil {
+                morningBeat?.cancel()
+                endMorningBeat(dayKey: dayKey)
+            }
+        }
         // The day cleared: a moment worth feeling, once.
         .olFeedback(.success, trigger: clear) { old, new in !old && new }
         .task(id: historyWindow) { reloadHistory(historyWindow) }
@@ -318,24 +356,69 @@ private struct TodayPage: View {
         }
     }
 
-    /// Move all to today: one step with Undo, the titles moving out of the
-    /// card into Today's rows.
-    private func moveLeftovers(_ count: Int, dayKey: String) {
+    /// Move all to today: one step with Undo. The card collapses as the
+    /// rows below close up, and the moved rows rise into their places one
+    /// after another. Reduce Motion cross-fades instead.
+    private func moveLeftovers(_ leftovers: [Block], dayKey: String) {
+        // Once: a second tap on a card already going does nothing.
+        guard leavingCard == nil, morningAnswered != dayKey, !leftovers.isEmpty else { return }
         let store = env.store
         let now = now
+        let calendar = env.settings.calendar
         // Not one just ticked off on its way out of the day.
         let closing = env.actions.closing
-        movingFromMorning = Set(store.leftoverTasks(now: now, calendar: env.settings.calendar).map(\.id)).subtracting(closing)
-        Task {
-            try? await Task.sleep(for: .seconds(1))
-            movingFromMorning = []
-        }
-        withAnimation(style.fading(OLStyle.smooth)) {
-            morningSettled = dayKey
-            env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today", icon: "sun.max",
-                                tone: .accent) { changes in
-                store.moveLeftoversToToday(now: now, excluding: closing, undoManager: changes) > 0
+        let move = { [env] () -> Bool in
+            // The toast counts what moved, read once the move is made.
+            var count = 0
+            return env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today",
+                                       icon: "sun.max", tone: .accent) { changes in
+                count = store.moveLeftoversToToday(now: now, calendar: calendar, excluding: closing, undoManager: changes)
+                return count > 0
             }
+        }
+        // Only a move that moved something answers the card: one that
+        // fails, or finds nothing to move, leaves it up, unsettled.
+        var moved = false
+        guard !style.reduceMotion else {
+            withAnimation(style.fading(OLStyle.smooth)) {
+                moved = move()
+                if moved { morningAnswered = dayKey }
+            }
+            // The stored day is written after the card is answered on the
+            // page: its write carries no animation, and alone would drop the
+            // card at once.
+            if moved { morningSettled = dayKey }
+            return
+        }
+        arrivals = Dictionary(uniqueKeysWithValues: leftovers.filter { !closing.contains($0.id) }.enumerated()
+            .map { ($0.element.id, $0.offset) })
+        withAnimation(OLStyle.smooth) {
+            moved = move()
+            if moved { leavingCard = leftovers }
+        }
+        guard moved else {
+            arrivals = [:]
+            return
+        }
+        morningSettled = dayKey
+        // The collapsed card goes once it has collapsed.
+        morningBeat?.cancel()
+        morningBeat = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            endMorningBeat(dayKey: dayKey)
+        }
+    }
+
+    /// The collapsed card gone for the day, and the rows no longer arriving.
+    private func endMorningBeat(dayKey: String) {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            morningAnswered = dayKey
+            leavingCard = nil
+            arrivals = [:]
+            morningBeat = nil
         }
     }
 
@@ -415,9 +498,8 @@ private struct TodayPage: View {
                 PhoneTaskRow(task: task, context: .today, depth: row.depth,
                              subtitle: subtitle(for: task, visibleIDs: visibleIDs), separator: separator,
                              slot: slots[task.id], agendaDay: day, showsCompletion: false)
-                    // A leftover moved from the morning card travels here from its title.
-                    .modifier(MorningTravel(id: task.id, namespace: morningTitles,
-                                            isOn: movingFromMorning.contains(task.id)))
+                    // A leftover moved from the morning card rises into its place.
+                    .modifier(MorningArrival(order: arrivals[task.id]))
             case let .saved(completion):
                 // As the done rows around it: its title alone, struck through.
                 TodaySavedCompletionRow(completion: completion, separator: separator, showsDetail: false)
@@ -504,19 +586,22 @@ struct TodayUpNext {
     }
 }
 
-/// A leftover's row while it travels in from the morning card: matched to
-/// its title there, so it moves from it; any other row is left alone.
-private struct MorningTravel: ViewModifier {
-    let id: UUID
-    let namespace: Namespace.ID
-    let isOn: Bool
+/// A leftover's row as it comes in from the morning card on Move all: it
+/// rises 12 pt into its place and fades in, a beat after the one before it
+/// (PLAN.md's lists: insertions move and fade). Any other row is left alone.
+private struct MorningArrival: ViewModifier {
+    /// Its place among the rows coming in, nil for any other row.
+    let order: Int?
+    @State private var landed = false
 
-    /// Always a source: off its travel, under an ID of its own, which no
-    /// other view takes geometry from, so it's laid out freely. (As a
-    /// geometry-taking view with nothing to match, it stayed where it had
-    /// been: a gap the dragged + opened didn't push the rows under it.)
     func body(content: Content) -> some View {
-        content.matchedGeometryEffect(id: isOn ? AnyHashable(id) : AnyHashable("row-\(id)"), in: namespace,
-                                      properties: .position, anchor: .leading, isSource: true)
+        let waiting = order != nil && !landed
+        content
+            .offset(y: waiting ? 12 : 0)
+            .opacity(waiting ? 0 : 1)
+            .onAppear {
+                guard let order, !landed else { return }
+                withAnimation(OLStyle.smooth.delay(Double(min(order, 8)) * 0.03)) { landed = true }
+            }
     }
 }

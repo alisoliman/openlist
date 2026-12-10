@@ -164,7 +164,7 @@ private struct PadTrayHost: View {
         let place = PadLayout.trayPlace(selectBar: selectBar, screenBar: screenBar ? screenBars.trayLift : nil,
                                         column: column ? navigator.taskColumnWidth : nil)
         TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil
-                 && navigator.search == nil)
+                 && navigator.search == nil && !navigator.hasPageDateSheet)
             .frame(maxWidth: OLMetrics.paperWidth)
             .frame(maxWidth: .infinity)
             .padding(.trailing, place.trailing)

@@ -20,7 +20,9 @@ import XCTest
 /// The script sets the simulator's appearance, contrast and text size; the
 /// runner's `OPENLIST_CAPTURE_ORIENTATION` (`landscape` or `portrait`) turns
 /// an iPad, `OPENLIST_CAPTURE_CONTENT_SIZE` (a `UIContentSizeCategory` name)
-/// also pins the app's text size, and `OPENLIST_CAPTURE_DIR` saves each
+/// also pins the app's text size, `OPENLIST_CAPTURE_APPEARANCE` (`light`,
+/// `dark`) and `OPENLIST_CAPTURE_REDUCE_MOTION=1` set the app's own
+/// appearance and Reduce motion, and `OPENLIST_CAPTURE_DIR` saves each
 /// screenshot there as it's taken, so a run cut short keeps what it has.
 @MainActor
 final class CaptureGalleryUITests: XCTestCase {
@@ -372,6 +374,180 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app, settle: 1.5)
     }
 
+    // MARK: The date sheet's other places
+
+    /// The task page's date in the date sheet (`PhoneSwipeDate`).
+    func test37_date_sheet_task() {
+        let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
+        app.buttons["detail.when"].tap()
+        expect(app.screen("dateSheet"), "The date sheet")
+        revealDeadline(in: app)
+        snap(app, settle: 1)
+    }
+
+    /// The task page's + Deadline: the date sheet with its Deadline row on.
+    func test38_date_sheet_deadline() {
+        let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
+        app.pickFromMenu("detail.add", "Deadline")
+        expect(app.buttons["dateSheet.deadline"], "The Deadline row")
+        revealDeadline(in: app)
+        snap(app, settle: 1)
+    }
+
+    /// The Deadline row on with today the deadline: today chosen in the
+    /// ink, in light, dark and with Increase Contrast.
+    func test47_deadline_today() {
+        let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
+        app.buttons["detail.deadline"].tap()
+        expect(app.buttons["dateSheet.day.0"], "The two weeks")
+        snap(app, settle: 1)
+    }
+
+    /// The Deadline row off with a deadline set: its day in red and ×, at
+    /// every size (stacked at the accessibility sizes).
+    func test48_deadline_set() {
+        let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
+        app.buttons["detail.when"].tap()
+        expect(app.buttons["dateSheet.clearDeadline"], "The deadline's ×")
+        revealDeadline(in: app)
+        snap(app, settle: 1)
+    }
+
+    /// At the accessibility sizes the sheet scrolls: up until its Deadline
+    /// row is in sight, whole.
+    private func revealDeadline(in app: XCUIApplication) {
+        let row = app.buttons["dateSheet.deadline"]
+        let foot = app.windows.firstMatch.frame.maxY - 40
+        for _ in 0..<6 where row.frame.maxY > foot { app.screen("dateSheet").swipeUp() }
+    }
+
+    /// Typing a deadline: the row stays on over the box, which asks for a
+    /// deadline and says a time isn't one.
+    func test49_deadline_typing() {
+        let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
+        app.pickFromMenu("detail.add", "Deadline")
+        let field = app.textFields["dateSheet.field"]
+        expect(field, "The box")
+        field.tap()
+        field.typeText("fri 3pm")
+        expect(app.staticTexts["A deadline is a whole day: try “fri” or “14 dec”"], "What the box says")
+        snap(app, settle: 1)
+    }
+
+    /// The morning card (`PhoneMorning`).
+    func test39_morning_card() {
+        let app = open("today", environment: ["OpenlistMorning": "1"], screen: "screen.today")
+        expect(app.buttons["morning.oneByOne"], "The morning card")
+        snap(app, settle: 1)
+    }
+
+    /// One by one: the first leftover in the date sheet, "1 of 3".
+    func test40_morning_walk() {
+        let app = open("today", environment: ["OpenlistMorning": "1"], screen: "screen.today")
+        expect(app.buttons["morning.oneByOne"], "The morning card")
+        app.buttons["morning.oneByOne"].tap()
+        expect(app.staticTexts["dateSheet.step"], "The walk's first step")
+        snap(app, settle: 1)
+    }
+
+    /// Filing's day in the date sheet (`PhoneInbox`'s "Tap to change").
+    func test41_filing_date_sheet() {
+        let app = open("triage", screen: "screen.triage")
+        app.buttons["triage.day"].tap()
+        expect(app.screen("dateSheet"), "The date sheet")
+        snap(app, settle: 1)
+    }
+
+    /// A repeating task's day picked: `PhoneRepeatMove`'s question in the
+    /// date sheet's place.
+    func test42_repeat_question_in_date_sheet() {
+        let app = open("today", screen: "screen.today")
+        let row = app.screen("task.swipe.Ask Mika to water the planters")
+        expect(row, "The planters' row")
+        for _ in 0..<14 where !row.isHittable { app.swipeUp() }
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        expect(app.buttons["dateSheet.tomorrow"], "The date sheet")
+        app.buttons["dateSheet.tomorrow"].tap()
+        expect(app.buttons["repeatMove.once"], "The repeat question")
+        snap(app, settle: 1)
+    }
+
+    /// Motion, for the screen recording the run keeps: the task page's date
+    /// set from the sheet (press, tick, close, the chip rolling), its
+    /// deadline with its row on and off, Filing's day cross-fading, and the
+    /// morning card leaving as its titles move into Today. Each ends on a
+    /// screenshot of where it landed.
+    func test43_motion_date_sheet() {
+        let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["detail.when"].tap()
+        expect(app.buttons["dateSheet.tomorrow"], "The date sheet")
+        Thread.sleep(forTimeInterval: 1.2)
+        app.buttons["dateSheet.tomorrow"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        // The Deadline row on and off (the mode switch), then on, and a day.
+        app.buttons["detail.when"].tap()
+        let row = app.buttons["dateSheet.deadline"]
+        expect(row, "The date sheet")
+        Thread.sleep(forTimeInterval: 1)
+        row.tap()
+        Thread.sleep(forTimeInterval: 1.2)
+        row.tap()
+        Thread.sleep(forTimeInterval: 1.2)
+        row.tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["dateSheet.day.7"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        snap(app, settle: 0.5)
+    }
+
+    func test44_motion_filing_day() {
+        let app = open("triage", screen: "screen.triage")
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["triage.day"].tap()
+        expect(app.buttons["dateSheet.tonight"], "The date sheet")
+        Thread.sleep(forTimeInterval: 1.2)
+        app.buttons["dateSheet.tonight"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        snap(app, settle: 0.5)
+    }
+
+    func test45_motion_morning() {
+        let app = open("today", environment: ["OpenlistMorning": "1"], screen: "screen.today")
+        expect(app.buttons["morning.moveAll"], "The morning card")
+        Thread.sleep(forTimeInterval: 1.5)
+        app.buttons["morning.moveAll"].tap()
+        Thread.sleep(forTimeInterval: 2.5)
+        snap(app, settle: 0.5)
+    }
+
+    func test46_motion_morning_walk_and_repeat() {
+        let app = open("today", environment: ["OpenlistMorning": "1"], screen: "screen.today")
+        expect(app.buttons["morning.oneByOne"], "The morning card")
+        Thread.sleep(forTimeInterval: 1.2)
+        app.buttons["morning.oneByOne"].tap()
+        for tile in ["today", "tomorrow", "today"] {
+            expect(app.buttons["dateSheet.\(tile)"], "A step of the walk")
+            Thread.sleep(forTimeInterval: 1.2)
+            app.buttons["dateSheet.\(tile)"].tap()
+        }
+        Thread.sleep(forTimeInterval: 1.5)
+        let row = app.screen("task.swipe.Ask Mika to water the planters")
+        expect(row, "The planters' row")
+        for _ in 0..<14 where !row.isHittable { app.swipeUp() }
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        expect(app.buttons["dateSheet.tomorrow"], "The date sheet")
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["dateSheet.tomorrow"].tap()
+        expect(app.buttons["repeatMove.once"], "The repeat question")
+        Thread.sleep(forTimeInterval: 1.2)
+        app.buttons["repeatMove.once"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        snap(app, settle: 0.5)
+    }
+
     // MARK: Helpers
 
     /// Swipes up past the end of any of the fixture's pages, at any text size.
@@ -394,6 +570,10 @@ final class CaptureGalleryUITests: XCTestCase {
         if let size = runner["OPENLIST_CAPTURE_CONTENT_SIZE"], !size.isEmpty {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", size]
         }
+        if let appearance = runner["OPENLIST_CAPTURE_APPEARANCE"], !appearance.isEmpty {
+            app.launchArguments += ["-settings.appearance", appearance]
+        }
+        if runner["OPENLIST_CAPTURE_REDUCE_MOTION"] == "1" { app.launchArguments += ["-settings.reducesMotion", "YES"] }
         app.launch()
         // The first launch after the simulator boots can be slow.
         expect(app.screen(screen), screen, timeout: 45)

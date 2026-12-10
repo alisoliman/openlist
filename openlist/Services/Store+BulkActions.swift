@@ -211,13 +211,15 @@ extension Store {
                 parentToExpand.touch()
             }
         }, restoring: {
+            // Only where the rollback left what was tried showing: a
+            // rollback that put everything back leaves nothing to save.
             for (id, model) in touched {
-                before[id]?.apply(to: model)
-                if let date = updatedAt[id] { model.updatedAt = date }
+                if let position = before[id], BulkBlockPosition(model) != position { position.apply(to: model) }
+                if let date = updatedAt[id], model.updatedAt != date { model.updatedAt = date }
             }
             if let parentToExpand, let expansion {
-                parentToExpand.isCollapsed = expansion.before
-                if let parentUpdatedAt { parentToExpand.updatedAt = parentUpdatedAt }
+                if parentToExpand.isCollapsed != expansion.before { parentToExpand.isCollapsed = expansion.before }
+                if let parentUpdatedAt, parentToExpand.updatedAt != parentUpdatedAt { parentToExpand.updatedAt = parentUpdatedAt }
             }
         })
         let after = touched.mapValues(BulkBlockPosition.init)
@@ -229,11 +231,41 @@ extension Store {
         return roots.map(\.id)
     }
 
+    /// A change to tasks made and saved as one step. If its save fails, the
+    /// context's rollback puts it back and it's reported as rolled back, so
+    /// nothing shows a change that wasn't kept: Filing's card stays in its
+    /// queue. `restoring` puts back only what the rollback left showing what
+    /// was tried (SwiftData can, after a real failed save), so a rollback
+    /// that put everything back leaves nothing to save. False, changing
+    /// nothing, when what was already waiting couldn't be saved first; that
+    /// stays to try again. Inside a batch, the batch saves it.
+    @discardableResult
+    func commitTaskChange(failure: String, _ body: () -> Void, restoring: () -> Void) -> Bool {
+        guard !isSavingSuspended, !isRecordingEditorEdit else {
+            body()
+            return true
+        }
+        do {
+            try commitBulkMutation(body, restoring: restoring, failure: failure)
+            return true
+        } catch {
+            // Said by the notice: put back, or still waiting to try again.
+            return false
+        }
+    }
+
     /// Pending typing is saved before the atomic operation starts. A failed
     /// initial save leaves drafts retryable; rollback is limited to this action.
-    private func commitBulkMutation(_ body: () throws -> Void, restoring: () -> Void = {}) throws {
+    private func commitBulkMutation(_ body: () throws -> Void, restoring: () -> Void = {},
+                                    failure: String = "The selected items could not be changed.") throws {
         guard !isSavingSuspended, !isRecordingEditorEdit else { throw BulkActionError.busy }
-        try persistChanges()
+        do {
+            try persistChanges()
+        } catch {
+            // What was waiting stays, to try again, as `save()` leaves it.
+            persistenceError = "Your latest changes could not be saved. \(error.localizedDescription)"
+            throw error
+        }
         let previousCompletionCycles = pendingCompletionCycleIDs
         let previousReopenedCycles = pendingReopenedCycleIDs
         isSavingSuspended = true
@@ -253,7 +285,7 @@ extension Store {
             pendingCompletionCycleIDs = previousCompletionCycles
             pendingReopenedCycleIDs = previousReopenedCycles
             refreshAllReminders()
-            reportRolledBack("The selected items could not be changed. \(error.localizedDescription)")
+            reportRolledBack("\(failure) \(error.localizedDescription)")
             throw error
         }
     }
@@ -304,15 +336,17 @@ extension Store {
                         parent.touch()
                     }
                 }, restoring: {
+                    // Only where the rollback left what was tried showing,
+                    // as `moveSelection`'s.
                     for (id, position) in source {
                         if let model = snapshot.blocks[id] {
-                            position.apply(to: model)
-                            if let date = updatedAt[id] { model.updatedAt = date }
+                            if BulkBlockPosition(model) != position { position.apply(to: model) }
+                            if let date = updatedAt[id], model.updatedAt != date { model.updatedAt = date }
                         }
                     }
                     if let expansionToRestore, let parent = snapshot.blocks[expansionToRestore.parentID] {
-                        parent.isCollapsed = expansionToRestore.after
-                        if let date = updatedAt[parent.id] { parent.updatedAt = date }
+                        if parent.isCollapsed != expansionToRestore.after { parent.isCollapsed = expansionToRestore.after }
+                        if let date = updatedAt[parent.id], parent.updatedAt != date { parent.updatedAt = date }
                     }
                 })
                 store.registerBulkMove(source: desired, desired: source,

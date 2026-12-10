@@ -264,7 +264,9 @@ struct CaptureScreen: View {
     private func toolbar(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
         let done = spoken.isEmpty && parse.title.isEmpty && added != nil && !hasDraft
         let canAdd = done || !spoken.isEmpty || !parse.title.isEmpty
-        let dated = dueDate != .automatic || parse.first(.date) != nil || parse.first(.time) != nil
+        // Lit when Add would give it a day (a default one, Today's, too) or
+        // Someday, as the artboard draws it: not once the day is cleared.
+        let dated = Self.showsDate(snapshot)
         return HStack(spacing: 4) {
           if makesHeading {
             Label("Heading", systemImage: "number")
@@ -280,6 +282,11 @@ struct CaptureScreen: View {
                 showsDatePanel = true
             }
             .accessibilityValue(dateValue(snapshot))
+            // No × for it on the canvas: VoiceOver's actions, or "none"
+            // typed in the date panel, give a draft no day.
+            .accessibilityActions {
+                if Self.showsDate(snapshot) { Button("Clear date") { dueDate = .cleared } }
+            }
             tool(label: "List", identifier: "capture.list", on: parse.listID != nil || listID != request.listID) {
                 Image(systemName: "folder")
             } action: { picksList = true }
@@ -461,14 +468,28 @@ struct CaptureScreen: View {
         }
     }
 
-    /// The date button's value: "Fri 25, 18:00", "Tonight", "Someday", "None".
+    /// What Add would save has a day, or Someday: the date button is lit,
+    /// and Clear date is offered.
+    static func showsDate(_ snapshot: CaptureSnapshot) -> Bool {
+        snapshot.date != nil || snapshot.isSomeday
+    }
+
+    /// The Date button's value: the day it would save, an evening with its
+    /// time ("Tonight · 20:00"), Someday, and the deadline when there's one;
+    /// "None" when there's neither.
     private func dateValue(_ snapshot: CaptureSnapshot) -> String {
-        if snapshot.isSomeday { return "Someday" }
-        guard let date = snapshot.date else { return "None" }
-        if snapshot.isEvening {
-            return TaskWhen.evening(of: date, calendar: env.settings.calendar).label(now: env.now, calendar: env.settings.calendar)
+        let calendar = env.settings.calendar
+        let now = env.now
+        var parts: [String] = []
+        if snapshot.isSomeday {
+            parts.append("Someday")
+        } else if let date = snapshot.date {
+            parts.append(snapshot.isEvening
+                ? TaskWhen(date: date, includesTime: snapshot.includesTime, isEvening: true).label(now: now, calendar: calendar)
+                : CompactText.captureWhen(date, includesTime: snapshot.includesTime, now: now, calendar: calendar))
         }
-        return CompactText.captureWhen(date, includesTime: snapshot.includesTime, now: env.now, calendar: env.settings.calendar)
+        if let deadline { parts.append(TaskDeadline.label(deadline, now: now, calendar: calendar)) }
+        return parts.isEmpty ? "None" : parts.joined(separator: ", ")
     }
 
     /// What Add will save, in words: "Monday 7 December, 09:00", a
@@ -554,7 +575,7 @@ struct CaptureScreen: View {
     /// Adds the tasks heard, each to the list it named or the one picked.
     private func addSpoken() {
         guard !spoken.isEmpty else { return }
-        let result = env.store.saveSpokenTasks(spoken, destinationID: destination?.id)
+        let result = env.store.saveSpokenTasks(spoken, destinationID: destination?.id, calendar: env.settings.calendar)
         spoken = result.unsaved
         if !result.saved.isEmpty { env.actions.reportCapture(result.saved) }
         guard result.error != nil else {
@@ -892,7 +913,7 @@ struct CaptureScreen: View {
         if let deadline { snapshot.deadline = deadline }
         let target = destination(parse)
         do {
-            let block = try env.store.saveCapture(snapshot, destinationID: target?.id)
+            let block = try env.store.saveCapture(snapshot, destinationID: target?.id, calendar: env.settings.calendar)
             place(block)
             env.actions.reportCapture(block)
             guard keepsOpen else { return finish() }

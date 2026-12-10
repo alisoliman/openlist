@@ -668,6 +668,9 @@ do {
     check(typed("15:00") == TaskWhen(date: on(5, 15), includesTime: true), "15:00 is today at 15:00")
     check(typed("at 18:30") == TaskWhen(date: on(5, 18, 30), includesTime: true), "at 18:30 keeps its minutes")
     check(typed("tomorrow") == .day(on(6), calendar: designCalendar), "tomorrow")
+    check(typed("none") == .unscheduled && typed("No date") == .unscheduled && typed(" clear ") == .unscheduled,
+          "none, no date and clear are no day at all")
+    check(typed("nonesuch") == nil && typed("clearing") == nil, "only the whole words clear a day")
     check(typed("tom") == .day(on(6), calendar: designCalendar) && typed("tomo") == typed("tom"), "tom and tomo are tomorrow while typing")
     check(typed("tomorrow 9am") == TaskWhen(date: on(6, 9), includesTime: true), "tomorrow 9am")
     check(typed("tod") == .day(on(5), calendar: designCalendar) && typed("today") == typed("tod"), "today, typed or partly")

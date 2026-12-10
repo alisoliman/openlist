@@ -317,6 +317,7 @@ final class ScreensUITests: XCTestCase {
         let due = app.buttons["capture.dueDate"]
         XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "None")
+        XCTAssertFalse(due.isSelected, "In the Inbox, no day to show")
         app.type("Book a haircut", into: app.textViews["capture.field"])
         due.tap()
         for tile in ["today", "tonight", "tomorrow", "someday"] {
@@ -326,8 +327,24 @@ final class ScreensUITests: XCTestCase {
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "Tomorrow")
+        XCTAssertTrue(due.isSelected, "Lit with a day to show")
+        // "none" typed in the panel takes the picked day back off.
         due.tap()
         let typed = app.textFields["dateSheet.field"]
+        XCTAssertTrue(typed.waitForExistence(timeout: 5))
+        typed.tap()
+        typed.typeText("none\n")
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
+        XCTAssertEqual(due.value as? String, "None")
+        XCTAssertFalse(due.isSelected, "Not lit once the day is cleared")
+        // An evening keeps its own time.
+        due.tap()
+        XCTAssertTrue(typed.waitForExistence(timeout: 5))
+        typed.tap()
+        typed.typeText("tonight 8pm\n")
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
+        XCTAssertEqual(due.value as? String, "Tonight · 20:00")
+        due.tap()
         XCTAssertTrue(typed.waitForExistence(timeout: 5))
         typed.tap()
         typed.typeText("next week 9am\n")
@@ -446,11 +463,17 @@ final class ScreensUITests: XCTestCase {
             .waitForExistence(timeout: 5))
         expect(title, label: "Return the library books")
         XCTAssertEqual(position.label, "2 of 6")
-        // The day changed on the card goes with it.
+        // The day changed on the card, in the date sheet, goes with it.
         app.buttons["triage.day"].tap()
-        app.buttons["Tomorrow"].tap()
-        app.buttons["Set"].tap()
-        XCTAssertTrue(app.buttons["triage.day"].label.contains("Tomorrow"))
+        let sheet = app.screen("dateSheet")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "The day chip opens the date sheet")
+        XCTAssertTrue(app.buttons["dateSheet.deadline"].exists, "The date sheet as drawn, its Deadline row too")
+        snap(app, "triage-date-sheet")
+        app.buttons["dateSheet.tomorrow"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "One tap sets it and closes")
+        let tomorrow = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Tomorrow'"),
+                                                 object: app.buttons["triage.day"])
+        XCTAssertEqual(XCTWaiter().wait(for: [tomorrow], timeout: 5), .completed)
         XCTAssertEqual(title.label, "Return the library books", "Changing doesn't deal the next card")
         snap(app, "triage-picked")
         app.buttons["triage.next"].tap()
@@ -490,9 +513,21 @@ final class ScreensUITests: XCTestCase {
         XCTAssertFalse(app.buttons["triage.list"].exists, "No date only asks when")
         XCTAssertFalse(app.buttons["triage.next"].isEnabled, "Nothing to file until it has a day")
         snap(app, "triage-undated")
+        // Someday from the date sheet is somewhere to file it too.
         app.buttons["triage.day"].tap()
-        app.buttons["Tomorrow"].tap()
-        app.buttons["Set"].tap()
+        XCTAssertTrue(app.buttons["dateSheet.someday"].waitForExistence(timeout: 5))
+        app.buttons["dateSheet.someday"].tap()
+        let someday = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Someday'"),
+                                                object: app.buttons["triage.day"])
+        XCTAssertEqual(XCTWaiter().wait(for: [someday], timeout: 5), .completed)
+        XCTAssertTrue(app.buttons["triage.next"].isEnabled)
+        app.buttons["triage.day"].tap()
+        XCTAssertTrue(app.buttons["dateSheet.tomorrow"].waitForExistence(timeout: 5))
+        app.buttons["dateSheet.tomorrow"].tap()
+        let tomorrow = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Tomorrow'"),
+                                                 object: app.buttons["triage.day"])
+        XCTAssertEqual(XCTWaiter().wait(for: [tomorrow], timeout: 5), .completed)
+        XCTAssertEqual(title.label, "Finish The Overstory", "Changing the day doesn't file it")
         app.buttons["triage.next"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["“Finish The Overstory” due tomorrow"].waitForExistence(timeout: 5))
         expect(title, label: "Start Piranesi")

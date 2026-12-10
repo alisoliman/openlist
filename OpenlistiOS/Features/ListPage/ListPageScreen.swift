@@ -275,7 +275,8 @@ struct ListPageScreen: View {
 
     private func addTask(_ title: String, under headingID: UUID) -> Bool {
         do {
-            let task = try env.store.saveCapture(.init(title: title), destinationID: listID, headingID: headingID)
+            let task = try env.store.saveCapture(.init(title: title), destinationID: listID, headingID: headingID,
+                                                 calendar: env.settings.calendar)
             addedTask = task.id
             env.actions.reportCapture(task)
             return true

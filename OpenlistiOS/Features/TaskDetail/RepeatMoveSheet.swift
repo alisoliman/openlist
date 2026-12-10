@@ -50,11 +50,12 @@ struct RepeatMoveRequest: Identifiable, Hashable {
         fromNowOnTitle = rule.moveFromNowOnTitle(from: due, to: day, calendar: calendar)
     }
 
-    /// "Thursday", or "Thursday 12 March" past the coming week.
+    /// "Thursday", or "Thursday 12 March" past the coming week; "tonight"
+    /// for this evening.
     func dayName(now: Date, calendar: Calendar) -> String {
         let offset = TaskWhen.dayOffset(from: now, to: to, calendar: calendar)
         switch offset {
-        case 0: return "today"
+        case 0: return target.isEvening ? "tonight" : "today"
         case 1...6:
             return calendar.weekdaySymbols[calendar.component(.weekday, from: to) - 1]
         default:
@@ -63,67 +64,98 @@ struct RepeatMoveRequest: Identifiable, Hashable {
     }
 }
 
-/// Moving a repeating task (`PhoneRepeatMove`): what it repeats on, the
-/// question, and three answers: Just this time (the series stays on its
-/// days), Repeat on <day> from now on, Cancel. Either move is one step with
-/// Undo in the tray.
+/// Moving a repeating task (`PhoneRepeatMove`) in its own sheet, asked
+/// after a menu or the select bar moved it: what it repeats on, the
+/// question, and three answers (`RepeatMoveQuestion`). Either move is one
+/// step with Undo in the tray.
 struct RepeatMoveSheet: View {
     let request: RepeatMoveRequest
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        OLFittedSheet {
+            RepeatMoveQuestion(request: request) { fromNowOn in
+                if let fromNowOn { RepeatMoveQuestion.move(request, fromNowOn: fromNowOn, env: env) }
+                dismiss()
+            }
+        }
+    }
+}
+
+/// `PhoneRepeatMove`'s question: what the task repeats on, "Move “X” to
+/// Thursday?", and Just this time (the series stays on its days), Repeat on
+/// <day> from now on, or Cancel. Its own sheet asks it, and the date sheet
+/// asks it in its own place, so nothing shows through between the two.
+struct RepeatMoveQuestion: View {
+    let request: RepeatMoveRequest
+    /// Just this time (false), from now on (true), or Cancel (nil).
+    let answer: (_ fromNowOn: Bool?) -> Void
+    @Environment(PhoneEnvironment.self) private var env
+    /// Answered: the other buttons don't answer again before it's gone.
+    @State private var answered = false
+
+    var body: some View {
         let calendar = env.settings.calendar
         let day = request.dayName(now: env.now, calendar: calendar)
-        OLFittedSheet {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.2.squarepath")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(request.rule)
-                }
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .padding(.top, 30)
-                .accessibilityElement(children: .combine)
-                Text("Move “\(request.title)” to \(day)?")
-                    .font(.title2.weight(.bold))
-                    .tracking(-0.3)
-                    .foregroundStyle(OL.ink)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6)
-                    .accessibilityAddTraits(.isHeader)
-                VStack(spacing: 10) {
-                    Button("Just this time") { move(fromNowOn: false) }
-                        .buttonStyle(.olPill(.ink, height: 54, block: true, font: .callout.weight(.semibold)))
-                        .accessibilityIdentifier("repeatMove.once")
-                    if let title = request.fromNowOnTitle {
-                        Button(title) { move(fromNowOn: true) }
-                            .buttonStyle(.olPill(.well, height: 54, block: true, font: .callout.weight(.semibold)))
-                            .accessibilityIdentifier("repeatMove.fromNowOn")
-                    }
-                    Button("Cancel") { dismiss() }
-                        .font(.subheadline)
-                        .foregroundStyle(OL.muted)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(.rect)
-                        .buttonStyle(OLPressStyle())
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("repeatMove.cancel")
-                }
-                .padding(.top, 22)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.2.squarepath")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(request.rule)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 8)
+            .font(OLFont.meta)
+            .foregroundStyle(OL.muted)
+            .padding(.top, 30)
+            .accessibilityElement(children: .combine)
+            Text("Move “\(request.title)” to \(day)?")
+                .font(.title2.weight(.bold))
+                .tracking(-0.3)
+                .foregroundStyle(OL.ink)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 10) {
+                Button("Just this time") { give(false) }
+                    .buttonStyle(.olPill(.ink, height: 54, block: true, font: .callout.weight(.semibold)))
+                    .accessibilityIdentifier("repeatMove.once")
+                if let title = request.fromNowOnTitle {
+                    Button(title) { give(true) }
+                        .buttonStyle(.olPill(.well, height: 54, block: true, font: .callout.weight(.semibold)))
+                        .accessibilityIdentifier("repeatMove.fromNowOn")
+                }
+                Button("Cancel") { give(nil) }
+                    .font(.subheadline)
+                    .foregroundStyle(OL.muted)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(.rect)
+                    .buttonStyle(OLPressStyle())
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("repeatMove.cancel")
+            }
+            .padding(.top, 22)
         }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Move a repeating task")
         .accessibilityIdentifier("sheet.repeatMove")
+        // Another question in the same place takes its own answer.
+        .onChange(of: request.id) { answered = false }
     }
 
-    private func move(fromNowOn: Bool) {
-        guard let task = env.store.block(id: request.taskID) else { return dismiss() }
+    private func give(_ fromNowOn: Bool?) {
+        guard !answered else { return }
+        answered = true
+        answer(fromNowOn)
+    }
+
+    /// Moves the occurrence as answered, as one step with Undo: "Moved “X”
+    /// to Thursday, just this time", or "“X” repeats every Thursday now".
+    static func move(_ request: RepeatMoveRequest, fromNowOn: Bool, env: PhoneEnvironment) {
+        guard let task = env.store.block(id: request.taskID) else { return }
         let calendar = env.settings.calendar
         let day = request.dayName(now: env.now, calendar: calendar)
         let moved = fromNowOn ? task.recurrence?.movingSchedule(from: request.from, to: request.to, calendar: calendar) : nil
@@ -132,9 +164,9 @@ struct RepeatMoveSheet: View {
         let store = env.store
         let now = env.now
         env.actions.perform(text, icon: "arrow.2.squarepath", tone: .accent) { changes in
-            store.moveOccurrence(task, to: request.target, fromNowOn: fromNowOn, now: now, undoManager: changes)
+            store.moveOccurrence(task, to: request.target, fromNowOn: fromNowOn, now: now, calendar: calendar,
+                                 undoManager: changes)
         }
-        dismiss()
     }
 }
 

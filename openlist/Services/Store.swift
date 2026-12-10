@@ -69,6 +69,9 @@ final class Store {
     /// back, reported with ``reportRolledBack(_:)``, leaves nothing a save
     /// would bring back.
     private(set) var persistenceErrorIsRetryable = false
+    /// How many saves have failed: each one, even in the same words as the
+    /// last, so a notice dismissed for those words shows again.
+    private(set) var failedSaves = 0
     var editorNotice: String?
     /// Why the last export, Copy as Markdown, cover change, image or file,
     /// Duplicate, move, Copy Content and Subtasks or paste failed, or, on the
@@ -491,6 +494,7 @@ final class Store {
                 uncommittedActivityIDs.formUnion(events.map(\.id))
                 for event in events { context.delete(event) }
                 context.processPendingChanges()
+                failedSaves += 1
                 throw error
             }
         }

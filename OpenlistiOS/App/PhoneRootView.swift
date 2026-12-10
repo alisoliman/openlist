@@ -137,7 +137,10 @@ private struct PhoneShell: View {
         .environment(\.phoneSelection, env.selection)
         // A repeating task moved to another day asks how (`PhoneRepeatMove`),
         // in the app's style: inside the environment that carries it.
-        .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil))
+        // Never over the date sheet or Voice, which present from here too;
+        // the date sheet makes its change once it has gone.
+        .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil
+                                          && env.navigator.dateSheet == nil && env.navigator.voice == nil))
         .environment(\.olStyle, style)
         .environment(\.olFocusZoom, OLFocusZoom(namespace: focusZoom))
         // Symbols' bounces and morphs go with the in-app Reduce motion as
@@ -256,7 +259,7 @@ private struct PhoneShell: View {
         .animation(style.fading(OLStyle.smooth), value: selecting)
         .overlay(alignment: .bottom) {
             TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil
-                     && navigator.search == nil)
+                     && navigator.search == nil && !navigator.hasPageDateSheet)
                 .padding(.bottom, trayLift(showsDock: showsDock || selecting,
                                            screenBar: navigator.showsScreenBar && !isKeyboardUp))
         }
@@ -456,7 +459,8 @@ private struct PhoneSheetContent: View {
                 SettingsScreen()
                     .navigationDestination(for: PhoneRoute.self) { PhoneScreen(route: $0) }
             }
-            .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, 0) }
+            // Quiet under a page's own date sheet, which announces its toast.
+            .overlay(alignment: .bottom) { TrayHost(announces: !env.navigator.hasPageDateSheet).padding(.bottom, 0) }
             .overlay(alignment: .top) { PhoneNoticeBanner() }
             .modifier(RepeatMovePresenter(isActive: true))
             // One height, so no grabber, which would say it resizes.
@@ -494,8 +498,9 @@ private struct PhoneCoverContent: View {
         .modifier(RepeatMovePresenter(isActive: true))
         // Above the screen's own bar however tall its words have made it,
         // and no wider than the page's measure on an iPad.
+        // Quiet under a page's own date sheet (Filing's), which announces.
         .overlay(alignment: .bottom) {
-            TrayHost(announces: true)
+            TrayHost(announces: !env.navigator.hasPageDateSheet)
                 .frame(maxWidth: OLMetrics.paperWidth)
                 .padding(.bottom, screenBars.trayLift)
         }
@@ -688,13 +693,17 @@ private struct DockHost: View {
 /// The app's tray, where the view it's in draws it.
 struct TrayHost: View {
     var announces = true
+    /// A toast this host leaves to another: the page's, already up when the
+    /// date sheet over it opened. One that takes its place rises here.
+    var ignoring: TrayMessage.ID?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
 
     var body: some View {
         let tray = env.tray
+        let shown = tray.message.flatMap { $0.id == ignoring ? nil : $0 }
         ZStack {
-            if let message = tray.message {
+            if let message = shown {
                 OLTrayView(message: message, action: { tray.performAction() }, dismiss: { tray.dismiss(message.id) },
                            announces: announces)
                     .id(message.id)
@@ -707,8 +716,8 @@ struct TrayHost: View {
         }
         // The outgoing toast crosses the dock while animating away. Once
         // dismissed it must not swallow a tap intended for the tab below.
-        .allowsHitTesting(tray.message != nil)
-        .animation(style.fading(OLStyle.snappy), value: tray.message?.id)
+        .allowsHitTesting(shown != nil)
+        .animation(style.fading(OLStyle.snappy), value: shown?.id)
     }
 }
 

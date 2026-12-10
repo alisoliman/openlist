@@ -22,28 +22,32 @@ extension Store {
     /// Returns the tasks it changed.
     @discardableResult
     func setWhen(_ when: TaskWhen, for tasks: [Block], keepsTime: Bool = false, now: Date = .now,
-                 undoManager: UndoManager? = nil, actionName: String = "Change Date") -> [Block] {
+                 calendar: Calendar = .current, undoManager: UndoManager? = nil,
+                 actionName: String = "Change Date") -> [Block] {
         let tasks = tasks.filter { $0.isTask && !$0.isCompleted }
         return changeFields(of: tasks, undoManager: undoManager, actionName: actionName) { task in
             let target = keepsTime && when.hasDay && !when.includesTime && !when.isEvening
-                ? task.when.moved(to: when.date!) : when
-            applyWhen(target, to: task, now: now)
+                ? task.when.moved(to: when.date!, calendar: calendar) : when
+            applyWhen(target, to: task, now: now, calendar: calendar)
         }
     }
 
-    /// One task's `setWhen`, without its save or Undo.
-    func applyWhen(_ when: TaskWhen, to task: Block, now: Date = .now) {
-        let calendar = Calendar.current
+    /// One task's `setWhen`, without its save or Undo. `calendar` says where
+    /// today ends: the person's own, as the app's settings keep it.
+    func applyWhen(_ when: TaskWhen, to task: Block, now: Date = .now, calendar: Calendar = .current) {
         let previousDue = task.dueDate, wasTimed = task.includesTime
         task.when = when
         if when.hasDay {
-            shiftReminder(on: task, fromDue: previousDue, timed: wasTimed)
+            shiftReminder(on: task, fromDue: previousDue, timed: wasTimed, calendar: calendar)
         } else {
             task.reminderAt = nil
         }
         let today = calendar.startOfDay(for: now)
         let staysToday = when.day(calendar: calendar).map { $0 <= today } ?? false
-        if !staysToday, let selected = task.selectedForDay, calendar.startOfDay(for: selected) <= today {
+        if !when.hasDay {
+            // No day at all (none, or Someday): no pick for a day either.
+            task.selectedForDay = nil
+        } else if !staysToday, let selected = task.selectedForDay, calendar.startOfDay(for: selected) <= today {
             task.selectedForDay = nil
         }
         task.touch()
@@ -53,9 +57,9 @@ extension Store {
 
     /// Gives `tasks` a deadline on `day` (kept as the day's start), or clears it.
     @discardableResult
-    func setDeadline(_ day: Date?, for tasks: [Block], undoManager: UndoManager? = nil,
+    func setDeadline(_ day: Date?, for tasks: [Block], calendar: Calendar = .current, undoManager: UndoManager? = nil,
                      actionName: String = "Change Deadline") -> [Block] {
-        let deadline = day.map { Calendar.current.startOfDay(for: $0) }
+        let deadline = day.map { calendar.startOfDay(for: $0) }
         return changeFields(of: tasks.filter(\.isTask), undoManager: undoManager, actionName: actionName) { task in
             guard task.deadline != deadline else { return }
             task.deadline = deadline
@@ -107,25 +111,26 @@ extension Store {
     /// the new day, `Recurrence.movingSchedule`). A task that doesn't repeat
     /// just moves.
     @discardableResult
-    func moveOccurrence(_ task: Block, to day: Date, fromNowOn: Bool, now: Date = .now,
+    func moveOccurrence(_ task: Block, to day: Date, fromNowOn: Bool, now: Date = .now, calendar: Calendar = .current,
                         undoManager: UndoManager? = nil) -> Bool {
-        moveOccurrence(task, to: task.when.moved(to: day), fromNowOn: fromNowOn, now: now, undoManager: undoManager)
+        moveOccurrence(task, to: task.when.moved(to: day, calendar: calendar), fromNowOn: fromNowOn, now: now,
+                       calendar: calendar, undoManager: undoManager)
     }
 
     /// `moveOccurrence(_:to:fromNowOn:)` to `target` as it is: a time of its
     /// own, or the evening, rather than the task's clock on the new day.
     @discardableResult
     func moveOccurrence(_ task: Block, to target: TaskWhen, fromNowOn: Bool, now: Date = .now,
-                        undoManager: UndoManager? = nil) -> Bool {
+                        calendar: Calendar = .current, undoManager: UndoManager? = nil) -> Bool {
         guard task.isTask, !task.isCompleted, target.hasDay else { return false }
         let changed = changeFields(of: [task], undoManager: undoManager,
                                    actionName: fromNowOn ? "Change Repeat" : "Move Occurrence") { task in
             if let rule = task.recurrence, let original = task.dueDate, let targetDay = target.date {
                 task.recurrence = fromNowOn
-                    ? rule.movingSchedule(from: original, to: targetDay) ?? rule
-                    : rule.keepingSchedule(of: original)
+                    ? rule.movingSchedule(from: original, to: targetDay, calendar: calendar) ?? rule
+                    : rule.keepingSchedule(of: original, calendar: calendar)
             }
-            applyWhen(target, to: task, now: now)
+            applyWhen(target, to: task, now: now, calendar: calendar)
         }
         return !changed.isEmpty
     }
@@ -156,12 +161,14 @@ extension Store {
     /// none of `excluding` (ticked off, on their way out). Returns how many
     /// moved.
     @discardableResult
-    func moveLeftoversToToday(now: Date = .now, excluding: Set<UUID> = [], undoManager: UndoManager? = nil) -> Int {
-        let today = Calendar.current.startOfDay(for: now)
-        let leftovers = leftoverTasks(now: now).filter { !excluding.contains($0.id) }
+    func moveLeftoversToToday(now: Date = .now, calendar: Calendar = .current, excluding: Set<UUID> = [],
+                              undoManager: UndoManager? = nil) -> Int {
+        let today = calendar.startOfDay(for: now)
+        let leftovers = leftoverTasks(now: now, calendar: calendar).filter { !excluding.contains($0.id) }
         return changeFields(of: leftovers, undoManager: undoManager, actionName: "Move to Today") { task in
-            let moved = task.when.moved(to: today)
-            applyWhen(TaskWhen(date: moved.date, includesTime: moved.includesTime, isEvening: task.isEvening), to: task, now: now)
+            let moved = task.when.moved(to: today, calendar: calendar)
+            applyWhen(TaskWhen(date: moved.date, includesTime: moved.includesTime, isEvening: task.isEvening), to: task,
+                      now: now, calendar: calendar)
         }.count
     }
 

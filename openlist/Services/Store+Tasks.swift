@@ -136,13 +136,13 @@ extension Store {
 
     /// Gives the task a day (or a moment), or clears it. It is no longer
     /// Someday or an evening: `setWhen` sets those.
-    func setDueDate(_ date: Date?, includesTime: Bool = false, for block: Block) {
+    func setDueDate(_ date: Date?, includesTime: Bool = false, for block: Block, calendar: Calendar = .current) {
         let previousDue = block.dueDate, wasTimed = block.includesTime
         block.dueDate = date
         block.includesTime = date == nil ? false : includesTime
         block.somedayChosen = false
         block.eveningChosen = false
-        if date != nil { shiftReminder(on: block, fromDue: previousDue, timed: wasTimed) }
+        if date != nil { shiftReminder(on: block, fromDue: previousDue, timed: wasTimed, calendar: calendar) }
         block.touch()
 
         if date == nil {
@@ -187,14 +187,14 @@ extension Store {
     ///
     /// A reminder is meaningful relative to its occurrence ("15 minutes
     /// before"), so rescheduling the task has to carry it along.
-    func shiftReminder(on block: Block, fromDue previousDue: Date?, timed wasTimed: Bool) {
+    func shiftReminder(on block: Block, fromDue previousDue: Date?, timed wasTimed: Bool, calendar: Calendar = .current) {
         guard
             let reminder = block.reminderAt,
             let previousDue,
             let newDue = block.dueDate
         else { return }
         block.reminderAt = ReminderOffset.reminder(reminder, movedFrom: previousDue, timed: wasTimed,
-                                                   to: newDue, timed: block.includesTime, calendar: .current)
+                                                   to: newDue, timed: block.includesTime, calendar: calendar)
     }
 
     /// Kept as a mutation callsite marker. OS state only follows committed
