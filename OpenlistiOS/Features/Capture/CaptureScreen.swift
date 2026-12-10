@@ -280,6 +280,11 @@ struct CaptureScreen: View {
                 showsDatePanel = true
             }
             .accessibilityValue(dateValue(snapshot))
+            // No × for it on the canvas: VoiceOver's actions, or "none"
+            // typed in the date panel, give a draft no day.
+            .accessibilityActions {
+                if dated { Button("Clear date") { dueDate = .cleared } }
+            }
             tool(label: "List", identifier: "capture.list", on: parse.listID != nil || listID != request.listID) {
                 Image(systemName: "folder")
             } action: { picksList = true }

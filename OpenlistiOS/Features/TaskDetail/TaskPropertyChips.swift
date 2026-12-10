@@ -92,9 +92,21 @@ struct TaskPropertyChips: View {
         .buttonStyle(OLPressStyle())
         // A done task has no day to change, nor a deadline, as on the Mac.
         .disabled(task.isCompleted)
+        // No × for it on the canvas: VoiceOver's actions, or "none" typed in
+        // the date sheet, take the day off.
+        .accessibilityActions {
+            if !task.isCompleted, task.dueDate != nil || task.isSomeday {
+                Button("Clear date") { Self.clearDate(task, actions: env.actions) }
+            }
+        }
         .accessibilityLabel("Date, \(label ?? "None")\(task.dueDate == nil && label == "Today" ? ", picked without a date" : "")")
         .accessibilityHint("Changes the day it’s planned for")
         .accessibilityIdentifier("detail.when")
+    }
+
+    /// No day, and not Someday, with Undo: the date chip's Clear date.
+    static func clearDate(_ task: Block, actions: PhoneActions) {
+        actions.setWhen([task], to: .unscheduled)
     }
 
     private func deadlineChip(_ deadline: Date) -> some View {

@@ -326,8 +326,15 @@ final class ScreensUITests: XCTestCase {
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "Tomorrow")
+        // "none" typed in the panel takes the picked day back off.
         due.tap()
         let typed = app.textFields["dateSheet.field"]
+        XCTAssertTrue(typed.waitForExistence(timeout: 5))
+        typed.tap()
+        typed.typeText("none\n")
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
+        XCTAssertEqual(due.value as? String, "None")
+        due.tap()
         XCTAssertTrue(typed.waitForExistence(timeout: 5))
         typed.tap()
         typed.typeText("next week 9am\n")

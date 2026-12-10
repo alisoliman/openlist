@@ -568,7 +568,7 @@ struct DatePanel: View {
             .accessibilityIdentifier("dateSheet.understood")
             .animation(style.fading(OLStyle.press), value: parsed)
         } else {
-            Text(typed.isEmpty ? "“fri 3pm”, “next week”, “tonight”, “someday”" : "Not a day yet: try “fri 3pm” or “14 dec”")
+            Text(typed.isEmpty ? "“fri 3pm”, “next week”, “tonight”, “someday”, “none”" : "Not a day yet: try “fri 3pm” or “14 dec”")
                 .font(.footnote)
                 .foregroundStyle(OL.muted)
                 .padding(.horizontal, 18)
