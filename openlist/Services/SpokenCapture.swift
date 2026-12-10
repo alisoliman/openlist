@@ -332,8 +332,10 @@ enum SpokenCapture {
     }
 
     /// The list `spoken` names: the same name, or the one list whose name
-    /// contains it or is contained in it, singular or plural.
-    static func list(named spoken: String?, in lists: [(id: UUID, name: String)]) -> UUID? {
+    /// contains it or is contained in it, singular or plural. `exactly`
+    /// takes only the same name, singular or plural: "call mom at home" isn't
+    /// Home.
+    static func list(named spoken: String?, in lists: [(id: UUID, name: String)], exactly: Bool = false) -> UUID? {
         guard let spoken else { return nil }
         let heard = folded(spoken)
         guard heard.count >= 2 else { return nil }
@@ -343,6 +345,7 @@ enum SpokenCapture {
         if let exact = lists.first(where: { folded($0.name) == heard || stem(folded($0.name)) == stem(heard) }) {
             return exact.id
         }
+        if exactly { return nil }
         guard heard.count >= 3 else { return nil }
         let near = lists.filter {
             let name = folded($0.name)

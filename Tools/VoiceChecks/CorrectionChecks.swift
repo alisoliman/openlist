@@ -143,6 +143,23 @@ func runSpokenCorrectionChecks() async throws {
     check(twiceLive.map { $0.snapshot.title } == ["Buy milk"] && day(twiceLive.first?.snapshot.date)?.day == 26,
           "and the last one said wins")
 
+    // A list named alone amends the task; a sentence that only mentions a
+    // list among other words is a task of its own.
+    let plumber = tasks("Renew my passport. Make that tomorrow. Home: call the plumber.")
+    check(plumber.count == 2 && plumber[1].snapshot.title.hasSuffix("call the plumber") && plumber[0].listID == nil,
+          "“Home: call the plumber” is a task, not a list change: \(plumber.map { $0.snapshot.title })")
+    let mom = tasks("Buy milk. Call mom at home.")
+    check(mom.map { $0.snapshot.title } == ["Buy milk", "Call mom at home"] && mom[0].listID == nil,
+          "“Call mom at home” is a task: \(mom.map { $0.snapshot.title })")
+    let plumberParts = SpokenCorrection.parts(of: "Renew my passport. Make that tomorrow. Home: call the plumber.",
+                                              vocabulary: vocabulary, reference: now)
+    check(plumberParts.count == 3 && plumberParts.last == .said("Home: call the plumber."),
+          "and the model reads it as a task")
+    let homed = tasks("Renew my passport. Home.")
+    check(homed.count == 1 && homed[0].listID == home.id, "“Home.” alone files the task into Home")
+    let travelled = tasks("Renew my passport. For the Travel list.")
+    check(travelled.count == 1 && travelled[0].listID == travel.id, "“For the Travel list.” files it into Travel")
+
     // Skipping Apple Intelligence reads a sentence a task on the Mac, as
     // its card showed them, and everything said as one task on the iPhone.
     let skipped = VoiceCapture.plainReading("Buy oat milk. Pay the rent. Make that Friday", vocabulary: vocabulary,

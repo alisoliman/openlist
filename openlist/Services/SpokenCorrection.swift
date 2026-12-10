@@ -165,9 +165,11 @@ enum SpokenCorrection: Equatable {
         let parse = CaptureParse(rest, parsesDates: true, reference: reference)
         amendment.schedule = parse.schedule
         var leftover = SpokenCapture.words(parse.title).filter { !ignorable.contains($0) }
-        // A list named alone: "actually Home".
+        // A list named alone: "actually Home", "Home." Only its name: a
+        // sentence that says more ("Home: call the plumber", "call mom at
+        // home") is a task.
         if amendment.listID == nil, !leftover.isEmpty,
-           let listID = SpokenCapture.list(named: leftover.joined(separator: " "), in: vocabulary.lists) {
+           let listID = SpokenCapture.list(named: leftover.joined(separator: " "), in: vocabulary.lists, exactly: true) {
             amendment.listID = listID
             leftover = []
         }
