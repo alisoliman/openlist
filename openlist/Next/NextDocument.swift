@@ -119,7 +119,6 @@ private struct NXDocumentLines: View {
                 editor.appendTask()
                 composer.adding = false
             }
-            NXDocumentHints(tasksOnly: tasksOnly, shown: rows.isEmpty || editor.focus.blockID != nil)
         }
         .padding(.top, 24)
         .animation(NXMotion.state(style), value: workbench.composerAsk.isShown)
@@ -1336,47 +1335,6 @@ private struct NXDocumentAddRow: View {
         .accessibilityLabel(text)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { action() }
-    }
-}
-
-/// The shortcut strip under the document. Showing only tasks, just the
-/// keys that work there. It shows while a line is being written, or on an
-/// empty document, and otherwise steps out of sight, keeping its room so
-/// nothing below it moves.
-private struct NXDocumentHints: View {
-    var tasksOnly = false
-    var shown = true
-
-    private static let hints: [(key: String, label: String)] = [
-        ("#", "Heading"), ("##", "Subheading"), ("-", "Bullet"), ("[ ]", "Task"),
-        ("/", "Turn into"), ("⇥", "Subtask"), ("⇧↩", "Note"), ("Space", "Open"),
-    ]
-    private static let taskHints = hints.suffix(3)
-
-    var body: some View {
-        NXFlow(spacing: 14) {
-            ForEach(tasksOnly ? Array(Self.taskHints) : Self.hints, id: \.key) { hint in
-                HStack(spacing: 5) {
-                    Text(hint.key)
-                        .font(NX.mono(NXType.micro))
-                        // The design's line-height 1, inside 2/5 padding.
-                        .padding(.vertical, 2 + (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
-                        .padding(.horizontal, 5)
-                        .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 4))
-                        .fixedSize()
-                    Text(hint.label)
-                        .fixedSize()
-                }
-            }
-        }
-        .font(.system(size: NXType.caption, weight: .medium))
-        .foregroundStyle(NX.textQuaternary)
-        .padding(.top, 10)
-        .padding(.horizontal, 10)
-        .opacity(shown ? 1 : 0)
-        .animation(NX.ease(shown ? 200 : 120), value: shown)
-        .accessibilityElement(children: .combine)
-        .accessibilityHidden(!shown)
     }
 }
 
