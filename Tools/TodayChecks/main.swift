@@ -156,12 +156,15 @@ check(workbench.tray?.text == "Moved to Tomorrow · 11:30" && workbench.tray?.dw
 workbench.undoLast()
 check(calendar.isDateInToday(timed.dueDate!) && calendar.component(.hour, from: timed.dueDate!) == 11,
       "Undo puts the day back")
+// Once Undo has settled.
+spin(0.05)
 check(workbench.tray == nil, "and the toast goes with it")
 check(workbench.restored == [timed.id], "only the row Undo brought back takes the restored tint")
 workbench.separateUndoStep()
 workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
 // ⌘Z with a field's text view first, or Edit ▸ Undo: the window's manager, not undoLast.
 undoManager.undo()
+spin(0.05)
 check(calendar.isDateInToday(timed.dueDate!) && workbench.tray == nil,
       "the toast goes with its move however Undo came, as the prototype's does")
 workbench.setWhen([dueToday.id], to: .day(tomorrow, hour: 15))
@@ -176,10 +179,12 @@ check(planned.isPlanned(on: now), "planned for today")
 workbench.setWhen([planned.id], to: .tomorrow(now: now))
 check(!planned.isPlanned(on: now) && !model().lines.contains { $0.task.id == planned.id },
       "moved off today, a task planned for today leaves Today")
+workbench.separateUndoStep()
 workbench.setDeadline([timed.id], to: now)
 check(timed.deadline == calendar.startOfDay(for: now) && workbench.tray?.text == "Due today", "a deadline, the only red")
-workbench.undoLast()
-check(timed.deadline == nil, "and its Undo")
+undoManager.undo()
+spin(0.05)
+check(timed.deadline == nil && workbench.tray == nil, "and its Undo, the toast going with it")
 
 // MARK: - The date panel's keys
 

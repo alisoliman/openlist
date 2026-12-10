@@ -1044,7 +1044,13 @@ final class Workbench {
         // prototypes' do, whichever Undo took it back: its button, ⌘Z in a
         // field or Edit ▸ Undo. Any other change says what Undo took.
         if let tray, tray.undoable, tray.dwell != nil {
-            dismissTray()
+            // Once Undo has put everything back and the tray has drawn
+            // without its Undo: dismissed in the middle of the step, its
+            // fade could stall on screen as the step changed what it reads.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.tray?.id == tray.id else { return }
+                self.dismissTray()
+            }
         } else {
             showTray("Undid — \(mark.label)", icon: "arrow.uturn.backward", tone: .neutral)
         }
