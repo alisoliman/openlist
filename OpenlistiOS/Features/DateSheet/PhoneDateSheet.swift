@@ -60,11 +60,12 @@ struct PhoneDateSheet: View {
                           startsOnDeadline: request.picksDeadline,
                           apply: { change in apply(change, to: tasks) })
                     // Another task swapped in (the morning walk's next
-                    // step): its own sheet, the Deadline row and the box
-                    // as they open, nothing carried over. Keyed by the
-                    // tasks, not the request, which its presenters make
-                    // anew as they redraw.
-                    .id(request.ids)
+                    // step), or the sheet asked for again on its deadline:
+                    // its own panel, the Deadline row and the box as they
+                    // open, nothing carried over. Keyed by what it's for,
+                    // not the request, which its presenters make anew as
+                    // they redraw.
+                    .id(DatePanelKey(ids: request.ids, picksDeadline: request.picksDeadline))
                     .transition(style.reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
         }
@@ -134,6 +135,13 @@ struct PhoneDateSheet: View {
         }
         dismiss()
     }
+}
+
+/// What a date sheet's panel is for: its tasks, and whether it opened on
+/// the deadline. A new one starts the panel afresh.
+private struct DatePanelKey: Hashable {
+    let ids: [UUID]
+    let picksDeadline: Bool
 }
 
 /// What a date sheet does once it has gone: set by a pick, run once as the
