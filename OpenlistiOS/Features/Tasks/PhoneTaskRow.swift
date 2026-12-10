@@ -258,37 +258,43 @@ extension View {
 
 /// A task's menu on the iPad's sidebar layout, where a held row drags and
 /// the pointer's secondary click opens it (`PadTaskRow`); the phone's held
-/// row lifts instead (`PhoneTaskLift`).
+/// row lifts instead (`PhoneTaskLift`). The lift's menu as the system's
+/// (`PhoneLongPress`, `PhoneTaskQuickActions`): Today, Tonight, Tomorrow
+/// and More… in a row, the task's own day dimmed; then Move to list…,
+/// Flag, Start focus, Copy link, and Move to Trash in red. A done or
+/// dwelling task has only what still applies to it.
 struct PhoneTaskMenu: View {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
-        let actions = env.actions
-        let store = env.store
-        let now = env.now
-        if !task.isCompleted {
-            Button(task.isFlagged ? "Unflag" : "Flag", systemImage: task.isFlagged ? "flag.slash" : "flag") {
-                actions.setFlagged(!task.isFlagged, for: [task])
-            }
-            let planned = task.isPlanned(on: now, calendar: env.settings.calendar)
-            Button(planned ? "Remove from today" : "Plan for today", systemImage: "sun.max") {
-                actions.edit([task], planned ? "Removed “\(task.displayTitle)” from today" : "Planned “\(task.displayTitle)” for today",
-                             icon: "sun.max") {
-                    if planned { store.deselectForToday($0) } else { store.selectForToday($0, now: now) }
+        let actions = PhoneTaskQuickActions(task: task, env: env)
+        let open = !task.isCompleted && !env.actions.isClosing(task.id)
+        let haptics = env.haptics
+        if open {
+            ControlGroup {
+                ForEach(actions.days) { day in
+                    Button(day.kind == .more ? "More…" : day.label, systemImage: day.symbol) {
+                        if day.kind != .more { haptics.play(.selection) }
+                        actions.choose(day.kind)
+                    }
+                    .disabled(day.isOn)
+                    .accessibilityIdentifier("menu.\(day.kind)")
                 }
             }
-            let calendar = env.settings.calendar
-            let tonight = task.isEvening && task.dueDate.map { calendar.isDate($0, inSameDayAs: now) } == true
-            if !tonight {
-                Button("Tonight", systemImage: "moon") { actions.scheduleTonight([task]) }
+        }
+        Section {
+            Button("Move to list…", systemImage: "folder") { actions.moveToList() }
+            if open {
+                Button(actions.flagTitle, systemImage: actions.flagSymbol) { actions.toggleFlag() }
+                Button("Start focus", systemImage: "forward.end") { actions.startFocus() }
             }
-            Button("Start working", systemImage: "play") {
-                if env.actions.startWork(task) { env.navigator.open(.working) }
+            if actions.canCopyLink {
+                Button("Copy link", systemImage: "link") { actions.copyLink() }
             }
         }
         Button("Move to Trash", systemImage: "trash", role: .destructive) {
-            actions.trash([task])
+            if actions.trash() { haptics.play(.warning) }
         }
     }
 }

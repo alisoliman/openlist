@@ -37,11 +37,106 @@ struct PhoneTaskLift: ViewModifier {
                 env.haptics.play(.impact)
                 env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
             }, isEnabled: enabled)
-            .accessibilityAction(named: "Show quick actions") {
-                guard enabled else { return }
-                env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
+            // Only where holding the row lifts it: not on the iPad's sidebar
+            // layout (its row has the system menu), a done or dwelling row,
+            // or while the page selects.
+            .accessibilityActions {
+                if enabled {
+                    Button("Show quick actions") {
+                        guard env.navigator.lift == nil else { return }
+                        env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
+                    }
+                }
             }
     }
+}
+
+/// What a held row offers (`PhoneLongPress`), wherever its menu is: the
+/// lifted row's (`PhoneLiftOverlay`) or, on the iPad's sidebar layout, the
+/// system menu (`PhoneTaskMenu`). Today, Tonight and Tomorrow, More for the
+/// date sheet; Move to list…; Flag or Unflag; Start focus; Copy link; Move
+/// to Trash. Each does the same wherever it's chosen; haptics and putting
+/// the menu away are the menu's.
+@MainActor
+struct PhoneTaskQuickActions {
+    let task: Block
+    let env: PhoneEnvironment
+
+    /// A day, as a tile: its name over its day ("Today" over "Sat 5"), the
+    /// task's own on.
+    struct Day: Identifiable {
+        enum Kind: Hashable { case today, tonight, tomorrow, more }
+        let kind: Kind
+        /// On the lift's tile: "Today", "Tonight", "Tmrw", "More".
+        let name: String
+        /// Under it: "Sat 5", "18:00+", "Sun 6", "…".
+        let sub: String
+        /// In words, for a menu and VoiceOver: "Today", "Tonight",
+        /// "Tomorrow", "More dates".
+        let label: String
+        let symbol: String
+        /// The task is on this day already.
+        let isOn: Bool
+        var id: Kind { kind }
+    }
+
+    /// Today, Tonight, Tomorrow and More, in the menu's order.
+    var days: [Day] {
+        let now = env.now
+        let calendar = env.settings.calendar
+        let when = task.when
+        let offset = when.dayOffset(now: now, calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        let short = { (day: Date) in TaskWhen.shortDay(day, offset: 2, now: now, calendar: calendar) }
+        return [
+            Day(kind: .today, name: "Today", sub: short(today), label: "Today", symbol: "sun.max",
+                isOn: offset == 0 && !when.isEvening),
+            Day(kind: .tonight, name: "Tonight", sub: "\(Tonight.hour):00+", label: "Tonight", symbol: "moon",
+                isOn: offset == 0 && when.isEvening),
+            Day(kind: .tomorrow, name: "Tmrw", sub: short(tomorrow), label: "Tomorrow", symbol: "sunrise",
+                isOn: offset == 1 && !when.isEvening),
+            Day(kind: .more, name: "More", sub: "…", label: "More dates", symbol: "calendar", isOn: false),
+        ]
+    }
+
+    /// Plans the task for `day`, keeping a time it has for Today and
+    /// Tomorrow; More opens the date sheet on it.
+    func choose(_ day: Day.Kind) {
+        let now = env.now
+        let calendar = env.settings.calendar
+        switch day {
+        case .today: env.actions.setWhen([task], to: .today(now: now, calendar: calendar), keepsTime: true)
+        case .tonight: env.actions.setWhen([task], to: .tonight(now: now, calendar: calendar), keepsTime: false)
+        case .tomorrow: env.actions.setWhen([task], to: .tomorrow(now: now, calendar: calendar), keepsTime: true)
+        case .more: env.navigator.openDateSheet([task.id])
+        }
+    }
+
+    /// Move to list…: the list picker, over the page.
+    func moveToList() { env.navigator.liftMovesTaskID = task.id }
+
+    var flagTitle: String { task.isFlagged ? "Unflag" : "Flag" }
+    var flagSymbol: String { task.isFlagged ? "flag.slash" : "flag" }
+    func toggleFlag() { env.actions.setFlagged(!task.isFlagged, for: [task]) }
+
+    /// Start focus: works on it, Focus opening once it has started.
+    func startFocus() {
+        if env.actions.startWork(task) { env.navigator.open(.working) }
+    }
+
+    /// Copy link needs the library's ID for the link.
+    var canCopyLink: Bool { env.libraryID != nil }
+
+    func copyLink() {
+        guard let libraryID = env.libraryID else { return }
+        UIPasteboard.general.url = LocalLink(libraryID: libraryID, target: .task(task.id)).url()
+        env.tray.show("Copied a link to “\(task.displayTitle)”", icon: "link", tone: .neutral, seconds: 3)
+    }
+
+    /// Move to Trash, with Undo; whether it went.
+    @discardableResult
+    func trash() -> Bool { env.actions.trash([task]) }
 }
 
 extension View {
@@ -142,30 +237,17 @@ struct PhoneLiftOverlay: View {
     }
 
     private func menu(_ task: Block) -> some View {
-        let now = env.now
-        let calendar = env.settings.calendar
-        let when = task.when
-        let offset = when.dayOffset(now: now, calendar: calendar)
-        let today = calendar.startOfDay(for: now)
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
-        let short = { (day: Date) in TaskWhen.shortDay(day, offset: 2, now: now, calendar: calendar) }
-        let tiles = [
-            tile("Today", short(today), on: offset == 0 && !when.isEvening) {
-                set(task, .today(now: now, calendar: calendar), keepsTime: true)
-            },
-            tile("Tonight", "\(Tonight.hour):00+", on: offset == 0 && when.isEvening) {
-                set(task, .tonight(now: now, calendar: calendar), keepsTime: false)
-            },
-            tile("Tmrw", short(tomorrow), label: "Tomorrow", on: offset == 1 && !when.isEvening) {
-                set(task, .tomorrow(now: now, calendar: calendar), keepsTime: true)
-            },
-            tile("More", "…", label: "More dates", on: false) {
-                let navigator = env.navigator
-                close {
-                    navigator.openDateSheet([task.id])
+        let actions = PhoneTaskQuickActions(task: task, env: env)
+        let tiles = actions.days.map { day in
+            tile(day.name, day.sub, label: day.label, on: day.isOn) {
+                if day.kind == .more {
+                    close { actions.choose(.more) }
+                } else {
+                    env.haptics.play(.selection)
+                    close { actions.choose(day.kind) }
                 }
-            },
-        ]
+            }
+        }
         return VStack(spacing: 0) {
             Group {
                 // Four across, or two by two at the largest text sizes.
@@ -180,29 +262,24 @@ struct PhoneLiftOverlay: View {
             }
             .padding(12)
             item("Move to list…", symbol: "folder") {
-                let navigator = env.navigator
-                close { navigator.liftMovesTaskID = task.id }
+                close { actions.moveToList() }
             }
-            item(task.isFlagged ? "Unflag" : "Flag", symbol: task.isFlagged ? "flag.slash" : "flag") {
-                env.actions.setFlagged(!task.isFlagged, for: [task])
+            item(actions.flagTitle, symbol: actions.flagSymbol) {
+                actions.toggleFlag()
                 close()
             }
             item("Start focus", symbol: "forward.end") {
-                let env = env
-                close {
-                    if env.actions.startWork(task) { env.navigator.open(.working) }
-                }
+                close { actions.startFocus() }
             }
-            if let libraryID = env.libraryID {
+            if actions.canCopyLink {
                 item("Copy link", symbol: "link") {
-                    UIPasteboard.general.url = LocalLink(libraryID: libraryID, target: .task(task.id)).url()
-                    env.tray.show("Copied a link to “\(task.displayTitle)”", icon: "link", tone: .neutral, seconds: 3)
+                    actions.copyLink()
                     close()
                 }
             }
             item("Move to Trash", symbol: "trash", tint: OL.danger) {
                 trashed += 1
-                env.actions.trash([task])
+                actions.trash()
                 close()
             }
         }
@@ -252,12 +329,6 @@ struct PhoneLiftOverlay: View {
         .buttonStyle(OLRowPressStyle())
         .overlay(alignment: .top) { Rectangle().fill(OL.rowLine).frame(height: 1) }
         .accessibilityIdentifier("lift.\(title)")
-    }
-
-    private func set(_ task: Block, _ when: TaskWhen, keepsTime: Bool) {
-        env.haptics.play(.selection)
-        let actions = env.actions
-        close { actions.setWhen([task], to: when, keepsTime: keepsTime) }
     }
 
     /// Puts the row down, the menu going back into it, then does `then`.
