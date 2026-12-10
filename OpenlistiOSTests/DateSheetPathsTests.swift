@@ -360,6 +360,34 @@ struct DateSheetPathsTests {
         #expect(picked.selectedForDay == nil)
     }
 
+    /// A step whose save fails isn't done: perform says so, and the toast
+    /// doesn't claim it, so Move all keeps the card and Filing the card.
+    @Test func aFailedSaveIsntDone() throws {
+        let phone = try TestPhone(seeded: true)
+        let done = phone.env.actions.perform("Moved 3 tasks to today") { _ in
+            phone.store.persistenceError = "Your latest changes could not be saved."
+            return true
+        }
+        #expect(!done)
+        #expect(phone.env.tray.message?.text != "Moved 3 tasks to today")
+    }
+
+    /// No day at all (none, or Someday) takes back any pick for a day, a
+    /// later one too, so Filing's "none" and the store agree on it.
+    @Test func noDayTakesBackAnyPick() throws {
+        let phone = try TestPhone(seeded: true)
+        let calendar = phone.env.settings.calendar
+        let later = try #require(calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: phone.env.now)))
+        let task = try #require(phone.task("Start Piranesi"))
+        task.selectedForDay = later
+        #expect(PhoneActions.changesDay(.unscheduled, of: task))
+        #expect(phone.env.actions.file(task, to: nil, when: .unscheduled))
+        #expect(task.selectedForDay == nil)
+        task.selectedForDay = later
+        #expect(phone.env.actions.setWhen([task], to: .someday))
+        #expect(task.selectedForDay == nil && task.isSomeday)
+    }
+
     /// Filing's Tonight files the evening itself, as the card shows it.
     @Test func filingForTonightFromTheDraft() throws {
         let phone = try TestPhone(seeded: true)
