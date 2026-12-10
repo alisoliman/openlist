@@ -94,6 +94,23 @@ struct DateSheetPathsTests {
         #expect(!navigator.hasPageDateSheet)
     }
 
+    /// With the Deadline row on, a typed day sets the deadline's day (a
+    /// time drops), "none" takes it off, and Someday can't be one; the
+    /// understood line says so.
+    @Test func theDeadlineModeReadsTypedDays() throws {
+        let calendar = TestClock.calendar
+        let now = TestClock.mockupNow
+        let panel = DatePanel(title: "Task", current: "Today", when: nil, deadline: nil, busy: [], now: now,
+                              calendar: calendar, startsOnDeadline: true) { _ in }
+        let friday = try #require(calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now)))
+        #expect(panel.deadlineChange(.day(friday, hour: 15, calendar: calendar)) == .deadline(friday))
+        #expect(panel.deadlineChange(.unscheduled) == .deadline(nil))
+        #expect(panel.deadlineChange(.someday) == nil)
+        #expect(DatePanel.words(.deadline(nil), now: now, calendar: calendar) == "No deadline")
+        #expect(DatePanel.words(.deadline(friday), now: now, calendar: calendar)
+                == TaskDeadline.label(friday, now: now, calendar: calendar))
+    }
+
     // MARK: The morning walk
 
     /// "2 of 3" over each step's title, counting those passed over.
@@ -360,16 +377,19 @@ struct DateSheetPathsTests {
         #expect(picked.selectedForDay == nil)
     }
 
-    /// A step whose save fails isn't done: perform says so, and the toast
-    /// doesn't claim it, so Move all keeps the card and Filing the card.
-    @Test func aFailedSaveIsntDone() throws {
+    /// A step's words are read once the step has run, so they can say what
+    /// it did.
+    @Test func aStepsWordsAreReadAfterIt() throws {
         let phone = try TestPhone(seeded: true)
-        let done = phone.env.actions.perform("Moved 3 tasks to today") { _ in
-            phone.store.persistenceError = "Your latest changes could not be saved."
-            return true
+        let task = try #require(phone.task("Start Piranesi"))
+        var moved = 0
+        let done = phone.env.actions.perform("Moved \(moved) tasks") { changes in
+            moved = phone.store.setWhen(.someday, for: [task], calendar: phone.env.settings.calendar,
+                                        undoManager: changes).count
+            return moved > 0
         }
-        #expect(!done)
-        #expect(phone.env.tray.message?.text != "Moved 3 tasks to today")
+        #expect(done)
+        #expect(phone.env.tray.message?.text == "Moved 1 tasks")
     }
 
     /// No day at all (none, or Someday) takes back any pick for a day, a

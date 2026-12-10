@@ -29,18 +29,6 @@ extension XCUIApplication {
         return formatter.string(from: date)
     }
 
-    /// A day of 2026 as a calendar's day names it, in the device's own
-    /// order: "October 30", or "30 October".
-    static func fixtureMonthDay(month: Int, day: Int) -> String {
-        let calendar = Calendar.current
-        let date = calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = .current
-        formatter.setLocalizedDateFormatFromTemplate("MMMMd")
-        return formatter.string(from: date)
-    }
-
     /// A deadline's day of 2026 as its chip writes it ("30 Oct"), in the
     /// device's own words (`TaskDeadline.label`).
     static func fixtureDeadlineDay(month: Int, day: Int) -> String {
@@ -51,11 +39,6 @@ extension XCUIApplication {
         formatter.locale = .current
         formatter.dateFormat = "d MMM"
         return formatter.string(from: date)
-    }
-
-    /// The date sheet's Deadline month (a `UICalendarView`).
-    var deadlineCalendar: XCUIElement {
-        descendants(matching: .any).matching(identifier: "dateSheet.deadlineDay").firstMatch
     }
 
     /// The app in a fresh review session: its own store, media and defaults,

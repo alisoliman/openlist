@@ -391,20 +391,20 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app, settle: 1)
     }
 
-    /// The task page's + Deadline: the date sheet on its Deadline page.
+    /// The task page's + Deadline: the date sheet with its Deadline row on.
     func test38_date_sheet_deadline() {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.pickFromMenu("detail.add", "Deadline")
-        expect(app.deadlineCalendar, "The Deadline page")
+        expect(app.buttons["dateSheet.deadline"], "The Deadline row")
         snap(app, settle: 1)
     }
 
-    /// The Deadline page with today chosen: the ring's ink behind today's
-    /// figures, legible in dark and with Increase Contrast.
+    /// The Deadline row on with today the deadline: today chosen in the
+    /// ink, in light, dark and with Increase Contrast.
     func test47_deadline_today() {
         let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
         app.buttons["detail.deadline"].tap()
-        expect(app.deadlineCalendar, "The Deadline page")
+        expect(app.buttons["dateSheet.day.0"], "The two weeks")
         snap(app, settle: 1)
     }
 
@@ -449,7 +449,7 @@ final class CaptureGalleryUITests: XCTestCase {
 
     /// Motion, for the screen recording the run keeps: the task page's date
     /// set from the sheet (press, tick, close, the chip rolling), its
-    /// deadline from a month paged to, Filing's day cross-fading, and the
+    /// deadline with its row on and off, Filing's day cross-fading, and the
     /// morning card leaving as its titles move into Today. Each ends on a
     /// screenshot of where it landed.
     func test43_motion_date_sheet() {
@@ -460,17 +460,18 @@ final class CaptureGalleryUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.2)
         app.buttons["dateSheet.tomorrow"].tap()
         Thread.sleep(forTimeInterval: 2)
+        // The Deadline row on and off (the mode switch), then on, and a day.
         app.buttons["detail.when"].tap()
-        expect(app.buttons["dateSheet.deadline"], "The date sheet")
-        Thread.sleep(forTimeInterval: 0.8)
-        app.buttons["dateSheet.deadline"].tap()
-        let month = app.deadlineCalendar
-        expect(month, "The Deadline page")
+        let row = app.buttons["dateSheet.deadline"]
+        expect(row, "The date sheet")
         Thread.sleep(forTimeInterval: 1)
-        month.swipeLeft()
-        Thread.sleep(forTimeInterval: 0.8)
-        month.buttons.matching(NSPredicate(format: "label CONTAINS %@", XCUIApplication.fixtureMonthDay(month: 10, day: 30)))
-            .firstMatch.tap()
+        row.tap()
+        Thread.sleep(forTimeInterval: 1.2)
+        row.tap()
+        Thread.sleep(forTimeInterval: 1.2)
+        row.tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["dateSheet.day.7"].tap()
         Thread.sleep(forTimeInterval: 2)
         snap(app, settle: 0.5)
     }

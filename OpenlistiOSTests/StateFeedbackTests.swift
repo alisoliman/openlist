@@ -122,6 +122,25 @@ struct StateFeedbackTests {
         #expect(actions.tray.message?.text == "Unstarred “Water the herbs”")
     }
 
+    /// A step whose save fails isn't done: perform says so, so Move all
+    /// leaves the morning card up (no `morningSettled`, no `leavingCard`)
+    /// and Filing the card; nothing is offered to undo, and the haptic is
+    /// the error's.
+    @Test func aStepWhoseSaveFailsIsntDone() throws {
+        let failing = try FailingLibrary()
+        let store = failing.store, actions = failing.actions
+        let task = try store.saveCapture(CaptureSnapshot(title: "Water the herbs"), destinationID: nil)
+        failing.savesFail = true
+        let done = actions.perform("Moved 1 task to today") { changes in
+            !store.setWhen(.someday, for: [task], undoManager: changes).isEmpty
+        }
+        #expect(!done)
+        #expect(store.persistenceError != nil)
+        #expect(actions.tray.message == nil, "Nothing says it moved")
+        #expect(actions.latest == nil, "Nothing is offered to undo")
+        #expect(actions.haptics.lastPlayed == .error)
+    }
+
     @Test func aFailedSaveIsTheNoticesWithTryAgain() throws {
         let phone = try TestPhone(seeded: true)
         phone.store.persistenceError = "Couldn’t save your latest changes."

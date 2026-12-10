@@ -65,11 +65,18 @@ final class TaskDueMenuUITests: XCTestCase {
         let deadline = app.buttons["dateSheet.deadline"]
         XCTAssertTrue(deadline.waitForExistence(timeout: 5))
         XCTAssertTrue(deadline.label.contains("None"))
+        // The row turns on (`OneClickDate`'s Deadline mode): the days pick
+        // the deadline, and Tonight and Someday step back.
         deadline.tap()
-        XCTAssertTrue(app.deadlineCalendar.waitForExistence(timeout: 5), "It opens a day picker")
+        expect(deadline, selected: true)
+        XCTAssertTrue(deadline.label.contains("Pick a day"))
+        XCTAssertFalse(app.buttons["dateSheet.tonight"].isEnabled)
+        XCTAssertFalse(app.buttons["dateSheet.someday"].isEnabled)
         snapshot(app, "date-sheet-deadline")
-        app.buttons["Back"].tap()
-        XCTAssertTrue(app.buttons["dateSheet.tonight"].waitForExistence(timeout: 5))
+        // Tapped again, it's off.
+        deadline.tap()
+        expect(deadline, selected: false)
+        XCTAssertTrue(app.buttons["dateSheet.tonight"].isEnabled)
 
         // Repeat changes the task with the sheet still up: its toast and
         // Undo are on the sheet, within reach.
@@ -84,11 +91,10 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertNotNil(undo, "Its Undo is on the sheet, not behind it")
         undo?.tap()
 
-        // Set takes the day already shown.
+        // On, a day of the two weeks sets the deadline and closes.
         app.buttons["dateSheet.deadline"].tap()
-        let set = app.buttons["dateSheet.setDeadline"]
-        XCTAssertTrue(set.waitForExistence(timeout: 5))
-        set.tap()
+        expect(app.buttons["dateSheet.deadline"], selected: true)
+        app.buttons["dateSheet.day.5"].tap()
         XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
         let toast = app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Due '")).firstMatch
         XCTAssertTrue(toast.waitForExistence(timeout: 5))
@@ -168,35 +174,48 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Tonight'"),
                                                                         object: when)], timeout: 5), .completed)
 
-        // The + menu's Deadline opens the sheet on the Deadline's page, its
-        // month on 30 September, a week on.
+        // The + menu's Deadline opens the sheet with its Deadline row on: a
+        // week on (30 September) sets it and closes.
         app.pickFromMenu("detail.add", "Deadline")
-        let month = app.deadlineCalendar
-        XCTAssertTrue(month.waitForExistence(timeout: 5), "It opens on the Deadline's page")
-        snapshot(app, "task-deadline-page")
-        // The same day's number a month on (paged with a swipe, in any
-        // language), tapped, sets it and closes.
-        month.swipeLeft()
-        let october30 = month.buttons.matching(NSPredicate(format: "label CONTAINS %@",
-                                                           XCUIApplication.fixtureMonthDay(month: 10, day: 30))).firstMatch
-        XCTAssertTrue(october30.waitForExistence(timeout: 5))
-        october30.tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "A day in the month paged to sets the deadline")
+        let row = app.buttons["dateSheet.deadline"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        expect(row, selected: true)
+        snapshot(app, "task-deadline-mode")
+        app.buttons["dateSheet.day.7"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "A day sets the deadline")
         let deadline = app.buttons["detail.deadline"]
         XCTAssertTrue(deadline.waitForExistence(timeout: 5))
-        let due = XCUIApplication.fixtureDeadlineDay(month: 10, day: 30)
+        let due = XCUIApplication.fixtureDeadlineDay(month: 9, day: 30)
         XCTAssertTrue(deadline.label.contains(due), "\(deadline.label) names \(due)")
 
-        // The deadline's chip opens on its page, its day chosen: that day
-        // tapped again keeps it, and the sheet closes.
+        // The deadline's chip opens it on, its day chosen: tapped again,
+        // it's kept, and the sheet closes.
         deadline.tap()
-        XCTAssertTrue(october30.waitForExistence(timeout: 5))
-        october30.tap()
+        let chosen = app.buttons["dateSheet.day.7"]
+        XCTAssertTrue(chosen.waitForExistence(timeout: 5))
+        XCTAssertTrue(chosen.isSelected)
+        chosen.tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The chosen day, tapped again, sets it")
         XCTAssertTrue(deadline.label.contains(due))
 
-        // There too it can go.
+        // A day past the two weeks, typed.
         deadline.tap()
+        let box = app.textFields["dateSheet.field"]
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        box.tap()
+        box.typeText("24 dec")
+        XCTAssertTrue(app.buttons["dateSheet.understood"].waitForExistence(timeout: 5))
+        box.typeText("\n")
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        let far = XCUIApplication.fixtureDeadlineDay(month: 12, day: 24)
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", far), object: deadline)
+        XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 5), .completed, "\(deadline.label) names \(far)")
+
+        // Off, its row offers × to take the deadline off.
+        deadline.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        expect(row, selected: false)
         let none = app.buttons["dateSheet.clearDeadline"]
         XCTAssertTrue(none.waitForExistence(timeout: 5))
         none.tap()
@@ -271,6 +290,14 @@ final class TaskDueMenuUITests: XCTestCase {
         } else {
             XCTAssertTrue(row.waitForNonExistence(timeout: 5), "It leaves Today for tomorrow")
         }
+    }
+
+    @MainActor
+    private func expect(_ element: XCUIElement, selected: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let state = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == %@", NSNumber(value: selected)),
+                                              object: element)
+        XCTAssertEqual(XCTWaiter().wait(for: [state], timeout: 5), .completed, "\(element) selected: \(selected)",
+                       file: file, line: line)
     }
 
     @MainActor
