@@ -36,7 +36,7 @@ struct PullToSearch: ViewModifier {
     @Environment(\.olStyle) private var style
 
     /// How far to pull before letting go searches.
-    static let threshold: CGFloat = 72
+    static let threshold: CGFloat = 48
 
     func body(content: Content) -> some View {
         content

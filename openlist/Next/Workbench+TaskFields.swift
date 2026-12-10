@@ -6,7 +6,7 @@
 import Foundation
 
 /// The fields a design action can change, captured so Undo can put them back.
-struct TaskFields {
+struct TaskFields: Equatable {
     var id: UUID
     var dueDate: Date?
     var includesTime: Bool

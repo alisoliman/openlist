@@ -181,6 +181,10 @@ final class CalendarCoordinator {
             }
             resumeTaskID = session.taskID
             resumeOccurrenceID = session.occurrenceID
+            // Saved as a pause in the app saves it, so the next launch
+            // still offers it: the session is closed now, and it alone
+            // won't say so again.
+            persistResume()
         }
         if let adopted { adopt(adopted.session, task: adopted.task, now: now) }
         validateWorkReferences()

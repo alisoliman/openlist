@@ -189,8 +189,8 @@ struct OLTrailing: Equatable {
         /// A planned day gone by: the secondary grey too, as the 2030 plan
         /// has it ("a when-date in the past is not red").
         case late
-        /// A deadline today or past: red, after its flag, the only red in
-        /// a row.
+        /// A deadline, however far off: red, after its flag, the only red
+        /// in a row.
         case deadline
         /// The flag: the ink.
         case star
@@ -212,11 +212,12 @@ struct OLTrailing: Equatable {
 
     static func text(_ text: String, tone: Tone = .muted) -> OLTrailing { OLTrailing(text: text, tone: tone) }
     static let star = OLTrailing(symbol: "flag.fill", tone: .star, accessibilityLabel: "Flagged")
-    /// A deadline: "Today", "Mon", red when today or past (`isDue`), else the
-    /// secondary grey, after the flag.
-    static func deadline(_ text: String, isDue: Bool) -> OLTrailing {
-        OLTrailing(text: text, symbol: "flag", tone: isDue ? .deadline : .muted,
-                   accessibilityLabel: "Deadline \(text)")
+    /// A deadline: "Today", "Mon", in red after the flag, however far off;
+    /// read "Deadline Today" unless its words say it themselves ("Due
+    /// today", as the iPad spells it).
+    static func deadline(_ text: String, accessibilityLabel: String? = nil) -> OLTrailing {
+        OLTrailing(text: text, symbol: "flag", tone: .deadline,
+                   accessibilityLabel: accessibilityLabel ?? "Deadline \(text)")
     }
     static func repeats(_ label: String, text: String? = nil, tone: Tone = .muted) -> OLTrailing {
         OLTrailing(text: text, symbol: "repeat", tone: tone, accessibilityLabel: text.map { "\(label), \($0)" } ?? label)

@@ -18,9 +18,10 @@ PART1=(ScreensUITests TaskSwipeUITests ListAppearanceUITests LaunchTests)
 PART2=(InteractionUITests PaperAppearanceUITests CaptureTriageUITests TaskDueMenuUITests TaskDetailContextUITests ShellUITests
     ListsTasksUITests)
 PART4=(IPadShellUITests)
-# Tools/capture-screens.sh's gallery, which skips itself unless asked to
-# capture; a skipped test would fail the check below, so no part runs it.
-CAPTURE=(CaptureGalleryUITests)
+# Tools/capture-screens.sh's gallery and the motion frames, which skip
+# themselves unless asked to capture; a skipped test would fail the check
+# below, so no part runs them.
+CAPTURE=(CaptureGalleryUITests MotionFramesUITests)
 SELECT=()
 BUNDLES="OpenlistiOSTests OpenlistiOSUITests"
 DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
@@ -90,7 +91,10 @@ SECONDS=0
 run_tests() {
     local bundle=$1
     shift
-    xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
+    # The build is unsigned: the system resolves none of the widget
+    # extension's App Intents, so WidgetsUITests expects the control's crash
+    # and the List's empty preview here, and nowhere else.
+    TEST_RUNNER_OPENLIST_UNSIGNED_WIDGETS=1 xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
         -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
         -collect-test-diagnostics never \
         -resultBundlePath "$OUT/$bundle.xcresult" test-without-building 2>&1 | tee -a "$OUT/test.log" \
@@ -128,10 +132,15 @@ bundles = {node['name']: node for plan in results['testNodes'] for node in plan.
            if node.get('nodeType', '').endswith('test bundle')}
 def repetitions(case):
     return [child for child in case.get('children', []) if child.get('nodeType') == 'Repetition']
-# Passed, or passed on the run it was given after failing once.
+# Passed, or passed on the run it was given after failing once. An expected
+# failure counts only in WidgetsUITests, whose unsigned App Intents
+# (OPENLIST_UNSIGNED_WIDGETS above) it matches narrowly; anywhere else it
+# fails the check, so a new XCTExpectFailure can't quietly pass.
+EXPECTS_FAILURES = 'WidgetsUITests/'
 def succeeded(case):
     runs = repetitions(case)
-    return case.get('result') == 'Passed' or (bool(runs) and runs[-1].get('result') == 'Passed')
+    ok = ('Passed', 'Expected Failure') if (case.get('nodeIdentifier') or '').startswith(EXPECTS_FAILURES) else ('Passed',)
+    return case.get('result') in ok or (bool(runs) and runs[-1].get('result') in ok)
 if sys.argv[4] in ('', '3/3'):
     restoration = json.loads(Path(sys.argv[2]).with_name('restoration.json').read_text())
     isolated = [case for plan in restoration['testNodes'] for case in cases(plan)]
@@ -147,6 +156,11 @@ for name in sys.argv[3].split():
 # Each needed its second run: a flaky test, to be made deterministic.
 for case in retried:
     print(f'Passed only on its second run: {case}')
+for name in sys.argv[3].split():
+    for case in cases(bundles.get(name, {})):
+        runs = repetitions(case)
+        if case.get('result') == 'Expected Failure' or (runs and runs[-1].get('result') == 'Expected Failure'):
+            print(f'An expected failure (unsigned widgets): {case.get("nodeIdentifier") or case["name"]}')
 
 info = plistlib.loads((app / 'Info.plist').read_bytes())
 require(info['CFBundleIdentifier'] == 'solimanali.openlist.ios', 'app identifier')

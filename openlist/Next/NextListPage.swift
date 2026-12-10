@@ -311,7 +311,7 @@ struct NXListTaskRow<Title: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: role.isStep ? 10 : 12) {
                 NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing, priority: .none,
-                           title: task.displayTitle, ringing: workbench.pulseTaskID == id && closing != nil, size: ring) {
+                           title: task.displayTitle, size: ring) {
                     NXDocumentEditing.end()
                     workbench.toggle(id)
                 }
@@ -372,9 +372,9 @@ struct NXListTaskRow<Title: View>: View {
         let workbench = env.workbench
         HStack(spacing: 6) {
             if case .head = role {
-                NXListDateChip(task: task, now: now)
+                // A done task's date stays as it was done, as its deadline does.
+                if !task.isCompleted { NXListDateChip(task: task, now: now) }
                 if let deadline = task.deadline, !task.isCompleted {
-                    let urgent = TaskDeadline.isUrgent(deadline, now: now)
                     let anchor = NXListRowMetrics.deadlineAnchor(task.id)
                     let open = workbench.datePanel?.anchor == anchor
                     // The date panel, its Deadline row on, from the chip.
@@ -387,13 +387,13 @@ struct NXListTaskRow<Title: View>: View {
                             Text(TaskDeadline.label(deadline, now: now))
                         }
                         .font(.system(size: NXType.body))
-                        .foregroundStyle(open ? NX.onPrimary : urgent ? NX.deadline : NX.textSecondary)
+                        .foregroundStyle(open ? NX.onPrimary : NX.deadline)
                         .padding(.horizontal, 10)
                         .frame(height: 28)
-                        .background(open ? NX.ink : urgent ? NX.deadlineWash : NX.well, in: Capsule())
+                        .background(open ? NX.ink : NX.deadlineWash, in: Capsule())
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(NXPressable(.dim))
+                    .buttonStyle(NXPressable(open ? .lift : .dim))
                     .fixedSize()
                     .modifier(NXDatePanelAnchorReport(anchor: anchor))
                     .help("Change the deadline")
@@ -401,12 +401,15 @@ struct NXListTaskRow<Title: View>: View {
                     .accessibilityHint("Changes the deadline")
                 }
             } else if tools {
-                Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id)) } label: {
-                    Image(systemName: "calendar").font(.system(size: NXGlyph.row))
+                // As Today's: a done task's date stays as it was done.
+                if !task.isCompleted {
+                    Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id)) } label: {
+                        Image(systemName: "calendar").font(.system(size: NXGlyph.row))
+                    }
+                    .buttonStyle(NXIconButtonStyle(size: 28, radius: 9))
+                    .help("Change date  D")
+                    .accessibilityLabel("Change date")
                 }
-                .buttonStyle(NXIconButtonStyle(size: 28, radius: 9))
-                .help("Change date  D")
-                .accessibilityLabel("Change date")
                 Button { workbench.star([task.id]) } label: {
                     Image(systemName: task.isFlagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
                         .contentTransition(.symbolEffect(.replace))
@@ -438,13 +441,12 @@ struct NXListTaskRow<Title: View>: View {
     @ViewBuilder private var meta: some View {
         if !task.isCompleted {
             if let deadline = task.deadline {
-                let urgent = TaskDeadline.isUrgent(deadline, now: now)
                 HStack(spacing: 4) {
                     Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
                     Text(TaskDeadline.label(deadline, now: now))
                 }
                 .font(.system(size: NXType.body))
-                .foregroundStyle(urgent ? NX.deadline : NX.textSecondary)
+                .foregroundStyle(NX.deadline)
             }
             let when = task.when
             if when.hasDay || when.isSomeday {
@@ -488,7 +490,7 @@ private struct NXListDateChip: View {
             .background(open ? NX.ink : NX.well, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(NXPressable(.dim))
+        .buttonStyle(NXPressable(open ? .lift : .dim))
         .fixedSize()
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.chip(task.id)))
         .help("Change date  D")

@@ -62,7 +62,7 @@ struct NXAgentBanner: View {
                     .background(NX.primaryButton, in: Capsule())
                     .contentShape(Capsule())
             }
-            .buttonStyle(NXPressable(.dim))
+            .buttonStyle(NXPressable(.lift))
             .help("Keep these changes")
         }
         .padding(.vertical, 16)
@@ -128,7 +128,7 @@ struct NXAgentRow: View {
         let words = NXAgentWords.when(change, task: task, now: now)
         HStack(spacing: 14) {
             NXCheckbox(filled: done, closing: workbench.closing[change.taskID], priority: .none,
-                       title: task?.displayTitle ?? change.title, ringing: false, size: 20) {
+                       title: task?.displayTitle ?? change.title, size: 20) {
                 if task != nil { workbench.toggle(change.taskID) }
             }
             .disabled(task == nil)

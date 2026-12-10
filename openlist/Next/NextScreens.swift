@@ -465,7 +465,7 @@ private struct NXParentListLink: View {
             .background(NX.ink(hovering ? 0.07 : 0.04), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         // Its hover shows at once, as the design's style-hover.
         .onHover { hovering = $0 }
         .accessibilityLabel("In \(parent.displayTitle)")

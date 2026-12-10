@@ -128,12 +128,16 @@ enum DateParser {
     /// `someday`, `next week`, a weekday (`fri`, `friday`, `next friday`),
     /// and any other phrase `parse` reads whole ("25 dec", "in 3 days").
     /// Words being typed count as soon as they're unambiguous: `tod`, `tom`,
-    /// `some`, `toni`, `eve`, `next w`, `thu`. Nil when it isn't understood,
-    /// so the panel shows nothing to apply.
+    /// `some`, `toni`, `eve`, `next w`, `thu`. `no date`, `none` or `clear`
+    /// is no day at all. Nil when it isn't understood, so the panel shows
+    /// nothing to apply.
     static func parseWhen(_ text: String, reference: Date = .now, calendar: Calendar = .current) -> TaskWhen? {
         var words = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         guard !words.isEmpty else { return nil }
+        // No day at all, as the Mac panel's ⌫ gives: the iPhone's sheet has
+        // no × for it, so it's typed.
+        if ["no date", "none", "clear"].contains(words) { return .unscheduled }
         let today = calendar.startOfDay(for: reference)
 
         // A time at the end: "3pm", "3:30 pm", "15:00", "9am"; "at" before it goes too.

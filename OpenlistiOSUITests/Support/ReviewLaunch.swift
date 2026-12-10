@@ -29,6 +29,18 @@ extension XCUIApplication {
         return formatter.string(from: date)
     }
 
+    /// A deadline's day of 2026 as its chip writes it ("30 Oct"), in the
+    /// device's own words (`TaskDeadline.label`).
+    static func fixtureDeadlineDay(month: Int, day: Int) -> String {
+        let calendar = Calendar.current
+        let date = calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = .current
+        formatter.dateFormat = "d MMM"
+        return formatter.string(from: date)
+    }
+
     /// The app in a fresh review session: its own store, media and defaults,
     /// iCloud off, no system notifications, and the iPhone fixture seeded
     /// (Shared/ReviewSession.swift reads the variable in Debug builds only).
@@ -94,7 +106,7 @@ extension XCUIApplication {
         waitForScreen("screen.inbox", file: file, line: line)
     }
 
-    /// An item of a page's ⋯ menu (`today.options`, `lists.more`,
+    /// An item of a page's ⋯ menu (`today.options`,
     /// `list.options`, `inbox.more`), by its title.
     func pickFromMenu(_ menu: String, _ item: String, file: StaticString = #filePath, line: UInt = #line) {
         buttons[menu].tap()
@@ -137,11 +149,6 @@ extension XCUIApplication {
         waitForScreen("screen.today", file: file, line: line)
         pickFromMenu("today.options", "Settings", file: file, line: line)
         waitForScreen("screen.settings", file: file, line: line)
-    }
-
-    /// Lists' every task across lists, or back to its cards, from its ⋯.
-    func showListsView(tasks: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        pickFromMenu("lists.more", tasks ? "All tasks" : "Lists", file: file, line: line)
     }
 
     /// Waits for `identifier`'s screen, failing the test with its name if it

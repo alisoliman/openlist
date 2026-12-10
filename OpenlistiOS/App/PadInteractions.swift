@@ -129,7 +129,11 @@ struct PadRowDrop: ViewModifier {
                     let env = env
                     Task { @MainActor in
                         let ids = await PadTaskDrag.load(providers)
-                        if PadDrop.drop(ids, on: target, env: env) { env.haptics.play(.soft) }
+                        guard PadDrop.drop(ids, on: target, env: env) else { return }
+                        env.haptics.play(.soft)
+                        // A page's selection dropped whole is done with, as
+                        // the select bar's actions end it.
+                        if env.selection.isActive, Set(ids) == Set(env.selection.ids) { env.selection.end() }
                     }
                     return true
                 }
@@ -177,10 +181,24 @@ struct PadTaskRow: ViewModifier {
         keys != nil && !padPages.isEmpty
     }
 
+    /// What holding the row drags: the row alone; while its page selects
+    /// and it's open, the selection, the row picked into it. A done or
+    /// dwelling row, which can't be picked, drags only itself.
+    static func dragged(_ task: Block, selection: PhoneSelection, scope: String?, isClosing: Bool) -> [UUID] {
+        guard selection.isSelecting(in: scope), !task.isCompleted, !isClosing else { return [task.id] }
+        selection.pick(task.id)
+        return selection.ids
+    }
+
     func body(content: Content) -> some View {
         if let keys, Self.applies(keys: keys, padPages: padPages) {
             let focused = keys.taskID == task.id
-            let selecting = env.selection.isSelecting(in: selectionScope)
+            let selection = env.selection
+            let selecting = selection.isSelecting(in: selectionScope)
+            let isClosing = env.actions.isClosing(task.id)
+            // In hand while the page selects: every row picked, this one too.
+            let count = selecting && !task.isCompleted && !isClosing
+                ? selection.count + (selection.contains(task.id) ? 0 : 1) : 1
             content
                 // No menu while the page selects: a held row there is a pick.
                 .contextMenu { if !selecting { PhoneTaskMenu(task: task) } }
@@ -196,10 +214,13 @@ struct PadTaskRow: ViewModifier {
                 .animation(style.fading(OLStyle.snappy), value: focused)
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { keys.report(task.id, frame: $0) }
                 .onDisappear { keys.report(task.id, frame: nil) }
+                // While the page selects, the selection travels together,
+                // as the sidebar's places take it (`PadRowDrop`).
                 .onDrag {
-                    PadTaskDrag.provider(for: [task.id])
+                    PadTaskDrag.provider(for: Self.dragged(task, selection: selection, scope: selectionScope,
+                                                           isClosing: env.actions.isClosing(task.id)))
                 } preview: {
-                    PadDragPreview(title: task.displayTitle, count: 1)
+                    PadDragPreview(title: task.displayTitle, count: max(1, count))
                 }
                 // The keys scroll to it by its task.
                 .id(task.id)
@@ -534,9 +555,8 @@ struct PadKeysHost: ViewModifier {
     func body(content: Content) -> some View {
         let navigator = env.navigator
         let available = PadKeyGate.isAvailable(sheetUp: navigator.sheet != nil, coverUp: navigator.cover != nil,
-                                               selecting: !navigator.dockHiders.isEmpty)
-            && !keys.isEditingText && !navigator.windowIsCovered
-            && !navigator.layerIsUp && !env.selection.isActive
+                                               selecting: env.selection.isActive)
+            && !keys.isEditingText && !navigator.windowIsCovered && !navigator.layerIsUp
         let commands = PadTaskKeys(
             isAvailable: available,
             hasRow: keys.focusedRow != nil,
@@ -623,6 +643,10 @@ final class PadKeyCatcherView: UIView {
     var isActive = false
     /// The window was covered when last looked at.
     private var wasCovered = false
+    /// The window's scene isn't in the foreground and active (the app
+    /// switcher, Control Centre, another app over it): nothing to look at
+    /// every second until it is again.
+    private var sceneIsInactive = false
     /// Bumped as the window is looked at again, so only the latest look
     /// schedules the next.
     private var looks = 0
@@ -634,6 +658,9 @@ final class PadKeyCatcherView: UIView {
                      UIWindow.didResignKeyNotification, UIFocusSystem.didUpdateNotification] {
             center.addObserver(self, selector: #selector(somethingChanged), name: name, object: nil)
         }
+        center.addObserver(self, selector: #selector(sceneActivated), name: UIScene.didActivateNotification, object: nil)
+        center.addObserver(self, selector: #selector(sceneDeactivating), name: UIScene.willDeactivateNotification,
+                           object: nil)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -648,11 +675,29 @@ final class PadKeyCatcherView: UIView {
             looks += 1
             report(covered: false)
         } else {
+            sceneIsInactive = window?.windowScene?.activationState != .foregroundActive
             reevaluate()
         }
     }
 
     @objc private func somethingChanged() { reevaluate() }
+
+    @objc private func sceneActivated(_ note: Notification) { sceneChanged(note, inactive: false) }
+    @objc private func sceneDeactivating(_ note: Notification) { sceneChanged(note, inactive: true) }
+
+    /// The window's own scene went inactive, or came back: the looks stop,
+    /// or start again.
+    private func sceneChanged(_ note: Notification, inactive: Bool) {
+        guard let scene = window?.windowScene, (note.object as? UIScene) === scene else { return }
+        sceneIsInactive = inactive
+        reevaluate()
+    }
+
+    /// Whether the window is looked at again a second after each look:
+    /// while it's key in a scene in the foreground and active.
+    static func keepsLooking(isKey: Bool, sceneIsInactive: Bool) -> Bool {
+        isKey && !sceneIsInactive
+    }
 
     /// Says whether the window is covered, as it changes.
     func report(covered isCovered: Bool) {
@@ -664,9 +709,10 @@ final class PadKeyCatcherView: UIView {
     /// Takes first responder while the gate is in charge and gives it up
     /// whenever it isn't, for whatever has the keys then. UIKit says nothing
     /// as a page's own sheet, an alert or a menu comes or goes, so while
-    /// its window is key it looks again every second (the presented chain
-    /// and a shallow look for a menu); a window that isn't key, or focus
-    /// moving, tells it when to look again.
+    /// its window is key and its scene active it looks again every second
+    /// (the presented chain and a shallow look for a menu); a window that
+    /// isn't key, its scene going inactive or coming back, or focus moving,
+    /// tells it when to look again.
     func reevaluate() {
         looks += 1
         let look = looks
@@ -679,7 +725,7 @@ final class PadKeyCatcherView: UIView {
             } else if isFirstResponder {
                 resignFirstResponder()
             }
-            guard window.isKeyWindow else { return }
+            guard Self.keepsLooking(isKey: window.isKeyWindow, sceneIsInactive: sceneIsInactive) else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 guard let self, look == looks else { return }
                 reevaluate()

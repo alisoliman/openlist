@@ -40,7 +40,7 @@ enum PhoneFixture {
         let today = calendar.startOfDay(for: now)
         guard let standup = calendar.date(bySettingHour: 9, minute: 30, second: 0, of: today),
               let sync = calendar.date(bySettingHour: 14, minute: 0, second: 0, of: today) else { return [] }
-        return [
+        return busyDay(today, calendar: calendar) + [
             FixedBusyTime(id: "fixture-team-standup", title: "Team standup", start: standup,
                           end: standup.addingTimeInterval(15 * 60),
                           location: links ? "https://us02web.zoom.us/j/81234567890?pwd=Q2F0Y2hVcA" : "Video call",
@@ -49,6 +49,30 @@ enum PhoneFixture {
                           location: links ? "https://teams.microsoft.com/meet/38291045672?p=Xk2Lm9QwRt" : "Studio, 3rd floor",
                           calendarTitle: "Work", colorHex: 0xF07A3A),
         ]
+    }
+
+    /// A busy day's other meetings, for Today's fold (`TodayEvents`): with
+    /// `OpenlistBusyDay=1` in a review session's launch environment, nine
+    /// more from 08:00 to 18:30. Debug only.
+    private static func busyDay(_ today: Date, calendar: Calendar) -> [FixedBusyTime] {
+        #if DEBUG
+        guard ReviewSession.identifier != nil, ProcessInfo.processInfo.environment["OpenlistBusyDay"] == "1" else { return [] }
+        let meetings: [(Int, Int, Int, String, UInt32)] = [
+            (8, 0, 30, "Gym with Jun", 0x2FA37A), (10, 0, 30, "Hiring sync", 0xD8457A),
+            (11, 0, 45, "1:1 with Mika", 0xF07A3A), (12, 30, 60, "Lunch with Ren", 0x2FA37A),
+            (13, 15, 30, "Vendor call", 0xF07A3A), (15, 30, 30, "Roadmap review", 0xF07A3A),
+            (16, 15, 45, "Interview: iOS engineer", 0xD8457A), (17, 15, 30, "Pick up the dry cleaning", 0x3A86F0),
+            (18, 30, 90, "Dinner at Kikunoi", 0x2FA37A),
+        ]
+        return meetings.compactMap { hour, minute, length, title, color in
+            guard let start = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today) else { return nil }
+            return FixedBusyTime(id: "fixture-busy-\(hour)-\(minute)", title: title, start: start,
+                                 end: start.addingTimeInterval(Double(length) * 60), location: nil,
+                                 calendarTitle: "Work", colorHex: color)
+        }
+        #else
+        return []
+        #endif
     }
 
     struct Seeded {

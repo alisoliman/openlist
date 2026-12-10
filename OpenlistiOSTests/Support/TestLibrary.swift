@@ -95,13 +95,16 @@ struct TestPhone {
     /// - Parameter seeded: bootstraps and seeds the iPhone fixture, as a
     ///   review session's first launch does.
     ///   `platform` stands in for the OS; `.inert` does nothing.
+    ///   `commitContext` saves, or (a full disk, say) throws.
     init(seeded: Bool = false, bootstrap: Bool = true, clock: AppClock = TestClock.mockup,
-         platform: PhonePlatform = .inert) throws {
+         platform: PhonePlatform = .inert,
+         commitContext: @escaping (ModelContext) throws -> Void = { try $0.save() }) throws {
         container = try TestLibrary.makeContainer()
         defaults = TestDefaults.make()
         env = PhoneEnvironment(context: container.mainContext, sync: ICloudSyncMonitor(unavailableReason: "Tests run local-only."),
                                libraryID: UUID(), settings: AppSettings(defaults: defaults), clock: clock,
-                               platform: platform, seedsReviewFixture: seeded, calendarDefaults: defaults)
+                               platform: platform, seedsReviewFixture: seeded, calendarDefaults: defaults,
+                               commitContext: commitContext)
         if bootstrap { env.bootstrap() }
     }
 

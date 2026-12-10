@@ -88,7 +88,8 @@ Dark (`PhoneTodayDark`, `PhoneFocus`, `MacFocus`, Live Activity): ground
 `#000000`, text `#F4F4F6`, secondary `#A1A3AA`, tertiary/ring `#6B6E76`,
 hairline `rgba(255,255,255,.07)`, well `rgba(255,255,255,.07–.08)`, dock
 `rgba(28,28,30,.92)` with `rgba(255,255,255,.06)` rim, selected tab
-`rgba(255,255,255,.18)`, primary button `#F4F4F6` with `#111214` glyph,
+outlined in the ink at .55 (owner's change; the artboard's well was
+`rgba(255,255,255,.18)`), primary button `#F4F4F6` with `#111214` glyph,
 deadline `#FF8A80`, panels `#0E0F12`. Derive the remaining dark roles from
 these, keeping the same contrast steps.
 
@@ -217,7 +218,9 @@ Per surface:
 
 ### iPhone
 - Floating dock: one capsule with three tabs as icons only (Today = the
-  progress ring, Lists, Calendar), selected tab on a `.10` well; a separate
+  progress ring, Lists, Calendar), the selected tab ringed in an ink outline
+  (at .55) across its share of the dock, 6 pt in from every edge so the end
+  tabs' rings sit concentric with the capsule (owner's call, `OLDock`); a separate
   60 pt ink **+** to its right. The Work tab is gone; Inbox is no longer a tab.
 - **+**: tap opens New task (`PhoneCapture`) for the place you're in (Today →
   today, a list → that list, Calendar → the day). Hold to speak
@@ -227,7 +230,9 @@ Per surface:
 - Pull down anywhere (Today, Lists, a list, Calendar) to search
   (`PhoneSearch`): field + Cancel at the top, All/Open/Done/Notes filters,
   matches highlighted in bold.
-- Settings opens as a sheet from Today's ⋯ menu (and Lists' ⋯).
+- Settings opens as a sheet from Today's ⋯ menu. Lists and Calendar draw no
+  ⋯ (their artboards have only +): Search is the pull-down, Select a left
+  swipe or the page title's VoiceOver actions.
 - Activity opens from the Today ring (the tab icon, long-press or the ring
   in Today's header if present) and from Settings.
 - Focus is a full-screen dark page from Up next's ▶ or a task's ▶.
@@ -259,8 +264,8 @@ them.
   it. A when-date in the past is not red; Today shows it (morning prompt
   below) and its chip says "Yesterday"/the day in secondary ink.
 - **Deadline**: new `Block.deadline: Date?` (a day). Drawn with the flag
-  glyph, red when today or past ("Due today", "Due Mon"), else secondary.
-  The only red in a row.
+  glyph, always red ("Due today", "Due Mon", as MacList draws a future one
+  in red on its red wash). The only red in a row.
 - **Someday**: new `Block.isSomeday: Bool`. Setting it clears `dueDate`;
   setting a day clears it. Lists' "Someday" chip lists them.
 - **Tonight**: new `Block.isEvening: Bool`: the evening of its `dueDate`
@@ -291,15 +296,20 @@ VoiceOver labels as the artboard's `aria-label`s, and the interaction works
 on device.
 
 ### iPhone (390×844 artboards)
-1. `PhoneToday` — Today: ⋯ (View options: group, show done, settings),
-   34 pt title, calendar events of the day as `10:30  Coffee Habits with
-   Manar` lines with the calendar's 3 px bar, "3 to file" pill → Inbox, Up
+1. `PhoneToday` — Today: ⋯ (View options: group, show done, show events,
+   settings), 34 pt title, calendar events of the day as `10:30  Coffee
+   Habits with Manar` lines with the calendar's 3 px bar (owner's change: a
+   day of more than four folds to what's on now and the next three, with
+   "5 more · 3 earlier" opening the rest in place; Show events and Settings
+   › Events on Today hide them), "3 to file" pill → Inbox, Up
    next block (eyebrow `Next · 14:00 · 90 min`, 17/700 title, ▶ in a 44 pt
    well → Focus), rows (open ring 22, title 16, trailing time or red
    deadline), Tonight section (moon + "Tonight"), "Done today" fold.
 2. `PhoneSwipeDate` — Date sheet (swipe right on a row or tap its date):
    title + current label, Today/Tonight/Tomorrow/Someday tiles, 2-week grid
-   with busy dots (1–3 dots from that day's tasks and events), Deadline row,
+   with busy dots (1–3 dots from that day's tasks and events), Deadline row
+   (a mode of the same panel, as `OneClickDate` draws it: on, the tiles and
+   the grid set the deadline, typed days reach further, "none" clears it),
    type field "Type a date or time" that shows what it understood, repeat and
    reminder buttons. One tap sets and closes; toast with Undo.
 3. `PhoneInbox` — Filing card (Inbox's "File 3 tasks", Today's "3 to file"):
@@ -367,8 +377,9 @@ on device.
 27. `Pad` — iPad Today (see IA).
 
 ### Mac (1440×900 unless noted)
-28. `Main` — Today with the date panel open on a row: row hover shows date
-    chip, flag and ⋯; open row is white with an ink date chip.
+28. `Main` — Today with the date panel open on a row: a hovered row keeps
+    its time and shows Change date, Flag and ⋯ as icon buttons; the open
+    row is white with an ink date chip.
 29. `OneClickDate` — The date panel's behaviour (prototype; read its script):
     type box parses `fri 3pm`, `tomorrow`, `next week`, `tonight`,
     `someday`, weekday names; preview line with ↵; quick tiles; 14-day grid

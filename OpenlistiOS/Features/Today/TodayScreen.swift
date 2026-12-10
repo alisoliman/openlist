@@ -8,9 +8,11 @@ import SwiftUI
 
 /// Today as the 2030 canvas draws it (`PhoneToday`, `PhoneTodayDark`): the
 /// View options menu, the title, the day's calendar events as lines with
-/// their calendar's bar, "3 to file" when the Inbox has captures, Up next
+/// their calendar's bar (folded on a busy day, `TodayEvents`), "3 to file" when the Inbox has captures, Up next
 /// with ▶ to start focus, the day's tasks straight on the page with a
 /// hairline between them, a quiet Tonight, and Done today folded at the end.
+/// Beside the iPad's sidebar (`Pad`), as the Mac's (`Main`), what's done
+/// today stays struck through where it was instead, with no fold.
 struct TodayScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -41,6 +43,88 @@ struct TodayScreen: View {
     }
 }
 
+extension TodayScreen {
+    /// The iPad's run (`Pad`, as the Mac's `Main`): the day's rows with
+    /// those done today struck through where they were, each placed as if
+    /// it were still open (its day, its time, Tonight's), and any done
+    /// today that was never one of the day's after the run, in the order
+    /// they were done.
+    static func doneInPlace(outline: [BlockRow], agenda: TodayAgenda, day: Date, now: Date, calendar: Calendar,
+                            closing: Set<UUID>, slots: [UUID: Date], excluding: UUID?,
+                            waiting: Set<UUID>) -> (main: [BlockRow], tonight: [BlockRow]) {
+        let done = agenda.doneToday.map(\.id)
+        // A task kept in place reads as one still dwelling.
+        let placed = TodayAgenda(tasks: outline.map(\.block), on: day, now: now, calendar: calendar,
+                                 closing: closing.union(done), order: .schedule, time: { slots[$0.id] })
+        let ofTheDay = placed.overdue + placed.due + placed.planned
+        let onDay = Set((ofTheDay + placed.tonight).map(\.id))
+        let after = agenda.doneToday.filter { !onDay.contains($0.id) }.reversed()
+        let main = TodayPage.rows(ofTheDay + after, in: outline, excluding: excluding).filter { !waiting.contains($0.id) }
+        return (main, TodayPage.rows(placed.tonight, in: outline, excluding: excluding))
+    }
+
+    /// The page's rows under their lists, as Group by list shows them: each
+    /// list once, where its first row comes, its rows in their order; a
+    /// repeat finished today (`saved`, kept in place beside the iPad's
+    /// sidebar) under the list it was done in, after that list's rows, or
+    /// under its own after them all.
+    static func listGroups(_ rows: [BlockRow], saved: [ActivityCompletion] = []) -> [TodayListGroup] {
+        let items = rows.map(TodayPageRow.task) + saved.map(TodayPageRow.saved)
+        var groups: [TodayListGroup] = []
+        var index: [UUID?: Int] = [:]
+        for item in items {
+            if let at = index[item.listID] {
+                groups[at].rows.append(item)
+            } else {
+                index[item.listID] = groups.count
+                groups.append(TodayListGroup(listID: item.listID, rows: [item]))
+            }
+        }
+        return groups
+    }
+}
+
+/// A row of Today: a task's, or a repeat finished today and gone on to its
+/// next day, kept on the page beside the iPad's sidebar (`Pad`).
+enum TodayPageRow: Identifiable {
+    case task(BlockRow)
+    case saved(ActivityCompletion)
+
+    enum ID: Hashable {
+        case task(UUID)
+        case saved(UUID)
+    }
+
+    var id: ID {
+        switch self {
+        case let .task(row): .task(row.id)
+        case let .saved(completion): .saved(completion.id)
+        }
+    }
+
+    var depth: Int {
+        switch self {
+        case let .task(row): row.depth
+        case .saved: 0
+        }
+    }
+
+    /// The list it's in, or was done in.
+    var listID: UUID? {
+        switch self {
+        case let .task(row): row.block.listID
+        case let .saved(completion): completion.listID
+        }
+    }
+}
+
+/// One list's rows on Today grouped by list.
+struct TodayListGroup: Identifiable {
+    let listID: UUID?
+    var rows: [TodayPageRow]
+    var id: UUID? { listID }
+}
+
 private struct TodayPage: View {
     let outline: [BlockRow]
     let parents: [UUID: Block]
@@ -54,17 +138,32 @@ private struct TodayPage: View {
     @State private var completionHistory = ActivityHeatmapCache()
     @State private var completionHistoryUnreadable = false
     @State private var showsDone = false
+    /// Beside the iPad's sidebar, whether what's done today stays on show
+    /// where it was, struck through (`Pad`); View options' Show done.
+    @AppStorage("today.pad.showsDone", store: ReviewSession.defaults) private var padShowsDone = true
     @AppStorage("today.groupsByList", store: ReviewSession.defaults) private var groupsByList = false
+    @AppStorage(TodayEvents.showsKey, store: ReviewSession.defaults) private var showsEvents = true
     /// The morning prompt (`MorningCard`): the day it was last settled, its
     /// drop once Today shows, and One by one's walk.
     @AppStorage(MorningCard.settledKey, store: ReviewSession.defaults) private var morningSettled = ""
+    /// The day the card was answered on this page: hides it inside the
+    /// answer's animation, which the stored day can't (a defaults write
+    /// carries no transaction), so it leaves rather than vanishing.
+    @State private var morningAnswered: String?
     @State private var morningDropped = false
-    /// The leftovers on their way from the morning card into the rows.
-    @State private var movingFromMorning: Set<UUID> = []
+    /// The leftovers on their way from the morning card into the rows, in
+    /// the order they rise in.
+    @State private var arrivals: [UUID: Int] = [:]
+    /// Move all's leftovers, held on the card while it collapses.
+    @State private var leavingCard: [Block]?
+    /// The card's height as it stands, which Move all collapses from.
+    @State private var morningCardHeight: CGFloat?
+    /// Move all's beat until the collapsed card goes, which leaving Today
+    /// cancels.
+    @State private var morningBeat: Task<Void, Never>?
     @Environment(\.olStyle) private var style
     @State private var walk: [UUID] = []
     @State private var walkTotal = 0
-    @Namespace private var morningTitles
 
     var body: some View {
         let navigator = env.navigator
@@ -82,16 +181,28 @@ private struct TodayPage: View {
         // a flag alone doesn't put a task on Today. In the day's order, each
         // on its own line; a subtask whose task isn't here says whose it is.
         let dayKey = MorningCard.dayKey(day, calendar: calendar)
-        let leftovers = MorningCard.isOffered && morningSettled != dayKey
+        let leftovers = MorningCard.isOffered && morningSettled != dayKey && morningAnswered != dayKey
             ? TodayTasks.leftovers(in: outline.map(\.block), now: now, calendar: calendar).filter { !env.actions.isClosing($0.id) } : []
         let waiting = Set(leftovers.map(\.id))
         let open = Self.rows(agenda.overdue + agenda.due + agenda.planned, in: outline, excluding: next?.taskID)
             .filter { !waiting.contains($0.id) }
         let tonight = Self.rows(agenda.tonight, in: outline, excluding: next?.taskID)
-        let events = schedule.items.filter { $0.kind == .meeting && $0.meeting?.isAllDayHold != true }
+        // What the page draws: the open rows; beside the iPad's sidebar,
+        // with what's done today among them (`Pad`).
+        let inPlace = showsWorkspaceToolbar
+        let run = inPlace && padShowsDone
+            ? TodayScreen.doneInPlace(outline: outline, agenda: agenda, day: day, now: now, calendar: calendar,
+                               closing: env.actions.closing, slots: slots, excluding: next?.taskID, waiting: waiting)
+            : (main: open, tonight: tonight)
+        // Hidden from ⋯ or Settings, none show.
+        let events = showsEvents ? schedule.items.filter { $0.kind == .meeting && $0.meeting?.isAllDayHold != true } : []
         let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: now).count
         let historyDay = completionHistory.heatmap?.days.first { $0.id == day }
         let additional = agenda.additionalCompletions(in: historyDay)
+        // Beside the sidebar, a repeat finished today (gone on to its next
+        // day) stays on the page too, after the run, drawn as its done rows
+        // are and, grouped, under its list.
+        let saved = inPlace && padShowsDone ? additional : []
         let completedCount = rows.doneToday.count + additional.count
         let historyWindow = HistoryWindow(today: day, calendar: calendar, weeks: 12)
         // Nothing left on the page: no rows, no Tonight, nothing up next, and
@@ -111,27 +222,43 @@ private struct TodayPage: View {
                     .padding(.top, 20)
             }
             if !events.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(events) { item in
-                        OLEventLine(time: CompactText.clock(item.start, calendar: calendar), title: item.title,
-                                    color: OLColorPair.color(item.meeting?.colorHex ?? Self.defaultEventHex))
-                    }
-                }
-                .padding(.horizontal, OLMetrics.contentInset)
-                .padding(.top, 10)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Today’s events")
-                .accessibilityIdentifier("today.events")
+                TodayEvents(events: events, now: now, calendar: calendar)
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 10)
+                    // Hidden, they fade before the page rising under them
+                    // reaches them.
+                    .transition(.asymmetric(insertion: .opacity,
+                                            removal: .opacity.animation(style.fading(.smooth(duration: 0.15)))))
             }
-            if !leftovers.isEmpty, morningDropped {
-                MorningCard(leftovers: leftovers, now: now, namespace: morningTitles,
-                            moveAll: { moveLeftovers(leftovers.count, dayKey: dayKey) },
+            if let titles = leavingCard ?? (morningDropped && !leftovers.isEmpty ? leftovers : nil) {
+                let collapsing = leavingCard != nil
+                MorningCard(leftovers: titles, now: now,
+                            moveAll: { moveLeftovers(leftovers, dayKey: dayKey) },
                             oneByOne: {
+                                // Once, and not while Move all is collapsing it.
+                                guard leavingCard == nil, morningAnswered != dayKey, !leftovers.isEmpty else { return }
                                 walkTotal = leftovers.count
                                 walk = leftovers.map(\.id)
+                                withAnimation(style.fading(OLStyle.smooth)) { morningAnswered = dayKey }
                                 morningSettled = dayKey
                             })
-                    .padding(.top, 18)
+                    // Move all collapses it into its top edge as the rows
+                    // below close up: from its measured height to none
+                    // (a frame can't animate from its natural size), and
+                    // clipped to that from the start (while it stands, its
+                    // shadow has room), so nothing of it is drawn over them;
+                    // no second tap.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !collapsing { morningCardHeight = $0 } }
+                    .opacity(collapsing ? 0 : 1)
+                    .frame(height: collapsing ? 0 : morningCardHeight, alignment: .top)
+                    .clipShape(collapsing ? AnyShape(Rectangle()) : AnyShape(Rectangle().inset(by: -64)))
+                    .allowsHitTesting(!collapsing)
+                    // Gone for VoiceOver, keys and Switch Control too.
+                    .disabled(collapsing)
+                    .accessibilityHidden(collapsing)
+                    .padding(.top, collapsing ? 0 : 18)
+                    // Drops in from the top.
                     .transition(style.reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
             if toFile > 0 {
@@ -149,10 +276,14 @@ private struct TodayPage: View {
                 }
                 .padding(.top, 20)
             }
-            if !open.isEmpty {
-                taskRows(open, slots: slots, day: day, lined: true)
-                    .padding(.top, next == nil ? 18 : 16)
-            } else if clear && !first && !loading {
+            // The run's own gap under what's above it.
+            let runGap: CGFloat = next == nil ? 18 : 16
+            if !run.main.isEmpty {
+                taskRows(run.main, saved: saved, slots: slots, day: day, lined: true)
+                    .padding(.top, runGap)
+            }
+            let saysClear = run.main.isEmpty && clear && !first && !loading
+            if saysClear {
                 Text(completedCount > 0 ? "All done for today." : "Nothing planned for today.")
                     .font(OLFont.note)
                     .foregroundStyle(OL.muted)
@@ -160,14 +291,20 @@ private struct TodayPage: View {
                     .padding(.top, 20)
                     .accessibilityIdentifier("today.clear")
             }
-            if !tonight.isEmpty {
+            // With no run, the finished repeats are the run: under the
+            // day's message, or where the run would start.
+            if run.main.isEmpty, !saved.isEmpty {
+                taskRows([], saved: saved, slots: slots, day: day, lined: true)
+                    .padding(.top, saysClear ? 12 : runGap)
+            }
+            if !run.tonight.isEmpty {
                 OLQuietHeader("Tonight", symbol: "moon")
                     .padding(.top, 14)
                     .accessibilityIdentifier("today.tonight")
-                taskRows(tonight, slots: slots, day: day, lined: true, linesFirst: false)
+                taskRows(run.tonight, slots: slots, day: day, lined: true, linesFirst: false)
                     .padding(.top, 2)
             }
-            if completedCount > 0 {
+            if completedCount > 0, !inPlace {
                 TodayCompletedSection(rows: rows.doneToday, additional: additional, day: day,
                                       isExpanded: $showsDone, subtitle: subtitle(for:visibleIDs:))
                     .padding(.top, 2)
@@ -179,6 +316,14 @@ private struct TodayPage: View {
             }
         }
         .environment(\.olRowDensity, .today)
+        // A row coming or going moves the whole page in one animation: the
+        // sections under its run (Tonight, Done today) close up in step
+        // with the rows inside it, never ahead of them, so nothing is drawn
+        // over anything (PLAN.md, "Lists never jump").
+        .animation(style.fading(OLStyle.snappy),
+                   value: (run.main + run.tonight + rows.doneToday).map(\.id) + additional.map(\.id))
+        // Beside the sidebar a row done stays where it was (`Pad`).
+        .environment(\.olDoneStaysInPlace, inPlace && padShowsDone)
         .olSelectionScope(PhoneRoute.today.screenIdentifier)
         .olPullToSearch { navigator.openSearch() }
         // Rows ticked, moved or trashed while selected leave the selection.
@@ -193,7 +338,14 @@ private struct TodayPage: View {
             guard !Task.isCancelled else { return }
             withAnimation(style.fading(OLStyle.smooth)) { morningDropped = true }
         }
-        .onDisappear { if !leftovers.isEmpty, morningDropped { morningSettled = dayKey } }
+        .onDisappear {
+            if !leftovers.isEmpty, morningDropped { morningSettled = dayKey }
+            // Left mid-beat: the card goes now rather than staying collapsed.
+            if morningBeat != nil {
+                morningBeat?.cancel()
+                endMorningBeat(dayKey: dayKey)
+            }
+        }
         // The day cleared: a moment worth feeling, once.
         .olFeedback(.success, trigger: clear) { old, new in !old && new }
         .task(id: historyWindow) { reloadHistory(historyWindow) }
@@ -204,29 +356,71 @@ private struct TodayPage: View {
         }
     }
 
-    /// Move all to today: one step with Undo, the titles moving out of the
-    /// card into Today's rows.
-    private func moveLeftovers(_ count: Int, dayKey: String) {
+    /// Move all to today: one step with Undo. The card collapses as the
+    /// rows below close up, and the moved rows rise into their places one
+    /// after another. Reduce Motion cross-fades instead.
+    private func moveLeftovers(_ leftovers: [Block], dayKey: String) {
+        // Once: a second tap on a card already going does nothing.
+        guard leavingCard == nil, morningAnswered != dayKey, !leftovers.isEmpty else { return }
         let store = env.store
         let now = now
+        let calendar = env.settings.calendar
         // Not one just ticked off on its way out of the day.
         let closing = env.actions.closing
-        movingFromMorning = Set(store.leftoverTasks(now: now, calendar: env.settings.calendar).map(\.id)).subtracting(closing)
-        Task {
-            try? await Task.sleep(for: .seconds(1))
-            movingFromMorning = []
-        }
-        withAnimation(style.fading(OLStyle.smooth)) {
-            morningSettled = dayKey
-            env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today", icon: "sun.max",
-                                tone: .accent) { changes in
-                store.moveLeftoversToToday(now: now, excluding: closing, undoManager: changes) > 0
+        let move = { [env] () -> Bool in
+            // The toast counts what moved, read once the move is made.
+            var count = 0
+            return env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today",
+                                       icon: "sun.max", tone: .accent) { changes in
+                count = store.moveLeftoversToToday(now: now, calendar: calendar, excluding: closing, undoManager: changes)
+                return count > 0
             }
+        }
+        // Only a move that moved something answers the card: one that
+        // fails, or finds nothing to move, leaves it up, unsettled.
+        var moved = false
+        guard !style.reduceMotion else {
+            withAnimation(style.fading(OLStyle.smooth)) {
+                moved = move()
+                if moved { morningAnswered = dayKey }
+            }
+            // The stored day is written after the card is answered on the
+            // page: its write carries no animation, and alone would drop the
+            // card at once.
+            if moved { morningSettled = dayKey }
+            return
+        }
+        arrivals = Dictionary(uniqueKeysWithValues: leftovers.filter { !closing.contains($0.id) }.enumerated()
+            .map { ($0.element.id, $0.offset) })
+        withAnimation(OLStyle.smooth) {
+            moved = move()
+            if moved { leavingCard = leftovers }
+        }
+        guard moved else {
+            arrivals = [:]
+            return
+        }
+        morningSettled = dayKey
+        // The collapsed card goes once it has collapsed.
+        morningBeat?.cancel()
+        morningBeat = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            endMorningBeat(dayKey: dayKey)
         }
     }
 
-    /// An event whose calendar has no colour: the canvas's orange.
-    static let defaultEventHex: UInt32 = 0xF07A3A
+    /// The collapsed card gone for the day, and the rows no longer arriving.
+    private func endMorningBeat(dayKey: String) {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            morningAnswered = dayKey
+            leavingCard = nil
+            arrivals = [:]
+            morningBeat = nil
+        }
+    }
 
     /// The ⋯ menu: View options, then Activity and Settings.
     private var viewOptions: some View {
@@ -234,7 +428,10 @@ private struct TodayPage: View {
         return Menu {
             Section("View options") {
                 Toggle("Group by list", systemImage: "square.stack", isOn: $groupsByList)
-                Toggle("Show done", systemImage: "checkmark.circle", isOn: $showsDone)
+                Toggle("Show done", systemImage: "checkmark.circle", isOn: showsWorkspaceToolbar ? $padShowsDone : $showsDone)
+                // The page closes or opens round them as the menu goes.
+                Toggle("Show events", systemImage: "calendar",
+                       isOn: $showsEvents.animation(style.fading(OLStyle.smooth)))
             }
             Section {
                 // Pulling the page down searches; this is the same, for
@@ -259,42 +456,55 @@ private struct TodayPage: View {
     }
 
     /// The day's rows, straight on the page, or under their lists' names
-    /// when grouped.
-    @ViewBuilder private func taskRows(_ rows: [BlockRow], slots: [UUID: Date], day: Date, lined: Bool,
-                                       linesFirst: Bool = true) -> some View {
+    /// when grouped; then `saved`, the repeats finished today kept in place
+    /// beside the iPad's sidebar, each drawn as a done row and, grouped,
+    /// under the list it was done in.
+    @ViewBuilder private func taskRows(_ rows: [BlockRow], saved: [ActivityCompletion] = [], slots: [UUID: Date],
+                                       day: Date, lined: Bool, linesFirst: Bool = true) -> some View {
         let visibleIDs = Set(rows.lazy.map(\.id))
         if groupsByList {
-            let groups = Dictionary(grouping: rows) { $0.block.listID }
-            let order = rows.map(\.block.listID).reduce(into: [UUID?]()) { if !$0.contains($1) { $0.append($1) } }
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(order, id: \.self) { listID in
+                ForEach(TodayScreen.listGroups(rows, saved: saved)) { group in
                     VStack(alignment: .leading, spacing: 2) {
-                        OLQuietHeader(library.list(listID)?.displayTitle ?? "Inbox")
-                        rowStack(groups[listID] ?? [], visibleIDs: visibleIDs, slots: slots, day: day, lined: lined,
+                        OLQuietHeader(groupTitle(group))
+                        rowStack(group.rows, visibleIDs: visibleIDs, slots: slots, day: day, lined: lined,
                                  linesFirst: linesFirst)
                     }
                 }
             }
         } else {
-            rowStack(rows, visibleIDs: visibleIDs, slots: slots, day: day, lined: lined, linesFirst: linesFirst)
+            rowStack(rows.map(TodayPageRow.task) + saved.map(TodayPageRow.saved), visibleIDs: visibleIDs, slots: slots,
+                     day: day, lined: lined, linesFirst: linesFirst)
         }
     }
 
-    private func rowStack(_ rows: [BlockRow], visibleIDs: Set<UUID>, slots: [UUID: Date], day: Date, lined: Bool,
+    /// A group's list, by name; one gone since a repeat was done in it, by
+    /// the name it had then.
+    private func groupTitle(_ group: TodayListGroup) -> String {
+        if let list = library.list(group.listID) { return list.displayTitle }
+        for case let .saved(completion) in group.rows where !completion.listTitle.isEmpty { return completion.listTitle }
+        return "Inbox"
+    }
+
+    private func rowStack(_ rows: [TodayPageRow], visibleIDs: Set<UUID>, slots: [UUID: Date], day: Date, lined: Bool,
                           linesFirst: Bool) -> some View {
         let firstID = rows.first?.id
-        return OLPageRows(rows, lined: lined, depth: \.depth) { row, separator in
-            let task = row.block
-            PhoneTaskRow(task: task, context: .today, depth: row.depth,
-                         subtitle: subtitle(for: task, visibleIDs: visibleIDs),
-                         separator: !linesFirst && row.id == firstID ? .none : separator,
-                         slot: slots[task.id], agendaDay: day)
-                // A leftover moved from the morning card travels here from its title.
-                .modifier(MorningTravel(id: task.id, namespace: morningTitles, isOn: movingFromMorning.contains(task.id)))
+        return OLPageRows(rows, lined: lined, depth: \.depth) { item, separator in
+            let separator = !linesFirst && item.id == firstID ? OLSeparator.none : separator
+            switch item {
+            case let .task(row):
+                let task = row.block
+                // One done where it was says nothing of when (`Pad`).
+                PhoneTaskRow(task: task, context: .today, depth: row.depth,
+                             subtitle: subtitle(for: task, visibleIDs: visibleIDs), separator: separator,
+                             slot: slots[task.id], agendaDay: day, showsCompletion: false)
+                    // A leftover moved from the morning card rises into its place.
+                    .modifier(MorningArrival(order: arrivals[task.id]))
+            case let .saved(completion):
+                // As the done rows around it: its title alone, struck through.
+                TodaySavedCompletionRow(completion: completion, separator: separator, showsDetail: false)
+            }
         }
-        // Moved as one when the page shifts, so the due menus drawn over
-        // the rows move with them.
-        .geometryGroup()
     }
 
     /// `tasks`' rows from the outline, once each and in `tasks`' order, all
@@ -376,15 +586,22 @@ struct TodayUpNext {
     }
 }
 
-/// A leftover's row while it travels in from the morning card: matched to
-/// its title there, so it moves from it; any other row is left alone.
-private struct MorningTravel: ViewModifier {
-    let id: UUID
-    let namespace: Namespace.ID
-    let isOn: Bool
+/// A leftover's row as it comes in from the morning card on Move all: it
+/// rises 12 pt into its place and fades in, a beat after the one before it
+/// (PLAN.md's lists: insertions move and fade). Any other row is left alone.
+private struct MorningArrival: ViewModifier {
+    /// Its place among the rows coming in, nil for any other row.
+    let order: Int?
+    @State private var landed = false
 
     func body(content: Content) -> some View {
-        content.matchedGeometryEffect(id: isOn ? AnyHashable(id) : AnyHashable("row-\(id)"), in: namespace,
-                                      properties: .position, anchor: .leading, isSource: isOn)
+        let waiting = order != nil && !landed
+        content
+            .offset(y: waiting ? 12 : 0)
+            .opacity(waiting ? 0 : 1)
+            .onAppear {
+                guard let order, !landed else { return }
+                withAnimation(OLStyle.smooth.delay(Double(min(order, 8)) * 0.03)) { landed = true }
+            }
     }
 }

@@ -104,20 +104,23 @@ struct VoicePreview {
         var made: [Block] = []
         var error: (any Error)?
         var unsavedTitle: String?
+        /// The notes put on the tasks.
+        var notes = 0
         var steps: Int { made.count - tasks.count }
     }
 
     /// Saves `cards` as they're shown: each heard task under its title and
     /// list, the outline's steps as its subtasks and its note on it.
     @MainActor
-    static func save(_ cards: [Card], into store: Store, destinationID: UUID?, undatedDay: Date?) -> Saved {
+    static func save(_ cards: [Card], into store: Store, destinationID: UUID?, undatedDay: Date?,
+                     calendar: Calendar = .current) -> Saved {
         let tasks = cards.compactMap { card -> SpokenTask? in
             guard var task = card.task else { return nil }
             task.listID = card.listID
             task.snapshot.title = card.title
             return task
         }
-        let result = store.saveSpokenTasks(tasks, destinationID: destinationID, undatedDay: undatedDay)
+        let result = store.saveSpokenTasks(tasks, destinationID: destinationID, undatedDay: undatedDay, calendar: calendar)
         var saved = Saved(tasks: result.saved, made: result.saved, error: result.error,
                           unsavedTitle: result.unsaved.first?.snapshot.title)
         guard result.error == nil else { return saved }
@@ -128,6 +131,7 @@ struct VoicePreview {
             if let note = card.note {
                 task.note = note
                 task.touch()
+                saved.notes += 1
             }
         }
         store.save()

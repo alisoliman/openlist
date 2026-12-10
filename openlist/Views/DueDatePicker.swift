@@ -73,7 +73,9 @@ struct DueDatePicker: View {
             }
         }
         .onAppear(perform: load)
-        .onChange(of: block.dueDate) { _, _ in load() }
+        // Its evening and its time too: Tonight and a time change the
+        // pills and the switch as a new day does.
+        .onChange(of: block.when) { _, _ in load() }
         .onPreferenceChange(NXPendingCustomValueKey.self) { typedTime = $0 }
         // A phrase typed and not yet set is set by Done and by a click away,
         // as Return sets it, with a time typed as Custom… after it. Done
@@ -95,15 +97,16 @@ struct DueDatePicker: View {
 
             if !typedPhrase.isEmpty {
                 let parsed = DateParser.parse(typedPhrase)
-                if let date = parsed.date {
+                if parsed.date != nil, let when = parsed.when,
+                   let words = NXFormat.typedWhen(when, repeat: parsed.recurrence?.displayText) {
                     // A chip in capture's chips' words and grey, that wraps
                     // when a long phrase outgrows the popover.
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Image(systemName: "arrow.turn.down.right")
                             .font(.system(size: NXType.micro, weight: .semibold))
                             .accessibilityHidden(true)
-                        Text(NXFormat.typedSchedule(date, includesTime: parsed.includesTime,
-                                                    repeat: parsed.recurrence?.displayText))
+                        // "Tonight" as the date panel says it, not today's date.
+                        Text(words)
                             .font(.system(size: NXType.caption, weight: .semibold))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -128,11 +131,23 @@ struct DueDatePicker: View {
     /// false, changing nothing, while it isn't a date.
     private func commitPhrase() -> Bool {
         guard !typedPhrase.isEmpty else { return true }
-        let parsed = DateParser.parse(typedPhrase)
-        guard let date = parsed.date else { return false }
-        env.workbench.setDue(block.id, date: date, includesTime: parsed.includesTime, recurrence: parsed.recurrence)
+        guard Self.commit(typedPhrase, to: block.id, workbench: env.workbench) else { return false }
         typedPhrase = ""
         load()
+        return true
+    }
+
+    /// A typed phrase's when, as the date panel sets it (`setWhen`): its
+    /// day, its time, the evening "tonight" names, and a repeat it brings,
+    /// in one Undo step. False, changing nothing, while it names no day or
+    /// the task's date can't be changed (a done task's). One that names the
+    /// when the task already has is set: there's nothing to change.
+    @discardableResult
+    static func commit(_ phrase: String, to id: UUID, workbench: Workbench) -> Bool {
+        let parsed = DateParser.parse(phrase)
+        guard parsed.date != nil, let when = parsed.when,
+              let task = workbench.store.block(id: id), Workbench.isSchedulable(task) else { return false }
+        workbench.setWhen([id], to: when, recurrence: parsed.recurrence)
         return true
     }
 
@@ -144,10 +159,11 @@ struct DueDatePicker: View {
             presetPill("Today", symbol: "sun.max", detail: shortWeekday(0), day: day(0), isOn: isDue(day(0)) && !isTonight) {
                 env.workbench.schedule([block.id], offset: 0)
             }
-            if let tonight = Tonight.time(now: .now, calendar: calendar) {
-                presetPill("Tonight", symbol: "moon", detail: NXFormat.clock(tonight), day: tonight, isOn: isDue(tonight) && isTonight) {
-                    env.workbench.scheduleTonight([block.id])
-                }
+            // Always offered, as the date panel's Tile: tonight is this
+            // evening's, whatever the hour.
+            presetPill("Tonight", symbol: "moon", detail: "After \(Tonight.hour):00", day: day(0),
+                       isOn: isDue(day(0)) && isTonight) {
+                env.workbench.scheduleTonight([block.id])
             }
             presetPill("Tomorrow", symbol: "sun.horizon", detail: shortWeekday(1), day: day(1)) {
                 env.workbench.schedule([block.id], offset: 1)
@@ -202,9 +218,9 @@ struct DueDatePicker: View {
         day.flatMap { day in block.dueDate.map { calendar.isDate($0, inSameDayAs: day) } } ?? false
     }
 
-    private var isTonight: Bool {
-        block.dueDate.map { Tonight.contains($0, includesTime: block.includesTime, calendar: calendar) } ?? false
-    }
+    /// Tonight's: an evening task, as Today's Tonight takes it, not any
+    /// task timed after 18:00.
+    private var isTonight: Bool { block.isEvening }
 
     private func day(_ offset: Int) -> Date? {
         calendar.date(byAdding: .day, value: offset, to: .now)

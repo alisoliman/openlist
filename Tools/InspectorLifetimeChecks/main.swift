@@ -454,12 +454,12 @@ do {
 }
 // The common ease-out follows the user's motion settings.
 do {
-    let restrained = NextStyle(motion: 0.6, lively: false)
+    let restrained = NextStyle(motion: 0.6)
     let playful = NextStyle(motion: 1.2)
-    let reduced = NextStyle(motion: 0.4, lively: false, slides: false)
+    let reduced = NextStyle(motion: 0.4, slides: false)
     check(restrained.ease(320) == NX.ease(192) && playful.ease(320) == NX.ease(384),
           "Transitions follow the selected motion pace")
-    check(reduced.ease(400) == NX.ease(160) && !reduced.lively && !reduced.slides, "Reduce Motion uses a short fade")
+    check(reduced.ease(400) == NX.ease(160) && !reduced.slides, "Reduce Motion uses a short fade")
 }
 do {
     func hex(_ color: Color) -> String {

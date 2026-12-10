@@ -5,8 +5,9 @@
 
 import SwiftUI
 
-/// Flag and labels (`PhoneLabels`): the Flagged switch on a red wash (the
-/// system switch, red when on), every label as a chip, the task's own in
+/// Flag and labels (`PhoneLabels`): the Flagged switch, on a red wash while
+/// the task is flagged and a neutral well when not (the system switch, red
+/// when on), every label as a chip, the task's own in
 /// ink with a ✓, and New label to name one more. Each change is one step
 /// with Undo in the tray; a name typed and not yet added is added as the
 /// sheet goes, however it goes.
@@ -50,16 +51,17 @@ struct FlagLabelsSheet: View {
         .onDisappear(perform: addNew)
     }
 
-    /// The flag: its glyph in red, "Flagged" and the system switch, red when
-    /// on, the whole row on the deadline red's wash. The flag bounces as it
-    /// turns on. The row is the one thing to tap: the switch only shows it.
+    /// The flag: its glyph, "Flagged" and the system switch, red when on,
+    /// the whole row on the deadline red's wash while flagged and a neutral
+    /// well when not; the two cross-fade. The flag bounces as it turns on.
+    /// The row is the one thing to tap: the switch only shows it.
     private func flagRow(flagged: Bool) -> some View {
         let binding = Binding(get: { task.isFlagged }, set: { env.actions.setFlagged($0, for: [task]) })
         return Button { binding.wrappedValue.toggle() } label: {
             HStack(spacing: 12) {
                 Image(systemName: "flag")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(OL.danger)
+                    .foregroundStyle(flagged ? OL.danger : OL.icon)
                     .symbolEffect(.bounce, value: flagged)
                     .frame(width: 22)
                 Text("Flagged")
@@ -76,7 +78,8 @@ struct FlagLabelsSheet: View {
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 56)
-            .background(OL.Tint.dangerWash.color, in: .rect(cornerRadius: 18, style: .continuous))
+            .background(flagged ? OL.Tint.dangerWash.color : OL.sunken, in: .rect(cornerRadius: 18, style: .continuous))
+            .animation(style.fading(OLStyle.snappy), value: flagged)
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(OLPressStyle(scale: 0.98))

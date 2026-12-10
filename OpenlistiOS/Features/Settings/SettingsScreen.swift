@@ -10,8 +10,8 @@ import UIKit
 /// Settings (`PhoneSettings`), a sheet from Today's and Lists' ⋯ (the
 /// detail column beside an iPad's sidebar): ✕ over "Settings", then three
 /// cards of rows as the artboard groups them. How it looks and how rows
-/// swipe; notifications, the app icon's badge, working hours, labels and
-/// whether spoken tasks save themselves; and iCloud, Spotlight and Siri,
+/// swipe; notifications, the app icon's badge, working hours, whether Today
+/// shows the day's events, labels and whether spoken tasks save themselves; and iCloud, Spotlight and Siri,
 /// exporting, backups, Trash and Activity. Settings that only mirrored the
 /// system's (Reduce motion, haptics, the week's first day) are gone: the
 /// system's own apply. Each row opens its own page in the same style, and
@@ -23,6 +23,7 @@ struct SettingsScreen: View {
     @Query(filter: #Predicate<Block> { $0.trashID != nil }) private var trashedBlocks: [Block]
     @Query(filter: #Predicate<TaskList> { $0.trashID != nil }) private var trashedLists: [TaskList]
     @AppStorage(PhoneBadge.settingKey, store: ReviewSession.defaults) private var badge = PhoneBadge.Kind.inbox
+    @AppStorage(TodayEvents.showsKey, store: ReviewSession.defaults) private var showsTodayEvents = true
     @State private var exporting: ShareItem?
 
     var body: some View {
@@ -56,6 +57,9 @@ struct SettingsScreen: View {
                              identifier: "settings.badge") { navigator.open(.settingsPage(.badge)) }
                 SettingsLine("Working hours", symbol: "calendar", value: PlanHours.summary(env.calendar.preferences.work),
                              first: false, identifier: "settings.planHours") { navigator.open(.planHours) }
+                SettingsSwitchLine("Events on Today", symbol: "calendar.day.timeline.left", first: false,
+                                   identifier: "settings.todayEvents", isOn: $showsTodayEvents)
+                    .accessibilityHint("Your calendars’ events for the day, above Today’s tasks. A busy day folds after the next three.")
                 SettingsLine("Labels", symbol: "tag", value: "\(library.labels.count)", first: false,
                              identifier: "settings.labels") { navigator.open(.settingsPage(.labels)) }
                 SettingsSwitchLine("Auto-save voice tasks", symbol: "mic", first: false, identifier: "settings.afterVoiceCapture",

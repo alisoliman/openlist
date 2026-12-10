@@ -11,6 +11,8 @@ enum CaptureDueDate: Equatable, Codable {
     case chosen(Date, includesTime: Bool)
     /// That day's evening, Tonight (`TaskWhen.evening`), no time of its own.
     case evening(Date)
+    /// That day's evening at a time of its own ("tonight 8pm").
+    case eveningAt(Date)
     case someday
     case cleared
 
@@ -19,7 +21,11 @@ enum CaptureDueDate: Equatable, Codable {
         if when.isSomeday {
             self = .someday
         } else if let date = when.date {
-            self = when.isEvening ? .evening(calendar.startOfDay(for: date)) : .chosen(date, includesTime: when.includesTime)
+            if when.isEvening {
+                self = when.includesTime ? .eveningAt(date) : .evening(calendar.startOfDay(for: date))
+            } else {
+                self = .chosen(date, includesTime: when.includesTime)
+            }
         } else {
             self = .cleared
         }
@@ -43,6 +49,11 @@ enum CaptureDueDate: Equatable, Codable {
         case let .evening(day):
             snapshot.date = calendar.startOfDay(for: day)
             snapshot.includesTime = false
+            snapshot.isEvening = true
+            snapshot.isSomeday = false
+        case let .eveningAt(moment):
+            snapshot.date = moment
+            snapshot.includesTime = true
             snapshot.isEvening = true
             snapshot.isSomeday = false
         case .someday:
