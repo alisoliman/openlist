@@ -153,11 +153,16 @@ final class InteractionUITests: XCTestCase {
         let checkbox = app.screen("screen.search").buttons["Complete Start Piranesi"]
         XCTAssertTrue(checkbox.waitForExistence(timeout: 5))
         checkbox.tap()
+        // Done at once, not after a dwell the result has no countdown for.
+        let ticked = app.screen("screen.search").buttons["Reopen Start Piranesi"]
+        XCTAssertTrue(ticked.waitForExistence(timeout: 2), "A ticked result shows done straight away")
+        XCTAssertFalse(checkbox.exists)
         let undo = app.screen("screen.search").buttons["tray.action"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "Ticking a result offers Undo, on Search")
         XCTAssertTrue(undo.isHittable)
         undo.tap()
         XCTAssertTrue(checkbox.waitForExistence(timeout: 5), "Undo opens it again")
+        XCTAssertFalse(ticked.exists)
         app.buttons["search.cancel"].tap()
         XCTAssertTrue(app.screen("screen.search").waitForNonExistence(timeout: 5))
 

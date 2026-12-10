@@ -152,11 +152,18 @@ struct SearchScreen: View {
         let words = query.trimmingCharacters(in: .whitespaces)
         HStack(spacing: 12) {
             switch item.kind {
-            // No countdown on a result: the tray's Undo takes it back.
+            // No countdown on a result: it's done at once, ticked, and the
+            // tray's Undo takes it back. One ticked on the page under Search
+            // and still dwelling there shows done, and a tap takes it back.
             case .open:
-                OLCheckbox(.open, size: 22, title: item.block.displayTitle) { env.actions.toggle(item.block) }
+                let closing = env.actions.isClosing(item.block.id)
+                OLCheckbox(closing ? .done : .open, size: 22, title: item.block.displayTitle) {
+                    Self.tick(item.block, closing: closing, actions: env.actions)
+                }
             case .done:
-                OLCheckbox(.done, size: 22, title: item.block.displayTitle) { env.actions.toggle(item.block) }
+                OLCheckbox(.done, size: 22, title: item.block.displayTitle) {
+                    Self.tick(item.block, closing: false, actions: env.actions)
+                }
             case .note:
                 Image(systemName: "doc.plaintext")
                     .font(.system(size: 19, weight: .regular))
@@ -187,6 +194,14 @@ struct SearchScreen: View {
         }
         .overlay(alignment: .bottom) { Rectangle().fill(OL.line).frame(height: 1) }
         .accessibilityIdentifier("search.result")
+    }
+
+    /// A result's ring: an open task is completed now, with no dwell, as
+    /// its row has no countdown; one dwelling is taken back; a done one
+    /// reopens.
+    static func tick(_ task: Block, closing: Bool, actions: PhoneActions) {
+        if closing || task.isCompleted { return actions.toggle(task) }
+        actions.complete([task], settleNow: true)
     }
 
     private func open(_ item: SearchResults.Item) {
