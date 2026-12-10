@@ -469,7 +469,7 @@ still drew the old way):
 Added on 2026-12-10, later (states, system surfaces and first runs):
 
 44. `MacTodayDark` — Today in dark on the Mac: black ground, sidebar
-    `#111` card, the + well `rgba(255,255,255,.08)`; "3 in Inbox to file" as
+    `rgba(255,255,255,.05)`, the + well `rgba(255,255,255,.08)`; "3 in Inbox to file" as
     a full-width row (40 tall, radius 12, `rgba(255,255,255,.06)`, tray glyph
     and ›) in place of the pill, on light too; Up next as a plain row with a
     36 pt `#F4F4F6` ▶; deadline `#FF8A80`; Tonight with the moon; "Done
