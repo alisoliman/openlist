@@ -805,9 +805,11 @@ final class PhoneActions {
 
     /// Runs `body`, which registers its Store changes on the manager it's
     /// given, and shows `text` with an Undo that takes back exactly those.
-    /// `failure` names what went wrong when `body` returns false.
+    /// `text` is read once `body` has run, so it can say what it did ("Moved
+    /// 2 tasks"). `failure` names what went wrong when `body` returns false.
+    /// Returns whether it was done and saved.
     @discardableResult
-    func perform(_ text: String, icon: String? = nil, tone: TrayMessage.Tone = .success,
+    func perform(_ text: @autoclosure () -> String, icon: String? = nil, tone: TrayMessage.Tone = .success,
                  _ body: (UndoManager) -> Bool, failure: () -> String = { "That didn’t work. Try again." }) -> Bool {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
@@ -817,8 +819,8 @@ final class PhoneActions {
             fail(failure())
             return false
         }
-        report(text, icon: icon, tone: tone, changes: changes)
-        return true
+        // Made but not saved isn't done: the caller hears so.
+        return report(text(), icon: icon, tone: tone, changes: changes)
     }
 
     /// An undo manager for a step made in parts over time (File all's
@@ -1017,13 +1019,13 @@ final class PhoneActions {
     /// Gives a task a day, or clears it. A timed task keeps its clock when
     /// only the day is given.
     private func setDue(_ date: Date?, includesTime: Bool?, for task: Block) {
-        guard var day = date else { return store.setDueDate(nil, for: task) }
+        guard var day = date else { return store.setDueDate(nil, for: task, calendar: settings.calendar) }
         let timed = includesTime ?? task.includesTime
         if includesTime == nil, timed, let due = task.dueDate {
             let clock = settings.calendar.dateComponents([.hour, .minute], from: due)
             day = settings.calendar.date(bySettingHour: clock.hour ?? 9, minute: clock.minute ?? 0, second: 0, of: day) ?? day
         }
-        store.setDueDate(day, includesTime: timed, for: task)
+        store.setDueDate(day, includesTime: timed, for: task, calendar: settings.calendar)
     }
 
     /// Snoozes tasks until `day`: out of triage, its count and No date until

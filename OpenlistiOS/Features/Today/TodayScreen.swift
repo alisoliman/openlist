@@ -251,13 +251,15 @@ private struct TodayPage: View {
         let store = env.store
         let now = now
         let calendar = env.settings.calendar
-        let count = leftovers.count
         // Not one just ticked off on its way out of the day.
         let closing = env.actions.closing
         let move = { [env] () -> Bool in
-            env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today", icon: "sun.max",
-                                tone: .accent) { changes in
-                store.moveLeftoversToToday(now: now, calendar: calendar, excluding: closing, undoManager: changes) > 0
+            // The toast counts what moved, read once the move is made.
+            var count = 0
+            return env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today",
+                                       icon: "sun.max", tone: .accent) { changes in
+                count = store.moveLeftoversToToday(now: now, calendar: calendar, excluding: closing, undoManager: changes)
+                return count > 0
             }
         }
         // Only a move that moved something answers the card: one that
@@ -302,8 +304,8 @@ private struct TodayPage: View {
             morningAnswered = dayKey
             leavingCard = nil
             arrivals = [:]
+            morningBeat = nil
         }
-        morningBeat = nil
     }
 
     /// An event whose calendar has no colour: the canvas's orange.
