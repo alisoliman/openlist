@@ -135,6 +135,8 @@ struct NXChangesSheet: View {
         }
         .frame(width: 640, height: 560)
         .background(NX.card)
+        .onExitCommand { dismiss() }
+        .onDisappear { pendingRefresh?.cancel() }
         .task { loadEvents() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
             pendingRefresh?.cancel()
