@@ -35,7 +35,6 @@ struct FilingScreen: View {
     @State private var draft = TriageDraft()
     @State private var picksDate = false
     @State private var picksList = false
-    @State private var picksSnooze = false
     /// Which way the card on show leaves: toward its list, or back for later.
     @State private var exit = Exit.file
     /// How far the card is dragged, and whether it's past where letting go acts.
@@ -113,8 +112,8 @@ struct FilingScreen: View {
             drag = 0
         }
         .olHaptic(.selection, trigger: abs(drag) >= Self.threshold) { old, new in !old && new }
-        .modifier(TriageSheets(card: card, mode: mode, draft: $draft, picksDate: $picksDate,
-                               picksList: $picksList, picksSnooze: $picksSnooze, deciding: { _ in exit = .snooze }))
+        .modifier(TriageSheets(card: card, draft: $draft, picksDate: $picksDate, picksList: $picksList,
+                               shownWhen: card.flatMap { filing($0, mode: mode).when }))
         .onAppear {
             env.triage.begin()
             env.undatedTriage.begin()
@@ -195,22 +194,22 @@ struct FilingScreen: View {
         case .inbox:
             let suggestion = library.inboxSuggestion(for: card, now: env.now, calendar: calendar)
             let list = (draft.listID ?? suggestion?.listID).flatMap { env.store.list(id: $0) }
-            let when = draft.due.map { day in
-                (draft.timed ?? false) ? TaskWhen(date: day, includesTime: true) : TaskWhen.day(day, calendar: calendar)
-            } ?? suggestion?.when
-            return (list, when)
+            return (list, draft.when ?? suggestion?.when)
         case .undated:
-            let when = draft.due.map { TaskWhen.day($0, calendar: calendar) }
-                ?? NextLibrary.saidWhen(for: card, now: env.now, calendar: calendar)
-            return (library.list(card.listID), when)
+            return (library.list(card.listID), draft.when ?? NextLibrary.saidWhen(for: card, now: env.now, calendar: calendar))
         }
+    }
+
+    /// A day, or Someday: somewhere for the card to be filed for.
+    static func dates(_ when: TaskWhen?) -> Bool {
+        when.map { $0.hasDay || $0.isSomeday } ?? false
     }
 
     private func canFile(_ card: Block, mode: TriageMode) -> Bool {
         let (list, when) = filing(card, mode: mode)
         switch mode {
-        case .inbox: return list != nil || when?.date != nil
-        case .undated: return when?.date != nil
+        case .inbox: return list != nil || Self.dates(when)
+        case .undated: return Self.dates(when)
         }
     }
 
@@ -224,10 +223,9 @@ struct FilingScreen: View {
             withAnimation(style.fading(OLStyle.smooth)) {
                 switch mode {
                 case .inbox:
-                    decider.file(card, as: TriageDraft(listID: list?.id, due: when?.date,
-                                                       timed: when.map(\.includesTime)))
+                    decider.file(card, as: TriageDraft(listID: list?.id, when: when))
                 case .undated:
-                    if let day = when?.date { decider.date(card, on: day, includesTime: when?.includesTime) }
+                    if let when { decider.date(card, as: when) }
                 }
             }
             env.haptics.play(.success)
@@ -395,10 +393,10 @@ private struct FilingCard: View {
         let suggestion = mode == .inbox ? library.inboxSuggestion(for: task, now: now, calendar: calendar) : nil
         let listID = mode == .inbox ? draft.listID ?? suggestion?.listID : task.listID
         let list = listID.flatMap { env.store.list(id: $0) }
-        let when: TaskWhen? = draft.due.map { TaskWhen(date: $0, includesTime: draft.timed ?? false) }
+        let when: TaskWhen? = draft.when
             ?? (mode == .inbox ? suggestion?.when : NextLibrary.saidWhen(for: task, now: now, calendar: calendar))
         let changed = !draft.isEmpty
-        let canFile = mode == .inbox ? (list != nil || when?.date != nil) : when?.date != nil
+        let canFile = mode == .inbox ? (list != nil || FilingScreen.dates(when)) : FilingScreen.dates(when)
         VStack(alignment: .leading, spacing: 0) {
             Text(eyebrow(calendar: calendar))
                 .font(OLFont.meta)
@@ -502,15 +500,17 @@ private struct FilingCard: View {
         .transition(.opacity)
     }
 
+    /// The day it files on: "Mon 7", "Tonight" with the moon, "Someday".
     private func dayChip(_ when: TaskWhen?) -> some View {
-        let label = when?.hasDay == true || when?.isSomeday == true
-            ? when!.label(now: now, calendar: env.settings.calendar) : "Pick a day"
+        let dated = FilingScreen.dates(when)
+        let label = dated ? (when ?? .unscheduled).label(now: now, calendar: env.settings.calendar) : "Pick a day"
         return HStack(spacing: 8) {
-            Image(systemName: "calendar").font(.system(size: 14, weight: .medium))
+            Image(systemName: when?.isEvening == true ? "moon" : when?.isSomeday == true ? "archivebox" : "calendar")
+                .font(.system(size: 14, weight: .medium))
             Text(label).lineLimit(1)
         }
         .font(OLFont.chip)
-        .foregroundStyle(when?.hasDay == true ? OL.ink : OL.muted)
+        .foregroundStyle(dated ? OL.ink : OL.muted)
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
         .background(OL.sunken, in: .capsule)

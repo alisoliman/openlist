@@ -1060,15 +1060,18 @@ final class PhoneActions {
 
     /// Files a task from triage in one step: into `list` and due `date`,
     /// either or both, "Moved “X” to Home, due tomorrow" with one Undo.
+    /// `someday` leaves it for Someday rather than a day.
     @discardableResult
-    func file(_ task: Block, to list: TaskList?, due date: Date?, includesTime: Bool? = nil, evening: Bool = false) -> Bool {
+    func file(_ task: Block, to list: TaskList?, due date: Date?, includesTime: Bool? = nil, evening: Bool = false,
+              someday: Bool = false) -> Bool {
         guard task.isTask, !task.isCompleted, task.trashID == nil else { return false }
         let moves = list.map { $0.id != task.listID } ?? false
-        guard moves || date != nil else { return false }
+        let dates = date != nil || someday
+        guard moves || dates else { return false }
         NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
         cancelClosing([task.id])
         let now = clock.now
-        let day = evening ? "for tonight"
+        let day = someday ? "for someday" : evening ? "for tonight"
             : date.map { "due \(CompactText.day($0, now: now, calendar: settings.calendar).lowercasedDay)" }
         let text = if moves, let list {
             ["Moved “\(task.displayTitle)” to \(list.displayTitle)", day].compactMap(\.self).joined(separator: ", ")
@@ -1085,11 +1088,13 @@ final class PhoneActions {
                     return false
                 }
             }
-            if let date, let moved = store.block(id: task.id) {
+            if dates, let moved = store.block(id: task.id) {
                 let before = TaskFields(moved)
                 store.batch {
-                    // Tonight is the evening itself (`TaskWhen.tonight`), not a time.
-                    if evening {
+                    if someday {
+                        store.applyWhen(.someday, to: moved, now: now)
+                    } else if let date, evening {
+                        // Tonight is the evening itself (`TaskWhen.tonight`), not a time.
                         store.applyWhen(.evening(of: date, calendar: settings.calendar), to: moved, now: now)
                     } else {
                         setDue(date, includesTime: includesTime, for: moved)
@@ -1101,6 +1106,14 @@ final class PhoneActions {
         } failure: { failure }
         if succeeded, date != nil, store.persistenceError == nil { requestReminderPermissionIfNeeded(for: [task]) }
         return succeeded
+    }
+
+    /// Files a task as Filing's card has it: into `list`, and on `when`'s
+    /// day (at its time, or its evening) or Someday, as one step.
+    @discardableResult
+    func file(_ task: Block, to list: TaskList?, when: TaskWhen?) -> Bool {
+        file(task, to: list, due: when?.date, includesTime: when?.date == nil ? nil : when?.includesTime,
+             evening: when?.isEvening ?? false, someday: when?.isSomeday ?? false)
     }
 
     private func requestReminderPermissionIfNeeded(for tasks: [Block]) {
