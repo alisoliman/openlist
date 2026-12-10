@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Today as the 2030 canvas draws it (`PhoneToday`, `PhoneTodayDark`): the
 /// View options menu, the title, the day's calendar events as lines with
-/// their calendar's bar, "3 to file" when the Inbox has captures, Up next
+/// their calendar's bar (folded on a busy day, `TodayEvents`), "3 to file" when the Inbox has captures, Up next
 /// with ▶ to start focus, the day's tasks straight on the page with a
 /// hairline between them, a quiet Tonight, and Done today folded at the end.
 struct TodayScreen: View {
@@ -55,6 +55,7 @@ private struct TodayPage: View {
     @State private var completionHistoryUnreadable = false
     @State private var showsDone = false
     @AppStorage("today.groupsByList", store: ReviewSession.defaults) private var groupsByList = false
+    @AppStorage(TodayEvents.showsKey, store: ReviewSession.defaults) private var showsEvents = true
     /// The morning prompt (`MorningCard`): the day it was last settled, its
     /// drop once Today shows, and One by one's walk.
     @AppStorage(MorningCard.settledKey, store: ReviewSession.defaults) private var morningSettled = ""
@@ -88,7 +89,8 @@ private struct TodayPage: View {
         let open = Self.rows(agenda.overdue + agenda.due + agenda.planned, in: outline, excluding: next?.taskID)
             .filter { !waiting.contains($0.id) }
         let tonight = Self.rows(agenda.tonight, in: outline, excluding: next?.taskID)
-        let events = schedule.items.filter { $0.kind == .meeting && $0.meeting?.isAllDayHold != true }
+        // Hidden from ⋯ or Settings, none show.
+        let events = showsEvents ? schedule.items.filter { $0.kind == .meeting && $0.meeting?.isAllDayHold != true } : []
         let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: now).count
         let historyDay = completionHistory.heatmap?.days.first { $0.id == day }
         let additional = agenda.additionalCompletions(in: historyDay)
@@ -111,17 +113,13 @@ private struct TodayPage: View {
                     .padding(.top, 20)
             }
             if !events.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(events) { item in
-                        OLEventLine(time: CompactText.clock(item.start, calendar: calendar), title: item.title,
-                                    color: OLColorPair.color(item.meeting?.colorHex ?? Self.defaultEventHex))
-                    }
-                }
-                .padding(.horizontal, OLMetrics.contentInset)
-                .padding(.top, 10)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Today’s events")
-                .accessibilityIdentifier("today.events")
+                TodayEvents(events: events, now: now, calendar: calendar)
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 10)
+                    // Hidden, they fade before the page rising under them
+                    // reaches them.
+                    .transition(.asymmetric(insertion: .opacity,
+                                            removal: .opacity.animation(style.fading(.smooth(duration: 0.15)))))
             }
             if !leftovers.isEmpty, morningDropped {
                 MorningCard(leftovers: leftovers, now: now, namespace: morningTitles,
@@ -225,9 +223,6 @@ private struct TodayPage: View {
         }
     }
 
-    /// An event whose calendar has no colour: the canvas's orange.
-    static let defaultEventHex: UInt32 = 0xF07A3A
-
     /// The ⋯ menu: View options, then Activity and Settings.
     private var viewOptions: some View {
         let navigator = env.navigator
@@ -235,6 +230,9 @@ private struct TodayPage: View {
             Section("View options") {
                 Toggle("Group by list", systemImage: "square.stack", isOn: $groupsByList)
                 Toggle("Show done", systemImage: "checkmark.circle", isOn: $showsDone)
+                // The page closes or opens round them as the menu goes.
+                Toggle("Show events", systemImage: "calendar",
+                       isOn: $showsEvents.animation(style.fading(OLStyle.smooth)))
             }
             Section {
                 // Pulling the page down searches; this is the same, for
