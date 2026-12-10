@@ -567,7 +567,8 @@ private struct KeyboardShortcuts: View {
             isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty
                 && !navigator.windowIsCovered && !navigator.layerIsUp && !env.selection.isActive,
             newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
-            find: { if free() { if usesSidebar { navigator.show(.find("")) } else { navigator.openSearch() } } },
+            // Search, or beside the sidebar its Find page (`openSearch`).
+            find: { if free() { navigator.openSearch() } },
             select: { if free() { navigator.select($0) } },
             settings: { if free() { navigator.open(.settings) } },
             places: usesSidebar ? [.today, .calendar, .lists] : PhoneTab.allCases)

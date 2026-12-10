@@ -445,35 +445,55 @@ final class PhoneNavigator {
     }
 
     /// Listens for a task (`PhoneVoice`): over Capture when it's up, which
-    /// takes it from there, else on its own page.
+    /// takes it from there, else on its own page, unless something else is
+    /// presented.
     func openVoice(_ request: CaptureRequest) {
         if case let .capture(current) = sheet {
             captureListenRequestID = current.id
             return
         }
-        guard sheet == nil, cover == nil else { return }
+        guard !presents else { return }
         lift = nil
         search = nil
         voice = request
     }
 
-    /// Opens search over the page on show (`PhoneSearch`).
+    /// Opens search over the page on show (`PhoneSearch`), unless something
+    /// is presented. Beside the iPad's sidebar, which has a Search of its
+    /// own, the sidebar's: the Find page, with what's asked for typed in it.
     func openSearch(query: String = "", filter: SearchFilter = .all) {
-        guard sheet == nil, cover == nil else { return }
+        guard !presents else { return }
+        if usesSidebar { return show(.find(Self.findQuery(query, filter: filter))) }
         lift = nil
         search = SearchRequest(query: query, filter: filter)
     }
 
-    /// Opens the date sheet on `ids`, unless a sheet or cover is up.
-    func openDateSheet(_ ids: [UUID], fromSelection: Bool = false) {
-        guard !ids.isEmpty, sheet == nil, cover == nil, dateSheet == nil else { return }
-        dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection)
+    /// Search's words and filter as Find's query: Done is its "done" word;
+    /// Find has no Notes, and All and Open are what it finds anyway.
+    static func findQuery(_ query: String, filter: SearchFilter) -> String {
+        guard filter == .done else { return query }
+        return query.isEmpty ? "done" : "\(query) done"
     }
 
+    /// Opens the date sheet on `ids`, unless something is presented.
+    func openDateSheet(_ ids: [UUID], fromSelection: Bool = false) {
+        guard !ids.isEmpty, !presents else { return }
+        dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection)
+    }
+    /// Something is presented from the root: a sheet, a cover, the date
+    /// sheet, Voice, or the lifted row's list picker. Another can't present
+    /// over it.
+    private var presents: Bool {
+        sheet != nil || cover != nil || dateSheet != nil || voice != nil || liftMovesTaskID != nil
+    }
+
+
     /// One of the page's own layers is up (the date sheet, Voice, Search, a
-    /// lifted row): its keys and taps come first, so the iPad's keys and
-    /// shortcuts stand back.
-    var layerIsUp: Bool { dateSheet != nil || voice != nil || search != nil || lift != nil }
+    /// lifted row or its list picker): its keys and taps come first, so the
+    /// iPad's keys and shortcuts stand back.
+    var layerIsUp: Bool {
+        dateSheet != nil || voice != nil || search != nil || lift != nil || liftMovesTaskID != nil
+    }
 
     /// Something the navigator doesn't own came over the window, or went.
     func windowCovered(_ covered: Bool) {
@@ -543,9 +563,10 @@ final class PhoneNavigator {
     /// it has, however the change came (a tap, a link, a notification).
     private func presentOnceClosed(_ present: @escaping @MainActor (PhoneNavigator) -> Void) {
         pendingModal?.cancel()
+        liftMovesTaskID = nil
         pendingModal = nil
         arrivals += 1
-        guard sheet != nil || cover != nil || dateSheet != nil || voice != nil else { return present(self) }
+        guard presents else { return present(self) }
         sheet = nil
         cover = nil
         dateSheet = nil
