@@ -159,6 +159,9 @@ struct NXTray: View {
         .shadow(color: NX.toastShadow, radius: 20, y: 18)
         // A new message swaps in without animating the tray's size.
         .animation(nil, value: message.id)
+        // Fading out, it takes no clicks: a second click on its Undo would
+        // undo something else.
+        .allowsHitTesting(current)
     }
 
     static func tint(_ tone: TrayTone) -> Color {
