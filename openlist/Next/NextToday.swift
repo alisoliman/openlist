@@ -669,7 +669,7 @@ struct NXTodayRow: View {
         HStack(alignment: .top, spacing: 14) {
             // No priority levels in the 2030 design: the box says only done or open.
             NXCheckbox(filled: done || closing != nil, closing: closing, priority: .none, title: task.displayTitle,
-                       ringing: workbench.pulseTaskID == id && closing != nil, size: 20) {
+                       size: 20) {
                 workbench.toggle(id)
             }
             .help(done || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")

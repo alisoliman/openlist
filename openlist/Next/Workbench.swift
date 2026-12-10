@@ -136,7 +136,6 @@ final class Workbench {
     var fresh: Set<UUID> = []
     var restored: Set<UUID> = []
     var freshChip: Set<UUID> = []
-    var pulseTaskID: UUID?
     var pulseListID: UUID?
     var pulseRevision = 0
     var freshBlockTaskID: UUID?
@@ -550,7 +549,6 @@ final class Workbench {
             // The 2030 design's motion, five-second Undo, row spacing and
             // titles, whatever an older build's Display settings saved.
             motion: reduced ? 0.4 : NextMotion.restrained.scale,
-            lively: false,
             slides: !reduced,
             dwell: 5,
             compact: false,
@@ -1223,12 +1221,6 @@ final class Workbench {
         }
     }
 
-    func pulseCheck(_ id: UUID) {
-        guard style.lively else { return }
-        pulseTaskID = id
-        after(700, key: "pulseTask") { $0.pulseTaskID = nil }
-    }
-
     func flashBlock(_ taskID: UUID) {
         freshBlockTaskID = taskID
         after(1400, key: "freshBlock") { workbench in
@@ -1266,10 +1258,7 @@ final class Workbench {
                                          changes: changes, pending: plain, resume: resume, date: date, activity: activity)
         attach(completion: completion, restores: false)
         showTray(label, icon: icon, tone: .green, undoable: true)
-        guard !plain.isEmpty else {
-            if let first = rolls.first { pulseCheck(first.id) }
-            return
-        }
+        guard !plain.isEmpty else { return }
         completions.append(completion)
         if settleNow {
             settle(completion)
@@ -1284,10 +1273,7 @@ final class Workbench {
             // A plain change, as the design's: a row eases its pop, dim, fill
             // and tick through its own animations, while what drops a closing
             // task, like the Calendar's Planned now banner, goes at once.
-            if index == 0 {
-                closing[id] = false
-                pulseCheck(id)
-            }
+            if index == 0 { closing[id] = false }
             closingTasks[id] = Task { [weak self] in
                 if index > 0 {
                     try? await Task.sleep(for: .milliseconds(stagger))

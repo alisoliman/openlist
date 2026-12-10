@@ -176,8 +176,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                 Color.clear.frame(width: indent, height: 1)
             }
             NXCheckbox(filled: task.isCompleted || closing != nil,
-                       closing: closing, priority: task.priority, title: task.displayTitle,
-                       ringing: workbench.pulseTaskID == id && closing != nil) {
+                       closing: closing, priority: task.priority, title: task.displayTitle) {
                 // A line being written is left first, as a click on the box leaves it in the design.
                 NXDocumentEditing.end()
                 workbench.toggle(id)
@@ -453,7 +452,6 @@ struct NXCheckbox: View {
     let priority: TaskPriority
     /// Spoken with the action, e.g. "Complete Buy milk".
     var title = ""
-    var ringing = false
     var size: CGFloat = 16
     /// The list row's pop: the box grows at the dwell's start and the tick
     /// springs in. Without it, as the design's inspector boxes, only the fill
@@ -491,14 +489,6 @@ struct NXCheckbox: View {
                     .accessibilityHidden(true)
             }
             .frame(width: size, height: size)
-            // Without the pop, as the design's inspector boxes, the box keeps its size.
-            .scaleEffect(pops && style.lively && closing == false ? 1.18 : 1)
-            .animation(pops ? style.ease(240) : nil, value: closing)
-            // The box's sibling in the design, so it grows at its own size
-            // whatever the pop does, and shows and goes at once.
-            .overlay {
-                if ringing { NXRing(color: style.accentMark, size: size).transition(.identity) }
-            }
             .contentShape(Rectangle().inset(by: -5))
         }
         .buttonStyle(NXPressStyle())
@@ -507,24 +497,6 @@ struct NXCheckbox: View {
         // Its value says it's done, and an open task's priority, which the
         // row's meter shows: "selected" is for a row's selection.
         .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : priority.spokenState)
-    }
-}
-
-/// The expanding ring when a check lands.
-struct NXRing: View {
-    @Environment(\.nextStyle) private var style
-    let color: Color
-    var size: CGFloat = 16
-    @State private var grown = false
-
-    var body: some View {
-        Circle()
-            .strokeBorder(color, lineWidth: 2)
-            .frame(width: size, height: size)
-            .scaleEffect(grown ? 2.6 : 0.6)
-            .opacity(grown ? 0 : 0.6)
-            .allowsHitTesting(false)
-            .onAppear { withAnimation(.easeOut(duration: style.ms(640) / 1000)) { grown = true } }
     }
 }
 

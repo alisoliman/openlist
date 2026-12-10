@@ -311,7 +311,7 @@ struct NXListTaskRow<Title: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: role.isStep ? 10 : 12) {
                 NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing, priority: .none,
-                           title: task.displayTitle, ringing: workbench.pulseTaskID == id && closing != nil, size: ring) {
+                           title: task.displayTitle, size: ring) {
                     NXDocumentEditing.end()
                     workbench.toggle(id)
                 }

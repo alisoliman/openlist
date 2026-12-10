@@ -322,7 +322,6 @@ struct NXHairlineBorder<S: InsettableShape>: View {
 struct NextStyle: Equatable {
     var accentChoice: NextAccent = .neutral
     var motion: Double = 0.6
-    var lively = false
     var slides = true
     var dwell: Double = 5
     var compact = false

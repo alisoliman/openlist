@@ -128,7 +128,7 @@ struct NXAgentRow: View {
         let words = NXAgentWords.when(change, task: task, now: now)
         HStack(spacing: 14) {
             NXCheckbox(filled: done, closing: workbench.closing[change.taskID], priority: .none,
-                       title: task?.displayTitle ?? change.title, ringing: false, size: 20) {
+                       title: task?.displayTitle ?? change.title, size: 20) {
                 if task != nil { workbench.toggle(change.taskID) }
             }
             .disabled(task == nil)

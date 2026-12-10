@@ -450,7 +450,7 @@ private struct NXMeetingActionRow: View {
         let workbench = env.workbench
         HStack(spacing: 12) {
             NXCheckbox(filled: task.isCompleted, closing: workbench.closing[task.id], priority: .none,
-                       title: task.displayTitle, ringing: false, size: 18) {
+                       title: task.displayTitle, size: 18) {
                 workbench.toggle(task.id)
             }
             NXStrikeText(text: task.displayTitle, struck: task.isCompleted, closing: false, dimmed: task.isCompleted,
