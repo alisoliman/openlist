@@ -37,7 +37,8 @@ struct PhoneTaskLift: ViewModifier {
             // Beside the row's own buttons, which a lift's finger lifting
             // then doesn't press (they wait for `lift` to clear).
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45, maximumDistance: 10).onEnded { _ in
-                guard enabled, env.navigator.lift == nil else { return }
+                // Read again as it ends: something may have come up meanwhile.
+                guard enabled, env.navigator.canLift, env.navigator.lift == nil else { return }
                 env.haptics.play(.impact)
                 env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
             }, isEnabled: enabled)
@@ -47,7 +48,7 @@ struct PhoneTaskLift: ViewModifier {
             .accessibilityActions {
                 if enabled {
                     Button("Show quick actions") {
-                        guard env.navigator.lift == nil else { return }
+                        guard env.navigator.canLift, env.navigator.lift == nil else { return }
                         env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
                     }
                 }

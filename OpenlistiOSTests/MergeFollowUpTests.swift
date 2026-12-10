@@ -416,9 +416,10 @@ struct MergeFollowUpTests {
         #expect(SearchResults.labels(matching: "café", in: [TaskLabel(name: "Cafe run")]).map(\.name) == ["Cafe run"])
     }
 
-    /// Search's order of the lists is kept while the outline is as it was,
-    /// and worked out again when a task moves within it, not only when one
-    /// comes or goes; worked out once for an empty library too.
+    /// Search's order of the lists is worked out when first asked for, even
+    /// for an empty library, and kept, keystroke after keystroke, until a
+    /// save or a sync (`invalidate`) or a task coming or going: then a
+    /// reorder shows.
     @Test func searchsOrderFollowsAReorder() throws {
         let phone = try TestPhone(seeded: true)
         let store = phone.store
@@ -427,20 +428,27 @@ struct MergeFollowUpTests {
         let second = store.appendBlock(kind: .task, text: "Beta", to: DocumentContext(listID: list.id))
         store.save()
         let order = SearchOrder()
+        #expect(!order.isWorkedOut)
         var places = order.places(library: try library(phone), blocks: try blocks(phone))
+        #expect(order.isWorkedOut)
         #expect((places[first.id] ?? .max) < (places[second.id] ?? .max))
-        let key = SearchOrder.key(library: try library(phone), blocks: try blocks(phone))
-        #expect(SearchOrder.key(library: try library(phone), blocks: try blocks(phone)) == key, "Kept while nothing moves")
         first.sortIndex = second.sortIndex + 1
         store.save()
-        #expect(SearchOrder.key(library: try library(phone), blocks: try blocks(phone)) != key, "Same tasks, new order")
+        // Until it's told, the order it has is kept: no walk per keystroke.
         places = order.places(library: try library(phone), blocks: try blocks(phone))
-        #expect((places[second.id] ?? .max) < (places[first.id] ?? .max), "Worked out again")
-        second.parentID = first.id
-        store.save()
-        #expect(SearchOrder.key(library: try library(phone), blocks: try blocks(phone)) != key, "Reparented")
-        let empty = NextLibrary(lists: [], sections: [], labels: [], tasks: [])
-        #expect(SearchOrder().places(library: empty, blocks: []).isEmpty)
+        #expect((places[first.id] ?? .max) < (places[second.id] ?? .max), "Kept")
+        order.invalidate()
+        #expect(!order.isWorkedOut)
+        places = order.places(library: try library(phone), blocks: try blocks(phone))
+        #expect((places[second.id] ?? .max) < (places[first.id] ?? .max), "Worked out again after the save")
+        // One added is placed without waiting for a save.
+        let third = store.appendBlock(kind: .task, text: "Gamma", to: DocumentContext(listID: list.id))
+        places = order.places(library: try library(phone), blocks: try blocks(phone))
+        #expect(places[third.id] != nil)
+        // An empty library is worked out once too, and kept.
+        let empty = SearchOrder()
+        let none = NextLibrary(lists: [], sections: [], labels: [], tasks: [])
+        #expect(empty.places(library: none, blocks: []).isEmpty && empty.isWorkedOut)
     }
 
     /// Find's Open chip, chip only: on its own every open task (the iPad's
@@ -507,6 +515,15 @@ struct MergeFollowUpTests {
         state = FindScreen.setting(.filter("today"), on: true, filters: [], onlyOpen: false, text: "done")
         #expect(state.text == "done", "Another chip leaves the text alone")
         #expect(FindScreen.withoutDone("tap DONE ") == "tap " && FindScreen.withoutDone("doneness") == "doneness")
+        // Pasted twice: the chip once, and no "done" left in the text.
+        let pasted = try #require(FindScreen.absorbing("done done", language: language, tokens: [], filters: [],
+                                                       onlyOpen: true))
+        #expect(pasted.filters == ["done"] && !pasted.onlyOpen && pasted.text.isEmpty)
+        let typed = try #require(FindScreen.absorbing("tap done ", language: language, tokens: [], filters: [],
+                                                      onlyOpen: false))
+        #expect(typed.filters == ["done"] && typed.text == "tap ", "The rest stays as typed")
+        #expect(FindScreen.absorbing("tap don", language: language, tokens: [], filters: [], onlyOpen: false) == nil,
+                "Nothing finished, nothing moves")
     }
 
     /// Open on its own with nothing open says so, not "No results for “”",

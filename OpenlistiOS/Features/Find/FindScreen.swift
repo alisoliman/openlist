@@ -55,6 +55,36 @@ struct FindScreen: View {
         return (filters, onlyOpen, text)
     }
 
+    /// The field after `typed`: each finished word the language knows (one
+    /// a space follows) moved out of the text, a filter's lighting its chip
+    /// through `setting`, anything else a chip in the field; the rest stays
+    /// as typed. Nil when nothing moved. A filter word pasted twice ("done
+    /// done") lights its chip once, and the second, unfinished, goes too.
+    static func absorbing(_ typed: String, language: TaskQuery, tokens: [String], filters: [String],
+                          onlyOpen: Bool) -> (tokens: [String], filters: [String], onlyOpen: Bool, text: String)? {
+        guard let lastSpace = typed.lastIndex(where: \.isWhitespace) else { return nil }
+        var tail = String(typed[typed.index(after: lastSpace)...])
+        var tokens = tokens, filters = filters, onlyOpen = onlyOpen
+        var kept: [String] = []
+        var moved = false
+        for word in typed[..<lastSpace].split(whereSeparator: \.isWhitespace).map(String.init) {
+            let lower = word.lowercased()
+            if Self.filters.contains(lower) {
+                // A common filter typed lights its chip.
+                (filters, onlyOpen, _) = setting(.filter(lower), on: true, filters: filters, onlyOpen: onlyOpen)
+                moved = true
+            } else if language.vocab.contains(where: { $0.word == lower }) {
+                if !tokens.contains(lower) { tokens.append(lower) }
+                moved = true
+            } else {
+                kept.append(word)
+            }
+        }
+        guard moved else { return nil }
+        if filters.contains(tail.lowercased()) { tail = "" }
+        return (tokens, filters, onlyOpen, kept.isEmpty ? tail : kept.joined(separator: " ") + " " + tail)
+    }
+
     /// `text` without the word "done", as typed or not yet followed by a
     /// space; the rest as it was, a trailing space kept to go on typing.
     static func withoutDone(_ text: String) -> String {
@@ -453,25 +483,10 @@ private struct FindPage: View {
     /// Moves each finished word the language knows (one a space follows) out
     /// of the text and into the chips; the rest stays as typed.
     private func absorb(_ typed: String, language: TaskQuery) {
-        guard let lastSpace = typed.lastIndex(where: \.isWhitespace) else { return }
-        let tail = String(typed[typed.index(after: lastSpace)...])
-        var kept: [String] = []
-        var moved = false
-        for word in typed[..<lastSpace].split(whereSeparator: \.isWhitespace).map(String.init) {
-            let lower = word.lowercased()
-            if FindScreen.filters.contains(lower) {
-                // A common filter typed lights its chip.
-                set(.filter(lower), on: true)
-                moved = true
-            } else if language.vocab.contains(where: { $0.word == lower }) {
-                if !tokens.contains(lower) { tokens.append(lower) }
-                moved = true
-            } else {
-                kept.append(word)
-            }
-        }
-        guard moved else { return }
-        text = kept.isEmpty ? tail : kept.joined(separator: " ") + " " + tail
+        guard let state = FindScreen.absorbing(typed, language: language, tokens: tokens, filters: filters,
+                                               onlyOpen: onlyOpen) else { return }
+        (tokens, filters, onlyOpen) = (state.tokens, state.filters, state.onlyOpen)
+        text = state.text
     }
 
     private func toggle(_ word: String) {

@@ -79,6 +79,10 @@ struct SearchScreen: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { close() }
         .accessibilityIdentifier("screen.search")
+        // A save here or a sync from elsewhere may have moved a task: the
+        // lists' order is worked out again when it's next needed.
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in order.invalidate() }
+        .onChange(of: env.remoteChangeCount) { order.invalidate() }
         .onAppear {
             guard !started else { return }
             started = true
@@ -248,6 +252,12 @@ struct SearchResults {
     init(blocks: [Block], query: String, filter: SearchFilter, library: NextLibrary,
          now: Date = .now, calendar: Calendar = .current, places: (() -> [UUID: Int])? = nil) {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Nothing typed, Open is every task across the lists and Done every
+        // done one; All and Notes wait for words, before anything's read.
+        guard !words.isEmpty || filter == .done || filter == .open else {
+            items = []
+            return
+        }
         let lists = Dictionary(library.lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func matches(_ text: String) -> Bool { text.range(of: words, options: OLMatchHighlight.options) != nil }
         // The tasks a label finds (`Self.labels(matching:in:)`), each named
@@ -257,12 +267,6 @@ struct SearchResults {
         func listName(_ block: Block) -> String? { block.listID.flatMap { lists[$0]?.displayTitle } }
         // On a list on show, not archived away.
         let shown = blocks.filter { $0.listID.map { lists[$0] != nil } ?? false }
-        // Nothing typed, Open is every task across the lists and Done every
-        // done one; All and Notes wait for words.
-        guard !words.isEmpty || filter == .done || filter == .open else {
-            items = []
-            return
-        }
         // Only the kinds the filter shows are gathered, dated and sorted.
         let showsOpen = filter == .all || filter == .open
         let showsDone = filter == .all || filter == .done
@@ -374,51 +378,29 @@ struct SearchResults {
 }
 
 /// The tasks' places in the lists' order, for Search to sort its open
-/// results by: worked out once and kept while the outline stays as it was,
-/// not for every keystroke.
+/// results by: worked out once, when first needed, and kept, not walked
+/// again for every keystroke, until a save or a sync may have moved a task
+/// (`invalidate`, which Search calls on both) or a block comes or goes.
 @MainActor
 final class SearchOrder {
-    private var key = 0
-    private var isWorkedOut = false
+    /// Whether `places` holds the order: false until it's first asked
+    /// for, and again after `invalidate`.
+    private(set) var isWorkedOut = false
+    private var count = 0
     private var cached: [UUID: Int] = [:]
 
     func places(library: NextLibrary, blocks: [Block]) -> [UUID: Int] {
-        let key = Self.key(library: library, blocks: blocks)
-        if !isWorkedOut || key != self.key {
+        if !isWorkedOut || blocks.count != count {
             cached = Self.places(library: library, blocks: blocks)
-            self.key = key
+            count = blocks.count
             isWorkedOut = true
         }
         return cached
     }
 
-    /// What the lists' order reads: the lists, each in its order and with
-    /// its sorting; each block's list, parent, place and kind; and in a
-    /// sorted list, what it's sorted by. A task moved, reparented or
-    /// reordered changes it, as one added or gone does.
-    static func key(library: NextLibrary, blocks: [Block]) -> Int {
-        var hasher = Hasher()
-        var sorted: Set<UUID> = []
-        for list in library.lists {
-            hasher.combine(list.id)
-            hasher.combine(list.sorting)
-            if list.sorting != .manual { sorted.insert(list.id) }
-        }
-        for block in blocks {
-            hasher.combine(block.id)
-            hasher.combine(block.listID)
-            hasher.combine(block.parentID)
-            hasher.combine(block.sortIndex)
-            hasher.combine(block.kindRaw)
-            if let listID = block.listID, sorted.contains(listID) {
-                hasher.combine(block.text)
-                hasher.combine(block.dueDate)
-                hasher.combine(block.createdAt)
-                hasher.combine(block.priorityRaw)
-            }
-        }
-        return hasher.finalize()
-    }
+    /// Something was saved, or synced in: the order is worked out again
+    /// when it's next asked for.
+    func invalidate() { isWorkedOut = false }
 
     static func places(library: NextLibrary, blocks: [Block]) -> [UUID: Int] {
         Dictionary(library.tasksInOutlineOrder(blocks: blocks).enumerated().map { ($1.id, $0) },
