@@ -496,10 +496,12 @@ struct NXDetailsSteps: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let task: Block
+    let place: NXDetailsPlace
     @Query private var blocks: [Block]
 
-    init(task: Block) {
+    init(task: Block, place: NXDetailsPlace) {
         self.task = task
+        self.place = place
         _blocks = OutlineEditor.blocksQuery(for: DocumentContext(listID: task.listID ?? UUID()))
     }
 
@@ -530,7 +532,7 @@ struct NXDetailsSteps: View {
                 .transition(.opacity)
             }
             ForEach(rows) { row in
-                NXDetailsStepRow(row: row)
+                NXDetailsStepRow(row: row, place: place)
                     .transition(NXMotion.appearing(NXMotion.row(style), style))
             }
             // A title that reads like a small project gets steps suggested on
@@ -572,7 +574,14 @@ private struct NXDetailsStepRow: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let row: BlockRow
+    let place: NXDetailsPlace
     @State private var hovering = false
+
+    /// Its details, in the main window: from a task's own window, it comes forward.
+    private func open(_ id: UUID) {
+        NXDetailsPlace.showMain(from: place, env: env)
+        env.workbench.inspect(id)
+    }
 
     var body: some View {
         let workbench = env.workbench
@@ -584,7 +593,7 @@ private struct NXDetailsStepRow: View {
                 workbench.toggle(task.id)
             }
             .help(done ? "Reopen" : "Complete")
-            Button { workbench.inspect(task.id) } label: {
+            Button { open(task.id) } label: {
                 NXStrikeText(text: task.text.trimmingCharacters(in: .whitespacesAndNewlines), struck: closing ?? task.isCompleted,
                              closing: closing != nil, dimmed: done, size: NXType.row,
                              dimmedColor: NX.textSecondary, strikeColor: NX.textSecondary)
@@ -609,7 +618,7 @@ private struct NXDetailsStepRow: View {
         .accessibilityLabel(task.displayTitle)
         .accessibilityValue(closing != nil ? "Completing" : done ? "Completed" : "Open")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { workbench.inspect(task.id) }
+        .accessibilityAction { open(task.id) }
         .accessibilityAction(named: done ? "Reopen" : "Complete") { workbench.toggle(task.id) }
     }
 }
@@ -924,6 +933,7 @@ private struct NXCrumbLinkStyle: ButtonStyle {
 struct NXDetailsPlanningItems: View {
     @Environment(AppEnvironment.self) private var env
     let task: Block
+    let place: NXDetailsPlace
     @Binding var deferring: Bool
     @Binding var showsHistory: Bool
 
@@ -934,6 +944,7 @@ struct NXDetailsPlanningItems: View {
                                                       in: env.calendar.visibleBlocks, now: .now,
                                                       calendar: env.settings.calendar) {
                 Button("Show in Calendar · \(NXFormat.dueLabel(placement.start)) \(NXFormat.clock(placement.start))") {
+                    NXDetailsPlace.showMain(from: place, env: env)
                     workbench.showOnCalendar(slotOf: task.id, occurrenceID: task.occurrenceID)
                 }
             }

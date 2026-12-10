@@ -157,7 +157,7 @@ final class NextKeyHandler {
 
         // The date panel takes its keys first: Esc closes it; with its type
         // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
-        if let panel = workbench.datePanel, !NXDatePanelAnchor.isInTaskWindow(panel.anchor),
+        if let panel = workbench.datePanel, NXDatePanelAnchor.shows(panel.anchor, inTaskWindowOf: nil),
            let handled = handleDatePanel(event, key: key, flags: flags,
                                                                      isEditingText: isEditingText) {
             return handled

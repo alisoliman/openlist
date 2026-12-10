@@ -992,16 +992,26 @@ struct NXAddRow: View {
     private func open() { env.workbench.openCapture(listID: listID, forToday: forToday) }
 }
 
-/// Right-click actions for a row or the current selection, and the details
-/// card's ⋯, which has no Open Details and adds its planning.
+/// What a task's details change in their own ⋯ menu: no Open Details,
+/// their planning after Find a Slot, the note written in them, and in a
+/// task's own window, the main window brought forward for what shows there.
+struct NXTaskMenuDetails {
+    var planning: AnyView
+    /// Edit Note and Add Note: the details' own note takes the keyboard.
+    var writeNote: () -> Void
+    /// Before what shows in the main window (Focus, a copy's details, Use
+    /// as Template…): nothing from the card, the main window from a task's window.
+    var showMain: () -> Void
+}
+
+/// Right-click actions for a row or the current selection, and a task's
+/// details' ⋯ (`NXTaskMenuDetails`).
 struct NXTaskMenu: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     let ids: [UUID]
-    /// The details card's own menu, for the task it shows.
-    var inDetails = false
-    /// What the details card adds after Plan for Today and Find a Slot.
-    var planning: AnyView?
+    /// The details' own menu, for the task they show.
+    var details: NXTaskMenuDetails?
 
     var body: some View {
         let workbench = env.workbench
@@ -1035,7 +1045,7 @@ struct NXTaskMenu: View {
             .disabled(!plans)
         Button("Find a Slot", systemImage: "sparkles") { workbench.fit(ids) }
             .disabled(!plans)
-        if let planning { planning }
+        if let details { details.planning }
         // The one flag toggles, so it reads every target as Task ▸ does: all flagged unflags them.
         let unflags = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
         Button(unflags ? "Unflag" : "Flag", systemImage: unflags ? "flag.slash" : "flag") { workbench.star(ids) }
@@ -1047,22 +1057,29 @@ struct NXTaskMenu: View {
         }
         Divider()
         if ids.count == 1 {
-            if !inDetails {
+            if details == nil {
                 Button("Open Details", systemImage: "sidebar.right") { workbench.inspect(ids[0]) }
             }
             // Written in the details, never in the row.
             Button(tasks.first?.note.isEmpty == false ? "Edit Note" : "Add Note", systemImage: "text.alignleft") {
-                workbench.writeNote(ids[0])
+                if let details { details.writeNote() } else { workbench.writeNote(ids[0]) }
             }
             // Off where work can't start, a done task included, as Task ▸'s is.
-            Button("Start Focus", systemImage: "play") { workbench.openFocus(on: ids[0]) }
+            Button("Start Focus", systemImage: "play") {
+                details?.showMain()
+                workbench.openFocus(on: ids[0])
+            }
                 .disabled(tasks.first.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } == nil)
             CopyItemLinkButton(target: .task(ids[0]), iconed: true)
             Button("Copy Text", systemImage: "doc.on.clipboard") { workbench.copyText(ids[0]) }
             Button("Copy Content and Subtasks", systemImage: "list.bullet.clipboard") { workbench.copyContent(ids[0]) }
             Divider()
-            Button("Duplicate", systemImage: "plus.square.on.square") { workbench.duplicate(ids[0]) }
+            Button("Duplicate", systemImage: "plus.square.on.square") {
+                details?.showMain()
+                workbench.duplicate(ids[0])
+            }
             Button("Use as Template…", systemImage: "doc.on.doc") {
+                details?.showMain()
                 env.templateCopyRequest = TemplateCopyRequest(source: .task(ids[0]))
             }
         }

@@ -24,6 +24,14 @@ enum NXDetailsPlace: String {
     /// What the date panel's anchors are named under, so the panel opens
     /// in the window its chip is in.
     var scope: String { rawValue }
+
+    /// Before what shows in the main window (another task's details, the
+    /// list, the Calendar, Focus): from a task's own window, the main window
+    /// comes forward, opened again if it was closed.
+    @MainActor
+    static func showMain(from place: NXDetailsPlace, env: AppEnvironment) {
+        if place == .window { env.openMainWindow() }
+    }
 }
 
 extension NXDatePanelAnchor {
@@ -35,6 +43,18 @@ extension NXDatePanelAnchor {
 
     /// Whether `anchor` hangs from a task's own window rather than the main one.
     static func isInTaskWindow(_ anchor: String) -> Bool { anchor.hasPrefix(NXDetailsPlace.window.scope + ":") }
+
+    /// The task whose own window `anchor` hangs in; nil for the main window's.
+    static func taskWindow(of anchor: String) -> UUID? {
+        guard isInTaskWindow(anchor), let id = anchor.split(separator: ":").last else { return nil }
+        return UUID(uuidString: String(id))
+    }
+
+    /// Whether a panel hanging from `anchor` shows in the window of the task
+    /// `taskWindowID`, or with nil, in the main window: each window only its own.
+    static func shows(_ anchor: String, inTaskWindowOf taskWindowID: UUID?) -> Bool {
+        taskWindowID.map { taskWindow(of: anchor) == $0 } ?? !isInTaskWindow(anchor)
+    }
 
     /// Whether `anchor` is one of the details' chips, in the card or a window.
     static func isInDetails(_ anchor: String) -> Bool {
@@ -228,7 +248,7 @@ struct NXTaskDetails: View {
                             .id(ContentReveal.Anchor.taskNote(task.id))
                             // Its `/` menu draws over what's under it.
                             .zIndex(1)
-                        NXDetailsSteps(task: task)
+                        NXDetailsSteps(task: task, place: place)
                         NXDetailsFiles(task: task)
                         Spacer(minLength: 0)
                         NXDetailsHistory(task: task)
@@ -385,8 +405,13 @@ struct NXTaskDetails: View {
                 .accessibilityLabel("Open in new window")
             }
             Menu {
-                NXTaskMenu(ids: [task.id], inDetails: true, planning: AnyView(NXDetailsPlanningItems(
-                    task: task, deferring: $deferring, showsHistory: $showsCalendarHistory)))
+                let fields = fields
+                NXTaskMenu(ids: [task.id], details: NXTaskMenuDetails(
+                    planning: AnyView(NXDetailsPlanningItems(task: task, place: place, deferring: $deferring,
+                                                             showsHistory: $showsCalendarHistory)),
+                    // Once the menu has closed, so the note keeps the keyboard.
+                    writeNote: { DispatchQueue.main.async { fields.write(.note) } },
+                    showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) }))
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: NXGlyph.bar, weight: .medium))
             }
@@ -502,7 +527,7 @@ struct NXTaskDetails: View {
     private func startFocus() {
         commitTitle()
         commitNote()
-        if place == .window { env.openMainWindow() }
+        NXDetailsPlace.showMain(from: place, env: env)
         workbench.openFocus(on: task.id)
     }
 }
@@ -511,7 +536,7 @@ struct NXTaskDetails: View {
 /// for a step, the task it's a step of: "Side projects › OpenRay 0.9". The
 /// list opens its page, the heading the page at the task, and the task above
 /// its details.
-private struct NXDetailsCrumb: View {
+struct NXDetailsCrumb: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     let task: Block
@@ -547,7 +572,11 @@ private struct NXDetailsCrumb: View {
             }
             if let parent {
                 separator
-                part(parent.displayTitle) { env.workbench.inspect(parent.id) }
+                part(parent.displayTitle) {
+                    // From a task's own window, its details open in the main window.
+                    NXDetailsPlace.showMain(from: place, env: env)
+                    env.workbench.inspect(parent.id)
+                }
             }
         }
         .font(.system(size: NXType.body))
@@ -570,7 +599,7 @@ private struct NXDetailsCrumb: View {
     }
 
     private func go(to list: TaskList) {
-        if place == .window { env.openMainWindow() }
+        NXDetailsPlace.showMain(from: place, env: env)
         env.workbench.go(env.workbench.route(for: list))
     }
 

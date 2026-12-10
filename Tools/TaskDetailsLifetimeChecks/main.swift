@@ -11,7 +11,7 @@ let app = NSApplication.shared
 
 let schema = Schema([TaskList.self, Block.self, SidebarSection.self, TaskLabel.self, Attachment.self,
     ActivityEvent.self, WorkSession.self, CompletionRecord.self, SchedulePlacement.self])
-let fixtureDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("OpenlistInspectorLifetime-\(UUID())")
+let fixtureDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("OpenlistTaskDetailsLifetime-\(UUID())")
 try FileManager.default.createDirectory(at: fixtureDirectory, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: fixtureDirectory) }
 let configuration = ModelConfiguration(schema: schema, url: fixtureDirectory.appendingPathComponent("fixture.store"), cloudKitDatabase: .none)
@@ -19,7 +19,7 @@ let container = try ModelContainer(for: schema, configurations: [configuration])
 let store = Store(context: container.mainContext)
 store.context.autosaveEnabled = false
 store.bootstrap()
-let list = store.createList(title: "Inspector lifetime fixture")
+let list = store.createList(title: "Task details lifetime fixture")
 let source = store.appendBlock(kind: .task, text: "Do the weekly shop", to: .init(listID: list.id))
 source.dueDate = .now.addingTimeInterval(3600)
 source.recurrence = .weekly
@@ -33,7 +33,7 @@ let attachment = Attachment(blockID: source.id, filename: "fixture.txt", display
 store.context.insert(attachment)
 try store.persistChanges()
 
-struct RetainedInspector: View {
+struct RetainedTaskDetails: View {
     let block: Block
     let attachment: Attachment
     var body: some View {
@@ -62,7 +62,7 @@ for mode in [CopyMode.duplicate, .template(keepingRecurrence: false)] {
     let retainedChild = descendants.first!
     let ids = Set([id] + descendants.map(\.id))
     let env = AppEnvironment(store: store)
-    let host = NSHostingView(rootView: RetainedInspector(block: retained, attachment: retainedAttachment).environment(env))
+    let host = NSHostingView(rootView: RetainedTaskDetails(block: retained, attachment: retainedAttachment).environment(env))
     let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 380, height: 600),
                           styleMask: .borderless, backing: .buffered, defer: false)
     // Never order/activate this window or alter the coordinating native app.
@@ -72,7 +72,7 @@ for mode in [CopyMode.duplicate, .template(keepingRecurrence: false)] {
     var removed: Set<UUID> = []
     store.onEditorBlocksRemoved = { values in
         removed = values
-        check(store.block(id: id)?.modelContext != nil, "Inspector can close before copied models are invalidated")
+        check(store.block(id: id)?.modelContext != nil, "The details can close before copied models are invalidated")
     }
     undo.undo()
     check(removed == ids, "Structural Undo publishes the complete removed subtree")
@@ -84,24 +84,24 @@ for mode in [CopyMode.duplicate, .template(keepingRecurrence: false)] {
     check(store.labels(for: retained).isEmpty, "Late label lookup does not fault an invalidated model")
     // Force the retained views to render after the details card would normally
     // disappear. Deleted models must neither fault nor show stale controls.
-    host.rootView = RetainedInspector(block: retained, attachment: retainedAttachment).environment(env)
+    host.rootView = RetainedTaskDetails(block: retained, attachment: retainedAttachment).environment(env)
     host.layoutSubtreeIfNeeded()
     await Task.yield()
     host.layoutSubtreeIfNeeded()
     // A fresh host also evaluates every retained view after invalidation;
     // its intrinsic size is independent of the old window's fixed height.
-    let invalidHost = NSHostingView(rootView: RetainedInspector(block: retained, attachment: retainedAttachment).environment(env))
+    let invalidHost = NSHostingView(rootView: RetainedTaskDetails(block: retained, attachment: retainedAttachment).environment(env))
     check(invalidHost.fittingSize.height < 30, "Deleted label picker and attachment render empty")
     let attachmentHost = NSHostingView(rootView: AttachmentRow(attachment: retainedAttachment, onDelete: {}).environment(env))
     check(attachmentHost.fittingSize.height == 0, "Retained attachment renders empty independently")
-    check(undo.canRedo, "Inspector invalidation leaves Redo available")
+    check(undo.canRedo, "The details' invalidation leaves Redo available")
     undo.redo()
     let restored = store.block(id: id)!
     check(restored.text == "Do the weekly shop", "Redo keeps the complete literal title")
     if case .template = mode {
         check(restored.dueDate == nil && restored.recurrence == nil, "Opening restored template preserves its fresh schedule defaults")
     }
-    host.rootView = RetainedInspector(block: restored, attachment: store.attachments(for: id).first!).environment(env)
+    host.rootView = RetainedTaskDetails(block: restored, attachment: store.attachments(for: id).first!).environment(env)
     host.layoutSubtreeIfNeeded()
     check(host.fittingSize.height > 30, "Redo's freshly resolved model renders in the details again")
     check(MediaStore.shared.fileContents(filename: copiedFilename) == attachment.contentData, "Redo restores independent copied media")

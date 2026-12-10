@@ -616,8 +616,8 @@ final class BlockNSTextView: NSTextView {
     /// Set by the outline while the `/` menu is visible so key handling defers to it.
     var isSlashMenuOpen = false
     var slashMenuCommand: ((SlashMenuCommand) -> Void)?
-    /// Off under a disabled view, as the screen under a task opened out as a
-    /// page is: the line takes no keyboard there, from Tab or anything else.
+    /// Off under a disabled view: the line takes no keyboard there, from Tab
+    /// or anything else.
     var acceptsKeyboard = true
 
     override var acceptsFirstResponder: Bool { acceptsKeyboard && super.acceptsFirstResponder }

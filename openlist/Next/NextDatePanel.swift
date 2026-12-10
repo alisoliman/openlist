@@ -149,16 +149,17 @@ extension Workbench {
 struct NXDatePanelLayer: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    /// A task's own window's layer, which shows only the panels its chips
-    /// open, as the main window's shows only its own.
-    var inTaskWindow = false
+    /// The task whose own window this layer is in, which shows only the
+    /// panels that window's chips open; nil for the main window's, which
+    /// shows only its own.
+    var taskWindowID: UUID?
     @State private var panelHeight: CGFloat = 372
     /// No anchor reported in time: the panel opens centred instead.
     @State private var anchorless = false
 
     var body: some View {
         let workbench = env.workbench
-        let request = workbench.datePanel.flatMap { NXDatePanelAnchor.isInTaskWindow($0.anchor) == inTaskWindow ? $0 : nil }
+        let request = workbench.datePanel.flatMap { NXDatePanelAnchor.shows($0.anchor, inTaskWindowOf: taskWindowID) ? $0 : nil }
         GeometryReader { geo in
             let pane = geo.frame(in: .global)
             let shown = request != nil && (workbench.datePanelAnchor != nil || anchorless)

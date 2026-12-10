@@ -2,9 +2,9 @@ import AppKit
 import Foundation
 
 // The window's own navigation and focus, through the app's Workbench: the
-// focus moving on to the row beside one that leaves, Back from a task
-// opened out as a page, and Delete everything leaving no page it took away
-// in the history. Last, as Delete everything empties the library.
+// focus moving on to the row beside one that leaves, the details staying
+// open through Back and handing their task to a window of its own, and
+// Delete everything leaving no page it took away in the history. Last, as Delete everything empties the library.
 
 @MainActor
 func runWindowWorkbenchChecks() {

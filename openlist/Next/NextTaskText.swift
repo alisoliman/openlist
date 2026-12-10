@@ -513,7 +513,7 @@ final class NXTaskTextView: NSTextView {
 
     /// ⌘Return finishes the note before the menus see it, so Task ▸ Open
     /// Details can't take it, as the list document's note does. ⇧⌘Return
-    /// goes on to Task ▸ Expand Details.
+    /// goes on to Task ▸ Open in New Window.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard role == .note, window?.firstResponder === self else { return super.performKeyEquivalent(with: event) }
         if Self.finishesNote(event) {

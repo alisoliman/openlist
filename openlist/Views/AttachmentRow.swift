@@ -15,6 +15,8 @@ struct AttachmentRow: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.displayScale) private var displayScale
     @State private var isHovering = false
+    /// Tab has landed on Remove, which shows as it does under the pointer.
+    @FocusState private var removeFocused: Bool
     /// An image's thumbnail, decoded off the main thread for the file and
     /// size in `key`; nil when it couldn't be read.
     @State private var thumbnail: (key: String, image: NSImage?)?
@@ -42,51 +44,42 @@ struct AttachmentRow: View {
     }
 
     private var liveContent: some View {
-        let tile = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        return HStack(spacing: 12) {
-            Group {
-                if let image = thumbnailImage {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else if attachment.isImage, thumbnail?.key != thumbnailKey {
-                    // The thumbnail's square while it's decoded.
-                    tile.fill(NX.ink(0.06))
-                } else {
-                    // A file that isn't a picture: its kind on the design's dark tile.
-                    tile.fill(LinearGradient(colors: [Color(hex: 0x2B2D35), Color(hex: 0x6B6E76)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay {
-                            Image(systemName: "doc")
-                                .font(.system(size: NXGlyph.row, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.85))
-                        }
+        HStack(spacing: 12) {
+            // The file itself opens it: a button, so Tab reaches it with
+            // Keyboard navigation on and VoiceOver names it.
+            Button(action: openAttachment) {
+                HStack(spacing: 12) {
+                    thumbnailTile
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(attachment.displayName)
+                            .font(.system(size: NXType.subhead, weight: .medium))
+                            .foregroundStyle(NX.ink)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text(attachment.formattedSize)
+                            .font(.system(size: NXType.callout))
+                            .foregroundStyle(NX.textSecondary)
+                            .monospacedDigit()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
-            .frame(width: 36, height: 36)
-            .clipShape(tile)
+            .buttonStyle(NXPressable())
+            .help("Open")
+            .accessibilityLabel("\(attachment.displayName), \(attachment.formattedSize)")
+            .accessibilityHint("Opens the file")
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(attachment.displayName)
-                    .font(.system(size: NXType.subhead, weight: .medium))
-                    .foregroundStyle(NX.ink)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(attachment.formattedSize)
-                    .font(.system(size: NXType.callout))
-                    .foregroundStyle(NX.textSecondary)
-                    .monospacedDigit()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if isHovering {
-                Button("Remove Attachment", systemImage: "xmark", action: onDelete)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .icon))
-                    .help("Remove from task")
-                    .accessibilityLabel("Remove attachment \(attachment.displayName)")
-                    .transition(.opacity)
-            }
+            // Under the pointer, or once Tab lands on it; always there for
+            // Tab and VoiceOver.
+            Button("Remove Attachment", systemImage: "xmark", action: onDelete)
+                .labelStyle(.iconOnly)
+                .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .icon))
+                .focused($removeFocused)
+                .opacity(isHovering || removeFocused ? 1 : 0)
+                .help("Remove from task")
+                .accessibilityLabel("Remove \(attachment.displayName) from task")
             if let attaches {
                 Button(action: attaches) {
                     Image(systemName: "paperclip").font(.system(size: NXGlyph.bar, weight: .medium))
@@ -103,9 +96,8 @@ struct AttachmentRow: View {
         .frame(height: 52)
         .background(NX.ink(isHovering ? 0.06 : 0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .animation(NXMotion.hover, value: isHovering)
-        .contentShape(Rectangle())
+        .animation(NXMotion.hover, value: removeFocused)
         .onHover { isHovering = $0 }
-        .onTapGesture(perform: openAttachment)
         .contextMenu {
             Button("Open", action: openAttachment)
             Button("Remove from Task", role: .destructive, action: onDelete)
@@ -113,7 +105,35 @@ struct AttachmentRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(attachment.displayName), \(attachment.formattedSize)")
         .accessibilityAction(named: "Open", openAttachment)
+        .accessibilityAction(named: "Remove from task", onDelete)
         .task(id: thumbnailKey) { await loadThumbnail() }
+    }
+
+    /// The 36pt thumbnail: a picture's own, or the file's kind on the
+    /// design's dark tile.
+    @ViewBuilder private var thumbnailTile: some View {
+        let tile = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        Group {
+            if let image = thumbnailImage {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else if attachment.isImage, thumbnail?.key != thumbnailKey {
+                // The thumbnail's square while it's decoded.
+                tile.fill(NX.ink(0.06))
+            } else {
+                tile.fill(LinearGradient(colors: [Color(hex: 0x2B2D35), Color(hex: 0x6B6E76)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay {
+                        Image(systemName: "doc")
+                            .font(.system(size: NXGlyph.row, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+            }
+        }
+        .frame(width: 36, height: 36)
+        .clipShape(tile)
+        .accessibilityHidden(true)
     }
 
     /// Decodes an image's thumbnail at the size it's drawn, off the main thread.

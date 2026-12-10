@@ -15,7 +15,12 @@
 //  at a time, into the main window), "toggle <title>"
 //  (the task's checkbox, as a click on it does), "open <title>" (its
 //  details card, as a double click opens it), "close" (the card closed, as
-//  Esc does), "quick <words>" (Quick capture's panel, the words typed into it).
+//  Esc does), "detach <title>" (the task in a window of its own, as Open in
+//  new window does), "window <title>" (the keys and clicks after it go to the
+//  task window of that title, as if it had become key; "window main" back to
+//  the main window), "undo" and "redo" (that window's Undo, as Edit ▸ Undo
+//  sends it), "quick <words>"
+//  (Quick capture's panel, the words typed into it).
 //
 
 #if DEBUG
@@ -94,6 +99,21 @@ enum ReviewScript {
                     if let task = tasks.first(where: { $0.trashID == nil }) { env.workbench.inspect(task.id) }
                 case "close":
                     env.navigator.closeTask()
+                case "detach":
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    if let task = tasks.first(where: { $0.trashID == nil }) { env.workbench.openInWindow(task.id) }
+                case "window":
+                    targetTitle = argument == "main" ? nil : argument
+                    // As that window becoming key says it, which a locked
+                    // screen never lets one do.
+                    if let target = targetWindow ?? window {
+                        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: target)
+                    }
+                case "undo", "redo":
+                    let manager = (targetWindow ?? window)?.undoManager
+                    if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
@@ -110,12 +130,20 @@ enum ReviewScript {
         NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.max { $0.frame.width < $1.frame.width }
     }
 
+    /// The task window "window <title>" picked, which keys and clicks go to.
+    private static var targetTitle: String?
+    private static var targetWindow: NSWindow? {
+        guard let targetTitle else { return nil }
+        return NSApp.windows.first { $0.isVisible && $0.title == targetTitle }
+    }
+
     /// A key, with modifiers before it: "cmd+z", "opt+cmd+s".
     private static func key(_ spec: String) {
         // The key window, as a key press goes: the Quick Add panel when it's
         // up, or the sheet over the main window (with the screen locked, no
         // window is key).
-        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window.map({ $0.attachedSheet ?? $0 }) else { return }
+        guard let window = targetWindow ?? NSApp.windows.first(where: \.isKeyWindow) ?? window.map({ $0.attachedSheet ?? $0 })
+        else { return }
         var parts = spec.count > 1 ? spec.split(separator: "+").map(String.init) : [spec]
         let name = parts.count > 1 ? parts.removeLast() : spec
         var flags: NSEvent.ModifierFlags = []
@@ -157,7 +185,8 @@ enum ReviewScript {
     }
 
     private static func pointer(_ point: CGPoint, types: [NSEvent.EventType]) {
-        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window, let content = window.contentView else { return }
+        guard let window = targetWindow ?? NSApp.windows.first(where: \.isKeyWindow) ?? window,
+              let content = window.contentView else { return }
         let location = NSPoint(x: point.x, y: content.frame.height - point.y)
         let screen = window.convertPoint(toScreen: location)
         if let main = NSScreen.screens.first {

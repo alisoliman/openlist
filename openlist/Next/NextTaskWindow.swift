@@ -29,7 +29,7 @@ struct NXTaskWindow: View {
                     .padding(.top, 16)
                     .padding(.bottom, 20)
                     .padding(.horizontal, NXDetailsMetrics.side)
-                    .overlay { NXDatePanelLayer(inTaskWindow: true) }
+                    .overlay { NXDatePanelLayer(taskWindowID: task.id) }
                     .background { NXTaskWindowKeys(taskID: task.id) }
                     .navigationTitle(task.displayTitle)
             } else {
@@ -56,10 +56,23 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
     let taskID: UUID
 
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        context.coordinator.view = view
-        context.coordinator.install()
+        let view = WindowProbe()
+        let coordinator = context.coordinator
+        view.onWindow = { [weak coordinator] in coordinator?.adopt($0) }
+        coordinator.view = view
+        coordinator.install()
         return view
+    }
+
+    /// Says when the view lands in its window.
+    final class WindowProbe: NSView {
+        var onWindow: ((NSWindow) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            onWindow?(window)
+        }
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
@@ -77,6 +90,7 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
         var taskID: UUID
         weak var view: NSView?
         private var monitor: Any?
+        private var keyObserver: NSObjectProtocol?
 
         init(env: AppEnvironment, taskID: UUID) {
             self.env = env
@@ -92,7 +106,24 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
 
         func uninstall() {
             if let monitor { NSEvent.removeMonitor(monitor) }
+            if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
             monitor = nil
+            keyObserver = nil
+        }
+
+        /// Changes made while the window is key are undone in it
+        /// (`Workbench.adoptUndo`): from the moment it's up, if it's key, and
+        /// each time it becomes key.
+        func adopt(_ window: NSWindow) {
+            if window.isKeyWindow { env.workbench.adoptUndo(of: window) }
+            guard keyObserver == nil else { return }
+            keyObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window,
+                                                                 queue: .main) { [weak self, weak window] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let window else { return }
+                    self.env.workbench.adoptUndo(of: window)
+                }
+            }
         }
 
         private func handle(_ event: NSEvent) -> Bool {
@@ -101,7 +132,8 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
             let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
             let editing = window.firstResponder is NSText
-            let panelHere = workbench.datePanel.map { NXDatePanelAnchor.isInTaskWindow($0.anchor) } ?? false
+            // Only this window's own panel: another task's window has its own.
+            let panelHere = workbench.datePanel.map { NXDatePanelAnchor.shows($0.anchor, inTaskWindowOf: taskID) } ?? false
             if panelHere {
                 if event.keyCode == 53 { workbench.closeDatePanel(); return true }
                 guard !editing, flags.isEmpty, workbench.datePanel?.byKey == true else { return false }
@@ -129,5 +161,17 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
             }
             return false
         }
+    }
+}
+
+extension Workbench {
+    /// A task's own window took the keys: what's changed from here on is
+    /// undone in it, by its Edit ▸ Undo and ⌘Z, as the main window takes it
+    /// back when it's key again (`RootView`). Each window keeps its own
+    /// history, as a Mac app's windows do, so a task window's Undo works with
+    /// the main window behind it or closed.
+    func adoptUndo(of window: NSWindow) {
+        guard let manager = window.undoManager, manager !== undoManager else { return }
+        undoManager = manager
     }
 }

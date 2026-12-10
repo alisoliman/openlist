@@ -1091,6 +1091,62 @@ workbench.inspect(chipped.id)
 check(workbench.expandedTaskID == nil && workbench.navigator.openTaskID == chipped.id,
       "its details take the place of the list page's open card")
 workbench.navigator.closeTask()
+// A date panel opened in a task's own window shows in that window alone,
+// and its keys answer there alone: not in another task's window, nor the main one.
+let windowA = UUID(), windowB = UUID()
+let fromA = NXDatePanelAnchor.details(windowA, "deadline", in: .window)
+check(NXDatePanelAnchor.taskWindow(of: fromA) == windowA && NXDatePanelAnchor.taskWindow(of: NXDatePanelAnchor.details(windowA)) == nil,
+      "a task window's anchor names its task, a card's none")
+check(NXDatePanelAnchor.shows(fromA, inTaskWindowOf: windowA) && !NXDatePanelAnchor.shows(fromA, inTaskWindowOf: windowB)
+      && !NXDatePanelAnchor.shows(fromA, inTaskWindowOf: nil), "A's panel shows in A's window, not B's or the main window")
+check(NXDatePanelAnchor.shows(NXDatePanelAnchor.details(windowA), inTaskWindowOf: nil)
+      && NXDatePanelAnchor.shows(NXDatePanelAnchor.row(windowA), inTaskWindowOf: nil)
+      && !NXDatePanelAnchor.shows(NXDatePanelAnchor.row(windowA), inTaskWindowOf: windowA),
+      "the card's and a row's show in the main window alone")
+check(NXDatePanelAnchor.isInDetails(fromA) && NXDatePanelAnchor.isInDetails(NXDatePanelAnchor.details(windowA))
+      && !NXDatePanelAnchor.isInDetails(NXDatePanelAnchor.row(windowA)), "details chips open the panel from their start")
+
+// The crumb: the heading whose section holds the task, and the task a step is under.
+let crumbList = store.createList(title: "Side projects")
+let crumbDocument = DocumentContext(listID: crumbList.id)
+let loose = store.appendBlock(kind: .task, text: "Before any heading", to: crumbDocument)
+let release = store.appendBlock(kind: .heading1, text: "Releases", to: crumbDocument)
+let openRay = store.appendBlock(kind: .heading2, text: "OpenRay 0.9", to: crumbDocument)
+let demo = store.appendBlock(kind: .task, text: "Record the demo GIF", to: crumbDocument)
+let demoStep = store.insertChild(kind: .task, text: "Record at 2x", of: demo, at: .last)
+let deeper = store.insertChild(kind: .task, text: "Pick the window size", of: demoStep, at: .last)
+let other = store.appendBlock(kind: .heading1, text: "Openlist", to: crumbDocument)
+let ring = store.appendBlock(kind: .task, text: "Ring icons for lists", to: crumbDocument)
+store.save()
+let crumbBlocks = store.blocks(inList: crumbList.id)
+func crumb(_ block: Block) -> (UUID?, UUID?) {
+    let place = NXDetailsCrumb.place(of: block, in: crumbBlocks)
+    return (place.heading?.id, place.parent?.id)
+}
+check(crumb(demo) == (openRay.id, nil), "a task's crumb names the nearest heading over it")
+check(crumb(demoStep) == (openRay.id, demo.id) && crumb(deeper) == (openRay.id, demoStep.id),
+      "a step's names its heading and the task it's a step of")
+check(crumb(ring) == (other.id, nil) && crumb(loose) == (nil, nil) && release.id != openRay.id,
+      "a later section's task names its own heading, and one before any heading none")
+
+// A task's own window, once key, undoes what's changed while it is, in its
+// own Undo, and the main window takes Undo back when it's key again.
+let undoWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 200, height: 200), styleMask: [.titled, .closable],
+                          backing: .buffered, defer: true)
+workbench.adoptUndo(of: undoWindow)
+check(workbench.undoManager === undoWindow.undoManager && undoWindow.undoManager !== undoManager,
+      "a task window that becomes key has the workbench's changes undone in it")
+spin(0.1)
+let stepsInWindow = store.children(of: chipped.id, listID: home.id).count
+workbench.addStep("Undone in its window", to: chipped.id)
+spin(0.1)
+check(store.children(of: chipped.id, listID: home.id).count == stepsInWindow + 1
+      && undoWindow.undoManager?.undoActionName.hasPrefix("Added step") == true
+      && !undoManager.undoActionName.hasPrefix("Added step “Undone"), "a step added there is in its Undo, not the main window's")
+undoWindow.undoManager?.undo()
+check(store.children(of: chipped.id, listID: home.id).count == stepsInWindow, "and its Undo takes it away")
+workbench.undoManager = undoManager
+
 // The card's size: the design's 460 inside 24pt sides, narrower in a narrow window.
 check(NXDetailsMetrics.width == 510 && NXDetailsMetrics.width(room: 1166) == 510
       && NXDetailsMetrics.width(room: 700) == NXDetailsMetrics.minimumWidth,
