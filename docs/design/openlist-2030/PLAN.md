@@ -1,7 +1,7 @@
 # Openlist 2030: implementation plan
 
 The owner's Claude Design canvas "Openlist 2030" (created 2026-12-05) is the
-spec. Its 40 artboards are in `source/` (`canvas.json` has their titles, sizes
+spec. Its 43 artboards are in `source/` (`canvas.json` has their titles, sizes
 and the three notes quoted below). Render them with `./render.sh` (PNGs in
 `build/design-2030/`) and read the `.dc.html` for exact values: every size,
 colour, radius and string is inline. Where an artboard and this plan disagree,
@@ -246,8 +246,18 @@ Per surface:
   Today (with its ring) and Calendar; "Lists" header with +; Inbox first with
   its count, then lists with rings; footer: Settings, Trash, sync cloud.
 - Main column: page title, a quiet floating toolbar at top right (Filter,
-  Group by list, Show schedule ⌥⌘S, ⋯), and the bottom composer "New task, or
-  ask Openlist…" with dictate (⌃⇧⌥Space) and an ink + (⌘N).
+  Group by list, Show schedule ⌥⌘S, ⋯). New tasks open in place
+  (`MacNewTask`): the page header's + (⌘N) or Space opens a new-task row where
+  you are. `Main`'s bottom composer ("New task, or ask Openlist…") is gone
+  (owner, 2026-12-10); Ask Openlist moves to ⌘K, which offers "Ask Openlist"
+  for a typed question.
+- Task details (`MacTask`) float as a card on the right of the page the task
+  is on; the open row is white, ringed in ink and set in from the left.
+- Voice (`MacVoice`): a black listening pill at the bottom of the screen and a
+  "Heard so far" card over any app. ⌃⇧⌥Space starts it as before; holding fn
+  to talk is an opt-in Settings switch that asks for Input Monitoring only
+  when turned on (owner, 2026-12-10). The pill says how to stop the way it
+  started ("release fn to stop" or the shortcut).
 - Schedule panel slides in from the right on ⌥⌘S or a drag (Calendar's
   "Not planned yet" is the full version).
 - ⌘K opens Search and commands (`MacCommand`).
@@ -426,6 +436,37 @@ on device.
     Quick add (+ and mic), Activity (heatmap + streak), List, Agenda (day
     with events and "No time yet"), Live Activity (Pomodoro 2 of 4 · 18:42),
     Dynamic Island, "Say tasks" control.
+
+Added to the canvas on 2026-12-10 (the owner's three screens for what the Mac
+still drew the old way):
+
+41. `MacTask` — Task details: a floating card (460 wide, radius 24, white
+    .92 glass, rim, raised shadow) beside the list. Breadcrumb (list ring ·
+    list › heading), Open in new window, ⋯, Close (esc); 24 pt ring + 26/700
+    title; property chips (date, red deadline, labels, source link, + "Repeat,
+    reminder, label…"); note in 15/1.6 `#3A3C42`; "Steps · 1 of 3" with Add a
+    step; attachment cards with Attach a file; History (a fold, open) with
+    dated lines such as "Moved to tomorrow by Claude"; footer "⌘↵ complete ·
+    D date · ⌫ delete", Move to Trash, ink ▶ Focus. The open row in the list
+    is white, ringed 1.5 pt in ink, 600 weight, set in 28 pt.
+42. `MacNewTask` — New task in place: a white card row (radius 16, raised
+    shadow) where you are, 17/500 title whose recognised tokens (`fri 10am`,
+    `#home`) turn secondary with a dotted underline; chips for what they
+    set (date "Fri 11 · 10:00", list in its colour); Flag (!), Deadline,
+    Repeat, Add a note (⌘↓), Say it instead (fn); "↵ add, next · ⇧↵ add,
+    open". The header's + (⌘N) and a hint line at the bottom: "Space or ⌘N
+    opens a row where you are · ⌃Space captures from any app · paste lines
+    for many tasks".
+43. `MacVoice` — Voice over any app: menu bar mic with a dot while
+    listening; "Heard so far" card (560 wide, radius 24) listing each task as
+    it's understood with its chips (list, red deadline, date), the line still
+    being heard in secondary with a caret; "Say "make that Friday" to fix the
+    last one", ↵ add all, esc discard; below it the black pill (52 tall): live
+    waveform, elapsed 0:14, "release fn to stop", Stop.
+
+Once these are built, remove what they replace: the old inspector, the
+composer and any other code of earlier implementations left unused (owner,
+2026-12-10).
 
 ## Workflow
 
