@@ -8,44 +8,6 @@ import SwiftUI
 // Settings', Select's and Trash's parts (session D of the ios-taste pass),
 // kept here until they're promoted beside the foundation's components.
 
-// MARK: - App mark
-
-/// Openlist's icon, drawn from its own layers (`openlist/Openlist.icon`):
-/// the ink's squircle and the three slanted bars and tick in the near-white
-/// ink, the same in both appearances, as a brand mark is. The
-/// identity at the top of Settings. Decorative: the name beside it says
-/// what it is.
-struct OLAppMark: View {
-    var size: CGFloat = 64
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
-        Canvas { context, canvas in
-            let scale = canvas.width / 1024
-            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * scale, y: y * scale) }
-            func polygon(_ points: [(CGFloat, CGFloat)]) -> Path {
-                var path = Path()
-                path.addLines(points.map { point($0.0, $0.1) })
-                path.closeSubpath()
-                return path
-            }
-            let bars = [
-                polygon([(558, 312), (764, 312), (710, 366), (504, 366)]),
-                polygon([(314, 492), (764, 492), (710, 546), (260, 546)]),
-                polygon([(314, 672), (628, 672), (574, 726), (260, 726)]),
-            ]
-            let tick = polygon([(260, 340), (298, 302), (348, 352), (438, 262), (514, 262), (348, 428)])
-            for path in bars { context.fill(path, with: .color(Palette.darkTextPrimary)) }
-            context.fill(tick, with: .color(Palette.darkTextPrimary))
-        }
-        .frame(width: size, height: size)
-        .background(Palette.lightTextPrimary, in: shape)
-        .olDarkRing(shape)
-        .olShadow(.card)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Tinted settings rows
 
 /// A settings row's square in one of the app's own set's colours (Health's

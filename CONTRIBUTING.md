@@ -26,7 +26,7 @@ For local development, run:
 ./Tools/build-dev.sh --open
 ```
 
-This builds **Openlist Dev.app**, with an orange **DEV** badge, bundle identifier
+This builds **Openlist Dev.app**, with a blue **DEV** badge, bundle identifier
 `solimanali.openlist.dev`, and a separate `openlist-dev` executable. Production
 Openlist can stay installed and running. The script builds and ad-hoc signs
 without Apple credentials, then verifies the app, widget, helper, icon,
@@ -308,11 +308,14 @@ distribution is not automated yet.
 ### App icon
 
 The default app icon is `openlist/Openlist.icon`, an editable Icon Composer
-document containing the checkmark and list SVG layers. Open it in Icon Composer
-to adjust the artwork, background, and glass effects. Both Debug and Release
-select `Openlist` as their app icon; Xcode compiles its default, dark, and mono
-appearances. Local `Dev` selects `openlist/OpenlistDev.icon`, which reuses those
-vector layers with a separate outlined **DEV** badge layer.
+document that draws the Today ring the app draws for Today's tab and each
+list (`OLProgressGlyph`): an ink ring and a 40% progress wedge, each an SVG
+layer of its own. Open it in Icon Composer to adjust the artwork, background,
+and glass effects. Keep the layers as filled outlines: `actool` fills stroked
+SVG circles. Both Debug and Release select `Openlist` as their app icon; Xcode
+compiles its default, dark, tinted and clear appearances. Local `Dev` selects
+`openlist/OpenlistDev.icon`, which turns the wedge blue and adds a separate
+**DEV** capsule and label.
 
 ## Releases
 
