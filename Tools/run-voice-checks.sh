@@ -24,5 +24,5 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -DDEBUG \
   OpenlistiOS/App/PhoneRoute.swift OpenlistiOS/App/PhoneNavigator.swift OpenlistiOS/App/PhoneOverlayRequests.swift \
   OpenlistiOS/Features/Capture/CaptureDueDate.swift \
   Tools/VoiceChecks/PhoneEntryChecks.swift \
-  Tools/EditorChecks/Support.swift Tools/VoiceChecks/CompletionChecks.swift Tools/VoiceChecks/SessionChecks.swift Tools/VoiceChecks/AdjudicationChecks.swift Tools/VoiceChecks/CorrectionChecks.swift Tools/VoiceChecks/main.swift
+  Tools/EditorChecks/Support.swift Tools/VoiceChecks/CompletionChecks.swift Tools/VoiceChecks/SessionChecks.swift Tools/VoiceChecks/AdjudicationChecks.swift Tools/VoiceChecks/CorrectionChecks.swift openlist/Services/FnHoldMonitor.swift Tools/VoiceChecks/FnHoldChecks.swift Tools/VoiceChecks/main.swift
 "$OUT/voice-checks"

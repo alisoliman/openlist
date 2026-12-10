@@ -86,6 +86,11 @@ final class AppSettings {
     var voiceCaptureShortcut: CaptureShortcut {
         didSet { defaults.set(try? JSONEncoder().encode(voiceCaptureShortcut), forKey: Key.voiceCaptureShortcut) }
     }
+    /// Holding fn (🌐) listens on the Mac, from any app, until it's let go.
+    /// Off until turned on, which asks for Input Monitoring.
+    var voiceHoldsFn: Bool {
+        didSet { defaults.set(voiceHoldsFn, forKey: Key.voiceHoldsFn) }
+    }
     var showsDockBadge: Bool {
         didSet { defaults.set(showsDockBadge, forKey: Key.dockBadge) }
     }
@@ -200,6 +205,7 @@ final class AppSettings {
         voiceCaptureHotKeyEnabled = defaults.bool(forKey: Key.voiceCaptureHotKey)
         voiceCaptureShortcut = defaults.data(forKey: Key.voiceCaptureShortcut)
             .flatMap { try? JSONDecoder().decode(CaptureShortcut.self, from: $0) } ?? .defaultVoice
+        voiceHoldsFn = defaults.bool(forKey: Key.voiceHoldsFn)
         showsDockBadge = defaults.bool(forKey: Key.dockBadge)
         indexesTasksInSpotlight = defaults.bool(forKey: Key.spotlight)
         confirmsBeforeDeletingLists = true
@@ -262,6 +268,7 @@ final class AppSettings {
         static let quickCaptureHotKey = "settings.quickCaptureHotKey"
         static let voiceCaptureHotKey = "settings.voiceCaptureHotKey"
         static let voiceCaptureShortcut = "settings.voiceCaptureShortcut"
+        static let voiceHoldsFn = "settings.voiceHoldsFn"
         static let dockBadge = "settings.dockBadge"
         static let spotlight = "settings.spotlight"
         static let confirmDelete = "settings.confirmDelete"
