@@ -314,14 +314,11 @@ struct NXMeetingPage: View {
         NXPageScroll(rowIDs: items.map(\.id)) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
-                HStack(spacing: 12) {
-                    Text(list.meeting?.eyebrow(thisDevice: store.calendarDeviceID, waitsInInbox: list.waitsInInbox) ?? "Meeting")
-                        .font(.system(size: NXType.body))
-                        .foregroundStyle(NX.textSecondary)
-                    if list.waitsInInbox {
-                        NXMeetingFileMenu(list: list, compact: true)
-                    }
-                }
+                // MacMeeting's eyebrow says where the notes wait; the Inbox's
+                // card for them files them.
+                Text(list.meeting?.eyebrow(thisDevice: store.calendarDeviceID, waitsInInbox: list.waitsInInbox) ?? "Meeting")
+                    .font(.system(size: NXType.body))
+                    .foregroundStyle(NX.textSecondary)
                 Text(list.displayTitle)
                     .font(.system(size: NXType.pageTitle, weight: .bold))
                     .kerning(-NXType.pageTitle * 0.025)
@@ -509,7 +506,6 @@ struct NXMeetingFileMenu: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     let list: TaskList
-    var compact = false
 
     var body: some View {
         Menu {
@@ -519,10 +515,10 @@ struct NXMeetingFileMenu: View {
                 Button(parent.displayTitle) { file(under: parent) }
             }
         } label: {
-            Text("File").font(.system(size: compact ? NXType.callout : NXType.body, weight: .semibold))
+            Text("File").font(.system(size: NXType.body, weight: .semibold))
                 .foregroundStyle(NX.ink)
-                .frame(height: compact ? 24 : 32)
-                .padding(.horizontal, compact ? 10 : 14)
+                .frame(height: 32)
+                .padding(.horizontal, 14)
                 .background(NX.ink(0.06), in: Capsule())
                 .contentShape(Capsule())
         }
