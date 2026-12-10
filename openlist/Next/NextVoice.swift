@@ -413,11 +413,13 @@ private struct NXVoiceFooter: View {
                 .lineLimit(1)
                 .contentTransition(.opacity)
             Spacer(minLength: 0)
-            if !draft.rows.isEmpty || draft.isListening {
+            // ↵ adds while listening and while what was said is read, too.
+            let hearing = draft.isListening || draft.isReading
+            if !draft.rows.isEmpty || hearing {
                 key("↵", draft.saveFailure == nil ? "add all" : "try again",
                     spoken: draft.saveFailure == nil ? "Add all" : "Try again", action: draft.addAll)
             }
-            let closes = draft.rows.isEmpty && !draft.isListening
+            let closes = draft.rows.isEmpty && !hearing
             key("esc", closes ? "close" : "discard", spoken: closes ? "Close" : "Discard", action: draft.discard)
         }
         .font(.system(size: NXType.callout))

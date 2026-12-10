@@ -69,7 +69,8 @@ struct NXVoiceShortcutSetting: View {
         case .taken: return "\(key) is in use by another app. Change it, or free it there and turn this off and on."
         case .failed: return "\(key) could not be registered. Turn this off and on to retry."
         case let .invalid(reason): return reason.message
-        case nil: return "Hold to speak tasks"
+        // Press to start and again to stop; holding is Hold fn to talk's.
+        case nil: return "Press to speak tasks, and again to stop"
         }
     }
 
