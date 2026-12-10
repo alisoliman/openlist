@@ -22,11 +22,17 @@ struct SearchScreen: View {
     @State private var filter: SearchFilter = .all
     @State private var started = false
     @State private var shown = false
+    /// The lists' order of the tasks, worked out once, not per keystroke.
+    @State private var order = SearchOrder()
     @FocusState private var focused: Bool
 
     var body: some View {
+        let order = order
+        let library = library
+        let blocks = blocks
         let results = SearchResults(blocks: blocks, query: query, filter: filter, library: library,
-                                    now: env.now, calendar: env.settings.calendar)
+                                    now: env.now, calendar: env.settings.calendar,
+                                    places: { order.places(library: library, blocks: blocks) })
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 field
@@ -237,18 +243,17 @@ struct SearchResults {
     /// How many it shows at most.
     static let limit = 60
 
+    /// - Parameter places: each task's place in the lists' order, asked
+    ///   for only when open tasks need ordering (`SearchOrder` keeps it).
     init(blocks: [Block], query: String, filter: SearchFilter, library: NextLibrary,
-         now: Date = .now, calendar: Calendar = .current) {
+         now: Date = .now, calendar: Calendar = .current, places: (() -> [UUID: Int])? = nil) {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let lists = Dictionary(library.lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func matches(_ text: String) -> Bool { text.range(of: words, options: OLMatchHighlight.options) != nil }
-        // A label's name, typed bare or as "#travel", finds the tasks that
-        // wear it: the iPhone's way to browse a label.
-        let labelWords = words.hasPrefix("#") ? String(words.dropFirst()) : words
-        let matchedLabels = labelWords.isEmpty ? [] : Set(library.labels.filter {
-            $0.name.range(of: labelWords, options: OLMatchHighlight.options) != nil
-        }.map(\.id))
-        func wearsMatchedLabel(_ block: Block) -> Bool { block.labelIDs.contains(where: matchedLabels.contains) }
+        // The tasks a label finds (`Self.labels(matching:in:)`), each named
+        // on a row it alone found, so the row says why it's there.
+        let matchedLabels = Self.labels(matching: words, in: library.labels)
+        func matchedLabel(_ block: Block) -> TaskLabel? { matchedLabels.first { block.labelIDs.contains($0.id) } }
         func listName(_ block: Block) -> String? { block.listID.flatMap { lists[$0]?.displayTitle } }
         // On a list on show, not archived away.
         let shown = blocks.filter { $0.listID.map { lists[$0] != nil } ?? false }
@@ -261,17 +266,20 @@ struct SearchResults {
         var open: [Item] = [], done: [Item] = [], notes: [Item] = []
         for block in shown {
             if block.isTask {
-                guard words.isEmpty || matches(block.text) || matches(block.note) || wearsMatchedLabel(block) else { continue }
+                let byText = words.isEmpty || matches(block.text) || matches(block.note)
+                let label = byText ? nil : matchedLabel(block)
+                guard byText || label != nil else { continue }
                 if block.isCompleted {
                     let day = block.completedAt.map { Self.doneDay($0, now: now, calendar: calendar) }
                     done.append(Item(block: block, kind: .done, title: block.displayTitle,
-                                     meta: ["Done", day].compactMap(\.self).joined(separator: " · ")))
+                                     meta: ["Done", day, label.map { "#\($0.name)" }].compactMap(\.self).joined(separator: " · ")))
                 } else {
                     let when = block.when
                     let day = when.hasDay || when.isSomeday
                         ? when.label(now: now, calendar: calendar).replacingOccurrences(of: " · ", with: " ") : nil
                     open.append(Item(block: block, kind: .open, title: block.displayTitle,
-                                     meta: [listName(block), day].compactMap(\.self).joined(separator: " · ")))
+                                     meta: [listName(block), day, label.map { "#\($0.name)" }].compactMap(\.self)
+                                        .joined(separator: " · ")))
                 }
             } else if block.kind != .divider, block.kind != .image, !words.isEmpty, matches(block.text) {
                 let text = block.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -282,17 +290,17 @@ struct SearchResults {
         }
         done.sort { ($0.block.completedAt ?? .distantPast) > ($1.block.completedAt ?? .distantPast) }
         // Open ones as Find orders them: by day, the undated after, in the
-        // lists' order.
-        let place = Dictionary(library.tasksInOutlineOrder(blocks: blocks).enumerated().map { ($1.id, $0) },
-                               uniquingKeysWith: { first, _ in first })
-        open.sort { lhs, rhs in
+        // lists' order, which is only worked out when it's needed.
+        let needsOrder = open.count > 1 && (filter == .open || filter == .all)
+        let place = needsOrder ? (places?() ?? SearchOrder.places(library: library, blocks: blocks)) : [:]
+        if needsOrder { open.sort { lhs, rhs in
             switch (lhs.block.dueDate, rhs.block.dueDate) {
             case let (left?, right?) where left != right: left < right
             case (_?, nil): true
             case (nil, _?): false
             default: (place[lhs.id] ?? .max) < (place[rhs.id] ?? .max)
             }
-        }
+        } }
         let all: [Item] = switch filter {
         case .all: open + notes + done
         case .open: open
@@ -301,6 +309,29 @@ struct SearchResults {
         }
         // Words cap what's found; every open task, asked for, is all of them.
         items = words.isEmpty && filter == .open ? all : Array(all.prefix(Self.limit))
+    }
+
+    /// The labels typed words name. With "#", any label whose name holds
+    /// what follows, spaces and hyphens aside ("#deep-work" is "deep work");
+    /// bare, only a label one of whose words is the whole word typed, so "a"
+    /// or "in" names none.
+    static func labels(matching words: String, in labels: [TaskLabel]) -> [TaskLabel] {
+        let typed = words.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return [] }
+        func squashed(_ text: String) -> String {
+            text.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }
+        }
+        if typed.hasPrefix("#") {
+            let wanted = squashed(String(typed.dropFirst()))
+            guard !wanted.isEmpty else { return [] }
+            return labels.filter { squashed($0.name).contains(wanted) }
+        }
+        let word = typed.lowercased()
+        return labels.filter { label in
+            let name = label.name.lowercased()
+            return name == word || name.split(whereSeparator: { $0.isWhitespace || $0 == "-" || $0 == "_" })
+                .contains { String($0) == word }
+        }
     }
 
     /// Where a result opens: a task's page, or a note's list.
@@ -330,5 +361,28 @@ struct SearchResults {
             start = range.upperBound
         }
         return value
+    }
+}
+
+/// The tasks' places in the lists' order, for Search to sort its open
+/// results by: worked out once and kept while the same tasks are on show,
+/// not for every keystroke.
+@MainActor
+final class SearchOrder {
+    private var key: [UUID] = []
+    private var cached: [UUID: Int] = [:]
+
+    func places(library: NextLibrary, blocks: [Block]) -> [UUID: Int] {
+        let key = blocks.map(\.id)
+        if key != self.key || cached.isEmpty {
+            cached = Self.places(library: library, blocks: blocks)
+            self.key = key
+        }
+        return cached
+    }
+
+    static func places(library: NextLibrary, blocks: [Block]) -> [UUID: Int] {
+        Dictionary(library.tasksInOutlineOrder(blocks: blocks).enumerated().map { ($1.id, $0) },
+                   uniquingKeysWith: { first, _ in first })
     }
 }
