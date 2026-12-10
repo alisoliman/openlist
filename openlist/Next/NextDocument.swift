@@ -649,7 +649,12 @@ private struct NXDocumentTask: View {
         }
         let closing = workbench.closing[id]
         let struck = closing ?? task.isCompleted
-        let strikeWidth = struck && !editing ? context.contents.usedWidth(of: task, store: env.store, width: titleWidth) : 0
+        let head = role == .head(last: true) || role == .head(last: false)
+        // An open card's title is drawn semibold, so its strike is measured so too.
+        let strikeWidth = !struck || editing ? 0
+            : head ? NXTextMeasure.usedWidth(of: NXLineText.semibold(context.contents.content(of: task, store: env.store)),
+                                             width: titleWidth)
+            : context.contents.usedWidth(of: task, store: env.store, width: titleWidth)
         // The design's 20s clock, so a day's words turn with the time.
         TimelineView(.periodic(from: .now, by: 20)) { clock in
             NXListTaskRow(task: task, depth: row.depth, role: role, editing: editing, now: clock.now, onClick: {
@@ -658,7 +663,7 @@ private struct NXDocumentTask: View {
                 workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift)
             }) {
                 // An open card's title is semibold, as MacList draws it.
-                NXLineText(row: row, context: context, editing: editing, emphasized: role == .head(last: true) || role == .head(last: false))
+                NXLineText(row: row, context: context, editing: editing, emphasized: head)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
                     .overlay(alignment: .topLeading) {
                         if !editing { NXDocumentStrike(struck: struck, closing: closing != nil, width: strikeWidth) }
