@@ -15,8 +15,10 @@ struct TodayEvents: View {
     /// Whether Today shows the day's events at all (⋯ › Show events, and
     /// Settings › Events on Today).
     static let showsKey = "today.showsEvents"
-    /// The lines a folded day shows.
-    static let foldedCount = 3
+    /// The lines a folded day shows after what's on now.
+    static let upcomingCount = 3
+    /// The most a day shows without folding.
+    static let unfoldedCount = 4
 
     let events: [TodaySchedule.Item]
     let now: Date
@@ -37,17 +39,28 @@ struct TodayEvents: View {
         var folds: Bool { later > 0 || earlier > 0 }
     }
 
-    /// The day's events as they show: all of them when there are few enough
-    /// or the fold is open; otherwise the one on now and the next three,
-    /// with the rest and those over held back. One more than fits shows
-    /// rather than folding a single line away.
-    static func fold(_ events: [(id: String, end: Date)], now: Date, isOpen: Bool) -> Fold {
+    /// An event as the fold reads it.
+    struct Span {
+        let id: String
+        let start: Date
+        let end: Date
+    }
+
+    /// The day's events as they show. All of them when there are few
+    /// enough, when the fold is open, or when folding would hold back a
+    /// single line (the summary would take its place). Otherwise what's on
+    /// now and the next three, with what comes later and what's over held
+    /// back.
+    static func fold(_ events: [Span], now: Date, isOpen: Bool) -> Fold {
         let all = events.map(\.id)
-        guard !isOpen, events.count > foldedCount + 1 else { return Fold(shown: all) }
+        guard !isOpen, events.count > unfoldedCount else { return Fold(shown: all) }
         let over = events.filter { $0.end <= now }
-        let ahead = events.filter { $0.end > now }
-        let shown = ahead.count > foldedCount + 1 ? Array(ahead.prefix(foldedCount)) : ahead
-        return Fold(shown: shown.map(\.id), later: ahead.count - shown.count, earlier: over.count)
+        let onNow = events.filter { $0.start <= now && now < $0.end }
+        let upcoming = events.filter { $0.start > now }
+        let next = upcoming.prefix(upcomingCount)
+        let shown = Set((onNow + next).map(\.id))
+        let fold = Fold(shown: all.filter(shown.contains), later: upcoming.count - next.count, earlier: over.count)
+        return fold.later + fold.earlier <= 1 ? Fold(shown: all) : fold
     }
 
     /// "5 more · 3 earlier", or "3 earlier" once the day's are all over.
@@ -57,35 +70,36 @@ struct TodayEvents: View {
     }
 
     var body: some View {
-        let fold = Self.fold(events.map { ($0.id, $0.end) }, now: now, isOpen: isOpen)
+        let spans = events.map { Span(id: $0.id, start: $0.start, end: $0.end) }
+        // Whether the day folds at all; a day that stops folding (events
+        // gone, a new day) closes it.
+        let folds = Self.fold(spans, now: now, isOpen: false).folds
+        let fold = Self.fold(spans, now: now, isOpen: isOpen && folds)
         let shown = Set(fold.shown)
-        // Opened, the toggle stays to close it again.
-        let canFold = isOpen || fold.folds
-        VStack(alignment: .leading, spacing: 6) {
-            if !shown.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(events.filter { shown.contains($0.id) }) { item in
-                        OLEventLine(time: CompactText.clock(item.start, calendar: calendar), title: item.title,
-                                    color: OLColorPair.color(item.meeting?.colorHex ?? Self.defaultEventHex),
-                                    isOver: item.end <= now)
-                            // Closing, they're gone before the fold has
-                            // risen past them.
-                            .transition(style.reduceMotion ? .opacity
-                                : .asymmetric(insertion: .opacity.combined(with: .offset(y: -6)),
-                                              removal: .opacity.animation(.easeOut(duration: 0.12))))
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            // Always here, empty on a day all over, so closing it shrinks
+            // its edge over the lines going rather than leaving them drawn
+            // over the page coming up.
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(events.filter { shown.contains($0.id) }) { item in
+                    OLEventLine(time: CompactText.clock(item.start, calendar: calendar), title: item.title,
+                                color: OLColorPair.color(item.meeting?.colorHex ?? Self.defaultEventHex),
+                                isOver: item.end <= now)
+                        // Closing, they're gone before the fold has risen
+                        // past them.
+                        .transition(.asymmetric(insertion: .opacity,
+                                                removal: .opacity.animation(style.fading(.smooth(duration: 0.15)))))
                 }
-                // Lines closing away go under the fold's edge as it rises,
-                // not over the page coming up below.
-                .clipped()
-                .transition(.opacity)
             }
-            if canFold {
-                toggle(fold)
+            .clipped()
+            if folds {
+                toggle(fold, isOpen: isOpen && folds)
+                    .padding(.top, shown.isEmpty ? 0 : 6)
                     .transition(.opacity)
             }
         }
         .animation(style.fading(OLStyle.smooth), value: fold)
+        .onChange(of: folds) { _, folds in if !folds { isOpen = false } }
         .olHaptic(.selection, trigger: isOpen)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Today’s events")
@@ -93,10 +107,10 @@ struct TodayEvents: View {
     }
 
     /// "› 5 more · 3 earlier", its chevron turning down as it opens; open,
-    /// "Show less".
-    private func toggle(_ fold: Fold) -> some View {
+    /// "Show less". A 44 pt target that takes the height of an event line.
+    private func toggle(_ fold: Fold, isOpen: Bool) -> some View {
         Button {
-            withAnimation(style.fading(OLStyle.snappy)) { isOpen.toggle() }
+            withAnimation(style.fading(OLStyle.smooth)) { self.isOpen.toggle() }
         } label: {
             HStack(spacing: 0) {
                 Image(systemName: "chevron.right")
@@ -106,16 +120,35 @@ struct TodayEvents: View {
                     .frame(width: 13, alignment: .leading)
                 Text(isOpen ? "Show less" : Self.summary(fold))
                     .font(.subheadline)
-                    .contentTransition(.opacity)
+                    // Swapped, not cross-faded: two phrases fading through
+                    // each other read as neither. It still moves with the fold.
+                    .contentTransition(.identity)
             }
             .foregroundStyle(OL.muted)
-            .frame(minHeight: 20)
-            // A 44 pt target round a line the height of the events'.
-            .contentShape(Rectangle().inset(by: -12))
+            .padding(.horizontal, Self.toggleOutset)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+            // The pointer's highlight hugs the words, not the whole target.
+            .contentShape(.hoverEffect, Band(inset: 10))
         }
         .buttonStyle(OLPressStyle())
+        // Laid out as a 20 pt line flush with the events.
+        .padding(.horizontal, -Self.toggleOutset)
+        .padding(.vertical, -12)
         .accessibilityLabel(isOpen ? "Show fewer events" : "Show \(Self.spoken(fold))")
         .accessibilityIdentifier("today.events.more")
+    }
+
+    /// How far the toggle's target reaches past its words on each side.
+    private static let toggleOutset: CGFloat = 8
+
+    /// A rounded band across a rect, `inset` in from its top and bottom.
+    nonisolated private struct Band: Shape {
+        let inset: CGFloat
+
+        func path(in rect: CGRect) -> Path {
+            Path(roundedRect: rect.insetBy(dx: 0, dy: inset), cornerRadius: 8)
+        }
     }
 
     /// "8 more events and 3 earlier", for VoiceOver.

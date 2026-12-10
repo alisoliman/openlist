@@ -128,11 +128,26 @@ final class TodayScheduleUITests: XCTestCase {
         XCTAssertEqual(more.label, "Show fewer events")
         snap(app, "today-busy-open")
 
-        app.buttons["today.options"].tap()
-        let toggle = app.buttons["Show events"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        toggle.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["today.events"].waitForNonExistence(timeout: 5))
+        // Show less folds it again.
+        more.tap()
+        XCTAssertTrue(app.element(beginningWith: "18:30, Dinner at Kikunoi").waitForNonExistence(timeout: 5))
+        XCTAssertEqual(more.label, "Show 5 more events and 3 earlier")
+
+        let events = app.descendants(matching: .any)["today.events"]
+        app.pickFromMenu("today.options", "Show events")
+        XCTAssertTrue(events.waitForNonExistence(timeout: 5))
+
+        // Settings' switch is the same setting, and Today follows it as soon
+        // as Settings closes.
+        app.openSettings()
+        let line = app.switches["settings.todayEvents"]
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertEqual(line.value as? String, "0")
+        line.tap()
+        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: line)
+        XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 5), .completed, "Events on Today turns on")
+        app.buttons["settings.done"].tap()
+        XCTAssertTrue(events.waitForExistence(timeout: 3))
     }
 
     /// Once the day's work is done and no calendar has anything, Today

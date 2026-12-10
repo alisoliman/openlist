@@ -116,7 +116,10 @@ private struct TodayPage: View {
                 TodayEvents(events: events, now: now, calendar: calendar)
                     .padding(.horizontal, OLMetrics.contentInset)
                     .padding(.top, 10)
-                    .transition(.opacity)
+                    // Hidden, they fade before the page rising under them
+                    // reaches them.
+                    .transition(.asymmetric(insertion: .opacity,
+                                            removal: .opacity.animation(style.fading(.smooth(duration: 0.15)))))
             }
             if !leftovers.isEmpty, morningDropped {
                 MorningCard(leftovers: leftovers, now: now, namespace: morningTitles,
@@ -174,8 +177,6 @@ private struct TodayPage: View {
             }
         }
         .environment(\.olRowDensity, .today)
-        // Events shown or hidden (⋯, Settings): the page closes or opens round them.
-        .animation(style.fading(OLStyle.smooth), value: showsEvents)
         .olSelectionScope(PhoneRoute.today.screenIdentifier)
         .olPullToSearch { navigator.openSearch() }
         // Rows ticked, moved or trashed while selected leave the selection.
@@ -229,7 +230,9 @@ private struct TodayPage: View {
             Section("View options") {
                 Toggle("Group by list", systemImage: "square.stack", isOn: $groupsByList)
                 Toggle("Show done", systemImage: "checkmark.circle", isOn: $showsDone)
-                Toggle("Show events", systemImage: "calendar", isOn: $showsEvents)
+                // The page closes or opens round them as the menu goes.
+                Toggle("Show events", systemImage: "calendar",
+                       isOn: $showsEvents.animation(style.fading(OLStyle.smooth)))
             }
             Section {
                 // Pulling the page down searches; this is the same, for
