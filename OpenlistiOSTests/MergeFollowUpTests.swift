@@ -339,26 +339,52 @@ struct MergeFollowUpTests {
     @Test func searchFindsTasksByLabel() throws {
         let phone = try TestPhone(seeded: true)
         let library = try library(phone)
+        let blocks = try blocks(phone)
         let travel = try #require(library.labels.first { $0.name == "travel" })
         let wearing = Set(library.tasks.filter { $0.labelIDs.contains(travel.id) && !$0.isCompleted }.map(\.id))
         #expect(!wearing.isEmpty)
-        for query in ["#travel", "travel"] {
-            let found = SearchResults(blocks: try blocks(phone), query: query, filter: .open, library: library)
+        for query in ["#travel", "travel", "#tra"] {
+            let found = SearchResults(blocks: blocks, query: query, filter: .open, library: library)
             #expect(wearing.isSubset(of: Set(found.items.map(\.id))), "\(query) finds every open task labelled travel")
         }
+        // A row found by its label alone says which.
+        let found = SearchResults(blocks: blocks, query: "#travel", filter: .open, library: library)
+        let byLabelOnly = found.items.filter { !$0.title.localizedCaseInsensitiveContains("travel") }
+        #expect(!byLabelOnly.isEmpty && byLabelOnly.allSatisfy { $0.meta?.contains("#travel") == true })
+        // Bare, a word matches a label only whole: "a", "in", "tra" name none.
+        for bare in ["a", "in", "tra", "rave"] {
+            #expect(SearchResults.labels(matching: bare, in: library.labels).isEmpty, "\(bare) names no label")
+        }
+        let deepWork = TaskLabel(name: "deep work")
+        #expect(SearchResults.labels(matching: "#deep-work", in: [deepWork]).map(\.name) == ["deep work"],
+                "Spaces and hyphens aside")
+        #expect(SearchResults.labels(matching: "#deepwork", in: [deepWork]).map(\.name) == ["deep work"])
+        #expect(SearchResults.labels(matching: "work", in: [deepWork]).map(\.name) == ["deep work"], "A whole word of it")
+        #expect(SearchResults.labels(matching: "wor", in: [deepWork]).isEmpty)
+        #expect(SearchResults.labels(matching: "#", in: library.labels).isEmpty)
     }
 
-    /// Find's Open chip on its own is every open task (the iPad's way to
-    /// all of them); Open and Done each turn the other off; archived lists
-    /// show only for Done alone, nothing typed.
+    /// Find's Open chip, chip only: on its own every open task (the iPad's
+    /// way to all of them); Open and Done each turn the other off, however
+    /// they're turned on; archived lists show only for Done alone, nothing
+    /// typed.
     @Test func findsOpenChipAndArchivedLists() throws {
         let phone = try TestPhone(seeded: true)
         let library = try library(phone)
         let pool = library.tasksInOutlineOrder(blocks: try blocks(phone))
-        let open = FindScreen.results(for: "open", language: library.findQuery, pool: pool, now: phone.env.now,
-                                      calendar: phone.env.settings.calendar)
+        let open = FindScreen.results(for: "", language: library.findQuery, pool: pool, now: phone.env.now,
+                                      calendar: phone.env.settings.calendar, onlyOpen: true)
         #expect(open.count == library.open.count && open.allSatisfy { !$0.isCompleted })
-        #expect(FindScreen.filters.first == FindScreen.openWord)
+        // The word "open" is a search, not the chip.
+        #expect(!FindScreen.filters.contains("open"))
+        var state = FindScreen.setting(.open, on: true, filters: ["done", "today"], onlyOpen: false)
+        #expect(state.onlyOpen && state.filters == ["today"], "Open turns Done off")
+        state = FindScreen.setting(.filter("done"), on: true, filters: state.filters, onlyOpen: state.onlyOpen)
+        #expect(!state.onlyOpen && state.filters == ["today", "done"], "Done turns Open off")
+        state = FindScreen.setting(.filter("today"), on: false, filters: state.filters, onlyOpen: true)
+        #expect(state.onlyOpen && state.filters == ["done"], "Another chip leaves Open alone")
+        state = FindScreen.setting(.open, on: false, filters: ["done"], onlyOpen: true)
+        #expect(!state.onlyOpen && state.filters == ["done"])
         #expect(FindScreen.showsArchivedLists(tokens: [], filters: ["done"], text: ""))
         #expect(!FindScreen.showsArchivedLists(tokens: [], filters: ["done"], text: "tap"))
         #expect(!FindScreen.showsArchivedLists(tokens: ["#travel"], filters: ["done"], text: ""))
