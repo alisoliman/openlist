@@ -519,9 +519,9 @@ struct DatePanel: View {
             }
             // A day tapped sets it, in any month paged to, the one already
             // chosen too; paging the months doesn't.
-            // The controls' ink, which holds its contrast against a chosen
-            // day's white figures in dark too.
-            DeadlineCalendar(day: deadlineDay, calendar: calendar, tint: OL.Pair.controlTint.uiColor) { day in
+            // A chosen day's fill that holds 4.5:1 with its white figures,
+            // in dark and with Increase Contrast too.
+            DeadlineCalendar(day: deadlineDay, calendar: calendar, tint: OL.Pair.chosenDay.uiColor) { day in
                 press("deadline") { apply(.deadline(calendar.startOfDay(for: day))) }
             }
             .accessibilityIdentifier("dateSheet.deadlineDay")

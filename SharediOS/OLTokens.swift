@@ -218,6 +218,10 @@ nonisolated enum OL {
         static let star = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// A switch's track under its white knob
         static let controlTint = OLColorPair(light: 0x111214, dark: 0x949494, increasedLight: 0x111214, increasedDark: 0x757575)
+        /// A calendar's chosen day under its white figures (the Deadline
+        /// page): the ink in light, and in dark a grey that keeps 4.5:1
+        /// with white, where a switch's track keeps only 3:1.
+        static let chosenDay = OLColorPair(light: 0x111214, dark: 0x6A6A6E, increasedLight: 0x000000, increasedDark: 0x4F4F52)
         /// The ink: the flag's words
         static let starText = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// A badge: the ink

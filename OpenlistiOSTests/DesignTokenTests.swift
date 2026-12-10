@@ -251,6 +251,15 @@ struct DesignTokenTests {
         }
     }
 
+    /// A calendar's chosen day keeps its white figures legible: 4.5:1 in
+    /// every scheme, with and without Increase Contrast.
+    @Test func aChosenDayKeepsItsFiguresLegible() {
+        for scheme in Self.schemes {
+            #expect(Self.contrast(0xFFFFFF, OL.Pair.chosenDay.hex(for: scheme)) >= 4.5)
+            #expect(Self.contrast(0xFFFFFF, OL.Pair.chosenDay.hex(for: scheme, contrast: .increased)) >= 4.5)
+        }
+    }
+
     /// Increase Contrast never weakens a token, and draws hairlines strong
     /// enough to edge a card: 3:1, well past the standard's.
     @Test func increasedContrastStrengthensEveryToken() {
