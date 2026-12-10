@@ -231,7 +231,8 @@ let lists = [(id: home.id, title: "Home"), (id: work.id, title: "Work"), (id: in
 let found = NXCommandPanel.sections(hits: [hit("Pair the Zigbee sensor", "checkmark.circle"), hit("Look into Zigbee", "circle"),
                                            hit("Zigbee2MQTT notes", "text.alignleft")],
                                     query: "zig", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [home.id])
-check(found.map(\.title) == ["Tasks", "Notes"], "results come as Tasks then Notes; no command is named by what's typed")
+check(found.map(\.title) == ["Tasks", "Notes", "With the selected task"] && found[2].items.count == 3,
+      "results come as Tasks then Notes, then all that can be done with the selected task, as MacCommand's")
 check(found.first?.items.first.map { if case let .task(hit) = $0 { hit.title == "Look into Zigbee" } else { false } } == true,
       "open tasks come before done ones")
 let nothing = NXCommandPanel.sections(hits: [], query: "zzz", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])

@@ -122,10 +122,12 @@ enum NXCommandPanel {
         if !tasks.isEmpty { sections.append(NXCommandSection(title: "Tasks", items: tasks.prefix(6).map { .task($0) })) }
         if !notes.isEmpty { sections.append(NXCommandSection(title: "Notes", items: notes.prefix(4).map { .note($0) })) }
         if !listHits.isEmpty { sections.append(NXCommandSection(title: "Lists", items: listHits.prefix(3).map { .list($0) })) }
-        // What can be done with the selected task: all of it with nothing
-        // typed, and with words typed only what they name, so a search that
-        // finds nothing says so rather than offer an unrelated command.
-        let actions = NXCommandAction.allCases.filter { needle.isEmpty || $0.title.localizedStandardContains(needle) }
+        // What can be done with the selected task: all of it under what's
+        // found, as MacCommand's "zig" shows it, and with nothing found only
+        // what the words name, so a search that finds nothing says so
+        // rather than offer an unrelated command.
+        let found = !hits.isEmpty
+        let actions = NXCommandAction.allCases.filter { needle.isEmpty || found || $0.title.localizedStandardContains(needle) }
         // The app's commands, found by what's typed.
         let named = commands.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
         if !named.isEmpty { sections.append(NXCommandSection(title: "Commands", items: named.map { .command($0) })) }
