@@ -25,7 +25,8 @@ struct SearchScreen: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let results = SearchResults(blocks: blocks, query: query, filter: filter, library: library)
+        let results = SearchResults(blocks: blocks, query: query, filter: filter, library: library,
+                                    now: env.now, calendar: env.settings.calendar)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 field
@@ -241,6 +242,13 @@ struct SearchResults {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let lists = Dictionary(library.lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func matches(_ text: String) -> Bool { text.range(of: words, options: OLMatchHighlight.options) != nil }
+        // A label's name, typed bare or as "#travel", finds the tasks that
+        // wear it: the iPhone's way to browse a label.
+        let labelWords = words.hasPrefix("#") ? String(words.dropFirst()) : words
+        let matchedLabels = labelWords.isEmpty ? [] : Set(library.labels.filter {
+            $0.name.range(of: labelWords, options: OLMatchHighlight.options) != nil
+        }.map(\.id))
+        func wearsMatchedLabel(_ block: Block) -> Bool { block.labelIDs.contains(where: matchedLabels.contains) }
         func listName(_ block: Block) -> String? { block.listID.flatMap { lists[$0]?.displayTitle } }
         // On a list on show, not archived away.
         let shown = blocks.filter { $0.listID.map { lists[$0] != nil } ?? false }
@@ -253,7 +261,7 @@ struct SearchResults {
         var open: [Item] = [], done: [Item] = [], notes: [Item] = []
         for block in shown {
             if block.isTask {
-                guard words.isEmpty || matches(block.text) || matches(block.note) else { continue }
+                guard words.isEmpty || matches(block.text) || matches(block.note) || wearsMatchedLabel(block) else { continue }
                 if block.isCompleted {
                     let day = block.completedAt.map { Self.doneDay($0, now: now, calendar: calendar) }
                     done.append(Item(block: block, kind: .done, title: block.displayTitle,
@@ -273,6 +281,18 @@ struct SearchResults {
             }
         }
         done.sort { ($0.block.completedAt ?? .distantPast) > ($1.block.completedAt ?? .distantPast) }
+        // Open ones as Find orders them: by day, the undated after, in the
+        // lists' order.
+        let place = Dictionary(library.tasksInOutlineOrder(blocks: blocks).enumerated().map { ($1.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
+        open.sort { lhs, rhs in
+            switch (lhs.block.dueDate, rhs.block.dueDate) {
+            case let (left?, right?) where left != right: left < right
+            case (_?, nil): true
+            case (nil, _?): false
+            default: (place[lhs.id] ?? .max) < (place[rhs.id] ?? .max)
+            }
+        }
         let all: [Item] = switch filter {
         case .all: open + notes + done
         case .open: open

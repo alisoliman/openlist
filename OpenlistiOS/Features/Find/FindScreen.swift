@@ -22,7 +22,14 @@ struct FindScreen: View {
     @Environment(\.phoneLibrary) private var library
     @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
 
-    static let filters = ["today", "overdue", "starred", "done"]
+    /// The common filters' chips. Open on its own is every open task (the
+    /// iPad's way to all of them, as Search's Open is the phone's); Open
+    /// and Done each turn the other off.
+    static let filters = ["open", "today", "overdue", "starred", "done"]
+
+    /// Find's own word for open tasks only, which the query language leaves
+    /// as text.
+    static let openWord = "open"
 
     /// A filter's chip: "Today", "Overdue", "Starred", "Done".
     static func filterTitle(_ word: String) -> String { word.prefix(1).uppercased() + word.dropFirst() }
@@ -49,6 +56,12 @@ struct FindScreen: View {
     }
 
     // MARK: Results
+
+    /// Whether Find ends with the archived lists: Done is its only filter and
+    /// nothing else is typed, as Lists' Done chip opens it.
+    static func showsArchivedLists(tokens: [String], filters: [String], text: String) -> Bool {
+        tokens.isEmpty && filters == [ListsScreen.doneQuery] && text.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     /// The list every one of `results` is in, when they share one.
     static func sharedList(of results: [Block], in library: NextLibrary) -> TaskList? {
@@ -84,7 +97,14 @@ struct FindScreen: View {
     /// beside other words lets done tasks in too; on its own, as Lists' Done
     /// chip asks, it's the done tasks only.
     static func results(for query: String, language: TaskQuery, pool: [Block], now: Date, calendar: Calendar) -> [Block] {
-        let found = language.apply(query, to: pool, now: now, calendar: calendar, searchesNotes: true)
+        // "open": open tasks only, on its own every one.
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        let onlyOpen = words.contains { $0.lowercased() == openWord }
+        let query = words.filter { $0.lowercased() != openWord }.joined(separator: " ")
+        let found = query.isEmpty && onlyOpen
+            ? pool.filter { $0.isTask && !$0.isCompleted && $0.trashID == nil }
+            : language.apply(query, to: pool, now: now, calendar: calendar, searchesNotes: true)
+                .filter { !onlyOpen || !$0.isCompleted }
         if query.trimmingCharacters(in: .whitespaces).lowercased() == "done" {
             return found.filter(\.isCompleted).sorted(by: Block.byCompletionDate)
         }
@@ -181,10 +201,14 @@ private struct FindPage: View {
                 }
             }
             .padding(.top, 12)
+            // Done on its own, as Lists' Done chip asks (or the iPad's
+            // Search on Done), ends with the archived lists.
+            let archived = FindScreen.showsArchivedLists(tokens: tokens, filters: filters, text: text)
+                ? library.archivedRoots : []
             if isEmpty {
                 start(language: language)
                     .padding(.top, OLMetrics.groupGap)
-            } else if results.isEmpty && lists.isEmpty {
+            } else if results.isEmpty && lists.isEmpty && archived.isEmpty {
                 noResults(for: full.trimmingCharacters(in: .whitespaces), language: language)
                     .padding(.top, OLMetrics.groupGap)
                     .accessibilityIdentifier("find.noResults")
@@ -220,10 +244,8 @@ private struct FindPage: View {
                     .padRowOrder((open + done).map { PadRowEntry(task: $0.id, scrollID: $0.id) })
                 }
             }
-            // Lists' Done chip's page ends with the archived lists, under a
-            // quiet header, each opening its page (`PhoneLists` has no ⋯ to
-            // show them from).
-            let archived = query == ListsScreen.doneQuery ? library.archivedRoots : []
+            // Under a quiet header, each opening its page (`PhoneLists` has
+            // no ⋯ to show them from).
             if !archived.isEmpty {
                 OLQuietHeader("Archived lists", symbol: "archivebox")
                     .padding(.top, OLMetrics.groupGap)
@@ -359,7 +381,14 @@ private struct FindPage: View {
     }
 
     private func toggle(_ word: String) {
-        if let index = filters.firstIndex(of: word) { filters.remove(at: index) } else { filters.append(word) }
+        if let index = filters.firstIndex(of: word) {
+            filters.remove(at: index)
+        } else {
+            // Open tasks only, or the done ones too: one or the other.
+            let other = word == FindScreen.openWord ? "done" : word == "done" ? FindScreen.openWord : nil
+            filters.removeAll { $0 == other }
+            filters.append(word)
+        }
     }
 
     private func remove(_ token: String) {

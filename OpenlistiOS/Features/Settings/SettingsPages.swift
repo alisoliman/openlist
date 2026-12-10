@@ -336,8 +336,10 @@ private struct BadgePage: View {
 
 // MARK: - Labels
 
-/// Every label with how many tasks wear it; a tap renames one, and a
-/// label can be deleted (Undo brings it back on its tasks) or added.
+/// Every label with how many tasks wear it; a tap shows its tasks (Find on
+/// it, inside Settings' own stack, as the iPhone has no other way to browse
+/// a label now Lists has no ⋯); holding one renames or deletes it (Undo
+/// brings it back on its tasks), and a label can be added.
 private struct LabelsPage: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -370,7 +372,7 @@ private struct LabelsPage: View {
                 .overlay(alignment: .top) { if !library.labels.isEmpty { Rectangle().fill(OL.line).frame(height: 1) } }
             }
             .animation(style.fading(OLStyle.snappy), value: library.labels.map(\.id))
-            SettingsNote("Give a task a label from its page. Hold a label here to delete it.")
+            SettingsNote("Give a task a label from its page. Hold a label here to rename or delete it.")
         }
         .padding(.top, 14)
         .alert("Rename label", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -385,9 +387,9 @@ private struct LabelsPage: View {
 
     private func row(_ label: TaskLabel, first: Bool) -> some View {
         let count = env.store.blockCount(for: label)
+        let key = library.findQuery.key(for: label)
         return Button {
-            name = label.name
-            renaming = label
+            env.navigator.open(.find(key))
         } label: {
             HStack(spacing: 12) {
                 SettingsGlyph(symbol: "tag")
@@ -398,6 +400,10 @@ private struct LabelsPage: View {
                 Text("\(count)")
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(OL.muted)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(OL.muted)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 48)
@@ -414,8 +420,13 @@ private struct LabelsPage: View {
         }
         .accessibilityLabel(label.name)
         .accessibilityValue(count == 1 ? "1 task" : "\(count) tasks")
-        .accessibilityHint("Renames it")
+        .accessibilityHint("Shows its tasks")
+        .accessibilityAction(named: "Rename") {
+            name = label.name
+            renaming = label
+        }
         .accessibilityAction(named: "Delete") { delete(label) }
+        .accessibilityIdentifier("settings.label.\(label.name)")
     }
 
     private func rename(_ label: TaskLabel) {

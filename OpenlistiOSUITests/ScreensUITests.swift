@@ -751,12 +751,17 @@ final class ScreensUITests: XCTestCase {
 
     @MainActor
     func testFindLabelAndDone() {
-        let app = launch(environment: ["OpenlistOpenRoute": "find:"])
-        app.waitForScreen("screen.find", timeout: 20)
-        // Before anything's typed, Find starts from the labels.
-        let travel = app.buttons["find.label.#travel"]
+        // As a person goes: Today's ⋯, Settings, Labels, then the label.
+        let app = launch()
+        app.pickFromMenu("today.options", "Settings")
+        app.waitForScreen("screen.settings")
+        let labels = app.buttons["settings.labels"]
+        for _ in 0..<4 where !(labels.exists && labels.isHittable) { app.swipeUp() }
+        labels.tap()
+        let travel = app.buttons["settings.label.travel"]
         XCTAssertTrue(travel.waitForExistence(timeout: 5))
         travel.tap()
+        app.waitForScreen("screen.find")
         // Every #travel task is in one list: the header names it once.
         XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))
         snap(app, "find")
