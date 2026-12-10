@@ -160,8 +160,9 @@ extension Store {
     }
 
     func setRecurrence(_ rule: Recurrence?, for block: Block) {
-        // A repeating task needs a date to repeat from.
-        if rule != nil, block.dueDate == nil {
+        // A repeating task needs a date to repeat from; a done task has no
+        // date to change, so it takes the rule alone, and Someday stays.
+        if rule != nil, block.dueDate == nil, !block.isCompleted {
             block.dueDate = Calendar.current.startOfDay(for: .now)
             // It has a day now, so it's no longer Someday.
             block.somedayChosen = false

@@ -313,8 +313,20 @@ extension Workbench {
     /// day's evening with no time of its own, so a timed task gives up its
     /// time. Offered at any hour, as the date panel's tile is.
     func scheduleTonight(_ ids: [UUID]) {
-        setWhen(ids, to: .tonight())
-        selection = []
+        // The selection goes once it's done its work, not when nothing moved.
+        if !setWhen(ids, to: .tonight()).isEmpty { selection = [] }
+    }
+
+    /// T, M and D on done tasks alone, whose dates can't change: a beep, as
+    /// the Mac answers a key it refuses, and the date panel's reason in the
+    /// tray. True when it refused.
+    @discardableResult
+    func refusesDates(_ ids: [UUID]) -> Bool {
+        let targets = tasks(ids)
+        guard !targets.isEmpty, !canSchedule(targets) else { return false }
+        NSSound.beep()
+        showTray(Self.doneTaskSchedule, icon: "calendar")
+        return true
     }
 
     /// `task` moved to the day `offset` from today. A timed task keeps its time
@@ -437,9 +449,11 @@ extension Workbench {
     /// A repeat rule, or none. Choosing the rule the task already has changes nothing.
     func setRecurrence(_ id: UUID, _ rule: Recurrence?) {
         guard let task = store.block(id: id), task.isTask else { return }
-        // Stored anchored to the due date, which a repeat without one gets today.
-        let stored = rule?.anchored(to: task.dueDate ?? NXFormat.day(offset: 0))
-        guard stored != task.recurrence || (rule != nil && task.dueDate == nil) else { return }
+        // Stored anchored to the due date, which a repeat without one gets
+        // today; a done task's date doesn't change (`Store.setRecurrence`).
+        let getsToday = task.dueDate == nil && Self.isSchedulable(task)
+        let stored = rule?.anchored(to: task.dueDate ?? (getsToday ? NXFormat.day(offset: 0) : nil))
+        guard stored != task.recurrence || (rule != nil && getsToday) else { return }
         let label = stored.map { rule in
             "Repeats \(rule.displayText.prefix(1).lowercased() + rule.displayText.dropFirst()) · \(describe([task]))"
         } ?? "Stopped repeating · \(describe([task]))"

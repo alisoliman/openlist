@@ -635,16 +635,19 @@ struct NextInspector: View {
         let bellText = reminderText ?? (atDueTime ? "At due time" : nil)
         let labels = library.labels.filter { task.labelIDs.contains($0.id) }
         // Only what's set shows; the rest waits behind one +.
+        // A done task's date doesn't change (the date panel's rule): its
+        // date reads as it was, and there's none to add.
+        let schedulable = Workbench.isSchedulable(task)
         let unset = DetailPicker.addable.filter { detail in
             switch detail {
-            case .due: due == nil
+            case .due: due == nil && schedulable
             case .labels: labels.isEmpty
             case .repeatRule: task.recurrence == nil
             case .reminder: bellText == nil
             }
         }
         return NXFlow(spacing: 2) {
-            if let dueText {
+            if let dueText, schedulable {
                 detailButton(icon: late ? "exclamationmark.circle" : task.includesTime ? "clock" : "calendar", value: dueText,
                              foreground: late ? NX.redText : nil,
                              help: "Date (⇧⌘D)", label: "Date \(dueText)") {
@@ -652,6 +655,21 @@ struct NextInspector: View {
                 }
                 // The 2030 date panel, as a row's date chip opens it.
                 .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.inspector(task.id)))
+            } else if let dueText {
+                // Read only: the pill's words, nothing to press.
+                HStack(spacing: 5) {
+                    Image(systemName: task.includesTime ? "clock" : "calendar")
+                        .font(.system(size: NXType.caption, weight: .medium))
+                    Text(dueText).lineLimit(1)
+                }
+                .font(.system(size: NXType.callout, weight: .medium))
+                .foregroundStyle(NX.textTertiary)
+                .frame(height: 16)
+                .padding(EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6))
+                .help(Workbench.doneTaskSchedule)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Date \(dueText)")
+                .accessibilityHint(Workbench.doneTaskSchedule)
             }
             listMenu
             if !labels.isEmpty {

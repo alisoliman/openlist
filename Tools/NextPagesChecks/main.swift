@@ -262,6 +262,11 @@ let named = NXCommandPanel.sections(hits: [], query: "date", picksList: false, s
 check(named.map(\.title) == ["With the 2 selected tasks"] && named[0].items == [.action(.changeDate)], "typed words find the command they name")
 check(NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: lists, currentListIDs: []).isEmpty,
       "with nothing selected there's nothing to do with it")
+let doneOnly = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 1,
+                                       unavailable: [.changeDate, .planToday], lists: lists, currentListIDs: [])
+check(doneOnly.first?.items == [.action(.moveToList)], "a done task alone is offered no date and no plan, only a list")
+check(NXCommandPanel.sections(hits: [], query: "date", picksList: false, selectedCount: 1, unavailable: [.changeDate],
+                              lists: lists, currentListIDs: []).isEmpty, "and words that name its date find nothing to do")
 let moveTo = NXCommandPanel.sections(hits: [], query: "", picksList: true, selectedCount: 1, lists: lists, currentListIDs: [home.id])
 check(moveTo.first?.items == [.moveTo(work.id, "Work"), .moveTo(inbox.id, "Inbox")], "Move to list… leaves out the list it's in")
 let movedToWork = NXCommandPanel.sections(hits: [], query: "wo", picksList: true, selectedCount: 1, lists: lists, currentListIDs: [home.id])

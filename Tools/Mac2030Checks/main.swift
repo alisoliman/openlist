@@ -956,8 +956,32 @@ spin(0.1)
 let mixedDue = cleaning.dueDate
 workbench.schedule([returned.id, cleaning.id], offset: 1)
 check(returned.dueDate == at(2026, 12, 1) && cleaning.dueDate != mixedDue, "with both, only the open one moves")
+check(workbench.tray.map { $0.text.contains("Collect the dry cleaning") && !$0.text.contains("Return the library books") } == true,
+      "and its toast names the open one alone")
 undoManager.undo()
 check(cleaning.dueDate == mixedDue && returned.isCompleted, "(and Undo puts it back, the done task still done)")
+// Repeat on an undated done task sets the rule alone: no date, Someday kept.
+let undatedDone = task("Sort the recycling")
+undatedDone.somedayChosen = true
+store.toggleCompletion(undatedDone)
+store.save()
+spin(0.1)
+workbench.setRecurrence(undatedDone.id, .weekly)
+check(undatedDone.recurrence?.frequency == .weekly && undatedDone.dueDate == nil && undatedDone.somedayChosen,
+      "a repeat on a done task without a date gives it no date")
+check(workbench.tray.map { $0.text.hasPrefix("Repeats") } == true, "(set, as a step of its own)")
+undoManager.undo()
+check(undatedDone.recurrence == nil && undatedDone.isCompleted, "and Undo takes the rule back alone")
+// T, M and D on done tasks alone say why they do nothing; Tonight that
+// changes nothing keeps the selection.
+workbench.dismissTray()
+check(workbench.refusesDates([returned.id]) && workbench.tray?.text == "A done task has no date to change.",
+      "a date key on a done task says why it does nothing")
+check(!workbench.refusesDates([returned.id, cleaning.id]) && !workbench.refusesDates([]), "but not with an open one, or none")
+workbench.selection = [returned.id]
+workbench.scheduleTonight([returned.id])
+check(workbench.selection == [returned.id], "Tonight that moves nothing leaves the selection")
+workbench.selection = []
 let dueTodayCommand = NXCommand(id: "today", icon: "calendar", label: "Due Today", needsTarget: true, schedules: true) {}
 check(!NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([returned]), query: "")
       && NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([cleaning]), query: ""),
@@ -1009,5 +1033,18 @@ check(home.icon == ListIcon.ring && workbench.tray?.text.hasSuffix("icon → Rin
 undoManager.undo()
 spin(0.05)
 check(home.icon == "chevron.left.forwardslash.chevron.right", "which Undo takes back")
+
+// ⌘K's own commands, for a done task and an open one: last, as a whole
+// app's environment beside this one hears its quitting too.
+let paletteEnv = AppEnvironment(context: container.mainContext, sync: ICloudSyncMonitor(unavailableReason: "Checks"))
+let paletteLibrary = NextLibrary(lists: store.allLists(), sections: store.allSections(), labels: store.allLabels(),
+                                 tasks: [returned, cleaning])
+paletteEnv.workbench.focusID = returned.id
+let doneCommands = Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id))
+check(doneCommands.contains("done") && doneCommands.isDisjoint(with: ["today", "tomorrow", "date"]),
+      "⌘K's commands leave a done task's dates out")
+paletteEnv.workbench.focusID = cleaning.id
+check(Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id)).isSuperset(of: ["today", "tomorrow", "date"]),
+      "and give an open one its dates")
 
 print("✅ \(checks) Mac 2030 checks passed")

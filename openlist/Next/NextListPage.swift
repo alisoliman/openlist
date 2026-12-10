@@ -372,7 +372,8 @@ struct NXListTaskRow<Title: View>: View {
         let workbench = env.workbench
         HStack(spacing: 6) {
             if case .head = role {
-                NXListDateChip(task: task, now: now)
+                // A done task's date stays as it was done, as its deadline does.
+                if !task.isCompleted { NXListDateChip(task: task, now: now) }
                 if let deadline = task.deadline, !task.isCompleted {
                     let anchor = NXListRowMetrics.deadlineAnchor(task.id)
                     let open = workbench.datePanel?.anchor == anchor
@@ -400,12 +401,15 @@ struct NXListTaskRow<Title: View>: View {
                     .accessibilityHint("Changes the deadline")
                 }
             } else if tools {
-                Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id)) } label: {
-                    Image(systemName: "calendar").font(.system(size: NXGlyph.row))
+                // As Today's: a done task's date stays as it was done.
+                if !task.isCompleted {
+                    Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id)) } label: {
+                        Image(systemName: "calendar").font(.system(size: NXGlyph.row))
+                    }
+                    .buttonStyle(NXIconButtonStyle(size: 28, radius: 9))
+                    .help("Change date  D")
+                    .accessibilityLabel("Change date")
                 }
-                .buttonStyle(NXIconButtonStyle(size: 28, radius: 9))
-                .help("Change date  D")
-                .accessibilityLabel("Change date")
                 Button { workbench.star([task.id]) } label: {
                     Image(systemName: task.isFlagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
                         .contentTransition(.symbolEffect(.replace))

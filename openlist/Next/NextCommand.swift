@@ -117,8 +117,13 @@ enum NXCommandPanel {
            meeting.meeting != nil {
             filing = library.lists.filter { !$0.isSystemInbox && $0.id != id && !$0.waitsInInbox }.map { ($0.id, $0.displayTitle) }
         }
+        // A done task's date and plan don't change: those actions aren't
+        // offered for done tasks alone.
+        var unavailable: Set<NXCommandAction> = []
+        if !workbench.canSchedule(selected) { unavailable.insert(.changeDate) }
+        if !workbench.canPlan(selected) { unavailable.insert(.planToday) }
         return sections(hits: NXSearch.hits(overlays.search, workbench: workbench), query: workbench.searchQuery,
-                        picksList: workbench.commandPicksList, selectedCount: selected.count,
+                        picksList: workbench.commandPicksList, selectedCount: selected.count, unavailable: unavailable,
                         lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
                         commands: [workbench.meeting.isActive ? .stopRecording : .recordMeeting, .changes], meetingFiling: filing)
     }
@@ -127,7 +132,7 @@ enum NXCommandPanel {
     /// selected on the page beneath, or in Move to list… the `lists` that
     /// aren't the one the selected task is already in.
     static func sections(hits: [SearchHit], query: String, picksList: Bool, selectedCount: Int,
-                         lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>,
+                         unavailable: Set<NXCommandAction> = [], lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>,
                          commands: [NXAppCommand] = [], meetingFiling: [(id: UUID, title: String)]? = nil) -> [NXCommandSection] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if picksList {
@@ -147,10 +152,11 @@ enum NXCommandPanel {
         // what the words name, so a search that finds nothing says so
         // rather than offer an unrelated command.
         let found = !hits.isEmpty
-        let named = NXCommandAction.allCases.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
+        let offered = NXCommandAction.allCases.filter { !unavailable.contains($0) }
+        let named = offered.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
         // The ones the words name come first ("move" finds Move to list…).
-        let actions = needle.isEmpty ? NXCommandAction.allCases
-            : found ? named + NXCommandAction.allCases.filter { !named.contains($0) } : named
+        let actions = needle.isEmpty ? offered
+            : found ? named + offered.filter { !named.contains($0) } : named
         // The app's commands, found by what's typed.
         let appCommands = commands.filter { command in
             !needle.isEmpty && (command.title.localizedStandardContains(needle)
