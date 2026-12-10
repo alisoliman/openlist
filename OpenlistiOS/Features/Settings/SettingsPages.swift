@@ -336,10 +336,10 @@ private struct BadgePage: View {
 
 // MARK: - Labels
 
-/// Every label with how many tasks wear it; a tap shows its tasks (Find on
-/// it, inside Settings' own stack, as the iPhone has no other way to browse
-/// a label now Lists has no ⋯); holding one renames or deletes it (Undo
-/// brings it back on its tasks), and a label can be added.
+/// Every label with how many open tasks wear it; a tap shows them (Find on
+/// it, in the main workspace, Settings going), as the iPhone has no other
+/// way to browse a label now Lists has no ⋯; holding one renames or deletes
+/// it (Undo brings it back on its tasks), and a label can be added.
 private struct LabelsPage: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -389,7 +389,10 @@ private struct LabelsPage: View {
         let count = env.store.blockCount(for: label)
         let key = library.findQuery.key(for: label)
         return Button {
-            env.navigator.open(.find(key))
+            // In the main workspace, not inside Settings: the sheet goes
+            // and Find opens where the lift, the date sheet and the rest
+            // of a page's layers can reach its rows.
+            env.navigator.show(.find(key))
         } label: {
             HStack(spacing: 12) {
                 SettingsGlyph(symbol: "tag")
