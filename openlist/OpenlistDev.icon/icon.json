@@ -34,7 +34,7 @@
             {
               "appearance": "tinted",
               "value": {
-                "solid": "extended-srgb:0.00000,0.00000,0.00000,1.00000"
+                "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
               }
             }
           ]
@@ -71,7 +71,7 @@
             {
               "appearance": "tinted",
               "value": {
-                "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+                "solid": "extended-srgb:0.32000,0.32000,0.32000,1.00000"
               }
             }
           ]
