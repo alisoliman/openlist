@@ -580,12 +580,11 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
 
     /// A token's wash and words in quick capture: a list in its own colour,
     /// a day or time in the ink's well, the rest a fainter well.
-    private func quickWash(_ kind: CaptureParse.Kind, segment: String) -> (fill: Color, text: Color) {
+    private func quickWash(_ kind: CaptureParse.Kind, listID: UUID?) -> (fill: Color, text: Color) {
         switch kind {
         case .list:
-            let name = segment.drop { $0 == "@" || $0 == "#" }.lowercased()
-            if let list = library.lists.first(where: { $0.displayTitle.lowercased() == name })
-                ?? library.lists.first(where: { $0.displayTitle.lowercased().hasPrefix(name) }) {
+            // The list the token named, `@Travel` or `#side-projects` alike.
+            if let list = library.list(listID) {
                 return (list.nxColor.opacity(0.12), NXListTone.text(list.displayAccentHex))
             }
             return (well(0.08), NX.ink)
@@ -863,7 +862,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 // under this copy, its caret placed by its own regular glyphs,
                 // so each token keeps their width: its letters drawn semibold,
                 // drawn a touch closer together.
-                let wash = quickWash(kind, segment: segment.text)
+                let wash = quickWash(kind, listID: parse.listID)
                 let token = Text(verbatim: segment.text).foregroundStyle(wash.text)
                     .fontWeight(.semibold)
                     .tracking(Self.semiboldTracking(segment.text, size: NXType.field))
