@@ -392,7 +392,7 @@ struct NXListTaskRow<Title: View>: View {
                         .background(open ? NX.ink : NX.deadlineWash, in: Capsule())
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(NXPressable(.dim))
+                    .buttonStyle(NXPressable(open ? .lift : .dim))
                     .fixedSize()
                     .modifier(NXDatePanelAnchorReport(anchor: anchor))
                     .help("Change the deadline")
@@ -486,7 +486,7 @@ private struct NXListDateChip: View {
             .background(open ? NX.ink : NX.well, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(NXPressable(.dim))
+        .buttonStyle(NXPressable(open ? .lift : .dim))
         .fixedSize()
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.chip(task.id)))
         .help("Change date  D")

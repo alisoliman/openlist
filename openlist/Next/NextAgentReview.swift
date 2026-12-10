@@ -62,7 +62,7 @@ struct NXAgentBanner: View {
                     .background(NX.primaryButton, in: Capsule())
                     .contentShape(Capsule())
             }
-            .buttonStyle(NXPressable(.dim))
+            .buttonStyle(NXPressable(.lift))
             .help("Keep these changes")
         }
         .padding(.vertical, 16)

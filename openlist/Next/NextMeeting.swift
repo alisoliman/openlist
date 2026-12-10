@@ -603,7 +603,7 @@ private struct NXMeetingInboxCard: View {
                         .background(NX.primaryButton, in: Capsule())
                         .contentShape(Capsule())
                 }
-                .buttonStyle(NXPressable(.dim))
+                .buttonStyle(NXPressable(.lift))
                 .help("Open the meeting's notes")
             }
             .padding(.top, 14)

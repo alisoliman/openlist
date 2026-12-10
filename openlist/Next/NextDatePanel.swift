@@ -391,7 +391,7 @@ private struct NXDatePanel: View {
             .background(on ? NX.ink : NX.well, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(NXPressable(.dim))
+        .buttonStyle(NXPressable(on ? .lift : .dim))
         .disabled(disabled)
         .opacity(disabled ? 0.4 : 1)
         .accessibilityLabel("\(name), \(sub)")

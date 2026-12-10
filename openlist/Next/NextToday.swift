@@ -840,7 +840,7 @@ struct NXDateChip: View {
             .background(open ? NX.ink : NX.well, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(NXPressable(.dim))
+        .buttonStyle(NXPressable(open ? .lift : .dim))
         .fixedSize()
         .help("Change date  D")
         .accessibilityLabel("Date: \(label)")
@@ -969,7 +969,7 @@ private struct NXTodayComposer: View {
                     .background(NX.ink, in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(NXPressable(.dim))
+            .buttonStyle(NXPressable(.lift))
             .help("Add task  ⌘N")
             .accessibilityLabel("Add task")
         }

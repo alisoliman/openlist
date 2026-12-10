@@ -27,7 +27,7 @@ enum NXMotion {
     /// A press: down to 0.96 over 100 ms, and back.
     static let press = Animation.easeOut(duration: 0.1)
     static let pressScale: CGFloat = 0.96
-    /// A filled button under the pointer dims to .94, the design's
+    /// A light fill or well under the pointer dims to .94, the design's
     /// brightness(.94), which multiplies each channel.
     static let filledHoverBrightness: Double = 0.94
     /// The toast rises this far as it fades in, and stays this long.
@@ -84,15 +84,19 @@ extension View {
 
 /// The one press of the 2030 design: every custom tappable scales to 0.96
 /// over 100 ms and back. `hover` adds the Mac's hover: a well (120 ms) under
-/// a quiet button, or a filled button dimming to .94. Reduce Motion keeps
-/// the hover and drops the scale.
+/// a quiet button, a light fill dimming to .94, or an ink fill lifting a step
+/// toward the ground, as `NX.primaryButtonHover`. Reduce Motion keeps the
+/// hover and drops the scale.
 struct NXPressable: ButtonStyle {
     enum Hover: Equatable {
         case none
         /// A well of `radius` under the label.
         case well(CGFloat)
-        /// A filled button dims.
+        /// A light fill or well dims to .94, its ink words all but unchanged.
         case dim
+        /// An ink fill lifts a step toward the ground (`NX.primaryButtonHover`),
+        /// its words on it unchanged.
+        case lift
     }
 
     var hover: Hover = .none
@@ -105,6 +109,7 @@ struct NXPressable: ButtonStyle {
 
     private struct PressBody: View {
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.colorScheme) private var scheme
         let configuration: Configuration
         let hover: Hover
         @State private var hovering = false
@@ -120,10 +125,31 @@ struct NXPressable: ButtonStyle {
                             .animation(NXMotion.hover, value: lit || pressed)
                     }
                 }
-                // The design's brightness(.94): every channel times .94.
-                .animation(NXMotion.hover) { $0.colorMultiply(Color(white: hover == .dim && lit ? NXMotion.filledHoverBrightness : 1)) }
+                .animation(NXMotion.hover) { $0.modifier(NXHoverTone(hover: hover, lit: lit, dark: scheme == .dark)) }
                 .nxPress(pressed)
                 .onHover { hovering = $0 }
         }
+    }
+}
+
+/// A filled button's hover. The ink is near black in light mode and near
+/// white in dark, so a light fill or well dims (light mode: every channel
+/// times .94, the design's brightness(.94); dark: a lift, as its well's
+/// white grows) and an ink fill moves toward the ground: lighter in light
+/// mode, darker in dark, about as far as `NX.primaryButtonHover`. Each keeps
+/// the words on it as they were: white stays white under a lift, and ink
+/// under a .94 multiply moves a shade.
+private struct NXHoverTone: ViewModifier {
+    let hover: NXPressable.Hover
+    let lit: Bool
+    let dark: Bool
+
+    func body(content: Content) -> some View {
+        let fill = lit && (hover == .dim || hover == .lift)
+        // Light mode's ink lifts, dark mode's light fills dim: a multiply.
+        let multiplies = (hover == .dim && !dark) || (hover == .lift && dark)
+        content
+            .colorMultiply(Color(white: fill && multiplies ? (hover == .lift ? 0.89 : NXMotion.filledHoverBrightness) : 1))
+            .brightness(fill && !multiplies ? (hover == .lift ? 0.1 : 0.04) : 0)
     }
 }

@@ -315,7 +315,7 @@ private struct NXInboxCapture: View {
                         .shadow(color: NX.inkShadow, radius: 9, y: 8)
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(NXPressable(.dim))
+                    .buttonStyle(NXPressable(.lift))
                     .help("File in \(label)  ↵")
                     .accessibilityLabel("File in \(label)")
                 }
