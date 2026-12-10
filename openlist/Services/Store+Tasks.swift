@@ -99,6 +99,14 @@ extension Store {
         pendingReopenedCycleIDs[block.occurrenceID] = unadvancedCycle
         block.isCompleted = false
         block.completedAt = nil
+        // A repeat given while it was done, which had no date to take then
+        // (`setRecurrence`): open again, it repeats from today, as one set on
+        // an open task does, anchored to that day.
+        if let rule = block.recurrence, block.dueDate == nil {
+            block.dueDate = Calendar.current.startOfDay(for: .now)
+            block.somedayChosen = false
+            block.recurrence = rule.anchored(to: block.dueDate)
+        }
         block.touch()
         scheduleReminderIfNeeded(for: block)
         log(.reopened, title: block.displayTitle, block: block)

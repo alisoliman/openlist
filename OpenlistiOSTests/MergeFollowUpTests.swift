@@ -665,6 +665,25 @@ struct MergeFollowUpTests {
         #expect(Set(ids).count == ids.count)
     }
 
+    /// A repeat given to a done task without a date sets the rule alone;
+    /// reopened on the phone, it repeats from today, its month's day
+    /// anchored there, as one set on an open task does.
+    @Test func aRepeatGivenWhileDoneStartsTodayOnceReopened() throws {
+        let phone = try TestPhone(seeded: true)
+        let store = phone.store
+        let list = store.createList(title: "Chores")
+        let task = store.appendBlock(kind: .task, text: "Sort the recycling", to: DocumentContext(listID: list.id))
+        task.somedayChosen = true
+        store.toggleCompletion(task)
+        store.setRecurrence(.monthly, for: task)
+        #expect(task.isCompleted && task.dueDate == nil && task.somedayChosen && task.recurrence?.frequency == .monthly,
+                "Done, it takes the rule and no date")
+        phone.env.actions.toggle(task)
+        let today = Calendar.current.startOfDay(for: .now)
+        #expect(!task.isCompleted && task.dueDate == today && !task.somedayChosen)
+        #expect(task.recurrence?.dayOfMonth == Calendar.current.component(.day, from: today), "Anchored to today")
+    }
+
     /// Grouped by list, a repeat finished today sits under the list it was
     /// done in, after that list's rows; one done in a list the run doesn't
     /// show heads a group of its own, after the rest.

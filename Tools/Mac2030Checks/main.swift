@@ -972,6 +972,28 @@ check(undatedDone.recurrence?.frequency == .weekly && undatedDone.dueDate == nil
 check(workbench.tray.map { $0.text.hasPrefix("Repeats") } == true, "(set, as a step of its own)")
 undoManager.undo()
 check(undatedDone.recurrence == nil && undatedDone.isCompleted, "and Undo takes the rule back alone")
+// Given a monthly repeat while done, and reopened: it repeats from today,
+// its day of the month anchored there, and only then lists what's next.
+spin(0.1)
+workbench.setRecurrence(undatedDone.id, .monthly)
+check(undatedDone.dueDate == nil && !RecurrencePicker.showsNextOccurrences(undatedDone),
+      "a done task without a date lists no next occurrences")
+spin(0.1)
+workbench.reopen([undatedDone.id])
+let reopenedDay = Calendar.current.startOfDay(for: .now)
+check(!undatedDone.isCompleted && undatedDone.dueDate == reopenedDay && !undatedDone.somedayChosen
+      && undatedDone.recurrence?.dayOfMonth == Calendar.current.component(.day, from: reopenedDay),
+      "reopened, a repeat given while done starts today, anchored to today's day of the month")
+check(RecurrencePicker.showsNextOccurrences(undatedDone), "and lists what comes next")
+undoManager.undo()
+check(undatedDone.isCompleted && undatedDone.dueDate == nil && undatedDone.somedayChosen,
+      "Undo puts it back done, without a date, someday")
+check(NextInspector.addHelp([.due, .labels, .repeatRule, .reminder], priority: true)
+      == "Add a date, labels, a repeat, a reminder or a priority"
+      && NextInspector.addHelp([.labels, .repeatRule, .reminder], priority: true) == "Add labels, a repeat, a reminder or a priority"
+      && NextInspector.addHelp([.reminder], priority: false) == "Add a reminder" && NextInspector.addHelp([], priority: false) == "Add a detail",
+      "the inspector's + says what it offers, no date for a done task")
+check(NextInspector.doneDateValue == "Done; a done task has no date to change.", "a done task's date says why it's read only")
 // T, M and D on done tasks alone say why they do nothing; Tonight that
 // changes nothing keeps the selection.
 workbench.dismissTray()
@@ -1046,5 +1068,14 @@ check(doneCommands.contains("done") && doneCommands.isDisjoint(with: ["today", "
 paletteEnv.workbench.focusID = cleaning.id
 check(Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id)).isSuperset(of: ["today", "tomorrow", "date"]),
       "and give an open one its dates")
+// The / panel's, as it builds them from the page.
+let overlays = NXOverlayState()
+paletteEnv.workbench.focusID = returned.id
+let doneActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
+check(doneActions.contains(.action(.moveToList)) && !doneActions.contains(.action(.changeDate))
+      && !doneActions.contains(.action(.planToday)), "the / panel offers a done task a list, no date or plan")
+paletteEnv.workbench.focusID = cleaning.id
+let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
+check(openActions.contains(.action(.changeDate)) && openActions.contains(.action(.planToday)), "and an open one all three")
 
 print("✅ \(checks) Mac 2030 checks passed")
