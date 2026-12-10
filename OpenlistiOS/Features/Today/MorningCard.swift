@@ -16,8 +16,12 @@ import SwiftUI
 struct MorningCard: View {
     let leftovers: [Block]
     let now: Date
-    /// Where the titles go when they move into Today (`matchedGeometryEffect`).
-    let namespace: Namespace.ID
+    /// Move all's beat: the titles hand over to their rows, which come in
+    /// where they are.
+    var handsOver = false
+    /// Each title's middle in the window as it's laid out, for its row to
+    /// come from on Move all.
+    var titleMoved: (UUID, CGFloat) -> Void = { _, _ in }
     let moveAll: () -> Void
     let oneByOne: () -> Void
     @Environment(\.olStyle) private var style
@@ -37,7 +41,8 @@ struct MorningCard: View {
                         .font(.subheadline)
                         .foregroundStyle(OL.mutedStrong)
                         .lineLimit(2)
-                        .matchedGeometryEffect(id: task.id, in: namespace, properties: .position, anchor: .leading)
+                        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midY }) { titleMoved(task.id, $0) }
+                        .opacity(handsOver ? 0 : 1)
                 }
                 if leftovers.count > 5 {
                     Text("and \(leftovers.count - 5) more")
@@ -82,7 +87,7 @@ struct MorningCard: View {
             task.dueDate.map { TaskWhen.dayOffset(from: now, to: $0, calendar: calendar) == -1 } ?? false
         }
         let left = "\(count) left from \(yesterday ? "yesterday" : "earlier")."
-        guard let hello = hello(at: now, calendar: calendar) else { return left.prefix(1).uppercased() + left.dropFirst() }
+        guard let hello = hello(at: now, calendar: calendar) else { return left }
         return "\(hello) \(left)"
     }
 
