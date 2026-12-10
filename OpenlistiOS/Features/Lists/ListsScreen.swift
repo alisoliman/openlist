@@ -18,7 +18,6 @@ struct ListsScreen: View {
     @State private var showsArchived = false
     @AppStorage("phone.lists.view", store: ReviewSession.defaults) private var mode: ListsViewMode = .cards
     @State private var selectedLists: Set<UUID> = []
-    /// An iPad's sidebar, which has Settings in it.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
