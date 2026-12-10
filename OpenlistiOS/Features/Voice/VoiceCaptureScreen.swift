@@ -16,6 +16,9 @@ struct VoiceCaptureScreen: View {
     let request: CaptureRequest
     /// Called once it's put away, added or cancelled; `added` when tasks were.
     var finished: (_ added: Bool) -> Void = { _ in }
+    /// Typing the task instead, when Voice can't listen: New task for the
+    /// same place. Nil goes back to where Voice came from (Capture's field).
+    var typeInstead: (() -> Void)?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
@@ -63,18 +66,18 @@ struct VoiceCaptureScreen: View {
                     }
                     .padding(.top, 22)
                     .animation(style.fading(OLStyle.snappy), value: cards.map(\.shape))
+                    // In the page's own greys: red is only for deadlines and
+                    // Trash (PLAN.md).
                     if let saveError {
                         Label(saveError, systemImage: "exclamationmark.circle")
                             .font(OLFont.meta)
-                            .foregroundStyle(OL.danger)
+                            .foregroundStyle(OL.mutedStrong)
                             .padding(.top, 12)
                     }
                     if case let .failed(failure) = voice.phase {
-                        Text(failure == .microphoneDenied ? "Openlist can’t use the microphone." : failure.message)
-                            .font(OLFont.meta)
-                            .foregroundStyle(failure == .nothingHeard ? OL.muted : OL.danger)
+                        failed(failure)
                             .padding(.top, 16)
-                            .accessibilityIdentifier("voice.failure")
+                            .transition(.opacity)
                     }
                 }
                 .padding(.horizontal, OLMetrics.gutter)
@@ -301,6 +304,74 @@ struct VoiceCaptureScreen: View {
         .accessibilityLabel(label)
     }
 
+    // MARK: When it can't listen
+
+    /// Whether the mic can listen again: unless it failed in a way trying
+    /// again can't help.
+    private var canListenAgain: Bool {
+        if case let .failed(failure) = voice.phase { return Self.canRetry(failure) }
+        return true
+    }
+
+    /// What went wrong, in plain words, never the system's: what to do
+    /// next comes with it.
+    static func failureWords(_ failure: VoiceCaptureFailure) -> String {
+        switch failure {
+        case .microphoneDenied: "Openlist can’t use the microphone. You can let it in Settings."
+        case .noMicrophone: "There’s no microphone to listen with."
+        case .unsupportedLanguage: "Openlist can’t listen in your language yet."
+        case .nothingHeard: "Didn’t catch that. Try again, a little closer to the microphone."
+        case .failed: "Openlist couldn’t listen just now."
+        }
+    }
+
+    /// Whether listening again could help: not without a microphone, the
+    /// language, or leave to use the microphone (Settings, instead).
+    static func canRetry(_ failure: VoiceCaptureFailure) -> Bool {
+        switch failure {
+        case .nothingHeard, .failed: true
+        case .microphoneDenied, .noMicrophone, .unsupportedLanguage: false
+        }
+    }
+
+    /// The words, then Try again (or Settings), and Type it instead.
+    private func failed(_ failure: VoiceCaptureFailure) -> some View {
+        VStack(spacing: 12) {
+            Text(Self.failureWords(failure))
+                .font(OLFont.meta)
+                .foregroundStyle(OL.mutedStrong)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("voice.failure")
+            HStack(spacing: 8) {
+                if Self.canRetry(failure) {
+                    chip("Try again", symbol: "arrow.clockwise", identifier: "voice.retry") { listen() }
+                } else if failure == .microphoneDenied, let settings = URL(string: UIApplication.openSettingsURLString) {
+                    chip("Open Settings", symbol: "gearshape", identifier: "voice.settings") { UIApplication.shared.open(settings) }
+                }
+                chip("Type it instead", symbol: "keyboard", identifier: "voice.type") {
+                    voice.cancel()
+                    if let typeInstead { typeInstead() } else { close(added: false) }
+                }
+            }
+        }
+    }
+
+    private func chip(_ title: String, symbol: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(OL.ink)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(OL.sunken, in: Capsule(style: .continuous))
+                .padding(.vertical, 4)
+                .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityIdentifier(identifier)
+    }
+
     // MARK: Controls
 
     private func controls(cards: [Card]) -> some View {
@@ -319,6 +390,9 @@ struct VoiceCaptureScreen: View {
                     .contentShape(.circle)
             }
             .buttonStyle(OLPressStyle())
+            // Listening again can't help without a microphone, the leave to
+            // use it, or the language.
+            .disabled(!listening && !canListenAgain)
             .accessibilityLabel(listening ? "Stop listening" : "Listen again")
             .accessibilityIdentifier("voice.stop")
             Button { add() } label: {
@@ -384,11 +458,8 @@ struct VoiceCaptureScreen: View {
             env.haptics.play(.error)
             return
         }
-        let steps = saved.steps
         let place = library.list(saved.tasks.first?.listID)?.displayTitle ?? "Inbox"
-        let text = saved.tasks.count == 1
-            ? (steps > 0 ? "Added a task and \(steps) \(steps == 1 ? "step" : "steps") to \(place)" : "Added to \(place)")
-            : "Added \(saved.tasks.count) tasks"
+        let text = SpokenOutline.addedText(tasks: saved.tasks.count, steps: saved.steps, notes: saved.notes, place: place)
         env.actions.reportCapture(saved.made, text: text)
         close(added: true)
     }

@@ -107,7 +107,12 @@ private struct PhoneShell: View {
         }
         // Voice (`PhoneVoice`), from holding the +.
         .fullScreenCover(item: $navigator.voice) { request in
-            VoiceCaptureScreen(request: request) { _ in navigator.voice = nil }
+            VoiceCaptureScreen(request: request, finished: { _ in navigator.voice = nil }, typeInstead: {
+                // New task for the same place, once Voice has gone.
+                var typed = request
+                typed.listens = false
+                navigator.open(.capture(typed))
+            })
                 .environment(env)
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
@@ -124,6 +129,7 @@ private struct PhoneShell: View {
             .environment(env)
             .environment(\.phoneLibrary, library)
             .environment(\.olStyle, style)
+            .symbolEffectsRemoved(style.reduceMotion)
         }
         #if DEBUG
         .modifier(ComponentGalleryPresenter())
@@ -269,11 +275,12 @@ private struct PhoneShell: View {
     }
 
     /// What floats over either layout: a held row lifted over the dimmed,
-    /// blurred page with its menu (`PhoneLongPress`), search pulled down
-    /// over the page (`PhoneSearch`), and beside the sidebar, the select bar.
+    /// blurred page with its menu (`PhoneLongPress`), and search pulled down
+    /// over the page (`PhoneSearch`).
     private func overlays(_ content: some View) -> some View {
         let navigator = env.navigator
-        let lifted = navigator.lift != nil
+        // The page clears as the lifted row is put down, with its card.
+        let lifted = navigator.lift.map { !$0.isLeaving } ?? false
         return content
             .blur(radius: lifted && !style.reduceMotion ? 3 : 0)
             .overlay {
@@ -285,14 +292,6 @@ private struct PhoneShell: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .transition(.opacity)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if usesSidebar, env.selection.isActive {
-                    PhoneSelectBar()
-                        .frame(maxWidth: 480)
-                        .padding(.bottom, 20)
-                        .transition(style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .overlay {
@@ -313,7 +312,6 @@ private struct PhoneShell: View {
             }
             .animation(style.fading(OLStyle.snappy), value: lifted)
             .animation(style.fading(OLStyle.smooth), value: navigator.search != nil)
-            .animation(style.fading(OLStyle.smooth), value: env.selection.isActive)
     }
 
     /// Settings no longer has its own Reduce motion and Haptics, which only
@@ -564,10 +562,11 @@ private struct KeyboardShortcuts: View {
         // a menu over the window keeps them from acting under it.
         let free = { !PadWindowState.isCovered(PadWindowState.keyWindow) }
         let shortcuts = PhoneShortcuts(
-            isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty
+            isAvailable: navigator.sheet == nil && navigator.cover == nil
                 && !navigator.windowIsCovered && !navigator.layerIsUp && !env.selection.isActive,
             newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
-            find: { if free() { if usesSidebar { navigator.show(.find("")) } else { navigator.openSearch() } } },
+            // Search, or beside the sidebar its Find page (`openSearch`).
+            find: { if free() { navigator.openSearch() } },
             select: { if free() { navigator.select($0) } },
             settings: { if free() { navigator.open(.settings) } },
             places: usesSidebar ? [.today, .calendar, .lists] : PhoneTab.allCases)

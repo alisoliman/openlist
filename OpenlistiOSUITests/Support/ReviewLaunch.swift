@@ -94,7 +94,7 @@ extension XCUIApplication {
         waitForScreen("screen.inbox", file: file, line: line)
     }
 
-    /// An item of a page's ⋯ menu (`today.options`, `lists.more`,
+    /// An item of a page's ⋯ menu (`today.options`,
     /// `list.options`, `inbox.more`), by its title.
     func pickFromMenu(_ menu: String, _ item: String, file: StaticString = #filePath, line: UInt = #line) {
         buttons[menu].tap()
@@ -137,11 +137,6 @@ extension XCUIApplication {
         waitForScreen("screen.today", file: file, line: line)
         pickFromMenu("today.options", "Settings", file: file, line: line)
         waitForScreen("screen.settings", file: file, line: line)
-    }
-
-    /// Lists' every task across lists, or back to its cards, from its ⋯.
-    func showListsView(tasks: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        pickFromMenu("lists.more", tasks ? "All tasks" : "Lists", file: file, line: line)
     }
 
     /// Waits for `identifier`'s screen, failing the test with its name if it

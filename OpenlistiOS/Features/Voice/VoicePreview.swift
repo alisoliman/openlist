@@ -104,6 +104,8 @@ struct VoicePreview {
         var made: [Block] = []
         var error: (any Error)?
         var unsavedTitle: String?
+        /// The notes put on the tasks.
+        var notes = 0
         var steps: Int { made.count - tasks.count }
     }
 
@@ -128,6 +130,7 @@ struct VoicePreview {
             if let note = card.note {
                 task.note = note
                 task.touch()
+                saved.notes += 1
             }
         }
         store.save()

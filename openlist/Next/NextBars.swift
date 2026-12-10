@@ -57,8 +57,14 @@ struct NXSelectionBar: View {
             }
             divider
             barButton("Done", icon: "checkmark.circle", key: "E", fit: fit) { workbench.complete(ids) }
+            // Off when every task picked is done, whose date can't change.
+            let schedules = workbench.canSchedule(workbench.tasks(ids))
             barButton("Today", icon: "calendar", key: "T", fit: fit) { workbench.schedule(ids, offset: 0) }
+                .disabled(!schedules)
+                .opacity(schedules ? 1 : 0.4)
             barButton("Tomorrow", icon: "sun.horizon", key: "M", fit: fit) { workbench.schedule(ids, offset: 1) }
+                .disabled(!schedules)
+                .opacity(schedules ? 1 : 0.4)
             barButton("Plan", icon: "calendar.badge.clock", key: "P", fit: fit) { workbench.plan(ids) }
             barButton("Flag", icon: "flag", key: "F", fit: fit) { workbench.star(ids) }
             barButton("Trash", icon: "trash", key: "⌫", hover: Color.white.opacity(0.14), fit: fit) {

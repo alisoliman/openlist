@@ -14,11 +14,22 @@ struct OLCaptureButton: UIViewRepresentable {
 
     func makeUIView(context: Context) -> CaptureControl { CaptureControl() }
 
+    /// What the + does, for VoiceOver: holding it to say a task and
+    /// dragging it to place one only where it does them (the iPad's + only
+    /// listens).
+    static func hint(says: Bool, drags: Bool) -> String {
+        switch (says, drags) {
+        case (false, _): "Opens a new task with the keyboard."
+        case (true, false): "Tap to type a new task. Touch and hold, then let go, to say one."
+        case (true, true):
+            "Tap to type a new task. Touch and hold, then let go, to say one; hold and drag to add it where you let go."
+        }
+    }
+
     func updateUIView(_ control: CaptureControl, context: Context) {
         control.accessibilityLabel = label
         control.accessibilityIdentifier = "dock.capture"
-        control.accessibilityHint = sayTasks == nil ? "Opens a new task with the keyboard." :
-            "Tap to type a new task. Touch and hold, then let go, to say one; hold and drag to add it where you let go."
+        control.accessibilityHint = Self.hint(says: sayTasks != nil, drags: drag != nil)
         control.pressing = { isPressed = $0 }
         control.drag = drag
         control.perform = { action in

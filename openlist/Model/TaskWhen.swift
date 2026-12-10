@@ -201,10 +201,9 @@ nonisolated struct TaskWhen: Hashable, Sendable {
     }
 }
 
-/// A task's deadline (`Block.deadline`): a day, separate from when it's
-/// planned, and the only thing in a row that turns red.
-/// A deadline, apart from the day a task is planned for: always drawn in
-/// red, the one red a row has, however far off it is (MacList's "Due Mon").
+/// A task's deadline (`Block.deadline`): a day, apart from the day a task
+/// is planned for, always drawn in red, the one red a row has, however far
+/// off it is (MacList's "Due Mon").
 nonisolated enum TaskDeadline {
     /// "Due today", "Due tomorrow", "Due yesterday", "Due Mon" for a day in
     /// the coming week, else "Due 14 Dec" (with the year when it isn't this one).

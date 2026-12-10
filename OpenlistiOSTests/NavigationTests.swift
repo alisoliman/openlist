@@ -167,11 +167,6 @@ struct NavigationTests {
         navigator.pop()
         navigator.pop()
         #expect(navigator.showsDock)
-        let token = UUID()
-        navigator.hidesDock(true, for: token)
-        #expect(!navigator.showsDock)
-        navigator.hidesDock(false, for: token)
-        #expect(navigator.showsDock)
     }
 
     /// Beside the iPad's sidebar Settings is the phone's sheet, from Today's

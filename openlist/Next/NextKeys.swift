@@ -683,6 +683,8 @@ final class NextKeyHandler {
             workbench.trash(ids)
             return true
         }
+        // A date key on done tasks alone says why it does nothing.
+        if ["t", "m", "d"].contains(chars), workbench.refusesDates(ids) { return true }
         switch chars {
         case "e": workbench.complete(ids)
         case "t": workbench.schedule(ids, offset: 0)

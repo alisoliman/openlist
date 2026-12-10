@@ -42,13 +42,6 @@ final class PaperAppearanceUITests: XCTestCase {
                 XCTAssertEqual(app.frame.maxY - start.frame.maxY, 34, accuracy: 2,
                                "The task's foot stands 34 points above the screen's edge, as PhoneTask draws it")
             }
-            if route == "lists" {
-                app.showListsView(tasks: true)
-                XCTAssertTrue(app.buttons["lists.filter"].waitForExistence(timeout: 5))
-                XCTAssertTrue(app.buttons["lists.filter"].isHittable)
-                snapshot(app, "paper-light-lists-tasks")
-                app.showListsView(tasks: false)
-            }
             if route == "settings" {
                 app.openSwipeSettings()
                 reveal(app.buttons["settings.swipe.right"], in: app)
@@ -66,12 +59,6 @@ final class PaperAppearanceUITests: XCTestCase {
                                 ("calendar", "calendar"), ("task:Book the ryokan", "taskDetail"), ("settings", "settings")] {
             open(route, screen: screen, in: app)
             snapshot(app, "paper-dark-\(screen)")
-            if route == "lists" {
-                app.showListsView(tasks: true)
-                XCTAssertTrue(app.buttons["lists.filter"].waitForExistence(timeout: 5))
-                XCTAssertTrue(app.buttons["lists.filter"].isHittable)
-                snapshot(app, "paper-dark-lists-tasks")
-            }
         }
         app.buttons["settings.done"].tap()
         app.waitForScreenToClose("screen.settings")
@@ -123,16 +110,7 @@ final class PaperAppearanceUITests: XCTestCase {
             open(route, screen: screen, in: app)
             snapshot(app, "paper-xxxl-\(name)")
             if route == "lists" {
-                assertHorizontallyContained(app.buttons["lists.more"], in: app)
-                app.showListsView(tasks: true)
-                XCTAssertTrue(app.buttons["lists.filter"].waitForExistence(timeout: 5))
-                let filter = app.buttons["lists.filter"]
-                reveal(filter, in: app)
-                assertHorizontallyContained(filter, in: app)
-                snapshot(app, "paper-xxxl-lists-tasks")
-                filter.tap()
-                XCTAssertTrue(app.buttons["lists.filter.all"].waitForExistence(timeout: 5))
-                app.buttons["lists.filter.all"].tap()
+                assertHorizontallyContained(app.buttons["lists.new"], in: app)
             }
             if route == "task:Book the ryokan" {
                 let start = app.buttons["detail.start"]
@@ -200,7 +178,7 @@ final class PaperAppearanceUITests: XCTestCase {
         app.waitForScreen("screen.\(screen)", timeout: 45)
         if route == "today" {
             // The day's share done is the dock's Today ring's value.
-            let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '15% done'"),
+            let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '18% done'"),
                                                     object: app.dock("today"))
             let seeded = XCTWaiter().wait(for: [counted], timeout: 10) == .completed
             if !seeded { snapshot(app, "paper-invalid-fixture-launch") }

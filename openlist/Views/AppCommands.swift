@@ -27,6 +27,9 @@ struct AppCommands: Commands {
         let reopens = !tasks.isEmpty && tasks.allSatisfy(env.workbench.isDoneOrClosing)
         let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
         let plans = env.workbench.canPlan(tasks)
+        // A done task has no date to change: the date items are off when
+        // every target is done, as the date panel refuses them.
+        let schedules = env.workbench.canSchedule(tasks)
         // What acts on the window stands down over an open capture, as the
         // design's keys do, rather than close it and drop the draft or change
         // the page under it: Settings…, New List and New Section, Export,
@@ -215,18 +218,18 @@ struct AppCommands: Commands {
 
             Button("Due Today") { env.send(.setDueToday) }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
-                .disabled(targets.isEmpty)
+                .disabled(!schedules)
             Button("Due Tonight") { act { env.workbench.scheduleTonight($0) } }
-                .disabled(targets.isEmpty)
+                .disabled(!schedules)
             Button("Due Tomorrow") { act { env.workbench.schedule($0, offset: 1) } }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
-                .disabled(targets.isEmpty)
+                .disabled(!schedules)
             Button("Add Due Date…") { env.send(.pickDueDate) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
-                .disabled(single == nil)
+                .disabled(single == nil || !schedules)
             Button("Clear Due Date") { env.send(.clearDueDate) }
                 .keyboardShortcut("d", modifiers: [.command, .option, .shift])
-                .disabled(targets.isEmpty)
+                .disabled(!schedules)
 
             Divider()
 

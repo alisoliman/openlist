@@ -69,6 +69,15 @@ final class PhoneNavigator {
     /// link, a notification, a cover), so a screen's own sheet closes too
     /// rather than staying over a page that changed under it.
     private(set) var arrivals = 0
+    /// Find landed on from elsewhere (a label in Settings › Labels, a link,
+    /// the iPad's sidebar), each time: a Find page already on its query
+    /// starts over from it, rather than keeping what was edited there.
+    private(set) var findArrival = FindArrival(query: "", count: 0)
+
+    struct FindArrival: Equatable {
+        let query: String
+        let count: Int
+    }
     /// Each tab's request to scroll its root page to the top, as tapping the
     /// tab on show at its root asks.
     private(set) var scrollsToTop: [PhoneTab: Int] = [:]
@@ -81,9 +90,6 @@ final class PhoneNavigator {
     /// The system Inbox, first in Lists. Set once the store is ready
     /// and again after every sync: another device's Inbox can win the merge.
     var inboxListID: UUID?
-    /// Screens that take the dock's place while they're up, such as Select's
-    /// bulk bar. See `hidesDock(_:)`.
-    private(set) var dockHiders: Set<UUID> = []
     /// Whether the window shows the iPad's sidebar (`PadWorkspace`), where
     /// Capture is a popover from the + and Triage the Inbox's page. The
     /// shell keeps it current with `layoutChanged(usesSidebar:)`.
@@ -191,21 +197,23 @@ final class PhoneNavigator {
         return topRoute ?? tabRoot
     }
 
-    /// Task detail carries its own action dock, and Select its bulk bar. A
-    /// task's History, a page inside the task, goes without the dock as its
-    /// task does, so the dock doesn't come and go between the two.
+    /// Task detail carries its own action dock. A task's History, a page
+    /// inside the task, goes without the dock as its task does, so the dock
+    /// doesn't come and go between the two. A page's selection puts its
+    /// select bar in the dock's place too (`PhoneSelection`), which the
+    /// shells read from the selection.
     var showsDock: Bool {
         switch topRoute {
-        case .taskDetail, .taskHistory: return false
-        default: return dockHiders.isEmpty
+        case .taskDetail, .taskHistory: false
+        default: true
         }
     }
 
     /// Whether the screen on show has its own bar where the dock would be:
-    /// Task detail's actions, Select's bulk bar. The tray rises above it.
+    /// Task detail's actions. The tray rises above it.
     var showsScreenBar: Bool {
         if case .taskDetail = topRoute { return true }
-        return !dockHiders.isEmpty
+        return false
     }
 
     /// What the dock's + adds for the place on show: a task in the open
@@ -411,6 +419,7 @@ final class PhoneNavigator {
             dismissModals()
             tab = route.home
             setPath([route], for: tab)
+            if case let .find(query) = route { findArrival = FindArrival(query: query, count: findArrival.count + 1) }
         case let .triage(mode):
             triageMode = mode
             if usesSidebar { return showTriageInDetail(mode) }
@@ -445,35 +454,60 @@ final class PhoneNavigator {
     }
 
     /// Listens for a task (`PhoneVoice`): over Capture when it's up, which
-    /// takes it from there, else on its own page.
+    /// takes it from there, else on its own page, unless something else is
+    /// presented.
     func openVoice(_ request: CaptureRequest) {
         if case let .capture(current) = sheet {
             captureListenRequestID = current.id
             return
         }
-        guard sheet == nil, cover == nil else { return }
+        guard !presents else { return }
         lift = nil
         search = nil
         voice = request
     }
 
-    /// Opens search over the page on show (`PhoneSearch`).
+    /// Opens search over the page on show (`PhoneSearch`), unless something
+    /// is presented. Beside the iPad's sidebar, which has a Search of its
+    /// own, the sidebar's: the Find page, with what's asked for typed in it.
     func openSearch(query: String = "", filter: SearchFilter = .all) {
-        guard sheet == nil, cover == nil else { return }
+        guard !presents else { return }
+        if usesSidebar { return show(.find(Self.findQuery(query, filter: filter))) }
         lift = nil
         search = SearchRequest(query: query, filter: filter)
     }
 
-    /// Opens the date sheet on `ids`, unless a sheet or cover is up.
+    /// Search's words and filter as Find's query: Done is its "done" word;
+    /// Find has no Notes, and All and Open are what it finds anyway.
+    static func findQuery(_ query: String, filter: SearchFilter) -> String {
+        guard filter == .done else { return query }
+        return query.isEmpty ? "done" : "\(query) done"
+    }
+
+    /// Opens the date sheet on `ids`, unless something is presented.
     func openDateSheet(_ ids: [UUID], fromSelection: Bool = false) {
-        guard !ids.isEmpty, sheet == nil, cover == nil, dateSheet == nil else { return }
+        guard !ids.isEmpty, !presents else { return }
         dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection)
     }
 
+    /// Something is presented from the root: a sheet, a cover, the date
+    /// sheet, Voice, or the lifted row's list picker. Another can't present
+    /// over it.
+    private var presents: Bool {
+        sheet != nil || cover != nil || dateSheet != nil || voice != nil || liftMovesTaskID != nil
+    }
+
+    /// Whether a held row can lift: nothing is presented and Search isn't
+    /// up, under any of which the lift, drawn over the window, couldn't be
+    /// seen or put down.
+    var canLift: Bool { !presents && search == nil }
+
     /// One of the page's own layers is up (the date sheet, Voice, Search, a
-    /// lifted row): its keys and taps come first, so the iPad's keys and
-    /// shortcuts stand back.
-    var layerIsUp: Bool { dateSheet != nil || voice != nil || search != nil || lift != nil }
+    /// lifted row or its list picker): its keys and taps come first, so the
+    /// iPad's keys and shortcuts stand back.
+    var layerIsUp: Bool {
+        dateSheet != nil || voice != nil || search != nil || lift != nil || liftMovesTaskID != nil
+    }
 
     /// Something the navigator doesn't own came over the window, or went.
     func windowCovered(_ covered: Bool) {
@@ -493,13 +527,9 @@ final class PhoneNavigator {
         liftMovesTaskID = nil
         search = nil
         voice = nil
+        // Settings' own stack goes with its sheet, so it opens at its root.
+        settingsPath = []
         arrivals += 1
-    }
-
-    /// Hides the dock while `token`'s screen is up (Select mode's bulk bar);
-    /// pass false to show it again.
-    func hidesDock(_ hidden: Bool, for token: UUID) {
-        if hidden { dockHiders.insert(token) } else { dockHiders.remove(token) }
     }
 
     /// `route` on top of `path`; a screen already in it is gone back to
@@ -545,11 +575,12 @@ final class PhoneNavigator {
         pendingModal?.cancel()
         pendingModal = nil
         arrivals += 1
-        guard sheet != nil || cover != nil || dateSheet != nil || voice != nil else { return present(self) }
+        guard presents else { return present(self) }
         sheet = nil
         cover = nil
         dateSheet = nil
         voice = nil
+        liftMovesTaskID = nil
         pendingModal = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled, let self else { return }

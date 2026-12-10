@@ -21,6 +21,9 @@ struct CompletionTaskState: Equatable {
     var reminderAt: Date?
     var selectedForDay: Date?
     var deferredUntil: Date?
+    /// Reopening a done task that was given a repeat without a date dates it
+    /// today and ends its Someday (`Store.reopen`); Undo puts that back too.
+    var somedayChosen: Bool
 
     init(_ task: Block) {
         id = task.id
@@ -32,6 +35,7 @@ struct CompletionTaskState: Equatable {
         reminderAt = task.reminderAt
         selectedForDay = task.selectedForDay
         deferredUntil = task.deferredUntil
+        somedayChosen = task.somedayChosen
     }
 
     func apply(to task: Block, replacing source: Self) {
@@ -43,6 +47,7 @@ struct CompletionTaskState: Equatable {
         if reminderAt != source.reminderAt, task.reminderAt == source.reminderAt { task.reminderAt = reminderAt }
         if selectedForDay != source.selectedForDay, task.selectedForDay == source.selectedForDay { task.selectedForDay = selectedForDay }
         if deferredUntil != source.deferredUntil, task.deferredUntil == source.deferredUntil { task.deferredUntil = deferredUntil }
+        if somedayChosen != source.somedayChosen, task.somedayChosen == source.somedayChosen { task.somedayChosen = somedayChosen }
         task.touch()
     }
 }

@@ -8,37 +8,33 @@ import SwiftUI
 /// Lists as the 2030 canvas draws them (`PhoneLists`): the Inbox first, its
 /// captures to file, then each list as a tile of its progress ring in its
 /// colour over its name, two to a row, and under them Someday and Done.
-/// ⋯ holds the rest: every task across the lists, labels, archived
-/// lists and Settings; + makes a list.
+/// The bar has only + (a new list), as drawn: Settings is Today's ⋯,
+/// labels are in Settings › Labels, pulling the page down searches (its
+/// Open filter, nothing typed, lists every open task), and archived lists
+/// end the Done chip's page.
 struct ListsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @State private var namesList = false
     @State private var newName = ""
-    @State private var showsArchived = false
-    @AppStorage("phone.lists.view", store: ReviewSession.defaults) private var mode: ListsViewMode = .cards
-    @State private var selectedLists: Set<UUID> = []
-    /// An iPad's sidebar, which has Settings in it.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let navigator = env.navigator
         let lists = library.lists.filter { !$0.isSystemInbox && library.hierarchy.parent(of: $0.id) == nil }
-        let archived = library.archivedRoots
         let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: env.now).count
         OLScreen(identifier: PhoneRoute.lists.screenIdentifier, mode: .utility) {
             OLPageBar {
-                options(archived: archived)
                 OLRoundButton("plus", label: "New list", identifier: "lists.new") {
                     newName = ""
                     namesList = true
                 }
             }
             OLPageTitle("Lists")
+                // Pulling the page down searches; VoiceOver has it here.
+                .accessibilityAction(named: "Search") { navigator.openSearch() }
         } content: {
-            if mode == .tasks {
-                ListsTasksView(selectedLists: $selectedLists)
-            } else if env.awaitsFirstImport(library) {
+            if env.awaitsFirstImport(library) {
                 OLLoadingState("Getting your lists from iCloud…")
                     .padding(.top, 60)
             } else {
@@ -54,19 +50,12 @@ struct ListsScreen: View {
                 HStack(spacing: 8) {
                     OLChipLink(title: "Someday", symbol: "moon") { navigator.open(.find(Self.somedayQuery)) }
                         .accessibilityIdentifier("lists.someday")
-                    OLChipLink(title: "Done", symbol: "checkmark") { navigator.open(.find("done")) }
+                    // What's done, and at its end the archived lists.
+                    OLChipLink(title: "Done", symbol: "checkmark") { navigator.open(.find(Self.doneQuery)) }
                         .accessibilityIdentifier("lists.done")
                 }
                 .padding(.horizontal, OLMetrics.contentInset)
                 .padding(.top, 14)
-                if !archived.isEmpty, showsArchived {
-                    OLQuietHeader("Archived")
-                        .padding(.top, 20)
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(archived) { list in card(list) }
-                    }
-                    .padding(.top, 8)
-                }
             }
         }
         .olPullToSearch { navigator.openSearch() }
@@ -84,39 +73,8 @@ struct ListsScreen: View {
 
     /// Someday's tasks: Find's "someday" (`Block.isSomeday`).
     static let somedayQuery = "someday"
-
-    /// Lists' ⋯: the view, labels, archived lists and Settings. Pulling the
-    /// page down searches (`PhoneSearch`).
-    private func options(archived: [TaskList]) -> some View {
-        let navigator = env.navigator
-        return Menu {
-            Button("Search", systemImage: "magnifyingglass") { navigator.openSearch() }
-                .accessibilityIdentifier("lists.search")
-            Picker("View", selection: $mode) {
-                Label("Lists", systemImage: "square.grid.2x2").tag(ListsViewMode.cards)
-                Label("All tasks", systemImage: "checklist").tag(ListsViewMode.tasks)
-            }
-            if !library.labels.isEmpty {
-                let query = library.findQuery
-                Menu("Labels", systemImage: "tag") {
-                    ForEach(library.labels) { label in
-                        let key = query.key(for: label)
-                        Button(key) { navigator.open(.find(key)) }
-                    }
-                }
-            }
-            if !archived.isEmpty {
-                Toggle("Show archived", systemImage: "archivebox", isOn: $showsArchived)
-            }
-            Divider()
-            Button("Settings", systemImage: "gearshape") { navigator.open(.settings) }
-        } label: {
-            OLRoundGlyph(symbol: "ellipsis")
-        }
-        .buttonStyle(OLPressStyle())
-        .accessibilityLabel("More")
-        .accessibilityIdentifier("lists.more")
-    }
+    /// What's done: Find's "done", whose page ends with the archived lists.
+    static let doneQuery = "done"
 
     private func card(_ list: TaskList) -> some View {
         let figures = library.figures(for: list, now: env.now, calendar: env.settings.calendar)
@@ -125,25 +83,6 @@ struct ListsScreen: View {
                               value: library.cardDetail(for: list)) { env.navigator.open(.list(list.id)) }
             .contextMenu { ListMenuItems(list: list) }
             .accessibilityIdentifier("lists.list.\(list.id.uuidString)")
-    }
-
-    /// The summary with each "·" part kept whole, so a large text size
-    /// wraps it between parts ("6 in Inbox"), never inside one.
-    static func unbroken(_ summary: String) -> String {
-        summary.components(separatedBy: " · ")
-            .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
-            .joined(separator: " · ")
-    }
-
-    /// "25 open · 19 in lists · 6 in Inbox": one sentence for both views, so
-    /// the cards (the lists) and the Tasks view (the Inbox too) never seem to
-    /// disagree. Nil for a library with nothing in it yet.
-    static func summary(open: Int, inbox: Int, hasLists: Bool) -> String? {
-        guard hasLists || open > 0 else { return nil }
-        if open == 0 { return "Nothing open" }
-        if inbox == 0 { return "\(open) open" }
-        if inbox == open { return "\(open) open, all in Inbox" }
-        return "\(open) open · \(open - inbox) in lists · \(inbox) in Inbox"
     }
 }
 

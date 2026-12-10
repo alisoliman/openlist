@@ -11,6 +11,8 @@ import SwiftUI
 /// their calendar's bar (folded on a busy day, `TodayEvents`), "3 to file" when the Inbox has captures, Up next
 /// with ▶ to start focus, the day's tasks straight on the page with a
 /// hairline between them, a quiet Tonight, and Done today folded at the end.
+/// Beside the iPad's sidebar (`Pad`), as the Mac's (`Main`), what's done
+/// today stays struck through where it was instead, with no fold.
 struct TodayScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -41,6 +43,88 @@ struct TodayScreen: View {
     }
 }
 
+extension TodayScreen {
+    /// The iPad's run (`Pad`, as the Mac's `Main`): the day's rows with
+    /// those done today struck through where they were, each placed as if
+    /// it were still open (its day, its time, Tonight's), and any done
+    /// today that was never one of the day's after the run, in the order
+    /// they were done.
+    static func doneInPlace(outline: [BlockRow], agenda: TodayAgenda, day: Date, now: Date, calendar: Calendar,
+                            closing: Set<UUID>, slots: [UUID: Date], excluding: UUID?,
+                            waiting: Set<UUID>) -> (main: [BlockRow], tonight: [BlockRow]) {
+        let done = agenda.doneToday.map(\.id)
+        // A task kept in place reads as one still dwelling.
+        let placed = TodayAgenda(tasks: outline.map(\.block), on: day, now: now, calendar: calendar,
+                                 closing: closing.union(done), order: .schedule, time: { slots[$0.id] })
+        let ofTheDay = placed.overdue + placed.due + placed.planned
+        let onDay = Set((ofTheDay + placed.tonight).map(\.id))
+        let after = agenda.doneToday.filter { !onDay.contains($0.id) }.reversed()
+        let main = TodayPage.rows(ofTheDay + after, in: outline, excluding: excluding).filter { !waiting.contains($0.id) }
+        return (main, TodayPage.rows(placed.tonight, in: outline, excluding: excluding))
+    }
+
+    /// The page's rows under their lists, as Group by list shows them: each
+    /// list once, where its first row comes, its rows in their order; a
+    /// repeat finished today (`saved`, kept in place beside the iPad's
+    /// sidebar) under the list it was done in, after that list's rows, or
+    /// under its own after them all.
+    static func listGroups(_ rows: [BlockRow], saved: [ActivityCompletion] = []) -> [TodayListGroup] {
+        let items = rows.map(TodayPageRow.task) + saved.map(TodayPageRow.saved)
+        var groups: [TodayListGroup] = []
+        var index: [UUID?: Int] = [:]
+        for item in items {
+            if let at = index[item.listID] {
+                groups[at].rows.append(item)
+            } else {
+                index[item.listID] = groups.count
+                groups.append(TodayListGroup(listID: item.listID, rows: [item]))
+            }
+        }
+        return groups
+    }
+}
+
+/// A row of Today: a task's, or a repeat finished today and gone on to its
+/// next day, kept on the page beside the iPad's sidebar (`Pad`).
+enum TodayPageRow: Identifiable {
+    case task(BlockRow)
+    case saved(ActivityCompletion)
+
+    enum ID: Hashable {
+        case task(UUID)
+        case saved(UUID)
+    }
+
+    var id: ID {
+        switch self {
+        case let .task(row): .task(row.id)
+        case let .saved(completion): .saved(completion.id)
+        }
+    }
+
+    var depth: Int {
+        switch self {
+        case let .task(row): row.depth
+        case .saved: 0
+        }
+    }
+
+    /// The list it's in, or was done in.
+    var listID: UUID? {
+        switch self {
+        case let .task(row): row.block.listID
+        case let .saved(completion): completion.listID
+        }
+    }
+}
+
+/// One list's rows on Today grouped by list.
+struct TodayListGroup: Identifiable {
+    let listID: UUID?
+    var rows: [TodayPageRow]
+    var id: UUID? { listID }
+}
+
 private struct TodayPage: View {
     let outline: [BlockRow]
     let parents: [UUID: Block]
@@ -54,6 +138,9 @@ private struct TodayPage: View {
     @State private var completionHistory = ActivityHeatmapCache()
     @State private var completionHistoryUnreadable = false
     @State private var showsDone = false
+    /// Beside the iPad's sidebar, whether what's done today stays on show
+    /// where it was, struck through (`Pad`); View options' Show done.
+    @AppStorage("today.pad.showsDone", store: ReviewSession.defaults) private var padShowsDone = true
     @AppStorage("today.groupsByList", store: ReviewSession.defaults) private var groupsByList = false
     @AppStorage(TodayEvents.showsKey, store: ReviewSession.defaults) private var showsEvents = true
     /// The morning prompt (`MorningCard`): the day it was last settled, its
@@ -89,11 +176,22 @@ private struct TodayPage: View {
         let open = Self.rows(agenda.overdue + agenda.due + agenda.planned, in: outline, excluding: next?.taskID)
             .filter { !waiting.contains($0.id) }
         let tonight = Self.rows(agenda.tonight, in: outline, excluding: next?.taskID)
+        // What the page draws: the open rows; beside the iPad's sidebar,
+        // with what's done today among them (`Pad`).
+        let inPlace = showsWorkspaceToolbar
+        let run = inPlace && padShowsDone
+            ? TodayScreen.doneInPlace(outline: outline, agenda: agenda, day: day, now: now, calendar: calendar,
+                               closing: env.actions.closing, slots: slots, excluding: next?.taskID, waiting: waiting)
+            : (main: open, tonight: tonight)
         // Hidden from ⋯ or Settings, none show.
         let events = showsEvents ? schedule.items.filter { $0.kind == .meeting && $0.meeting?.isAllDayHold != true } : []
         let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: now).count
         let historyDay = completionHistory.heatmap?.days.first { $0.id == day }
         let additional = agenda.additionalCompletions(in: historyDay)
+        // Beside the sidebar, a repeat finished today (gone on to its next
+        // day) stays on the page too, after the run, drawn as its done rows
+        // are and, grouped, under its list.
+        let saved = inPlace && padShowsDone ? additional : []
         let completedCount = rows.doneToday.count + additional.count
         let historyWindow = HistoryWindow(today: day, calendar: calendar, weeks: 12)
         // Nothing left on the page: no rows, no Tonight, nothing up next, and
@@ -147,10 +245,14 @@ private struct TodayPage: View {
                 }
                 .padding(.top, 20)
             }
-            if !open.isEmpty {
-                taskRows(open, slots: slots, day: day, lined: true)
-                    .padding(.top, next == nil ? 18 : 16)
-            } else if clear && !first && !loading {
+            // The run's own gap under what's above it.
+            let runGap: CGFloat = next == nil ? 18 : 16
+            if !run.main.isEmpty {
+                taskRows(run.main, saved: saved, slots: slots, day: day, lined: true)
+                    .padding(.top, runGap)
+            }
+            let saysClear = run.main.isEmpty && clear && !first && !loading
+            if saysClear {
                 Text(completedCount > 0 ? "All done for today." : "Nothing planned for today.")
                     .font(OLFont.note)
                     .foregroundStyle(OL.muted)
@@ -158,14 +260,20 @@ private struct TodayPage: View {
                     .padding(.top, 20)
                     .accessibilityIdentifier("today.clear")
             }
-            if !tonight.isEmpty {
+            // With no run, the finished repeats are the run: under the
+            // day's message, or where the run would start.
+            if run.main.isEmpty, !saved.isEmpty {
+                taskRows([], saved: saved, slots: slots, day: day, lined: true)
+                    .padding(.top, saysClear ? 12 : runGap)
+            }
+            if !run.tonight.isEmpty {
                 OLQuietHeader("Tonight", symbol: "moon")
                     .padding(.top, 14)
                     .accessibilityIdentifier("today.tonight")
-                taskRows(tonight, slots: slots, day: day, lined: true, linesFirst: false)
+                taskRows(run.tonight, slots: slots, day: day, lined: true, linesFirst: false)
                     .padding(.top, 2)
             }
-            if completedCount > 0 {
+            if completedCount > 0, !inPlace {
                 TodayCompletedSection(rows: rows.doneToday, additional: additional, day: day,
                                       isExpanded: $showsDone, subtitle: subtitle(for:visibleIDs:))
                     .padding(.top, 2)
@@ -177,6 +285,14 @@ private struct TodayPage: View {
             }
         }
         .environment(\.olRowDensity, .today)
+        // A row coming or going moves the whole page in one animation: the
+        // sections under its run (Tonight, Done today) close up in step
+        // with the rows inside it, never ahead of them, so nothing is drawn
+        // over anything (PLAN.md, "Lists never jump").
+        .animation(style.fading(OLStyle.snappy),
+                   value: (run.main + run.tonight + rows.doneToday).map(\.id) + additional.map(\.id))
+        // Beside the sidebar a row done stays where it was (`Pad`).
+        .environment(\.olDoneStaysInPlace, inPlace && padShowsDone)
         .olSelectionScope(PhoneRoute.today.screenIdentifier)
         .olPullToSearch { navigator.openSearch() }
         // Rows ticked, moved or trashed while selected leave the selection.
@@ -229,7 +345,7 @@ private struct TodayPage: View {
         return Menu {
             Section("View options") {
                 Toggle("Group by list", systemImage: "square.stack", isOn: $groupsByList)
-                Toggle("Show done", systemImage: "checkmark.circle", isOn: $showsDone)
+                Toggle("Show done", systemImage: "checkmark.circle", isOn: showsWorkspaceToolbar ? $padShowsDone : $showsDone)
                 // The page closes or opens round them as the menu goes.
                 Toggle("Show events", systemImage: "calendar",
                        isOn: $showsEvents.animation(style.fading(OLStyle.smooth)))
@@ -257,42 +373,56 @@ private struct TodayPage: View {
     }
 
     /// The day's rows, straight on the page, or under their lists' names
-    /// when grouped.
-    @ViewBuilder private func taskRows(_ rows: [BlockRow], slots: [UUID: Date], day: Date, lined: Bool,
-                                       linesFirst: Bool = true) -> some View {
+    /// when grouped; then `saved`, the repeats finished today kept in place
+    /// beside the iPad's sidebar, each drawn as a done row and, grouped,
+    /// under the list it was done in.
+    @ViewBuilder private func taskRows(_ rows: [BlockRow], saved: [ActivityCompletion] = [], slots: [UUID: Date],
+                                       day: Date, lined: Bool, linesFirst: Bool = true) -> some View {
         let visibleIDs = Set(rows.lazy.map(\.id))
         if groupsByList {
-            let groups = Dictionary(grouping: rows) { $0.block.listID }
-            let order = rows.map(\.block.listID).reduce(into: [UUID?]()) { if !$0.contains($1) { $0.append($1) } }
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(order, id: \.self) { listID in
+                ForEach(TodayScreen.listGroups(rows, saved: saved)) { group in
                     VStack(alignment: .leading, spacing: 2) {
-                        OLQuietHeader(library.list(listID)?.displayTitle ?? "Inbox")
-                        rowStack(groups[listID] ?? [], visibleIDs: visibleIDs, slots: slots, day: day, lined: lined,
+                        OLQuietHeader(groupTitle(group))
+                        rowStack(group.rows, visibleIDs: visibleIDs, slots: slots, day: day, lined: lined,
                                  linesFirst: linesFirst)
                     }
                 }
             }
         } else {
-            rowStack(rows, visibleIDs: visibleIDs, slots: slots, day: day, lined: lined, linesFirst: linesFirst)
+            rowStack(rows.map(TodayPageRow.task) + saved.map(TodayPageRow.saved), visibleIDs: visibleIDs, slots: slots,
+                     day: day, lined: lined, linesFirst: linesFirst)
         }
     }
 
-    private func rowStack(_ rows: [BlockRow], visibleIDs: Set<UUID>, slots: [UUID: Date], day: Date, lined: Bool,
+    /// A group's list, by name; one gone since a repeat was done in it, by
+    /// the name it had then.
+    private func groupTitle(_ group: TodayListGroup) -> String {
+        if let list = library.list(group.listID) { return list.displayTitle }
+        for case let .saved(completion) in group.rows where !completion.listTitle.isEmpty { return completion.listTitle }
+        return "Inbox"
+    }
+
+    private func rowStack(_ rows: [TodayPageRow], visibleIDs: Set<UUID>, slots: [UUID: Date], day: Date, lined: Bool,
                           linesFirst: Bool) -> some View {
         let firstID = rows.first?.id
-        return OLPageRows(rows, lined: lined, depth: \.depth) { row, separator in
-            let task = row.block
-            PhoneTaskRow(task: task, context: .today, depth: row.depth,
-                         subtitle: subtitle(for: task, visibleIDs: visibleIDs),
-                         separator: !linesFirst && row.id == firstID ? .none : separator,
-                         slot: slots[task.id], agendaDay: day)
-                // A leftover moved from the morning card travels here from its title.
-                .modifier(MorningTravel(id: task.id, namespace: morningTitles, isOn: movingFromMorning.contains(task.id)))
+        return OLPageRows(rows, lined: lined, depth: \.depth) { item, separator in
+            let separator = !linesFirst && item.id == firstID ? OLSeparator.none : separator
+            switch item {
+            case let .task(row):
+                let task = row.block
+                // One done where it was says nothing of when (`Pad`).
+                PhoneTaskRow(task: task, context: .today, depth: row.depth,
+                             subtitle: subtitle(for: task, visibleIDs: visibleIDs), separator: separator,
+                             slot: slots[task.id], agendaDay: day, showsCompletion: false)
+                    // A leftover moved from the morning card travels here from its title.
+                    .modifier(MorningTravel(id: task.id, namespace: morningTitles,
+                                            isOn: movingFromMorning.contains(task.id)))
+            case let .saved(completion):
+                // As the done rows around it: its title alone, struck through.
+                TodaySavedCompletionRow(completion: completion, separator: separator, showsDetail: false)
+            }
         }
-        // Moved as one when the page shifts, so the due menus drawn over
-        // the rows move with them.
-        .geometryGroup()
     }
 
     /// `tasks`' rows from the outline, once each and in `tasks`' order, all
@@ -381,8 +511,12 @@ private struct MorningTravel: ViewModifier {
     let namespace: Namespace.ID
     let isOn: Bool
 
+    /// Always a source: off its travel, under an ID of its own, which no
+    /// other view takes geometry from, so it's laid out freely. (As a
+    /// geometry-taking view with nothing to match, it stayed where it had
+    /// been: a gap the dragged + opened didn't push the rows under it.)
     func body(content: Content) -> some View {
         content.matchedGeometryEffect(id: isOn ? AnyHashable(id) : AnyHashable("row-\(id)"), in: namespace,
-                                      properties: .position, anchor: .leading, isSource: isOn)
+                                      properties: .position, anchor: .leading, isSource: true)
     }
 }

@@ -46,7 +46,7 @@ extension Workbench {
     /// Opens the date panel on `ids`, hanging from `anchor`.
     func openDatePanel(_ ids: [UUID], anchor: String, byKey: Bool = false, hangsFromRow: Bool = true) {
         // A done task has no date to change, and no deadline.
-        let ids = tasks(ids).filter { $0.isTask && !$0.isCompleted }.map(\.id)
+        let ids = tasks(ids).filter(Self.isSchedulable).map(\.id)
         guard !ids.isEmpty else { return }
         NXDocumentEditing.end()
         datePanelAnchor = nil

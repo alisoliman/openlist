@@ -43,7 +43,8 @@ struct NXTodayModel {
     var rowIDs: [UUID] { (lines + tonight).map(\.id) }
 
     /// Today from the model (`TodayTasks`): every open task planned for
-    /// today or an earlier day, or selected for today, in the lists' order;
+    /// today or an earlier day, selected for today, or with a deadline today
+    /// or earlier, in the lists' order;
     /// Tonight's apart; what's done today struck through where it was (a task
     /// never on Today, done elsewhere, after the run). A subtask sits under
     /// a task of the same section above it.
@@ -56,9 +57,7 @@ struct NXTodayModel {
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let start = calendar.startOfDay(for: now)
         func wasOnToday(_ task: Block) -> Bool {
-            guard !task.isSomeday else { return false }
-            if let due = task.dueDate, calendar.startOfDay(for: due) <= start { return true }
-            return task.isPlanned(on: now, calendar: calendar)
+            TodayTasks.belongsOnToday(task, today: start, now: now, calendar: calendar)
         }
         var main = today.main, tonight = today.tonight, after: [Block] = []
         if !hidesDone {

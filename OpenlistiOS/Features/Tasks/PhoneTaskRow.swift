@@ -48,6 +48,9 @@ struct PhoneTaskRow: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olOpenTaskID) private var openTaskID
     @Environment(\.olSelectionScope) private var selectionScope
+    /// A page of the iPad's main column, which words a deadline as the Mac
+    /// does (`Pad`'s "Due today").
+    @Environment(\.olPadMetrics) private var isPadPage
 
     var body: some View {
         let actions = env.actions
@@ -56,7 +59,8 @@ struct PhoneTaskRow: View {
         let isOpen = openTaskID == task.id
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
-                            showsDueToday: showsDueToday, showsStar: false, now: env.now, calendar: env.settings.calendar)
+                            showsDueToday: showsDueToday, showsStar: false, spellsDeadline: isPadPage,
+                            now: env.now, calendar: env.settings.calendar)
         // The list's glyph beside its name, as the Mac's rows wear it; not
         // beside Today's "Subtask of …", which names a task.
         let list = subtitle == nil ? nil : library.list(task.listID)
@@ -137,14 +141,18 @@ struct PhoneTaskRow: View {
     /// The one value at a row's end. `showsStar`: an undated starred task
     /// on a list's page gives its star here, for a row that doesn't mark it
     /// itself (`OLTaskChipRow`'s `starred:`), which then shows it as a mark.
+    /// `spellsDeadline`: a deadline in the Mac's words, "⚑ Due today", as the
+    /// iPad's main column draws it (`Pad`), not the phone's "⚑ Today".
     static func trailing(for task: Block, closing: Bool = false, context: PhoneRowContext, slot: Date? = nil,
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
-                         showsStar: Bool = true, now: Date, calendar: Calendar) -> OLTrailing? {
+                         showsStar: Bool = true, spellsDeadline: Bool = false, now: Date,
+                         calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
         // A deadline is the row's one red, however far off, and wins its
         // value: "⚑ Today", "⚑ Mon" (PLAN.md, "Deadline").
         if let deadline = task.deadline, !task.isCompleted, !closing {
             let label = TaskDeadline.label(deadline, now: now, calendar: calendar)
+            if spellsDeadline { return .deadline(label, accessibilityLabel: label) }
             let text = label.hasPrefix("Due ") ? String(label.dropFirst(4)).capitalizedFirst : label
             return .deadline(text)
         }
@@ -258,37 +266,43 @@ extension View {
 
 /// A task's menu on the iPad's sidebar layout, where a held row drags and
 /// the pointer's secondary click opens it (`PadTaskRow`); the phone's held
-/// row lifts instead (`PhoneTaskLift`).
+/// row lifts instead (`PhoneTaskLift`). The lift's menu as the system's
+/// (`PhoneLongPress`, `PhoneTaskQuickActions`): Today, Tonight, Tomorrow
+/// and More… in a row, the task's own day dimmed; then Move to list…,
+/// Flag, Start focus, Copy link, and Move to Trash in red. A done or
+/// dwelling task has only what still applies to it.
 struct PhoneTaskMenu: View {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
-        let actions = env.actions
-        let store = env.store
-        let now = env.now
-        if !task.isCompleted {
-            Button(task.isFlagged ? "Unflag" : "Flag", systemImage: task.isFlagged ? "flag.slash" : "flag") {
-                actions.setFlagged(!task.isFlagged, for: [task])
-            }
-            let planned = task.isPlanned(on: now, calendar: env.settings.calendar)
-            Button(planned ? "Remove from today" : "Plan for today", systemImage: "sun.max") {
-                actions.edit([task], planned ? "Removed “\(task.displayTitle)” from today" : "Planned “\(task.displayTitle)” for today",
-                             icon: "sun.max") {
-                    if planned { store.deselectForToday($0) } else { store.selectForToday($0, now: now) }
+        let actions = PhoneTaskQuickActions(task: task, env: env)
+        let open = !task.isCompleted && !env.actions.isClosing(task.id)
+        let haptics = env.haptics
+        if open {
+            ControlGroup {
+                ForEach(actions.days) { day in
+                    Button(day.kind == .more ? "More…" : day.label, systemImage: day.symbol) {
+                        if day.kind != .more { haptics.play(.selection) }
+                        actions.choose(day.kind)
+                    }
+                    .disabled(day.isOn)
+                    .accessibilityIdentifier("menu.\(day.kind)")
                 }
             }
-            let calendar = env.settings.calendar
-            let tonight = task.isEvening && task.dueDate.map { calendar.isDate($0, inSameDayAs: now) } == true
-            if !tonight {
-                Button("Tonight", systemImage: "moon") { actions.scheduleTonight([task]) }
+        }
+        Section {
+            Button("Move to list…", systemImage: "folder") { actions.moveToList() }
+            if open {
+                Button(actions.flagTitle, systemImage: actions.flagSymbol) { actions.toggleFlag() }
+                Button("Start focus", systemImage: "forward.end") { actions.startFocus() }
             }
-            Button("Start working", systemImage: "play") {
-                if env.actions.startWork(task) { env.navigator.open(.working) }
+            if actions.canCopyLink {
+                Button("Copy link", systemImage: "link") { actions.copyLink() }
             }
         }
         Button("Move to Trash", systemImage: "trash", role: .destructive) {
-            actions.trash([task])
+            if actions.trash() { haptics.play(.warning) }
         }
     }
 }

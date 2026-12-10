@@ -17,6 +17,9 @@ struct RepeatRemindSheet: View {
 
     let task: Block
     @State var part: Part = .repeats
+    /// The weekday dots are open: from Every week, they stay while its days
+    /// are picked, even through the moment Mon–Fri reads as Weekdays.
+    @State private var editsDays = false
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
     @Environment(\.olStyle) private var style
@@ -118,14 +121,26 @@ struct RepeatRemindSheet: View {
         return rule
     }
 
-    @ViewBuilder private var repeats: some View {
+    private var repeats: some View {
+        let kind = Self.kind(of: task.recurrence)
+        return VStack(alignment: .leading, spacing: 0) { repeatChoices }
+            .animation(style.fading(OLStyle.snappy), value: Self.showsDays(kind: kind, editing: editsDays))
+            .onAppear { if kind == .weekly { editsDays = true } }
+    }
+
+    @ViewBuilder private var repeatChoices: some View {
         let rule = task.recurrence
         let kind = Self.kind(of: rule)
         OLChoiceList(choices: Self.choices(for: rule, due: task.dueDate, now: env.now, calendar: calendar),
                      selection: kind, pick: { set(kind: $0) }, identifier: "repeat.choice")
         .padding(.top, 12)
-        weekdayDots(rule: rule, kind: kind)
-            .padding(.top, 10)
+        // The days only for Every week, whose days they pick (`PhoneRepeat`),
+        // kept while they're being picked.
+        if Self.showsDays(kind: kind, editing: editsDays) {
+            weekdayDots(rule: rule, kind: kind)
+                .padding(.top, 10)
+                .transition(.opacity)
+        }
         if let rule {
             OLSheetLabel("Next one counts from")
                 .padding(.top, 16)
@@ -140,8 +155,7 @@ struct RepeatRemindSheet: View {
     }
 
     /// The week's days as 36 pt dots, from the week's first day: the ones it
-    /// repeats on in ink. A tap picks Every week on that day, or adds or
-    /// takes it away.
+    /// repeats on in ink. A tap adds the day or takes it away.
     private func weekdayDots(rule: Recurrence?, kind: Kind) -> some View {
         let days = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
         let on = Self.repeatingDays(rule, due: task.dueDate, calendar: calendar)
@@ -224,7 +238,14 @@ struct RepeatRemindSheet: View {
 
     // MARK: Changes
 
+    /// Whether the weekday dots show: for Every week, and for Weekdays while
+    /// they're being picked (Mon–Fri on the way to Mon–Sat).
+    static func showsDays(kind: Kind, editing: Bool) -> Bool {
+        kind == .weekly || (kind == .weekdays && editing)
+    }
+
     private func set(kind: Kind) {
+        editsDays = kind == .weekly
         let current = task.recurrence
         // The choice on show again changes nothing, unless it's every few
         // days, weeks or months, which it brings back to every one.
