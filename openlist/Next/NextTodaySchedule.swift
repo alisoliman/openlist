@@ -756,10 +756,14 @@ private struct NXScheduleSession: View {
     let now: Date
     let emphasis: NXScheduleEmphasis
     @State private var hovering = false
-    @State private var entered = true
+    /// Whether it has come in: nil until its entrance decides, so a block
+    /// planned just now starts out of sight rather than drawn for a frame.
+    @State private var entered: Bool?
 
     var body: some View {
         let workbench = env.workbench
+        let fresh = workbench.freshBlockTaskID == block.taskID
+        let shown = entered ?? !fresh
         let task = env.store.block(id: block.taskID)
         let closing = workbench.closing[block.taskID] != nil
         let done = block.isCompleted || task?.isCompleted == true || closing
@@ -859,17 +863,24 @@ private struct NXScheduleSession: View {
         .brightness(hovering ? -0.03 : 0)
         // Planned just now: it arrives, as the Calendar's blocks do; with
         // Reduce Motion it fades in.
-        .offset(y: entered || !style.slides ? 0 : -6)
-        .scaleEffect(entered || !style.slides ? 1 : 0.99)
-        .opacity(entered ? 1 : 0)
+        .offset(y: shown || !style.slides ? 0 : -6)
+        .scaleEffect(shown || !style.slides ? 1 : 0.99)
+        .opacity(shown ? 1 : 0)
         .contentShape(shape)
         .onHover { hovering = $0 }
         .onTapGesture { workbench.click(block.taskID, command: NXModifiers.command, shift: NXModifiers.shift) }
         .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(block.taskID) })
-        .onChange(of: workbench.freshBlockTaskID == block.taskID, initial: true) { _, fresh in
-            guard fresh else { return }
+        // A task that starts over as that changes, as the Calendar's blocks
+        // come in, and leaves the block in once it's no longer new.
+        .task(id: fresh) {
+            guard fresh else {
+                entered = true
+                return
+            }
             entered = false
-            Task { @MainActor in withAnimation(style.ease(380)) { entered = true } }
+            try? await Task.sleep(for: .milliseconds(16))
+            guard !Task.isCancelled else { return }
+            withAnimation(NXMotion.state(style)) { entered = true }
         }
         .help("\(title) · \(NXDay.range(block.start, block.end))")
         .contextMenu {

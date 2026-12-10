@@ -672,7 +672,9 @@ private struct NXCalendarBlock: View {
     /// Sharing the day's width with items that start with it: less still.
     var shared = false
     var width: CGFloat = .infinity
-    @State private var entered = true
+    /// Whether it has come in: nil until its entrance decides, so a block
+    /// placed just now starts out of sight rather than drawn for a frame.
+    @State private var entered: Bool?
     @State private var hovering = false
     @State private var pointer = NXPointer()
     /// Move Planned Time…'s picker, from the block's menu.
@@ -680,6 +682,8 @@ private struct NXCalendarBlock: View {
 
     var body: some View {
         let workbench = env.workbench
+        let fresh = workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID)
+        let shown = entered ?? !fresh
         let task = env.store.block(id: block.taskID)
         let closing = workbench.closing[block.taskID] != nil
         let done = block.isCompleted || task?.isCompleted == true || closing
@@ -734,8 +738,8 @@ private struct NXCalendarBlock: View {
         .animation(NXMotion.hover, value: hovering)
         // A block Plan or a drop just placed comes in from above, one after
         // another when Plan placed several; with Reduce Motion it fades in.
-        .offset(y: entered || !style.slides ? 0 : -8)
-        .opacity(entered ? 1 : 0)
+        .offset(y: shown || !style.slides ? 0 : -8)
+        .opacity(shown ? 1 : 0)
         .opacity(lifted ? 0.35 : 1)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -751,8 +755,7 @@ private struct NXCalendarBlock: View {
         // A block just placed comes in, one after another, or all at once with
         // Reduce Motion; a task that starts over as that changes, and leaves
         // the block in once it's no longer new.
-        .task(id: workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID)) {
-            let fresh = workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID)
+        .task(id: fresh) {
             guard fresh else {
                 entered = true
                 return
