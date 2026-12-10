@@ -139,6 +139,8 @@ private struct TodayPage: View {
                 MorningCard(leftovers: titles, now: now,
                             moveAll: { moveLeftovers(leftovers, dayKey: dayKey) },
                             oneByOne: {
+                                // Once, and not while Move all is collapsing it.
+                                guard leavingCard == nil, morningAnswered != dayKey, !leftovers.isEmpty else { return }
                                 walkTotal = leftovers.count
                                 walk = leftovers.map(\.id)
                                 withAnimation(style.fading(OLStyle.smooth)) { morningAnswered = dayKey }
@@ -156,6 +158,9 @@ private struct TodayPage: View {
                     .frame(height: collapsing ? 0 : morningCardHeight, alignment: .top)
                     .clipShape(collapsing ? AnyShape(Rectangle()) : AnyShape(Rectangle().inset(by: -64)))
                     .allowsHitTesting(!collapsing)
+                    // Gone for VoiceOver, keys and Switch Control too.
+                    .disabled(collapsing)
+                    .accessibilityHidden(collapsing)
                     .padding(.top, collapsing ? 0 : 18)
                     // Drops in from the top.
                     .transition(style.reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -249,29 +254,37 @@ private struct TodayPage: View {
         let count = leftovers.count
         // Not one just ticked off on its way out of the day.
         let closing = env.actions.closing
-        let move = { [env] in
+        let move = { [env] () -> Bool in
             env.actions.perform(count == 1 ? "Moved 1 task to today" : "Moved \(count) tasks to today", icon: "sun.max",
                                 tone: .accent) { changes in
                 store.moveLeftoversToToday(now: now, calendar: calendar, excluding: closing, undoManager: changes) > 0
             }
         }
-        // The stored day is written after the card is held or answered on
-        // the page: its write carries no animation, and alone would drop
-        // the card at once.
-        defer { morningSettled = dayKey }
+        // Only a move that moved something answers the card: one that
+        // fails, or finds nothing to move, leaves it up, unsettled.
+        var moved = false
         guard !style.reduceMotion else {
             withAnimation(style.fading(OLStyle.smooth)) {
-                morningAnswered = dayKey
-                move()
+                moved = move()
+                if moved { morningAnswered = dayKey }
             }
+            // The stored day is written after the card is answered on the
+            // page: its write carries no animation, and alone would drop the
+            // card at once.
+            if moved { morningSettled = dayKey }
             return
         }
         arrivals = Dictionary(uniqueKeysWithValues: leftovers.filter { !closing.contains($0.id) }.enumerated()
             .map { ($0.element.id, $0.offset) })
         withAnimation(OLStyle.smooth) {
-            leavingCard = leftovers
-            move()
+            moved = move()
+            if moved { leavingCard = leftovers }
         }
+        guard moved else {
+            arrivals = [:]
+            return
+        }
+        morningSettled = dayKey
         // The collapsed card goes once it has collapsed.
         morningBeat?.cancel()
         morningBeat = Task { @MainActor in
@@ -450,7 +463,6 @@ struct TodayUpNext {
 private struct MorningArrival: ViewModifier {
     /// Its place among the rows coming in, nil for any other row.
     let order: Int?
-    @Environment(\.olStyle) private var style
     @State private var landed = false
 
     func body(content: Content) -> some View {
