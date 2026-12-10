@@ -123,7 +123,7 @@ struct TaskDetailPage: View {
         // The date sheet (`PhoneSwipeDate`), as a row's date opens it, from
         // this page wherever it is (a tab, Focus, Settings, the iPad's
         // column): the chip's label rolls as the sheet goes. The deadline
-        // opens on its own page.
+        // opens it with its Deadline row on.
         case .date: PhoneDateSheet(request: DateSheetRequest(ids: [task.id]))
         case .deadline: PhoneDateSheet(request: DateSheetRequest(ids: [task.id], picksDeadline: true))
         case .labels: FlagLabelsSheet(task: task)

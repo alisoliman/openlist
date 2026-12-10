@@ -16,8 +16,8 @@ struct DateSheetRequest: Identifiable, Equatable {
     let ids: [UUID]
     /// Opened from a page's selection, which ends once a date is set.
     var fromSelection = false
-    /// Opened on its Deadline page: a task page's deadline, or its + menu's
-    /// Deadline.
+    /// Opened with its Deadline row on: a task page's deadline, or its +
+    /// menu's Deadline.
     var picksDeadline = false
     let id = UUID()
 }

@@ -123,8 +123,8 @@ final class TaskDueMenuUITests: XCTestCase {
     /// The task page's date and deadline open the date sheet as a row's
     /// date does: a tile sets the day and the chip rolls to it, Tonight
     /// plans the evening, Someday takes the day off with Undo, and the
-    /// deadline opens on its own page, where a day in a month paged to sets
-    /// it.
+    /// deadline opens it with its Deadline row on, where a day of the two
+    /// weeks or one typed sets it, a time typed doesn't, and × takes it off.
     @MainActor
     func testTheTaskPageSetsItsDateAndDeadlineInTheDateSheet() {
         let app = launch("task:Fix the dripping bathroom tap", screen: "taskDetail")
@@ -198,11 +198,18 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The chosen day, tapped again, sets it")
         XCTAssertTrue(deadline.label.contains(due))
 
-        // A day past the two weeks, typed.
+        // A day past the two weeks, typed, the Deadline row still on over
+        // the box. A time isn't a whole day, so it isn't one.
         deadline.tap()
         let box = app.textFields["dateSheet.field"]
         XCTAssertTrue(box.waitForExistence(timeout: 5))
         box.tap()
+        XCTAssertEqual(box.placeholderValue, "Type a deadline")
+        expect(row, selected: true)
+        box.typeText("fri 3pm")
+        XCTAssertTrue(app.staticTexts["A deadline is a whole day: try “fri” or “14 dec”"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["dateSheet.understood"].exists)
+        box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7))
         box.typeText("24 dec")
         XCTAssertTrue(app.buttons["dateSheet.understood"].waitForExistence(timeout: 5))
         box.typeText("\n")

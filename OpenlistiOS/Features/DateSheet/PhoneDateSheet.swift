@@ -59,6 +59,12 @@ struct PhoneDateSheet: View {
                           eyebrow: eyebrow,
                           startsOnDeadline: request.picksDeadline,
                           apply: { change in apply(change, to: tasks) })
+                    // Another task swapped in (the morning walk's next
+                    // step): its own sheet, the Deadline row and the box
+                    // as they open, nothing carried over. Keyed by the
+                    // tasks, not the request, which its presenters make
+                    // anew as they redraw.
+                    .id(request.ids)
                     .transition(style.reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
         }
@@ -275,6 +281,16 @@ struct DatePanel: View {
 
     private var picksDeadline: Bool { showsDeadline ?? startsOnDeadline }
 
+    /// Whether a tile or day keyed `key` is drawn in ink: the one just
+    /// pressed, or else the chosen one. × pressed leaves the choice lit:
+    /// it takes the deadline off, not the day.
+    private func lights(_ key: String, chosen: Bool) -> Bool {
+        guard let pressed, pressed != Self.clearKey else { return chosen }
+        return pressed == key
+    }
+
+    private static let clearKey = "clearDeadline"
+
     /// Typing's layout: the box and what it read over the keyboard, the
     /// days put away.
     private var compact: Bool { heldCompact ?? typing }
@@ -289,8 +305,10 @@ struct DatePanel: View {
         // The sheet adds the home indicator's room under this.
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(style.fading(OLStyle.smooth), value: picksDeadline)
+        // The Deadline row on or off changes the sheet in place: snappy.
+        .animation(style.fading(OLStyle.snappy), value: picksDeadline)
         .animation(style.fading(OLStyle.smooth), value: compact)
+        .olHaptic(.selection, trigger: picksDeadline)
         .olHaptic(.selection, trigger: pressed) { _, new in new != nil }
         // Gone mid-beat (a swipe down, a link): the press doesn't act.
         .onDisappear { dwell.cancel() }
@@ -305,7 +323,9 @@ struct DatePanel: View {
         let parsed = typed.trimmingCharacters(in: .whitespaces).isEmpty ? nil
             : DateParser.parseWhen(typed, reference: now, calendar: calendar)
         return VStack(alignment: .leading, spacing: 24) {
-            header
+            // At the accessibility sizes, typing, the title steps aside
+            // too, so the box stays over the keyboard.
+            if !(compact && dynamicTypeSize.isAccessibilitySize) { header }
             // Typing, the keyboard takes the days' room: the box and what
             // it understood stay over it.
             if !compact {
@@ -313,7 +333,8 @@ struct DatePanel: View {
                 grid
             }
             VStack(alignment: .leading, spacing: 10) {
-                if !compact { deadlineRow }
+                // Typing a deadline, its row stays, on, over the box.
+                if !compact || picksDeadline { deadlineRow }
                 if compact { understood(parsed) }
                 field(parsed)
             }
@@ -377,8 +398,8 @@ struct DatePanel: View {
     /// A quick day: 60 pt on a well, or in ink when it's the task's; faint
     /// and still when the Deadline row has it step back.
     private func tile(_ name: String, _ sub: String, on: Bool, disabled: Bool = false,
-                      action: @escaping () -> Void) -> some View {
-        let lit = pressed.map { $0 == name } ?? on
+                      action: @escaping @MainActor () -> Void) -> some View {
+        let lit = lights(name, chosen: on)
         return Button {
             press(name, then: action)
         } label: {
@@ -392,9 +413,9 @@ struct DatePanel: View {
             .background(lit ? OL.accent : OL.sunken, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
+        // Stepped back, `OLPressStyle` draws it faint.
         .buttonStyle(OLPressStyle())
         .disabled(disabled)
-        .opacity(disabled ? 0.4 : 1)
         .accessibilityLabel("\(name), \(sub)")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("dateSheet.\(name.lowercased())")
@@ -434,7 +455,7 @@ struct DatePanel: View {
 
     private func dayButton(_ day: Date, offset: Int, count: Int, on: Bool) -> some View {
         let key = "day\(offset)"
-        let lit = pressed.map { $0 == key } ?? on
+        let lit = lights(key, chosen: on)
         let dots = BusyDays.dots(for: count)
         let name = day.formatted(Date.FormatStyle(calendar: calendar).day().month(.wide))
         return Button {
@@ -473,31 +494,43 @@ struct DatePanel: View {
     /// The Deadline row (`OneClickDate`): tapped, it's on, outlined in ink
     /// with "Pick a day", and the tiles, the two weeks and a typed day pick
     /// the deadline; tapped again, it's off. Off, it shows the deadline (red
-    /// once it's today or past) with × to take it off, or "None".
+    /// once it's today or past) with × to take it off, or "None". At the
+    /// accessibility sizes its words stack, in a rounded rectangle.
     private var deadlineRow: some View {
         let picking = picksDeadline
         let urgent = deadline.map { TaskDeadline.isUrgent($0, now: now, calendar: calendar) } ?? false
         let value = picking ? "Pick a day" : deadline.map { TaskDeadline.label($0, now: now, calendar: calendar) } ?? "None"
+        let large = dynamicTypeSize.isAccessibilitySize
+        let valueText = Text(value)
+            .foregroundStyle(!picking && urgent ? OL.danger : OL.muted)
+            .contentTransition(.opacity)
         return HStack(spacing: 4) {
             Button {
                 showsDeadline = !picking
             } label: {
-                HStack(spacing: 12) {
+                HStack(alignment: large ? .firstTextBaseline : .center, spacing: 12) {
                     Image(systemName: deadline == nil ? "flag" : "flag.fill")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(OL.danger)
                         .frame(width: 20)
-                    Text("Deadline").foregroundStyle(OL.ink)
-                    Spacer(minLength: 8)
-                    Text(value)
-                        .foregroundStyle(!picking && urgent ? OL.danger : OL.muted)
-                        .contentTransition(.opacity)
+                    if large {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Deadline").foregroundStyle(OL.ink)
+                            valueText
+                        }
+                        Spacer(minLength: 0)
+                    } else {
+                        Text("Deadline").foregroundStyle(OL.ink)
+                        Spacer(minLength: 8)
+                        valueText
+                    }
                     if !picking, deadline == nil {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(OL.lineStrong)
                     }
                 }
+                .padding(.vertical, large ? 12 : 0)
                 .frame(minHeight: 48)
                 .contentShape(.rect)
             }
@@ -508,7 +541,7 @@ struct DatePanel: View {
             .accessibilityIdentifier("dateSheet.deadline")
             if !picking, deadline != nil {
                 Button {
-                    press("clearDeadline") { apply(.deadline(nil)) }
+                    press(Self.clearKey) { apply(.deadline(nil)) }
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .semibold))
@@ -525,17 +558,27 @@ struct DatePanel: View {
         .font(.subheadline)
         .padding(.horizontal, 16)
         .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(picking ? OL.ink : OL.Tint.wellStrong.color, lineWidth: picking ? 1.5 : 1)
-                .allowsHitTesting(false)
+            let edge = picking ? OL.ink : OL.Tint.wellStrong.color
+            let width: CGFloat = picking ? 1.5 : 1
+            Group {
+                if large {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(edge, lineWidth: width)
+                } else {
+                    Capsule(style: .continuous).strokeBorder(edge, lineWidth: width)
+                }
+            }
+            .allowsHitTesting(false)
         }
     }
 
     /// What a typed `parsed` sets while the Deadline row is on: its day, or
-    /// ("none") no deadline; a time, Tonight or Someday can't be one.
+    /// ("none") no deadline. A deadline is a whole day, so a time ("fri
+    /// 3pm", a bare "3pm"), an evening ("tonight") or Someday isn't one,
+    /// and the box says so rather than dropping what was typed.
     func deadlineChange(_ parsed: TaskWhen) -> Change? {
         if parsed == .unscheduled { return .deadline(nil) }
-        return parsed.date.map { .deadline(calendar.startOfDay(for: $0)) }
+        guard let day = parsed.date, !parsed.includesTime, !parsed.isEvening else { return nil }
+        return .deadline(calendar.startOfDay(for: day))
     }
 
     /// What a typed `parsed` sets: the planned day, or the deadline while its
@@ -573,7 +616,7 @@ struct DatePanel: View {
             .accessibilityIdentifier("dateSheet.understood")
             .animation(style.fading(OLStyle.press), value: parsed)
         } else {
-            Text(typed.isEmpty ? "“fri 3pm”, “next week”, “tonight”, “someday”, “none”" : "Not a day yet: try “fri 3pm” or “14 dec”")
+            Text(Self.hint(typed: typed, parsed: parsed, deadline: picksDeadline))
                 .font(.footnote)
                 .foregroundStyle(OL.muted)
                 .padding(.horizontal, 18)
@@ -582,10 +625,22 @@ struct DatePanel: View {
         }
     }
 
+    /// What the box says while it reads nothing to set: what to type, or
+    /// that what's typed isn't a day (or, for a deadline, isn't a whole day).
+    static func hint(typed: String, parsed: TaskWhen?, deadline: Bool) -> String {
+        switch (deadline, typed.trimmingCharacters(in: .whitespaces).isEmpty) {
+        case (false, true): "“fri 3pm”, “next week”, “tonight”, “someday”, “none”"
+        case (false, false): "Not a day yet: try “fri 3pm” or “14 dec”"
+        case (true, true): "“fri”, “next week”, “14 dec”, “none”"
+        case (true, false): parsed == nil ? "Not a day yet: try “fri” or “14 dec”"
+            : "A deadline is a whole day: try “fri” or “14 dec”"
+        }
+    }
+
     private func field(_ parsed: TaskWhen?) -> some View {
-        HStack(spacing: 6) {
-            TextField("Type a date or time", text: $typed,
-                      prompt: Text("Type a date or time").foregroundStyle(OL.muted))
+        let prompt = picksDeadline ? "Type a deadline" : "Type a date or time"
+        return HStack(spacing: 6) {
+            TextField(prompt, text: $typed, prompt: Text(prompt).foregroundStyle(OL.muted))
                 .font(.callout)
                 .foregroundStyle(OL.ink)
                 .focused($typing)

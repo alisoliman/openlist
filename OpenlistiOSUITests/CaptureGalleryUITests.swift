@@ -388,6 +388,7 @@ final class CaptureGalleryUITests: XCTestCase {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.buttons["detail.when"].tap()
         expect(app.screen("dateSheet"), "The date sheet")
+        revealDeadline(in: app)
         snap(app, settle: 1)
     }
 
@@ -396,6 +397,7 @@ final class CaptureGalleryUITests: XCTestCase {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.pickFromMenu("detail.add", "Deadline")
         expect(app.buttons["dateSheet.deadline"], "The Deadline row")
+        revealDeadline(in: app)
         snap(app, settle: 1)
     }
 
@@ -405,6 +407,37 @@ final class CaptureGalleryUITests: XCTestCase {
         let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
         app.buttons["detail.deadline"].tap()
         expect(app.buttons["dateSheet.day.0"], "The two weeks")
+        snap(app, settle: 1)
+    }
+
+    /// The Deadline row off with a deadline set: its day in red and ×, at
+    /// every size (stacked at the accessibility sizes).
+    func test48_deadline_set() {
+        let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
+        app.buttons["detail.when"].tap()
+        expect(app.buttons["dateSheet.clearDeadline"], "The deadline's ×")
+        revealDeadline(in: app)
+        snap(app, settle: 1)
+    }
+
+    /// At the accessibility sizes the sheet scrolls: up until its Deadline
+    /// row is in sight, whole.
+    private func revealDeadline(in app: XCUIApplication) {
+        let row = app.buttons["dateSheet.deadline"]
+        let foot = app.windows.firstMatch.frame.maxY - 40
+        for _ in 0..<6 where row.frame.maxY > foot { app.screen("dateSheet").swipeUp() }
+    }
+
+    /// Typing a deadline: the row stays on over the box, which asks for a
+    /// deadline and says a time isn't one.
+    func test49_deadline_typing() {
+        let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
+        app.pickFromMenu("detail.add", "Deadline")
+        let field = app.textFields["dateSheet.field"]
+        expect(field, "The box")
+        field.tap()
+        field.typeText("fri 3pm")
+        expect(app.staticTexts["A deadline is a whole day: try “fri” or “14 dec”"], "What the box says")
         snap(app, settle: 1)
     }
 

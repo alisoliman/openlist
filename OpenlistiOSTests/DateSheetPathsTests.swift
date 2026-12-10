@@ -14,8 +14,8 @@ import Testing
 struct DateSheetPathsTests {
     // MARK: The task page
 
-    /// The page's deadline opens the sheet on its Deadline page; its date,
-    /// and every row, on the days.
+    /// The page's deadline opens the sheet with its Deadline row on; its
+    /// date, and every row, with it off.
     @Test func aDeadlineOpensTheSheetOnItsDeadline() {
         let id = UUID()
         #expect(DateSheetRequest(ids: [id], picksDeadline: true).picksDeadline)
@@ -94,18 +94,31 @@ struct DateSheetPathsTests {
         #expect(!navigator.hasPageDateSheet)
     }
 
-    /// With the Deadline row on, a typed day sets the deadline's day (a
-    /// time drops), "none" takes it off, and Someday can't be one; the
-    /// understood line says so.
+    /// With the Deadline row on, a typed day sets the deadline's day and
+    /// "none" takes it off; a time, an evening or Someday isn't a whole day,
+    /// so it isn't one, and the box says so. The understood line says what's
+    /// set.
     @Test func theDeadlineModeReadsTypedDays() throws {
         let calendar = TestClock.calendar
         let now = TestClock.mockupNow
         let panel = DatePanel(title: "Task", current: "Today", when: nil, deadline: nil, busy: [], now: now,
                               calendar: calendar, startsOnDeadline: true) { _ in }
         let friday = try #require(calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now)))
-        #expect(panel.deadlineChange(.day(friday, hour: 15, calendar: calendar)) == .deadline(friday))
+        #expect(panel.deadlineChange(.day(friday, calendar: calendar)) == .deadline(friday))
         #expect(panel.deadlineChange(.unscheduled) == .deadline(nil))
         #expect(panel.deadlineChange(.someday) == nil)
+        #expect(panel.deadlineChange(.tonight(now: now, calendar: calendar)) == nil, "Tonight isn't a deadline")
+        #expect(panel.deadlineChange(.day(friday, hour: 15, calendar: calendar)) == nil, "Nor is a time")
+        for typed in ["tonight", "evening", "3pm", "fri 3pm"] {
+            let parsed = try #require(DateParser.parseWhen(typed, reference: now, calendar: calendar), "\(typed)")
+            #expect(panel.deadlineChange(parsed) == nil, "\(typed) isn't a deadline")
+            #expect(DatePanel.hint(typed: typed, parsed: parsed, deadline: true).hasPrefix("A deadline is a whole day"))
+        }
+        let fri = try #require(DateParser.parseWhen("fri", reference: now, calendar: calendar))
+        #expect(panel.deadlineChange(fri) != nil)
+        #expect(DatePanel.hint(typed: "", parsed: nil, deadline: true) == "“fri”, “next week”, “14 dec”, “none”")
+        #expect(DatePanel.hint(typed: "blue", parsed: nil, deadline: true).hasPrefix("Not a day yet"))
+        #expect(DatePanel.hint(typed: "", parsed: nil, deadline: false).contains("tonight"))
         #expect(DatePanel.words(.deadline(nil), now: now, calendar: calendar) == "No deadline")
         #expect(DatePanel.words(.deadline(friday), now: now, calendar: calendar)
                 == TaskDeadline.label(friday, now: now, calendar: calendar))

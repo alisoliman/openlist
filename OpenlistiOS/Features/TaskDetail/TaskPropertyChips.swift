@@ -7,7 +7,7 @@ import SwiftUI
 
 /// A task's properties as `PhoneTask` draws them: chips in wells, wrapping.
 /// Its day first, on a stronger well (it opens the date sheet); its
-/// deadline, red once it's today or past (the date sheet's Deadline page); its list with its ring (a menu of
+/// deadline, red once it's today or past (the date sheet, its Deadline row on); its list with its ring (a menu of
 /// the lists to move it to); a chip per label; where it came from as a link
 /// ("Linear · OPS-142"), which opens the page it came from; Flagged with
 /// the red flag; its repeat, reminder and estimate once set; and + to add
