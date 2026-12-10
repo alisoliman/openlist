@@ -188,6 +188,8 @@ struct PhoneLiftOverlay: View {
                     .frame(minHeight: rowHeight)
                     .offset(x: 16, y: rowTop)
                     .scaleEffect(shown && !style.reduceMotion ? 1.02 : 1, anchor: .center)
+                    // Put down, it settles and fades into the row under it.
+                    .opacity(lift.isLeaving ? 0 : 1)
                 ScrollView {
                     menu(task)
                         .onGeometryChange(for: CGFloat.self, of: \.size.height) { menuHeight = $0 }
@@ -331,16 +333,30 @@ struct PhoneLiftOverlay: View {
         .accessibilityIdentifier("lift.\(title)")
     }
 
-    /// Puts the row down, the menu going back into it, then does `then`.
+    /// Puts the row down, then does `then`: the menu goes back into the
+    /// row, the card settles and fades into it and the page clears, as one
+    /// panel leaving (`.smooth`); only once they've gone does what was
+    /// chosen move the rows, so the card never lies over a row moving
+    /// under it.
     private func close(then: (@MainActor () -> Void)? = nil) {
         guard !closing else { return }
         closing = true
         let navigator = env.navigator
-        withAnimation(style.fading(OLStyle.snappy)) { shown = false }
+        withAnimation(style.fading(OLStyle.smooth)) {
+            shown = false
+            navigator.lift?.isLeaving = true
+        }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 80 : 160))
-            withAnimation(style.fading(OLStyle.snappy)) { navigator.lift = nil }
+            try? await Task.sleep(for: .milliseconds(Self.leaveMilliseconds(reduceMotion: style.reduceMotion)))
+            // Already out of sight: gone without a fade of its own.
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { navigator.lift = nil }
             then?()
         }
     }
+
+    /// How long putting the row down takes before what was chosen happens:
+    /// the panel's spring, or Reduce Motion's cross-fade.
+    static func leaveMilliseconds(reduceMotion: Bool) -> Int { reduceMotion ? 180 : 320 }
 }

@@ -273,7 +273,8 @@ private struct PhoneShell: View {
     /// over the page (`PhoneSearch`).
     private func overlays(_ content: some View) -> some View {
         let navigator = env.navigator
-        let lifted = navigator.lift != nil
+        // The page clears as the lifted row is put down, with its card.
+        let lifted = navigator.lift.map { !$0.isLeaving } ?? false
         return content
             .blur(radius: lifted && !style.reduceMotion ? 3 : 0)
             .overlay {
