@@ -359,6 +359,11 @@ final class IPadShellUITests: XCTestCase {
         app.typeKey("n", modifierFlags: .command)
         app.waitForScreen("screen.capture")
         app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        // With the simulator's on-screen keyboard up, the first Esc only
+        // puts the keyboard away; the next puts New task away.
+        if !app.screen("screen.capture").waitForNonExistence(timeout: 2) {
+            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        }
         app.waitForScreenToClose("screen.capture")
         app.typeKey("1", modifierFlags: .command)
         app.waitForScreen("screen.today")
