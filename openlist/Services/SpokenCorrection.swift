@@ -63,7 +63,9 @@ enum SpokenCorrection: Equatable {
 
     /// `transcript` as tasks said and the corrections said after them. A
     /// sentence that is a correction, or one that ends in one after a comma
-    /// ("Call Manar tomorrow, make that Friday"), is taken out.
+    /// ("Call Manar tomorrow, make that Friday"), is taken out; so is a
+    /// sentence after a correction that only says more about the task
+    /// ("It's for the Travel list"), which, read alone, would be a task.
     static func parts(of transcript: String, vocabulary: SpokenCapture.Vocabulary, reference: Date) -> [Part] {
         var parts: [Part] = []
         let split = SpokenReading.sentences(in: transcript)
@@ -72,7 +74,10 @@ enum SpokenCorrection: Equatable {
                 switch clause {
                 case let .said(words):
                     guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-                    if case let .said(before)? = parts.last {
+                    if case .correction? = parts.last, parts.contains(where: { if case .said = $0 { true } else { false } }),
+                       let amendment = amendment(in: words, vocabulary: vocabulary, reference: reference) {
+                        parts.append(.correction(.amend(amendment)))
+                    } else if case let .said(before)? = parts.last {
                         parts[parts.count - 1] = .said(before + "\n" + words.trimmingCharacters(in: .whitespaces))
                     } else {
                         parts.append(.said(words.trimmingCharacters(in: .whitespaces)))
@@ -85,15 +90,16 @@ enum SpokenCorrection: Equatable {
         return parts
     }
 
-    /// A sentence as the task it says and the correction it ends with, or
-    /// the correction it is.
+    /// A sentence as the task it says and the corrections it ends with, or
+    /// the correction it is: "Call Manar tomorrow, make that Friday, move
+    /// that to Home" is the task and two corrections, in order.
     static func clauses(in sentence: String, vocabulary: SpokenCapture.Vocabulary, reference: Date) -> [Part] {
         if let correction = read(sentence, vocabulary: vocabulary, reference: reference) { return [.correction(correction)] }
         var search = sentence.startIndex
         while let comma = sentence[search...].firstIndex(where: { $0 == "," || $0 == "—" || $0 == "–" }) {
             let after = sentence[sentence.index(after: comma)...]
             if let correction = read(String(after), vocabulary: vocabulary, reference: reference) {
-                return [.said(String(sentence[..<comma])), .correction(correction)]
+                return clauses(in: String(sentence[..<comma]), vocabulary: vocabulary, reference: reference) + [.correction(correction)]
             }
             search = sentence.index(after: comma)
         }

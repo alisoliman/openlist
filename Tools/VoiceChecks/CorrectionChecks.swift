@@ -104,4 +104,51 @@ func runSpokenCorrectionChecks() async throws {
     check(result.tasks.map(\.snapshot.title) == ["Call Manar", "Email Sam"] && day(result.tasks[1].snapshot.date)?.day == 25
           && day(result.tasks[0].snapshot.date)?.day == 24 && result.usedIntelligence,
           "Each correction applies to the last task read before it")
+
+    // A sentence that only says more, after a correction, still says it of
+    // the task: never a task of its own, and never read by the model alone.
+    let afterCorrection = "Renew my passport. Make that tomorrow. It's for the Travel list, due Sunday the 28th of February."
+    let moreParts = SpokenCorrection.parts(of: afterCorrection, vocabulary: vocabulary, reference: now)
+    var moreAsked: [String] = []
+    let moreRead = await VoiceTaskInterpreter.reading(moreParts) { words in
+        moreAsked.append(words)
+        return VoiceTaskInterpreter.Result(tasks: SpokenCapture.fallback(words, vocabulary: vocabulary, reference: now),
+                                           usedIntelligence: true)
+    }
+    let titles: [String] = moreRead.tasks.map { $0.snapshot.title }
+    check(moreAsked == ["Renew my passport."] && titles == ["Renew my passport"],
+          "After a correction, “It's for the Travel list, due …” amends the task: \(moreAsked) \(titles)")
+    let renewed: SpokenTask = moreRead.tasks[0]
+    let renewedDay: DateComponents? = day(renewed.snapshot.date)
+    let renewedDeadline: DateComponents? = day(renewed.snapshot.deadline)
+    check(renewed.listID == travel.id && renewedDay?.day == 24 && renewedDeadline?.month == 2,
+          "with the day the correction set, and the list and deadline said after it")
+    let moreLive = tasks(afterCorrection)
+    check(moreLive.count == 1 && moreLive[0].listID == travel.id && day(moreLive[0].snapshot.date)?.day == 24
+          && day(moreLive[0].snapshot.deadline)?.day == 28, "and the card reads it the same")
+
+    // Corrections one after another after commas each apply, in order, and
+    // none stays in the title.
+    let chained = "Call Manar tomorrow, make that Friday, move that to Home"
+    let chainedLive = tasks(chained)
+    check(chainedLive.count == 1 && chainedLive[0].snapshot.title == "Call Manar" && day(chainedLive[0].snapshot.date)?.day == 25
+          && chainedLive[0].listID == home.id, "Chained corrections each apply: \(chainedLive.map { $0.snapshot.title })")
+    let chainedParts = SpokenCorrection.parts(of: chained, vocabulary: vocabulary, reference: now)
+    check(chainedParts.first == .said("Call Manar tomorrow") && chainedParts.count >= 2,
+          "and the model reads only the task: \(chainedParts)")
+    let twice = "Buy milk, make that Friday, actually make that Saturday"
+    let twiceParts = SpokenCorrection.parts(of: twice, vocabulary: vocabulary, reference: now)
+    let twiceLive = tasks(twice)
+    check(twiceParts.count == 3 && twiceParts.first == .said("Buy milk"), "Each correction after a comma is its own: \(twiceParts.count)")
+    check(twiceLive.map { $0.snapshot.title } == ["Buy milk"] && day(twiceLive.first?.snapshot.date)?.day == 26,
+          "and the last one said wins")
+
+    // Skipping Apple Intelligence reads a sentence a task on the Mac, as
+    // its card showed them, and everything said as one task on the iPhone.
+    let skipped = VoiceCapture.plainReading("Buy oat milk. Pay the rent. Make that Friday", vocabulary: vocabulary,
+                                            reference: now, splitsSentences: true)
+    check(skipped.map(\.snapshot.title) == ["Buy oat milk", "Pay the rent"] && day(skipped[1].snapshot.date)?.day == 25,
+          "Skipped reading keeps every sentence, the last one and its correction included")
+    check(VoiceCapture.plainReading("Buy oat milk. Pay the rent.", vocabulary: vocabulary, reference: now,
+                                    splitsSentences: false).count == 1, "without splitting, it's one task as before")
 }
