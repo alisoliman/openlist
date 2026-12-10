@@ -22,21 +22,49 @@ struct DateSheetPathsTests {
         #expect(!DateSheetRequest(ids: [id]).picksDeadline)
     }
 
-    /// The sheet's ×: no day and not Someday, with Undo.
-    @Test func clearingTheDateLeavesNoDayWithUndo() throws {
+    /// A repeating task's day picked in the sheet asks there, as `setWhen`
+    /// would: another day or the evening asks; Someday, the same day, or a
+    /// task that doesn't repeat doesn't. A day tapped keeps its time.
+    @Test func theSheetAsksAboutARepeatingTaskInItsPlace() throws {
         let phone = try TestPhone(seeded: true)
-        let task = try #require(phone.task("Fix the dripping bathroom tap"))
-        let due = try #require(task.dueDate)
-        #expect(phone.env.actions.setWhen([task], to: .unscheduled))
-        #expect(task.dueDate == nil && !task.isSomeday && !task.isEvening)
-        #expect(phone.env.tray.message?.text == "Date cleared")
+        let calendar = phone.env.settings.calendar
+        let now = phone.env.now
+        let planters = try #require(phone.task("Ask Mika to water the planters"))
+        let tomorrow = TaskWhen.tomorrow(now: now, calendar: calendar)
+        let question = try #require(PhoneDateSheet.question(moving: planters, to: tomorrow, keepsTime: true, calendar: calendar))
+        #expect(question.taskID == planters.id && calendar.isDate(question.to, inSameDayAs: tomorrow.date!))
+        #expect(question.target == planters.when.moved(to: tomorrow.date!, calendar: calendar))
+        #expect(PhoneDateSheet.question(moving: planters, to: .tonight(now: now, calendar: calendar), keepsTime: false,
+                                        calendar: calendar) == nil, "Its own day's evening is the same day")
+        #expect(PhoneDateSheet.question(moving: planters, to: .someday, keepsTime: false, calendar: calendar) == nil)
+        #expect(PhoneDateSheet.question(moving: planters, to: .today(now: now, calendar: calendar), keepsTime: true,
+                                        calendar: calendar) == nil)
+        let tap = try #require(phone.task("Fix the dripping bathroom tap"))
+        #expect(PhoneDateSheet.question(moving: tap, to: tomorrow, keepsTime: true, calendar: calendar) == nil)
+        // Answered in the sheet: one step, with Undo.
+        let due = planters.dueDate
+        RepeatMoveQuestion.move(question, fromNowOn: false, env: phone.env)
+        #expect(planters.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow.date!) } == true)
+        #expect(phone.env.tray.message?.text.hasSuffix("just this time") == true)
         phone.env.tray.performAction()
-        #expect(task.dueDate == due)
-        // From Someday too.
-        #expect(phone.env.actions.setWhen([task], to: .someday))
-        #expect(task.isSomeday)
-        #expect(phone.env.actions.setWhen([task], to: .unscheduled))
-        #expect(!task.isSomeday && task.dueDate == nil)
+        #expect(planters.dueDate == due)
+    }
+
+    /// The morning card greets by the hour, and not at all in the small hours.
+    @Test func theMorningCardGreetsByTheHour() throws {
+        let calendar = TestClock.calendar
+        let day = calendar.startOfDay(for: TestClock.mockupNow)
+        func at(_ hour: Int) throws -> Date { try #require(calendar.date(bySettingHour: hour, minute: 19, second: 0, of: day)) }
+        #expect(MorningCard.hello(at: try at(2), calendar: calendar) == nil)
+        #expect(MorningCard.hello(at: try at(5), calendar: calendar) == "Good morning.")
+        #expect(MorningCard.hello(at: try at(13), calendar: calendar) == "Good afternoon.")
+        #expect(MorningCard.hello(at: try at(20), calendar: calendar) == "Good evening.")
+        let leftover = Block(kind: .task, text: "Reserve the tour")
+        leftover.dueDate = calendar.date(byAdding: .day, value: -1, to: day)
+        #expect(MorningCard.greeting(count: 1, leftovers: [leftover], now: try at(2), calendar: calendar)
+                == "1 left from yesterday.")
+        #expect(MorningCard.greeting(count: 1, leftovers: [leftover], now: try at(9), calendar: calendar)
+                == "Good morning. 1 left from yesterday.")
     }
 
     /// A sheet's change is made once, when it has gone, however often it's
