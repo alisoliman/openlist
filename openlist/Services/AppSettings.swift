@@ -135,6 +135,13 @@ final class AppSettings {
     var reducesMotion: Bool {
         didSet { defaults.set(reducesMotion, forKey: Key.reducesMotion) }
     }
+
+    /// Whether the `-settings.reducesMotion` launch argument, as review
+    /// recordings pass it, turns Reduce motion on: YES, 1, true, or a Bool.
+    static func launchReducesMotion(_ argument: Any?) -> Bool {
+        argument as? Bool ?? (argument as? String).map { ["YES", "1", "true"].contains($0) } ?? false
+    }
+
     /// How long a finished task stays in place before it settles, 2–8 seconds.
     var undoDwellSeconds: Int {
         didSet { defaults.set(undoDwellSeconds, forKey: Key.undoDwell) }
@@ -222,8 +229,8 @@ final class AppSettings {
         // only mirrored the system's (MacSettings): only a launch argument,
         // as review recordings pass, still turns it on there.
         #if DEBUG
-        let launchReduces = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.reducesMotion]
-        reducesMotion = launchReduces as? Bool ?? (launchReduces as? String).map { ["YES", "1", "true"].contains($0) } ?? false
+        reducesMotion = Self.launchReducesMotion(
+            UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Key.reducesMotion])
         #else
         reducesMotion = false
         #endif
