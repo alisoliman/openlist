@@ -27,10 +27,14 @@ struct TriageDecider {
 
     /// Hidden until `day`, when it comes back to Filing by itself; the
     /// tray's Undo brings it back now.
-    func snooze(_ task: Block, until day: Date) {
-        env.actions.snooze([task], until: day)
+    /// Returns whether it was snoozed; false when it couldn't be (a failed
+    /// save), and the card stays.
+    @discardableResult
+    func snooze(_ task: Block, until day: Date) -> Bool {
+        guard env.actions.snooze([task], until: day) else { return false }
         env.haptics.play(.selection)
         session.finish(task.id, as: .snoozed)
+        return true
     }
 
     /// Files an Inbox card as `draft` picks it: moved to its list, dated (or

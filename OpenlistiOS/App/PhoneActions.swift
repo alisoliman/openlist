@@ -869,12 +869,18 @@ final class PhoneActions {
     /// Changes fields of `tasks` in one save, with Undo that restores only the
     /// fields this step changed: star, due date, plan for today, labels…
     /// A change the save failed to keep is left to the notice, as `report`'s.
-    func edit(_ tasks: [Block], _ text: String?, icon: String? = nil, _ change: (Block) -> Void) {
+    /// Returns whether it was made and kept: false for no tasks, or a failed
+    /// save.
+    @discardableResult
+    func edit(_ tasks: [Block], _ text: String?, icon: String? = nil, _ change: (Block) -> Void) -> Bool {
         let tasks = tasks.filter(\.isTask)
-        guard !tasks.isEmpty else { return }
+        guard !tasks.isEmpty else { return false }
         let before = tasks.map(TaskFields.init)
         store.batch { for task in tasks { change(task) } }
-        guard store.persistenceError == nil else { return haptics.play(.error) }
+        guard store.persistenceError == nil else {
+            haptics.play(.error)
+            return false
+        }
         let after = tasks.compactMap { store.block(id: $0.id) }.map(TaskFields.init)
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
@@ -884,6 +890,7 @@ final class PhoneActions {
             tray.show(text, icon: icon, tone: .accent, seconds: max(5, traySeconds)) { [weak self] in self?.undo(changes) }
         }
         offerToScene(text ?? "Change") { [weak self] in self?.undo(changes) }
+        return true
     }
 
     /// Moves tasks to a day, or clears their date: "“X” due tomorrow" with Undo.
@@ -1033,13 +1040,15 @@ final class PhoneActions {
 
     /// Snoozes tasks until `day`: out of triage, its count and No date until
     /// that morning, when they come back by themselves on every device:
-    /// "Snoozed “X” until Mon 28" with Undo.
-    func snooze(_ tasks: [Block], until day: Date) {
+    /// "Snoozed “X” until Mon 28" with Undo. Returns whether they were
+    /// snoozed: false for none open, or a failed save.
+    @discardableResult
+    func snooze(_ tasks: [Block], until day: Date) -> Bool {
         let open = tasks.filter { $0.isTask && !$0.isCompleted }
-        guard !open.isEmpty else { return }
+        guard !open.isEmpty else { return false }
         let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
         let when = CompactText.day(day, now: clock.now, calendar: settings.calendar).lowercasedDay
-        edit(open, "Snoozed \(what) until \(when)", icon: "moon.zzz") { store.snooze($0, until: day) }
+        return edit(open, "Snoozed \(what) until \(when)", icon: "moon.zzz") { store.snooze($0, until: day) }
     }
 
     /// Triage's edit line written over a task as one step: a new title, and

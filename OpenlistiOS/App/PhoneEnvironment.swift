@@ -95,8 +95,9 @@ final class PhoneEnvironment {
     init(context: ModelContext, sync: ICloudSyncMonitor, libraryID: UUID?,
          settings: AppSettings = AppSettings(), clock: AppClock = .forLaunch(),
          platform: PhonePlatform = .live, seedsReviewFixture: Bool = true,
-         calendarDefaults: UserDefaults = ReviewSession.defaults) {
-        let store = Store(context: context)
+         calendarDefaults: UserDefaults = ReviewSession.defaults,
+         commitContext: @escaping (ModelContext) throws -> Void = { try $0.save() }) {
+        let store = Store(context: context, commitContext: commitContext)
         let presence = WorkPresenceHook()
         self.store = store
         self.settings = settings

@@ -141,6 +141,35 @@ struct StateFeedbackTests {
         #expect(actions.haptics.lastPlayed == .error)
     }
 
+    /// Filing's decisions whose save fails aren't made: filing, dating and
+    /// snoozing say so (and Filing springs the card back), the card stays
+    /// on its pass, nothing says it went (a failed move says why), and the
+    /// haptic is the error's.
+    @Test func filingDecisionsWhoseSaveFailsArentMade() throws {
+        let failure = SaveFailure()
+        let phone = try TestPhone(seeded: true) { context in
+            if failure.isOn { throw CocoaError(.fileWriteOutOfSpace) }
+            try context.save()
+        }
+        let env = phone.env
+        let capture = try #require(phone.task("Look into a standing desk for the study"))
+        let undated = try #require(phone.task("Start Piranesi"))
+        let home = try #require(phone.list("Home"))
+        let tomorrow = TaskWhen.tomorrow(now: env.now, calendar: env.settings.calendar)
+        let day = try #require(tomorrow.date)
+        env.tray.dismiss()
+        failure.isOn = true
+        #expect(!TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(listID: home.id)))
+        #expect(!TriageDecider(env: env, mode: .inbox).file(capture, as: TriageDraft(when: tomorrow)))
+        #expect(!TriageDecider(env: env, mode: .undated).date(undated, as: tomorrow))
+        #expect(!TriageDecider(env: env, mode: .inbox).snooze(capture, until: day))
+        #expect(env.triage.finished.isEmpty && env.triage.later.isEmpty && env.triage.scheduled.isEmpty)
+        #expect(env.undatedTriage.finished.isEmpty)
+        // Nothing says it went: at most, why it didn't, with nothing to undo.
+        #expect(env.tray.message.map { $0.tone == .danger && !env.tray.isActionAvailable(for: $0.id) } ?? true)
+        #expect(env.haptics.lastPlayed == .error)
+    }
+
     @Test func aFailedSaveIsTheNoticesWithTryAgain() throws {
         let phone = try TestPhone(seeded: true)
         phone.store.persistenceError = "Couldn’t save your latest changes."

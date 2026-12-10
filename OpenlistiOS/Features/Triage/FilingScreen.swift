@@ -245,9 +245,12 @@ struct FilingScreen: View {
         exit = .snooze
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(16))
+            var snoozed = false
             withAnimation(style.fading(OLStyle.smooth)) {
-                TriageDecider(env: env, mode: mode).snooze(card, until: tomorrow)
+                snoozed = TriageDecider(env: env, mode: mode).snooze(card, until: tomorrow)
             }
+            // Not snoozed (a failed save says why): the card springs back.
+            if !snoozed { withAnimation(style.fading(OLStyle.snappy)) { drag = 0 } }
         }
     }
 
