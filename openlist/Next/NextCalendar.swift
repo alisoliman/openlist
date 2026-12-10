@@ -54,7 +54,7 @@ struct NextCalendarScreen: View {
                         .padding(.vertical, NXShellMetrics.inset)
                         .padding(.leading, NXShellMetrics.gap)
                         .padding(.trailing, NXShellMetrics.inset)
-                        .transition(NXMotion.transition(.move(edge: .trailing).combined(with: .opacity), style))
+                        .transition(NXMotion.appearing(.move(edge: .trailing).combined(with: .opacity), style))
                 }
             }
         }

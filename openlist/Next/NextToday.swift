@@ -704,7 +704,7 @@ struct NXTodayRow: View {
                 NXOpenRowBackground(radius: 12, shown: opened && !selected && !open)
             }
         }
-        .animation(NXMotion.state(style), value: opened)
+        .animation(NXMotion.layout(style), value: opened)
         .contentShape(Rectangle())
         // A new row comes down into place, and a moved one flies off to the
         // left; with Reduce Motion both only fade.

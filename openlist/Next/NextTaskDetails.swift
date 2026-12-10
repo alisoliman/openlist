@@ -42,6 +42,20 @@ extension NXDatePanelAnchor {
     }
 }
 
+extension NXMotion {
+    /// What moves aside as something comes or goes: a spring, or nothing
+    /// with Reduce Motion, where what comes or goes only fades (`appearing`).
+    static func layout(_ style: NextStyle, _ animation: Animation = snappy) -> Animation? {
+        style.slides ? animation : nil
+    }
+
+    /// Something coming or going: `transition`, or with Reduce Motion a
+    /// short fade of its own, as nothing around it moves.
+    static func appearing(_ transition: AnyTransition, _ style: NextStyle) -> AnyTransition {
+        style.slides ? transition : .opacity.animation(fade)
+    }
+}
+
 extension NX {
     /// The details card's white .92 glass; the panels' near-black in dark mode.
     static let detailsCard = dynamicAlpha(light: (0xFFFFFF, 0.92), dark: (0x0E0F12, 0.92),

@@ -249,14 +249,14 @@ private struct NextMain: View {
                     .padding(.vertical, NXDetailsMetrics.vertical)
                     .padding(.trailing, NXDetailsMetrics.trailing)
                     .padding(.leading, -NXDetailsMetrics.overlap)
-                    .transition(NXMotion.transition(.move(edge: .trailing).combined(with: .opacity), style))
+                    .transition(NXMotion.appearing(.move(edge: .trailing).combined(with: .opacity), style))
                     .zIndex(30)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Opening and closing slide; moving from one task to the next keeps
         // the card where it is and cross-fades what it shows.
-        .animation(NXMotion.panel(style), value: inspected != nil)
+        .animation(NXMotion.layout(style, NXMotion.smooth), value: inspected != nil)
     }
 }
 

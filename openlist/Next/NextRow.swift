@@ -278,10 +278,10 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                 shape.animation(NX.ease(120)) { $0.foregroundStyle(chosen ? style.selectedFill : .clear) }
                 shape.animation(NXMotion.hover) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
                 NXOpenRowBackground(radius: 9, shown: opened && !selected)
-                    .animation(NXMotion.state(style), value: opened)
+                    .animation(NXMotion.layout(style), value: opened)
             }
         }
-        .animation(NXMotion.state(style), value: opened)
+        .animation(NXMotion.layout(style), value: opened)
         .contentShape(Rectangle())
         // rowIn: a freshly captured row slides down into place.
         .opacity(entering ? 0 : 1)
@@ -460,6 +460,8 @@ struct NXOpenRowBackground: View {
         shape.fill(NX.rowRaised)
             .overlay(shape.strokeBorder(NX.ink, lineWidth: 1.5))
             .opacity(shown ? 1 : 0)
+            // A fade of its own, which Reduce Motion keeps as the row stays put.
+            .animation(NXMotion.fade, value: shown)
             .accessibilityHidden(true)
     }
 }

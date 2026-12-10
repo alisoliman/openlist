@@ -345,7 +345,7 @@ struct NXListTaskRow<Title: View>: View {
                 }
             }
         }
-        .animation(NXMotion.state(style), value: opened)
+        .animation(NXMotion.layout(style), value: opened)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: onClick)

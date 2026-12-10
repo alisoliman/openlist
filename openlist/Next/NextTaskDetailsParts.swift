@@ -39,10 +39,10 @@ struct NXDetailsChips: View {
         NXFlow(spacing: 8, alignment: .center) {
             ForEach(chips, id: \.self) { chip in
                 view(for: chip, labels: labels, now: now)
-                    .transition(NXMotion.transition(.scale(scale: 0.85).combined(with: .opacity), style))
+                    .transition(NXMotion.appearing(.scale(scale: 0.85).combined(with: .opacity), style))
             }
         }
-        .animation(NXMotion.state(style), value: chips)
+        .animation(NXMotion.layout(style), value: chips)
     }
 
     /// What a chip shows, in the design's order.
@@ -531,7 +531,7 @@ struct NXDetailsSteps: View {
             }
             ForEach(rows) { row in
                 NXDetailsStepRow(row: row)
-                    .transition(NXMotion.row(style))
+                    .transition(NXMotion.appearing(NXMotion.row(style), style))
             }
             // A title that reads like a small project gets steps suggested on
             // this Mac, while it has none (PhoneDraft).
@@ -544,7 +544,7 @@ struct NXDetailsSteps: View {
                 NXAddStepRow(taskID: task.id)
             }
         }
-        .animation(NXMotion.state(style), value: rows.map(\.id))
+        .animation(NXMotion.layout(style), value: rows.map(\.id))
     }
 
     /// Every task under `id`, at any depth, in document order.
@@ -704,7 +704,7 @@ struct NXDetailsFiles: View {
                 AttachmentRow(attachment: attachment, attaches: index == attachments.count - 1 ? { attach() } : nil) {
                     workbench.removeAttachment(attachment)
                 }
-                .transition(NXMotion.row(style))
+                .transition(NXMotion.appearing(NXMotion.row(style), style))
             }
             if attaching > 0 {
                 HStack(spacing: 12) {
@@ -733,7 +733,7 @@ struct NXDetailsFiles: View {
                 .help("Attach a file, or drop one on the details")
             }
         }
-        .animation(NXMotion.state(style), value: attachments.map(\.id))
+        .animation(NXMotion.layout(style), value: attachments.map(\.id))
     }
 
     private func attach() { NXTaskFiles(workbench: env.workbench).choose(for: task) }
