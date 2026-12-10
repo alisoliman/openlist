@@ -69,6 +69,15 @@ final class PhoneNavigator {
     /// link, a notification, a cover), so a screen's own sheet closes too
     /// rather than staying over a page that changed under it.
     private(set) var arrivals = 0
+    /// Find landed on from elsewhere (a label in Settings › Labels, a link,
+    /// the iPad's sidebar), each time: a Find page already on its query
+    /// starts over from it, rather than keeping what was edited there.
+    private(set) var findArrival = FindArrival(query: "", count: 0)
+
+    struct FindArrival: Equatable {
+        let query: String
+        let count: Int
+    }
     /// Each tab's request to scroll its root page to the top, as tapping the
     /// tab on show at its root asks.
     private(set) var scrollsToTop: [PhoneTab: Int] = [:]
@@ -410,6 +419,7 @@ final class PhoneNavigator {
             dismissModals()
             tab = route.home
             setPath([route], for: tab)
+            if case let .find(query) = route { findArrival = FindArrival(query: query, count: findArrival.count + 1) }
         case let .triage(mode):
             triageMode = mode
             if usesSidebar { return showTriageInDetail(mode) }
@@ -487,6 +497,11 @@ final class PhoneNavigator {
         sheet != nil || cover != nil || dateSheet != nil || voice != nil || liftMovesTaskID != nil
     }
 
+    /// Whether a held row can lift: nothing is presented and Search isn't
+    /// up, under any of which the lift, drawn over the window, couldn't be
+    /// seen or put down.
+    var canLift: Bool { !presents && search == nil }
+
     /// One of the page's own layers is up (the date sheet, Voice, Search, a
     /// lifted row or its list picker): its keys and taps come first, so the
     /// iPad's keys and shortcuts stand back.
@@ -512,6 +527,8 @@ final class PhoneNavigator {
         liftMovesTaskID = nil
         search = nil
         voice = nil
+        // Settings' own stack goes with its sheet, so it opens at its root.
+        settingsPath = []
         arrivals += 1
     }
 

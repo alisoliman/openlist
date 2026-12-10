@@ -29,27 +29,73 @@ struct FindScreen: View {
     /// (`setting`).
     static let filters = ["today", "overdue", "starred", "done"]
 
-    /// The chips after one is set on or off: Open and Done can't both be on,
-    /// so turning one on turns the other off, however it's turned on (a tap,
-    /// the word typed, No results' "Include done tasks").
-    static func setting(_ chip: Chip, on: Bool, filters: [String], onlyOpen: Bool) -> (filters: [String], onlyOpen: Bool) {
-        var filters = filters, onlyOpen = onlyOpen
+    /// The chips, and what's typed, after one is set on or off: Open and
+    /// Done can't both be on, so turning one on turns the other off, however
+    /// it's turned on (a tap, the word typed, No results' "Include done
+    /// tasks"). Either takes a "done" still in the text out of it: Done's
+    /// chip says it now, and Open leaves the done tasks out.
+    static func setting(_ chip: Chip, on: Bool, filters: [String], onlyOpen: Bool,
+                        text: String = "") -> (filters: [String], onlyOpen: Bool, text: String) {
+        var filters = filters, onlyOpen = onlyOpen, text = text
         switch chip {
         case .open:
             onlyOpen = on
-            if on { filters.removeAll { $0 == "done" } }
+            if on {
+                filters.removeAll { $0 == "done" }
+                text = withoutDone(text)
+            }
         case let .filter(word):
             filters.removeAll { $0 == word }
             if on { filters.append(word) }
-            if on, word == "done" { onlyOpen = false }
+            if on, word == "done" {
+                onlyOpen = false
+                text = withoutDone(text)
+            }
         }
-        return (filters, onlyOpen)
+        return (filters, onlyOpen, text)
+    }
+
+    /// `text` without the word "done", as typed or not yet followed by a
+    /// space; the rest as it was, a trailing space kept to go on typing.
+    static func withoutDone(_ text: String) -> String {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        let kept = words.filter { $0.lowercased() != "done" }
+        guard kept.count != words.count else { return text }
+        guard !kept.isEmpty else { return "" }
+        return kept.joined(separator: " ") + (text.last?.isWhitespace == true ? " " : "")
+    }
+
+    /// Whether `query`, as the language reads it, asks for done tasks: the
+    /// word "done", a chip or still being typed.
+    static func asksForDone(_ query: String, language: TaskQuery) -> Bool {
+        !language.parse(query).filter.status.isEmpty
     }
 
     /// One of Find's chips: Open, or a filter word's.
     enum Chip: Equatable {
         case open
         case filter(String)
+    }
+
+    /// How many done tasks a query that found nothing leaves out: those that
+    /// would match with "done" added (with nothing typed, every done task);
+    /// none when it already asks for them.
+    static func doneLeftOut(by query: String, language: TaskQuery, pool: [Block], now: Date, calendar: Calendar) -> Int {
+        guard !asksForDone(query, language: language) else { return 0 }
+        return results(for: query.isEmpty ? "done" : query + " done", language: language, pool: pool, now: now,
+                       calendar: calendar).filter(\.isCompleted).count
+    }
+
+    /// No results' title and message: for what was searched, or with
+    /// nothing typed (Open on its own), that nothing's open; then the done
+    /// tasks left out, if any.
+    static func noResultsWords(query: String, done: Int) -> (title: String, message: String) {
+        let tasks = "\(done) done \(done == 1 ? "task" : "tasks")"
+        if query.isEmpty {
+            return ("No open tasks", done == 0 ? "Nothing to do yet." : "\(tasks).")
+        }
+        return ("No results for “\(query)”", done == 0 ? "Check the spelling or try a new search."
+                    : "\(tasks) \(done == 1 ? "matches" : "match").")
     }
 
     /// A filter's chip: "Today", "Overdue", "Starred", "Done".
@@ -109,24 +155,30 @@ struct FindScreen: View {
     /// The query's tasks, open first: late, then by due date, then undated
     /// in the lists' order; done ones after, most recently done first.
     static func results(for query: String, language: TaskQuery, library: NextLibrary, blocks: [Block], now: Date,
-                        calendar: Calendar) -> [Block] {
+                        calendar: Calendar, onlyOpen: Bool = false) -> [Block] {
         results(for: query, language: language, pool: library.tasksInOutlineOrder(blocks: blocks), now: now,
-                calendar: calendar)
+                calendar: calendar, onlyOpen: onlyOpen)
     }
 
     /// The same from `pool`, every task already in the lists' order. "done"
-    /// beside other words lets done tasks in too; on its own, as Lists' Done
-    /// chip asks, it's the done tasks only.
+    /// beside other words lets done tasks in too; on its own (however often
+    /// it's said, a chip and typed), as Lists' Done chip asks, it's the done
+    /// tasks only.
     /// `onlyOpen`, Open's chip: open tasks only, and with nothing else asked
-    /// for, every one.
+    /// for, every one. A "done" in the query wins over it, as typing it
+    /// turns the chip off.
     static func results(for query: String, language: TaskQuery, pool: [Block], now: Date, calendar: Calendar,
                         onlyOpen: Bool = false) -> [Block] {
+        let asks = language.parse(query).filter
+        let onlyOpen = onlyOpen && asks.status.isEmpty
         let asksNothing = query.trimmingCharacters(in: .whitespaces).isEmpty
         let found = asksNothing && onlyOpen
             ? pool.filter { $0.isTask && !$0.isCompleted && $0.trashID == nil }
             : language.apply(query, to: pool, now: now, calendar: calendar, searchesNotes: true)
                 .filter { !onlyOpen || !$0.isCompleted }
-        if query.trimmingCharacters(in: .whitespaces).lowercased() == "done" {
+        let asksOnlyDone = !asks.status.isEmpty && asks.lists.isEmpty && asks.due.isEmpty && asks.labels.isEmpty
+            && asks.flags.isEmpty && asks.text.isEmpty
+        if asksOnlyDone {
             return found.filter(\.isCompleted).sorted(by: Block.byCompletionDate)
         }
         let place = Dictionary(pool.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -212,7 +264,12 @@ private struct FindPage: View {
             }
             .padding(.top, OLMetrics.headerGap)
             .id(Self.field)
-            .onChange(of: text) { _, typed in absorb(typed, language: language) }
+            .onChange(of: text) { _, typed in
+                absorb(typed, language: language)
+                // "done" typed, before a space makes it a chip, asks for the
+                // done tasks Open leaves out: Open goes off.
+                if onlyOpen, FindScreen.asksForDone(text, language: language) { set(.open, on: false) }
+            }
             .onSubmit { absorb(text + " ", language: language) }
             .accessibilityIdentifier("find.field")
             OLFlowLayout {
@@ -288,11 +345,12 @@ private struct FindPage: View {
         .onAppear {
             guard !didStart else { return }
             didStart = true
-            // Words it doesn't know stay in the field as typed; the rest become chips.
-            let opening = query.hasSuffix(" ") || query.isEmpty ? query : query + " "
-            text = opening
-            absorb(opening, language: language)
-            if query.isEmpty { isFocused = true }
+            seed(language: language)
+        }
+        // Landed on again (the same label tapped in Settings, a link): it
+        // starts over from its query, whatever was changed here since.
+        .onChange(of: navigator.findArrival) { _, arrival in
+            if arrival.query == query { seed(language: language) }
         }
     }
 
@@ -353,16 +411,13 @@ private struct FindPage: View {
 
     /// Nothing found: the ghost of the rows that would be here, and the ways
     /// on: the done tasks it leaves out, when some would match, and an empty
-    /// search to start again.
+    /// search to start again. Open on its own with nothing open says so.
     private func noResults(for query: String, language: TaskQuery) -> some View {
-        // Done ones it leaves out, Open's chip or not.
-        let done = filters.contains("done") ? 0
-            : FindScreen.results(for: query + " done", language: language, pool: pool, now: env.now,
-                                 calendar: env.settings.calendar).count
+        let done = FindScreen.doneLeftOut(by: query, language: language, pool: pool, now: env.now,
+                                          calendar: env.settings.calendar)
+        let words = FindScreen.noResultsWords(query: query, done: done)
         return VStack(spacing: 6) {
-            OLSkeletonState(.rows(2), title: "No results for “\(query)”",
-                            message: done == 0 ? "Check the spelling or try a new search."
-                                : "\(done) done \(done == 1 ? "task matches" : "tasks match").",
+            OLSkeletonState(.rows(2), title: words.title, message: words.message,
                             actionTitle: done > 0 ? "Include done tasks" : "Clear search") {
                 if done > 0 { set(.filter("done"), on: true) } else { clear() }
             }
@@ -370,6 +425,18 @@ private struct FindPage: View {
                 Button("Clear search", action: clear).buttonStyle(.olLink())
             }
         }
+    }
+
+    /// Starts over from the route's query, as Find opens: words the
+    /// language knows become chips, the rest stay as typed.
+    private func seed(language: TaskQuery) {
+        tokens = []
+        filters = []
+        onlyOpen = false
+        let opening = query.hasSuffix(" ") || query.isEmpty ? query : query + " "
+        text = opening
+        absorb(opening, language: language)
+        if query.isEmpty { isFocused = true }
     }
 
     /// Starts over: no chips, no filters, nothing typed, and the field ready.
@@ -413,7 +480,9 @@ private struct FindPage: View {
 
     /// Sets a chip on or off, through Open and Done's rule (`setting`).
     private func set(_ chip: FindScreen.Chip, on: Bool) {
-        (filters, onlyOpen) = FindScreen.setting(chip, on: on, filters: filters, onlyOpen: onlyOpen)
+        let state = FindScreen.setting(chip, on: on, filters: filters, onlyOpen: onlyOpen, text: text)
+        (filters, onlyOpen) = (state.filters, state.onlyOpen)
+        if state.text != text { text = state.text }
     }
 
     private func remove(_ token: String) {
