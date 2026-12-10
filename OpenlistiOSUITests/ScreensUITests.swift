@@ -786,11 +786,14 @@ final class ScreensUITests: XCTestCase {
 
     @MainActor
     func testFindLabelAndDone() {
-        let app = launch(environment: ["OpenlistOpenRoute": "lists"])
-        app.waitForScreen("screen.lists", timeout: 20)
-        // The labels are in Lists' ⋯.
-        app.pickFromMenu("lists.more", "Labels")
-        let travel = app.buttons["#travel"]
+        // As a person goes: Today's ⋯, Settings, Labels, then the label.
+        let app = launch()
+        app.pickFromMenu("today.options", "Settings")
+        app.waitForScreen("screen.settings")
+        let labels = app.buttons["settings.labels"]
+        for _ in 0..<4 where !(labels.exists && labels.isHittable) { app.swipeUp() }
+        labels.tap()
+        let travel = app.buttons["settings.label.travel"]
         XCTAssertTrue(travel.waitForExistence(timeout: 5))
         travel.tap()
         app.waitForScreen("screen.find")
@@ -804,6 +807,35 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
         app.buttons["find.filter.starred"].tap()
         XCTAssertTrue(results(beginningWith: "1 task", in: app).waitForExistence(timeout: 5))
+    }
+
+    /// A label opened from Settings › Labels shows its tasks in the main
+    /// workspace, Settings gone, where a held row lifts and a tick ticks: not
+    /// inside the Settings sheet, behind which the lift couldn't be seen.
+    @MainActor
+    func testALabelFromSettingsOpensItsTasksWhereTheyWork() {
+        let app = launch()
+        app.pickFromMenu("today.options", "Settings")
+        app.waitForScreen("screen.settings")
+        let labels = app.buttons["settings.labels"]
+        for _ in 0..<4 where !(labels.exists && labels.isHittable) { app.swipeUp() }
+        labels.tap()
+        let travel = app.buttons["settings.label.travel"]
+        XCTAssertTrue(travel.waitForExistence(timeout: 5))
+        travel.tap()
+        app.waitForScreen("screen.find")
+        app.waitForScreenToClose("screen.settings")
+        let row = app.buttons["Reserve the Nishiki market tour"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.press(forDuration: 1)
+        let lift = app.screen("lift")
+        XCTAssertTrue(lift.waitForExistence(timeout: 5), "A held row lifts, in sight")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(lift.waitForNonExistence(timeout: 5), "and is put down")
+        let tick = app.buttons["Complete Reserve the Nishiki market tour"]
+        XCTAssertTrue(tick.waitForExistence(timeout: 5))
+        tick.tap()
+        XCTAssertTrue(app.buttons["row.undo"].waitForExistence(timeout: 5), "A tick ticks")
     }
 
     /// Find's results header: "4 tasks", with "in <list>" after when they share one.

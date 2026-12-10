@@ -44,9 +44,6 @@ cases += ListWidget.renderCases
 #if RENDER_AGENDA
 cases += AgendaWidget.renderCases
 #endif
-#if RENDER_SUMMARY
-cases += SummaryWidget.renderCases
-#endif
 #if RENDER_ACTIVITY
 cases += ActivityWidget.renderCases
 #endif

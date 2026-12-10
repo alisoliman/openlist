@@ -53,7 +53,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(voice.buttons["voice.add"].label == "Add task, 2 steps and note")
         voice.buttons["voice.add"].tap()
         app.waitForScreenToClose("screen.voice")
-        XCTAssertTrue(app.screen("tray").staticTexts["Added a task and 2 steps to Inbox"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("tray").staticTexts["Added a task, 2 steps and a note to Inbox"].waitForExistence(timeout: 5))
         app.openInbox()
         app.buttons["Plan the Lisbon trip"].tap()
         app.waitForScreen("screen.taskDetail")

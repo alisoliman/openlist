@@ -46,11 +46,17 @@ struct PadWorkspace: View {
             // Select's bar has its place, as the dock goes on a phone. It
             // stays in the window, out of sight, as Capture's popover hangs
             // from it however Capture was asked for (⌘N, a link).
-            PadPlus(isShown: PadPlus.isShown(navigator))
+            PadPlus(isShown: PadPlus.isShown(navigator, selecting: env.selection.isActive))
                 .padding(.trailing, PadLayout.plusTrailing
                     + (navigator.showsTaskColumn ? navigator.taskColumnWidth + 1 - PadLayout.margin : 0))
                 .padding(.bottom, PadLayout.plusBottom)
                 .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .overlay(alignment: .bottom) {
+            // A page's selection: its select bar in the +'s place, over the
+            // main column (`PhoneSelect`).
+            PadSelectBarHost()
+                .padding(.leading, PadLayout.mainLeading)
         }
         .overlay(alignment: .bottom) {
             PadTrayHost(screenBars: screenBars)
@@ -102,6 +108,21 @@ enum PadLayout {
     static let plusSize: CGFloat = 60
     /// The least window that keeps the sidebar: a phone's measure beside it.
     static var leastWidth: CGFloat { mainLeading + 390 + margin }
+    /// A page's select bar: the phone's, its glass no wider than this, its
+    /// foot level with the +'s.
+    static let selectBarWidth: CGFloat = 480
+    static var selectBarBottom: CGFloat { plusBottom }
+
+    /// Where the tray sits over the main column, from its trailing edge and
+    /// the window's foot: 12 pt above a page's select bar, centred over the
+    /// page as the bar is; 12 pt above Task detail's own bar
+    /// (`screenBar`, its lift); else level with the +, clear of it. Beside a
+    /// task column (`column`, its width), over the page beside it.
+    static func trayPlace(selectBar: Bool, screenBar: CGFloat?, column: CGFloat?) -> (trailing: CGFloat, bottom: CGFloat) {
+        let beside = column.map { $0 + 1 } ?? 0
+        if selectBar { return (beside, selectBarBottom + OLMetrics.dockHeight + 12) }
+        return (beside - (column == nil ? 0 : margin) + plusTrailing + plusSize, screenBar ?? plusBottom - 4)
+    }
 }
 
 // MARK: - Main column
@@ -126,26 +147,30 @@ private struct PadMainColumn: View {
 }
 
 /// The tray over the main column, placed from what's on show as it changes:
-/// beside a task column, over the page the task came from; clear of a page's
-/// own bar (Select's, Task detail's) by 12 pt, else level with the +, clear
-/// of it.
+/// beside a task column, over the page the task came from; 12 pt above a
+/// page's select bar, centred over it as the + is away, or clear of Task
+/// detail's own bar by 12 pt; else level with the +, clear of it.
 private struct PadTrayHost: View {
     let screenBars: OLScreenBars
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olStyle) private var style
     @State private var isKeyboardUp = false
 
     var body: some View {
         let navigator = env.navigator
         let column = navigator.showsTaskColumn
-        let screenBar = (column ? !navigator.dockHiders.isEmpty : navigator.showsScreenBar) && !isKeyboardUp
+        let selectBar = env.selection.isActive && !isKeyboardUp
+        let screenBar = !column && navigator.showsScreenBar && !isKeyboardUp
+        let place = PadLayout.trayPlace(selectBar: selectBar, screenBar: screenBar ? screenBars.trayLift : nil,
+                                        column: column ? navigator.taskColumnWidth : nil)
         TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil
                  && navigator.search == nil && !navigator.hasPageDateSheet)
             .frame(maxWidth: OLMetrics.paperWidth)
             .frame(maxWidth: .infinity)
-            .padding(.trailing, (column ? navigator.taskColumnWidth + 1 - PadLayout.margin : 0)
-                + PadLayout.plusTrailing + PadLayout.plusSize)
-            .padding(.bottom, screenBar ? screenBars.trayLift : PadLayout.plusBottom - 4)
+            .padding(.trailing, place.trailing)
+            .padding(.bottom, place.bottom)
             .ignoresSafeArea(.container, edges: .bottom)
+            .animation(style.fading(OLStyle.smooth), value: selectBar)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 isKeyboardUp = true
             }
@@ -155,22 +180,59 @@ private struct PadTrayHost: View {
     }
 }
 
+/// A page's select bar (`PhoneSelect`) in the +'s place: over the main
+/// column, beside a task column the page the task came from, level with
+/// where the + sits. It rises from below as the + shrinks away, or with
+/// Reduce Motion the two cross-fade. Out of sight under the keyboard (its
+/// list picker's search), but kept, so the picker it shows stays up.
+private struct PadSelectBarHost: View {
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olStyle) private var style
+    @State private var isKeyboardUp = false
+
+    var body: some View {
+        let navigator = env.navigator
+        let selecting = env.selection.isActive
+        ZStack {
+            if selecting {
+                PhoneSelectBar()
+                    .frame(maxWidth: PadLayout.selectBarWidth)
+                    .opacity(isKeyboardUp ? 0 : 1)
+                    .allowsHitTesting(!isKeyboardUp)
+                    .accessibilityHidden(isKeyboardUp)
+                    .transition(style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.trailing, navigator.showsTaskColumn ? navigator.taskColumnWidth + 1 : 0)
+        .padding(.bottom, PadLayout.selectBarBottom)
+        .ignoresSafeArea(.container, edges: .bottom)
+        .animation(style.fading(OLStyle.smooth), value: selecting)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardUp = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardUp = false
+        }
+    }
+}
+
 // MARK: - The +
 
 /// The ink + at the main column's bottom right (`Pad`'s "New task"): a tap
 /// opens New task for the place on show, in a popover that grows from the
 /// +; held, it listens. It presses to 0.96 as the dock's does, and lifts
 /// under the pointer.
-private struct PadPlus: View {
+struct PadPlus: View {
     let isShown: Bool
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
     @State private var pressed = false
 
     /// On show beside a task column or wherever the dock would be, and not
-    /// while Select's bar has its place.
-    static func isShown(_ navigator: PhoneNavigator) -> Bool {
-        (navigator.showsTaskColumn || navigator.showsDock) && navigator.dockHiders.isEmpty
+    /// while a page selects, whose select bar has its place.
+    static func isShown(_ navigator: PhoneNavigator, selecting: Bool) -> Bool {
+        (navigator.showsTaskColumn || navigator.showsDock) && !selecting
     }
 
     var body: some View {

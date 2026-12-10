@@ -16,10 +16,7 @@ struct NextActivityScreen: View {
     @Environment(\.nextStyle) private var style
     @State private var heatmap: ActivityHeatmap?
     @State private var heatmapCache = ActivityHeatmapCache()
-    @State private var history = NXSavedHistory()
     @State private var loadError: String?
-    /// How many of Earlier's rows show; Show earlier changes adds a page.
-    @State private var earlierLimit = NXChangesSection.earlierRows
     /// The read a save asked for, held a moment so a run of saves reads once.
     @State private var pendingRefresh: Task<Void, Never>?
 
@@ -27,8 +24,9 @@ struct NextActivityScreen: View {
     static let titleOffset = (NXType.pageTitle * 1.05 - NX.lineHeight(NXType.pageTitle)) / 2
 
     var body: some View {
-        // MacActivity: the title and "Last 12 weeks · 6-day streak", the
-        // twelve weeks beside the day's card, then every change saved.
+        // MacActivity: the title and "Last 12 weeks · 6-day streak", and the
+        // twelve weeks beside the day's card. Every change saved is in
+        // Changes (⌘K, View ▸ Changes), as the design's page has none.
         NXPageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
@@ -62,12 +60,6 @@ struct NextActivityScreen: View {
                     }
                 }
                 .padding(.top, 34)
-                // Every change saved, below the fold of the design's page.
-                NXChangesSection(history: history) {
-                    earlierLimit += NXChangesSection.earlierRows
-                    loadEvents()
-                }
-                .padding(.top, 72)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(.top, NXShellMetrics.pageTop + Self.titleOffset)
@@ -111,7 +103,58 @@ struct NextActivityScreen: View {
             heatmap = nil
             loadError = "Saved activity could not be read. \(error.localizedDescription)"
         }
-        loadEvents()
+    }
+}
+
+/// Every change saved, newest first, with Undo for the latest: the change
+/// log Activity showed under its heatmap, in a sheet of its own now that
+/// MacActivity draws none, from ⌘K and View ▸ Changes.
+struct NXChangesSheet: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.dismiss) private var dismiss
+    @State private var history = NXSavedHistory()
+    /// How many of Earlier's rows show; Show earlier changes adds a page.
+    @State private var earlierLimit = NXChangesSection.earlierRows
+    @State private var pendingRefresh: Task<Void, Never>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                NXChangesSection(history: history) {
+                    earlierLimit += NXChangesSection.earlierRows
+                    loadEvents()
+                }
+                .padding(28)
+            }
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+                    // Esc closes it too, with nothing in the sheet focused,
+                    // which an exit command needs.
+                    .background {
+                        Button("Close") { dismiss() }
+                            .keyboardShortcut(.cancelAction)
+                            .opacity(0)
+                            // Out of Full Keyboard Access's Tab ring, as out of sight.
+                            .focusable(false)
+                            .accessibilityHidden(true)
+                    }
+            }
+            .padding(16)
+        }
+        .frame(width: 640, height: 560)
+        .background(NX.card)
+        .onDisappear { pendingRefresh?.cancel() }
+        .task { loadEvents() }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
+            pendingRefresh?.cancel()
+            pendingRefresh = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                loadEvents()
+            }
+        }
     }
 
     /// Saved history from this session, which Changes merges with the log,
@@ -980,10 +1023,10 @@ private struct NXChangeRow: View {
                     // A list since gone, with the icon it had, as the day panel
                     // draws it: the session's own as the live row draws it, a
                     // saved one's symbol in the row's ink, since the log keeps
-                    // no colour, and 📋 for one that had no icon, as its glyph.
+                    // no colour, and a ring for one that had none or an emoji.
                     HStack(spacing: 4) {
                         (item.goneList.map { NXListGlyph.text($0, size: 11) }
-                            ?? NXListGlyph.text(item.listIcon.isEmpty ? "📋" : item.listIcon, size: 11))
+                            ?? NXListGlyph.text(item.listIcon, size: 11))
                             .accessibilityHidden(true)
                         Text(item.listTitle)
                     }

@@ -576,7 +576,7 @@ private struct NXFocusControls: View {
                     // Space presses it as a click does.
                     .nxPress(workbench.focusSpacePressed)
             }
-            .buttonStyle(NXPressable(.dim))
+            .buttonStyle(NXPressable(.lift))
             .focused(control, equals: .pause)
             .help(paused ? "Resume  Space" : "Pause  Space")
             .accessibilityLabel(paused ? "Resume" : "Pause")

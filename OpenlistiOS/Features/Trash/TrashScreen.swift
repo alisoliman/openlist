@@ -77,8 +77,9 @@ struct TrashScreen: View {
                             .modifier(TrashRowSwipe(id: entry.id, name: entry.title.isEmpty ? "Untitled" : entry.title,
                                                     open: $swiped) { erase([entry.id], all: false) })
                             .overlay(alignment: .bottom) { Rectangle().fill(OL.line).frame(height: 1) }
-                            .transition(style.reduceMotion ? .opacity
-                                : .asymmetric(insertion: .opacity, removal: .offset(x: -80).combined(with: .opacity)))
+                            // Restored or erased, it collapses as it goes
+                            // and the rest close up with it.
+                            .transition(.olRow(slide: -80, reduceMotion: style.reduceMotion))
                     }
                 }
                 .overlay(alignment: .top) { Rectangle().fill(OL.line).frame(height: 1) }

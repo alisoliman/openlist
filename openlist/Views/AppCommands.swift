@@ -27,6 +27,9 @@ struct AppCommands: Commands {
         let reopens = !tasks.isEmpty && tasks.allSatisfy(env.workbench.isDoneOrClosing)
         let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
         let plans = env.workbench.canPlan(tasks)
+        // A done task has no date to change: the date items are off when
+        // every target is done, as the date panel refuses them.
+        let schedules = env.workbench.canSchedule(tasks)
         // What acts on the window stands down over an open capture, as the
         // design's keys do, rather than close it and drop the draft or change
         // the page under it: Settings…, New List and New Section, Export,
@@ -126,6 +129,9 @@ struct AppCommands: Commands {
             Button("Search") { besideCapture { env.navigator.isSearchOpen = true } }
                 .keyboardShortcut("k", modifiers: .command)
                 .disabled(waits)
+            // Settings › General no longer has it (MacSettings): beside the
+            // text system's own Substitutions, as it changes what's typed.
+            Toggle("Read Dates as You Type", isOn: Bindable(env.settings).parsesNaturalLanguageDates)
 
             // The palette, named as the toolbar names it.
             Button("Actions…") { inMainWindow { env.navigator.isCommandPaletteOpen = true } }
@@ -212,18 +218,18 @@ struct AppCommands: Commands {
 
             Button("Due Today") { env.send(.setDueToday) }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
-                .disabled(targets.isEmpty)
+                .disabled(!schedules)
             Button("Due Tonight") { act { env.workbench.scheduleTonight($0) } }
-                .disabled(targets.isEmpty)
+                .disabled(!schedules)
             Button("Due Tomorrow") { act { env.workbench.schedule($0, offset: 1) } }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
-                .disabled(targets.isEmpty)
+                .disabled(!schedules)
             Button("Add Due Date…") { env.send(.pickDueDate) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
-                .disabled(single == nil)
+                .disabled(single == nil || !schedules)
             Button("Clear Due Date") { env.send(.clearDueDate) }
                 .keyboardShortcut("d", modifiers: [.command, .option, .shift])
-                .disabled(targets.isEmpty)
+                .disabled(!schedules)
 
             Divider()
 
@@ -301,6 +307,10 @@ struct AppCommands: Commands {
 
         // View ▸ navigation, in sidebar order.
         CommandGroup(before: .sidebar) {
+            // Lists and Today show what's done in place, or not; Settings ›
+            // General no longer has it (MacSettings).
+            Toggle("Show Completed Tasks", isOn: Bindable(env.settings).showsCompletedTasks)
+            Divider()
             Button("Today") { besideCapture { env.workbench.go(.today) } }
                 .keyboardShortcut("1", modifiers: .command)
                 .disabled(waits)
@@ -321,6 +331,9 @@ struct AppCommands: Commands {
                 .disabled(waits)
             Button("Activity") { besideCapture { env.workbench.go(.activity) } }
                 .keyboardShortcut("7", modifiers: .command)
+                .disabled(waits)
+            // Every change saved, which Activity's page no longer draws.
+            Button("Changes") { besideCapture { env.workbench.showsChanges = true } }
                 .disabled(waits)
             Button("Trash") { besideCapture { env.workbench.go(.trash) } }
                 .disabled(waits)

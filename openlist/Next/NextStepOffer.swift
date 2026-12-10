@@ -201,7 +201,7 @@ struct NXStepOfferCard: View {
                                 .background(NX.primaryButton, in: Capsule())
                                 .contentShape(Capsule())
                         }
-                        .buttonStyle(NXPressable(.dim))
+                        .buttonStyle(NXPressable(.lift))
                         Button {
                             withAnimation(NXMotion.state(style)) { offer.dismissAll() }
                         } label: {

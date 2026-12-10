@@ -22,7 +22,7 @@ extension Store {
         guard block.isTask else { return }
 
         if block.isCompleted {
-            reopen(block)
+            reopen(block, now: now)
         } else {
             let before = captureCompletionUndo(for: block)
             complete(block, now: now)
@@ -89,7 +89,7 @@ extension Store {
         log(.completed, title: block.displayTitle, block: block)
     }
 
-    func reopen(_ block: Block) {
+    func reopen(_ block: Block, now: Date = .now) {
         // The cycle its completion counted in, its own rule's or the repeat's
         // above it, which Activity takes back. A repeat rolling on resets its
         // subtasks with none, so they keep their cycle's count.
@@ -99,6 +99,14 @@ extension Store {
         pendingReopenedCycleIDs[block.occurrenceID] = unadvancedCycle
         block.isCompleted = false
         block.completedAt = nil
+        // A repeat given while it was done, which had no date to take then
+        // (`setRecurrence`): open again, it repeats from today, as one set on
+        // an open task does, anchored to that day.
+        if let rule = block.recurrence, block.dueDate == nil {
+            block.dueDate = Calendar.current.startOfDay(for: now)
+            block.somedayChosen = false
+            block.recurrence = rule.anchored(to: block.dueDate)
+        }
         block.touch()
         scheduleReminderIfNeeded(for: block)
         log(.reopened, title: block.displayTitle, block: block)
@@ -160,8 +168,9 @@ extension Store {
     }
 
     func setRecurrence(_ rule: Recurrence?, for block: Block) {
-        // A repeating task needs a date to repeat from.
-        if rule != nil, block.dueDate == nil {
+        // A repeating task needs a date to repeat from; a done task has no
+        // date to change, so it takes the rule alone, and Someday stays.
+        if rule != nil, block.dueDate == nil, !block.isCompleted {
             block.dueDate = Calendar.current.startOfDay(for: .now)
             // It has a day now, so it's no longer Someday.
             block.somedayChosen = false

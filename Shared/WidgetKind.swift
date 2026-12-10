@@ -7,14 +7,13 @@ import Foundation
 
 /// The widget kinds, shared so the app can reload only the widgets a change
 /// affects. WidgetKit budgets reloads requested by an app in the background;
-/// a plan that slides every few minutes must not spend Today's and Summary's.
+/// a plan that slides every few minutes must not spend Today's.
 nonisolated enum WidgetKind {
     static let today = "OpenlistToday"
     static let upNext = "OpenlistUpNext"
     static let quickAdd = "OpenlistQuickAdd"
     static let lists = "OpenlistLists"
     static let agenda = "OpenlistAgenda"
-    static let summary = "OpenlistSummary"
     static let activity = "OpenlistActivity"
     /// The Say Tasks control, which draws nothing from the snapshot.
     static let sayTasks = "OpenlistSayTasks"
@@ -23,5 +22,5 @@ nonisolated enum WidgetKind {
     /// what's next, so it follows the plan too.
     static let plan = [upNext, agenda, today]
     /// Kinds that draw tasks, counts, lists and completions.
-    static let data = [today, quickAdd, lists, summary, activity]
+    static let data = [today, quickAdd, lists, activity]
 }

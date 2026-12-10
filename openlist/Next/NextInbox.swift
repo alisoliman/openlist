@@ -169,22 +169,31 @@ private struct NXInboxCaptures: View {
     @Environment(\.nextStyle) private var style
     let captures: [Block]
     let now: Date
+    /// How each capture last left, kept past its leaving mark.
+    @State private var exits: [UUID: NXInboxExit] = [:]
 
     var body: some View {
         let workbench = env.workbench
+        // The captures still waiting. Filed, snoozed or trashed, one draws as
+        // gone, the way it left, even once it's no longer marked leaving: the
+        // list is kept on screen a moment as the last one goes, and would draw
+        // them back. One gone without leaving here, as sync takes it, fades.
+        let queued = Set(workbench.inboxCaptures(library).map(\.id))
         VStack(alignment: .leading, spacing: 4) {
             ForEach(captures, id: \.id) { task in
                 let suggestion = library.inboxSuggestion(for: task, now: now)
                 NXInboxCapture(task: task, suggestion: suggestion,
                                others: Array(library.destinations.filter { $0.id != suggestion?.listID }.prefix(9)),
                                open: workbench.focusID == task.id && workbench.inboxLeaving[task.id] == nil,
-                               exit: workbench.inboxLeaving[task.id], now: now)
+                               exit: workbench.inboxLeaving[task.id] ?? (queued.contains(task.id) ? nil : exits[task.id] ?? .gone),
+                               now: now)
                     .transition(NXMotion.transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: -40)),
                                                                 removal: .opacity), style))
             }
         }
         .animation(NXMotion.state(style), value: captures.map(\.id))
         .animation(NXMotion.state(style), value: workbench.focusID)
+        .onChange(of: workbench.inboxLeaving, initial: true) { _, leaving in exits.merge(leaving) { _, latest in latest } }
     }
 }
 
@@ -311,7 +320,7 @@ private struct NXInboxCapture: View {
                         .shadow(color: NX.inkShadow, radius: 9, y: 8)
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(NXPressable(.dim))
+                    .buttonStyle(NXPressable(.lift))
                     .help("File in \(label)  ↵")
                     .accessibilityLabel("File in \(label)")
                 }

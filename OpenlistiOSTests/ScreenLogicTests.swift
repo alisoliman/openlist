@@ -324,7 +324,8 @@ struct ScreenLogicTests {
         #expect(try trailing("Ask Mika to water the planters", .list)?.text == "Today")
         // A deadline is the value, ahead of the flag, which the row marks itself.
         #expect(try trailing("Book the ryokan", .list)?.symbol == "flag")
-        #expect(try trailing("Book the ryokan", .list)?.tone == .muted)
+        // Red whatever its day: every deadline is (MacList's "Due Mon").
+        #expect(try trailing("Book the ryokan", .list)?.tone == .deadline)
         #expect(try trailing("Renew passports", .list)?.text == "Sat")
         #expect(try trailing("Reply to Kasuga about the tatami room", .list) == .text("08:28"))
         #expect(try trailing("Compare Gion vs Arashiyama", .list) == .text("Yesterday", tone: .done))
@@ -345,7 +346,8 @@ struct ScreenLogicTests {
         #expect(agenda.tonight.map(\.displayTitle) == ["Pay the ryokan deposit"])
         #expect(!agenda.due.contains { $0.displayTitle == "Pay the ryokan deposit" })
         #expect(agenda.starred.map(\.displayTitle) == ["Book the ryokan", "Finish The Overstory"])
-        #expect(agenda.progress == (2, 13))
+        // Only flagged, those two aren't Today's, nor in its count.
+        #expect(agenda.progress == (2, 11))
     }
 
     // MARK: Timeline
@@ -763,8 +765,8 @@ struct ScreenLogicTests {
         #expect(times == times.sorted(by: >))
     }
 
-    /// A deadline is the row's value, red from its day on and grey before;
-    /// the flag sits at the title's end until the task is done.
+    /// A deadline is the row's value, red however far off (MacList's "Due
+    /// Mon"); the flag sits at the title's end until the task is done.
     @Test func deadlinesAndTheFlagShowOnTheRow() throws {
         let phone = try TestPhone(seeded: true)
         let now = phone.env.now, calendar = phone.env.settings.calendar
@@ -774,7 +776,7 @@ struct ScreenLogicTests {
         #expect(due.accessibilityLabel == "Deadline Today")
         tour.deadline = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: now))
         let ahead = try #require(PhoneTaskRow.trailing(for: tour, context: .list, now: now, calendar: calendar))
-        #expect(ahead.symbol == "flag" && ahead.tone == .muted)
+        #expect(ahead.symbol == "flag" && ahead.tone == .deadline, "Red before its day too")
         // Ticked, it's no longer a deadline to meet.
         #expect(PhoneTaskRow.trailing(for: tour, closing: true, context: .list, now: now, calendar: calendar)?.symbol != "flag")
 
@@ -910,8 +912,9 @@ struct ScreenLogicTests {
 
     // MARK: Widgets
 
-    /// The widgets count Today as the iPhone's Today does, planned and starred
-    /// work too: "2 of 13 done", "11 open", in the order it draws the day.
+    /// The widgets count Today as the iPhone's Today does, planned work too
+    /// and not what's only flagged: "2 of 11 done", "9 open", in the order it
+    /// draws the day.
     @Test func theWidgetsCountTodayAsTheAppDoes() throws {
         let phone = try TestPhone(seeded: true)
         let publisher = WidgetSnapshotPublisher(store: phone.store, sources: .live(
@@ -920,7 +923,7 @@ struct ScreenLogicTests {
         // The widget's total: done, overdue, due and the rest of Today.
         let done = snapshot.completedTodayCount
         #expect(done == 2)
-        #expect(done + snapshot.overdueCount + snapshot.dueTodayCount + snapshot.plannedTodayCount == 13)
+        #expect(done + snapshot.overdueCount + snapshot.dueTodayCount + snapshot.plannedTodayCount == 11)
         #expect(snapshot.overdueCount == 3)
         let titles: [String] = snapshot.todayPlan.prefix(5).map { $0.title }
         #expect(titles == [

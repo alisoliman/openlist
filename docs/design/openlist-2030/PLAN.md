@@ -217,7 +217,9 @@ Per surface:
 
 ### iPhone
 - Floating dock: one capsule with three tabs as icons only (Today = the
-  progress ring, Lists, Calendar), selected tab on a `.10` well; a separate
+  progress ring, Lists, Calendar), the selected tab ringed in an ink outline
+  (at .55) across its share of the dock, 6 pt in from every edge so the end
+  tabs' rings sit concentric with the capsule (owner's call, `OLDock`); a separate
   60 pt ink **+** to its right. The Work tab is gone; Inbox is no longer a tab.
 - **+**: tap opens New task (`PhoneCapture`) for the place you're in (Today →
   today, a list → that list, Calendar → the day). Hold to speak
@@ -259,8 +261,8 @@ them.
   it. A when-date in the past is not red; Today shows it (morning prompt
   below) and its chip says "Yesterday"/the day in secondary ink.
 - **Deadline**: new `Block.deadline: Date?` (a day). Drawn with the flag
-  glyph, red when today or past ("Due today", "Due Mon"), else secondary.
-  The only red in a row.
+  glyph, always red ("Due today", "Due Mon", as MacList draws a future one
+  in red on its red wash). The only red in a row.
 - **Someday**: new `Block.isSomeday: Bool`. Setting it clears `dueDate`;
   setting a day clears it. Lists' "Someday" chip lists them.
 - **Tonight**: new `Block.isEvening: Bool`: the evening of its `dueDate`
@@ -367,8 +369,9 @@ on device.
 27. `Pad` — iPad Today (see IA).
 
 ### Mac (1440×900 unless noted)
-28. `Main` — Today with the date panel open on a row: row hover shows date
-    chip, flag and ⋯; open row is white with an ink date chip.
+28. `Main` — Today with the date panel open on a row: a hovered row keeps
+    its time and shows Change date, Flag and ⋯ as icon buttons; the open
+    row is white with an ink date chip.
 29. `OneClickDate` — The date panel's behaviour (prototype; read its script):
     type box parses `fri 3pm`, `tomorrow`, `next week`, `tonight`,
     `someday`, weekday names; preview line with ↵; quick tiles; 14-day grid

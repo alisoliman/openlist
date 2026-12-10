@@ -137,7 +137,7 @@ extension Store {
         var attemptedRecordIDs = Set<UUID>()
         try commitBulkMutation({
             for task in roots {
-                if completed { complete(task, now: now) } else { reopen(task) }
+                if completed { complete(task, now: now) } else { reopen(task, now: now) }
             }
             attemptedRecordIDs = Set(context.insertedModelsArray.compactMap { ($0 as? CompletionRecord)?.id })
             stageCompletionUndo(for: roots, title: "\(candidates.count) tasks", before: before,

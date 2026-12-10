@@ -231,9 +231,28 @@ let lists = [(id: home.id, title: "Home"), (id: work.id, title: "Work"), (id: in
 let found = NXCommandPanel.sections(hits: [hit("Pair the Zigbee sensor", "checkmark.circle"), hit("Look into Zigbee", "circle"),
                                            hit("Zigbee2MQTT notes", "text.alignleft")],
                                     query: "zig", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [home.id])
-check(found.map(\.title) == ["Tasks", "Notes"], "results come as Tasks then Notes; no command is named by what's typed")
+check(found.map(\.title) == ["Tasks", "Notes", "With the selected task"] && found[2].items.count == 3,
+      "results come as Tasks then Notes, then all that can be done with the selected task, as MacCommand's")
 check(found.first?.items.first.map { if case let .task(hit) = $0 { hit.title == "Look into Zigbee" } else { false } } == true,
       "open tasks come before done ones")
+let moving = NXCommandPanel.sections(hits: [hit("Move the sofa", "circle")], query: "move", picksList: false, selectedCount: 1,
+                                     lists: lists, currentListIDs: [])
+check(moving.last?.items.first == .action(.moveToList) && moving.last?.items.count == 3,
+      "with a task found too, the selected task's command the words name comes first")
+let filing = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                                     meetingFiling: [(home.id, "Home"), (work.id, "Work")])
+check(filing.map(\.title) == ["File Meeting"] && filing[0].items == [.fileMeeting(nil, "Keep as a List"), .fileMeeting(home.id, "Home"),
+                                                                         .fileMeeting(work.id, "Work")],
+      "a meeting waiting in the Inbox files from ⌘K, as a list of its own or into a list")
+check(NXCommandPanel.sections(hits: [], query: "wor", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                              meetingFiling: [(home.id, "Home"), (work.id, "Work")]).first?.items == [.fileMeeting(work.id, "Work")],
+      "and typed words narrow it to the lists they name")
+check(["e", "in", "me eti"].allSatisfy { query in
+        !NXCommandPanel.sections(hits: [], query: query, picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                                 meetingFiling: [(home.id, "Home"), (work.id, "Work")]).contains { $0.title == "File Meeting" } }
+      && NXCommandPanel.sections(hits: [], query: "fi", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                                 meetingFiling: [(home.id, "Home"), (work.id, "Work")]).first?.items.count == 3,
+      "only the start of a word does: a letter or two inside one finds no place to file")
 let nothing = NXCommandPanel.sections(hits: [], query: "zzz", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])
 check(nothing.isEmpty, "a search that finds nothing offers nothing, so the panel says Nothing matches")
 let commands = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])
@@ -243,6 +262,11 @@ let named = NXCommandPanel.sections(hits: [], query: "date", picksList: false, s
 check(named.map(\.title) == ["With the 2 selected tasks"] && named[0].items == [.action(.changeDate)], "typed words find the command they name")
 check(NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: lists, currentListIDs: []).isEmpty,
       "with nothing selected there's nothing to do with it")
+let doneOnly = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 1,
+                                       unavailable: [.changeDate, .planToday], lists: lists, currentListIDs: [])
+check(doneOnly.first?.items == [.action(.moveToList)], "a done task alone is offered no date and no plan, only a list")
+check(NXCommandPanel.sections(hits: [], query: "date", picksList: false, selectedCount: 1, unavailable: [.changeDate],
+                              lists: lists, currentListIDs: []).isEmpty, "and words that name its date find nothing to do")
 let moveTo = NXCommandPanel.sections(hits: [], query: "", picksList: true, selectedCount: 1, lists: lists, currentListIDs: [home.id])
 check(moveTo.first?.items == [.moveTo(work.id, "Work"), .moveTo(inbox.id, "Inbox")], "Move to list… leaves out the list it's in")
 let movedToWork = NXCommandPanel.sections(hits: [], query: "wo", picksList: true, selectedCount: 1, lists: lists, currentListIDs: [home.id])

@@ -32,6 +32,9 @@ struct TrayMessage: Identifiable, Equatable {
     /// How long it stays, when not the Undo window's: the date panel's
     /// toast stays 4 seconds.
     var dwell: Double? = nil
+    /// The log batch of the change it offers to undo, so that change's
+    /// Undo, and no other, takes it away.
+    var batch: Int? = nil
 }
 
 /// One row of the session's change log shown under Activity › Changes.
@@ -132,11 +135,7 @@ final class Workbench {
     var flying: Set<UUID> = []
     var fresh: Set<UUID> = []
     var restored: Set<UUID> = []
-    /// Every task row takes the restored tint, as the design's Undo marks
-    /// every task it puts back restored, not only those the step changed.
-    var restoredAll = false
     var freshChip: Set<UUID> = []
-    var pulseTaskID: UUID?
     var pulseListID: UUID?
     var pulseRevision = 0
     var freshBlockTaskID: UUID?
@@ -204,6 +203,8 @@ final class Workbench {
     /// Captures on their way out of the 2030 Inbox, and which way each goes:
     /// toward its list, to tomorrow, or to Trash (`Workbench+Inbox`).
     var inboxLeaving: [UUID: NXInboxExit] = [:]
+    /// Changes, every change saved, is open in its sheet (⌘K, View ▸ Changes).
+    var showsChanges = false
     /// "File all as suggested" is filing them, one after another.
     var isFilingAllCaptures = false
     /// The Inbox's last key, which its legend presses.
@@ -545,12 +546,13 @@ final class Workbench {
             // The ink is the only accent; a hue saved by an older build stays
             // in the settings, for the widgets, but no longer draws here.
             accentChoice: .neutral,
-            motion: reduced ? 0.4 : settings.motion.scale,
-            lively: !reduced && settings.motion != .restrained,
+            // The 2030 design's motion, five-second Undo, row spacing and
+            // titles, whatever an older build's Display settings saved.
+            motion: reduced ? 0.4 : NextMotion.restrained.scale,
             slides: !reduced,
-            dwell: Double(settings.undoDwellSeconds),
-            compact: settings.density == .compact,
-            serifTitles: settings.serifTitles
+            dwell: 5,
+            compact: false,
+            serifTitles: false
         )
     }
 
@@ -776,11 +778,14 @@ final class Workbench {
     // MARK: Tray
 
     func showTray(_ text: String, icon: String, tone: TrayTone = .neutral, undoable: Bool = false,
-                  destination: TrayDestination? = nil, dwell: Double? = nil) {
-        let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell)
+                  destination: TrayDestination? = nil, dwell: Double? = nil, batch: Int? = nil) {
+        let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination,
+                                  dwell: dwell, batch: batch)
         withAnimation(NXMotion.state(style)) { tray = message }
         trayTask?.cancel()
-        guard !trayHeld else { return }
+        // The hold was the toast's this one replaces (its Undo, taken under
+        // the pointer): a new message counts down from the start.
+        trayHeld = false
         // A dwell of its own is exact (the date toast's 4 s); the Undo
         // window's waits out the tray's arrival too.
         dismissTray(message.id, after: dwell ?? style.dwell + 0.3)
@@ -789,8 +794,14 @@ final class Workbench {
     /// The pointer came onto the tray or left it. On it, the tray stays;
     /// leaving starts its countdown over, so a reach for Undo late in the
     /// countdown never finds it gone.
-    func holdTray(_ hovering: Bool) {
-        guard let message = tray, hovering != trayHeld else { return }
+    func holdTray(_ hovering: Bool, for id: TrayMessage.ID) {
+        // Off the tray it's never held, with a tray up or none.
+        guard let message = tray else {
+            if !hovering { trayHeld = false }
+            return
+        }
+        // A toast on its way out speaks for itself, not the one now up.
+        guard message.id == id, hovering != trayHeld else { return }
         trayHeld = hovering
         trayTask?.cancel()
         if !hovering { dismissTray(message.id, after: message.dwell ?? style.dwell + 0.3) }
@@ -806,6 +817,8 @@ final class Workbench {
 
     func dismissTray() {
         trayTask?.cancel()
+        // Gone from under the pointer, it holds nothing that comes after it.
+        trayHeld = false
         withAnimation(NXMotion.state(style)) { tray = nil }
     }
 
@@ -845,7 +858,8 @@ final class Workbench {
         mark.owner = owner
         if undoable { attach(mark, restores: false, using: manager) }
         if showsTray {
-            showTray(trayText ?? label, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell)
+            showTray(trayText ?? label, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell,
+                     batch: mark.batch)
         } else if undoable, tray?.undoable == true {
             // The tray still up would take this back, not its own change.
             withAnimation(style.ease(200)) { tray?.undoable = false }
@@ -1040,8 +1054,18 @@ final class Workbench {
     private func unlog(_ mark: LogMark) {
         log.removeAll { $0.batch == mark.batch }
         noteLogWrite(mark)
-        markAllRestored()
-        showTray("Undid — \(mark.label)", icon: "arrow.uturn.backward", tone: .neutral)
+        // What came back takes the restored tint, as a new row takes the fresh one.
+        markRestored(Array(mark.covers))
+        // A 2030 toast (the date panel's move, the Inbox's filing: its own
+        // dwell, with Undo) goes with the change it offered to undo, and only
+        // that change, as the prototypes' do, whichever Undo took it back:
+        // its button, ⌘Z in a field or Edit ▸ Undo. Any other change says
+        // what Undo took.
+        if let tray, tray.undoable, tray.dwell != nil, tray.batch == mark.batch {
+            dismissTray()
+        } else {
+            showTray("Undid — \(mark.label)", icon: "arrow.uturn.backward", tone: .neutral)
+        }
         undoRevision += 1
     }
 
@@ -1108,11 +1132,7 @@ final class Workbench {
         // A line still being written is one step of its own, so finish it.
         document?.commitLine()
         guard let undoManager, undoManager.canUndo else { return }
-        // The date panel's toast goes with the move it offered to undo, as
-        // the 2030 prototype's does.
-        let toast = tray?.dwell != nil && tray?.undoable == true
         undoManager.undo()
-        if toast { dismissTray() }
     }
 
     /// An `owner` becomes the entry's target in place of the workbench, as in `snap`.
@@ -1193,16 +1213,6 @@ final class Workbench {
 
     func markRestored(_ ids: [UUID]) { flash(\.restored, ids, for: 900) }
 
-    /// The design's Undo: every task row on show takes the restored tint for
-    /// 900ms, done ones too, and none keeps the fresh one over it.
-    func markAllRestored() {
-        fresh = []
-        restoredAll = true
-        after(900, key: "restoredAll") { workbench in
-            withAnimation(workbench.style.ease(400)) { workbench.restoredAll = false }
-        }
-    }
-
     func pulse(list listID: UUID?) {
         guard let listID else { return }
         pulseListID = listID
@@ -1212,12 +1222,6 @@ final class Workbench {
             guard workbench.pulseRevision == revision else { return }
             workbench.pulseListID = nil
         }
-    }
-
-    func pulseCheck(_ id: UUID) {
-        guard style.lively else { return }
-        pulseTaskID = id
-        after(700, key: "pulseTask") { $0.pulseTaskID = nil }
     }
 
     func flashBlock(_ taskID: UUID) {
@@ -1257,10 +1261,7 @@ final class Workbench {
                                          changes: changes, pending: plain, resume: resume, date: date, activity: activity)
         attach(completion: completion, restores: false)
         showTray(label, icon: icon, tone: .green, undoable: true)
-        guard !plain.isEmpty else {
-            if let first = rolls.first { pulseCheck(first.id) }
-            return
-        }
+        guard !plain.isEmpty else { return }
         completions.append(completion)
         if settleNow {
             settle(completion)
@@ -1275,10 +1276,7 @@ final class Workbench {
             // A plain change, as the design's: a row eases its pop, dim, fill
             // and tick through its own animations, while what drops a closing
             // task, like the Calendar's Planned now banner, goes at once.
-            if index == 0 {
-                closing[id] = false
-                pulseCheck(id)
-            }
+            if index == 0 { closing[id] = false }
             closingTasks[id] = Task { [weak self] in
                 if index > 0 {
                     try? await Task.sleep(for: .milliseconds(stagger))

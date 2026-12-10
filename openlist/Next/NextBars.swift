@@ -57,8 +57,14 @@ struct NXSelectionBar: View {
             }
             divider
             barButton("Done", icon: "checkmark.circle", key: "E", fit: fit) { workbench.complete(ids) }
+            // Off when every task picked is done, whose date can't change.
+            let schedules = workbench.canSchedule(workbench.tasks(ids))
             barButton("Today", icon: "calendar", key: "T", fit: fit) { workbench.schedule(ids, offset: 0) }
+                .disabled(!schedules)
+                .opacity(schedules ? 1 : 0.4)
             barButton("Tomorrow", icon: "sun.horizon", key: "M", fit: fit) { workbench.schedule(ids, offset: 1) }
+                .disabled(!schedules)
+                .opacity(schedules ? 1 : 0.4)
             barButton("Plan", icon: "calendar.badge.clock", key: "P", fit: fit) { workbench.plan(ids) }
             barButton("Flag", icon: "flag", key: "F", fit: fit) { workbench.star(ids) }
             barButton("Trash", icon: "trash", key: "⌫", hover: Color.white.opacity(0.14), fit: fit) {
@@ -105,10 +111,15 @@ struct NXTray: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let message: TrayMessage
+    /// The Undo it showed while it was the tray, kept as it leaves, so it
+    /// fades as it was rather than redrawn narrower without it.
+    @State private var undid = false
 
     var body: some View {
         let workbench = env.workbench
-        let undoes = message.undoable && workbench.canUndo
+        let current = workbench.tray?.id == message.id
+        let live = message.undoable && workbench.canUndo
+        let undoes = current ? live : undid
         HStack(spacing: 14) {
             NXWidthCap(460) {
                 Text(message.text)
@@ -143,20 +154,22 @@ struct NXTray: View {
         .frame(minHeight: 48)
         .padding(.leading, 18)
         .padding(.trailing, undoes || message.destination != nil ? 6 : 18)
-        .onHover { workbench.holdTray($0) }
+        .onHover { workbench.holdTray($0, for: message.id) }
         // Replaced by the selection bar under the pointer, it hears no exit.
-        .onDisappear { workbench.holdTray(false) }
+        .onDisappear { workbench.holdTray(false, for: message.id) }
+        .onAppear { undid = live }
+        .onChange(of: live) { _, now in if current { undid = now } }
         .environment(\.colorScheme, .dark)
         // Outside the dark scheme, so the surface follows the window's appearance.
         .background(NX.inverse, in: Capsule())
         .shadow(color: NX.toastShadow, radius: 20, y: 18)
         // A new message swaps in without animating the tray's size.
         .animation(nil, value: message.id)
+        // Fading out, it takes no clicks: a second click on its Undo would
+        // undo something else.
+        .allowsHitTesting(current)
     }
 
-    static func tint(_ tone: TrayTone) -> Color {
-        tone == .red ? .white : .white.opacity(0.8)
-    }
 }
 
 extension NX {

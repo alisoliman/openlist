@@ -19,13 +19,13 @@
 #                                         also draws the snapshot a running app
 #                                         wrote, at that moment: <kind>-<size>-app-<mode>.png
 #
-# Kinds: today upnext quickadd list agenda summary activity live.
+# Kinds: today upnext quickadd list agenda activity live.
 # Only the requested widget files are compiled, so one kind renders even while
 # another is broken. A development tool; not part of check.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ALL=(today upnext quickadd list agenda summary activity live)
+ALL=(today upnext quickadd list agenda activity live)
 KINDS=()
 # Empty for both sizes.
 CANVAS=""
@@ -51,7 +51,6 @@ for kind in "${KINDS[@]}"; do
         quickadd|capture) type=QuickAdd; kind=quickadd ;;
         list) type=List ;;
         agenda) type=Agenda ;;
-        summary) type=Summary ;;
         activity) type=Activity ;;
         live) type=Live ;;
         *) echo "Unknown kind: $kind (expected: ${ALL[*]})" >&2; exit 2 ;;

@@ -449,7 +449,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NXPressStyle())
             .help(writesNote ? "Back to the title (⌥↩)" : "Add a note (⌥↩)")
             .accessibilityLabel(writesNote ? "Back to the title" : "Add a note")
             if voice != nil {
@@ -460,7 +460,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
                 .help("Say Tasks (⌥⌘R)")
                 .accessibilityLabel("Say tasks")
                 .accessibilityHint("Listens for one or more tasks, with their dates, lists and labels.")
@@ -626,11 +626,16 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                         NXListIcon(list: list, size: 13)
                         Text(list.displayTitle)
                     }
+                    // Room for the hover well, which reaches out past the words.
+                    .padding(.horizontal, 6)
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressable(.well(8)))
                 .fixedSize()
+                .padding(.horizontal, -6)
                 .help("Where it goes (⇥ for the next list)")
                 .accessibilityLabel("List: \(list.displayTitle)")
             }
@@ -737,7 +742,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                             .frame(width: 20, height: 20)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NXPressStyle())
                     .help("Leave Out")
                     .accessibilityLabel("Leave out “\(task.snapshot.title)”")
                 }
@@ -813,7 +818,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     @ViewBuilder private var captureUndoButton: some View {
         if let undoCapture {
             Button("Undo", action: undoCapture)
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
                 .foregroundStyle(style.accentText)
                 .help("Undo added tasks (⌘Z)")
                 .accessibilityLabel("Undo added tasks")
@@ -854,8 +859,14 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         let text = parse.segments.reduce(Text(verbatim: "")) { text, segment in
             guard let kind = segment.kind else { return Text("\(text)\(Text(verbatim: segment.text).foregroundStyle(NX.ink))") }
             if quick {
+                // MacCapture's tokens are semibold. The field typed into lies
+                // under this copy, its caret placed by its own regular glyphs,
+                // so each token keeps their width: its letters drawn semibold,
+                // drawn a touch closer together.
                 let wash = quickWash(kind, segment: segment.text)
                 let token = Text(verbatim: segment.text).foregroundStyle(wash.text)
+                    .fontWeight(.semibold)
+                    .tracking(Self.semiboldTracking(segment.text, size: NXType.field))
                     .customAttribute(NXCaptureToken(segment: segment.id, tone: wash.text, wash: wash.fill))
                 return Text("\(text)\(token)")
             }
@@ -865,6 +876,16 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             return Text("\(text)\(token)")
         }
         return text.textRenderer(NXTokenRenderer())
+    }
+
+    /// The tracking that draws `text` semibold as wide as it is regular, at
+    /// `size` in the system font.
+    static func semiboldTracking(_ text: String, size: CGFloat) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        func width(_ weight: NSFont.Weight) -> CGFloat {
+            NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).size().width
+        }
+        return (width(.regular) - width(.semibold)) / CGFloat(text.count)
     }
 
     /// A typed token's colour, its chip's words, as the phone underlines what
@@ -916,7 +937,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             .fixedSize()
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .accessibilityLabel("Add to \(list.displayTitle)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
         // The design's `background 140ms ease`.
@@ -1019,7 +1040,7 @@ private struct NXCaptureTokenChip: View {
                 }
                 .opacity(hovering ? 0.75 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }
         .help("Keep “\(chip.raw ?? chip.label)” as text")
         .accessibilityLabel(chip.label)
@@ -1040,7 +1061,7 @@ private struct NXCaptureSuggestions: View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(completion.options) { option in
                 Button { choose(option) } label: { row(option, isOn: option == highlighted) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(NXPressStyle())
             }
         }
         .accessibilityElement(children: .contain)
@@ -1116,7 +1137,7 @@ private struct NXVoicePanel: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NXPressStyle())
             .disabled(reading && !voice.canSkipReading)
             .help(voice.phase == .listening ? "Done (↩)" : reading ? "Skip Apple Intelligence" : "Stop")
             .accessibilityLabel(voice.phase == .listening ? "Done speaking" : reading ? "Skip Apple Intelligence" : "Stop")
@@ -1214,8 +1235,10 @@ private struct NXTokenRenderer: TextRenderer {
             for (token, bounds) in chips {
                 if let wash = token.wash {
                     // MacCapture's `padding:2px 8px;border-radius:8px`, reaching into
-                    // the spaces either side so the glyphs stay over the field's.
-                    let rect = bounds.insetBy(dx: -2.5, dy: -2)
+                    // the spaces either side (a space at 20pt is about 5pt) while
+                    // two tokens a space apart stay apart, so the glyphs stay over
+                    // the field's.
+                    let rect = bounds.insetBy(dx: -2, dy: -2)
                     context.fill(Path(roundedRect: rect, cornerRadius: 8, style: .continuous), with: .color(wash))
                     continue
                 }
@@ -1437,12 +1460,23 @@ struct NXCommand: Identifiable {
     var key = ""
     var tone: Color?
     var needsTarget = false
+    /// Changes a date, so it's offered only while a target can have one
+    /// (`Workbench.canSchedule`): not for done tasks alone.
+    var schedules = false
     /// Leaves the current screen or task, so focus isn't handed back to it.
     var navigates = false
     var run: @MainActor () -> Void
 }
 
 enum NXPalette {
+    /// Whether ⌘K lists `command`: one acting on tasks only with a target,
+    /// one changing a date only while a target can have one, and only those
+    /// whose words hold the query.
+    static func offers(_ command: NXCommand, hasTarget: Bool, canSchedule: Bool, query: String) -> Bool {
+        (!command.needsTarget || hasTarget) && (!command.schedules || canSchedule)
+            && (query.isEmpty || command.label.lowercased().contains(query))
+    }
+
     /// The commands the query matches, those that act on tasks only while
     /// one is focused or selected, unless `anyTarget` asks what would match
     /// with one.
@@ -1450,6 +1484,7 @@ enum NXPalette {
     static func commands(env: AppEnvironment, library: NextLibrary, anyTarget: Bool = false) -> [NXCommand] {
         let workbench = env.workbench
         let hasTarget = anyTarget || !workbench.targetTasks.isEmpty
+        let canSchedule = anyTarget || workbench.canSchedule(workbench.targetTasks)
         let query = workbench.paletteQuery.trimmingCharacters(in: .whitespaces).lowercased()
         func act(_ body: @escaping @MainActor ([UUID]) -> Void) -> @MainActor () -> Void {
             {
@@ -1473,10 +1508,10 @@ enum NXPalette {
         var all: [NXCommand] = [
             NXCommand(id: "done", icon: "checkmark.circle", label: "Mark as Done", key: "E", needsTarget: true,
                       run: act { workbench.complete($0) }),
-            NXCommand(id: "today", icon: "calendar", label: "Due Today", key: "T", needsTarget: true,
+            NXCommand(id: "today", icon: "calendar", label: "Due Today", key: "T", needsTarget: true, schedules: true,
                       run: act { workbench.schedule($0, offset: 0) }),
             NXCommand(id: "tomorrow", icon: "sun.horizon", label: "Due Tomorrow", key: "M", needsTarget: true,
-                      run: act { workbench.schedule($0, offset: 1) }),
+                      schedules: true, run: act { workbench.schedule($0, offset: 1) }),
             NXCommand(id: "plan", icon: "calendar.badge.clock", label: "Plan for Today", key: "P", needsTarget: true,
                       run: act { workbench.plan($0) }),
             NXCommand(id: "fit", icon: "sparkles", label: "Find a Slot", needsTarget: true,
@@ -1509,7 +1544,7 @@ enum NXPalette {
                           if !workbench.isTaskPageOpen, env.navigator.openTaskID != ids[0] { workbench.inspect(ids[0]) }
                           workbench.toggleTaskPage()
                       }),
-            NXCommand(id: "date", icon: "calendar", label: "Change Date…", key: "D", needsTarget: true,
+            NXCommand(id: "date", icon: "calendar", label: "Change Date…", key: "D", needsTarget: true, schedules: true,
                       run: act { ids in
                           let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
                           workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
@@ -1549,7 +1584,7 @@ enum NXPalette {
             }
         }
         let filtered = all.enumerated().filter { _, command in
-            (!command.needsTarget || hasTarget) && (query.isEmpty || command.label.lowercased().contains(query))
+            offers(command, hasTarget: hasTarget, canSchedule: canSchedule, query: query)
         }
         guard !query.isEmpty else { return filtered.map(\.element) }
         return filtered.sorted { a, b in

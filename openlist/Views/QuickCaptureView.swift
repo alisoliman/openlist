@@ -67,7 +67,7 @@ struct QuickCaptureView: View {
             .animation(style.ease(140), value: draft.notice)
             .onAppear {
                 if animatesPresentation {
-                    withAnimation(style.slides ? .spring(duration: 0.19, bounce: 0.18) : NXMotion.fade) { shown = true }
+                    withAnimation(style.slides ? .smooth(duration: 0.18) : NXMotion.fade) { shown = true }
                 } else { shown = true }
             }
             .onChange(of: draft.captureText) {

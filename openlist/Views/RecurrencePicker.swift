@@ -97,7 +97,7 @@ struct RecurrencePicker: View {
                     }
                 }
 
-                if let rule = block.recurrence {
+                if let rule = block.recurrence, Self.showsNextOccurrences(block) {
                     section("Next occurrences") {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(RecurrenceEngine.upcoming(rule: rule, from: block.dueDate), id: \.self) { date in
@@ -111,6 +111,13 @@ struct RecurrencePicker: View {
             }
         }
         .onAppear(perform: load)
+    }
+
+    /// Whether the next occurrences can be listed: a repeat from a date,
+    /// on an open task. A done one, or one without a date, has none to
+    /// count from yet.
+    static func showsNextOccurrences(_ block: Block) -> Bool {
+        block.recurrence != nil && block.dueDate != nil && !block.isCompleted
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

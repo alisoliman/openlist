@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 // Session C's task row (docs/design/ios-taste/C.md): the row every screen's
 // `PhoneTaskRow` draws. A candidate to replace `OLTaskRow` once the Inbox
@@ -314,6 +315,9 @@ struct OLTaskChipRow<DueControl: View>: View {
     @State private var valueFrame: CGRect?
     /// The dwell is ending: the row slides away (`PhoneComplete`'s step 4).
     @State private var leaving = false
+    /// Done, the row stays where it is, struck through (the iPad's Today,
+    /// `Pad`): no slide away.
+    @Environment(\.olDoneStaysInPlace) private var staysInPlace
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.olRowDensity) private var density
     @Environment(\.olStyle) private var style
@@ -332,20 +336,26 @@ struct OLTaskChipRow<DueControl: View>: View {
     private var under: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
-        HStack(alignment: .center, spacing: density.gap) {
-            if let selectionMark {
-                // The mark picks as the rest of the row does.
-                Button(action: onToggle) {
-                    OLSelectionMark(isOn: selectionMark, size: density.ring)
-                        .frame(width: max(44, density.ring + 22), height: max(44, density.ring + 22))
-                        .contentShape(.circle)
+        // At the largest text sizes the ring sits on the title's first line,
+        // a little larger, rather than centred on a row of several lines.
+        let ring = density.ring(at: dynamicTypeSize)
+        HStack(alignment: under ? .top : .center, spacing: density.gap) {
+            Group {
+                if let selectionMark {
+                    // The mark picks as the rest of the row does.
+                    Button(action: onToggle) {
+                        OLSelectionMark(isOn: selectionMark, size: ring)
+                            .frame(width: max(44, ring + 22), height: max(44, ring + 22))
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(OLPressStyle())
+                    .frame(width: ring, height: ring)
+                    .accessibilityHidden(true)
+                } else {
+                    OLCheckbox(state, size: ring, title: title, action: onToggle)
                 }
-                .buttonStyle(OLPressStyle())
-                .frame(width: density.ring, height: density.ring)
-                .accessibilityHidden(true)
-            } else {
-                OLCheckbox(state, size: density.ring, title: title, action: onToggle)
             }
+            .padding(.top, under ? Self.labelPadding + density.ringInset(at: dynamicTypeSize) : 0)
             content
             if let dwell {
                 OLUndoCountdown(window: dwell, title: title, action: onToggle)
@@ -367,8 +377,17 @@ struct OLTaskChipRow<DueControl: View>: View {
     /// Slides the row away just before its dwell ends and the tick is
     /// written, when the row leaves for Done today.
     private func leave(at window: ClosedRange<Date>?) async {
-        guard let window else {
-            leaving = false
+        guard let window, !staysInPlace else {
+            // Written, it stays slid away as it goes, not snapping back for
+            // its last frames; a page that keeps done rows brings it home
+            // once it's plainly staying. Taken back (Undo), it comes home now.
+            if state == .done, leaving, !staysInPlace {
+                try? await Task.sleep(for: .milliseconds(600))
+                guard !Task.isCancelled else { return }
+                withAnimation(style.fading(OLStyle.snappy)) { leaving = false }
+            } else {
+                leaving = false
+            }
             return
         }
         let wait = window.upperBound.timeIntervalSinceNow - Self.leaveDuration
@@ -379,6 +398,9 @@ struct OLTaskChipRow<DueControl: View>: View {
 
     /// How long before the write the row starts to slide away.
     static var leaveDuration: Double { 0.3 }
+
+    /// Above and below the title and what's under it.
+    static var labelPadding: CGFloat { 8 }
 
     private var content: some View {
         let label = HStack(alignment: .center, spacing: 12) {
@@ -407,7 +429,7 @@ struct OLTaskChipRow<DueControl: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if !under, dwell == nil, let value { valueView(value) }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, Self.labelPadding)
         .frame(maxWidth: .infinity, minHeight: density.rowHeight, alignment: .leading)
         .contentShape(.rect)
 
@@ -526,6 +548,35 @@ enum OLRowDensity: Hashable, Sendable {
         }
     }
     var gap: CGFloat { self == .today || self == .padToday ? 14 : 12 }
+
+    /// The title's text style, which `titleFont` is.
+    var textStyle: UIFont.TextStyle {
+        switch self {
+        case .calendar: .subheadline
+        case .padToday: .body
+        case .today, .list: .callout
+        }
+    }
+
+    /// The ring at `size`: as drawn up to the accessibility sizes; at them
+    /// it grows a little with the text, as the system's own controls do,
+    /// at most a third larger.
+    func ring(at size: DynamicTypeSize) -> CGFloat {
+        guard size.isAccessibilitySize else { return ring }
+        let scaled = UIFontMetrics(forTextStyle: textStyle).scaledValue(for: ring, compatibleWith: traits(size))
+        return min(ring * 4 / 3, max(ring, scaled))
+    }
+
+    /// How far below the title's top the ring sits at `size` so it centres
+    /// on the first line.
+    func ringInset(at size: DynamicTypeSize) -> CGFloat {
+        let line = UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: traits(size)).lineHeight
+        return max(0, (line - ring(at: size)) / 2)
+    }
+
+    private func traits(_ size: DynamicTypeSize) -> UITraitCollection {
+        UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+    }
     var rowHeight: CGFloat { self == .today || self == .padToday ? 52 : 44 }
     var titleFont: Font {
         switch self {
@@ -582,4 +633,10 @@ struct OLSelectionMark: View {
         .animation(style.fading(OLStyle.snappy), value: isOn)
         .accessibilityHidden(true)
     }
+}
+
+extension EnvironmentValues {
+    /// A row done stays where it was, struck through, rather than sliding
+    /// away into Done today (the iPad's Today, `Pad`).
+    @Entry var olDoneStaysInPlace = false
 }

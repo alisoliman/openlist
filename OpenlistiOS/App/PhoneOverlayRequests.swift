@@ -25,9 +25,14 @@ struct DateSheetRequest: Identifiable, Equatable {
 /// A row held down (`PhoneLongPress`): where it was on screen, for the
 /// lifted copy and its menu.
 struct PhoneLift: Equatable {
+    /// This lift, apart from a later one of the same row.
+    var id = UUID()
     let taskID: UUID
     /// The row's frame in the window.
     let frame: CGRect
+    /// Being put down: the card and menu fade and the page clears, before
+    /// what was chosen changes the rows under them.
+    var isLeaving = false
 }
 
 /// What search opens on: the words, and which of All, Open, Done and Notes.

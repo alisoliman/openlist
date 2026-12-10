@@ -112,10 +112,9 @@ struct TaskPropertyChips: View {
     }
 
     private func deadlineChip(_ deadline: Date) -> some View {
-        let urgent = TaskDeadline.isUrgent(deadline, now: now, calendar: env.settings.calendar)
         let label = TaskDeadline.label(deadline, now: now, calendar: env.settings.calendar)
         return Button { open(.deadline) } label: {
-            OLWellChip(label, symbol: "flag", tint: urgent ? OL.danger : nil, symbolTint: urgent ? OL.danger : OL.muted)
+            OLWellChip(label, symbol: "flag", tint: OL.danger, symbolTint: OL.danger)
         }
         .buttonStyle(OLPressStyle())
         .disabled(task.isCompleted)

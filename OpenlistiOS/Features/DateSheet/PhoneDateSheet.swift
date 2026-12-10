@@ -501,16 +501,15 @@ struct DatePanel: View {
 
     /// The Deadline row (`OneClickDate`): tapped, it's on, outlined in ink
     /// with "Pick a day", and the tiles, the two weeks and a typed day pick
-    /// the deadline; tapped again, it's off. Off, it shows the deadline (red
-    /// once it's today or past) with × to take it off, or "None". At the
+    /// the deadline; tapped again, it's off. Off, it shows the deadline, in
+    /// red, with × to take it off, or "None". At the
     /// accessibility sizes its words stack, in a rounded rectangle.
     private var deadlineRow: some View {
         let picking = picksDeadline
-        let urgent = deadline.map { TaskDeadline.isUrgent($0, now: now, calendar: calendar) } ?? false
         let value = picking ? "Pick a day" : deadline.map { TaskDeadline.label($0, now: now, calendar: calendar) } ?? "None"
         let large = dynamicTypeSize.isAccessibilitySize
         let valueText = Text(value)
-            .foregroundStyle(!picking && urgent ? OL.danger : OL.muted)
+            .foregroundStyle(!picking && deadline != nil ? OL.danger : OL.muted)
             .contentTransition(.opacity)
         return HStack(spacing: 4) {
             Button {

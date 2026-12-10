@@ -891,6 +891,124 @@ check(beat.shows(.task(lisbon.id)) && beat.steps.count == 1, "nor does × on the
 beat.settle(beat.steps[0].id)
 check(!beat.shows(.task(lisbon.id)), "then it settles and the offer ends")
 
+// MARK: - The due picker's typed phrase
+
+// "tonight" typed in the Schedule popover is the evening, as its Tonight
+// pill and the date panel set it, not a bare day.
+let cleaning = task("Collect the dry cleaning")
+cleaning.dueDate = at(2026, 12, 1, 15)
+cleaning.includesTime = true
+store.save()
+check(DueDatePicker.commit("tonight", to: cleaning.id, workbench: workbench), "the picker takes a typed tonight")
+check(cleaning.isEvening && !cleaning.includesTime && cleaning.dueDate == Calendar.current.startOfDay(for: .now),
+      "typed tonight plans it for this evening, its time given up, as the Tonight pill does")
+check(cleaning.when == .tonight(), "the same when the pill sets")
+undoManager.undo()
+check(!cleaning.isEvening && cleaning.includesTime && cleaning.dueDate == at(2026, 12, 1, 15), "one Undo puts its old time back")
+check(DueDatePicker.commit("tomorrow at 6pm every week", to: cleaning.id, workbench: workbench)
+      && !cleaning.isEvening && cleaning.includesTime && cleaning.recurrence?.frequency == .weekly,
+      "a day, a time and a repeat typed are all set")
+let again = DateParser.parse("tomorrow at 6pm every week")
+// The step just taken closed (the run loop ends its group) and its toast
+// gone: the same when and repeat again add neither.
+spin(0.1)
+workbench.dismissTray()
+let revision = workbench.undoRevision
+check(workbench.setWhen([cleaning.id], to: again.when!, recurrence: again.recurrence).isEmpty
+      && workbench.tray == nil && workbench.undoRevision == revision,
+      "the same when and repeat again is no Undo step, and no toast")
+undoManager.undo()
+check(cleaning.recurrence == nil && cleaning.dueDate == at(2026, 12, 1, 15), "in one step")
+check(!DueDatePicker.commit("whenever", to: cleaning.id, workbench: workbench) && cleaning.dueDate == at(2026, 12, 1, 15),
+      "words that name no day change nothing")
+// Its chip says what it'll set: the evening as the date panel names it.
+check(NXFormat.typedWhen(DateParser.parse("tonight").when!) == "Tonight", "typed tonight previews as Tonight, not today's date")
+check(NXFormat.typedWhen(.tonight(), repeat: "Every day") == "Tonight · Every day", "with the repeat after it")
+check(NXFormat.typedWhen(TaskWhen(date: at(2026, 12, 1, 15), includesTime: true))
+      == NXFormat.typedSchedule(at(2026, 12, 1, 15), includesTime: true), "any other day as before")
+
+// A done task's date isn't changed from the Mac's inspector either: the
+// schedule popover opens on Repeat with Due turned off, in the date
+// panel's words, and a phrase for it is refused rather than seeming set.
+let returned = task("Return the library books")
+returned.dueDate = at(2026, 12, 1)
+store.toggleCompletion(returned)
+store.save()
+check(returned.isCompleted, "(a done task)")
+check(!DueDatePicker.commit("tonight", to: returned.id, workbench: workbench) && !returned.isEvening
+      && returned.dueDate == at(2026, 12, 1), "a phrase for a done task is refused and changes nothing")
+check(workbench.setWhen([returned.id], to: .tonight()).isEmpty, "nor does the date panel's move")
+check(TaskSchedulePicker.dueRefusal(for: returned) == "A done task has no date to change."
+      && TaskSchedulePicker.opening(.due, for: returned) == .repeatRule, "the popover's Due is off for it, and says why")
+check(TaskSchedulePicker.dueRefusal(for: cleaning) == nil && TaskSchedulePicker.opening(.due, for: cleaning) == .due
+      && TaskSchedulePicker.opening(.labels, for: cleaning) == .due, "and on for an open one")
+// Nor do T, M, Due Today and Tomorrow, Clear Due Date, or a date set
+// outright; their commands are off for done tasks alone.
+workbench.schedule([returned.id], offset: 0)
+workbench.schedule([returned.id], offset: 1)
+workbench.schedule([returned.id], offset: nil)
+workbench.setDue(returned.id, date: at(2026, 12, 3), includesTime: false)
+check(returned.dueDate == at(2026, 12, 1), "no date command changes a done task's date")
+check(!workbench.canSchedule([returned]) && workbench.canSchedule([returned, cleaning]),
+      "the date commands are off for done tasks alone, on with an open one among them")
+// Its own Undo step, apart from the done task's completion above.
+spin(0.1)
+let mixedDue = cleaning.dueDate
+workbench.schedule([returned.id, cleaning.id], offset: 1)
+check(returned.dueDate == at(2026, 12, 1) && cleaning.dueDate != mixedDue, "with both, only the open one moves")
+check(workbench.tray.map { $0.text.contains("Collect the dry cleaning") && !$0.text.contains("Return the library books") } == true,
+      "and its toast names the open one alone")
+undoManager.undo()
+check(cleaning.dueDate == mixedDue && returned.isCompleted, "(and Undo puts it back, the done task still done)")
+// Repeat on an undated done task sets the rule alone: no date, Someday kept.
+let undatedDone = task("Sort the recycling")
+undatedDone.somedayChosen = true
+store.toggleCompletion(undatedDone)
+store.save()
+spin(0.1)
+workbench.setRecurrence(undatedDone.id, .weekly)
+check(undatedDone.recurrence?.frequency == .weekly && undatedDone.dueDate == nil && undatedDone.somedayChosen,
+      "a repeat on a done task without a date gives it no date")
+check(workbench.tray.map { $0.text.hasPrefix("Repeats") } == true, "(set, as a step of its own)")
+undoManager.undo()
+check(undatedDone.recurrence == nil && undatedDone.isCompleted, "and Undo takes the rule back alone")
+// Given a monthly repeat while done, and reopened: it repeats from today,
+// its day of the month anchored there, and only then lists what's next.
+spin(0.1)
+workbench.setRecurrence(undatedDone.id, .monthly)
+check(undatedDone.dueDate == nil && !RecurrencePicker.showsNextOccurrences(undatedDone),
+      "a done task without a date lists no next occurrences")
+spin(0.1)
+workbench.reopen([undatedDone.id])
+let reopenedDay = Calendar.current.startOfDay(for: .now)
+check(!undatedDone.isCompleted && undatedDone.dueDate == reopenedDay && !undatedDone.somedayChosen
+      && undatedDone.recurrence?.dayOfMonth == Calendar.current.component(.day, from: reopenedDay),
+      "reopened, a repeat given while done starts today, anchored to today's day of the month")
+check(RecurrencePicker.showsNextOccurrences(undatedDone), "and lists what comes next")
+undoManager.undo()
+check(undatedDone.isCompleted && undatedDone.dueDate == nil && undatedDone.somedayChosen,
+      "Undo puts it back done, without a date, someday")
+check(NextInspector.addHelp([.due, .labels, .repeatRule, .reminder], priority: true)
+      == "Add a date, labels, a repeat, a reminder or a priority"
+      && NextInspector.addHelp([.labels, .repeatRule, .reminder], priority: true) == "Add labels, a repeat, a reminder or a priority"
+      && NextInspector.addHelp([.reminder], priority: false) == "Add a reminder" && NextInspector.addHelp([], priority: false) == "Add a detail",
+      "the inspector's + says what it offers, no date for a done task")
+check(NextInspector.doneDateValue == "Done; a done task has no date to change.", "a done task's date says why it's read only")
+// T, M and D on done tasks alone say why they do nothing; Tonight that
+// changes nothing keeps the selection.
+workbench.dismissTray()
+check(workbench.refusesDates([returned.id]) && workbench.tray?.text == "A done task has no date to change.",
+      "a date key on a done task says why it does nothing")
+check(!workbench.refusesDates([returned.id, cleaning.id]) && !workbench.refusesDates([]), "but not with an open one, or none")
+workbench.selection = [returned.id]
+workbench.scheduleTonight([returned.id])
+check(workbench.selection == [returned.id], "Tonight that moves nothing leaves the selection")
+workbench.selection = []
+let dueTodayCommand = NXCommand(id: "today", icon: "calendar", label: "Due Today", needsTarget: true, schedules: true) {}
+check(!NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([returned]), query: "")
+      && NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([cleaning]), query: ""),
+      "⌘K offers a done task no date to change, and an open one its dates")
+
 // MARK: - Quitting
 
 let memo = task("Write the quarterly memo")
@@ -915,5 +1033,50 @@ workbench.focus = nil
 NXFocus.Saved.write(NXFocus(taskID: lisbon.id, pomodoro: allRun), to: defaults)
 workbench.restoreFocus(from: workbench.savedFocus)
 check(workbench.focus == nil && workbench.savedFocus == nil, "kept Focus on a task that isn't the work is forgotten")
+
+// MARK: - Icon & Colour
+
+// An older list's emoji is drawn as the ring: picking the ring again is no change.
+workbench.dismissTray()
+workbench.separateUndoStep()
+workbench.setAppearance(icon: ListIcon.ring, for: home)
+check(home.icon == "🏡" && workbench.tray == nil, "picking the ring on a list with an older emoji changes nothing")
+workbench.setAppearance(accent: home.accent, for: home)
+check(workbench.tray == nil, "nor does its own colour")
+workbench.separateUndoStep()
+workbench.setAppearance(icon: "chevron.left.forwardslash.chevron.right", for: home)
+check(home.icon == "chevron.left.forwardslash.chevron.right" && workbench.tray?.text.hasSuffix("icon → Code") == true
+      && workbench.tray?.icon == "chevron.left.forwardslash.chevron.right",
+      "a symbol picked is named in words, its toast drawn with it")
+workbench.separateUndoStep()
+workbench.setAppearance(icon: ListIcon.ring, for: home)
+check(home.icon == ListIcon.ring && workbench.tray?.text.hasSuffix("icon → Ring") == true && workbench.tray?.icon == "circle",
+      "and the ring, back from a symbol, is a change, with a circle for its toast")
+undoManager.undo()
+spin(0.05)
+check(home.icon == "chevron.left.forwardslash.chevron.right", "which Undo takes back")
+
+// ⌘K's own commands, for a done task and an open one: last, as a whole
+// app's environment beside this one hears its quitting too.
+let paletteEnv = AppEnvironment(context: container.mainContext, sync: ICloudSyncMonitor(unavailableReason: "Checks"))
+let paletteLibrary = NextLibrary(lists: store.allLists(), sections: store.allSections(), labels: store.allLabels(),
+                                 tasks: [returned, cleaning])
+paletteEnv.workbench.focusID = returned.id
+let doneCommands = Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id))
+check(doneCommands.contains("done") && doneCommands.isDisjoint(with: ["today", "tomorrow", "date"]),
+      "⌘K's commands leave a done task's dates out")
+paletteEnv.workbench.focusID = cleaning.id
+check(Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id)).isSuperset(of: ["today", "tomorrow", "date"]),
+      "and give an open one its dates")
+// The / panel's, as it builds them from the page.
+let overlays = NXOverlayState()
+paletteEnv.workbench.focusID = returned.id
+let doneActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
+check(doneActions.contains(.action(.moveToList)) && !doneActions.contains(.action(.changeDate))
+      && !doneActions.contains(.action(.planToday)), "the / panel offers a done task a list, no date or plan")
+paletteEnv.workbench.focusID = cleaning.id
+let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
+check(openActions.contains(.action(.changeDate)) && openActions.contains(.action(.planToday))
+      && openActions.contains(.action(.moveToList)), "and an open one all three")
 
 print("✅ \(checks) Mac 2030 checks passed")

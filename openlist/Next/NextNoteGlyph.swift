@@ -95,7 +95,7 @@ struct NXNoteGlyph: View {
                 // A little more than the glyph to aim at, as a row's icons have.
                 .contentShape(.interaction, Rectangle().inset(by: -4))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .focusable(false)
         .onHover { hovering = $0 }
         .pointerStyle(.link)

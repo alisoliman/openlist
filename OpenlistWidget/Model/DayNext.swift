@@ -129,8 +129,9 @@ nonisolated struct DayNext: Equatable, Sendable {
 }
 
 nonisolated extension WidgetState {
-    /// Done today out of everything Today holds: done, late, due, planned
-    /// and flagged, "4 of 9". The ring's fill, on the Mac as on the iPhone.
+    /// Done today out of everything Today shows: done, late, due and planned
+    /// (not what's only flagged), "4 of 9". The ring's fill, on the Mac as on
+    /// the iPhone.
     var dayProgress: (done: Int, total: Int) {
         let progress = todayProgress
         return (progress.done, progress.total + snapshot.plannedTodayCount)

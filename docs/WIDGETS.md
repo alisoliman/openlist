@@ -7,7 +7,9 @@ Lock Screen. Same ring, same quiet type." One set of views in
 the iPhone's (`OpenlistiOSWidget`, iOS 27 or later); the iPhone adds the Lock
 Screen sizes, the Focus Live Activity and the Say tasks control. Launch the app
 before adding a widget. The kinds keep their identifiers, so placed widgets
-upgrade in place.
+upgrade in place. The Mac's Summary widget, which the artboard doesn't have,
+is gone: WidgetKit can't keep a kind out of the gallery and still draw placed
+ones, so a Summary left on a desktop reads as unavailable until it's removed.
 
 | Widget | Kind | Mac | iPhone | Shows |
 |---|---|---|---|---|
@@ -17,7 +19,6 @@ upgrade in place.
 | Activity | `OpenlistActivity` | S · M | S · M | The last 30 days (M: 70) in the ink's five strengths, and the streak |
 | List | `OpenlistLists` | S · M · L | S · M · L | A chosen list's ring and name over its tasks (configurable, optionally with done ones) |
 | Agenda | `OpenlistAgenda` | L · XL | L | Today's meetings (in their calendar's colour) and planned tasks with the now line, and "No time yet"; XL is the week |
-| Summary | `OpenlistSummary` | S · M | — | The ring with left, late, to file and done, and this week |
 
 The Live Activity (`WorkLiveActivity`) is the artboard's dark card: the round's
 ring draining round Pause, "Pomodoro 2 of 4", the task and the round's time
@@ -219,7 +220,6 @@ Where WidgetKit, or the app, sets other terms than the design:
   Today ring with a pie. Only the system's timer views run live in an island,
   and they draw rings; an 8-point one inside the Today ring read as a hairline
   on the device.
-- Summary isn't on the artboard; it keeps its counts in the same ring and type.
 - A tick queued while Openlist is quit stays drawn closing until the app applies
   it, where the design's row settles out after its dwell; the counts already
   show it. A task published done and reopened in the widget goes after the
@@ -233,9 +233,9 @@ Where WidgetKit, or the app, sets other terms than the design:
   lists at all it reads "No lists yet"; the design always has a list.
 - Quick Add counts an Inbox capture's first hour in five-minute steps ("now",
   "15m"), where the design's ages start at "2h".
-- Activity and Summary's week count every completion that still stands, a
-  repeat's too, as the Activity screen does, while the day's ring and
-  Summary's done count the tasks sitting done today, as the app's Today does.
+- Activity counts every completion that still stands, a repeat's too, as
+  the Activity screen does, while the day's ring counts the tasks sitting
+  done today, as the app's Today does.
   A repeat finished today counts in the first and not the second, where the
   design has one count.
 

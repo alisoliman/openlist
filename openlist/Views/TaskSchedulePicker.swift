@@ -20,7 +20,20 @@ struct TaskSchedulePicker: View {
 
     init(block: Block, initialSection: DetailPicker = .due) {
         self.block = block
-        _section = State(initialValue: initialSection == .labels ? .due : initialSection)
+        _section = State(initialValue: Self.opening(initialSection, for: block))
+    }
+
+    /// The section it opens on: Due for Labels, which it doesn't hold, and
+    /// Repeat for a done task's Due, which can't be changed.
+    static func opening(_ section: DetailPicker, for block: Block) -> DetailPicker {
+        let section = section == .labels ? .due : section
+        return section == .due && dueRefusal(for: block) != nil ? .repeatRule : section
+    }
+
+    /// Why Due can't be changed here, or nil: a done task has no date to
+    /// change, as the date panel, which refuses one, says.
+    static func dueRefusal(for block: Block) -> String? {
+        Workbench.isSchedulable(block) ? nil : Workbench.doneTaskSchedule
     }
 
     var body: some View {
@@ -48,21 +61,30 @@ struct TaskSchedulePicker: View {
             }
 
             // The inspector rows' words, in their order.
+            let refusal = Self.dueRefusal(for: block)
+            // Its own tabs, to VoiceOver too: each says whether it's the one
+            // on show, and Due, off for a done task, says why.
             NXSegmented(options: [(DetailPicker.due, "Due"), (.repeatRule, "Repeat"), (.reminder, "Reminder")],
-                        selection: section) { section = $0 }
-                .accessibilityRepresentation {
-                    Picker("Schedule section", selection: $section) {
-                        Text("Due").tag(DetailPicker.due)
-                        Text("Repeat").tag(DetailPicker.repeatRule)
-                        Text("Reminder").tag(DetailPicker.reminder)
-                    }
-                    .pickerStyle(.segmented)
+                        selection: section, disabled: refusal.map { [.due: $0] } ?? [:]) { section = $0 }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Schedule section")
+                // Done while Due is on show: it moves to Repeat.
+                .onChange(of: refusal != nil) { _, refused in
+                    if refused, section == .due { section = .repeatRule }
                 }
 
             ScrollView {
                 Group {
                     switch section {
-                    case .due, .labels: DueDatePicker(block: block)
+                    case .due, .labels:
+                        if let refusal {
+                            // Done while it was open: what Due would hold, said.
+                            Text(refusal)
+                                .font(.system(size: NXType.body))
+                                .foregroundStyle(NX.textTertiary)
+                        } else {
+                            DueDatePicker(block: block)
+                        }
                     case .reminder: ReminderPicker(block: block)
                     case .repeatRule: RecurrencePicker(block: block)
                     }

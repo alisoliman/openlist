@@ -219,8 +219,10 @@ extension Workbench {
 
     // MARK: Dates & flags
 
+    /// T, M, Due Today and Tomorrow, Clear Due Date: open tasks only
+    /// (`isSchedulable`), as the date panel takes them.
     func schedule(_ ids: [UUID], offset: Int?) {
-        let tasks = tasks(ids)
+        let tasks = tasks(ids).filter(Self.isSchedulable)
         guard !tasks.isEmpty else { return }
         let label = offset == nil ? "Cleared date on \(describe(tasks))"
             : "\(describe(tasks)) → \(NXFormat.dueLabel(NXFormat.day(offset: offset!)))"
@@ -238,31 +240,58 @@ extension Workbench {
     /// grid does), Tonight, Someday or no date, with the toast's "Moved to
     /// Fri 11 · 15:00" and its Undo for four seconds. A task moved off today
     /// leaves Today: its selection for today goes too (`Store.applyWhen`).
-    func setWhen(_ ids: [UUID], to when: TaskWhen, keepsTime: Bool = false) {
+    /// A `recurrence`, as a typed "every monday" brings, is set in the same
+    /// step. Returns the tasks it changed: none when there was nothing to
+    /// change, or when none could be scheduled (`isSchedulable`).
+    @discardableResult
+    func setWhen(_ ids: [UUID], to when: TaskWhen, keepsTime: Bool = false, recurrence: Recurrence? = nil) -> [Block] {
         let now = Date.now
         func target(_ task: Block) -> TaskWhen {
             guard keepsTime, let day = when.date, !when.includesTime, !when.isEvening else { return when }
             return task.when.moved(to: day)
         }
-        // Only open tasks the move changes: their when, or their place on
-        // today, which a move off today takes back. Nothing to change, no
-        // Undo step and no toast.
+        // The repeat as the store keeps it, anchored to the day it's set on
+        // (`Store.setRecurrence`), so one the task already has changes nothing.
+        func newRepeat(_ task: Block) -> Recurrence? {
+            guard let recurrence else { return nil }
+            let anchored = recurrence.anchored(to: target(task).date)
+            return task.recurrence == anchored ? nil : anchored
+        }
+        // Only open tasks the move changes: their when, their repeat, or
+        // their place on today, which a move off today takes back. Nothing
+        // to change, no Undo step and no toast.
         let start = Calendar.current.startOfDay(for: now)
         let tasks = tasks(ids).filter { task in
-            guard task.isTask, !task.isCompleted else { return false }
+            guard Self.isSchedulable(task) else { return false }
             let staysToday = target(task).day().map { $0 <= start } ?? false
-            return task.when != target(task) || (!staysToday && task.isPlanned(on: now))
+            return task.when != target(task) || newRepeat(task) != nil || (!staysToday && task.isPlanned(on: now))
         }
-        guard !tasks.isEmpty else { return }
-        let words = (tasks.count == 1 ? target(tasks[0]) : when).label(now: now)
-        let cleared = !when.hasDay && !when.isSomeday
+        guard !tasks.isEmpty else { return [] }
+        var words = (tasks.count == 1 ? target(tasks[0]) : when).label(now: now)
+        if let recurrence { words += " · \(recurrence.displayText)" }
+        let cleared = !when.hasDay && !when.isSomeday && recurrence == nil
         let label = cleared ? "Cleared date on \(describe(tasks))" : "\(describe(tasks)) → \(words)"
+        let repeats = Dictionary(uniqueKeysWithValues: tasks.compactMap { task in newRepeat(task).map { (task.id, $0) } })
         edit(tasks, label: label, icon: "calendar", tone: .accent, trayText: cleared ? "Date cleared" : "Moved to \(words)",
              dwell: NXMotion.toastDwell) { task in
             store.applyWhen(target(task), to: task, now: now)
+            if let rule = repeats[task.id] { store.setRecurrence(rule, for: task) }
         }
         if when.hasDay { onScheduleReminders?(tasks.map(\.id)) }
+        return tasks
     }
+
+    /// Whether `task`'s date can be changed: an open task's. A done task has
+    /// no date to change, as the date panel and the inspector's Due say
+    /// (`doneTaskSchedule`).
+    static func isSchedulable(_ task: Block) -> Bool { task.isTask && !task.isCompleted }
+
+    /// Whether any of `tasks` can be given a date: what turns the date
+    /// commands on, as `canPlan` turns Plan's.
+    func canSchedule(_ tasks: [Block]) -> Bool { tasks.contains(where: Self.isSchedulable) }
+
+    /// Why a done task's date can't be changed, in the date panel's words.
+    static let doneTaskSchedule = "A done task has no date to change."
 
     /// The date panel's Deadline: a day apart from when the task is planned,
     /// the only red in a row, or none.
@@ -280,12 +309,24 @@ extension Workbench {
         }
     }
 
-    /// Due tonight (`Tonight.time`), timed tasks too; nothing once the day's
-    /// last hour has begun.
+    /// This evening (`TaskWhen.tonight`), Today's quiet Tonight section: a
+    /// day's evening with no time of its own, so a timed task gives up its
+    /// time. Offered at any hour, as the date panel's tile is.
     func scheduleTonight(_ ids: [UUID]) {
-        // This evening, Today's quiet Tonight section (`TaskWhen.tonight`).
-        setWhen(ids, to: .tonight())
-        selection = []
+        // The selection goes once it's done its work, not when nothing moved.
+        if !setWhen(ids, to: .tonight()).isEmpty { selection = [] }
+    }
+
+    /// T, M and D on done tasks alone, whose dates can't change: a beep, as
+    /// the Mac answers a key it refuses, and the date panel's reason in the
+    /// tray. True when it refused.
+    @discardableResult
+    func refusesDates(_ ids: [UUID]) -> Bool {
+        let targets = tasks(ids)
+        guard !targets.isEmpty, !canSchedule(targets) else { return false }
+        NSSound.beep()
+        showTray(Self.doneTaskSchedule, icon: "calendar")
+        return true
     }
 
     /// `task` moved to the day `offset` from today. A timed task keeps its time
@@ -385,14 +426,12 @@ extension Workbench {
     /// A day picked in the month, a time, or a typed phrase, which may also
     /// set the repeat. Named for where the task lands, as `schedule` is, and
     /// by the rule Changes names the saved change with after a relaunch.
-    func setDue(_ id: UUID, date: Date, includesTime: Bool, recurrence: Recurrence? = nil) {
-        guard let task = store.block(id: id), task.isTask else { return }
-        var label = "\(describe([task])) → "
+    func setDue(_ id: UUID, date: Date, includesTime: Bool) {
+        guard let task = store.block(id: id), Self.isSchedulable(task) else { return }
+        let label = "\(describe([task])) → "
             + NXFormat.dueChange(date, includesTime: includesTime, from: task.dueDate, oldIncludesTime: task.includesTime)
-        if let recurrence { label += " · \(recurrence.displayText)" }
         edit([task], label: label, icon: "calendar", tone: .accent) { task in
             store.setDueDate(date, includesTime: includesTime, for: task)
-            if let recurrence { store.setRecurrence(recurrence, for: task) }
         }
         onScheduleReminders?([id])
     }
@@ -410,9 +449,11 @@ extension Workbench {
     /// A repeat rule, or none. Choosing the rule the task already has changes nothing.
     func setRecurrence(_ id: UUID, _ rule: Recurrence?) {
         guard let task = store.block(id: id), task.isTask else { return }
-        // Stored anchored to the due date, which a repeat without one gets today.
-        let stored = rule?.anchored(to: task.dueDate ?? NXFormat.day(offset: 0))
-        guard stored != task.recurrence || (rule != nil && task.dueDate == nil) else { return }
+        // Stored anchored to the due date, which a repeat without one gets
+        // today; a done task's date doesn't change (`Store.setRecurrence`).
+        let getsToday = task.dueDate == nil && Self.isSchedulable(task)
+        let stored = rule?.anchored(to: task.dueDate ?? (getsToday ? NXFormat.day(offset: 0) : nil))
+        guard stored != task.recurrence || (rule != nil && getsToday) else { return }
         let label = stored.map { rule in
             "Repeats \(rule.displayText.prefix(1).lowercased() + rule.displayText.dropFirst()) · \(describe([task]))"
         } ?? "Stopped repeating · \(describe([task]))"

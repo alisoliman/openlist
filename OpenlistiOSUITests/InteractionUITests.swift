@@ -153,11 +153,16 @@ final class InteractionUITests: XCTestCase {
         let checkbox = app.screen("screen.search").buttons["Complete Start Piranesi"]
         XCTAssertTrue(checkbox.waitForExistence(timeout: 5))
         checkbox.tap()
+        // Done at once, not after a dwell the result has no countdown for.
+        let ticked = app.screen("screen.search").buttons["Reopen Start Piranesi"]
+        XCTAssertTrue(ticked.waitForExistence(timeout: 2), "A ticked result shows done straight away")
+        XCTAssertFalse(checkbox.exists)
         let undo = app.screen("screen.search").buttons["tray.action"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "Ticking a result offers Undo, on Search")
         XCTAssertTrue(undo.isHittable)
         undo.tap()
         XCTAssertTrue(checkbox.waitForExistence(timeout: 5), "Undo opens it again")
+        XCTAssertFalse(ticked.exists)
         app.buttons["search.cancel"].tap()
         XCTAssertTrue(app.screen("screen.search").waitForNonExistence(timeout: 5))
 
@@ -165,20 +170,18 @@ final class InteractionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Today selects from its menu")
         app.buttons["select.done"].firstMatch.tap()
 
+        // Lists' bar has only + (`PhoneLists`): it searches by pulling down.
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
-        app.pickFromMenu("lists.more", "Search")
-        app.waitForScreen("screen.search")
-        app.buttons["search.cancel"].tap()
+        XCTAssertFalse(app.buttons["lists.more"].exists)
 
+        // Calendar's bar has only + (`PhoneCalendar`): it searches by
+        // pulling down and selects with a left swipe.
         app.launchEnvironment["OpenlistOpenRoute"] = "calendar"
         app.launch()
         app.waitForScreen("screen.calendar", timeout: 30)
-        app.pickFromMenu("calendar.options", "Select tasks")
-        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Calendar selects from its menu")
-        app.buttons["select.done"].firstMatch.tap()
-        app.pickFromMenu("calendar.options", "Search")
-        app.waitForScreen("screen.search")
+        XCTAssertTrue(app.buttons["calendar.new"].exists)
+        XCTAssertFalse(app.buttons["calendar.options"].exists)
     }
 
     @MainActor

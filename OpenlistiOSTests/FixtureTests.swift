@@ -48,13 +48,14 @@ struct FixtureTests {
         #expect(tasks.map { CompactText.age(of: $0.createdAt, now: TestClock.mockupNow) } == ["2h", "5h", "1d", "2d", "3d", "4d"])
     }
 
-    /// "2 of 13 done": 11 open, 3 of them late, and two done today.
+    /// "2 of 11 done": 9 open, 3 of them late, and two done today; the two
+    /// flagged alone aren't Today's.
     @Test func todayHasTheMockupsTasks() throws {
         let phone = try TestPhone(seeded: true)
         let tasks = try phone.container.mainContext.fetch(FetchDescriptor<Block>()).filter { phone.store.block(id: $0.id) != nil }
         let agenda = TodayAgenda(tasks: tasks.filter(\.isTask), now: TestClock.mockupNow, order: .schedule)
         #expect(agenda.progress.done == 2)
-        #expect(agenda.progress.total == 13)
+        #expect(agenda.progress.total == 11)
         #expect(agenda.overdue.map(\.text) == ["Close out Q2 retro actions", "Reserve the Nishiki market tour",
                                                "Fix the dripping bathroom tap"])
         #expect(Set(agenda.starred.map(\.text)) == ["Book the ryokan", "Finish The Overstory"])

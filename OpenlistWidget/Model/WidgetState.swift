@@ -175,8 +175,8 @@ nonisolated struct WidgetState: Equatable, Sendable {
             item.id == taskID && item.occurrenceID == occurrence && !item.isCompleted && !closing.contains(item.occurrenceID)
         }
         let row = (snapshot.todayItems + snapshot.todayPlan + snapshot.lists.flatMap(\.openItems)).first(where: matches)
-        // Planned for today, or flagged, without being due by today: Today
-        // counts it among its planned, not its late or due.
+        // Planned for today (or due by a deadline) without being due by its
+        // day: Today counts it among its planned, not its late or due.
         let plannedOnly = snapshot.todayPlan.contains(where: matches)
             && !(row?.dueDate.map { WidgetFormat.dayOffset(from: now, to: $0, calendar: calendar) <= 0 } ?? false)
         let block = snapshot.agenda.firstIndex { $0.taskID == taskID && $0.occurrenceID == occurrence && !$0.isCompleted }

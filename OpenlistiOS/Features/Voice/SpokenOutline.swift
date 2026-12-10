@@ -73,4 +73,16 @@ nonisolated struct SpokenOutline: Equatable {
         guard parts.count > 1 else { return "Add task" }
         return "Add " + parts.dropLast().joined(separator: ", ") + " and " + parts.last!
     }
+
+    /// What the toast says Add made, the note too: "Added a task, 3 steps
+    /// and a note to Inbox"; "Added to Inbox" for a task alone; several
+    /// tasks, which may have gone to different lists, without the place.
+    static func addedText(tasks: Int, steps: Int, notes: Int, place: String) -> String {
+        var parts = [tasks == 1 ? "a task" : "\(tasks) tasks"]
+        if steps > 0 { parts.append(steps == 1 ? "a step" : "\(steps) steps") }
+        if notes > 0 { parts.append(notes == 1 ? "a note" : "\(notes) notes") }
+        let made = parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
+        guard tasks == 1 else { return "Added " + made }
+        return parts.count == 1 ? "Added to \(place)" : "Added \(made) to \(place)"
+    }
 }

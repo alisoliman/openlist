@@ -11,7 +11,7 @@ final class TaskHierarchyUITests: XCTestCase {
         let app = XCUIApplication.reviewSession()
         app.launch()
         let today = app.waitForScreen("screen.today", timeout: 45)
-        XCTAssertEqual(app.dock("today").value as? String, "15% done")
+        XCTAssertEqual(app.dock("today").value as? String, "18% done")
 
         let depositRows = today.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pay the ryokan deposit"))
         let deposit = depositRows.firstMatch

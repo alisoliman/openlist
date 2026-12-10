@@ -38,8 +38,8 @@ check(parse("") == nil && parse("groceries") == nil, "nothing, or words that are
 check(parse("fri 3pm")?.description(now: wednesday) == "Friday 25 September, 15:00", "the understood line, as the design writes it")
 check(TaskWhen.evening(of: at(2026, 9, 23)).label(now: wednesday) == "Tonight", "a row's chip says Tonight")
 check(TaskWhen.day(at(2026, 9, 25), hour: 15).label(now: wednesday) == "Fri 25 · 15:00", "and a day with its time")
-check(TaskDeadline.label(at(2026, 9, 23), now: wednesday) == "Due today" && TaskDeadline.isUrgent(at(2026, 9, 22), now: wednesday)
-      && !TaskDeadline.isUrgent(at(2026, 9, 24), now: wednesday), "a deadline's words, red today or past")
+check(TaskDeadline.label(at(2026, 9, 23), now: wednesday) == "Due today" && TaskDeadline.label(at(2026, 9, 25), now: wednesday) == "Due Fri",
+      "a deadline's words")
 
 // MARK: - The app
 
@@ -146,6 +146,8 @@ check(model(flaggedOnly: true).lines.map(\.task.displayTitle) == ["Planned"], "F
 
 let timed = task("Timed", due: calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now)!, timed: true)
 let tomorrow = day(1, from: now)
+// Each a step of its own, as each event is in the app.
+workbench.separateUndoStep()
 workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
 check(calendar.isDate(timed.dueDate!, inSameDayAs: tomorrow) && timed.includesTime
       && calendar.component(.hour, from: timed.dueDate!) == 11, "moved to a day, a timed task keeps its time")
@@ -154,7 +156,17 @@ check(workbench.tray?.text == "Moved to Tomorrow · 11:30" && workbench.tray?.dw
 workbench.undoLast()
 check(calendar.isDateInToday(timed.dueDate!) && calendar.component(.hour, from: timed.dueDate!) == 11,
       "Undo puts the day back")
+// Once Undo has settled.
+spin(0.05)
 check(workbench.tray == nil, "and the toast goes with it")
+check(workbench.restored == [timed.id], "only the row Undo brought back takes the restored tint")
+workbench.separateUndoStep()
+workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
+// ⌘Z with a field's text view first, or Edit ▸ Undo: the window's manager, not undoLast.
+undoManager.undo()
+spin(0.05)
+check(calendar.isDateInToday(timed.dueDate!) && workbench.tray == nil,
+      "the toast goes with its move however Undo came, as the prototype's does")
 workbench.setWhen([dueToday.id], to: .day(tomorrow, hour: 15))
 check(dueToday.includesTime && calendar.component(.hour, from: dueToday.dueDate!) == 15, "a typed time sets the time")
 workbench.setWhen([dueToday.id], to: .someday)
@@ -167,10 +179,73 @@ check(planned.isPlanned(on: now), "planned for today")
 workbench.setWhen([planned.id], to: .tomorrow(now: now))
 check(!planned.isPlanned(on: now) && !model().lines.contains { $0.task.id == planned.id },
       "moved off today, a task planned for today leaves Today")
+workbench.separateUndoStep()
 workbench.setDeadline([timed.id], to: now)
 check(timed.deadline == calendar.startOfDay(for: now) && workbench.tray?.text == "Due today", "a deadline, the only red")
-workbench.undoLast()
-check(timed.deadline == nil, "and its Undo")
+undoManager.undo()
+spin(0.05)
+check(timed.deadline == nil && workbench.tray == nil, "and its Undo, the toast going with it")
+// Two Undos in turn: the first takes its own toast, the second, whose toast
+// has gone, says what it took rather than clear another's.
+workbench.separateUndoStep()
+workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
+workbench.separateUndoStep()
+workbench.setDeadline([timed.id], to: now)
+undoManager.undo()
+undoManager.undo()
+spin(0.05)
+check(timed.deadline == nil && calendar.isDateInToday(timed.dueDate!) && workbench.tray?.text.hasPrefix("Undid") == true,
+      "an Undo takes only the toast of the change it undoes")
+// Another change's toast, up as this one's Undo comes, stays its own: this
+// Undo says what it took rather than clear it.
+workbench.separateUndoStep()
+workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
+workbench.showTray("Another change", icon: "calendar", undoable: true, dwell: NXMotion.toastDwell, batch: -1)
+undoManager.undo()
+spin(0.05)
+check(calendar.isDateInToday(timed.dueDate!) && workbench.tray?.text.hasPrefix("Undid") == true,
+      "an Undo leaves a toast with another change's batch for what it took to say")
+// Held under the pointer as Undo takes it, the toast holds nothing after it.
+workbench.separateUndoStep()
+workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
+workbench.holdTray(true, for: workbench.tray!.id)
+check(workbench.trayHeld, "a toast under the pointer is held")
+undoManager.undo()
+spin(0.05)
+check(workbench.tray == nil && !workbench.trayHeld, "and Undo, taking it, lets go of the hold")
+workbench.showTray("Next", icon: "calendar", dwell: 0.1)
+spin(0.4)
+check(workbench.tray == nil, "so the next toast goes by itself")
+workbench.holdTray(false, for: UUID())
+check(!workbench.trayHeld, "and the pointer leaving with no toast up holds nothing")
+// Any other toast held as its Undo comes: the "Undid" that replaces it,
+// in its place under the pointer, counts down from the start.
+workbench.separateUndoStep()
+workbench.star([timed.id])
+check(workbench.tray?.undoable == true && workbench.tray?.dwell == nil, "a flag's toast is the Undo window's")
+workbench.holdTray(true, for: workbench.tray!.id)
+undoManager.undo()
+spin(0.05)
+check(workbench.tray?.text.hasPrefix("Undid") == true && !workbench.trayHeld,
+      "and its Undo, taken under the pointer, says so with no hold left over")
+workbench.holdTray(true, for: workbench.tray!.id)
+workbench.showTray("Next", icon: "calendar", dwell: 0.1)
+check(!workbench.trayHeld, "a new message replacing a held toast isn't held")
+spin(0.4)
+check(workbench.tray == nil, "and goes by itself")
+// A toast fading out speaks only for itself: its exit leaves the one now up held.
+workbench.showTray("First", icon: "calendar", dwell: 5)
+let leaving = workbench.tray!.id
+workbench.dismissTray()
+workbench.showTray("Second", icon: "calendar", dwell: 5)
+let shown = workbench.tray!.id
+workbench.holdTray(true, for: shown)
+workbench.holdTray(false, for: leaving)
+check(workbench.trayHeld, "a leaving toast's exit doesn't let go of the toast under the pointer")
+workbench.holdTray(true, for: leaving)
+workbench.holdTray(false, for: shown)
+check(!workbench.trayHeld, "nor does it hold one, which the pointer leaving lets go")
+workbench.dismissTray()
 
 // MARK: - The date panel's keys
 
