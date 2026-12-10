@@ -163,13 +163,6 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(open("lists", screen: "screen.lists"))
     }
 
-    func test14_lists_tasks() {
-        let app = open("lists", screen: "screen.lists")
-        app.showListsView(tasks: true)
-        require(app.buttons["lists.filter"].waitForExistence(timeout: 5), "Lists didn't switch to every task")
-        snap(app)
-    }
-
     func test15_list_page() {
         snap(open("list:Weekend in Kyoto", screen: "screen.list"))
     }

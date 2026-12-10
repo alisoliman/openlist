@@ -10,7 +10,8 @@ import SwiftUI
 /// Calendar: the field with what's typed and Cancel, All / Open / Done /
 /// Notes, then what matches, the words in bold: open tasks with their ring
 /// and list · day, notes with the note glyph and their list, done tasks
-/// ticked with the day they were done.
+/// ticked with the day they were done. With nothing typed, Open is every
+/// task across the lists, and Done every done one.
 struct SearchScreen: View {
     let request: SearchRequest
     @Environment(PhoneEnvironment.self) private var env
@@ -243,7 +244,9 @@ struct SearchResults {
         func listName(_ block: Block) -> String? { block.listID.flatMap { lists[$0]?.displayTitle } }
         // On a list on show, not archived away.
         let shown = blocks.filter { $0.listID.map { lists[$0] != nil } ?? false }
-        guard !words.isEmpty || filter == .done else {
+        // Nothing typed, Open is every task across the lists and Done every
+        // done one; All and Notes wait for words.
+        guard !words.isEmpty || filter == .done || filter == .open else {
             items = []
             return
         }
@@ -276,7 +279,8 @@ struct SearchResults {
         case .done: done
         case .notes: notes
         }
-        items = Array(all.prefix(Self.limit))
+        // Words cap what's found; every open task, asked for, is all of them.
+        items = words.isEmpty && filter == .open ? all : Array(all.prefix(Self.limit))
     }
 
     /// Where a result opens: a task's page, or a note's list.

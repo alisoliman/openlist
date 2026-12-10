@@ -80,31 +80,6 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertFalse(lists.isSelected)
     }
 
-    func testFindKeepsListFilterAfterBack() throws {
-        try requireIPad()
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        let app = XCUIApplication.reviewSession()
-        app.launch()
-        app.waitForScreen("screen.today", timeout: 20)
-        sidebar("lists", in: app).tap()
-        app.waitForScreen("screen.lists")
-        app.showListsView(tasks: true)
-        let filter = app.buttons["lists.filter"]
-        for _ in 0..<5 where !filter.isHittable { app.swipeUp() }
-        filter.tap()
-        let reading = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'lists.filter.' AND label == %@", "Reading")).firstMatch
-        XCTAssertTrue(reading.waitForExistence(timeout: 5))
-        reading.tap()
-        XCTAssertEqual(filter.value as? String, "Reading")
-
-        sidebar("find", in: app).tap()
-        app.waitForScreen("screen.find")
-        sidebar("lists", in: app).tap()
-        app.waitForScreen("screen.lists")
-        XCTAssertEqual(filter.value as? String, "Reading", "Coming back to Lists should keep the selected list filter")
-    }
-
     func testSidebarAndDetailAreBothUsableInLandscape() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .landscapeLeft

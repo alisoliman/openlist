@@ -220,6 +220,23 @@ private struct FindPage: View {
                     .padRowOrder((open + done).map { PadRowEntry(task: $0.id, scrollID: $0.id) })
                 }
             }
+            // Lists' Done chip's page ends with the archived lists, under a
+            // quiet header, each opening its page (`PhoneLists` has no ⋯ to
+            // show them from).
+            let archived = query == ListsScreen.doneQuery ? library.archivedRoots : []
+            if !archived.isEmpty {
+                OLQuietHeader("Archived lists", symbol: "archivebox")
+                    .padding(.top, OLMetrics.groupGap)
+                    .accessibilityIdentifier("find.archived")
+                VStack(spacing: 0) {
+                    ForEach(Array(archived.enumerated()), id: \.element.id) { index, list in
+                        FindListRow(list: list, words: [], separator: index == 0 ? .none : .inset(72))
+                            .accessibilityIdentifier("find.archived.\(list.displayTitle)")
+                    }
+                }
+                .olCard()
+                .padding(.top, 8)
+            }
         }
         .onAppear {
             guard !didStart else { return }

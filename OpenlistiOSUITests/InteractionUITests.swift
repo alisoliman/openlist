@@ -170,11 +170,10 @@ final class InteractionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Today selects from its menu")
         app.buttons["select.done"].firstMatch.tap()
 
+        // Lists' bar has only + (`PhoneLists`): it searches by pulling down.
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
-        app.pickFromMenu("lists.more", "Search")
-        app.waitForScreen("screen.search")
-        app.buttons["search.cancel"].tap()
+        XCTAssertFalse(app.buttons["lists.more"].exists)
 
         app.launchEnvironment["OpenlistOpenRoute"] = "calendar"
         app.launch()
