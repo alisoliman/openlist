@@ -824,9 +824,10 @@ final class PhoneActions {
         return report(text, icon: icon, tone: tone, changes: changes)
     }
 
-    /// Writes what's changed and not yet saved.
+    /// Writes what's changed and not yet saved; after a failed save, the
+    /// notice's Try again does, not every step on the same turn.
     private func saveIfNeeded() {
-        if store.hasUnsavedChanges { store.save() }
+        if store.persistenceError == nil, store.hasUnsavedChanges { store.save() }
     }
 
     /// An undo manager for a step made in parts over time (File all's

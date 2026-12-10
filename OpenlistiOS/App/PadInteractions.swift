@@ -181,12 +181,13 @@ struct PadTaskRow: ViewModifier {
         keys != nil && !padPages.isEmpty
     }
 
-    /// What holding the row drags: the row alone; while its page selects,
-    /// the selection, with the row picked if it can be (an open one).
+    /// What holding the row drags: the row alone; while its page selects
+    /// and it's open, the selection, the row picked into it. A done or
+    /// dwelling row, which can't be picked, drags only itself.
     static func dragged(_ task: Block, selection: PhoneSelection, scope: String?, isClosing: Bool) -> [UUID] {
-        guard selection.isSelecting(in: scope) else { return [task.id] }
-        if !task.isCompleted, !isClosing { selection.pick(task.id) }
-        return selection.ids.isEmpty ? [task.id] : selection.ids
+        guard selection.isSelecting(in: scope), !task.isCompleted, !isClosing else { return [task.id] }
+        selection.pick(task.id)
+        return selection.ids
     }
 
     func body(content: Content) -> some View {
@@ -196,7 +197,8 @@ struct PadTaskRow: ViewModifier {
             let selecting = selection.isSelecting(in: selectionScope)
             let isClosing = env.actions.isClosing(task.id)
             // In hand while the page selects: every row picked, this one too.
-            let count = selecting ? selection.count + (selection.contains(task.id) || task.isCompleted || isClosing ? 0 : 1) : 1
+            let count = selecting && !task.isCompleted && !isClosing
+                ? selection.count + (selection.contains(task.id) ? 0 : 1) : 1
             content
                 // No menu while the page selects: a held row there is a pick.
                 .contextMenu { if !selecting { PhoneTaskMenu(task: task) } }

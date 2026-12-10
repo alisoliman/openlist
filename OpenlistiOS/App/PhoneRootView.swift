@@ -129,6 +129,7 @@ private struct PhoneShell: View {
             .environment(env)
             .environment(\.phoneLibrary, library)
             .environment(\.olStyle, style)
+            .symbolEffectsRemoved(style.reduceMotion)
         }
         #if DEBUG
         .modifier(ComponentGalleryPresenter())

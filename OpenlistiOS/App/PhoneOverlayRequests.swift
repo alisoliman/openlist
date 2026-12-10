@@ -22,6 +22,8 @@ struct DateSheetRequest: Identifiable, Equatable {
 /// A row held down (`PhoneLongPress`): where it was on screen, for the
 /// lifted copy and its menu.
 struct PhoneLift: Equatable {
+    /// This lift, apart from a later one of the same row.
+    var id = UUID()
     let taskID: UUID
     /// The row's frame in the window.
     let frame: CGRect

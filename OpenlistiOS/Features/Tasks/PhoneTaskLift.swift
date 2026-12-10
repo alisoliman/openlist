@@ -342,12 +342,16 @@ struct PhoneLiftOverlay: View {
         guard !closing else { return }
         closing = true
         let navigator = env.navigator
+        let liftID = lift.id
         withAnimation(style.fading(OLStyle.smooth)) {
             shown = false
             navigator.lift?.isLeaving = true
         }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(Self.leaveMilliseconds(reduceMotion: style.reduceMotion)))
+            // Put away meanwhile (a link, a notification) or replaced by
+            // another lift: what was chosen here no longer applies.
+            guard navigator.lift?.id == liftID else { return }
             // Already out of sight: gone without a fade of its own.
             var instant = Transaction()
             instant.disablesAnimations = true

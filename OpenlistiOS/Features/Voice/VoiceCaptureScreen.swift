@@ -306,6 +306,13 @@ struct VoiceCaptureScreen: View {
 
     // MARK: When it can't listen
 
+    /// Whether the mic can listen again: unless it failed in a way trying
+    /// again can't help.
+    private var canListenAgain: Bool {
+        if case let .failed(failure) = voice.phase { return Self.canRetry(failure) }
+        return true
+    }
+
     /// What went wrong, in plain words, never the system's: what to do
     /// next comes with it.
     static func failureWords(_ failure: VoiceCaptureFailure) -> String {
@@ -383,6 +390,9 @@ struct VoiceCaptureScreen: View {
                     .contentShape(.circle)
             }
             .buttonStyle(OLPressStyle())
+            // Listening again can't help without a microphone, the leave to
+            // use it, or the language.
+            .disabled(!listening && !canListenAgain)
             .accessibilityLabel(listening ? "Stop listening" : "Listen again")
             .accessibilityIdentifier("voice.stop")
             Button { add() } label: {
