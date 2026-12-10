@@ -399,20 +399,30 @@ final class SearchOrder {
         return cached
     }
 
-    /// Where everything is, cheaply: each list's id, place and sorting, and
-    /// each block's id, list, parent and place. One read of each, no text.
+    /// Where everything is, cheaply, and what a sorted list orders by: each
+    /// list's id, place and sorting; each block's id, list, parent, place
+    /// and kind, its due date, priority and when it was made, as a list's
+    /// sorting reads them (`ListSorting.precedes`), and its words only in a
+    /// list sorted by them.
     static func fingerprint(library: NextLibrary, blocks: [Block]) -> Int {
         var hasher = Hasher()
+        var alphabetical: Set<UUID> = []
         for list in library.lists {
             hasher.combine(list.id)
             hasher.combine(list.sortIndex)
             hasher.combine(list.sortingRaw)
+            if list.sorting == .alphabetical { alphabetical.insert(list.id) }
         }
         for block in blocks {
             hasher.combine(block.id)
             hasher.combine(block.listID)
             hasher.combine(block.parentID)
             hasher.combine(block.sortIndex)
+            hasher.combine(block.kindRaw)
+            hasher.combine(block.dueDate)
+            hasher.combine(block.priorityRaw)
+            hasher.combine(block.createdAt)
+            if let listID = block.listID, alphabetical.contains(listID) { hasher.combine(block.text) }
         }
         return hasher.finalize()
     }
