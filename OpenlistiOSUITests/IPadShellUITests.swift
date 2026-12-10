@@ -587,6 +587,64 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertEqual(deadline.value as? String, "Due today")
     }
 
+    /// A repeat finished today, gone on to next week, stays on the iPad's
+    /// Today drawn as the done rows around it (`Pad`): at their edge, their
+    /// height, its title alone; grouped by list, under its own list.
+    func testAFinishedRepeatStaysAsTheDoneRowsAre() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        let title = "Ask Mika to water the planters"
+        let tick = app.buttons["Complete \(title)"]
+        XCTAssertTrue(tick.waitForExistence(timeout: 5))
+        tick.tap()
+        // Once its tick is written, the task is next week's and the day
+        // keeps what was done.
+        let saved = app.buttons.matching(NSPredicate(format: "label == %@ AND value BEGINSWITH 'Completed'", title)).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 20), "The finished repeat stays on the page")
+        XCTAssertFalse(app.buttons["Complete \(title)"].exists, "Gone on to its next day")
+        XCTAssertTrue((saved.value as? String)?.hasPrefix("Completed, Weekend in Kyoto") == true, "Says where it was done")
+        // As the done row of Standup notes: the ring at the same edge, the
+        // row as tall, to the same end.
+        let reopen = app.buttons["Reopen Standup notes"]
+        let standup = app.buttons.matching(NSPredicate(format: "label == 'Standup notes' AND NOT (label BEGINSWITH 'Reopen')"))
+            .firstMatch
+        XCTAssertTrue(reopen.exists && standup.exists)
+        XCTAssertEqual(saved.frame.minX, reopen.frame.midX - 11, accuracy: 1.5, "Its ring where the done rows' are")
+        XCTAssertEqual(saved.frame.maxX, standup.frame.maxX, accuracy: 1, "To the rows' end")
+        XCTAssertEqual(saved.frame.height, standup.frame.height, accuracy: 1, "As tall as a done row")
+        snapshot(app, "ipad-today-finished-repeat")
+
+        app.buttons["today.options"].tap()
+        app.buttons["Group by list"].tap()
+        // The main column's header for its list, not the sidebar's shortcut.
+        let kyoto = listShortcut("Weekend in Kyoto", in: app)
+        let header = app.staticTexts.matching(NSPredicate(format: "label == 'Weekend in Kyoto'")).allElementsBoundByIndex
+            .first { $0.frame.minX > kyoto.frame.maxX }
+        let kyotoHeader = try XCTUnwrap(header, "Grouped under Weekend in Kyoto")
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(saved.frame.minY, kyotoHeader.frame.maxY, "Under its list")
+        // No other list's header between them.
+        let lists = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.list.'"))
+            .allElementsBoundByIndex.map(\.label)
+        let between = app.staticTexts.allElementsBoundByIndex.filter {
+            $0.frame.minX > kyoto.frame.maxX && $0.frame.minY > kyotoHeader.frame.maxY && $0.frame.maxY < saved.frame.minY
+                && lists.contains($0.label)
+        }
+        XCTAssertTrue(between.isEmpty, "Under Weekend in Kyoto, not \(between.map(\.label))")
+        snapshot(app, "ipad-today-finished-repeat-grouped")
+    }
+
+    private func snapshot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func expectTitle(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields["detail.title"]
         let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: field)
