@@ -50,11 +50,12 @@ struct RepeatMoveRequest: Identifiable, Hashable {
         fromNowOnTitle = rule.moveFromNowOnTitle(from: due, to: day, calendar: calendar)
     }
 
-    /// "Thursday", or "Thursday 12 March" past the coming week.
+    /// "Thursday", or "Thursday 12 March" past the coming week; "tonight"
+    /// for this evening.
     func dayName(now: Date, calendar: Calendar) -> String {
         let offset = TaskWhen.dayOffset(from: now, to: to, calendar: calendar)
         switch offset {
-        case 0: return "today"
+        case 0: return target.isEvening ? "tonight" : "today"
         case 1...6:
             return calendar.weekdaySymbols[calendar.component(.weekday, from: to) - 1]
         default:
