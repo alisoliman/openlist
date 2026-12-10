@@ -977,8 +977,8 @@ do {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     let fresh = AppSettings(defaults: defaults)
-    check(fresh.appearance == .dark && fresh.accent == .lavender && !fresh.serifTitles && fresh.motion == .restrained,
-          "The default is a dark, lavender interface with sans titles and restrained motion")
+    check(fresh.appearance == .system && fresh.accent == .lavender && !fresh.serifTitles && fresh.motion == .restrained,
+          "The default follows the system's appearance, lavender, with sans titles and restrained motion")
     for previous in ["neutral", "honey"] {
         defaults.removeObject(forKey: "settings.usesLavenderPalette")
         defaults.set(previous, forKey: "settings.accent")

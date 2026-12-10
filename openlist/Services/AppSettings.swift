@@ -52,19 +52,15 @@ final class AppSettings {
         }
     }
 
-    /// The iPhone and iPad follow the system by default (the 2030 canvas is
-    /// light first, its dark appearance the system's); the Mac keeps its dark
-    /// canvas until its own 2030 pass. A launch override takes precedence
-    /// for screenshot and UI-test runs.
+    /// Every device follows the system by default, as MacSettings draws
+    /// Auto chosen (the 2030 canvas is light first, its dark appearance the
+    /// system's); an appearance someone picked stays theirs. A launch
+    /// override takes precedence for screenshot and UI-test runs.
     var appearance: Appearance {
         didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
     }
 
-    #if os(iOS)
     static let defaultAppearance = Appearance.system
-    #else
-    static let defaultAppearance = Appearance.dark
-    #endif
     /// Default for list documents and Today; lists may explicitly override it.
     var showsCompletedTasks: Bool {
         didSet { defaults.set(showsCompletedTasks, forKey: Key.showsCompleted) }
