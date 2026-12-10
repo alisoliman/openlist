@@ -158,7 +158,8 @@ for case in retried:
     print(f'Passed only on its second run: {case}')
 for name in sys.argv[3].split():
     for case in cases(bundles.get(name, {})):
-        if case.get('result') == 'Expected Failure':
+        runs = repetitions(case)
+        if case.get('result') == 'Expected Failure' or (runs and runs[-1].get('result') == 'Expected Failure'):
             print(f'An expected failure (unsigned widgets): {case.get("nodeIdentifier") or case["name"]}')
 
 info = plistlib.loads((app / 'Info.plist').read_bytes())

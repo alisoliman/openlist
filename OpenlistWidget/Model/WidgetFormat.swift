@@ -13,8 +13,9 @@ import Foundation
 nonisolated enum WidgetFormat {
     // MARK: - Due dates
 
-    /// "3d late", "10:00", "Repeats", "Today", "Tomorrow", "Sat 26", "3 Oct",
-    /// or "Done". Empty when the task has no date.
+    /// "3d late", "10:00", "Repeats", "Today", "Tomorrow", "Sat 26", "3 Oct"
+    /// ("3 Oct 2027" in another year), or "Done". Empty when the task has no
+    /// date.
     static func dueText(for item: WidgetSnapshot.Item, now: Date, calendar: Calendar = .current) -> String {
         if item.isCompleted { return "Done" }
         guard let due = item.dueDate else { return "" }
