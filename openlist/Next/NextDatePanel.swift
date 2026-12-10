@@ -203,7 +203,10 @@ struct NXDatePanelLayer: View {
             return (CGSize(width: max(margin, (pane.width - width) / 2), height: 90), .top)
         }
         let local = anchor.offsetBy(dx: -pane.minX, dy: -pane.minY)
-        let x = min(max(margin, local.maxX - width), pane.width - width - margin)
+        // A row's panel ends where the row does; a details chip's starts
+        // where the chip does, into the card it's in.
+        let fromStart = NXDatePanelAnchor.isInDetails(request.anchor)
+        let x = min(max(margin, fromStart ? local.minX : local.maxX - width), pane.width - width - margin)
         // Over a row's last 6pt, as the design's, or 6pt clear of a chip.
         let below = request.hangsFromRow ? local.maxY - 6 : local.maxY + 6
         let above = request.hangsFromRow ? local.minY - panelHeight + 6 : local.minY - panelHeight - 6

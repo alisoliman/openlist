@@ -35,6 +35,11 @@ extension NXDatePanelAnchor {
 
     /// Whether `anchor` hangs from a task's own window rather than the main one.
     static func isInTaskWindow(_ anchor: String) -> Bool { anchor.hasPrefix(NXDetailsPlace.window.scope + ":") }
+
+    /// Whether `anchor` is one of the details' chips, in the card or a window.
+    static func isInDetails(_ anchor: String) -> Bool {
+        anchor.hasPrefix(NXDetailsPlace.card.scope + ":") || isInTaskWindow(anchor)
+    }
 }
 
 extension NX {
@@ -100,7 +105,10 @@ struct NXTaskDetailsCard: View {
         ZStack {
             NXTaskDetails(task: task, place: .card)
                 .id(task.id)
-                .transition(.opacity)
+                // The task before fades out quickly as the next one fades in,
+                // so the two never read as one.
+                .transition(.asymmetric(insertion: .opacity.animation(NX.ease(200).delay(0.06)),
+                                        removal: .opacity.animation(NX.ease(110))))
         }
         .animation(NXMotion.state(style), value: task.id)
         .padding(.top, 16)
@@ -138,7 +146,8 @@ struct NXHiddenBesideDetails: ViewModifier {
             .opacity(hidden ? 0 : 1)
             .allowsHitTesting(!hidden)
             .accessibilityHidden(hidden)
-            .animation(NXMotion.state(style), value: hidden)
+            // Back once the card has slid away.
+            .animation(hidden ? NXMotion.state(style) : NXMotion.state(style).delay(0.25), value: hidden)
     }
 }
 

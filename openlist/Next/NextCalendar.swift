@@ -44,7 +44,9 @@ struct NextCalendarScreen: View {
                     .padding(.bottom, 20 + NXShellMetrics.inset)
                 }
                 .modifier(NXPageEntrance())
-                if railShown {
+                // A task's details card takes the rail's side of the page
+                // while it’s open; the rail slides back as it closes.
+                if railShown, workbench.inspectedTaskID == nil {
                     NXCalendarRail(now: now)
                         .frame(width: NXCalendarRail.width)
                         .frame(maxHeight: .infinity)

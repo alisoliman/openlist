@@ -239,6 +239,9 @@ private struct NextMain: View {
                         .zIndex(35)
                 }
             }
+            // A page that can't be as narrow as the card leaves it goes under
+            // the card rather than pushing the window's sides out.
+            .frame(minWidth: 0, maxWidth: .infinity)
             // The card sits beside the page, 24pt clear of its rows, which
             // keep their own width beside it.
             if let inspected {
