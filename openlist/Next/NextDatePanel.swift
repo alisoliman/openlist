@@ -264,7 +264,12 @@ private struct NXDatePanel: View {
             // type over the seed: the caret goes after it once the box has
             // the keyboard. (A selection binding would put the box's own step
             // on the window's undo stack, ahead of the toast's.)
-            if fieldFocused { placeCaret() } else { caretAfterSeed = true }
+            if fieldFocused {
+                // Its field editor takes the new text on the next turn.
+                if !placeCaret() { DispatchQueue.main.async { placeCaret() } }
+            } else {
+                caretAfterSeed = true
+            }
             fieldFocused = true
         }
         .onChange(of: fieldFocused) { _, focused in
