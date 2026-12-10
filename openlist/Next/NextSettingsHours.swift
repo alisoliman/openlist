@@ -67,7 +67,7 @@ struct NXHoursEditor: View {
                 .padding(.vertical, 8)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NXPressStyle())
             .accessibilityLabel(name)
             .accessibilityValue("\(NXWindows.summary(windows)), \(isOpen ? "expanded" : "collapsed")")
             if isOpen {

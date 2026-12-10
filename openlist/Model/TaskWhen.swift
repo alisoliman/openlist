@@ -201,18 +201,10 @@ nonisolated struct TaskWhen: Hashable, Sendable {
     }
 }
 
-/// A task's deadline (`Block.deadline`): a day, separate from when it's
-/// planned, and the only thing in a row that turns red.
+/// A task's deadline (`Block.deadline`): a day, apart from the day a task
+/// is planned for, always drawn in red, the one red a row has, however far
+/// off it is (MacList's "Due Mon").
 nonisolated enum TaskDeadline {
-    /// Whether a deadline draws in the deadline red: always, today's, past
-    /// and future alike. The artboards draw every deadline red (MacList's
-    /// "Due Mon" on its red wash), and red is for deadlines (PLAN.md, Owner
-    /// constraints); the day is still asked for by the places that colour
-    /// one, in case that changes again.
-    static func isUrgent(_ deadline: Date, now: Date = .now, calendar: Calendar = .current) -> Bool {
-        true
-    }
-
     /// "Due today", "Due tomorrow", "Due yesterday", "Due Mon" for a day in
     /// the coming week, else "Due 14 Dec" (with the year when it isn't this one).
     static func label(_ deadline: Date, now: Date = .now, calendar: Calendar = .current) -> String {

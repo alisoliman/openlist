@@ -157,9 +157,6 @@ do {
     check(Tonight.time(now: now) == at(0, 18) && Tonight.time(now: at(0, 17, 59)) == at(0, 18)
           && Tonight.time(now: at(0, 18)) == at(0, 19) && Tonight.time(now: at(0, 21, 40)) == at(0, 22)
           && Tonight.time(now: at(0, 23)) == nil, "Tonight is 18:00, or the next hour that's still today")
-    check(Tonight.contains(at(0, 18), includesTime: true) && !Tonight.contains(at(0, 17, 59), includesTime: true)
-          && !Tonight.contains(at(0, 0), includesTime: false) && Tonight.contains(at(0, 23, 30), includesTime: true),
-          "Tonight holds timed tasks from 18:00, never untimed ones")
     check(carried.isPlanned(on: now) && feedback.isPlanned(on: now) && !tomorrowPlan.isPlanned(on: now)
           && tomorrowPlan.isPlanned(on: at(1)) && !ryokan.isPlanned(on: now),
           "A task is planned from the day it was picked for")
@@ -910,14 +907,15 @@ do {
 // MARK: - List icons
 
 do {
-    check(ListIcon.suggestions.count == 30 && Set(ListIcon.suggestions).count == 30
-          && ListIcon.suggestions.allSatisfy { ListIcon.emoji(in: $0) == $0 },
-          "Icon & Colour offers thirty different emoji, each one its own icon")
-    check(ListIcon.emoji(in: "🦊") == "🦊" && ListIcon.emoji(in: "fox 🦊🐻") == "🦊", "The first emoji given is the icon")
-    check(["✈️", "🏋️", "1️⃣", "🇯🇵", "👩🏽‍💻", "☕"].allSatisfy { ListIcon.emoji(in: $0) == $0 },
-          "Selector, keycap, flag, skin tone and joined sequences stay whole")
-    check(["", " ", "a", "Garden", "7", "#", "©", "→", "✈", "♥\u{FE0E}"].allSatisfy { ListIcon.emoji(in: $0) == nil },
-          "Letters, digits and symbols drawn as text are no icon")
+    check(ListIcon.symbols.count == 10 && Set(ListIcon.symbols).count == 10 && ListIcon.symbols.allSatisfy(ListIcon.isSymbolName),
+          "Icon & Colour offers ten different symbols, each one drawn as itself")
+    check(!ListIcon.isSymbolName(ListIcon.ring), "and the ring, which an emoji stands for, as it isn't drawn")
+    check(Set(ListIcon.symbols.map(ListIcon.title(for:))).count == 10
+          && ListIcon.title(for: "chevron.left.forwardslash.chevron.right") == "Code" && ListIcon.title(for: "note.text") == "Note",
+          "Each symbol has a title in words, not its symbol name")
+    check(ListIcon.title(for: ListIcon.ring) == "Ring" && ListIcon.title(for: "🗻") == "Ring" && ListIcon.title(for: "") == "Ring"
+          && ListIcon.title(for: "star.fill") == "Star",
+          "Anything drawn as the ring is the Ring; another symbol goes by its first word")
 }
 
 // MARK: - Compact wording
@@ -980,8 +978,8 @@ do {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     let fresh = AppSettings(defaults: defaults)
-    check(fresh.appearance == .dark && fresh.accent == .lavender && !fresh.serifTitles && fresh.motion == .restrained,
-          "The default is a dark, lavender interface with sans titles and restrained motion")
+    check(fresh.appearance == .system && fresh.accent == .lavender && !fresh.serifTitles && fresh.motion == .restrained,
+          "The default follows the system's appearance, lavender, with sans titles and restrained motion")
     for previous in ["neutral", "honey"] {
         defaults.removeObject(forKey: "settings.usesLavenderPalette")
         defaults.set(previous, forKey: "settings.accent")
@@ -996,8 +994,23 @@ do {
     fresh.appearance = .light
     fresh.serifTitles = true
     let restored = AppSettings(defaults: defaults)
-    check(restored.accent == .blue && restored.appearance == .light && restored.serifTitles,
-          "An upgrade preserves a selected hue, typeface and explicit appearance")
+    check(restored.accent == .blue && restored.appearance == .light && !restored.serifTitles,
+          "An upgrade preserves a selected hue and explicit appearance; an older build's serif titles give way")
+    // What Settings no longer offers comes back as the 2030 design has it,
+    // whatever an older build saved.
+    defaults.set("today", forKey: "settings.defaultDestination")
+    defaults.set(false, forKey: "settings.confirmDelete")
+    defaults.set("sentence", forKey: "settings.tasksFilterStyle")
+    defaults.set("compact", forKey: "settings.density")
+    defaults.set("playful", forKey: "settings.motion")
+    defaults.set(true, forKey: "settings.reducesMotion")
+    let upgraded = AppSettings(defaults: defaults)
+    check(upgraded.defaultDestination == .inbox && upgraded.confirmsBeforeDeletingLists && upgraded.tasksFilterStyle == .query
+          && upgraded.density == .comfortable && upgraded.motion == .restrained && !upgraded.serifTitles && !upgraded.reducesMotion,
+          "Settings no longer offered read as the 2030 design's, not as an older build saved them")
+    check((["YES", "yes", "1", "true", "TRUE", true] as [Any]).allSatisfy { AppSettings.launchReducesMotion($0) }
+          && !([nil, "NO", "0", "", false] as [Any?]).contains { AppSettings.launchReducesMotion($0) },
+          "Only a launch argument that says yes turns Reduce motion on")
     restored.appearance = .system
     check(AppSettings(defaults: defaults).appearance == .system, "System remains an available appearance")
 }

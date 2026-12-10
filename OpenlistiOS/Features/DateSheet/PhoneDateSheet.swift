@@ -302,7 +302,6 @@ struct DatePanel: View {
     // MARK: Deadline
 
     private var deadlineRow: some View {
-        let urgent = deadline.map { TaskDeadline.isUrgent($0, now: now, calendar: calendar) } ?? false
         let value = deadline.map { TaskDeadline.label($0, now: now, calendar: calendar) } ?? "None"
         return Button {
             deadlineDay = deadline ?? calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now)) ?? now
@@ -315,7 +314,7 @@ struct DatePanel: View {
                     .frame(width: 20)
                 Text("Deadline").foregroundStyle(OL.ink)
                 Spacer(minLength: 8)
-                Text(value).foregroundStyle(urgent ? OL.danger : OL.muted)
+                Text(value).foregroundStyle(deadline == nil ? OL.muted : OL.danger)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(OL.lineStrong)

@@ -9,7 +9,8 @@ import SwiftUI
 
 /// The floating dock (`PhoneToday`'s `nav`): one 60 pt glass capsule with
 /// the three places as icons alone (Today as the day's progress ring,
-/// Lists, Calendar), the place on show on a well, and beside it the 60 pt
+/// Lists, Calendar), the place on show ringed in ink across its share of
+/// the dock, 6 pt in from every edge, and beside it the 60 pt
 /// ink + that adds a task where you are, or listens while held. VoiceOver
 /// reads each tab by name ("Today, 44% done") and the + as "Add here. Hold
 /// to speak", or "New task in Weekend in Kyoto" on that list's page.
@@ -29,7 +30,14 @@ struct OLDock: View {
     var plus = OLDockPlus()
     @Namespace private var namespace
     @Environment(\.olStyle) private var style
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var capturePressed = false
+
+    /// How far the tab on show's well sits in from the dock's edge, on
+    /// every side.
+    static let wellInset: CGFloat = 6
+    /// The well's outline: the ink, quietened so the icon inside leads.
+    static let wellOpacity = 0.55
 
     var body: some View {
         HStack(spacing: 12) {
@@ -99,7 +107,9 @@ struct OLDock: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, 6)
+        // The same inset as above and below, so the end tabs' wells sit
+        // concentric with the dock's ends.
+        .padding(.horizontal, Self.wellInset)
         .frame(height: OLMetrics.dockHeight)
         .background { OLGlassCapsule(fill: OL.Tint.dock, rim: OL.Tint.dockRim) }
         .accessibilityElement(children: .contain)
@@ -121,10 +131,14 @@ struct OLDock: View {
         } label: {
             icon(for: item)
                 .foregroundStyle(isOn ? OL.ink : OL.icon)
-                .frame(width: 62, height: 48)
+                // The tab's whole share of the dock, inset alike all round.
+                .frame(maxWidth: .infinity)
+                .frame(height: OLMetrics.dockHeight - Self.wellInset * 2)
                 .background {
                     if isOn {
-                        let well = Capsule(style: .continuous).fill(OL.Tint.tabSelected.color)
+                        let well = Capsule(style: .continuous)
+                            .strokeBorder(OL.ink.opacity(contrast == .increased ? 1 : Self.wellOpacity),
+                                          lineWidth: contrast == .increased ? 2 : 1.5)
                         // Slides between the tabs; under Reduce Motion the
                         // old one fades out as the new one fades in.
                         if style.reduceMotion {

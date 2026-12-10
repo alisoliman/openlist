@@ -672,7 +672,9 @@ private struct NXCalendarBlock: View {
     /// Sharing the day's width with items that start with it: less still.
     var shared = false
     var width: CGFloat = .infinity
-    @State private var entered = true
+    /// Whether it has come in: nil until its entrance decides, so a block
+    /// placed just now starts out of sight rather than drawn for a frame.
+    @State private var entered: Bool?
     @State private var hovering = false
     @State private var pointer = NXPointer()
     /// Move Planned Time…'s picker, from the block's menu.
@@ -680,6 +682,8 @@ private struct NXCalendarBlock: View {
 
     var body: some View {
         let workbench = env.workbench
+        let fresh = workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID)
+        let shown = entered ?? !fresh
         let task = env.store.block(id: block.taskID)
         let closing = workbench.closing[block.taskID] != nil
         let done = block.isCompleted || task?.isCompleted == true || closing
@@ -734,8 +738,8 @@ private struct NXCalendarBlock: View {
         .animation(NXMotion.hover, value: hovering)
         // A block Plan or a drop just placed comes in from above, one after
         // another when Plan placed several; with Reduce Motion it fades in.
-        .offset(y: entered || !style.slides ? 0 : -8)
-        .opacity(entered ? 1 : 0)
+        .offset(y: shown || !style.slides ? 0 : -8)
+        .opacity(shown ? 1 : 0)
         .opacity(lifted ? 0.35 : 1)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -748,9 +752,21 @@ private struct NXCalendarBlock: View {
             NXCalendarDrag.Source(taskID: block.taskID, block: block, minutes: max(5, Int(block.durationMinutes.rounded())),
                                   grab: Double(pointer.y + 1) / hourHeight * 60)
         })
-        .onChange(of: workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID),
-                  initial: true) { _, fresh in
-            if fresh { enter(after: Double(workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0) * 0.14) }
+        // A block just placed comes in, one after another, or all at once with
+        // Reduce Motion; a task that starts over as that changes, and leaves
+        // the block in once it's no longer new.
+        .task(id: fresh) {
+            guard fresh else {
+                // No longer new before its turn came (a second Plan): it
+                // still comes in, not snaps.
+                if entered == false { withAnimation(NXMotion.state(style)) { entered = true } } else { entered = true }
+                return
+            }
+            entered = false
+            let delay = style.slides ? Double(workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0) * 0.14 : 0
+            try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
+            guard !Task.isCancelled else { return }
+            withAnimation(NXMotion.state(style)) { entered = true }
         }
         .help("\(title), \(time)")
         .contextMenu {
@@ -796,13 +812,6 @@ private struct NXCalendarBlock: View {
         ([title, "\(NXFormat.clock(start)) to \(NXFormat.clock(end))"] + (state.map { [$0] } ?? [])).joined(separator: ", ")
     }
 
-    private func enter(after delay: Double) {
-        entered = false
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
-            withAnimation(NXMotion.state(style)) { entered = true }
-        }
-    }
 }
 
 // MARK: - The rail
@@ -817,22 +826,29 @@ private struct NXCalendarRail: View {
     let now: Date
     /// Plan at…'s picker: the task, as the block it would become.
     @State private var planning: PlannedBlock?
+    /// Plan's tasks whose blocks have come in on the calendar: until then
+    /// each stays in the list, so they leave one after another as the
+    /// blocks arrive (`Workbench.freshBlockQueue`).
+    @State private var landed: Set<UUID> = []
 
     /// 300 inside its 16pt sides.
     static let width: CGFloat = 332
 
     var body: some View {
         let calendar = env.settings.calendar
-        let tasks = Self.unplanned(library: library, workbench: env.workbench, now: now, calendar: calendar)
+        let waiting = Self.unplanned(library: library, workbench: env.workbench, now: now, calendar: calendar)
+        let landing = env.workbench.freshBlockQueue.filter { id in !landed.contains(id) && !waiting.contains { $0.id == id } }
+            .compactMap { env.store.block(id: $0) }
+        let tasks = (waiting + landing).sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
         VStack(alignment: .leading, spacing: 14) {
-            NXFreeTimeCard(now: now, candidates: tasks)
+            NXFreeTimeCard(now: now, candidates: waiting)
             HStack {
                 Text("Not planned yet")
                     .font(.system(size: NXType.row, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Button { env.workbench.fit(tasks.map(\.id)) } label: {
+                Button { env.workbench.fit(waiting.map(\.id)) } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkle").font(.system(size: NXGlyph.chip, weight: .semibold))
                         Text("Plan").font(.system(size: NXType.body, weight: .semibold))
@@ -844,8 +860,8 @@ private struct NXCalendarRail: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(NXPressable(.dim))
-                .disabled(tasks.isEmpty)
-                .opacity(tasks.isEmpty ? 0.4 : 1)
+                .disabled(waiting.isEmpty)
+                .opacity(waiting.isEmpty ? 0.4 : 1)
                 .help("Place everything in free time")
             }
             ScrollView {
@@ -865,6 +881,24 @@ private struct NXCalendarRail: View {
                 }
                 .padding(.bottom, 8)
                 .animation(NXMotion.state(style), value: tasks.map(\.id))
+            }
+            // Each of Plan's rows goes as its block comes in, 140 ms apart,
+            // or all in one fade with Reduce Motion. A new queue, or none,
+            // starts over; one shown here first, from a Plan made elsewhere,
+            // plays too.
+            .task(id: env.workbench.freshBlockQueue) {
+                landed = []
+                let queue = env.workbench.freshBlockQueue
+                guard !queue.isEmpty else { return }
+                guard style.slides else {
+                    withAnimation(NXMotion.fade) { landed = Set(queue) }
+                    return
+                }
+                for (index, id) in queue.enumerated() {
+                    if index > 0 { try? await Task.sleep(for: .milliseconds(140)) }
+                    guard !Task.isCancelled else { return }
+                    withAnimation(NXMotion.state(style)) { _ = landed.insert(id) }
+                }
             }
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
@@ -950,7 +984,7 @@ private struct NXFreeTimeCard: View {
                 Button { workbench.openFocus(on: task.id) } label: {
                     primaryLabel(symbol: "scope", text: "Focus")
                 }
-                .buttonStyle(NXPressable(.dim))
+                .buttonStyle(NXPressable(.lift))
                 .help("Open Focus")
                 Button { workbench.toggleWorkPause() } label: {
                     Image(systemName: paused ? "play.fill" : "pause.fill").font(.system(size: NXGlyph.row, weight: .medium))
@@ -971,7 +1005,7 @@ private struct NXFreeTimeCard: View {
                 Button { workbench.openFocus(on: task.id) } label: {
                     primaryLabel(symbol: "play.fill", text: "Start \(CalendarFreeTime.estimate(minutes))")
                 }
-                .buttonStyle(NXPressable(.dim))
+                .buttonStyle(NXPressable(.lift))
                 .help("Focus on it now")
                 Button { turn += 1 } label: {
                     Image(systemName: "forward.end").font(.system(size: NXGlyph.row, weight: .medium))

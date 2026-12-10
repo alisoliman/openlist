@@ -67,6 +67,15 @@ struct NextShell: View {
         // The window's name, which VoiceOver, the Window menu and Mission
         // Control read: the crumb, as the toolbar shows it.
         .navigationTitle(NXCrumb.title(env: env, library: library))
+        // Changes (⌘K, View ▸ Changes), on a view of its own: one sheet per view.
+        .background {
+            Color.clear.sheet(isPresented: Bindable(env.workbench).showsChanges) {
+                NXChangesSheet()
+                    .environment(env)
+                    .environment(\.nextLibrary, library)
+                    .environment(\.nextStyle, env.workbench.style)
+            }
+        }
         // File ▸ Empty Trash…'s question, as Trash's Hold to Empty Trash asks it.
         // Empty Trash is what the person chose, so it's the default, on
         // Return, and not in the destructive style (Alerts › Buttons).

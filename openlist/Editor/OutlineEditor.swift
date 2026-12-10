@@ -124,36 +124,36 @@ enum OutlineEdit: Equatable {
     }
 }
 
-/// One `/` menu entry: the design's five kinds, then the editor's other
-/// kinds, which only a query for them brings up.
+/// One `/` menu entry: MacList's Task, Heading and Image, then the editor's
+/// other kinds, which only a query for them brings up. (MacList's fourth,
+/// File, has no block kind yet.)
 struct OutlineSlashOption: Identifiable, Equatable {
     let kind: BlockKind
     let label: String
     let symbol: String
     /// The prefix that makes the same kind as it's typed, as the design's
-    /// card shows it. Only the design's five have one: no typed prefix
-    /// makes the other kinds.
+    /// card shows it, for the kinds a typed prefix makes.
     let hint: String
-    /// One of the kinds past the design's five.
+    /// One of the kinds past MacList's three, which a query brings up.
     let isExtra: Bool
     var id: BlockKind { kind }
 
     static let all: [OutlineSlashOption] = [
         OutlineSlashOption(kind: .task, label: "Task", symbol: "square", hint: "[ ]", isExtra: false),
         OutlineSlashOption(kind: .heading1, label: "Heading", symbol: "textformat.size.larger", hint: "#", isExtra: false),
-        OutlineSlashOption(kind: .heading2, label: "Subheading", symbol: "textformat.size", hint: "##", isExtra: false),
-        OutlineSlashOption(kind: .bullet, label: "Bullet", symbol: "list.bullet", hint: "-", isExtra: false),
-        OutlineSlashOption(kind: .paragraph, label: "Text", symbol: "text.alignleft", hint: ">", isExtra: false),
+        OutlineSlashOption(kind: .image, label: "Image", symbol: "photo", hint: "", isExtra: false),
+        OutlineSlashOption(kind: .heading2, label: "Subheading", symbol: "textformat.size", hint: "##", isExtra: true),
+        OutlineSlashOption(kind: .bullet, label: "Bullet", symbol: "list.bullet", hint: "-", isExtra: true),
+        OutlineSlashOption(kind: .paragraph, label: "Text", symbol: "text.alignleft", hint: ">", isExtra: true),
         OutlineSlashOption(kind: .heading3, label: "Heading 3", symbol: "textformat.size.smaller", hint: "", isExtra: true),
         OutlineSlashOption(kind: .numbered, label: "Numbered", symbol: "list.number", hint: "", isExtra: true),
         OutlineSlashOption(kind: .quote, label: "Quote", symbol: "text.quote", hint: "", isExtra: true),
         OutlineSlashOption(kind: .code, label: "Code", symbol: "chevron.left.forwardslash.chevron.right", hint: "", isExtra: true),
         OutlineSlashOption(kind: .divider, label: "Divider", symbol: "minus", hint: "", isExtra: true),
-        OutlineSlashOption(kind: .image, label: "Image", symbol: "photo", hint: "", isExtra: true),
     ]
 
-    /// With no query, the design's five, and for one letter just what the
-    /// design's filter by label brings up. From the second letter the
+    /// With no query, MacList's three, and for one letter just what a
+    /// filter of their labels brings up. From the second letter the
     /// editor's own search words find a kind too, so "h1" and "todo" still
     /// work, and the other kinds come up for their name or search words as
     /// typed from the start. As the design's, the query is the whole line

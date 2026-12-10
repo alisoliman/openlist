@@ -153,19 +153,22 @@ struct OLPageTitle: View {
 
 /// A calendar event as a line of Today's or Calendar's (`10:30  Coffee
 /// Habits with Manar`): its calendar's colour as a 3 pt bar, the time in
-/// tabular secondary digits, its title in ink.
+/// tabular secondary digits, its title in ink. One that's over is quieter:
+/// its bar faded and its title grey.
 struct OLEventLine: View {
     let time: String
     let title: String
     let color: Color
     /// Calendar's lines are taller, their words a step larger.
     var isLarge = false
+    /// Over already (Today's, opened to the whole day).
+    var isOver = false
     @ScaledMetric(relativeTo: .footnote) private var timeWidth: CGFloat = 40
 
     var body: some View {
         HStack(spacing: isLarge ? 12 : 10) {
             RoundedRectangle(cornerRadius: 2)
-                .fill(color)
+                .fill(color.opacity(isOver ? 0.4 : 1))
                 .frame(width: 3, height: isLarge ? 18 : 16)
             Text(time)
                 .font((isLarge ? OLFont.meta : Font.subheadline).monospacedDigit())
@@ -173,14 +176,14 @@ struct OLEventLine: View {
                 .frame(minWidth: isLarge ? timeWidth + 4 : timeWidth, alignment: .leading)
             Text(title)
                 .font(isLarge ? OLFont.note : Font.subheadline)
-                .foregroundStyle(OL.ink)
+                .foregroundStyle(isOver ? OL.muted : OL.ink)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         // Calendar's are targets (a planned session opens its task): 44 pt.
         .frame(minHeight: isLarge ? 44 : 20)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(time), \(title)")
+        .accessibilityLabel(isOver ? "\(time), \(title), over" : "\(time), \(title)")
     }
 }
 
@@ -538,11 +541,11 @@ enum OLListSymbol: String, CaseIterable, Identifiable {
         }
     }
 
-    var title: String { rawValue.capitalized }
+    var title: String { ListIcon.title(for: systemName) }
 
     /// What the icon stores to go back to the ring: the default the model
     /// gives a new list, an emoji, which isn't drawn.
-    static let ring = "📋"
+    static let ring = ListIcon.ring
 
     /// The symbol `icon` names, or nil for the ring (an emoji, or a symbol
     /// from elsewhere).

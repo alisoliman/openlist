@@ -764,7 +764,7 @@ struct NXProgress: View {
                 .frame(width: 110 * fraction)
         }
         .frame(width: 110, height: 4)
-        .animation(style.ease(400), value: fraction)
+        .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
     }
 }
 
@@ -804,7 +804,7 @@ struct NXDayProgress: View {
                 }
             }
             .frame(width: 58, height: 58)
-            .animation(style.ease(400), value: fraction)
+            .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
             VStack(alignment: .leading, spacing: 3) {
                 Text(total - done > 0 ? "\(total - done) to go" : "All done")
                     .font(.system(size: NXType.headline, weight: .semibold))
@@ -868,7 +868,7 @@ struct NXSegmented<Value: Hashable>: View {
                         }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NXPressStyle())
                 .disabled(reason != nil)
                 .help(reason ?? "")
                 .accessibilityHint(reason ?? "")
@@ -877,34 +877,6 @@ struct NXSegmented<Value: Hashable>: View {
         }
         .padding(2)
         .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-    }
-}
-
-/// Breathing dot used by the notch and the "Planned now" banner.
-struct NXBreathingDot: View {
-    @Environment(\.nextStyle) private var style
-    var color: Color
-    var active = true
-    var size: CGFloat = 7
-    @State private var dim = false
-
-    var body: some View {
-        Circle().fill(color)
-            .frame(width: size, height: size)
-            .opacity(active && dim ? 0.45 : 1)
-            .scaleEffect(active && dim ? 0.8 : 1)
-            .onAppear { restart() }
-            .onChange(of: active) { _, _ in restart() }
-            .onChange(of: style.lively) { _, _ in restart() }
-    }
-
-    private func restart() {
-        // Stops a breath already running, which would otherwise repeat on.
-        withTransaction(Transaction(animation: nil)) { dim = false }
-        // Reduce Motion holds it still: a pulse that never ends is the kind
-        // of motion it asks to stop.
-        guard active, style.lively else { return }
-        withAnimation(NX.ease(1600).repeatForever(autoreverses: true)) { dim = true }
     }
 }
 

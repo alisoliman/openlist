@@ -254,6 +254,8 @@ try context.save()
 defaults.set(false, forKey: "settings.showsCompleted")
 defaults.set(false, forKey: "settings.naturalLanguage")
 defaults.set("today", forKey: "settings.defaultDestination")
+// Off as an older build could have saved it, so the backup must write the pinned value, not read this.
+defaults.set(false, forKey: "settings.confirmDelete")
 defaults.set(2, forKey: "settings.firstWeekday")
 defaults.set("priority", forKey: TodaySorting.preferenceKey)
 defaults.set("alphabetical", forKey: ListGallerySorting.preferenceKey)
@@ -406,6 +408,16 @@ let restored = try BackupStagedStore.read(at: restoredURL, settings: snapshot.se
 check(restored == validated.snapshot, "Reopened staged store has exact records and original UUID identity")
 check(!context.hasChanges && task.text == "Completed repeating task", "Package and staging do not mutate source models")
 try validated.snapshot.settings.apply(to: defaults)
+check(snapshot.settings.defaultDestination == "inbox" && snapshot.settings.confirmsBeforeDeletingLists,
+      "A new backup keeps where new tasks go and the delete question as the 2030 design has them, not as an older build saved them")
+var olderSettings = validated.snapshot.settings
+olderSettings.defaultDestination = "today"
+olderSettings.confirmsBeforeDeletingLists = false
+defaults.set("inbox", forKey: "settings.defaultDestination")
+defaults.set(true, forKey: "settings.confirmDelete")
+try olderSettings.apply(to: defaults)
+check(defaults.string(forKey: "settings.defaultDestination") == "inbox" && defaults.bool(forKey: "settings.confirmDelete"),
+      "Restoring an older backup leaves where new tasks go and the delete question alone")
 check(defaults.string(forKey: "settings.mcpToken") == "SECRET" && defaults.bool(forKey: "settings.mcpEnabled") && defaults.bool(forKey: "calendar.connected"), "Restore leaves machine credentials and connections unchanged")
 let encodedSettings = try JSONEncoder().encode(snapshot.settings)
 check(!String(decoding: encodedSettings, as: UTF8.self).contains("SECRET"), "Machine secrets never enter the backup")

@@ -776,8 +776,8 @@ struct ScreenLogicTests {
         #expect(times == times.sorted(by: >))
     }
 
-    /// A deadline is the row's value, red whatever its day; the flag sits
-    /// at the title's end until the task is done.
+    /// A deadline is the row's value, red however far off (MacList's "Due
+    /// Mon"); the flag sits at the title's end until the task is done.
     @Test func deadlinesAndTheFlagShowOnTheRow() throws {
         let phone = try TestPhone(seeded: true)
         let now = phone.env.now, calendar = phone.env.settings.calendar

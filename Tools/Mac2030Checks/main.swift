@@ -963,4 +963,26 @@ NXFocus.Saved.write(NXFocus(taskID: lisbon.id, pomodoro: allRun), to: defaults)
 workbench.restoreFocus(from: workbench.savedFocus)
 check(workbench.focus == nil && workbench.savedFocus == nil, "kept Focus on a task that isn't the work is forgotten")
 
+// MARK: - Icon & Colour
+
+// An older list's emoji is drawn as the ring: picking the ring again is no change.
+workbench.dismissTray()
+workbench.separateUndoStep()
+workbench.setAppearance(icon: ListIcon.ring, for: home)
+check(home.icon == "🏡" && workbench.tray == nil, "picking the ring on a list with an older emoji changes nothing")
+workbench.setAppearance(accent: home.accent, for: home)
+check(workbench.tray == nil, "nor does its own colour")
+workbench.separateUndoStep()
+workbench.setAppearance(icon: "chevron.left.forwardslash.chevron.right", for: home)
+check(home.icon == "chevron.left.forwardslash.chevron.right" && workbench.tray?.text.hasSuffix("icon → Code") == true
+      && workbench.tray?.icon == "chevron.left.forwardslash.chevron.right",
+      "a symbol picked is named in words, its toast drawn with it")
+workbench.separateUndoStep()
+workbench.setAppearance(icon: ListIcon.ring, for: home)
+check(home.icon == ListIcon.ring && workbench.tray?.text.hasSuffix("icon → Ring") == true && workbench.tray?.icon == "circle",
+      "and the ring, back from a symbol, is a change, with a circle for its toast")
+undoManager.undo()
+spin(0.05)
+check(home.icon == "chevron.left.forwardslash.chevron.right", "which Undo takes back")
+
 print("✅ \(checks) Mac 2030 checks passed")

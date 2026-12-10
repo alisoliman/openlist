@@ -14,6 +14,7 @@ struct NXNotificationSettings: View {
 
     var body: some View {
         @Bindable var calendar = env.calendar
+        @Bindable var settings = env.settings
         let accepted = recovery.statuses.values.filter { $0 == .accepted }.count
         let expired = recovery.statuses.values.filter { $0 == .expired }.count
         NXSettingsGroup(title: "Notifications",
@@ -52,6 +53,8 @@ struct NXNotificationSettings: View {
             NXSettingToggle(label: "Notify me about planned work",
                             hint: "While Openlist is in the background. Suggestions stay quiet in the app, and time never starts automatically.",
                             isOn: $calendar.workNotificationsEnabled)
+            // Here rather than in General, which MacSettings draws without it.
+            NXSettingToggle(label: "Dock badge", hint: "Today's count on the Dock icon", isOn: $settings.showsDockBadge)
         }
         .task { env.store.refreshAllReminders(); recovery.refresh() }
     }

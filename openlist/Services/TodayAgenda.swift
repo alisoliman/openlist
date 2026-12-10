@@ -38,12 +38,6 @@ enum Tonight {
               calendar.isDate(next, inSameDayAs: now) else { return nil }
         return next
     }
-
-    /// Whether a due date is tonight's, its day's evening: a time of its own
-    /// at 18:00 or later.
-    static func contains(_ due: Date, includesTime: Bool, calendar: Calendar = .current) -> Bool {
-        includesTime && calendar.component(.hour, from: due) >= hour
-    }
 }
 
 /// Today's tasks: overdue, due today, planned for today (or with a deadline
