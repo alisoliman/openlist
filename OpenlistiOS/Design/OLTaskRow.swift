@@ -212,10 +212,9 @@ struct OLTrailing: Equatable {
 
     static func text(_ text: String, tone: Tone = .muted) -> OLTrailing { OLTrailing(text: text, tone: tone) }
     static let star = OLTrailing(symbol: "flag.fill", tone: .star, accessibilityLabel: "Flagged")
-    /// A deadline: "Today", "Mon", red when today or past (`isDue`), else the
-    /// secondary grey, after the flag.
-    static func deadline(_ text: String, isDue: Bool) -> OLTrailing {
-        OLTrailing(text: text, symbol: "flag", tone: isDue ? .deadline : .muted,
+    /// A deadline: "Today", "Mon", in red after the flag, however far off.
+    static func deadline(_ text: String) -> OLTrailing {
+        OLTrailing(text: text, symbol: "flag", tone: .deadline,
                    accessibilityLabel: "Deadline \(text)")
     }
     static func repeats(_ label: String, text: String? = nil, tone: Tone = .muted) -> OLTrailing {

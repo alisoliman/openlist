@@ -1009,7 +1009,7 @@ struct NextInspector: View {
             .background(working ? NX.ink(0.06) : style.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .disabled(task.isCompleted)
         // Why it's off, or does nothing, under the pointer.
         .help(task.isCompleted ? "Reopen this task to start working on it"
@@ -1043,7 +1043,7 @@ struct NXInspectorPill<Label: View>: View {
                                               off: (NX.textSecondary, NX.ink(0.05))))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
     }
 }
 

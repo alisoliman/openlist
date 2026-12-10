@@ -199,9 +199,17 @@ struct NXTodayView: View {
                             }
                             .padding(.top, 20)
                         }
-                        NXTodayEvents(schedule: schedule, now: now)
-                        NXTodayFilePill(count: library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count)
-                        NXTodayUpNext(schedule: schedule, now: now)
+                        // While a review is open, Today is as MacAgentReview
+                        // draws it: the changes, then the rows, without the
+                        // day's events, the Inbox's pill or Up next.
+                        if review == nil {
+                            Group {
+                                NXTodayEvents(schedule: schedule, now: now)
+                                NXTodayFilePill(count: library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count)
+                                NXTodayUpNext(schedule: schedule, now: now)
+                            }
+                            .transition(.opacity)
+                        }
                         NXTodayRuns(model: model, now: now)
                         if review != nil {
                             NXAgentFootnote()
@@ -654,14 +662,14 @@ struct NXTodayRow: View {
         let open = workbench.datePanel?.anchor == NXDatePanelAnchor.row(id)
         let fresh = workbench.fresh.contains(id)
         let entering = fresh && !entered
-        let restored = workbench.restoredAll || workbench.restored.contains(id)
+        let restored = workbench.restored.contains(id)
         let done = task.isCompleted
         let hovered = isHovered
         let tools = (hovered || (focused && workbench.selection.isEmpty)) && !open
         HStack(alignment: .top, spacing: 14) {
             // No priority levels in the 2030 design: the box says only done or open.
             NXCheckbox(filled: done || closing != nil, closing: closing, priority: .none, title: task.displayTitle,
-                       ringing: workbench.pulseTaskID == id && closing != nil, size: 20) {
+                       size: 20) {
                 workbench.toggle(id)
             }
             .help(done || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
@@ -716,7 +724,10 @@ struct NXTodayRow: View {
         let workbench = env.workbench
         HStack(spacing: 4) {
             if open {
-                NXDateChip(label: task.when.label(now: now), open: true) { workbench.closeDatePanel() }
+                // The open row's date in an ink chip (Main); under the
+                // pointer the row keeps its words and shows Change date,
+                // Flag and More, as Main's hovered row does.
+                NXDateChip(label: chipLabel, open: true) { workbench.closeDatePanel() }
                     .transition(.opacity)
             } else {
                 meta(tools: tools)
@@ -760,19 +771,27 @@ struct NXTodayRow: View {
         }
     }
 
+    /// The open chip's words: the task's day, or Today for a task planned
+    /// for today without a day of its own.
+    private var chipLabel: String {
+        let when = task.when
+        if !when.hasDay, !when.isSomeday, task.isPlanned(on: now) { return "Today" }
+        return when.label(now: now)
+    }
+
     /// What a row says at rest: a red deadline, the time, a late or later
     /// day in the secondary ink (a when-date is never red), and the flag.
     /// With the tools up, their Flag button says it; the glyph steps aside.
     @ViewBuilder private func meta(tools: Bool) -> some View {
         let done = task.isCompleted
         if !done, let deadline = task.deadline {
-            // The deadline: red when it's today or past, the only red in a row.
+            // The deadline: red, however far off, the only red in a row.
             HStack(spacing: 4) {
                 Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
                 Text(TaskDeadline.label(deadline, now: now)).contentTransition(NXMotion.number(style))
             }
             .font(.system(size: NXType.body))
-            .foregroundStyle(TaskDeadline.isUrgent(deadline, now: now) ? NX.deadline : NX.textSecondary)
+            .foregroundStyle(NX.deadline)
             .padding(.trailing, 4)
             .accessibilityElement(children: .combine)
         }
@@ -813,7 +832,6 @@ struct NXDateChip: View {
     @Environment(\.nextStyle) private var style
     let label: String
     var open = false
-    var late = false
     let action: () -> Void
 
     var body: some View {
@@ -830,7 +848,7 @@ struct NXDateChip: View {
             .background(open ? NX.ink : NX.well, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(NXPressable(.dim))
+        .buttonStyle(NXPressable(open ? .lift : .dim))
         .fixedSize()
         .help("Change date  D")
         .accessibilityLabel("Date: \(label)")
@@ -959,7 +977,7 @@ private struct NXTodayComposer: View {
                     .background(NX.ink, in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(NXPressable(.dim))
+            .buttonStyle(NXPressable(.lift))
             .help("Add task  ⌘N")
             .accessibilityLabel("Add task")
         }

@@ -362,12 +362,12 @@ for (name, edit) in inlineEdits {
     check(signature != plainSignature, "Remote \(name) changes invalidate the editor signature")
     check(signature == BlockTextView.ContentSignature(attributedText: roundTrip, kind: .task, isCompleted: false), "Local \(name) echoes preserve native editing without a redundant restyle")
 }
-// The list document's Turn into card opens under its line whenever it fits on the page.
+// The list document's Turn into card opens above its line whenever it fits on the page, as MacList's.
 let cardPage = CGRect(x: 0, y: 300, width: 800, height: 600)
-check(!SlashMenuLayout.cardOpensAbove(line: CGRect(x: 40, y: 500, width: 600, height: 20), height: 200, viewport: cardPage),
-    "The Turn into card opens under a line with room below it, as the design places it")
-check(SlashMenuLayout.cardOpensAbove(line: CGRect(x: 40, y: 800, width: 600, height: 20), height: 200, viewport: cardPage),
-    "Near the bottom of the page, the card opens above its line, where it can be seen")
+check(SlashMenuLayout.cardOpensAbove(line: CGRect(x: 40, y: 700, width: 600, height: 20), height: 200, viewport: cardPage),
+    "The Turn into card opens above a line with room above it, as MacList places it")
+check(!SlashMenuLayout.cardOpensAbove(line: CGRect(x: 40, y: 400, width: 600, height: 20), height: 200, viewport: cardPage),
+    "Near the top of the page, the card opens under its line, where it can be seen")
 check(!SlashMenuLayout.cardOpensAbove(line: CGRect(x: 40, y: 330, width: 600, height: 20), height: 580, viewport: cardPage)
     && SlashMenuLayout.cardOpensAbove(line: CGRect(x: 40, y: 860, width: 600, height: 20), height: 580, viewport: cardPage),
     "With room on neither side, the card takes the side with more")
@@ -1324,28 +1324,27 @@ check(renew.kind == .bullet, "“- ” makes a list item")
 nextActions(renew).onMarkdownPrefix(.task)
 nextEditor.commitLine()
 
-// The `/` menu: the design's five, and the editor's other kinds by name.
-check(nextEditor.slashKinds(matching: "") == [.task, .heading1, .heading2, .bullet, .paragraph]
-    && OutlineSlashOption.all.filter(\.isExtra).map(\.kind) == [.heading3, .numbered, .quote, .code, .divider, .image],
-    "Turn into opens on the design's five kinds alone")
+// The `/` menu: MacList's Task, Heading and Image, and the editor's other kinds by name.
+check(nextEditor.slashKinds(matching: "") == [.task, .heading1, .image]
+    && OutlineSlashOption.all.filter(\.isExtra).map(\.kind) == [.heading2, .bullet, .paragraph, .heading3, .numbered, .quote, .code, .divider],
+    "Turn into opens on MacList's Task, Heading and Image alone")
 check(nextEditor.slashKinds(matching: "sub") == [.heading2] && nextEditor.slashKinds(matching: "text").first == .paragraph
     && nextEditor.slashKinds(matching: "h1") == [.heading1], "Turn into filters by label and the editor's search words")
-check(nextEditor.slashKinds(matching: "u") == [.heading2, .bullet] && nextEditor.slashKinds(matching: "e") == [.heading1, .heading2, .bullet, .paragraph],
-    "A letter brings up what the design's filter does, not every other kind whose name holds it")
-// The design's slashOpts: its five, whose label holds the query.
-let designSlashOptions: [(kind: BlockKind, label: String)] = [(.task, "Task"), (.heading1, "Heading"), (.heading2, "Subheading"),
-                                                              (.bullet, "Bullet"), (.paragraph, "Text")]
+check(nextEditor.slashKinds(matching: "u").isEmpty && nextEditor.slashKinds(matching: "e") == [.heading1, .image],
+    "A letter brings up what filtering MacList's three does, not every other kind whose name holds it")
+// MacList's three, whose label holds the query.
+let designSlashOptions: [(kind: BlockKind, label: String)] = [(.task, "Task"), (.heading1, "Heading"), (.image, "Image")]
 func designSlashKinds(_ query: String) -> [BlockKind] {
     designSlashOptions.filter { query.isEmpty || $0.label.lowercased().contains(query) }.map { $0.kind }
 }
-check(nextEditor.slashKinds(matching: "s") == [.task, .heading2] && nextEditor.slashKinds(matching: "t") == [.task, .bullet, .paragraph]
-    && nextEditor.slashKinds(matching: "l") == [.bullet] && nextEditor.slashKinds(matching: "h") == [.heading1, .heading2]
+check(nextEditor.slashKinds(matching: "s") == [.task] && nextEditor.slashKinds(matching: "t") == [.task]
+    && nextEditor.slashKinds(matching: "l").isEmpty && nextEditor.slashKinds(matching: "h") == [.heading1]
     && nextEditor.slashKinds(matching: "c").isEmpty,
     "A letter brings up no kind for its search words alone")
 check("abcdefghijklmnopqrstuvwxyz0123456789".allSatisfy { nextEditor.slashKinds(matching: String($0)) == designSlashKinds(String($0)) },
-    "Every letter filters Turn into as the design's slashOpts does")
+    "Every letter filters Turn into as a filter of MacList's three does")
 check(["task ", " ", "he llo", "sub/"].allSatisfy { nextEditor.slashKinds(matching: $0).isEmpty && designSlashKinds($0).isEmpty },
-    "A query the design's matches nothing for, a space or a later slash in it, matches nothing")
+    "A query MacList's three match nothing for, a space or a later slash in it, matches nothing")
 check(nextEditor.slashKinds(matching: "todo") == [.task] && nextEditor.slashKinds(matching: "hr") == [.divider]
     && nextEditor.slashKinds(matching: "co") == [.code],
     "From the second letter the editor's search words and the other kinds' names come in")
@@ -1353,11 +1352,11 @@ check(nextEditor.slashKinds(matching: "code") == [.code] && nextEditor.slashKind
     && nextEditor.slashKinds(matching: "num") == [.numbered] && nextEditor.slashKinds(matching: "heading") == [.heading1, .heading2, .heading3]
     && nextEditor.slashKinds(matching: "div") == [.divider] && nextEditor.slashKinds(matching: "ima") == [.image],
     "The editor's other kinds come up for their names")
-// As the design's card, each hint is the prefix that makes its kind as it's typed.
-check(OutlineSlashOption.all.filter(\.isExtra).allSatisfy(\.hint.isEmpty)
-    && OutlineSlashOption.all.filter { !$0.isExtra }.allSatisfy { option in
+// As MacList's card, each hint is the prefix that makes its kind as it's typed.
+check(OutlineSlashOption.all.filter { !$0.hint.isEmpty }.allSatisfy { option in
         typedPrefix(option.hint + " ").map { $0 == .quote ? .paragraph : $0 } == option.kind
-    }, "Turn into shows a prefix only for the design's five, each one that makes its kind")
+    } && OutlineSlashOption.all.filter { !$0.isExtra }.map(\.hint) == ["[ ]", "#", ""],
+    "Turn into shows a prefix only for a kind one makes, each one that makes its kind")
 
 // ⇧↩ writes a task's note. The design's other lines hold one line each,
 // and its Turn into card takes ⇧↩ as it takes Return.

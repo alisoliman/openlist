@@ -119,7 +119,6 @@ private struct NXDocumentLines: View {
                 editor.appendTask()
                 composer.adding = false
             }
-            NXDocumentHints(tasksOnly: tasksOnly, shown: rows.isEmpty || editor.focus.blockID != nil)
         }
         .padding(.top, 24)
         .animation(NXMotion.state(style), value: workbench.composerAsk.isShown)
@@ -613,7 +612,7 @@ private struct NXDocumentCaret: View {
                 // A 20-point target, the Mac's minimum, around the 16-point caret.
                 .contentShape(Rectangle().inset(by: -2))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .focusable(false)
         .onHover { hovering = $0 }
         .help((open ? "Collapse" : "Expand") + (keyed ? (open ? " (←)" : " (→)") : ""))
@@ -649,7 +648,12 @@ private struct NXDocumentTask: View {
         }
         let closing = workbench.closing[id]
         let struck = closing ?? task.isCompleted
-        let strikeWidth = struck && !editing ? context.contents.usedWidth(of: task, store: env.store, width: titleWidth) : 0
+        let head = role == .head(last: true) || role == .head(last: false)
+        // An open card's title is drawn semibold, so its strike is measured so too.
+        let strikeWidth = !struck || editing ? 0
+            : head ? NXTextMeasure.usedWidth(of: NXLineText.semibold(context.contents.content(of: task, store: env.store)),
+                                             width: titleWidth)
+            : context.contents.usedWidth(of: task, store: env.store, width: titleWidth)
         // The design's 20s clock, so a day's words turn with the time.
         TimelineView(.periodic(from: .now, by: 20)) { clock in
             NXListTaskRow(task: task, depth: row.depth, role: role, editing: editing, now: clock.now, onClick: {
@@ -657,7 +661,8 @@ private struct NXDocumentTask: View {
                 NXDocumentEditing.end()
                 workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift)
             }) {
-                NXLineText(row: row, context: context, editing: editing)
+                // An open card's title is semibold, as MacList draws it.
+                NXLineText(row: row, context: context, editing: editing, emphasized: head)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
                     .overlay(alignment: .topLeading) {
                         if !editing { NXDocumentStrike(struck: struck, closing: closing != nil, width: strikeWidth) }
@@ -1038,6 +1043,9 @@ private struct NXLineText: View {
     let row: BlockRow
     let context: NXLineContext
     let editing: Bool
+    /// Drawn semibold while it isn't being written, as an open card's
+    /// title: only its look, never what's saved, which writing it saves.
+    var emphasized = false
 
     var body: some View {
         let block = row.block
@@ -1092,7 +1100,8 @@ private struct NXLineText: View {
             dimsStruck: !(block.isTask && editing),
             drawsStrike: !block.isTask,
             verticalInset: NXEditor.lineBoxInset(for: block.kind),
-            attributedText: context.contents.content(of: block, store: env.store),
+            attributedText: emphasized && !editing ? Self.semibold(context.contents.content(of: block, store: env.store))
+                                                   : context.contents.content(of: block, store: env.store),
             placeholder: editing ? Self.placeholder(for: block.kind, tasksOnly: context.tasksOnly) : "",
             isFocused: editor.isFocused(id),
             pendingCaret: editor.pendingCaret(for: id),
@@ -1104,6 +1113,21 @@ private struct NXLineText: View {
             callbacks: callbacks
         )
         .anchorPreference(key: EditorTextBoundsKey.self, value: .bounds) { [id: $0] }
+    }
+
+    /// `text` with each font at least semibold, its other traits kept.
+    static func semibold(_ text: NSAttributedString) -> NSAttributedString {
+        let copy = NSMutableAttributedString(attributedString: text)
+        copy.enumerateAttribute(.font, in: NSRange(location: 0, length: copy.length)) { value, range, _ in
+            guard let font = value as? NSFont else { return }
+            let weight = (font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any])?[.weight] as? CGFloat ?? 0
+            guard weight < NSFont.Weight.semibold.rawValue else { return }
+            var traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any] ?? [:]
+            traits[.weight] = NSFont.Weight.semibold.rawValue
+            let descriptor = font.fontDescriptor.addingAttributes([.traits: traits])
+            copy.addAttribute(.font, value: NSFont(descriptor: descriptor, size: font.pointSize) ?? font, range: range)
+        }
+        return copy
     }
 
     /// The design's placeholders, and the editor's for its other kinds.
@@ -1249,7 +1273,7 @@ private struct NXSlashCard: View {
             .animation(NXMotion.hover, value: selected)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NXPressStyle())
         .focusable(false)
         .onHover { inside in
             // A row that comes up under a still pointer, as the card opens
@@ -1311,47 +1335,6 @@ private struct NXDocumentAddRow: View {
         .accessibilityLabel(text)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { action() }
-    }
-}
-
-/// The shortcut strip under the document. Showing only tasks, just the
-/// keys that work there. It shows while a line is being written, or on an
-/// empty document, and otherwise steps out of sight, keeping its room so
-/// nothing below it moves.
-private struct NXDocumentHints: View {
-    var tasksOnly = false
-    var shown = true
-
-    private static let hints: [(key: String, label: String)] = [
-        ("#", "Heading"), ("##", "Subheading"), ("-", "Bullet"), ("[ ]", "Task"),
-        ("/", "Turn into"), ("⇥", "Subtask"), ("⇧↩", "Note"), ("Space", "Open"),
-    ]
-    private static let taskHints = hints.suffix(3)
-
-    var body: some View {
-        NXFlow(spacing: 14) {
-            ForEach(tasksOnly ? Array(Self.taskHints) : Self.hints, id: \.key) { hint in
-                HStack(spacing: 5) {
-                    Text(hint.key)
-                        .font(NX.mono(NXType.micro))
-                        // The design's line-height 1, inside 2/5 padding.
-                        .padding(.vertical, 2 + (NXType.micro - NX.lineHeight(NXType.micro)) / 2)
-                        .padding(.horizontal, 5)
-                        .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 4))
-                        .fixedSize()
-                    Text(hint.label)
-                        .fixedSize()
-                }
-            }
-        }
-        .font(.system(size: NXType.caption, weight: .medium))
-        .foregroundStyle(NX.textQuaternary)
-        .padding(.top, 10)
-        .padding(.horizontal, 10)
-        .opacity(shown ? 1 : 0)
-        .animation(NX.ease(shown ? 200 : 120), value: shown)
-        .accessibilityElement(children: .combine)
-        .accessibilityHidden(!shown)
     }
 }
 

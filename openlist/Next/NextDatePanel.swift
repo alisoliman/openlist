@@ -223,6 +223,10 @@ private struct NXDatePanel: View {
     let request: NXDatePanelRequest
     @State private var typed = ""
     @FocusState private var fieldFocused: Bool
+    /// A key seeded the type box, whose caret goes after it once it has the keyboard.
+    @State private var caretAfterSeed = false
+    /// The window the panel is in, whose field editor is the type box's.
+    @State private var window = NXWindowBox()
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var repeatOpen = false
     @State private var reminderOpen = false
@@ -256,8 +260,25 @@ private struct NXDatePanel: View {
         .onChange(of: env.workbench.datePanelSeed) { _, seed in
             guard let seed else { return }
             typed += seed.text
+            // Focusing the box selects what's in it, and the next key would
+            // type over the seed: the caret goes after it once the box has
+            // the keyboard. (A selection binding would put the box's own step
+            // on the window's undo stack, ahead of the toast's.)
+            if fieldFocused {
+                // Its field editor takes the new text on the next turn.
+                if !placeCaret() { DispatchQueue.main.async { placeCaret() } }
+            } else {
+                caretAfterSeed = true
+            }
             fieldFocused = true
         }
+        .onChange(of: fieldFocused) { _, focused in
+            guard focused, caretAfterSeed else { return }
+            caretAfterSeed = false
+            // Now, or once the field editor has taken over on the next turn.
+            if !placeCaret() { DispatchQueue.main.async { placeCaret() } }
+        }
+        .background { NXWindowReader(box: window) }
     }
 
     private var background: some View {
@@ -320,6 +341,16 @@ private struct NXDatePanel: View {
                             : "Set to \(when.description(now: now))")
     }
 
+    /// The caret after the type box's text: the panel's window's field
+    /// editor, while it holds what's typed, so no other field's moves.
+    @discardableResult
+    private func placeCaret() -> Bool {
+        guard let editor = window.window?.firstResponder as? NSTextView, editor.isFieldEditor, editor.string == typed
+        else { return false }
+        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+        return true
+    }
+
     private func applyTyped() {
         guard let when = DateParser.parseWhen(typed, reference: .now) else { return }
         if request.picksDeadline, !when.hasDay { return }
@@ -365,7 +396,7 @@ private struct NXDatePanel: View {
             .background(on ? NX.ink : NX.well, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(NXPressable(.dim))
+        .buttonStyle(NXPressable(on ? .lift : .dim))
         .disabled(disabled)
         .opacity(disabled ? 0.4 : 1)
         .accessibilityLabel("\(name), \(sub)")
@@ -442,7 +473,8 @@ private struct NXDatePanel: View {
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(NXPressable(.well(21)))
+        // The chosen day, an ink capsule, lifts; the others take a well.
+        .buttonStyle(NXPressable(on ? .lift : .well(21)))
         .help(offset < 7 ? "\(day.formatted(.dateTime.weekday(.wide).day().month(.wide))) (\(offset + 1))" : "")
         .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide))
                             + (busy > 0 ? ", \(busy == 3 ? "3 or more" : "\(busy)") \(busy == 1 ? "thing" : "things") on" : ""))
@@ -457,7 +489,6 @@ private struct NXDatePanel: View {
     private func deadline(task: Block?, now: Date) -> some View {
         let picking = request.picksDeadline
         let day = task?.deadline
-        let urgent = day.map { TaskDeadline.isUrgent($0, now: now) } ?? false
         let value = picking ? "Pick a day" : day.map { TaskDeadline.label($0, now: now) } ?? "None"
         return HStack(spacing: 4) {
             Button { env.workbench.toggleDatePanelDeadline() } label: {
@@ -469,7 +500,7 @@ private struct NXDatePanel: View {
                     Text("Deadline").foregroundStyle(NX.ink)
                     Spacer()
                     Text(value)
-                        .foregroundStyle(picking ? NX.textSecondary : urgent ? NX.deadline : NX.textSecondary)
+                        .foregroundStyle(picking || day == nil ? NX.textSecondary : NX.deadline)
                         .contentTransition(NXMotion.number(style))
                 }
                 .font(.system(size: NXType.body))
@@ -538,4 +569,34 @@ private struct NXDatePanel: View {
 extension NX {
     /// The date panel's shadow, `0 24px 60px rgba(30,30,60,.2)`.
     static let panelShadow = dynamicAlpha(light: (0x1E1E3C, 0.2), dark: (0x000000, 0.6))
+}
+
+/// Holds a view's window, weakly, for what its SwiftUI needs of AppKit.
+final class NXWindowBox {
+    weak var window: NSWindow?
+}
+
+/// Reports the window it's drawn in into `box`.
+struct NXWindowReader: NSViewRepresentable {
+    let box: NXWindowBox
+
+    func makeNSView(context: Context) -> Reader {
+        let view = Reader()
+        view.box = box
+        return view
+    }
+
+    func updateNSView(_ nsView: Reader, context: Context) {
+        nsView.box = box
+        box.window = nsView.window
+    }
+
+    final class Reader: NSView {
+        var box: NXWindowBox?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            box?.window = window
+        }
+    }
 }

@@ -30,6 +30,7 @@ extension EnvironmentValues {
 
 /// Glyph for list icons that may be an emoji or an SF Symbol name.
 struct NXListGlyph: View {
+    @Environment(\.nextLibrary) private var library
     let list: TaskList
     var size: CGFloat = 14
     /// A symbol's colour on a fill of its own, as a chosen chip's words; nil
@@ -43,17 +44,18 @@ struct NXListGlyph: View {
     var body: some View {
         let icon = list.glyph
         if list.isSystemInbox || icon == Self.inboxEmoji {
-            // Inbox is the sidebar's tray in its copper wherever it shows,
-            // not the 📥 the widgets draw.
+            // Inbox is the sidebar's tray in the secondary ink wherever it
+            // shows (PLAN.md), not the 📥 the widgets keep.
             Image(systemName: Self.inboxSymbol)
                 .font(.system(size: size * 0.9, weight: .medium))
-                .foregroundStyle(tint ?? NXPlaceColor.copper.text)
+                .foregroundStyle(tint ?? NX.textSecondary)
         } else if Self.isSymbolName(icon) {
             Image(systemName: icon)
                 .font(.system(size: size * 0.9, weight: .medium))
                 .foregroundStyle(tint ?? list.nxColor)
         } else {
-            Text(icon).font(.system(size: Self.emojiPointSize(size)))
+            // Emoji stay in the data but are no longer drawn: the list's ring.
+            NXProgressRing(progress: library.progress(of: list.id), color: tint ?? list.nxColor, size: size)
         }
     }
 
@@ -62,18 +64,18 @@ struct NXListGlyph: View {
     static let inboxSymbol = "tray"
     static let inboxEmoji = "📥"
 
-    /// The emoji's size for a design size, which the widget shares (`EmojiSize`).
-    static func emojiPointSize(_ size: CGFloat) -> CGFloat { EmojiSize.points(forDesign: size) }
-
-    /// A list icon to run inline with text at `size`, as the design's
-    /// `emoji + " " + name` strings: the emoji at the design's size rather
-    /// than Core Text's larger one, or the SF Symbol, in `color` if given.
+    /// A list icon to run inline with text at `size`: the SF Symbol, in
+    /// `color` if given, or for a list whose icon is an emoji, which is no
+    /// longer drawn, a ring in its colour.
     static func text(_ icon: String, size: CGFloat, color: Color? = nil) -> Text {
         if icon == inboxEmoji {
             return Text(Image(systemName: inboxSymbol)).font(.system(size: size * 0.9, weight: .medium))
-                .foregroundStyle(NXPlaceColor.copper.text)
+                .foregroundStyle(NX.textSecondary)
         }
-        guard isSymbolName(icon) else { return Text(verbatim: icon).font(.system(size: emojiPointSize(size))) }
+        guard isSymbolName(icon) else {
+            return Text(Image(systemName: "circle")).font(.system(size: size * 0.8, weight: .bold))
+                .foregroundStyle(color ?? NX.textSecondary)
+        }
         let symbol = Text(Image(systemName: icon)).font(.system(size: size * 0.9, weight: .medium))
         return color.map { symbol.foregroundStyle($0) } ?? symbol
     }
@@ -84,19 +86,15 @@ struct NXListGlyph: View {
     }
 }
 
-/// A list as a menu item, as in Move to: its emoji before its name, or its
-/// symbol as the item's image rather than the symbol's name as text.
+/// A list as a menu item, as in Move to: its symbol, or a ring for a list
+/// whose emoji is no longer drawn, as the item's image.
 struct NXListMenuButton: View {
     let list: TaskList
     let action: () -> Void
 
     var body: some View {
         let icon = list.isSystemInbox ? NXListGlyph.inboxSymbol : list.glyph
-        if NXListGlyph.isSymbolName(icon) {
-            Button(list.displayTitle, systemImage: icon, action: action)
-        } else {
-            Button("\(icon) \(list.displayTitle)", action: action)
-        }
+        Button(list.displayTitle, systemImage: NXListGlyph.isSymbolName(icon) ? icon : "circle", action: action)
     }
 }
 

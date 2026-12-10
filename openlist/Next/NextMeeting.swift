@@ -314,14 +314,11 @@ struct NXMeetingPage: View {
         NXPageScroll(rowIDs: items.map(\.id)) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
-                HStack(spacing: 12) {
-                    Text(list.meeting?.eyebrow(thisDevice: store.calendarDeviceID, waitsInInbox: list.waitsInInbox) ?? "Meeting")
-                        .font(.system(size: NXType.body))
-                        .foregroundStyle(NX.textSecondary)
-                    if list.waitsInInbox {
-                        NXMeetingFileMenu(list: list, compact: true)
-                    }
-                }
+                // MacMeeting's eyebrow says where the notes wait; the Inbox's
+                // card for them files them.
+                Text(list.meeting?.eyebrow(thisDevice: store.calendarDeviceID, waitsInInbox: list.waitsInInbox) ?? "Meeting")
+                    .font(.system(size: NXType.body))
+                    .foregroundStyle(NX.textSecondary)
                 Text(list.displayTitle)
                     .font(.system(size: NXType.pageTitle, weight: .bold))
                     .kerning(-NXType.pageTitle * 0.025)
@@ -453,7 +450,7 @@ private struct NXMeetingActionRow: View {
         let workbench = env.workbench
         HStack(spacing: 12) {
             NXCheckbox(filled: task.isCompleted, closing: workbench.closing[task.id], priority: .none,
-                       title: task.displayTitle, ringing: false, size: 18) {
+                       title: task.displayTitle, size: 18) {
                 workbench.toggle(task.id)
             }
             NXStrikeText(text: task.displayTitle, struck: task.isCompleted, closing: false, dimmed: task.isCompleted,
@@ -509,7 +506,6 @@ struct NXMeetingFileMenu: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     let list: TaskList
-    var compact = false
 
     var body: some View {
         Menu {
@@ -519,10 +515,10 @@ struct NXMeetingFileMenu: View {
                 Button(parent.displayTitle) { file(under: parent) }
             }
         } label: {
-            Text("File").font(.system(size: compact ? NXType.callout : NXType.body, weight: .semibold))
+            Text("File").font(.system(size: NXType.body, weight: .semibold))
                 .foregroundStyle(NX.ink)
-                .frame(height: compact ? 24 : 32)
-                .padding(.horizontal, compact ? 10 : 14)
+                .frame(height: 32)
+                .padding(.horizontal, 14)
                 .background(NX.ink(0.06), in: Capsule())
                 .contentShape(Capsule())
         }
@@ -533,11 +529,17 @@ struct NXMeetingFileMenu: View {
         .help("File these notes")
     }
 
-    private func file(under parent: TaskList?) {
+    private func file(under parent: TaskList?) { env.workbench.fileMeeting(list, under: parent) }
+}
+
+extension Workbench {
+    /// Files a meeting's notes waiting in the Inbox into `parent`, as one of
+    /// its pages, or as a list of its own, and says so.
+    func fileMeeting(_ list: TaskList, under parent: TaskList?) {
         let title = list.displayTitle
-        guard env.store.fileMeeting(list, under: parent) else { return }
-        env.workbench.showTray(parent.map { "Filed “\(title)” in \($0.displayTitle)" } ?? "“\(title)” is a list of its own",
-                               icon: "folder", tone: .neutral)
+        guard store.fileMeeting(list, under: parent) else { return }
+        showTray(parent.map { "Filed “\(title)” in \($0.displayTitle)" } ?? "“\(title)” is a list of its own",
+                 icon: "folder", tone: .neutral)
     }
 }
 
@@ -607,7 +609,7 @@ private struct NXMeetingInboxCard: View {
                         .background(NX.primaryButton, in: Capsule())
                         .contentShape(Capsule())
                 }
-                .buttonStyle(NXPressable(.dim))
+                .buttonStyle(NXPressable(.lift))
                 .help("Open the meeting's notes")
             }
             .padding(.top, 14)

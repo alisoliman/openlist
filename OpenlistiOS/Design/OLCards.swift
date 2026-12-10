@@ -137,7 +137,7 @@ struct OLListHeaderBand<TopBar: View>: View {
                 }
                     .buttonStyle(OLPressStyle(hover: .lift))
                     .accessibilityLabel("Icon & colour")
-                    .accessibilityValue(OLListSymbol(icon: icon)?.title ?? "")
+                    .accessibilityValue(ListIcon.title(for: icon))
                     .accessibilityIdentifier("list.icon")
             } else {
                 tile

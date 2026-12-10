@@ -514,7 +514,7 @@ enum OLListSymbol: String, CaseIterable, Identifiable {
         }
     }
 
-    var title: String { rawValue.capitalized }
+    var title: String { ListIcon.title(for: systemName) }
 
     /// What the icon stores to go back to the ring: the default the model
     /// gives a new list, an emoji, which isn't drawn.
