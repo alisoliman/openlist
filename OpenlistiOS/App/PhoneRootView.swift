@@ -253,7 +253,7 @@ private struct PhoneShell: View {
         .animation(style.fading(OLStyle.smooth), value: selecting)
         .overlay(alignment: .bottom) {
             TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil
-                     && navigator.search == nil)
+                     && navigator.search == nil && navigator.pageDateSheets == 0)
                 .padding(.bottom, trayLift(showsDock: showsDock || selecting,
                                            screenBar: navigator.showsScreenBar && !isKeyboardUp))
         }
@@ -461,7 +461,8 @@ private struct PhoneSheetContent: View {
                 SettingsScreen()
                     .navigationDestination(for: PhoneRoute.self) { PhoneScreen(route: $0) }
             }
-            .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, 0) }
+            // Quiet under a page's own date sheet, which announces its toast.
+            .overlay(alignment: .bottom) { TrayHost(announces: env.navigator.pageDateSheets == 0).padding(.bottom, 0) }
             .overlay(alignment: .top) { PhoneNoticeBanner() }
             .modifier(RepeatMovePresenter(isActive: true))
             // One height, so no grabber, which would say it resizes.
@@ -499,8 +500,9 @@ private struct PhoneCoverContent: View {
         .modifier(RepeatMovePresenter(isActive: true))
         // Above the screen's own bar however tall its words have made it,
         // and no wider than the page's measure on an iPad.
+        // Quiet under a page's own date sheet (Filing's), which announces.
         .overlay(alignment: .bottom) {
-            TrayHost(announces: true)
+            TrayHost(announces: env.navigator.pageDateSheets == 0)
                 .frame(maxWidth: OLMetrics.paperWidth)
                 .padding(.bottom, screenBars.trayLift)
         }

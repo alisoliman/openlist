@@ -470,6 +470,16 @@ final class PhoneNavigator {
         dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection)
     }
 
+    /// Date sheets a page presents itself (a task page's, the morning
+    /// walk's, Filing's), up now: the trays under them stay quiet, so a
+    /// toast raised in one is announced once, by the sheet's own.
+    private(set) var pageDateSheets = 0
+
+    /// A page's own date sheet came up, or went.
+    func pageDateSheet(_ up: Bool) {
+        pageDateSheets = max(0, pageDateSheets + (up ? 1 : -1))
+    }
+
     /// One of the page's own layers is up (the date sheet, Voice, Search, a
     /// lifted row): its keys and taps come first, so the iPad's keys and
     /// shortcuts stand back.

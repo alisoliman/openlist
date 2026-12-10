@@ -215,7 +215,9 @@ private struct DateSheetPresentation: ViewModifier {
             .onAppear {
                 earlier = env.tray.message?.id
                 opened = true
+                env.navigator.pageDateSheet(true)
             }
+            .onDisappear { env.navigator.pageDateSheet(false) }
             .presentationDetents([.height(height)])
             .presentationCornerRadius(38)
             .presentationBackground(OL.card)
