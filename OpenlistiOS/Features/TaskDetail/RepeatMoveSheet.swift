@@ -92,6 +92,8 @@ struct RepeatMoveQuestion: View {
     /// Just this time (false), from now on (true), or Cancel (nil).
     let answer: (_ fromNowOn: Bool?) -> Void
     @Environment(PhoneEnvironment.self) private var env
+    /// Answered: the other buttons don't answer again before it's gone.
+    @State private var answered = false
 
     var body: some View {
         let calendar = env.settings.calendar
@@ -115,15 +117,15 @@ struct RepeatMoveQuestion: View {
                 .padding(.top, 6)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 10) {
-                Button("Just this time") { answer(false) }
+                Button("Just this time") { give(false) }
                     .buttonStyle(.olPill(.ink, height: 54, block: true, font: .callout.weight(.semibold)))
                     .accessibilityIdentifier("repeatMove.once")
                 if let title = request.fromNowOnTitle {
-                    Button(title) { answer(true) }
+                    Button(title) { give(true) }
                         .buttonStyle(.olPill(.well, height: 54, block: true, font: .callout.weight(.semibold)))
                         .accessibilityIdentifier("repeatMove.fromNowOn")
                 }
-                Button("Cancel") { answer(nil) }
+                Button("Cancel") { give(nil) }
                     .font(.subheadline)
                     .foregroundStyle(OL.muted)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -142,6 +144,12 @@ struct RepeatMoveQuestion: View {
         .accessibilityIdentifier("sheet.repeatMove")
     }
 
+    private func give(_ fromNowOn: Bool?) {
+        guard !answered else { return }
+        answered = true
+        answer(fromNowOn)
+    }
+
     /// Moves the occurrence as answered, as one step with Undo: "Moved “X”
     /// to Thursday, just this time", or "“X” repeats every Thursday now".
     static func move(_ request: RepeatMoveRequest, fromNowOn: Bool, env: PhoneEnvironment) {
@@ -154,7 +162,8 @@ struct RepeatMoveQuestion: View {
         let store = env.store
         let now = env.now
         env.actions.perform(text, icon: "arrow.2.squarepath", tone: .accent) { changes in
-            store.moveOccurrence(task, to: request.target, fromNowOn: fromNowOn, now: now, undoManager: changes)
+            store.moveOccurrence(task, to: request.target, fromNowOn: fromNowOn, now: now, calendar: calendar,
+                                 undoManager: changes)
         }
     }
 }
