@@ -887,6 +887,7 @@ private struct NXCalendarRail: View {
                 }
                 .padding(.bottom, 8)
                 .animation(NXMotion.state(style), value: tasks.map(\.id))
+                .nxPartsForNewTask(env.workbench, style: style)
             }
             // Each of Plan's rows goes as its block comes in, 140 ms apart,
             // or all in one fade with Reduce Motion. A new queue, or none,

@@ -970,19 +970,24 @@ struct NXNewTaskHints: View {
 /// new-task row: in one place, at the top, or the Inbox's end.
 struct NXNewTaskSlot: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     var compact = false
+    /// Room above the card, which goes with it.
+    var top: CGFloat = 0
 
     var body: some View {
-        let row = env.workbench.shownNewTask.flatMap { $0.place.followsRows ? nil : $0 }
-        VStack(spacing: 0) {
-            if let row {
-                NXNewTaskCard(compact: compact)
-                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
-            }
+        // Nothing at all while it's closed, so a stack's spacing doesn't count it.
+        if env.workbench.shownNewTask.map({ !$0.place.followsRows }) == true {
+            NXNewTaskCard(compact: compact)
+                .padding(.top, top)
+                .transition(.asymmetric(insertion: .identity, removal: .opacity))
         }
-        // The rows below part for it, and close up after it.
-        .animation(NXMotion.state(style), value: row?.id)
+    }
+}
+
+extension View {
+    /// The rows below the new-task row part for it, and close up after it.
+    func nxPartsForNewTask(_ workbench: Workbench, style: NextStyle) -> some View {
+        animation(NXMotion.state(style), value: workbench.shownNewTask?.id)
     }
 }
 

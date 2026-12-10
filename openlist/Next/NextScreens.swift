@@ -410,6 +410,7 @@ struct NextLabelScreen: View {
 /// as the design's keeps its tasks' own order.
 private struct NXLabelPage: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     let label: TaskLabel
     let tasks: [Block]
 
@@ -430,6 +431,7 @@ private struct NXLabelPage: View {
                 NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
             }
         }
+        .nxPartsForNewTask(workbench, style: style)
         .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
     }
 }

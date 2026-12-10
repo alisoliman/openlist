@@ -139,6 +139,7 @@ extension NextTasksScreen {
 private struct NXTasksPage: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nextStyle) private var style
     let tasks: [Block]
 
     var body: some View {
@@ -174,6 +175,7 @@ private struct NXTasksPage: View {
             NXNewTaskSlot()
             NXGroupsStack(groups: groups, options: NXRowOptions(showList: workbench.tasksGrouping != .list, now: now))
         }
+        .nxPartsForNewTask(workbench, style: style)
         .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
     }
 }

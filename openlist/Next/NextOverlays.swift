@@ -1577,7 +1577,7 @@ enum NXPalette {
                       }),
             NXCommand(id: "trash", icon: "trash", label: "Move to Trash", key: "⌫", tone: NX.redText, needsTarget: true,
                       navigates: true, run: act { workbench.trash($0) }),
-            NXCommand(id: "new", icon: "plus.circle", label: "New Task…", key: "N") { workbench.openCapture() },
+            NXCommand(id: "new", icon: "plus.circle", label: "New Task…", key: "N") { workbench.newTask() },
             NXCommand(id: "search", icon: "magnifyingglass", label: "Search", key: "/") { env.navigator.isSearchOpen = true },
             NXCommand(id: "undo", icon: "arrow.uturn.backward", label: "Undo Last Change", key: "⌘Z") { workbench.undoLast() },
             // A window of its own beside this one, so focus stays where it was.
