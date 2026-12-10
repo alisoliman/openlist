@@ -22,14 +22,35 @@ struct FindScreen: View {
     @Environment(\.phoneLibrary) private var library
     @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
 
-    /// The common filters' chips. Open on its own is every open task (the
-    /// iPad's way to all of them, as Search's Open is the phone's); Open
-    /// and Done each turn the other off.
-    static let filters = ["open", "today", "overdue", "starred", "done"]
+    /// The common filters' chips, words of the query language. Ahead of them
+    /// Open, a chip only, never a word (typing "open" searches for it): on
+    /// its own every open task, the iPad's way to all of them as Search's
+    /// Open is the phone's. Open and Done each turn the other off
+    /// (`setting`).
+    static let filters = ["today", "overdue", "starred", "done"]
 
-    /// Find's own word for open tasks only, which the query language leaves
-    /// as text.
-    static let openWord = "open"
+    /// The chips after one is set on or off: Open and Done can't both be on,
+    /// so turning one on turns the other off, however it's turned on (a tap,
+    /// the word typed, No results' "Include done tasks").
+    static func setting(_ chip: Chip, on: Bool, filters: [String], onlyOpen: Bool) -> (filters: [String], onlyOpen: Bool) {
+        var filters = filters, onlyOpen = onlyOpen
+        switch chip {
+        case .open:
+            onlyOpen = on
+            if on { filters.removeAll { $0 == "done" } }
+        case let .filter(word):
+            filters.removeAll { $0 == word }
+            if on { filters.append(word) }
+            if on, word == "done" { onlyOpen = false }
+        }
+        return (filters, onlyOpen)
+    }
+
+    /// One of Find's chips: Open, or a filter word's.
+    enum Chip: Equatable {
+        case open
+        case filter(String)
+    }
 
     /// A filter's chip: "Today", "Overdue", "Starred", "Done".
     static func filterTitle(_ word: String) -> String { word.prefix(1).uppercased() + word.dropFirst() }
@@ -96,12 +117,12 @@ struct FindScreen: View {
     /// The same from `pool`, every task already in the lists' order. "done"
     /// beside other words lets done tasks in too; on its own, as Lists' Done
     /// chip asks, it's the done tasks only.
-    static func results(for query: String, language: TaskQuery, pool: [Block], now: Date, calendar: Calendar) -> [Block] {
-        // "open": open tasks only, on its own every one.
-        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        let onlyOpen = words.contains { $0.lowercased() == openWord }
-        let query = words.filter { $0.lowercased() != openWord }.joined(separator: " ")
-        let found = query.isEmpty && onlyOpen
+    /// `onlyOpen`, Open's chip: open tasks only, and with nothing else asked
+    /// for, every one.
+    static func results(for query: String, language: TaskQuery, pool: [Block], now: Date, calendar: Calendar,
+                        onlyOpen: Bool = false) -> [Block] {
+        let asksNothing = query.trimmingCharacters(in: .whitespaces).isEmpty
+        let found = asksNothing && onlyOpen
             ? pool.filter { $0.isTask && !$0.isCompleted && $0.trashID == nil }
             : language.apply(query, to: pool, now: now, calendar: calendar, searchesNotes: true)
                 .filter { !onlyOpen || !$0.isCompleted }
@@ -133,6 +154,8 @@ private struct FindPage: View {
     /// The common filters on, which light their chips under the field
     /// rather than joining the field.
     @State private var filters: [String] = []
+    /// Open's chip: open tasks only.
+    @State private var onlyOpen = false
     /// What's typed after them.
     @State private var text = ""
     @State private var didStart = false
@@ -162,9 +185,9 @@ private struct FindPage: View {
         let navigator = env.navigator
         let language = library.findQuery
         let full = (tokens + filters + [text]).joined(separator: " ")
-        let isEmpty = full.trimmingCharacters(in: .whitespaces).isEmpty
+        let isEmpty = full.trimmingCharacters(in: .whitespaces).isEmpty && !onlyOpen
         let results = isEmpty ? [] : FindScreen.results(for: full, language: language, pool: pool,
-                                                       now: env.now, calendar: env.settings.calendar)
+                                                       now: env.now, calendar: env.settings.calendar, onlyOpen: onlyOpen)
         // The words typed, not the chips: what's lit in each title, and what
         // a list's name can hold.
         let words = isEmpty ? [] : language.parse(full).filter.text
@@ -193,6 +216,8 @@ private struct FindPage: View {
             .onSubmit { absorb(text + " ", language: language) }
             .accessibilityIdentifier("find.field")
             OLFlowLayout {
+                OLChipButton(OLChip("Open", style: onlyOpen ? .on : .plain, small: true)) { set(.open, on: !onlyOpen) }
+                    .accessibilityIdentifier("find.filter.open")
                 ForEach(FindScreen.filters, id: \.self) { word in
                     // In sentence case, as every other control: the word typed stays lowercase.
                     OLChipButton(OLChip(FindScreen.filterTitle(word), style: filters.contains(word) ? .on : .plain,
@@ -203,7 +228,7 @@ private struct FindPage: View {
             .padding(.top, 12)
             // Done on its own, as Lists' Done chip asks (or the iPad's
             // Search on Done), ends with the archived lists.
-            let archived = FindScreen.showsArchivedLists(tokens: tokens, filters: filters, text: text)
+            let archived = !onlyOpen && FindScreen.showsArchivedLists(tokens: tokens, filters: filters, text: text)
                 ? library.archivedRoots : []
             if isEmpty {
                 start(language: language)
@@ -330,6 +355,7 @@ private struct FindPage: View {
     /// on: the done tasks it leaves out, when some would match, and an empty
     /// search to start again.
     private func noResults(for query: String, language: TaskQuery) -> some View {
+        // Done ones it leaves out, Open's chip or not.
         let done = filters.contains("done") ? 0
             : FindScreen.results(for: query + " done", language: language, pool: pool, now: env.now,
                                  calendar: env.settings.calendar).count
@@ -338,7 +364,7 @@ private struct FindPage: View {
                             message: done == 0 ? "Check the spelling or try a new search."
                                 : "\(done) done \(done == 1 ? "task matches" : "tasks match").",
                             actionTitle: done > 0 ? "Include done tasks" : "Clear search") {
-                if done > 0 { filters.append("done") } else { clear() }
+                if done > 0 { set(.filter("done"), on: true) } else { clear() }
             }
             if done > 0 {
                 Button("Clear search", action: clear).buttonStyle(.olLink())
@@ -350,6 +376,7 @@ private struct FindPage: View {
     private func clear() {
         tokens = []
         filters = []
+        onlyOpen = false
         text = ""
         isFocused = true
     }
@@ -367,7 +394,7 @@ private struct FindPage: View {
             let lower = word.lowercased()
             if FindScreen.filters.contains(lower) {
                 // A common filter typed lights its chip.
-                if !filters.contains(lower) { filters.append(lower) }
+                set(.filter(lower), on: true)
                 moved = true
             } else if language.vocab.contains(where: { $0.word == lower }) {
                 if !tokens.contains(lower) { tokens.append(lower) }
@@ -381,14 +408,12 @@ private struct FindPage: View {
     }
 
     private func toggle(_ word: String) {
-        if let index = filters.firstIndex(of: word) {
-            filters.remove(at: index)
-        } else {
-            // Open tasks only, or the done ones too: one or the other.
-            let other = word == FindScreen.openWord ? "done" : word == "done" ? FindScreen.openWord : nil
-            filters.removeAll { $0 == other }
-            filters.append(word)
-        }
+        set(.filter(word), on: !filters.contains(word))
+    }
+
+    /// Sets a chip on or off, through Open and Done's rule (`setting`).
+    private func set(_ chip: FindScreen.Chip, on: Bool) {
+        (filters, onlyOpen) = FindScreen.setting(chip, on: on, filters: filters, onlyOpen: onlyOpen)
     }
 
     private func remove(_ token: String) {
