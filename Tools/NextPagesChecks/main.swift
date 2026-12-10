@@ -235,6 +235,10 @@ check(found.map(\.title) == ["Tasks", "Notes", "With the selected task"] && foun
       "results come as Tasks then Notes, then all that can be done with the selected task, as MacCommand's")
 check(found.first?.items.first.map { if case let .task(hit) = $0 { hit.title == "Look into Zigbee" } else { false } } == true,
       "open tasks come before done ones")
+let moving = NXCommandPanel.sections(hits: [hit("Move the sofa", "circle")], query: "move", picksList: false, selectedCount: 1,
+                                     lists: lists, currentListIDs: [])
+check(moving.last?.items.first == .action(.moveToList) && moving.last?.items.count == 3,
+      "with a task found too, the selected task's command the words name comes first")
 let nothing = NXCommandPanel.sections(hits: [], query: "zzz", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])
 check(nothing.isEmpty, "a search that finds nothing offers nothing, so the panel says Nothing matches")
 let commands = NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 1, lists: lists, currentListIDs: [])

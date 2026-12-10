@@ -127,10 +127,13 @@ enum NXCommandPanel {
         // what the words name, so a search that finds nothing says so
         // rather than offer an unrelated command.
         let found = !hits.isEmpty
-        let actions = NXCommandAction.allCases.filter { needle.isEmpty || found || $0.title.localizedStandardContains(needle) }
+        let named = NXCommandAction.allCases.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
+        // The ones the words name come first ("move" finds Move to list…).
+        let actions = needle.isEmpty ? NXCommandAction.allCases
+            : found ? named + NXCommandAction.allCases.filter { !named.contains($0) } : named
         // The app's commands, found by what's typed.
-        let named = commands.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
-        if !named.isEmpty { sections.append(NXCommandSection(title: "Commands", items: named.map { .command($0) })) }
+        let appCommands = commands.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
+        if !appCommands.isEmpty { sections.append(NXCommandSection(title: "Commands", items: appCommands.map { .command($0) })) }
         if selectedCount > 0, !actions.isEmpty {
             sections.append(NXCommandSection(title: selectedCount == 1 ? "With the selected task" : "With the \(selectedCount) selected tasks",
                                              items: actions.map { .action($0) }))
