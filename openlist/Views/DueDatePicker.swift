@@ -97,15 +97,16 @@ struct DueDatePicker: View {
 
             if !typedPhrase.isEmpty {
                 let parsed = DateParser.parse(typedPhrase)
-                if let date = parsed.date {
+                if parsed.date != nil, let when = parsed.when,
+                   let words = NXFormat.typedWhen(when, repeat: parsed.recurrence?.displayText) {
                     // A chip in capture's chips' words and grey, that wraps
                     // when a long phrase outgrows the popover.
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Image(systemName: "arrow.turn.down.right")
                             .font(.system(size: NXType.micro, weight: .semibold))
                             .accessibilityHidden(true)
-                        Text(NXFormat.typedSchedule(date, includesTime: parsed.includesTime,
-                                                    repeat: parsed.recurrence?.displayText))
+                        // "Tonight" as the date panel says it, not today's date.
+                        Text(words)
                             .font(.system(size: NXType.caption, weight: .semibold))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -138,11 +139,14 @@ struct DueDatePicker: View {
 
     /// A typed phrase's when, as the date panel sets it (`setWhen`): its
     /// day, its time, the evening "tonight" names, and a repeat it brings,
-    /// in one Undo step. False, changing nothing, while it names no day.
+    /// in one Undo step. False, changing nothing, while it names no day or
+    /// the task's date can't be changed (a done task's). One that names the
+    /// when the task already has is set: there's nothing to change.
     @discardableResult
     static func commit(_ phrase: String, to id: UUID, workbench: Workbench) -> Bool {
         let parsed = DateParser.parse(phrase)
-        guard parsed.date != nil, let when = parsed.when else { return false }
+        guard parsed.date != nil, let when = parsed.when,
+              let task = workbench.store.block(id: id), Workbench.isSchedulable(task) else { return false }
         workbench.setWhen([id], to: when, recurrence: parsed.recurrence)
         return true
     }

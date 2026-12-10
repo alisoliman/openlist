@@ -123,6 +123,15 @@ enum NXFormat {
             .joined(separator: " · ")
     }
 
+    /// A typed when, as the type box's chip reads it: an evening as the
+    /// date panel names it ("Tonight", "Tomorrow evening"), any other day
+    /// as `typedSchedule`; then the repeat. Nil for one with no day.
+    static func typedWhen(_ when: TaskWhen, repeat rule: String? = nil, now: Date = .now) -> String? {
+        guard let date = when.date else { return nil }
+        guard when.isEvening else { return typedSchedule(date, includesTime: when.includesTime, repeat: rule, now: now) }
+        return ([when.description(now: now)] + [rule].compactMap(\.self)).joined(separator: " · ")
+    }
+
     /// How long ago, in the unit a person would use: "just now", "5 min
     /// ago", "3 h ago", then calendar days, so a task done yesterday
     /// morning reads "yesterday" this evening rather than "2 days ago".

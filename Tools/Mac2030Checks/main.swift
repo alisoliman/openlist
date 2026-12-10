@@ -908,10 +908,35 @@ check(!cleaning.isEvening && cleaning.includesTime && cleaning.dueDate == at(202
 check(DueDatePicker.commit("tomorrow at 6pm every week", to: cleaning.id, workbench: workbench)
       && !cleaning.isEvening && cleaning.includesTime && cleaning.recurrence?.frequency == .weekly,
       "a day, a time and a repeat typed are all set")
+let again = DateParser.parse("tomorrow at 6pm every week")
+let stepBefore = undoManager.undoActionName
+check(workbench.setWhen([cleaning.id], to: again.when!, recurrence: again.recurrence).isEmpty
+      && undoManager.undoActionName == stepBefore, "the same when and repeat again is no step, and no toast")
 undoManager.undo()
 check(cleaning.recurrence == nil && cleaning.dueDate == at(2026, 12, 1, 15), "in one step")
 check(!DueDatePicker.commit("whenever", to: cleaning.id, workbench: workbench) && cleaning.dueDate == at(2026, 12, 1, 15),
       "words that name no day change nothing")
+// Its chip says what it'll set: the evening as the date panel names it.
+check(NXFormat.typedWhen(DateParser.parse("tonight").when!) == "Tonight", "typed tonight previews as Tonight, not today's date")
+check(NXFormat.typedWhen(.tonight(), repeat: "Every day") == "Tonight · Every day", "with the repeat after it")
+check(NXFormat.typedWhen(TaskWhen(date: at(2026, 12, 1, 15), includesTime: true))
+      == NXFormat.typedSchedule(at(2026, 12, 1, 15), includesTime: true), "any other day as before")
+
+// A done task's date isn't changed from the Mac's inspector either: the
+// schedule popover opens on Repeat with Due turned off, in the date
+// panel's words, and a phrase for it is refused rather than seeming set.
+let returned = task("Return the library books")
+returned.dueDate = at(2026, 12, 1)
+store.toggleCompletion(returned)
+store.save()
+check(returned.isCompleted, "(a done task)")
+check(!DueDatePicker.commit("tonight", to: returned.id, workbench: workbench) && !returned.isEvening
+      && returned.dueDate == at(2026, 12, 1), "a phrase for a done task is refused and changes nothing")
+check(workbench.setWhen([returned.id], to: .tonight()).isEmpty, "nor does the date panel's move")
+check(TaskSchedulePicker.dueRefusal(for: returned) == "A done task has no date to change."
+      && TaskSchedulePicker.opening(.due, for: returned) == .repeatRule, "the popover's Due is off for it, and says why")
+check(TaskSchedulePicker.dueRefusal(for: cleaning) == nil && TaskSchedulePicker.opening(.due, for: cleaning) == .due
+      && TaskSchedulePicker.opening(.labels, for: cleaning) == .due, "and on for an open one")
 
 // MARK: - Quitting
 

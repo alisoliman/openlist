@@ -843,16 +843,20 @@ struct NXTightLabel: LabelStyle {
 struct NXSegmented<Value: Hashable>: View {
     let options: [(Value, String)]
     let selection: Value
+    /// Options that can't be chosen, each with why, which its help and
+    /// VoiceOver say.
+    var disabled: [Value: String] = [:]
     var onSelect: (Value) -> Void
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.0) { value, label in
+                let reason = disabled[value]
                 Button { onSelect(value) } label: {
                     // The design's 500 12/1, so the control is its 28pt: 2 + 6 + 12 + 6 + 2.
                     Text(label)
                         .font(.system(size: NXType.callout, weight: .medium))
-                        .foregroundStyle(selection == value ? NX.ink : NX.textTertiary)
+                        .foregroundStyle(reason != nil ? NX.textQuaternary : selection == value ? NX.ink : NX.textTertiary)
                         .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
@@ -865,6 +869,9 @@ struct NXSegmented<Value: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(reason != nil)
+                .help(reason ?? "")
+                .accessibilityHint(reason ?? "")
                 .accessibilityAddTraits(selection == value ? .isSelected : [])
             }
         }
