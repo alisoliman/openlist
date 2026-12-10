@@ -859,8 +859,14 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         let text = parse.segments.reduce(Text(verbatim: "")) { text, segment in
             guard let kind = segment.kind else { return Text("\(text)\(Text(verbatim: segment.text).foregroundStyle(NX.ink))") }
             if quick {
+                // MacCapture's tokens are semibold. The field typed into lies
+                // under this copy, its caret placed by its own regular glyphs,
+                // so each token keeps their width: its letters drawn semibold,
+                // drawn a touch closer together.
                 let wash = quickWash(kind, segment: segment.text)
                 let token = Text(verbatim: segment.text).foregroundStyle(wash.text)
+                    .fontWeight(.semibold)
+                    .tracking(Self.semiboldTracking(segment.text, size: NXType.field))
                     .customAttribute(NXCaptureToken(segment: segment.id, tone: wash.text, wash: wash.fill))
                 return Text("\(text)\(token)")
             }
@@ -870,6 +876,16 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             return Text("\(text)\(token)")
         }
         return text.textRenderer(NXTokenRenderer())
+    }
+
+    /// The tracking that draws `text` semibold as wide as it is regular, at
+    /// `size` in the system font.
+    static func semiboldTracking(_ text: String, size: CGFloat) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        func width(_ weight: NSFont.Weight) -> CGFloat {
+            NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).size().width
+        }
+        return (width(.regular) - width(.semibold)) / CGFloat(text.count)
     }
 
     /// A typed token's colour, its chip's words, as the phone underlines what
@@ -1219,8 +1235,10 @@ private struct NXTokenRenderer: TextRenderer {
             for (token, bounds) in chips {
                 if let wash = token.wash {
                     // MacCapture's `padding:2px 8px;border-radius:8px`, reaching into
-                    // the spaces either side so the glyphs stay over the field's.
-                    let rect = bounds.insetBy(dx: -2.5, dy: -2)
+                    // the spaces either side (a space at 20pt is about 5pt) while
+                    // two tokens a space apart stay apart, so the glyphs stay over
+                    // the field's.
+                    let rect = bounds.insetBy(dx: -2, dy: -2)
                     context.fill(Path(roundedRect: rect, cornerRadius: 8, style: .continuous), with: .color(wash))
                     continue
                 }
