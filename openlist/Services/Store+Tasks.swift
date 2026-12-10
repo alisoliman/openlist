@@ -22,7 +22,7 @@ extension Store {
         guard block.isTask else { return }
 
         if block.isCompleted {
-            reopen(block)
+            reopen(block, now: now)
         } else {
             let before = captureCompletionUndo(for: block)
             complete(block, now: now)
@@ -89,7 +89,7 @@ extension Store {
         log(.completed, title: block.displayTitle, block: block)
     }
 
-    func reopen(_ block: Block) {
+    func reopen(_ block: Block, now: Date = .now) {
         // The cycle its completion counted in, its own rule's or the repeat's
         // above it, which Activity takes back. A repeat rolling on resets its
         // subtasks with none, so they keep their cycle's count.
@@ -103,7 +103,7 @@ extension Store {
         // (`setRecurrence`): open again, it repeats from today, as one set on
         // an open task does, anchored to that day.
         if let rule = block.recurrence, block.dueDate == nil {
-            block.dueDate = Calendar.current.startOfDay(for: .now)
+            block.dueDate = Calendar.current.startOfDay(for: now)
             block.somedayChosen = false
             block.recurrence = rule.anchored(to: block.dueDate)
         }

@@ -1076,6 +1076,7 @@ check(doneActions.contains(.action(.moveToList)) && !doneActions.contains(.actio
       && !doneActions.contains(.action(.planToday)), "the / panel offers a done task a list, no date or plan")
 paletteEnv.workbench.focusID = cleaning.id
 let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
-check(openActions.contains(.action(.changeDate)) && openActions.contains(.action(.planToday)), "and an open one all three")
+check(openActions.contains(.action(.changeDate)) && openActions.contains(.action(.planToday))
+      && openActions.contains(.action(.moveToList)), "and an open one all three")
 
 print("✅ \(checks) Mac 2030 checks passed")
