@@ -371,8 +371,8 @@ final class IPadShellUITests: XCTestCase {
     }
 
     /// ⌘N from a task's page, which has the whole column in portrait and
-    /// puts the + away, still opens New task, and its Cancel gives the
-    /// keys back.
+    /// puts the + away, still opens New task, and putting it away (Esc: the
+    /// 2030 sheet has no Cancel) gives the keys back.
     func testNewTaskFromATaskPageInPortrait() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .portrait
@@ -382,8 +382,8 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.taskDetail", timeout: 20)
         XCTAssertFalse(app.buttons["pad.capture"].exists, "The task's page has the + away, out of reach")
         app.typeKey("n", modifierFlags: .command)
-        let capture = app.waitForScreen("screen.capture")
-        capture.buttons["Cancel"].tap()
+        app.waitForScreen("screen.capture")
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
         app.waitForScreenToClose("screen.capture")
         app.typeKey("1", modifierFlags: .command)
         app.waitForScreen("screen.today")
