@@ -19,6 +19,8 @@ enum NXInboxExit: Equatable {
     case snooze
     /// Shrinking into Trash.
     case trash
+    /// Gone some other way, as another device filed it: it only fades.
+    case gone
 }
 
 /// A key the Inbox took, for its legend to press.
