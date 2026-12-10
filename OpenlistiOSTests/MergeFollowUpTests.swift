@@ -679,7 +679,8 @@ struct MergeFollowUpTests {
         #expect(task.isCompleted && task.dueDate == nil && task.somedayChosen && task.recurrence?.frequency == .monthly,
                 "Done, it takes the rule and no date")
         phone.env.actions.toggle(task)
-        let today = Calendar.current.startOfDay(for: .now)
+        // The phone's clock, which reopening dates it by.
+        let today = Calendar.current.startOfDay(for: phone.env.now)
         #expect(!task.isCompleted && task.dueDate == today && !task.somedayChosen)
         #expect(task.recurrence?.dayOfMonth == Calendar.current.component(.day, from: today), "Anchored to today")
     }
