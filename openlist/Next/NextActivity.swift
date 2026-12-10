@@ -1012,10 +1012,10 @@ private struct NXChangeRow: View {
                     // A list since gone, with the icon it had, as the day panel
                     // draws it: the session's own as the live row draws it, a
                     // saved one's symbol in the row's ink, since the log keeps
-                    // no colour, and 📋 for one that had no icon, as its glyph.
+                    // no colour, and a ring for one that had none or an emoji.
                     HStack(spacing: 4) {
                         (item.goneList.map { NXListGlyph.text($0, size: 11) }
-                            ?? NXListGlyph.text(item.listIcon.isEmpty ? "📋" : item.listIcon, size: 11))
+                            ?? NXListGlyph.text(item.listIcon, size: 11))
                             .accessibilityHidden(true)
                         Text(item.listTitle)
                     }
