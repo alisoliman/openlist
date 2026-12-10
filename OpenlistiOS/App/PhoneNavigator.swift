@@ -81,9 +81,6 @@ final class PhoneNavigator {
     /// The system Inbox, first in Lists. Set once the store is ready
     /// and again after every sync: another device's Inbox can win the merge.
     var inboxListID: UUID?
-    /// Screens that take the dock's place while they're up, such as Select's
-    /// bulk bar. See `hidesDock(_:)`.
-    private(set) var dockHiders: Set<UUID> = []
     /// Whether the window shows the iPad's sidebar (`PadWorkspace`), where
     /// Capture is a popover from the + and Triage the Inbox's page. The
     /// shell keeps it current with `layoutChanged(usesSidebar:)`.
@@ -191,21 +188,23 @@ final class PhoneNavigator {
         return topRoute ?? tabRoot
     }
 
-    /// Task detail carries its own action dock, and Select its bulk bar. A
-    /// task's History, a page inside the task, goes without the dock as its
-    /// task does, so the dock doesn't come and go between the two.
+    /// Task detail carries its own action dock. A task's History, a page
+    /// inside the task, goes without the dock as its task does, so the dock
+    /// doesn't come and go between the two. A page's selection puts its
+    /// select bar in the dock's place too (`PhoneSelection`), which the
+    /// shells read from the selection.
     var showsDock: Bool {
         switch topRoute {
-        case .taskDetail, .taskHistory: return false
-        default: return dockHiders.isEmpty
+        case .taskDetail, .taskHistory: false
+        default: true
         }
     }
 
     /// Whether the screen on show has its own bar where the dock would be:
-    /// Task detail's actions, Select's bulk bar. The tray rises above it.
+    /// Task detail's actions. The tray rises above it.
     var showsScreenBar: Bool {
         if case .taskDetail = topRoute { return true }
-        return !dockHiders.isEmpty
+        return false
     }
 
     /// What the dock's + adds for the place on show: a task in the open
@@ -480,13 +479,13 @@ final class PhoneNavigator {
         guard !ids.isEmpty, !presents else { return }
         dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection)
     }
+
     /// Something is presented from the root: a sheet, a cover, the date
     /// sheet, Voice, or the lifted row's list picker. Another can't present
     /// over it.
     private var presents: Bool {
         sheet != nil || cover != nil || dateSheet != nil || voice != nil || liftMovesTaskID != nil
     }
-
 
     /// One of the page's own layers is up (the date sheet, Voice, Search, a
     /// lifted row or its list picker): its keys and taps come first, so the
@@ -514,12 +513,6 @@ final class PhoneNavigator {
         search = nil
         voice = nil
         arrivals += 1
-    }
-
-    /// Hides the dock while `token`'s screen is up (Select mode's bulk bar);
-    /// pass false to show it again.
-    func hidesDock(_ hidden: Bool, for token: UUID) {
-        if hidden { dockHiders.insert(token) } else { dockHiders.remove(token) }
     }
 
     /// `route` on top of `path`; a screen already in it is gone back to
@@ -563,7 +556,6 @@ final class PhoneNavigator {
     /// it has, however the change came (a tap, a link, a notification).
     private func presentOnceClosed(_ present: @escaping @MainActor (PhoneNavigator) -> Void) {
         pendingModal?.cancel()
-        liftMovesTaskID = nil
         pendingModal = nil
         arrivals += 1
         guard presents else { return present(self) }
@@ -571,6 +563,7 @@ final class PhoneNavigator {
         cover = nil
         dateSheet = nil
         voice = nil
+        liftMovesTaskID = nil
         pendingModal = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled, let self else { return }

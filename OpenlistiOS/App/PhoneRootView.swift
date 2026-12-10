@@ -269,8 +269,8 @@ private struct PhoneShell: View {
     }
 
     /// What floats over either layout: a held row lifted over the dimmed,
-    /// blurred page with its menu (`PhoneLongPress`), search pulled down
-    /// over the page (`PhoneSearch`), and beside the sidebar, the select bar.
+    /// blurred page with its menu (`PhoneLongPress`), and search pulled down
+    /// over the page (`PhoneSearch`).
     private func overlays(_ content: some View) -> some View {
         let navigator = env.navigator
         let lifted = navigator.lift != nil
@@ -285,14 +285,6 @@ private struct PhoneShell: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .transition(.opacity)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if usesSidebar, env.selection.isActive {
-                    PhoneSelectBar()
-                        .frame(maxWidth: 480)
-                        .padding(.bottom, 20)
-                        .transition(style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .overlay {
@@ -313,7 +305,6 @@ private struct PhoneShell: View {
             }
             .animation(style.fading(OLStyle.snappy), value: lifted)
             .animation(style.fading(OLStyle.smooth), value: navigator.search != nil)
-            .animation(style.fading(OLStyle.smooth), value: env.selection.isActive)
     }
 
     /// Settings no longer has its own Reduce motion and Haptics, which only
@@ -564,7 +555,7 @@ private struct KeyboardShortcuts: View {
         // a menu over the window keeps them from acting under it.
         let free = { !PadWindowState.isCovered(PadWindowState.keyWindow) }
         let shortcuts = PhoneShortcuts(
-            isAvailable: navigator.sheet == nil && navigator.cover == nil && navigator.dockHiders.isEmpty
+            isAvailable: navigator.sheet == nil && navigator.cover == nil
                 && !navigator.windowIsCovered && !navigator.layerIsUp && !env.selection.isActive,
             newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
             // Search, or beside the sidebar its Find page (`openSearch`).
