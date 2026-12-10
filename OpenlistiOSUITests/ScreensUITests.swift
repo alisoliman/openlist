@@ -450,7 +450,7 @@ final class ScreensUITests: XCTestCase {
         app.buttons["triage.day"].tap()
         let sheet = app.screen("dateSheet")
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "The day chip opens the date sheet")
-        XCTAssertFalse(app.buttons["dateSheet.deadline"].exists, "Filing asks where and when, not a deadline")
+        XCTAssertTrue(app.buttons["dateSheet.deadline"].exists, "The date sheet as drawn, its Deadline row too")
         snap(app, "triage-date-sheet")
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "One tap sets it and closes")

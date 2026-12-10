@@ -107,11 +107,13 @@ struct TriageSheets: ViewModifier {
     }
 }
 
-/// The day a Filing card files on, in the date sheet (`PhoneSwipeDate`):
-/// Today, Tonight, Tomorrow and Someday, the two weeks with what's on each,
-/// and the typed box. One tap closes it, and the card's day chip
-/// cross-fades to what was picked; File files it there. A day tapped keeps
-/// a timed card's time. No Deadline row: Filing asks where and when.
+/// The day a Filing card files on, in the date sheet as drawn
+/// (`PhoneSwipeDate`): Today, Tonight, Tomorrow and Someday, the two weeks
+/// with what's on each, the Deadline, and the typed box with repeat and
+/// reminder. One tap closes it, and the card's day chip cross-fades to what
+/// was picked; File files it there. A day tapped keeps a timed card's time.
+/// The deadline, repeat and reminder are the task's own, so they change it
+/// at once, with Undo, as from any row.
 struct FilingDateSheet: View {
     let card: Block
     let shown: TaskWhen?
@@ -126,13 +128,18 @@ struct FilingDateSheet: View {
         let calendar = env.settings.calendar
         DatePanel(title: card.displayTitle,
                   current: (shown ?? .unscheduled).label(now: now, calendar: calendar),
-                  when: shown, deadline: nil,
+                  when: shown, deadline: card.deadline,
                   busy: PhoneDateSheet.busy(env: env, meetings: meetings, now: now, calendar: calendar),
-                  now: now, calendar: calendar, offersDeadline: false) { change in
-            guard case let .when(picked, keepsTime) = change else { return }
-            let when = Self.resolve(picked, keepsTime: keepsTime, over: shown, calendar: calendar)
-            // As a row's date does: the chip changes once the sheet has gone.
-            followUp.set { pick(when) }
+                  now: now, calendar: calendar, repeatTask: card) { change in
+            let actions = env.actions
+            switch change {
+            case let .when(picked, keepsTime):
+                let when = Self.resolve(picked, keepsTime: keepsTime, over: shown, calendar: calendar)
+                // As a row's date does: the chip changes once the sheet has gone.
+                followUp.set { pick(when) }
+            case let .deadline(day):
+                followUp.set { actions.setDeadline([card], to: day) }
+            }
             dismiss()
         }
         .olDateSheet()
