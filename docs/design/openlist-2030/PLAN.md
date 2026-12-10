@@ -217,7 +217,9 @@ Per surface:
 
 ### iPhone
 - Floating dock: one capsule with three tabs as icons only (Today = the
-  progress ring, Lists, Calendar), selected tab on a `.10` well; a separate
+  progress ring, Lists, Calendar), the selected tab ringed in an ink outline
+  (at .55) across its share of the dock, 6 pt in from every edge so the end
+  tabs' rings sit concentric with the capsule (owner's call, `OLDock`); a separate
   60 pt ink **+** to its right. The Work tab is gone; Inbox is no longer a tab.
 - **+**: tap opens New task (`PhoneCapture`) for the place you're in (Today →
   today, a list → that list, Calendar → the day). Hold to speak
