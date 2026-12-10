@@ -58,6 +58,8 @@ struct ListPageScreen: View {
         let figures = list.map { library.figures(for: $0, now: env.now, calendar: env.settings.calendar) } ?? ListFigures()
         let isEmpty = page.rows.isEmpty && page.completed.isEmpty && children.isEmpty
         let progress = figures.total > 0 ? Double(figures.total - figures.open) / Double(figures.total) : 0
+        // Steps for a list just made, suggested on this iPhone (`PhoneDraft`).
+        let offersSteps = list.map { ListSuggestedSteps.offers($0, env: env, library: library) } ?? false
         return OLScreen(identifier: PhoneRoute.list(listID).screenIdentifier) {
             VStack(alignment: .leading, spacing: 0) {
                 OLPageBar {
@@ -90,7 +92,9 @@ struct ListPageScreen: View {
                         .padding(.horizontal, OLMetrics.contentInset)
                         .padding(.top, 14)
                         .accessibilityIdentifier("list.summary")
-                } else {
+                } else if !offersSteps {
+                    // While steps are on offer the offer says what's here
+                    // (`PhoneDraft`), not "Empty".
                     Text(Self.figuresLine(open: page.openCount, total: figures.total,
                                           archived: list?.isEffectivelyArchived == true))
                         .font(OLFont.meta)
@@ -101,8 +105,6 @@ struct ListPageScreen: View {
                 }
             }
         } content: {
-            // Steps for a list just made, suggested on this iPhone (`PhoneDraft`).
-            let offersSteps = list.map { ListSuggestedSteps.offers($0, env: env, library: library) } ?? false
             if let list, offersSteps {
                 ListSuggestedSteps(list: list)
             }
@@ -212,10 +214,10 @@ struct ListPageScreen: View {
                             ListDocumentTextRow(row: row, canDisclose: document.canDisclose(row))
                         }
                     }
-                case let .taskEntry(heading):
-                    let headingID = heading.id
                     // A row leaving collapses, the rest closing up with it.
                     .transition(.olRow())
+                case let .taskEntry(heading):
+                    let headingID = heading.id
                     ListSectionTaskEntry(headingID: headingID, headingTitle: heading.displayTitle,
                                          activeSection: $activeSection, draft: draft(for: headingID)) { title in
                         addTask(title, under: headingID)
