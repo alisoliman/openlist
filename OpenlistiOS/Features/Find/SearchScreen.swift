@@ -263,9 +263,14 @@ struct SearchResults {
             items = []
             return
         }
+        // Only the kinds the filter shows are gathered, dated and sorted.
+        let showsOpen = filter == .all || filter == .open
+        let showsDone = filter == .all || filter == .done
+        let showsNotes = filter == .all || filter == .notes
         var open: [Item] = [], done: [Item] = [], notes: [Item] = []
         for block in shown {
             if block.isTask {
+                guard block.isCompleted ? showsDone : showsOpen else { continue }
                 let byText = words.isEmpty || matches(block.text) || matches(block.note)
                 let label = byText ? nil : matchedLabel(block)
                 guard byText || label != nil else { continue }
@@ -281,17 +286,17 @@ struct SearchResults {
                                      meta: [listName(block), day, label.map { "#\($0.name)" }].compactMap(\.self)
                                         .joined(separator: " · ")))
                 }
-            } else if block.kind != .divider, block.kind != .image, !words.isEmpty, matches(block.text) {
+            } else if showsNotes, block.kind != .divider, block.kind != .image, !words.isEmpty, matches(block.text) {
                 let text = block.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty else { continue }
                 notes.append(Item(block: block, kind: .note, title: String(text.prefix(120)),
                                   meta: listName(block).map { "Note in \($0)" }))
             }
         }
-        done.sort { ($0.block.completedAt ?? .distantPast) > ($1.block.completedAt ?? .distantPast) }
+        if done.count > 1 { done.sort { ($0.block.completedAt ?? .distantPast) > ($1.block.completedAt ?? .distantPast) } }
         // Open ones as Find orders them: by day, the undated after, in the
         // lists' order, which is only worked out when it's needed.
-        let needsOrder = open.count > 1 && (filter == .open || filter == .all)
+        let needsOrder = open.count > 1
         let place = needsOrder ? (places?() ?? SearchOrder.places(library: library, blocks: blocks)) : [:]
         if needsOrder { open.sort { lhs, rhs in
             switch (lhs.block.dueDate, rhs.block.dueDate) {
@@ -311,26 +316,30 @@ struct SearchResults {
         items = words.isEmpty && filter == .open ? all : Array(all.prefix(Self.limit))
     }
 
-    /// The labels typed words name. With "#", any label whose name holds
-    /// what follows, spaces and hyphens aside ("#deep-work" is "deep work");
-    /// bare, only a label one of whose words is the whole word typed, so "a"
-    /// or "in" names none.
+    /// The labels typed words name, read as every match is (case, accents
+    /// and width aside, so "cafe" is "café"). With "#", any label whose name
+    /// holds what follows, spaces, hyphens and underscores aside
+    /// ("#deep-work" is "deep work"); bare, only whole words of a label's
+    /// name, in a row and joined any of those ways ("deep-work" and "work"
+    /// name "deep work"), so "a" or "in" names none.
     static func labels(matching words: String, in labels: [TaskLabel]) -> [TaskLabel] {
         let typed = words.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return [] }
-        func squashed(_ text: String) -> String {
-            text.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }
-        }
+        func folded(_ text: String) -> String { text.folding(options: OLMatchHighlight.options, locale: nil) }
+        func isJoin(_ character: Character) -> Bool { character.isWhitespace || character == "-" || character == "_" }
         if typed.hasPrefix("#") {
+            func squashed(_ text: String) -> String { folded(text).filter { !isJoin($0) } }
             let wanted = squashed(String(typed.dropFirst()))
             guard !wanted.isEmpty else { return [] }
             return labels.filter { squashed($0.name).contains(wanted) }
         }
-        let word = typed.lowercased()
+        func parts(_ text: String) -> [Substring] { folded(text).split(whereSeparator: isJoin) }
+        let wanted = parts(typed)
+        guard !wanted.isEmpty else { return [] }
         return labels.filter { label in
-            let name = label.name.lowercased()
-            return name == word || name.split(whereSeparator: { $0.isWhitespace || $0 == "-" || $0 == "_" })
-                .contains { String($0) == word }
+            let name = parts(label.name)
+            guard name.count >= wanted.count else { return false }
+            return (0...(name.count - wanted.count)).contains { Array(name[$0..<($0 + wanted.count)]) == wanted }
         }
     }
 
@@ -365,20 +374,50 @@ struct SearchResults {
 }
 
 /// The tasks' places in the lists' order, for Search to sort its open
-/// results by: worked out once and kept while the same tasks are on show,
+/// results by: worked out once and kept while the outline stays as it was,
 /// not for every keystroke.
 @MainActor
 final class SearchOrder {
-    private var key: [UUID] = []
+    private var key = 0
+    private var isWorkedOut = false
     private var cached: [UUID: Int] = [:]
 
     func places(library: NextLibrary, blocks: [Block]) -> [UUID: Int] {
-        let key = blocks.map(\.id)
-        if key != self.key || cached.isEmpty {
+        let key = Self.key(library: library, blocks: blocks)
+        if !isWorkedOut || key != self.key {
             cached = Self.places(library: library, blocks: blocks)
             self.key = key
+            isWorkedOut = true
         }
         return cached
+    }
+
+    /// What the lists' order reads: the lists, each in its order and with
+    /// its sorting; each block's list, parent, place and kind; and in a
+    /// sorted list, what it's sorted by. A task moved, reparented or
+    /// reordered changes it, as one added or gone does.
+    static func key(library: NextLibrary, blocks: [Block]) -> Int {
+        var hasher = Hasher()
+        var sorted: Set<UUID> = []
+        for list in library.lists {
+            hasher.combine(list.id)
+            hasher.combine(list.sorting)
+            if list.sorting != .manual { sorted.insert(list.id) }
+        }
+        for block in blocks {
+            hasher.combine(block.id)
+            hasher.combine(block.listID)
+            hasher.combine(block.parentID)
+            hasher.combine(block.sortIndex)
+            hasher.combine(block.kindRaw)
+            if let listID = block.listID, sorted.contains(listID) {
+                hasher.combine(block.text)
+                hasher.combine(block.dueDate)
+                hasher.combine(block.createdAt)
+                hasher.combine(block.priorityRaw)
+            }
+        }
+        return hasher.finalize()
     }
 
     static func places(library: NextLibrary, blocks: [Block]) -> [UUID: Int] {
