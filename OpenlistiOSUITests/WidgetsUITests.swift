@@ -21,6 +21,12 @@ final class WidgetsUITests: XCTestCase {
         continueAfterFailure = true
     }
 
+    /// The build is unsigned, as the checks make it (`Tools/run-ios-checks.sh`
+    /// sets `OPENLIST_UNSIGNED_WIDGETS=1`): siriactionsd refuses the widget
+    /// extension, so none of its App Intents resolves. A signed run leaves it
+    /// unset, and checks the control and the List in full.
+    private var unsignedWidgets: Bool { ProcessInfo.processInfo.environment["OPENLIST_UNSIGNED_WIDGETS"] == "1" }
+
     /// Focus on a shared pomodoro, as the fixture has Draft Q3 OKRs under
     /// way: the island's ring and timer, held open to the ring with Pause,
     /// "Pomodoro 1 of 4" and Done; the Lock Screen card with its ring and
@@ -171,11 +177,10 @@ final class WidgetsUITests: XCTestCase {
         }
         for kind in kinds {
             XCTAssertTrue(seen.contains(kind.name), "The gallery offers \(kind.name), with its words")
-            if kind.configured {
+            if kind.configured, unsignedWidgets {
                 // A configurable widget's preview goes through its App
-                // Intent, which the system won't resolve for the unsigned
-                // builds the checks make (siriactionsd refuses the
-                // extension): it may stay empty here, and draws signed.
+                // Intent, which the system won't resolve for an unsigned
+                // build: it may stay empty here, and draws signed.
                 XCTExpectFailure("\(kind.name)'s intent doesn't resolve on an unsigned build", options: .nonStrict()) {
                     XCTAssertTrue(drawn.contains(kind.name), "\(kind.name) draws the artboard's day: one of \(kind.drawn)")
                 }
@@ -295,10 +300,12 @@ final class WidgetsUITests: XCTestCase {
         // a crash from its own monitor, not from the step that caused it, so
         // a closure can't hold it: the expectation covers the test, and its
         // matcher takes that crash alone.
-        let unsigned = XCTExpectedFailure.Options()
-        unsigned.isStrict = false
-        unsigned.issueMatcher = { $0.compactDescription.contains("Critical process OpenlistiOSWidget crashed") }
-        XCTExpectFailure("An unsigned build's extension can't resolve the control's intent", options: unsigned)
+        if unsignedWidgets {
+            let unsigned = XCTExpectedFailure.Options()
+            unsigned.isStrict = false
+            unsigned.issueMatcher = { $0.compactDescription.contains("Critical process OpenlistiOSWidget crashed") }
+            XCTExpectFailure("An unsigned build's extension can't resolve the control's intent", options: unsigned)
+        }
         addControl.tap()
         sleep(2)
         let search = springboard.searchFields.firstMatch

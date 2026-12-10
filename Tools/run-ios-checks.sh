@@ -90,7 +90,10 @@ SECONDS=0
 run_tests() {
     local bundle=$1
     shift
-    xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
+    # The build is unsigned: the system resolves none of the widget
+    # extension's App Intents, so WidgetsUITests expects the control's crash
+    # and the List's empty preview here, and nowhere else.
+    TEST_RUNNER_OPENLIST_UNSIGNED_WIDGETS=1 xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
         -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
         -collect-test-diagnostics never \
         -resultBundlePath "$OUT/$bundle.xcresult" test-without-building 2>&1 | tee -a "$OUT/test.log" \
