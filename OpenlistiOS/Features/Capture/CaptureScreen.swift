@@ -475,13 +475,22 @@ struct CaptureScreen: View {
         snapshot.date != nil || snapshot.isSomeday
     }
 
+    /// The Date button's value: the day it would save, an evening with its
+    /// time ("Tonight · 20:00"), Someday, and the deadline when there's one;
+    /// "None" when there's neither.
     private func dateValue(_ snapshot: CaptureSnapshot) -> String {
-        if snapshot.isSomeday { return "Someday" }
-        guard let date = snapshot.date else { return "None" }
-        if snapshot.isEvening {
-            return TaskWhen.evening(of: date, calendar: env.settings.calendar).label(now: env.now, calendar: env.settings.calendar)
+        let calendar = env.settings.calendar
+        let now = env.now
+        var parts: [String] = []
+        if snapshot.isSomeday {
+            parts.append("Someday")
+        } else if let date = snapshot.date {
+            parts.append(snapshot.isEvening
+                ? TaskWhen(date: date, includesTime: snapshot.includesTime, isEvening: true).label(now: now, calendar: calendar)
+                : CompactText.captureWhen(date, includesTime: snapshot.includesTime, now: now, calendar: calendar))
         }
-        return CompactText.captureWhen(date, includesTime: snapshot.includesTime, now: env.now, calendar: env.settings.calendar)
+        if let deadline { parts.append(TaskDeadline.label(deadline, now: now, calendar: calendar)) }
+        return parts.isEmpty ? "None" : parts.joined(separator: ", ")
     }
 
     /// What Add will save, in words: "Monday 7 December, 09:00", a
