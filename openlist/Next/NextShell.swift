@@ -213,8 +213,7 @@ private struct NextMain: View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
         let paged = inspected != nil && workbench.isTaskPageOpen
         // Today, the Calendar, Activity, the Inbox and the lists (a meeting's
-        // notes among them) draw their own title and toolbar, from the
-        // window's top.
+        // notes among them) draw their own title and +, from the window's top.
         let route = env.navigator.route
         let bare = !paged && (route == .today || route == .calendar || route == .activity
             || (route == .inbox && !env.navigator.documentOwnsEditorCommands)

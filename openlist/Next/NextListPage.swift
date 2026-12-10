@@ -2,10 +2,10 @@
 //  NextListPage.swift
 //  openlist
 //
-//  A list as the 2030 artboard MacList draws it: its ring and 40pt title,
-//  the summary under them and a quiet glass toolbar (share, copy link, ⋯)
-//  floating at the top right; rows of 40pt with the open ring and a
-//  secondary day at their end, Change date, Flag and More under the
+//  A list as the 2030 artboard MacList draws it: its ring and 40pt title
+//  with the + (⌘N) at its right (MacNewTask; share, copy link and ⋯ are
+//  the List menu's), the summary under them; rows of 40pt with the open
+//  ring and a secondary day at their end, Change date, Flag and More under the
 //  pointer; the open task as a raised white card with its day and red
 //  deadline chips, note and steps; archived lists folded at the end and
 //  the lists nested in it as cards with their task count.

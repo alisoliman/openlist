@@ -280,8 +280,8 @@ struct NXTodayView: View {
     }
 }
 
-/// "Today", 700 40/1.05 with −0.025em, in a header as tall as the toolbar
-/// beside it (4pt down, 42pt tall).
+/// "Today", 700 40/1.05 with −0.025em, in a header 42pt tall, 4pt down,
+/// with the + (⌘N) at its right.
 private struct NXTodayTitle: View {
     /// SwiftUI's line over the design's 42pt box: half the difference, which
     /// the page's top margin takes up.

@@ -15,7 +15,7 @@ struct NextToolbar: View {
     @Environment(\.nextLibrary) private var library
     @Environment(\.nxTrafficLightsInset) private var trafficLightsInset
     let crumb: String
-    /// Over Today, which draws its own title and floating toolbar: no crumb,
+    /// Over Today and the pages that draw their own title and +: no crumb,
     /// buttons or rule, only Show Sidebar and the drag strip.
     var bare = false
 
@@ -88,7 +88,7 @@ struct NextToolbar: View {
         .frame(height: 52)
         .background(alignment: .top) {
             // Over Today the strip is the bar's top 38pt, above the page's
-            // floating toolbar, so the window drags from its top with the
+            // header and its +, so the window drags from its top with the
             // sidebar hidden too.
             Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture())
                 .frame(height: bare ? 38 : nil)

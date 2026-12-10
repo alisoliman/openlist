@@ -125,9 +125,9 @@ check(today.tonight.map(\.task.displayTitle) == ["Tonight"], "Tonight is its own
 check(!today.lines.contains { [flagged.id, later.id].contains($0.task.id) }, "a flag or a later day doesn't put a task on Today")
 check(today.progress == (2, 6), "Today's progress counts what's done of everything it holds")
 check(NXTodayProgress.of(library().tasks, workbench: workbench, now: now) == (2, 6), "the sidebar's ring counts the same")
-check(model(hidesDone: true).lines.allSatisfy { !$0.task.isCompleted }, "Filter's Show Done Today off leaves them out")
+check(model(hidesDone: true).lines.allSatisfy { !$0.task.isCompleted }, "View ▸ Show Done Today off leaves them out")
 check(today.rowIDs == (today.lines + today.tonight).map(\.id), "j and k walk the run, then Tonight")
-check(today.late == [late.id], "⋯ moves the late ones to today")
+check(today.late == [late.id], "Task ▸ Move Late Tasks to Today moves the late ones")
 
 // MARK: - The flag
 
