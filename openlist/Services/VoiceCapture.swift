@@ -6,11 +6,11 @@
 import Foundation
 import Observation
 
-/// Voice capture from start to finish, for the capture card and the phone's
-/// Capture sheet alike: listen (`VoiceListener`), then read what was said
-/// into tasks (`VoiceTaskInterpreter`) and hand them to the capture
-/// (`onHeard`), which shows them before Add saves them with
-/// `Store.saveSpokenTasks`.
+/// Voice capture from start to finish, for the Mac's voice card
+/// (`NXVoiceDraft`) and the phone's voice screen alike: listen
+/// (`VoiceListener`), then read what was said into tasks
+/// (`VoiceTaskInterpreter`) and hand them over (`onHeard`), to show before
+/// Add saves them with `Store.saveSpokenTasks`, or save at once.
 @Observable
 @MainActor
 final class VoiceCapture {
@@ -36,9 +36,6 @@ final class VoiceCapture {
     private(set) var intelligence = VoiceIntelligence.unsupported
     /// Whether Apple Intelligence read the last tasks heard.
     private(set) var usedIntelligence = false
-    /// Whether the last task heard went in the capture field, whose caret
-    /// then goes after it rather than selecting it.
-    private(set) var filledField = false
     private(set) var completionMode = AppSettings.AfterVoiceCapture.reviewBeforeSaving
     /// Gets the tasks heard, in the order said, once they're read.
     @ObservationIgnored var onHeard: (([SpokenTask]) -> Void)?
@@ -57,6 +54,7 @@ final class VoiceCapture {
         var now: Date
     }
 
+    /// Which run of listening this is: a new one each start and cancel.
     var generation: Int { session.generation }
 
     var phase: Phase {
@@ -80,14 +78,17 @@ final class VoiceCapture {
 
     /// Listens, then reads what was said against `vocabulary` with dates
     /// relative to `now` at the time the speaker stops.
+    /// `length` says how listening ends (a pause, or with `.held` only
+    /// `stop()`); `splitsSentences` reads a sentence a task where Apple
+    /// Intelligence can't split what was said.
     func start(_ source: VoiceListener.Source = .capture, vocabulary: SpokenCapture.Vocabulary,
                afterCapture: AppSettings.AfterVoiceCapture = .reviewBeforeSaving, hasDraft: Bool = false,
+               length: VoiceListener.Length = .capture, splitsSentences: Bool = false,
                now: @escaping () -> Date = { .now }) {
         guard !isActive else { return }
         let run = session.begin(afterCapture: afterCapture, hasDraft: hasDraft)
         failure = nil
         usedIntelligence = false
-        filledField = false
         intelligence = source.isFixture ? .unsupported : VoiceIntelligence.current()
         if !source.isFixture {
             let interpreter = VoiceTaskInterpreter()
@@ -100,20 +101,17 @@ final class VoiceCapture {
             guard self.session.beginUnderstanding(run: run) else { return }
             self.isUnderstanding = true
             Task { [weak self] in
-                await self?.understand(transcript, vocabulary: vocabulary, now: now(), run: run, usesFixture: source.isFixture)
+                await self?.understand(transcript, vocabulary: vocabulary, now: now(), run: run, usesFixture: source.isFixture,
+                                       splitsSentences: splitsSentences)
             }
         }
-        listener.start(source, contextualStrings: vocabulary.contextualStrings)
+        listener.start(source, contextualStrings: vocabulary.contextualStrings, length: length)
     }
 
     /// Stops listening now and reads what was said so far.
     func stop() {
         listener.stop()
     }
-
-    /// Whether Skip can take what was said without waiting for Apple
-    /// Intelligence, which can take up to 15 seconds.
-    var canSkipReading: Bool { isUnderstanding && reading != nil }
 
     /// Takes what was said now, read the way it is without Apple Intelligence
     /// (one task, with the list, labels, priority, duration and date said),
@@ -127,18 +125,6 @@ final class VoiceCapture {
                                                                          reference: reading.now),
                                            usedIntelligence: false),
                run: reading.run)
-    }
-
-    func applicationResignedActive() {
-        switch listener.state {
-        case .preparing:
-            cancel()
-        case .listening:
-            preserveForReview()
-            stop()
-        case .idle, .stopping, .stopped, .failed:
-            break
-        }
     }
 
     func preserveForReview() {
@@ -164,7 +150,6 @@ final class VoiceCapture {
         reading = nil
         isUnderstanding = false
         failure = nil
-        filledField = false
     }
 
     /// Puts a failure away, as the capture does once its text changes.
@@ -173,7 +158,8 @@ final class VoiceCapture {
         if case .failed = listener.state { cancel() }
     }
 
-    private func understand(_ transcript: String, vocabulary: SpokenCapture.Vocabulary, now: Date, run: Int, usesFixture: Bool) async {
+    private func understand(_ transcript: String, vocabulary: SpokenCapture.Vocabulary, now: Date, run: Int, usesFixture: Bool,
+                            splitsSentences: Bool) async {
         guard session.isCurrent(run: run) else { return }
         guard !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             _ = session.complete(run: run, hasTasks: false)
@@ -184,16 +170,21 @@ final class VoiceCapture {
         let result: VoiceTaskInterpreter.Result
         #if DEBUG
         if usesFixture {
-            result = VoiceTaskInterpreter.Result(tasks: transcript.components(separatedBy: .newlines).flatMap {
-                SpokenCapture.fallback($0, vocabulary: vocabulary, reference: now)
-            }, usedIntelligence: false)
+            // A line a task, corrections and all, as said.
+            result = await VoiceTaskInterpreter.reading(SpokenCorrection.parts(of: transcript, vocabulary: vocabulary, reference: now)) { said in
+                VoiceTaskInterpreter.Result(tasks: said.components(separatedBy: .newlines).flatMap {
+                    SpokenCapture.fallback($0, vocabulary: vocabulary, reference: now)
+                }, usedIntelligence: false)
+            }
         } else {
             reading = Reading(run: run, transcript: transcript, vocabulary: vocabulary, now: now)
-            result = await (interpreter ?? VoiceTaskInterpreter()).interpret(transcript, vocabulary: vocabulary, reference: now)
+            result = await (interpreter ?? VoiceTaskInterpreter()).interpret(transcript, vocabulary: vocabulary, reference: now,
+                                                                             splitsSentences: splitsSentences)
         }
         #else
         reading = Reading(run: run, transcript: transcript, vocabulary: vocabulary, now: now)
-        result = await (interpreter ?? VoiceTaskInterpreter()).interpret(transcript, vocabulary: vocabulary, reference: now)
+        result = await (interpreter ?? VoiceTaskInterpreter()).interpret(transcript, vocabulary: vocabulary, reference: now,
+                                                                         splitsSentences: splitsSentences)
         #endif
         // Skipped meanwhile: the run is over and this reading is dropped.
         finish(result, run: run)
@@ -210,33 +201,5 @@ final class VoiceCapture {
         }
         completionMode = mode
         onHeard?(result.tasks)
-    }
-}
-
-extension VoiceCapture {
-    /// Voice capture's one control, a capture card's mic and ⌥⌘R alike:
-    /// starts listening for `draft`, whose capture takes what's heard, read
-    /// against `lists` and `labels`; while listening, stops and reads what
-    /// was said; while reading it, skips Apple Intelligence; while getting
-    /// ready, stops.
-    func toggle<Draft: NXCaptureDraft>(for draft: Draft, lists: [TaskList], labels: [TaskLabel],
-                                     onSave: ((NXCaptureOutcome) -> Void)? = nil) {
-        switch phase {
-        case .listening: stop()
-        case .preparing: cancel()
-        case .understanding: skipReading()
-        case .idle, .failed:
-            onHeard = { [weak self, weak draft] heard in
-                guard let self, let draft else { return }
-                if let outcome = draft.receiveVoice(heard, afterCapture: self.completionMode) {
-                    onSave?(outcome)
-                } else {
-                    self.filledField = draft.spokenTasks.isEmpty && !draft.captureText.isEmpty
-                }
-            }
-            start(vocabulary: SpokenCapture.Vocabulary(lists: lists, labels: labels),
-                  afterCapture: onSave == nil ? .reviewBeforeSaving : draft.settings.afterVoiceCapture,
-                  hasDraft: draft.hasCaptureDraft)
-        }
     }
 }

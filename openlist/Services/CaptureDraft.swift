@@ -20,7 +20,7 @@ protocol NXCaptureDraft: AnyObject, Observable {
     var captureForToday: Bool { get }
     /// The label screen capture opened on; the new task gets that label.
     var captureLabelID: UUID? { get }
-    /// Tasks waiting as rows, heard by voice capture or pasted as lines,
+    /// Tasks waiting as rows, pasted as lines or shared over a draft,
     /// which Return adds in place of the text.
     var spokenTasks: [SpokenTask] { get set }
     /// The note written under the task, which Return saves with it.
@@ -212,7 +212,7 @@ extension NXCaptureDraft {
     /// What Return and ⇧↩ do with the draft, the window's card and Quick
     /// Add's alike: save it, or say on the card why it wasn't saved. Tokens
     /// with no title save nothing and say nothing, as the design's Return.
-    /// Tasks heard by voice are added instead of the text, when there are any.
+    /// Rows waiting are added instead of the text, when there are any.
     func addCapture() -> NXCaptureOutcome {
         if !spokenTasks.isEmpty { return addSpokenTasks() }
         let parse = captureParse()
@@ -226,39 +226,7 @@ extension NXCaptureDraft {
         }
     }
 
-    /// Takes what voice capture heard. A single task goes in the field as
-    /// its capture line, aimed at the list it named, to edit as though typed;
-    /// several, or one the field wouldn't read back the same, wait as rows
-    /// for Return to add together. Returns whether it filled the field.
-    @discardableResult
-    func take(_ heard: [SpokenTask], now: Date = .now) -> Bool {
-        guard !heard.isEmpty else { return false }
-        if hasCaptureDraft {
-            spokenTasks += heard
-            return false
-        }
-        if heard.count == 1, let task = heard.first,
-           task.fitsField(parsesDates: settings.parsesNaturalLanguageDates, reference: now) {
-            spokenTasks = []
-            captureText = task.line
-            if let listID = task.listID { captureListID = listID }
-            return true
-        }
-        spokenTasks = heard
-        return false
-    }
-
-    func receiveVoice(_ heard: [SpokenTask], afterCapture: AppSettings.AfterVoiceCapture, now: Date = .now) -> NXCaptureOutcome? {
-        guard !heard.isEmpty else { return nil }
-        if afterCapture == .saveAutomatically, !hasCaptureDraft {
-            spokenTasks = heard
-            return addSpokenTasks()
-        }
-        take(heard, now: now)
-        return nil
-    }
-
-    /// Adds the tasks heard, each to the list it named or the draft's, due
+    /// Adds the rows waiting, each to the list it named or the draft's, due
     /// today when an undated task would be, with the label screen's label.
     /// Any it couldn't add stay, with the reason on the card.
     func addSpokenTasks() -> NXCaptureOutcome {

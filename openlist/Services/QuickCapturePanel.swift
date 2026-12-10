@@ -97,8 +97,8 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
     /// Wires ⌃Space to the panel at launch, whether or not a window opens,
     /// and registers it while Settings has it on.
     func installHotKeys(settings: AppSettings) {
-        QuickCaptureHotKey.shared.onTrigger = { [weak self] in self?.show(QuickCaptureHotKey.Route.typed.request) }
-        QuickCaptureHotKey.voice.onTrigger = { [weak self] in self?.show(QuickCaptureHotKey.Route.voice.request) }
+        QuickCaptureHotKey.shared.onTrigger = { [weak self] in self?.show() }
+        // The voice shortcut is the voice panel's (`VoicePanel`).
         QuickCaptureHotKey.refresh(settings: settings)
     }
 
@@ -112,17 +112,16 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         self.panel = panel
         if panel.isVisible, let draft {
             draft.beginPresentation()
-            if let request, !request.listens { draft.apply(request) }
+            if let request { draft.apply(request) }
             panel.makeKeyAndOrderFront(nil)
-            listen(draft, if: request)
             return
         }
         let draft: QuickCaptureDraft
         // A draft put aside comes back all selected, as the field takes the
         // keys, so typing replaces it, as the window's capture brings its own back.
         if let kept = self.draft,
-           (request ?? QuickCaptureRequest()).keepsDraft(hasDraft: kept.hasCaptureDraft, keptUntil: keptUntil, now: .now) {
-            if let request, !request.listens { kept.apply(request) }
+           (request ?? QuickCaptureRequest()).keepsDraft(keptUntil: keptUntil, now: .now) {
+            if let request { kept.apply(request) }
             draft = kept
         } else {
             draft = QuickCaptureDraft(store: env.store, settings: env.settings, request: request ?? QuickCaptureRequest())
@@ -137,8 +136,7 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         let front = NSWorkspace.shared.frontmostApplication
         draft.opens(over: Self.canReturn(to: front) ? front : returnTo)
         // Motion is the card's own, from the Next style, which follows Reduce Motion.
-        let host = NSHostingView(rootView: QuickCaptureView(draft: draft, animatesPresentation: request?.listens != true,
-                                                          close: { [weak self] in self?.close($0) })
+        let host = NSHostingView(rootView: QuickCaptureView(draft: draft, close: { [weak self] in self?.close($0) })
             .environment(env)
             .modelContainer(container)
             .environment(\.calendar, env.settings.calendar))
@@ -160,22 +158,6 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
             NSApp.activate()
         } else {
             panel.makeKeyAndOrderFront(nil)
-        }
-        listen(draft, if: request)
-    }
-
-    /// Starts the card listening when what opened it asked to say tasks.
-    private func listen(_ draft: QuickCaptureDraft, if request: QuickCaptureRequest?) {
-        guard let env, let request, request.listens else { return }
-        guard request.shouldStartListening(hasDraft: draft.hasCaptureDraft, isActive: draft.voice.isActive) else {
-            if draft.hasCaptureDraft, !draft.voice.isActive, draft.notice?.failed != true {
-                draft.show(NXCaptureNotice(text: "Your draft is still here. Finish or clear it before saying more tasks."))
-            }
-            return
-        }
-        draft.voice.toggle(for: draft, lists: env.store.allLists(), labels: env.store.allLabels()) { [weak self, weak draft] outcome in
-            guard let self, let draft, self.draft === draft, self.panel?.isVisible == true else { return }
-            draft.complete(outcome, workbench: env.workbench, keepOpen: false, automatically: true) { [weak self] in self?.close($0) }
         }
     }
 
@@ -263,8 +245,6 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         guard let panel, panel.isVisible, !isClosing else { return }
         isClosing = true
         defer { isClosing = false }
-        // A card out of sight stops listening.
-        if dismissal == .finished { draft?.voice.cancel() }
         draft?.endPresentation()
         topLeft = nil
         if dismissal == .finished {

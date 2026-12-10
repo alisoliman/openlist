@@ -50,46 +50,34 @@ func runVoiceCompletionChecks() throws {
     let second = SpokenTask(snapshot: CaptureSnapshot(title: "Voice second", labels: ["spoken-label"]),
                             listID: nil)
     let tasks = [single, second]
-    for mode in AppSettings.AfterVoiceCapture.allCases {
-        for count in [1, 2] {
-            draft.captureText = ""
-            draft.spokenTasks = []
-            draft.captureListID = inboxID
-            draft.captureForToday = true
-            draft.captureLabelID = label.id
-            let batch = Array(tasks.prefix(count))
-            let before = store.recentActivity().filter { $0.kind == .created }.count
-            let result = draft.receiveVoice(batch, afterCapture: mode, now: now)
-            if mode == .reviewBeforeSaving {
-                check(result == nil && draft.hasCaptureDraft, "Review mode retains one or several tasks without saving")
-                check(store.recentActivity().filter { $0.kind == .created }.count == before, "Review has no persistence side effects")
-            } else {
-                guard case let .savedSeveral(saved, _, nil) = result else { preconditionFailure("Automatic mode returns normal capture feedback") }
-                check(saved.count == count && !draft.hasCaptureDraft, "Automatic mode saves exactly the recognized tasks")
-                check(saved[0].listID == target.id && saved[0].priority == .high && saved[0].schedulingEstimateMinutes == 15,
-                      "Automatic saving uses the recognized destination and metadata")
-                check(saved.allSatisfy { $0.labelIDs.contains(label.id) && $0.dueDate == Calendar.current.startOfDay(for: .now) },
-                      "Automatic saving keeps Today and the capture screen label")
-                if count == 2 {
-                    check(saved[1].listID == inboxID && saved[1].labelIDs.contains(store.allLabels().first { $0.name == "spoken-label" }!.id),
-                          "Unnamed destinations and spoken labels use the normal store path")
-                }
-                check(store.recentActivity().filter { $0.kind == .created }.count == before + count, "Each automatic save has one creation event")
-            }
+    // The tasks heard, saved as the voice card's ↵ and an automatic save
+    // save them: each to the list it named, with its metadata, Today's
+    // day and the capture screen's label.
+    for count in [1, 2] {
+        draft.captureText = ""
+        draft.captureListID = inboxID
+        draft.captureForToday = true
+        draft.captureLabelID = label.id
+        draft.spokenTasks = Array(tasks.prefix(count))
+        let before = store.recentActivity().filter { $0.kind == .created }.count
+        guard case let .savedSeveral(saved, _, nil) = draft.addSpokenTasks() else { preconditionFailure("Spoken tasks save") }
+        check(saved.count == count && !draft.hasCaptureDraft, "Saving adds exactly the recognized tasks")
+        check(saved[0].listID == target.id && saved[0].priority == .high && saved[0].schedulingEstimateMinutes == 15,
+              "Saving uses the recognized destination and metadata")
+        check(saved.allSatisfy { $0.labelIDs.contains(label.id) && $0.dueDate == Calendar.current.startOfDay(for: .now) },
+              "Saving keeps Today and the capture screen label")
+        if count == 2 {
+            check(saved[1].listID == inboxID && saved[1].labelIDs.contains(store.allLabels().first { $0.name == "spoken-label" }!.id),
+                  "Unnamed destinations and spoken labels use the normal store path")
         }
+        check(store.recentActivity().filter { $0.kind == .created }.count == before + count, "Each save has one creation event")
     }
     draft.captureText = "Keep this typed draft tomorrow"
-    draft.spokenTasks = []
     draft.captureListID = inboxID
-    check(draft.receiveVoice(tasks, afterCapture: .saveAutomatically, now: now) == nil,
-          "A draft changed while listening also prevents automatic saving")
-    check(draft.captureText == "Keep this typed draft tomorrow" && draft.spokenTasks.map(\.id) == tasks.map(\.id)
-          && draft.captureListID == inboxID, "Review preserves typed text, its destination, and all heard tasks")
-    guard case .savedSeveral(_, _, nil) = draft.addCapture() else { preconditionFailure("Explicit Add saves reviewed voice tasks") }
+    draft.spokenTasks = tasks
+    guard case .savedSeveral(_, _, nil) = draft.addCapture() else { preconditionFailure("Add saves the rows waiting") }
     check(draft.captureText == "Keep this typed draft tomorrow" && draft.spokenTasks.isEmpty,
-          "Adding the reviewed voice tasks leaves the original typed draft to continue editing")
-    check(draft.receiveVoice([], afterCapture: .saveAutomatically) == nil && draft.captureText == "Keep this typed draft tomorrow",
-          "Empty delivery cannot save or clear typed work")
+          "Adding the rows waiting leaves the typed draft to continue editing")
 
     try runVoiceSaveFailureChecks(settings: settings)
 }
@@ -119,10 +107,11 @@ private func runVoiceSaveFailureChecks(settings: AppSettings) throws {
             let tasks = (0..<count).map { index in
                 SpokenTask(snapshot: CaptureSnapshot(title: "Failure task \(index)"))
             }
-            let outcome = draft.receiveVoice(tasks, afterCapture: .saveAutomatically)
+            draft.spokenTasks = tasks
+            let outcome = draft.addSpokenTasks()
             if failureIndex == 0 {
                 guard case let .failed(notice) = outcome else { preconditionFailure("Complete save failure is reported") }
-                check(notice.failed && notice.text.contains("Fixture save rejected"), "A failed automatic save explains manual recovery")
+                check(notice.failed && notice.text.contains("Fixture save rejected"), "A failed save explains manual recovery")
             } else {
                 guard case let .savedSeveral(saved, _, failure) = outcome else { preconditionFailure("Partial save returns successes and error") }
                 check(saved.count == failureIndex && failure?.failed == true, "Partial success has normal feedback and an error")

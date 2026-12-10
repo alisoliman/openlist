@@ -15,12 +15,10 @@ struct QuickCaptureView: View {
     @Query(filter: #Predicate<Block> { $0.trashID == nil && $0.kindRaw == "task" }) private var tasks: [Block]
     @State private var draft: QuickCaptureDraft
     @State private var shown = false
-    let animatesPresentation: Bool
     let close: (QuickCapturePanel.Dismissal) -> Void
 
-    init(draft: QuickCaptureDraft, animatesPresentation: Bool = true, close: @escaping (QuickCapturePanel.Dismissal) -> Void) {
+    init(draft: QuickCaptureDraft, close: @escaping (QuickCapturePanel.Dismissal) -> Void) {
         _draft = State(initialValue: draft)
-        self.animatesPresentation = animatesPresentation
         self.close = close
     }
 
@@ -32,13 +30,10 @@ struct QuickCaptureView: View {
         let undo: (() -> Void)? = draft.canUndoCapture ? { draft.undoCapture() } : nil
         // The design's popIn, as the window's capture card plays it, at its
         // own speed whatever the Motion setting; with Reduce Motion it only fades.
-        let settled = shown || !style.slides || !animatesPresentation
+        let settled = shown || !style.slides
         VStack(spacing: 18) {
-            NXCaptureCard<QuickCaptureDraft>(draft: draft, notice: draft.notice, voice: draft.voice, managesVoiceLifecycle: false,
-                          onVoiceSave: { [weak draft, weak workbench = env.workbench, close] outcome in
-                              guard let draft, let workbench else { return }
-                              draft.complete(outcome, workbench: workbench, keepOpen: false, automatically: true, close: close)
-                          }, undoCapture: undo, add: { add(opening: $0) },
+            NXCaptureCard<QuickCaptureDraft>(draft: draft, notice: draft.notice, dictate: { dictate(.click) },
+                          undoCapture: undo, add: { add(opening: $0) },
                           quick: true, ringProgress: todayProgress, attachment: draft.attachedSource,
                           detach: { draft.detachPage() })
                 .padding(8)
@@ -49,7 +44,7 @@ struct QuickCaptureView: View {
         .frame(width: 680)
         // MacCapture springs in from 0.98, under 200 ms; with Reduce Motion it only fades.
         .scaleEffect(settled ? 1 : 0.98, anchor: .top)
-        .opacity(shown || !animatesPresentation ? 1 : 0)
+        .opacity(shown ? 1 : 0)
             // Room for the card's shadow in the transparent panel.
             .padding(EdgeInsets(top: 28, leading: 56, bottom: 88, trailing: 56))
             // A click on the shadow closes the card, as one on the backdrop
@@ -66,15 +61,10 @@ struct QuickCaptureView: View {
             .tint(style.controlTint)
             .animation(style.ease(140), value: draft.notice)
             .onAppear {
-                if animatesPresentation {
-                    withAnimation(style.slides ? .smooth(duration: 0.18) : NXMotion.fade) { shown = true }
-                } else { shown = true }
+                withAnimation(style.slides ? .smooth(duration: 0.18) : NXMotion.fade) { shown = true }
             }
             .onChange(of: draft.captureText) {
                 if draft.notice?.failed == true { draft.notice = nil }
-            }
-            .onChange(of: draft.voice.isActive) {
-                if draft.voice.isActive { draft.beginPresentation() }
             }
     }
 
@@ -86,10 +76,9 @@ struct QuickCaptureView: View {
 
     /// Whether the card took the key; one it didn't goes on to the field.
     private func handle(_ key: QuickCaptureKey, lists: [TaskList], labels: [TaskLabel]) -> Bool {
-        let voice = draft.voice
         // The token being typed has its suggestions: ↑ and ↓ move through
         // them, Tab and Return take one, and Escape puts them away.
-        if !voice.isActive, draft.spokenTasks.isEmpty, !draft.captureAssist.focusesNote,
+        if draft.spokenTasks.isEmpty, !draft.captureAssist.focusesNote,
            let completion = draft.captureCompletion() {
             switch key {
             case let .move(delta):
@@ -110,54 +99,46 @@ struct QuickCaptureView: View {
             return false
         // ⌥↩ opens the note line, and goes between it and the title.
         case .note:
-            guard !voice.isActive, draft.spokenTasks.isEmpty else { return false }
+            guard draft.spokenTasks.isEmpty else { return false }
             draft.captureAssist.writesNote = true
             draft.captureAssist.focusesNote.toggle()
             return true
         // More than one line copied: a task a line, as rows to add together,
         // or with ⇧, one line for the field.
         case let .paste(text, asOneLine):
-            guard !voice.isActive, !draft.captureAssist.focusesNote, CaptureLines.tasks(in: text) != nil else { return false }
+            guard !draft.captureAssist.focusesNote, CaptureLines.tasks(in: text) != nil else { return false }
             if !asOneLine { draft.takePasted(text) }
             return true
         default:
             break
         }
         switch key {
-        // While listening, Return is done speaking; while what was said is
-        // read, it skips Apple Intelligence.
         case let .add(opening):
-            if voice.isActive {
-                if voice.phase == .listening { voice.stop() } else { voice.skipReadingForReview() }
-            } else {
-                add(opening: opening)
-            }
+            add(opening: opening)
         // ⌥ on its own attaches the page in the browser, or takes it off.
         case .togglePage:
-            guard !voice.isActive else { return false }
             draft.toggleFrontPage()
         // The lit destination fades over the chip's 140ms, as in the main window.
         case let .step(delta): draft.cycleCaptureDestination(by: delta, among: lists.map(\.id))
         case .voice:
-            voice.toggle(for: draft, lists: lists, labels: labels) { [weak draft, weak workbench = env.workbench, close] outcome in
-                guard let draft, let workbench else { return }
-                draft.complete(outcome, workbench: workbench, keepOpen: false, automatically: true, close: close)
-            }
-        // Escape skips the reading, keeping what was said, or stops
-        // listening; otherwise it closes the card, its draft and the tasks
-        // heard kept for the next Quick Add, as a click away keeps them.
+            dictate(.key("⌥⌘R"))
+        // Escape closes the card, its draft and the rows pasted kept for
+        // the next Quick Add, as a click away keeps them.
         case .close:
-            if voice.phase == .understanding {
-                voice.skipReadingForReview()
-            } else if voice.isActive {
-                voice.cancel()
-            } else {
-                close(draft.hasCaptureDraft ? .dismissed : .finished)
-            }
+            close(draft.hasCaptureDraft ? .dismissed : .finished)
         case .move, .note, .paste:
             break
         }
         return true
+    }
+
+    /// The mic and ⌥⌘R: the card makes way for the voice card and pill
+    /// (MacVoice), which file where it was aimed; what's typed waits for
+    /// the next Quick Add.
+    private func dictate(_ trigger: NXVoiceDraft.Trigger) {
+        let destination = NXVoiceDraft.Destination(listID: draft.captureListID, forToday: draft.captureForToday)
+        close(draft.hasCaptureDraft ? .dismissed : .finished)
+        VoicePanel.shared.start(trigger, destination: destination)
     }
 
     /// The window's capture's Return, from the same `addCapture`: tokens
@@ -180,7 +161,7 @@ struct QuickCaptureView: View {
 }
 
 extension QuickCaptureDraft {
-    func complete(_ outcome: NXCaptureOutcome, workbench: Workbench, keepOpen: Bool, automatically: Bool = false,
+    func complete(_ outcome: NXCaptureOutcome, workbench: Workbench, keepOpen: Bool,
                   close: @escaping (QuickCapturePanel.Dismissal) -> Void) {
         let block: Block, opened: [UUID]
         switch outcome {
@@ -208,8 +189,6 @@ extension QuickCaptureDraft {
                 + (lists.count == 1 ? store.list(id: blocks[0].listID)?.displayTitle ?? "Inbox" : "\(lists.count) lists")
             if let failure {
                 show(failure)
-            } else if automatically, !keepOpen, !hasCaptureDraft {
-                show(NXCaptureNotice(text: added), closing: { close(.finished) })
             } else if keepOpen || hasCaptureDraft {
                 show(NXCaptureNotice(text: added))
             } else {
@@ -233,7 +212,7 @@ extension QuickCaptureDraft {
     }
 
     /// Shows a failure until the text changes, and what was added for two seconds.
-    func show(_ notice: NXCaptureNotice, closing: (() -> Void)? = nil) {
+    func show(_ notice: NXCaptureNotice) {
         noticeTask?.cancel()
         noticeTask = nil
         self.notice = notice
@@ -241,14 +220,12 @@ extension QuickCaptureDraft {
         AccessibilityNotification.Announcement(notice.text).post()
         guard !notice.failed else { return }
         let revision = noticeRevision
-        let generation = voice.generation
         noticeTask = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .seconds(closing == nil ? 2 : 3)) }
+            do { try await Task.sleep(for: .seconds(2)) }
             catch { return }
-            guard let self, self.noticeRevision == revision, self.voice.generation == generation, !self.voice.isActive else { return }
+            guard let self, self.noticeRevision == revision else { return }
             self.noticeTask = nil
             self.notice = nil
-            if !self.hasCaptureDraft { closing?() }
         }
     }
 }
@@ -281,8 +258,6 @@ final class QuickCaptureDraft: NXCaptureDraft {
     @ObservationIgnored private weak var undoWorkbench: Workbench?
     private var undoBatch: Int?
     private var captureUndoLabel: String?
-    /// Quick Add's own voice capture.
-    let voice = VoiceCapture()
     /// The Today widget asked for a task due today.
     private var dueToday = false
     /// The browser page attached to what Quick Add saves ("From Safari"),
@@ -353,7 +328,7 @@ final class QuickCaptureDraft: NXCaptureDraft {
     }
 
     var canUndoCapture: Bool {
-        guard notice != nil, !voice.isActive, let undoBatch, let undoWorkbench,
+        guard notice != nil, let undoBatch, let undoWorkbench,
               undoWorkbench.log.first?.batch == undoBatch else { return false }
         _ = undoWorkbench.canUndo
         return captureUndoManager?.canUndo == true && captureUndoManager?.undoActionName == captureUndoLabel
@@ -377,8 +352,6 @@ final class QuickCaptureDraft: NXCaptureDraft {
         pageGeneration += 1
         // A page attached to a draft that was added, or emptied, goes with it.
         if !hasCaptureDraft { attachedSource = nil }
-        voice.preserveForReview()
-        voice.applicationResignedActive()
     }
 
     private func invalidateFeedback() {
@@ -403,7 +376,6 @@ final class QuickCaptureDraft: NXCaptureDraft {
     /// Aims the draft where `request` asks, keeping its text: Inbox with no
     /// date when it names no list and doesn't ask for today.
     func apply(_ request: QuickCaptureRequest) {
-        guard !request.listens || !hasCaptureDraft else { return }
         let chosen = store.list(id: request.listID).flatMap { $0.isEffectivelyArchived ? nil : $0 }
         captureListID = chosen?.id ?? store.inboxList()?.id
         dueToday = request.dueToday

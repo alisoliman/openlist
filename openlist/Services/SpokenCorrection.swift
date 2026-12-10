@@ -11,8 +11,6 @@ import Foundation
 /// list, due Sunday the 28th").
 struct SpokenAmendment: Equatable {
     var schedule: ParsedSchedule?
-    /// The words the day was read from, for the task's `whenText`.
-    var whenWords: String?
     var deadline: Date?
     var listID: UUID?
     var priority: TaskPriority?
@@ -33,7 +31,6 @@ struct SpokenAmendment: Equatable {
             task.snapshot.isSomeday = schedule.isSomeday
             task.snapshot.isEvening = schedule.isEvening
             if let recurrence = schedule.recurrence { task.snapshot.recurrence = recurrence }
-            task.whenText = whenWords
         }
         if let deadline { task.snapshot.deadline = calendar.startOfDay(for: deadline) }
         if let listID { task.listID = listID }
@@ -58,7 +55,7 @@ enum SpokenCorrection: Equatable {
     case amend(SpokenAmendment)
 
     /// What was said, in order: the words that are tasks, and the
-    /// corrections between them. Words that are tasks run together, as said.
+    /// corrections between them. Sentences of tasks run together, a line each.
     enum Part: Equatable {
         case said(String)
         case correction(SpokenCorrection)
@@ -76,7 +73,7 @@ enum SpokenCorrection: Equatable {
                 case let .said(words):
                     guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
                     if case let .said(before)? = parts.last {
-                        parts[parts.count - 1] = .said(before + " " + words.trimmingCharacters(in: .whitespaces))
+                        parts[parts.count - 1] = .said(before + "\n" + words.trimmingCharacters(in: .whitespaces))
                     } else {
                         parts.append(.said(words.trimmingCharacters(in: .whitespaces)))
                     }
@@ -160,10 +157,7 @@ enum SpokenCorrection: Equatable {
         // "to Friday", "for tomorrow": the day it's moved to.
         rest = SpokenText.replacing(#"^\s*(?:to|for|until|till|on)\s+"#, in: rest, with: "")
         let parse = CaptureParse(rest, parsesDates: true, reference: reference)
-        if let schedule = parse.schedule {
-            amendment.schedule = schedule
-            amendment.whenWords = parse.marks.filter { [.date, .time, .repeatRule].contains($0.kind) }.map(\.raw).joined(separator: " ")
-        }
+        amendment.schedule = parse.schedule
         var leftover = SpokenCapture.words(parse.title).filter { !ignorable.contains($0) }
         // A list named alone: "actually Home".
         if amendment.listID == nil, !leftover.isEmpty,
@@ -187,13 +181,11 @@ enum SpokenCorrection: Equatable {
 /// for the Travel list") applied to the task before them, and the words of
 /// the sentence still being said, which aren't read yet.
 struct SpokenReading {
-    struct Heard: Equatable {
+    struct Heard {
         /// The sentence the task was first heard in, which stays its own as
         /// more is said, so the card keeps its row.
         var key: Int
         var task: SpokenTask
-
-        static func == (lhs: Heard, rhs: Heard) -> Bool { lhs.key == rhs.key && lhs.task.line == rhs.task.line }
     }
 
     var tasks: [Heard] = []

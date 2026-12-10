@@ -13,39 +13,6 @@ struct SpokenTask: Identifiable {
     var snapshot: CaptureSnapshot
     /// A list the speaker named; nil files it where the capture is aimed.
     var listID: UUID?
-    /// The words its day, time and repeat were read from, for `line`.
-    var whenText: String?
-
-    /// The task as a capture line, to edit as typed text: its title, the
-    /// words its date was read from, then its labels, priority and estimate
-    /// as tokens, which the capture card tints and reads back the same way.
-    var line: String {
-        var parts = [snapshot.title]
-        if let whenText, !whenText.isEmpty { parts.append(whenText) }
-        parts += snapshot.labels.filter { !$0.contains(" ") }.map { "#" + $0 }
-        switch snapshot.priority {
-        case .high: parts.append("!high")
-        case .medium: parts.append("!med")
-        case .low: parts.append("!low")
-        case .none: break
-        }
-        let minutes = snapshot.estimateMinutes
-        if minutes > 0 { parts.append(minutes % 60 == 0 ? "~\(minutes / 60)h" : "~\(minutes)m") }
-        return parts.joined(separator: " ")
-    }
-}
-
-extension SpokenTask {
-    /// Whether `line`, typed into the capture field, saves this same task.
-    /// The capture puts a single heard task there, to edit before Add; one
-    /// that wouldn't read back the same (a title holding a date's words, or
-    /// dates the capture isn't reading) stays a row instead.
-    func fitsField(parsesDates: Bool, reference: Date) -> Bool {
-        let back = CaptureParse(line, parsesDates: parsesDates, reference: reference).snapshot()
-        return back.title == snapshot.title && back.date == snapshot.date && back.includesTime == snapshot.includesTime
-            && back.recurrence == snapshot.recurrence && Set(back.labels) == Set(snapshot.labels)
-            && back.priority == snapshot.priority && back.estimateMinutes == snapshot.estimateMinutes
-    }
 }
 
 extension SpokenTask {
@@ -173,8 +140,7 @@ enum SpokenCapture {
             isFlagged: cues.priority != nil || parse.isFlagged,
             deadline: deadline.map { Calendar.current.startOfDay(for: $0) },
             source: .voice)
-        return SpokenTask(snapshot: snapshot, listID: cues.listID,
-                          whenText: whenWords.isEmpty ? nil : whenWords.joined(separator: " "))
+        return SpokenTask(snapshot: snapshot, listID: cues.listID)
     }
 
     /// A model's title without the day and time it was asked to leave out

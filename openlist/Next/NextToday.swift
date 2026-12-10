@@ -962,7 +962,7 @@ private struct NXTodayComposer: View {
             .font(.system(size: NXType.row))
             .foregroundStyle(NX.ink)
             .accessibilityLabel(placeholder.replacingOccurrences(of: "…", with: ""))
-            Button { workbench.openCapture(forToday: true, listens: true) } label: {
+            Button { env.presentVoiceCapture() } label: {
                 Image(systemName: "mic").font(.system(size: NXGlyph.bar))
             }
             .buttonStyle(NXIconButtonStyle(size: 40, radius: 20))

@@ -29,32 +29,16 @@ func runVoiceAdjudicationChecks() async {
     let vocabulary = SpokenCapture.Vocabulary()
     let voice = VoiceCapture()
     var delivered: [String] = []
-    var mode: AppSettings.AfterVoiceCapture?
     func listen(_ text: String) {
         voice.onHeard = { tasks in
             delivered += tasks.map { $0.snapshot.title }
-            mode = voice.completionMode
         }
         voice.start(.fixture(text), vocabulary: vocabulary, afterCapture: .saveAutomatically)
     }
-    listen("Keep completed speech")
-    voice.stop()
-    voice.applicationResignedActive()
-    await settle()
-    expect(delivered == ["Keep completed speech"] && mode == .saveAutomatically,
-           "3: app deactivation preserves an intentional stop and queued understanding")
-    delivered = []
-    listen("Keep interrupted speech")
-    voice.applicationResignedActive()
-    await settle()
-    expect(delivered == ["Keep interrupted speech"] && mode == .reviewBeforeSaving && !voice.isActive,
-           "3: app switching stops listening and retains words for review instead of background recording")
-    delivered = []
     listen("Cancel this speech")
     let staleStop = voice.listener.onStop
     voice.stop()
     voice.cancel()
-    voice.applicationResignedActive()
     staleStop?("Late cancelled speech")
     await settle()
     expect(delivered.isEmpty && voice.phase == .idle, "3: explicit cancel still invalidates pending and late results")

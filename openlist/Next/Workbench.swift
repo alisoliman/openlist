@@ -266,14 +266,12 @@ final class Workbench {
     var captureLabelID: UUID?
     /// Why Return couldn't add the capture, on its card until the text changes.
     var captureNotice: NXCaptureNotice?
-    /// Tasks heard by voice on the capture card, or pasted as lines, which Return adds.
+    /// Tasks pasted as lines on the capture card, which Return adds.
     var spokenTasks: [SpokenTask] = []
     /// The note written under the capture's task.
     var captureNote = ""
     /// The capture's note line, the words it keeps as text, and its suggestions.
     var captureAssist = CaptureAssist()
-    /// The capture card's voice capture.
-    let voice = VoiceCapture()
     var paletteQuery = ""
     var paletteIndex = 0
     var searchQuery = ""
