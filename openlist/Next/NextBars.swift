@@ -105,10 +105,15 @@ struct NXTray: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let message: TrayMessage
+    /// The Undo it showed while it was the tray, kept as it leaves, so it
+    /// fades as it was rather than redrawn narrower without it.
+    @State private var undid = false
 
     var body: some View {
         let workbench = env.workbench
-        let undoes = message.undoable && workbench.canUndo
+        let current = workbench.tray?.id == message.id
+        let live = message.undoable && workbench.canUndo
+        let undoes = current ? live : undid
         HStack(spacing: 14) {
             NXWidthCap(460) {
                 Text(message.text)
@@ -146,6 +151,8 @@ struct NXTray: View {
         .onHover { workbench.holdTray($0) }
         // Replaced by the selection bar under the pointer, it hears no exit.
         .onDisappear { workbench.holdTray(false) }
+        .onAppear { undid = live }
+        .onChange(of: live) { _, now in if current { undid = now } }
         .environment(\.colorScheme, .dark)
         // Outside the dark scheme, so the surface follows the window's appearance.
         .background(NX.inverse, in: Capsule())

@@ -185,6 +185,17 @@ check(timed.deadline == calendar.startOfDay(for: now) && workbench.tray?.text ==
 undoManager.undo()
 spin(0.05)
 check(timed.deadline == nil && workbench.tray == nil, "and its Undo, the toast going with it")
+// Two Undos in turn: the first takes its own toast, the second, whose toast
+// has gone, says what it took rather than clear another's.
+workbench.separateUndoStep()
+workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
+workbench.separateUndoStep()
+workbench.setDeadline([timed.id], to: now)
+undoManager.undo()
+undoManager.undo()
+spin(0.05)
+check(timed.deadline == nil && calendar.isDateInToday(timed.dueDate!) && workbench.tray?.text.hasPrefix("Undid") == true,
+      "an Undo takes only the toast of the change it undoes")
 
 // MARK: - The date panel's keys
 

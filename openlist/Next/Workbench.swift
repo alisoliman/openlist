@@ -32,6 +32,9 @@ struct TrayMessage: Identifiable, Equatable {
     /// How long it stays, when not the Undo window's: the date panel's
     /// toast stays 4 seconds.
     var dwell: Double? = nil
+    /// The log batch of the change it offers to undo, so that change's
+    /// Undo, and no other, takes it away.
+    var batch: Int? = nil
 }
 
 /// One row of the session's change log shown under Activity › Changes.
@@ -773,8 +776,9 @@ final class Workbench {
     // MARK: Tray
 
     func showTray(_ text: String, icon: String, tone: TrayTone = .neutral, undoable: Bool = false,
-                  destination: TrayDestination? = nil, dwell: Double? = nil) {
-        let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell)
+                  destination: TrayDestination? = nil, dwell: Double? = nil, batch: Int? = nil) {
+        let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination,
+                                  dwell: dwell, batch: batch)
         withAnimation(NXMotion.state(style)) { tray = message }
         trayTask?.cancel()
         guard !trayHeld else { return }
@@ -842,7 +846,8 @@ final class Workbench {
         mark.owner = owner
         if undoable { attach(mark, restores: false, using: manager) }
         if showsTray {
-            showTray(trayText ?? label, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell)
+            showTray(trayText ?? label, icon: icon, tone: tone, undoable: undoable, destination: destination, dwell: dwell,
+                     batch: mark.batch)
         } else if undoable, tray?.undoable == true {
             // The tray still up would take this back, not its own change.
             withAnimation(style.ease(200)) { tray?.undoable = false }
@@ -1040,17 +1045,12 @@ final class Workbench {
         // What came back takes the restored tint, as a new row takes the fresh one.
         markRestored(Array(mark.covers))
         // A 2030 toast (the date panel's move, the Inbox's filing: its own
-        // dwell, with Undo) goes with the change it offered to undo, as the
-        // prototypes' do, whichever Undo took it back: its button, ⌘Z in a
-        // field or Edit ▸ Undo. Any other change says what Undo took.
-        if let tray, tray.undoable, tray.dwell != nil {
-            // Once Undo has put everything back and the tray has drawn
-            // without its Undo: dismissed in the middle of the step, its
-            // fade could stall on screen as the step changed what it reads.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.tray?.id == tray.id else { return }
-                self.dismissTray()
-            }
+        // dwell, with Undo) goes with the change it offered to undo, and only
+        // that change, as the prototypes' do, whichever Undo took it back:
+        // its button, ⌘Z in a field or Edit ▸ Undo. Any other change says
+        // what Undo took.
+        if let tray, tray.undoable, tray.dwell != nil, tray.batch == mark.batch {
+            dismissTray()
         } else {
             showTray("Undid — \(mark.label)", icon: "arrow.uturn.backward", tone: .neutral)
         }
