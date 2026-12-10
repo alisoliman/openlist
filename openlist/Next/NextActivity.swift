@@ -136,6 +136,8 @@ struct NXChangesSheet: View {
                         Button("Close") { dismiss() }
                             .keyboardShortcut(.cancelAction)
                             .opacity(0)
+                            // Out of Full Keyboard Access's Tab ring, as out of sight.
+                            .focusable(false)
                             .accessibilityHidden(true)
                     }
             }
