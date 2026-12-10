@@ -18,16 +18,17 @@ struct ListAppearancePicker: View {
     var body: some View {
         let style = env.workbench.style
         let glyph = list.glyph
-        let symbol = ListIcon.symbols.contains(glyph) ? glyph : nil
+        // A symbol from elsewhere draws as itself, so the ring isn't marked.
+        let ringed = !ListIcon.isSymbolName(glyph)
         VStack(alignment: .leading, spacing: 10) {
             NXCapsTitle(text: "Icon")
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 4), count: 11), spacing: 4) {
                 // The ring, which every list wears until a symbol is picked.
-                cell(isOn: symbol == nil, label: "Ring") {
+                cell(isOn: ringed, label: ListIcon.title(for: ListIcon.ring)) {
                     NXProgressRing(progress: library.progress(of: list.id), color: list.nxColor, size: 16)
                 } pick: { env.workbench.setAppearance(icon: ListIcon.ring, for: list) }
                 ForEach(ListIcon.symbols, id: \.self) { name in
-                    cell(isOn: symbol == name, label: name) {
+                    cell(isOn: glyph == name, label: ListIcon.title(for: name)) {
                         Image(systemName: name).font(.system(size: NXGlyph.row, weight: .medium)).foregroundStyle(list.nxColor)
                     } pick: { env.workbench.setAppearance(icon: name, for: list) }
                 }
@@ -53,8 +54,9 @@ struct ListAppearancePicker: View {
             .padding(.horizontal, -5)
         }
         .padding(14)
-        // The eleven icons' width, which the colours share.
-        .frame(width: 396)
+        // The eleven icons' width (11 × 30 + 10 × 4) inside the padding,
+        // which the colours share.
+        .frame(width: 398)
         .presentationBackground(NX.card)
         .tint(style.controlTint)
         // Presented from the list's header, outside the Next shell's style.
@@ -74,8 +76,8 @@ struct ListAppearancePicker: View {
         }
         .buttonStyle(NXHoverButtonStyle(hover: isOn ? NX.ink(0.16) : NX.hoverFill,
                                         rest: isOn ? NX.chosenFill : .clear, radius: 7, padding: EdgeInsets()))
-        .help(label == "Ring" ? "Ring" : label)
-        .accessibilityLabel(label == "Ring" ? "Ring" : label)
+        .help(label)
+        .accessibilityLabel(label)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -94,7 +96,7 @@ struct ListAppearanceTile<Tile: View>: View {
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.05), radius: 12, padding: EdgeInsets()))
             .help("Icon & Colour")
             .accessibilityLabel("Icon & Colour")
-            .accessibilityValue(list.glyph)
+            .accessibilityValue(ListIcon.title(for: list.glyph))
             .popover(isPresented: $isPresented, arrowEdge: .bottom) {
                 ListAppearancePicker(list: list).environment(env)
             }

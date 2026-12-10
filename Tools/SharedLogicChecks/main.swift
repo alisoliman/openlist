@@ -909,6 +909,12 @@ do {
     check(ListIcon.symbols.count == 10 && Set(ListIcon.symbols).count == 10 && ListIcon.symbols.allSatisfy(ListIcon.isSymbolName),
           "Icon & Colour offers ten different symbols, each one drawn as itself")
     check(!ListIcon.isSymbolName(ListIcon.ring), "and the ring, which an emoji stands for, as it isn't drawn")
+    check(Set(ListIcon.symbols.map(ListIcon.title(for:))).count == 10
+          && ListIcon.title(for: "chevron.left.forwardslash.chevron.right") == "Code" && ListIcon.title(for: "note.text") == "Note",
+          "Each symbol has a title in words, not its symbol name")
+    check(ListIcon.title(for: ListIcon.ring) == "Ring" && ListIcon.title(for: "🗻") == "Ring" && ListIcon.title(for: "") == "Ring"
+          && ListIcon.title(for: "star.fill") == "Star",
+          "Anything drawn as the ring is the Ring; another symbol goes by its first word")
 }
 
 // MARK: - Compact wording

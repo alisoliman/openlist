@@ -92,11 +92,13 @@ extension Workbench {
         snap(label, icon: archived ? "archivebox" : "tray.and.arrow.up", tone: .neutral, ids: [id])
     }
 
-    /// Icon & Colour…: the emoji or colour a list shows, each pick one change.
+    /// Icon & Colour…: the symbol or colour a list shows, each pick one
+    /// change. Any two icons drawn as the ring (an older emoji, the ring's
+    /// own) are the same icon, so picking the ring again changes nothing.
     func setAppearance(icon: String? = nil, accent: ListAccent? = nil, for list: TaskList) {
-        let changesIcon = icon != nil && icon != list.icon
-        let changesAccent = accent != nil && accent != list.accent
-        guard changesIcon || changesAccent else { return }
+        let icon = icon.flatMap { $0 != list.icon && (ListIcon.isSymbolName($0) || ListIcon.isSymbolName(list.icon)) ? $0 : nil }
+        let accent = accent == list.accent ? nil : accent
+        guard icon != nil || accent != nil else { return }
         let id = list.id
         let before = (icon: list.icon, accent: list.accent)
         let apply: @MainActor (Workbench, String?, ListAccent?) -> Void = { workbench, icon, accent in
@@ -104,11 +106,13 @@ extension Workbench {
             workbench.store.setAppearance(icon: icon, accent: accent, for: list)
         }
         apply(self, icon, accent)
-        let label = icon.map { "\(NXFormat.quoted(list.displayTitle)) icon → \(ListIcon.isSymbolName($0) ? "a symbol" : "its ring")" }
+        let label = icon.map { "\(NXFormat.quoted(list.displayTitle)) icon → \(ListIcon.title(for: $0))" }
             ?? "\(NXFormat.quoted(list.displayTitle)) colour → \(accent?.title ?? "")"
         registerUndo(label, undo: { apply($0, icon.map { _ in before.icon }, accent.map { _ in before.accent }) },
                      redo: { apply($0, icon, accent) })
-        snap(label, icon: icon == nil ? "paintpalette" : "face.smiling", tone: .accent, ids: [id])
+        // The symbol picked, or a circle for the ring, as the iPhone's toast.
+        let symbol = icon.map { ListIcon.isSymbolName($0) ? $0 : "circle" }
+        snap(label, icon: symbol ?? "paintpalette", tone: .accent, ids: [id])
     }
 }
 

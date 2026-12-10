@@ -22,6 +22,18 @@ nonisolated enum ListIcon {
     /// no longer drawn, the one a new list is given.
     static let ring = "📋"
 
+    /// The ten symbols' names in words, as PhoneListStyle titles them.
+    private static let titles = ["Folder", "Note", "Bolt", "Cloud", "Palette", "Key", "Code", "Hand", "Bell", "Flag"]
+
+    /// What VoiceOver and a tooltip call a list's icon: one of the ten
+    /// symbols by its title, another symbol (an older build's) by its first
+    /// word, and anything else, drawn as the ring, "Ring".
+    static func title(for icon: String) -> String {
+        if let index = symbols.firstIndex(of: icon) { return titles[index] }
+        guard isSymbolName(icon) else { return "Ring" }
+        return icon.split(separator: ".").first.map { $0.capitalized } ?? icon
+    }
+
     /// Whether a list icon names an SF Symbol rather than being an emoji.
     static func isSymbolName(_ icon: String) -> Bool {
         icon.allSatisfy { $0.isASCII } && (icon.contains(".") || icon.count > 2)
