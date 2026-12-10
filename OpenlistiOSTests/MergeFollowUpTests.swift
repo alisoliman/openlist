@@ -370,9 +370,10 @@ struct MergeFollowUpTests {
         #expect(tapIndex == tourIndex + 1)
         // Every open row is still there, in its order.
         #expect(ids.filter { open.contains($0) } == open)
-        // Done today but never the day's (the fixture's two): after the run.
+        // Every other task done today is on the page too, once, with no
+        // Done today fold to hold them.
         let done: [UUID] = agenda.doneToday.map { $0.id }.filter { $0 != tap.id }
-        #expect(Set(ids.suffix(done.count)) == Set(done))
+        #expect(!done.isEmpty && Set(done).isSubset(of: Set(ids)))
         #expect(Set(ids).count == ids.count)
     }
 }
