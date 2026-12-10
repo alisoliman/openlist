@@ -448,11 +448,8 @@ struct VoiceCaptureScreen: View {
             env.haptics.play(.error)
             return
         }
-        let steps = saved.steps
         let place = library.list(saved.tasks.first?.listID)?.displayTitle ?? "Inbox"
-        let text = saved.tasks.count == 1
-            ? (steps > 0 ? "Added a task and \(steps) \(steps == 1 ? "step" : "steps") to \(place)" : "Added to \(place)")
-            : "Added \(saved.tasks.count) tasks"
+        let text = SpokenOutline.addedText(tasks: saved.tasks.count, steps: saved.steps, notes: saved.notes, place: place)
         env.actions.reportCapture(saved.made, text: text)
         close(added: true)
     }
