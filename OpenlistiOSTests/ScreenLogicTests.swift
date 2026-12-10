@@ -488,7 +488,7 @@ struct ScreenLogicTests {
         let home = try #require(phone.list("Home"))
         let (inbox, due) = (task.listID, task.dueDate)
         let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: phone.env.now)))
-        #expect(phone.env.actions.file(task, to: home, due: tomorrow))
+        #expect(phone.env.actions.file(task, to: home, when: .day(tomorrow, calendar: calendar)))
         let filed = try #require(phone.task("Look into a standing desk for the study"))
         #expect(filed.listID == home.id)
         #expect(filed.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true)
@@ -504,10 +504,10 @@ struct ScreenLogicTests {
         let task = try #require(phone.task("Return the library books"))
         let inbox = task.listID
         let friday = TestClock.mockupNow.addingTimeInterval(2 * 86_400)
-        #expect(phone.env.actions.file(task, to: nil, due: friday))
+        #expect(phone.env.actions.file(task, to: nil, when: .day(friday, calendar: TestClock.calendar)))
         #expect(task.listID == inbox && task.dueDate != nil)
         #expect(phone.env.tray.message?.text == "“Return the library books” due Fri")
-        #expect(!phone.env.actions.file(task, to: nil, due: nil), "Nothing picked, nothing filed")
+        #expect(!phone.env.actions.file(task, to: nil, when: nil), "Nothing picked, nothing filed")
     }
 
     // MARK: Triage without a date
@@ -540,7 +540,7 @@ struct ScreenLogicTests {
         let overstory = try #require(phone.task("Finish The Overstory"))
         let reading = overstory.listID
         let tomorrow = TaskWhen.tomorrow(now: phone.env.now, calendar: phone.env.settings.calendar).date!
-        #expect(phone.env.actions.file(overstory, to: nil, due: tomorrow))
+        #expect(phone.env.actions.file(overstory, to: nil, when: .day(tomorrow, calendar: phone.env.settings.calendar)))
         session.finish(overstory.id)
         #expect(phone.env.tray.message?.text == "“Finish The Overstory” due tomorrow")
         #expect(overstory.listID == reading && overstory.dueDate.map { CompactText.dayOffset(from: phone.env.now, to: $0) } == 1)

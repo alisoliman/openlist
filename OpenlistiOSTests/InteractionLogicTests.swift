@@ -5,6 +5,7 @@
 
 import Foundation
 import CoreGraphics
+import UIKit
 import SwiftData
 import Testing
 @testable import OpenlistiOS
@@ -127,15 +128,27 @@ struct InteractionLogicTests {
         #expect(task.deadline == nil)
     }
 
-    /// The deadline's month: a tap on a day picks it, in any month paged
-    /// to; a tap on the day already chosen (which single selection reads as
-    /// letting it go) picks it again.
-    @Test func aDayTappedOnTheDeadlineCalendarPicksIt() {
-        let september30 = DateComponents(year: 2026, month: 9, day: 30)
+    /// The deadline's month, through its selection's delegate: a tap on a
+    /// day picks it, in any month paged to; a tap on the day already chosen
+    /// is let through (single selection would let it go) and picks it again,
+    /// still drawn chosen.
+    @Test func aDayTappedOnTheDeadlineCalendarPicksIt() throws {
+        let calendar = TestClock.calendar
+        var picked: [Date] = []
+        let september30 = try #require(calendar.date(from: DateComponents(year: 2026, month: 9, day: 30)))
+        let month = DeadlineCalendar(day: september30, calendar: calendar, tint: .black) { picked.append($0) }
+        let coordinator = month.makeCoordinator()
+        coordinator.selected = calendar.dateComponents([.year, .month, .day], from: september30)
+        let selection = UICalendarSelectionSingleDate(delegate: coordinator)
         let october30 = DateComponents(year: 2026, month: 10, day: 30)
-        #expect(DeadlineCalendar.picked(october30, chosen: september30) == october30, "The same day, a month on")
-        #expect(DeadlineCalendar.picked(nil, chosen: september30) == september30, "The chosen day tapped again")
-        #expect(DeadlineCalendar.picked(nil, chosen: nil) == nil)
+        #expect(coordinator.dateSelection(selection, canSelectDate: october30))
+        coordinator.dateSelection(selection, didSelectDate: october30)
+        #expect(picked.last == calendar.date(from: october30), "The same day's number, a month on")
+        // The chosen day tapped again: let go of, picked again, drawn chosen.
+        #expect(coordinator.dateSelection(selection, canSelectDate: october30))
+        coordinator.dateSelection(selection, didSelectDate: nil)
+        #expect(picked.count == 2 && picked.last == calendar.date(from: october30))
+        #expect(selection.selectedDate?.day == 30 && selection.selectedDate?.month == 10)
     }
 
     /// Triage's Tonight is the evening itself, not 18:00.
@@ -143,7 +156,7 @@ struct InteractionLogicTests {
         let phone = try TestPhone(seeded: true)
         let task = try #require(phone.task("Start Piranesi"))
         let today = TestClock.calendar.startOfDay(for: phone.env.now)
-        #expect(phone.env.actions.file(task, to: nil, due: today, evening: true))
+        #expect(phone.env.actions.file(task, to: nil, when: .evening(of: today, calendar: TestClock.calendar)))
         #expect(task.isEvening)
         #expect(!task.includesTime)
         #expect(phone.env.tray.message?.text.hasSuffix("for tonight") == true)

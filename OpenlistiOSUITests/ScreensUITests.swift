@@ -317,6 +317,7 @@ final class ScreensUITests: XCTestCase {
         let due = app.buttons["capture.dueDate"]
         XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "None")
+        XCTAssertFalse(due.isSelected, "In the Inbox, no day to show")
         app.type("Book a haircut", into: app.textViews["capture.field"])
         due.tap()
         for tile in ["today", "tonight", "tomorrow", "someday"] {
@@ -326,6 +327,7 @@ final class ScreensUITests: XCTestCase {
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "Tomorrow")
+        XCTAssertTrue(due.isSelected, "Lit with a day to show")
         // "none" typed in the panel takes the picked day back off.
         due.tap()
         let typed = app.textFields["dateSheet.field"]
@@ -334,6 +336,7 @@ final class ScreensUITests: XCTestCase {
         typed.typeText("none\n")
         XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "None")
+        XCTAssertFalse(due.isSelected, "Not lit once the day is cleared")
         due.tap()
         XCTAssertTrue(typed.waitForExistence(timeout: 5))
         typed.tap()

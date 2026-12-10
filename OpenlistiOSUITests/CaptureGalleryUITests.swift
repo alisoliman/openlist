@@ -399,6 +399,15 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app, settle: 1)
     }
 
+    /// The Deadline page with today chosen: the ring's ink behind today's
+    /// figures, legible in dark and with Increase Contrast.
+    func test47_deadline_today() {
+        let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
+        app.buttons["detail.deadline"].tap()
+        expect(app.deadlineCalendar, "The Deadline page")
+        snap(app, settle: 1)
+    }
+
     /// The morning card (`PhoneMorning`).
     func test39_morning_card() {
         let app = open("today", environment: ["OpenlistMorning": "1"], screen: "screen.today")
@@ -458,7 +467,7 @@ final class CaptureGalleryUITests: XCTestCase {
         let month = app.deadlineCalendar
         expect(month, "The Deadline page")
         Thread.sleep(forTimeInterval: 1)
-        month.buttons["Next Month"].tap()
+        month.swipeLeft()
         Thread.sleep(forTimeInterval: 0.8)
         month.buttons.matching(NSPredicate(format: "label CONTAINS %@", XCUIApplication.fixtureMonthDay(month: 10, day: 30)))
             .firstMatch.tap()

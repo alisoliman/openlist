@@ -174,20 +174,28 @@ final class TaskDueMenuUITests: XCTestCase {
         let month = app.deadlineCalendar
         XCTAssertTrue(month.waitForExistence(timeout: 5), "It opens on the Deadline's page")
         snapshot(app, "task-deadline-page")
-        // The same day's number a month on, tapped, sets it and closes.
-        let next = month.buttons["Next Month"]
-        XCTAssertTrue(next.waitForExistence(timeout: 5))
-        next.tap()
-        let day = month.buttons.matching(NSPredicate(format: "label CONTAINS %@",
-                                                     XCUIApplication.fixtureMonthDay(month: 10, day: 30))).firstMatch
-        XCTAssertTrue(day.waitForExistence(timeout: 5))
-        day.tap()
+        // The same day's number a month on (paged with a swipe, in any
+        // language), tapped, sets it and closes.
+        month.swipeLeft()
+        let october30 = month.buttons.matching(NSPredicate(format: "label CONTAINS %@",
+                                                           XCUIApplication.fixtureMonthDay(month: 10, day: 30))).firstMatch
+        XCTAssertTrue(october30.waitForExistence(timeout: 5))
+        october30.tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "A day in the month paged to sets the deadline")
         let deadline = app.buttons["detail.deadline"]
         XCTAssertTrue(deadline.waitForExistence(timeout: 5))
-        XCTAssertTrue(deadline.label.contains("30") && deadline.label.contains("Oct"), deadline.label)
+        let due = XCUIApplication.fixtureDeadlineDay(month: 10, day: 30)
+        XCTAssertTrue(deadline.label.contains(due), "\(deadline.label) names \(due)")
 
-        // The deadline's chip opens on its page too, where it can go.
+        // The deadline's chip opens on its page, its day chosen: that day
+        // tapped again keeps it, and the sheet closes.
+        deadline.tap()
+        XCTAssertTrue(october30.waitForExistence(timeout: 5))
+        october30.tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The chosen day, tapped again, sets it")
+        XCTAssertTrue(deadline.label.contains(due))
+
+        // There too it can go.
         deadline.tap()
         let none = app.buttons["dateSheet.clearDeadline"]
         XCTAssertTrue(none.waitForExistence(timeout: 5))

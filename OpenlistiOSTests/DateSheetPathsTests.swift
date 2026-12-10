@@ -177,6 +177,26 @@ struct DateSheetPathsTests {
         #expect(CaptureDueDate(.unscheduled, calendar: TestClock.calendar) == .cleared)
     }
 
+    /// Capture keeps an evening's own time ("tonight 8pm"), and its date
+    /// button is lit, with Clear date, only while there's a day or Someday.
+    @Test func captureKeepsTonightsTimeAndShowsItsDate() throws {
+        let calendar = TestClock.calendar
+        let now = TestClock.mockupNow
+        let eight = try #require(calendar.date(bySettingHour: 20, minute: 0, second: 0, of: now))
+        let picked = CaptureDueDate(TaskWhen(date: eight, includesTime: true, isEvening: true), calendar: calendar)
+        #expect(picked == .eveningAt(eight))
+        let parse = CaptureParse("Call home", reference: now)
+        let snapshot = picked.snapshot(parse, defaultDay: nil, calendar: calendar)
+        #expect(snapshot.date == eight && snapshot.includesTime && snapshot.isEvening)
+        #expect(CaptureScreen.showsDate(snapshot))
+        #expect(!CaptureScreen.showsDate(CaptureDueDate.cleared.snapshot(parse, defaultDay: now, calendar: calendar)),
+                "Cleared, it isn't lit")
+        #expect(CaptureScreen.showsDate(CaptureDueDate.automatic.snapshot(parse, defaultDay: now, calendar: calendar)),
+                "Today's default is a day to show")
+        #expect(!CaptureScreen.showsDate(CaptureDueDate.automatic.snapshot(parse, defaultDay: nil, calendar: calendar)))
+        #expect(CaptureScreen.showsDate(CaptureDueDate.someday.snapshot(parse, defaultDay: nil, calendar: calendar)))
+    }
+
     /// The task page's date chip's Clear date: no day, with Undo.
     @Test func theDateChipsClearDateTakesTheDayOff() throws {
         let phone = try TestPhone(seeded: true)
@@ -187,6 +207,20 @@ struct DateSheetPathsTests {
         #expect(phone.env.tray.message?.text == "Date cleared")
         phone.env.tray.performAction()
         #expect(task.dueDate == due)
+    }
+
+    /// A task picked for Today without a day of its own shows "Today" on its
+    /// chip, so Clear date is offered there too, and takes the pick off.
+    @Test func clearDateTakesOffATodayPick() throws {
+        let phone = try TestPhone(seeded: true)
+        let calendar = phone.env.settings.calendar
+        let now = phone.env.now
+        let task = try #require(phone.task("Start Piranesi"))
+        task.selectedForDay = calendar.startOfDay(for: now)
+        #expect(TaskPropertyChips.dateLabel(for: task, now: now, calendar: calendar) == "Today")
+        TaskPropertyChips.clearDate(task, actions: phone.env.actions)
+        #expect(task.selectedForDay == nil && task.dueDate == nil)
+        #expect(TaskPropertyChips.dateLabel(for: task, now: now, calendar: calendar) == nil)
     }
 
     // MARK: Filing
@@ -266,6 +300,30 @@ struct DateSheetPathsTests {
         #expect(PhoneActions.filedWords(.tonight(now: now, calendar: calendar), now: now, calendar: calendar) == "for tonight")
         #expect(PhoneActions.filedWords(.day(tomorrow, calendar: calendar), now: now, calendar: calendar) == "due tomorrow")
         #expect(PhoneActions.filedWords(.someday, now: now, calendar: calendar) == "for someday")
+    }
+
+    /// "none" in Filing's sheet takes a card's day off when it has one,
+    /// with Undo; with no day to take off, there's nothing to file.
+    @Test func filingWithNoneTakesTheDayOff() throws {
+        let phone = try TestPhone(seeded: true)
+        let calendar = phone.env.settings.calendar
+        let task = try #require(phone.task("Return the library books"))
+        #expect(!phone.env.actions.file(task, to: nil, when: .unscheduled), "No day to take off")
+        let friday = try #require(calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: phone.env.now)))
+        #expect(phone.env.actions.file(task, to: nil, when: .day(friday, calendar: calendar)))
+        #expect(phone.env.actions.file(task, to: nil, when: .unscheduled))
+        #expect(task.dueDate == nil && !task.isSomeday)
+        #expect(phone.env.tray.message?.text == "“Return the library books” with no date")
+        phone.env.tray.performAction()
+        #expect(task.dueDate.map { calendar.isDate($0, inSameDayAs: friday) } == true)
+        // Through Filing's card: the day comes off and the card waits aside.
+        TriageDecider(env: phone.env, mode: .inbox).file(task, as: TriageDraft(when: .unscheduled))
+        #expect(task.dueDate == nil && phone.env.triage.later.contains(task.id))
+        // Nil leaves the day as it is.
+        #expect(PhoneActions.filedWords(.unscheduled, now: phone.env.now, calendar: calendar) == "with no date")
+        let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: phone.env.now)))
+        #expect(PhoneActions.filedWords(.evening(of: yesterday, calendar: calendar), now: phone.env.now, calendar: calendar)
+                == "for yesterday evening")
     }
 
     /// Filing's Tonight files the evening itself, as the card shows it.
