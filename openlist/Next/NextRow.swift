@@ -168,7 +168,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         let selected = workbench.selection.contains(id)
         let fresh = workbench.fresh.contains(id)
         let entering = fresh && !entered && entrance != nil
-        let restored = workbench.restoredAll || workbench.restored.contains(id)
+        let restored = workbench.restored.contains(id)
         let freshChip = workbench.freshChip.contains(id)
 
         HStack(alignment: .top, spacing: 0) {

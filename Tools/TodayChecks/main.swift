@@ -146,6 +146,8 @@ check(model(flaggedOnly: true).lines.map(\.task.displayTitle) == ["Planned"], "F
 
 let timed = task("Timed", due: calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now)!, timed: true)
 let tomorrow = day(1, from: now)
+// Each a step of its own, as each event is in the app.
+workbench.separateUndoStep()
 workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
 check(calendar.isDate(timed.dueDate!, inSameDayAs: tomorrow) && timed.includesTime
       && calendar.component(.hour, from: timed.dueDate!) == 11, "moved to a day, a timed task keeps its time")
@@ -155,6 +157,13 @@ workbench.undoLast()
 check(calendar.isDateInToday(timed.dueDate!) && calendar.component(.hour, from: timed.dueDate!) == 11,
       "Undo puts the day back")
 check(workbench.tray == nil, "and the toast goes with it")
+check(workbench.restored == [timed.id], "only the row Undo brought back takes the restored tint")
+workbench.separateUndoStep()
+workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
+// ⌘Z with a field's text view first, or Edit ▸ Undo: the window's manager, not undoLast.
+undoManager.undo()
+check(calendar.isDateInToday(timed.dueDate!) && workbench.tray == nil,
+      "the toast goes with its move however Undo came, as the prototype's does")
 workbench.setWhen([dueToday.id], to: .day(tomorrow, hour: 15))
 check(dueToday.includesTime && calendar.component(.hour, from: dueToday.dueDate!) == 15, "a typed time sets the time")
 workbench.setWhen([dueToday.id], to: .someday)

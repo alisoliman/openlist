@@ -132,9 +132,6 @@ final class Workbench {
     var flying: Set<UUID> = []
     var fresh: Set<UUID> = []
     var restored: Set<UUID> = []
-    /// Every task row takes the restored tint, as the design's Undo marks
-    /// every task it puts back restored, not only those the step changed.
-    var restoredAll = false
     var freshChip: Set<UUID> = []
     var pulseTaskID: UUID?
     var pulseListID: UUID?
@@ -1040,8 +1037,17 @@ final class Workbench {
     private func unlog(_ mark: LogMark) {
         log.removeAll { $0.batch == mark.batch }
         noteLogWrite(mark)
-        markAllRestored()
-        showTray("Undid — \(mark.label)", icon: "arrow.uturn.backward", tone: .neutral)
+        // What came back takes the restored tint, as a new row takes the fresh one.
+        markRestored(Array(mark.covers))
+        // A 2030 toast (the date panel's move, the Inbox's filing: its own
+        // dwell, with Undo) goes with the change it offered to undo, as the
+        // prototypes' do, whichever Undo took it back: its button, ⌘Z in a
+        // field or Edit ▸ Undo. Any other change says what Undo took.
+        if let tray, tray.undoable, tray.dwell != nil {
+            dismissTray()
+        } else {
+            showTray("Undid — \(mark.label)", icon: "arrow.uturn.backward", tone: .neutral)
+        }
         undoRevision += 1
     }
 
@@ -1108,11 +1114,7 @@ final class Workbench {
         // A line still being written is one step of its own, so finish it.
         document?.commitLine()
         guard let undoManager, undoManager.canUndo else { return }
-        // The date panel's toast goes with the move it offered to undo, as
-        // the 2030 prototype's does.
-        let toast = tray?.dwell != nil && tray?.undoable == true
         undoManager.undo()
-        if toast { dismissTray() }
     }
 
     /// An `owner` becomes the entry's target in place of the workbench, as in `snap`.
@@ -1192,16 +1194,6 @@ final class Workbench {
     }
 
     func markRestored(_ ids: [UUID]) { flash(\.restored, ids, for: 900) }
-
-    /// The design's Undo: every task row on show takes the restored tint for
-    /// 900ms, done ones too, and none keeps the fresh one over it.
-    func markAllRestored() {
-        fresh = []
-        restoredAll = true
-        after(900, key: "restoredAll") { workbench in
-            withAnimation(workbench.style.ease(400)) { workbench.restoredAll = false }
-        }
-    }
 
     func pulse(list listID: UUID?) {
         guard let listID else { return }

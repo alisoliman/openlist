@@ -654,7 +654,7 @@ struct NXTodayRow: View {
         let open = workbench.datePanel?.anchor == NXDatePanelAnchor.row(id)
         let fresh = workbench.fresh.contains(id)
         let entering = fresh && !entered
-        let restored = workbench.restoredAll || workbench.restored.contains(id)
+        let restored = workbench.restored.contains(id)
         let done = task.isCompleted
         let hovered = isHovered
         let tools = (hovered || (focused && workbench.selection.isEmpty)) && !open
