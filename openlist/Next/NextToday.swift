@@ -38,7 +38,7 @@ struct NXTodayModel {
     var progress: (done: Int, total: Int) = (0, 0)
     /// Today's open tasks with no time, which the schedule offers to fit.
     var toPlan: [UUID] = []
-    /// Ids of late tasks still open, which ⋯ moves to today.
+    /// Ids of late tasks still open, which Task ▸ Move Late Tasks to Today moves.
     var late: [UUID] = []
 
     var rowIDs: [UUID] { (lines + tonight).map(\.id) }

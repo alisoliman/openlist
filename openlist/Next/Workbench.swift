@@ -375,16 +375,6 @@ final class Workbench {
         noteWritingRequest = id
     }
 
-    /// Space: shows the focused task's details beside the screen, or hides
-    /// them again, as Quick Look does in Finder.
-    func toggleDetails(_ id: UUID) {
-        if navigator.openTaskID == id {
-            navigator.closeTask()
-        } else {
-            inspect(id)
-        }
-    }
-
     /// View ▸ Hide Sidebar, kept on this Mac. The shell also folds the
     /// sidebar away while a narrow window shows the inspector; either one
     /// hides it.
