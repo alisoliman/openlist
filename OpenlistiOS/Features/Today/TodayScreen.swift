@@ -421,8 +421,12 @@ private struct MorningTravel: ViewModifier {
     let namespace: Namespace.ID
     let isOn: Bool
 
+    /// Always a source: off its travel, under an ID of its own, which no
+    /// other view takes geometry from, so it's laid out freely. (As a
+    /// geometry-taking view with nothing to match, it stayed where it had
+    /// been: a gap the dragged + opened didn't push the rows under it.)
     func body(content: Content) -> some View {
         content.matchedGeometryEffect(id: isOn ? AnyHashable(id) : AnyHashable("row-\(id)"), in: namespace,
-                                      properties: .position, anchor: .leading, isSource: isOn)
+                                      properties: .position, anchor: .leading, isSource: true)
     }
 }
