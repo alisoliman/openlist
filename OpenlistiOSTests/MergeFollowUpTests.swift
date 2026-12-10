@@ -36,6 +36,46 @@ struct MergeFollowUpTests {
         }
     }
 
+    /// A held row lifts only over the page: not under a sheet, a cover, the
+    /// date sheet, Voice, the lift's list picker or Search, where it
+    /// couldn't be seen or put down.
+    @Test func aRowLiftsOnlyOverThePage() {
+        let id = UUID()
+        #expect(PhoneNavigator().canLift)
+        let over: [(String, (PhoneNavigator) -> Void)] = [
+            ("a sheet", { $0.sheet = .settings }),
+            ("a cover", { $0.cover = .working }),
+            ("the date sheet", { $0.dateSheet = DateSheetRequest(ids: [id]) }),
+            ("Voice", { $0.voice = CaptureRequest() }),
+            ("the list picker", { $0.liftMovesTaskID = id }),
+            ("Search", { $0.search = SearchRequest() }),
+        ]
+        for (name, raise) in over {
+            let navigator = PhoneNavigator()
+            raise(navigator)
+            #expect(!navigator.canLift, "No lift under \(name)")
+        }
+    }
+
+    /// Landing on Find from Settings › Labels closes Settings, its stack
+    /// too, and each landing, the same label again included, says so, for
+    /// the Find page on that query to start over.
+    @Test func landingOnFindLeavesSettingsAtItsRootAndStartsFindOver() {
+        let navigator = PhoneNavigator()
+        navigator.sheet = .settings
+        navigator.settingsPath = [.activity]
+        navigator.show(.find("#travel"))
+        #expect(navigator.sheet == nil && navigator.settingsPath.isEmpty, "Settings opens at its root next time")
+        let first = navigator.findArrival
+        #expect(first.query == "#travel")
+        navigator.sheet = .settings
+        navigator.show(.find("#travel"))
+        #expect(navigator.findArrival.query == "#travel" && navigator.findArrival != first, "The same label again")
+        navigator.settingsPath = [.activity]
+        navigator.dismissModals()
+        #expect(navigator.settingsPath.isEmpty)
+    }
+
     /// Voice, Search and the date sheet open only over the page: not over
     /// the date sheet, Voice or the lifted row's list picker, which present
     /// from the root as they do.
@@ -362,6 +402,45 @@ struct MergeFollowUpTests {
         #expect(SearchResults.labels(matching: "work", in: [deepWork]).map(\.name) == ["deep work"], "A whole word of it")
         #expect(SearchResults.labels(matching: "wor", in: [deepWork]).isEmpty)
         #expect(SearchResults.labels(matching: "#", in: library.labels).isEmpty)
+        // Bare words joined any way name the label whose words they are, in
+        // a row; accents, case and width aside, as every match.
+        for bare in ["deep-work", "deep_work", "Deep Work", "deep  work"] {
+            #expect(SearchResults.labels(matching: bare, in: [deepWork]).map(\.name) == ["deep work"], "\(bare)")
+        }
+        #expect(SearchResults.labels(matching: "work deep", in: [deepWork]).isEmpty, "In their order")
+        #expect(SearchResults.labels(matching: "deep-wor", in: [deepWork]).isEmpty, "Whole words")
+        let cafe = TaskLabel(name: "café")
+        for typed in ["cafe", "#cafe", "CAFÉ", "#Caf"] {
+            #expect(SearchResults.labels(matching: typed, in: [cafe]).map(\.name) == ["café"], "\(typed) finds café")
+        }
+        #expect(SearchResults.labels(matching: "café", in: [TaskLabel(name: "Cafe run")]).map(\.name) == ["Cafe run"])
+    }
+
+    /// Search's order of the lists is kept while the outline is as it was,
+    /// and worked out again when a task moves within it, not only when one
+    /// comes or goes; worked out once for an empty library too.
+    @Test func searchsOrderFollowsAReorder() throws {
+        let phone = try TestPhone(seeded: true)
+        let store = phone.store
+        let list = store.createList(title: "Order")
+        let first = store.appendBlock(kind: .task, text: "Alpha", to: DocumentContext(listID: list.id))
+        let second = store.appendBlock(kind: .task, text: "Beta", to: DocumentContext(listID: list.id))
+        store.save()
+        let order = SearchOrder()
+        var places = order.places(library: try library(phone), blocks: try blocks(phone))
+        #expect((places[first.id] ?? .max) < (places[second.id] ?? .max))
+        let key = SearchOrder.key(library: try library(phone), blocks: try blocks(phone))
+        #expect(SearchOrder.key(library: try library(phone), blocks: try blocks(phone)) == key, "Kept while nothing moves")
+        first.sortIndex = second.sortIndex + 1
+        store.save()
+        #expect(SearchOrder.key(library: try library(phone), blocks: try blocks(phone)) != key, "Same tasks, new order")
+        places = order.places(library: try library(phone), blocks: try blocks(phone))
+        #expect((places[second.id] ?? .max) < (places[first.id] ?? .max), "Worked out again")
+        second.parentID = first.id
+        store.save()
+        #expect(SearchOrder.key(library: try library(phone), blocks: try blocks(phone)) != key, "Reparented")
+        let empty = NextLibrary(lists: [], sections: [], labels: [], tasks: [])
+        #expect(SearchOrder().places(library: empty, blocks: []).isEmpty)
     }
 
     /// Find's Open chip, chip only: on its own every open task (the iPad's
@@ -381,14 +460,74 @@ struct MergeFollowUpTests {
         #expect(state.onlyOpen && state.filters == ["today"], "Open turns Done off")
         state = FindScreen.setting(.filter("done"), on: true, filters: state.filters, onlyOpen: state.onlyOpen)
         #expect(!state.onlyOpen && state.filters == ["today", "done"], "Done turns Open off")
-        state = FindScreen.setting(.filter("today"), on: false, filters: state.filters, onlyOpen: true)
-        #expect(state.onlyOpen && state.filters == ["done"], "Another chip leaves Open alone")
-        state = FindScreen.setting(.open, on: false, filters: ["done"], onlyOpen: true)
-        #expect(!state.onlyOpen && state.filters == ["done"])
+        state = FindScreen.setting(.filter("today"), on: false, filters: ["today"], onlyOpen: true)
+        #expect(state.onlyOpen && state.filters.isEmpty, "Another chip leaves Open alone")
+        state = FindScreen.setting(.filter("starred"), on: true, filters: [], onlyOpen: true)
+        #expect(state.onlyOpen && state.filters == ["starred"])
+        state = FindScreen.setting(.open, on: false, filters: ["starred"], onlyOpen: true)
+        #expect(!state.onlyOpen && state.filters == ["starred"])
         #expect(FindScreen.showsArchivedLists(tokens: [], filters: ["done"], text: ""))
         #expect(!FindScreen.showsArchivedLists(tokens: [], filters: ["done"], text: "tap"))
         #expect(!FindScreen.showsArchivedLists(tokens: ["#travel"], filters: ["done"], text: ""))
         #expect(!FindScreen.showsArchivedLists(tokens: [], filters: ["done", "today"], text: ""))
+    }
+
+    /// Open and a typed "done": the word wins, through Open and Done's rule,
+    /// whether a space has made it a chip or not; said twice, by the chip
+    /// and the text, it's still the done tasks only; No results offers no
+    /// done tasks to a query that has them; and the Done chip, however it's
+    /// set, takes a "done" left in the text out.
+    @Test func findsOpenGivesWayToDone() throws {
+        let phone = try TestPhone(seeded: true)
+        let library = try library(phone)
+        let language = library.findQuery
+        let pool = library.tasksInOutlineOrder(blocks: try blocks(phone))
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let doneTasks = pool.filter(\.isCompleted)
+        #expect(!doneTasks.isEmpty)
+        func results(_ query: String, onlyOpen: Bool = false) -> [Block] {
+            FindScreen.results(for: query, language: language, pool: pool, now: now, calendar: calendar, onlyOpen: onlyOpen)
+        }
+        #expect(FindScreen.asksForDone("done", language: language) && FindScreen.asksForDone("tap Done ", language: language))
+        #expect(!FindScreen.asksForDone("doneness", language: language))
+        // Typed with Open on, not yet a chip: the done tasks, not nothing.
+        #expect(Set(results("done", onlyOpen: true).map(\.id)) == Set(doneTasks.map(\.id)))
+        // A chip and the word: still the done tasks only.
+        #expect(results("done done").allSatisfy(\.isCompleted) && results("done done").count == doneTasks.count)
+        // No results offers none to a query that asks for them already.
+        for query in ["done", "done done", "zzqx done"] {
+            #expect(FindScreen.doneLeftOut(by: query, language: language, pool: pool, now: now, calendar: calendar) == 0,
+                    "\(query)")
+        }
+        // Done's chip and Open's take a "done" still in the text out.
+        var state = FindScreen.setting(.filter("done"), on: true, filters: [], onlyOpen: false, text: "done")
+        #expect(state.text.isEmpty && state.filters == ["done"])
+        state = FindScreen.setting(.open, on: true, filters: [], onlyOpen: false, text: "tap done")
+        #expect(state.onlyOpen && state.text == "tap")
+        state = FindScreen.setting(.filter("today"), on: true, filters: [], onlyOpen: false, text: "done")
+        #expect(state.text == "done", "Another chip leaves the text alone")
+        #expect(FindScreen.withoutDone("tap DONE ") == "tap " && FindScreen.withoutDone("doneness") == "doneness")
+    }
+
+    /// Open on its own with nothing open says so, not "No results for “”",
+    /// with the done tasks it leaves out and the way to them.
+    @Test func findsOpenWithNothingOpenSaysSo() throws {
+        let phone = try TestPhone(seeded: true)
+        let env = phone.env
+        let calendar = env.settings.calendar
+        let library = try library(phone)
+        // Only what's done: nothing open to show.
+        let pool = library.tasksInOutlineOrder(blocks: try blocks(phone)).filter(\.isCompleted)
+        #expect(FindScreen.results(for: "", language: library.findQuery, pool: pool, now: env.now, calendar: calendar,
+                                   onlyOpen: true).isEmpty)
+        let done = FindScreen.doneLeftOut(by: "", language: library.findQuery, pool: pool, now: env.now, calendar: calendar)
+        #expect(done == pool.filter(\.isCompleted).count && done > 0, "Every done task")
+        let words = FindScreen.noResultsWords(query: "", done: done)
+        #expect(words.title == "No open tasks" && words.message == "\(done) done tasks.")
+        #expect(FindScreen.noResultsWords(query: "", done: 1).message == "1 done task.")
+        #expect(FindScreen.noResultsWords(query: "", done: 0).message == "Nothing to do yet.")
+        let searched = FindScreen.noResultsWords(query: "tap", done: 2)
+        #expect(searched.title == "No results for “tap”" && searched.message == "2 done tasks match.")
     }
 
     private func library(_ phone: TestPhone) throws -> NextLibrary {
@@ -487,5 +626,34 @@ struct MergeFollowUpTests {
         let done: [UUID] = agenda.doneToday.map { $0.id }.filter { $0 != tap.id }
         #expect(!done.isEmpty && Set(done).isSubset(of: Set(ids)))
         #expect(Set(ids).count == ids.count)
+    }
+
+    /// Grouped by list, a repeat finished today sits under the list it was
+    /// done in, after that list's rows; one done in a list the run doesn't
+    /// show heads a group of its own, after the rest.
+    @Test func theIPadsFinishedRepeatsGroupUnderTheirLists() throws {
+        let phone = try TestPhone(seeded: true)
+        let blocks = try blocks(phone)
+        let library = try library(phone)
+        let outline = library.taskRowsInOutlineOrder(blocks: blocks).filter { !$0.block.isCompleted }
+        let rows = Array(outline.prefix(6))
+        let lists = rows.map(\.block.listID).reduce(into: [UUID?]()) { if !$0.contains($1) { $0.append($1) } }
+        let firstList = try #require(lists.first ?? nil)
+        var inFirst = ActivityCompletion(taskID: UUID(), wasRecurring: true, date: phone.env.now, title: "Water the plants",
+                                         listTitle: "Home")
+        inFirst.listID = firstList
+        var elsewhere = ActivityCompletion(taskID: UUID(), wasRecurring: true, date: phone.env.now, title: "Stretch",
+                                           listTitle: "Gone")
+        elsewhere.listID = UUID()
+        let groups = TodayScreen.listGroups(rows, saved: [inFirst, elsewhere])
+        #expect(groups.map(\.listID) == lists + [elsewhere.listID])
+        let first = try #require(groups.first)
+        let firstRows: [TodayPageRow.ID] = first.rows.map(\.id)
+        let expected: [TodayPageRow.ID] = rows.filter { $0.block.listID == firstList }.map { TodayPageRow.ID.task($0.id) }
+            + [TodayPageRow.ID.saved(inFirst.id)]
+        #expect(firstRows == expected, "After its list's rows")
+        let lastRows: [TodayPageRow.ID] = groups.last?.rows.map(\.id) ?? []
+        #expect(lastRows == [TodayPageRow.ID.saved(elsewhere.id)])
+        #expect(TodayScreen.listGroups([], saved: [inFirst]).map(\.listID) == [firstList], "With no run, under its list")
     }
 }
