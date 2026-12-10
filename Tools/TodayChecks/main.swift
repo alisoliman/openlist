@@ -501,6 +501,107 @@ undoManager.undo()
 check(pasted.allSatisfy { store.block(id: $0) == nil }, "one Undo takes them all back")
 workbench.closeNewTask()
 
+// Repeat overrides or clears a repeat typed in the title.
+workbench.newTask()
+draft.captureText = "Pay the rent every month"
+check(draft.repeats(draft.captureParse())?.frequency == .monthly, "a typed repeat is how it repeats")
+draft.setRepeat(.weekly)
+check(draft.captureText == "Pay the rent" && draft.repeats(draft.captureParse())?.frequency == .weekly
+      && draft.chips(now: now).contains { $0.kind == .repeatRule && $0.label == "Every week" },
+      "Repeat's choice takes the typed one's place, and its words leave the title")
+draft.captureText = "Pay the rent every month"
+draft.setRepeat(nil)
+check(draft.captureText == "Pay the rent" && draft.repeats(draft.captureParse()) == nil, "Never clears a typed repeat")
+let never = workbench.addNewTask(then: .another)!
+check(never.recurrence == nil, "and the task doesn't repeat")
+workbench.closeNewTask()
+
+// The date panel opened for the row shows what the row's task is set to.
+workbench.newTask()
+draft.captureText = "Book the dentist"
+workbench.openNewTaskDatePanel(deadline: false)
+check(workbench.datePanelCurrent(workbench.datePanel!).when.date.map { calendar.isDate($0, inSameDayAs: now) } == true,
+      "the panel's day is the row's own, today on Today")
+workbench.applyDatePanel(.day(monday))
+workbench.openNewTaskDatePanel(deadline: true)
+workbench.applyDatePanel(.day(friday))
+workbench.openNewTaskDatePanel(deadline: false)
+let current = workbench.datePanelCurrent(workbench.datePanel!)
+check(current.when.date == monday && current.deadline == friday, "then the day and deadline picked for it")
+workbench.closeDatePanel()
+draft.clear()
+
+// A flag, deadline, day or repeat set before typing keeps the row's draft.
+draft.toggleFlag()
+check(!draft.isBlank, "a flag set is something written")
+workbench.closeNewTask()
+check(draft.flagged, "Esc keeps it for the next ⌘N")
+draft.clear()
+
+// ↵ from a daytime row with "tonight": the next row is Tonight's.
+workbench.drawnLibrary = library()
+workbench.visibleIDs = model().rowIDs
+workbench.focusID = onToday.id
+workbench.newTask()
+draft.captureText = "Read a chapter tonight"
+let tonightTask = workbench.addNewTask(then: .another)!
+check(tonightTask.isEvening && workbench.shownNewTask?.place.tonight == true && workbench.shownNewTask?.place.after == tonightTask.id,
+      "a task that went to Tonight takes the next row there")
+draft.captureText = "Brush the cat"
+let cat = workbench.addNewTask(then: .another)!
+check(cat.isEvening && calendar.isDate(cat.dueDate!, inSameDayAs: now), "so the next task is tonight's too")
+workbench.closeNewTask()
+
+// With Show Only Flagged on, an unflagged task isn't on show: the toast says
+// where it went, and the row stays; a flagged one is.
+workbench.todayFlaggedOnly = true
+workbench.focusID = nil
+workbench.newTask()
+let topRow = workbench.shownNewTask!.place
+draft.captureText = "Unflagged errand"
+_ = workbench.addNewTask(then: .another)!
+check(workbench.shownNewTask?.place.after == topRow.after && workbench.tray?.destination?.label == "Show",
+      "an unflagged task off the flagged view gets the toast with Show, and the row stays")
+draft.captureText = "Flagged errand !"
+let flaggedErrand = workbench.addNewTask(then: .another)!
+check(flaggedErrand.isFlagged && workbench.shownNewTask?.place.after == flaggedErrand.id, "a flagged one is on show, and the row follows it")
+workbench.todayFlaggedOnly = false
+workbench.closeNewTask()
+
+// Lines pasted by Edit ▸ Paste or a drop come in through the title.
+workbench.focusID = onToday.id
+workbench.newTask()
+draft.captureText = "Buy "
+check(Workbench.inserted(from: "Buy ", to: "Buy Milk\nEggs") == "Milk\nEggs", "what came in is found between the two")
+draft.captureText = "Buy Milk\nEggs"
+workbench.newTaskTitleChanged(from: "Buy ", to: "Buy Milk\nEggs")
+check(draft.captureText == "Buy " && roots(home).contains { store.block(id: $0)?.displayTitle == "Milk" }
+      && roots(home).contains { store.block(id: $0)?.displayTitle == "Eggs" }, "they add a task each, and the title stays as it was")
+undoManager.undo()
+draft.captureText = "Pay rent\n"
+workbench.newTaskTitleChanged(from: "Pay rent", to: "Pay rent\n")
+check(draft.captureText == "Pay rent", "a line break alone goes")
+draft.clear()
+
+// Undo after a paste folds again the headings it opened.
+let folded = store.createList(title: "Folded")
+let heading = store.appendBlock(kind: .heading1, text: "Someday", to: DocumentContext(listID: folded.id))
+_ = store.appendBlock(kind: .task, text: "Under it", to: DocumentContext(listID: folded.id))
+store.setCollapsed(true, for: heading)
+store.save()
+check(workbench.addNewTasks(pasted: "Tidy @Folded\nSweep @Folded"), "lines naming another list go there")
+check(!heading.isCollapsed, "opening the heading folded at its end")
+undoManager.undo()
+check(heading.isCollapsed, "and Undo folds it again")
+workbench.closeNewTask()
+
+// #word: an archived list is no list to name.
+let garage = store.createList(title: "Garage")
+store.setArchived(true, for: garage)
+draft.captureText = "Clear the shelves #garage"
+check(draft.captureParse().listID == nil && draft.captureParse().labels == ["garage"], "#garage, archived, is a label")
+draft.clear()
+
 // Every page's row: a list's top, the Inbox's end, the Calendar's day, a label's label.
 workbench.navigator.go(to: .list(home.id))
 workbench.routeDidChange()

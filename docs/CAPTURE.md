@@ -31,10 +31,14 @@ instead**, voice capture for the same list and day. Keys:
 
 - **↵** adds the task and opens another row under it; **⇧↵** adds it and opens
   its details. Tokens alone add nothing.
-- **esc** closes the row: an empty one goes; what's written is kept for the
-  next ⌘N, on any page. A click away from an empty row closes it too.
-- **Paste lines** to add one task a line, in order, where the row is, with one
-  Undo.
+- **esc** closes the row: an empty one goes; what's written, or a flag,
+  deadline, day or repeat set, is kept for the next ⌘N, on any page. A click
+  away from an empty row closes it too.
+- **Paste lines** (⌘V, Edit ▸ Paste, the field's menu or a drop) to add one
+  task a line, in order, where the row is, with one Undo that also folds again
+  any heading the paste opened; ⇧⌘V pastes them into the title as one line.
+- **Repeat** and the date panel's day replace a repeat or day typed in the
+  title, whose words go; **Never** clears a typed repeat.
 
 Each task added has its Undo and a line in Changes; the toast shows only when
 it went somewhere off the page (with **Show**). A quiet line at the foot of

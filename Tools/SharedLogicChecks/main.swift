@@ -1329,6 +1329,18 @@ do {
     check(CaptureParse("Desk #home-office", lists: lists, labels: []).listID == office.id, "a list's spaces can be typed as -")
     check(CaptureParse("Tidy #garage", lists: lists, labels: []).labels == ["garage"], "a # word naming no list is a new label")
     check(CaptureParse("Call #home", lists: lists).listID == nil, "without the labels given, # is always a label")
+    let cafe = UUID(), sideProjects = UUID(), inboxID = UUID()
+    let more = lists + [(id: cafe, name: "Café"), (id: sideProjects, name: "Side projects"), (id: inboxID, name: "Inbox")]
+    check(CaptureParse("Book a table #CAFE", lists: more, labels: []).listID == cafe, "case and accents fold: #CAFE names Café")
+    check(CaptureParse("Ship it #side-projects", lists: more, labels: []).listID == sideProjects
+          && CaptureParse("Ship it #side_projects", lists: more, labels: []).listID == sideProjects,
+          "a list of several words, its spaces typed as - or _")
+    check(CaptureParse("Sort the receipts #inbox", lists: more, labels: []).listID == inboxID, "#inbox names the Inbox")
+    check(CaptureParse("Sort the receipts #inbox", lists: more, labels: ["Inbox"]).listID == nil, "unless a label is called inbox")
+    let both = CaptureParse("File the deeds #home #legal", lists: more, labels: ["legal"])
+    check(both.listID == home.id && both.labels == ["legal"] && both.title == "File the deeds", "a label and a list in one title")
+    check(CaptureParse("Pack #home #travel", lists: more, labels: []).listID == home.id
+          && CaptureParse("Pack #home #travel", lists: more, labels: []).labels == ["travel"], "only the first # list is the list")
 
     // Where a capture goes in its list: the end, the start, or after a line.
     let spots = store.createList(title: "Spots")

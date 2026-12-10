@@ -96,10 +96,12 @@ final class NXNewTaskDraft: NXCaptureDraft {
         self.settings = settings
     }
 
-    /// Nothing written: esc or a click away discards the row.
+    /// Nothing written or set: esc or a click away discards the row. A
+    /// flag, deadline, day or repeat set before typing is kept.
     var isBlank: Bool {
         captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && captureNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !flagged && deadline == nil && picked == nil && recurrence == nil
     }
 
     /// Aims the draft at `place`, keeping what's written.
@@ -182,6 +184,19 @@ final class NXNewTaskDraft: NXCaptureDraft {
         } else {
             flagged.toggle()
         }
+    }
+
+    /// Repeat's choice, `nil` for Never: a repeat typed in the text goes
+    /// from it, so the choice is what's saved.
+    func setRepeat(_ rule: Recurrence?) {
+        let parse = captureParse()
+        remove(parse.marks.filter { $0.kind == .repeatRule }, from: parse)
+        recurrence = rule
+    }
+
+    /// How it repeats: as the text says, else as Repeat chose.
+    func repeats(_ parse: CaptureParse) -> Recurrence? {
+        snapshot(parse).recurrence
     }
 
     /// The date panel's day or time for the task: what the text said goes
@@ -345,7 +360,9 @@ extension Workbench {
         let parse = draft.captureParse()
         guard !parse.title.isEmpty else { return nil }
         let destination = draft.captureDestinationID(parse)
-        guard let block = saveNewTask(draft.snapshot(parse), into: destination, row: row, spot: row.place.spot) else { return nil }
+        guard let block = saveNewTask(draft.snapshot(parse), into: destination, row: row, spot: row.place.spot)?.block else {
+            return nil
+        }
         let here = shows(block, on: row.place)
         announceAdded([block], here: here)
         draft.clear()
@@ -353,9 +370,14 @@ extension Workbench {
         case .another:
             var place = row.place
             if place.followsRows, here {
+                // Under the task just added, in its section: Tonight's when
+                // it went there, the day's when it didn't.
                 place.after = block.id
                 place.spot = .after(block.id)
                 place.listID = block.listID
+                if place.route == .today {
+                    place.tonight = block.isEvening && block.dueDate.map { Calendar.current.isDateInToday($0) } == true
+                }
             }
             draft.aim(at: place)
             newTaskRow = NXNewTaskRow(id: row.id, place: place)
@@ -376,22 +398,24 @@ extension Workbench {
         guard let row = shownNewTask, let lines = CaptureLines.tasks(in: text) else { return false }
         let draft = newTaskDraft
         var spot = row.place.spot
-        var added: [Block] = []
+        var added: [Block] = [], opened: [UUID] = []
         for line in lines {
             let parse = CaptureParse(line, parsesDates: settings.parsesNaturalLanguageDates, lists: draft.captureLists,
                                      labels: store.allLabels().map(\.name))
             guard !parse.title.isEmpty else { continue }
             let destination = parse.listID ?? draft.captureListID ?? store.inboxList()?.id
-            guard let block = saveNewTask(draft.lineSnapshot(parse), into: destination, row: row, spot: spot,
+            guard let saved = saveNewTask(draft.lineSnapshot(parse), into: destination, row: row, spot: spot,
                                           registers: false) else { break }
+            let block = saved.block
             added.append(block)
+            opened += saved.opened.filter { !opened.contains($0) }
             if row.place.followsRows, destination == row.place.listID { spot = .after(block.id) }
         }
         guard !added.isEmpty else { return true }
         let lists = Set(added.map(\.listID))
         let name = lists.count == 1 ? store.list(id: added[0].listID)?.displayTitle ?? "Inbox" : "\(lists.count) lists"
         let label = added.count == 1 ? "Added to \(name)" : "Added \(added.count) tasks to \(name)"
-        registerCreationUndo(label, taskIDs: added.map(\.id), opened: [])
+        registerCreationUndo(label, taskIDs: added.map(\.id), opened: opened)
         let here = added.allSatisfy { shows($0, on: row.place) }
         snap(label, icon: "plus.circle", tone: .accent, ids: added.map(\.id), showsTray: !here)
         flash(\.fresh, added.map(\.id), for: 1200)
@@ -406,13 +430,41 @@ extension Workbench {
         return true
     }
 
+    /// The row's title changed from `old` to `new`. Lines that came in at
+    /// once, by Edit ▸ Paste, the field's menu or a drop, add a task each
+    /// where the row is, and the title stays as it was; a line break that
+    /// came in alone becomes a space.
+    func newTaskTitleChanged(from old: String, to new: String) {
+        guard new.contains(where: \.isNewline) else { return }
+        let inserted = Self.inserted(from: old, to: new)
+        if CaptureLines.tasks(in: inserted) != nil, shownNewTask != nil {
+            newTaskDraft.captureText = old
+            addNewTasks(pasted: inserted)
+        } else {
+            newTaskDraft.captureText = NextKeyHandler.oneLine(new)
+        }
+    }
+
+    /// What `new` has that `old` hadn't, between the two's common start and end.
+    static func inserted(from old: String, to new: String) -> String {
+        let start = zip(old, new).prefix { $0 == $1 }.count
+        let tail = zip(old.dropFirst(start).reversed(), new.dropFirst(start).reversed()).prefix { $0 == $1 }.count
+        return String(new.dropFirst(start).dropLast(tail))
+    }
+
     /// Say it instead (fn): voice capture for the row's list and day,
     /// through the window's voice route; what's typed is kept for ⌘N.
     func sayNewTask() {
         guard let row = shownNewTask else { return }
-        let today = row.place.day.map { Calendar.current.isDateInToday($0) } ?? false
         closeNewTask()
-        openCapture(listID: row.place.listID, forToday: today, listens: true)
+        listenForNewTask(at: row.place)
+    }
+
+    /// The window's voice route, listening for tasks for `place`'s list and
+    /// day: the one call to change when that route does.
+    private func listenForNewTask(at place: NXNewTaskPlace) {
+        openCapture(listID: place.listID, forToday: place.day.map { Calendar.current.isDateInToday($0) } ?? false,
+                    listens: true)
     }
 
     /// The date panel for the row's task: its day, or with `deadline` its
@@ -435,8 +487,10 @@ extension Workbench {
 
     /// The row's task saved in `destination`: at `spot` when that's the
     /// row's own list, else at its end, opening a folded heading there.
+    /// Returns the task and the folded headings its saving opened, which
+    /// its Undo folds again.
     private func saveNewTask(_ snapshot: CaptureSnapshot, into destination: UUID?, row: NXNewTaskRow, spot: CaptureSpot,
-                             registers: Bool = true) -> Block? {
+                             registers: Bool = true) -> (block: Block, opened: [UUID])? {
         let spot = destination == row.place.listID ? spot : .end
         let folded = spot == .end ? destination.map(store.foldedSections(atEndOf:)) ?? [] : []
         let block: Block
@@ -447,15 +501,16 @@ extension Workbench {
             return nil
         }
         onScheduleReminders?([block.id])
+        let opened = folded.filter { !$0.isCollapsed }.map(\.id)
         if registers {
             let name = store.list(id: block.listID)?.displayTitle ?? "Inbox"
-            registerCreationUndo("Added to \(name)", taskIDs: [block.id], opened: folded.filter { !$0.isCollapsed }.map(\.id))
+            registerCreationUndo("Added to \(name)", taskIDs: [block.id], opened: opened)
         }
         // The document on show lets go of the rows it drew without the task.
         if navigator.documentListID == block.listID, document?.document.listID == block.listID {
             document?.unfold(toShow: block.id)
         }
-        return block
+        return (block, opened)
     }
 
     /// The change log's line, and the tray only when the task went
@@ -474,7 +529,7 @@ extension Workbench {
     /// Whether the page the row is on lists `block`.
     private func shows(_ block: Block, on place: NXNewTaskPlace) -> Bool {
         switch place.route {
-        case .today: block.isDueOnOrBeforeToday || isPlanned(block)
+        case .today: (block.isDueOnOrBeforeToday || isPlanned(block)) && (!todayFlaggedOnly || block.isFlagged)
         case let .list(id): block.listID == id
         case .inbox: store.list(id: block.listID)?.isSystemInbox == true
         case let .label(id): block.labelIDs.contains(id)
@@ -591,6 +646,7 @@ struct NXNewTaskCard: View {
             }
         }
         .onChange(of: Self.tokens(parse)) { old, new in wash(new.subtracting(old)) }
+        .onChange(of: draft.captureText) { old, new in workbench.newTaskTitleChanged(from: old, to: new) }
         .onDisappear { draft.field = nil }
         .id(Self.scrollID)
         .accessibilityElement(children: .contain)
@@ -733,7 +789,7 @@ struct NXNewTaskCard: View {
             .lineLimit(1...6)
             .focused($focus, equals: .note)
             .accessibilityLabel("Note")
-            .accessibilityHint("Saved under the task. Command-Down goes back to the title.")
+            .accessibilityHint("Saved under the task. Command-Up Arrow goes back to the title.")
             .accessibilityIdentifier("newtask.note")
     }
 
@@ -743,6 +799,8 @@ struct NXNewTaskCard: View {
     private func buttons(_ parse: CaptureParse, draft: NXNewTaskDraft) -> some View {
         let workbench = env.workbench
         let flagged = draft.isFlagged(parse)
+        let repeats = draft.repeats(parse)
+        let inNote = focus == .note
         HStack(spacing: 0) {
             Button { draft.toggleFlag() } label: {
                 Image(systemName: flagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
@@ -753,6 +811,7 @@ struct NXNewTaskCard: View {
             .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: flagged ? NX.deadline : NX.textTertiary))
             .help(flagged ? "Unflag  !" : "Flag  !")
             .accessibilityLabel(flagged ? "Unflag" : "Flag")
+            .accessibilityHint("Or type an exclamation mark in the title.")
 
             let deadlineOpen = workbench.datePanel?.anchor == Self.deadlineAnchor
             Button { workbench.openNewTaskDatePanel(deadline: true) } label: {
@@ -763,31 +822,33 @@ struct NXNewTaskCard: View {
             .modifier(NXDatePanelAnchorReport(anchor: Self.deadlineAnchor))
             .help("Deadline")
             .accessibilityLabel("Deadline")
+            .accessibilityHint("Opens the date panel to pick the day it's due by.")
 
             Menu {
-                let current = draft.snapshot(parse).recurrence
-                Button("Never") { draft.recurrence = nil }.disabled(current == nil)
+                Button("Never") { draft.setRepeat(nil) }.disabled(repeats == nil)
                 Divider()
                 ForEach(Self.repeats, id: \.title) { option in
-                    Toggle(option.title, isOn: Binding(get: { current == option.rule },
-                                                       set: { if $0 { draft.recurrence = option.rule } }))
+                    Toggle(option.title, isOn: Binding(get: { Self.same(repeats, option.rule) },
+                                                       set: { if $0 { draft.setRepeat(option.rule) } }))
                 }
             } label: {
                 Image(systemName: "repeat").font(.system(size: NXGlyph.row))
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: draft.recurrence != nil ? NX.icon : NX.textTertiary))
+            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: repeats != nil ? NX.icon : NX.textTertiary))
             .fixedSize()
             .help("Repeat")
             .accessibilityLabel("Repeat")
+            .accessibilityValue(repeats?.displayText ?? "Never")
 
             Button { toggleNote(draft) } label: {
                 Image(systemName: "doc.plaintext").font(.system(size: NXGlyph.row))
             }
             .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: draft.writesNote ? NX.icon : NX.textTertiary))
-            .help(draft.writesNote ? "Back to the title  ⌘↑" : "Add a note  ⌘↓")
-            .accessibilityLabel(draft.writesNote ? "Back to the title" : "Add a note")
+            .help(inNote ? "Back to the title  ⌘↑" : draft.writesNote ? "Go to the note  ⌘↓" : "Add a note  ⌘↓")
+            .accessibilityLabel(inNote ? "Back to the title" : draft.writesNote ? "Go to the note" : "Add a note")
+            .accessibilityHint(inNote ? "Command-Up Arrow" : "Command-Down Arrow")
 
             Button { workbench.sayNewTask() } label: {
                 Image(systemName: "mic").font(.system(size: NXGlyph.row))
@@ -795,8 +856,15 @@ struct NXNewTaskCard: View {
             .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: NX.textTertiary))
             .help("Say it instead  fn")
             .accessibilityLabel("Say it instead")
-            .accessibilityHint("Listens for the task, for the same list and day.")
+            .accessibilityHint("Listens for the task, for the same list and day. Or hold fn.")
         }
+    }
+
+    /// Whether `rule` is Repeat's `option`, its days of the month and
+    /// anchor aside, as a typed "every month" is Every month.
+    private static func same(_ rule: Recurrence?, _ option: Recurrence) -> Bool {
+        guard let rule else { return false }
+        return rule.frequency == option.frequency && rule.interval == option.interval && rule.weekdays == option.weekdays
     }
 
     /// ⌘↓, and the note button: the note line opens and takes the keyboard,
@@ -924,7 +992,7 @@ struct NXNewTaskButton: View {
         .buttonStyle(NXPressable(.dim))
         .help("New task  ⌘N")
         .accessibilityLabel("New task")
-        .accessibilityHint("Opens a new task row where you are")
+        .accessibilityHint("Opens a new task row where you are. Command-N, or Space.")
     }
 }
 

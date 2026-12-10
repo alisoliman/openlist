@@ -809,10 +809,16 @@ final class NextKeyHandler {
         default:
             break
         }
-        // ⌘V with more than one line copied: a task a line, where the row is.
-        if chars == "v", flags == .command, field == .title, let pasted = NSPasteboard.general.string(forType: .string),
+        // ⌘V with more than one line copied: a task a line, where the row is;
+        // ⇧⌘V pastes them into the title as one line, as Quick capture's.
+        // Edit ▸ Paste and the field's own menu go through the title's change.
+        if chars == "v", field == .title, let pasted = NSPasteboard.general.string(forType: .string),
            CaptureLines.tasks(in: pasted) != nil {
-            return workbench.addNewTasks(pasted: pasted)
+            if flags == .command { return workbench.addNewTasks(pasted: pasted) }
+            if flags == [.command, .shift], let editor = responder as? NSTextView {
+                editor.insertText(Self.oneLine(pasted), replacementRange: editor.selectedRange())
+                return true
+            }
         }
         return nil
     }
