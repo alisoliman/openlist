@@ -166,6 +166,10 @@ struct DatePanel: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var typed = ""
     @FocusState private var typing: Bool
+    /// The layout when something was pressed, the typed one or the days,
+    /// held while the sheet closes: the keyboard going mustn't spread the
+    /// days back out under a sheet on its way down.
+    @State private var heldCompact: Bool?
     /// The Deadline's page, once the row or Back has said; until then, as
     /// the sheet opened.
     @State private var showsDeadline: Bool?
@@ -175,6 +179,10 @@ struct DatePanel: View {
     @State private var turnedDeadlineDay: Date?
 
     private var picksDeadline: Bool { showsDeadline ?? startsOnDeadline }
+
+    /// Typing's layout: the box and what it read over the keyboard, the
+    /// days put away.
+    private var compact: Bool { heldCompact ?? typing }
 
     /// The deadline's month opens on its day, or a week from today.
     private var deadlineDay: Date {
@@ -199,7 +207,7 @@ struct DatePanel: View {
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(style.fading(OLStyle.smooth), value: picksDeadline)
-        .animation(style.fading(OLStyle.smooth), value: typing)
+        .animation(style.fading(OLStyle.smooth), value: compact)
         .olHaptic(.selection, trigger: pressed) { _, new in new != nil }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Change date")
@@ -215,13 +223,13 @@ struct DatePanel: View {
             header
             // Typing, the keyboard takes the days' room: the box and what
             // it understood stay over it.
-            if !typing {
+            if !compact {
                 tiles
                 grid
             }
             VStack(alignment: .leading, spacing: 10) {
-                if !typing, offersDeadline { deadlineRow }
-                if typing { understood(parsed) }
+                if !compact, offersDeadline { deadlineRow }
+                if compact { understood(parsed) }
                 field(parsed)
             }
         }
@@ -547,7 +555,9 @@ struct DatePanel: View {
     /// the tick is seen.
     private func press(_ key: String, then action: @escaping () -> Void) {
         guard pressed == nil else { return }
-        typing = false
+        // Return may end the typing before its submit arrives: a typed day
+        // keeps the typed layout either way.
+        heldCompact = typing || key == "typed"
         withAnimation(style.fading(OLStyle.press)) { pressed = key }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 60 : 140))
