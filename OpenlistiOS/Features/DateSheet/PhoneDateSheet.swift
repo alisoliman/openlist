@@ -143,7 +143,12 @@ extension View {
 }
 
 private struct DateSheetPresentation: ViewModifier {
+    @Environment(PhoneEnvironment.self) private var env
     @State private var height: CGFloat = 560
+    /// The page's toast already up as the sheet opened: the page's own, so
+    /// it stays under the sheet rather than over its field.
+    @State private var earlier: TrayMessage.ID?
+    @State private var opened = false
 
     func body(content: Content) -> some View {
         // As tall as what it holds; past the screen's room (the largest
@@ -154,7 +159,15 @@ private struct DateSheetPresentation: ViewModifier {
             .scrollBounceBehavior(.basedOnSize)
             // Its repeat and reminder change the task with the sheet still
             // up: their toast and Undo show on it, not behind it.
-            .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, 8) }
+            .overlay(alignment: .bottom) {
+                if opened, env.tray.message.map({ $0.id != earlier }) ?? true {
+                    TrayHost(announces: true).padding(.bottom, 8)
+                }
+            }
+            .onAppear {
+                earlier = env.tray.message?.id
+                opened = true
+            }
             .presentationDetents([.height(height)])
             .presentationCornerRadius(38)
             .presentationBackground(OL.card)

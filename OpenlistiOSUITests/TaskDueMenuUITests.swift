@@ -32,9 +32,12 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertFalse(app.screen("screen.taskDetail").exists, "Changing the date does not open the task")
         XCTAssertEqual(due.value as? String, "Tomorrow")
 
-        // A typed day, read as it's typed, set with Return.
+        // A typed day, read as it's typed, set with Return. The page's
+        // toast, still up, stays on the page, not over the sheet's field.
         due.tap()
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        let undos = app.buttons.matching(identifier: "tray.action").allElementsBoundByIndex
+        XCTAssertFalse(undos.contains(where: \.isHittable), "The page's toast isn't drawn on the sheet")
         let field = app.textFields["dateSheet.field"]
         field.tap()
         field.typeText("someday")
