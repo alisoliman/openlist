@@ -906,14 +906,9 @@ do {
 // MARK: - List icons
 
 do {
-    check(ListIcon.suggestions.count == 30 && Set(ListIcon.suggestions).count == 30
-          && ListIcon.suggestions.allSatisfy { ListIcon.emoji(in: $0) == $0 },
-          "Icon & Colour offers thirty different emoji, each one its own icon")
-    check(ListIcon.emoji(in: "🦊") == "🦊" && ListIcon.emoji(in: "fox 🦊🐻") == "🦊", "The first emoji given is the icon")
-    check(["✈️", "🏋️", "1️⃣", "🇯🇵", "👩🏽‍💻", "☕"].allSatisfy { ListIcon.emoji(in: $0) == $0 },
-          "Selector, keycap, flag, skin tone and joined sequences stay whole")
-    check(["", " ", "a", "Garden", "7", "#", "©", "→", "✈", "♥\u{FE0E}"].allSatisfy { ListIcon.emoji(in: $0) == nil },
-          "Letters, digits and symbols drawn as text are no icon")
+    check(ListIcon.symbols.count == 10 && Set(ListIcon.symbols).count == 10 && ListIcon.symbols.allSatisfy(ListIcon.isSymbolName),
+          "Icon & Colour offers ten different symbols, each one drawn as itself")
+    check(!ListIcon.isSymbolName(ListIcon.ring), "and the ring, which an emoji stands for, as it isn't drawn")
 }
 
 // MARK: - Compact wording

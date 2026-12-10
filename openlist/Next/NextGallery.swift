@@ -469,14 +469,10 @@ private struct NXTrashRow: View {
         // a narrow row truncates the summary first.
         let rest = tail(now: now)
         guard let metadata = entry.metadata else { return Text(verbatim: rest.capitalizedFirstLetter) }
-        // The icon the list had when this was deleted; older items use the list's current one.
-        let icon = metadata.listIcon.map { $0.isEmpty ? "📋" : $0 } ?? list?.glyph ?? ""
-        if icon.isEmpty { return Text(verbatim: "From \(metadata.formerLocation) · \(rest)") }
-        if icon == NXListGlyph.inboxEmoji || NXListGlyph.isSymbolName(icon) {
-            return Text("From \(NXListGlyph.text(icon, size: NXType.callout)) \(metadata.formerLocation) · \(rest)")
-        }
-        // The emoji at the size the 12pt line draws it, not Core Text's larger one.
-        let glyph = Text(verbatim: icon).font(.system(size: NXListGlyph.emojiPointSize(NXType.callout)))
+        // The icon the list had when this was deleted, older items the list's
+        // current one: its symbol, or its ring where an emoji was.
+        let glyph = list.map { NXListGlyph.text($0, size: NXType.callout) }
+            ?? NXListGlyph.text(metadata.listIcon ?? ListIcon.ring, size: NXType.callout)
         return Text("From \(glyph) \(metadata.formerLocation) · \(rest)")
     }
 }

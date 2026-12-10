@@ -64,9 +64,6 @@ struct NXListGlyph: View {
     static let inboxSymbol = "tray"
     static let inboxEmoji = "📥"
 
-    /// The emoji's size for a design size, which the widget shares (`EmojiSize`).
-    static func emojiPointSize(_ size: CGFloat) -> CGFloat { EmojiSize.points(forDesign: size) }
-
     /// A list icon to run inline with text at `size`: the SF Symbol, in
     /// `color` if given, or for a list whose icon is an emoji, which is no
     /// longer drawn, a ring in its colour.

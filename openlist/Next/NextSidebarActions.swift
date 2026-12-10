@@ -104,7 +104,7 @@ extension Workbench {
             workbench.store.setAppearance(icon: icon, accent: accent, for: list)
         }
         apply(self, icon, accent)
-        let label = icon.map { "\(NXFormat.quoted(list.displayTitle)) icon → \($0)" }
+        let label = icon.map { "\(NXFormat.quoted(list.displayTitle)) icon → \(ListIcon.isSymbolName($0) ? "a symbol" : "its ring")" }
             ?? "\(NXFormat.quoted(list.displayTitle)) colour → \(accent?.title ?? "")"
         registerUndo(label, undo: { apply($0, icon.map { _ in before.icon }, accent.map { _ in before.accent }) },
                      redo: { apply($0, icon, accent) })

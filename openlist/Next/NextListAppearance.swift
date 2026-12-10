@@ -3,45 +3,34 @@
 //  openlist
 //
 
-import AppKit
 import SwiftUI
 
-/// Icon & Colour, from the list's tile or its options' Icon & Colour…: the
-/// emoji and colour a list shows, in the design's menu language. Past the
-/// suggestions, any emoji typed, pasted or picked from Emoji & Symbols.
-/// Each pick is one change the tray can undo.
+/// Icon & Colour, from the list's tile or its options' Icon & Colour…: as
+/// the iPhone's PhoneListStyle, the list's ring (the default) or one of ten
+/// symbols, drawn in its colour, and the eleven colours. Each pick is one
+/// change the tray can undo.
 struct ListAppearancePicker: View {
     let list: TaskList
 
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextLibrary) private var library
 
     var body: some View {
         let style = env.workbench.style
         let glyph = list.glyph
+        let symbol = ListIcon.symbols.contains(glyph) ? glyph : nil
         VStack(alignment: .leading, spacing: 10) {
             NXCapsTitle(text: "Icon")
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 4), count: 10), spacing: 4) {
-                ForEach(ListIcon.suggestions, id: \.self) { symbol in
-                    let isOn = glyph == symbol
-                    Button { env.workbench.setAppearance(icon: symbol, for: list) } label: {
-                        Self.cell(symbol).overlay { if isOn { Self.ring } }
-                    }
-                    // Chosen, a darker grey ringed in the ink, as the phone's grid marks it.
-                    .buttonStyle(NXHoverButtonStyle(hover: isOn ? NX.ink(0.16) : NX.hoverFill,
-                                                    rest: isOn ? NX.chosenFill : .clear, radius: 7,
-                                                    padding: EdgeInsets()))
-                    .accessibilityAddTraits(isOn ? .isSelected : [])
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 4), count: 11), spacing: 4) {
+                // The ring, which every list wears until a symbol is picked.
+                cell(isOn: symbol == nil, label: "Ring") {
+                    NXProgressRing(progress: library.progress(of: list.id), color: list.nxColor, size: 16)
+                } pick: { env.workbench.setAppearance(icon: ListIcon.ring, for: list) }
+                ForEach(ListIcon.symbols, id: \.self) { name in
+                    cell(isOn: symbol == name, label: name) {
+                        Image(systemName: name).font(.system(size: NXGlyph.row, weight: .medium)).foregroundStyle(list.nxColor)
+                    } pick: { env.workbench.setAppearance(icon: name, for: list) }
                 }
-            }
-            HStack(spacing: 4) {
-                // An emoji of the list's own, marked as a suggestion would be.
-                if !ListIcon.suggestions.contains(glyph), !ListIcon.isSymbolName(glyph) {
-                    Self.cell(glyph)
-                        .background(NX.chosenFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay { Self.ring }
-                        .accessibilityAddTraits(.isSelected)
-                }
-                NXEmojiField { env.workbench.setAppearance(icon: $0, for: list) }
             }
             NXHairline(NX.border)
                 .padding(.vertical, 2)
@@ -64,70 +53,30 @@ struct ListAppearancePicker: View {
             .padding(.horizontal, -5)
         }
         .padding(14)
-        // The ten emoji columns' width, which the field below them shares.
-        .frame(width: 364)
+        // The eleven icons' width, which the colours share.
+        .frame(width: 396)
         .presentationBackground(NX.card)
         .tint(style.controlTint)
         // Presented from the list's header, outside the Next shell's style.
         .environment(\.nextStyle, style)
     }
 
-    /// The chosen emoji's ring, in the ink.
-    private static var ring: some View {
-        RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(NX.ink, lineWidth: 1.5)
-    }
-
-    private static func cell(_ emoji: String) -> some View {
-        Text(emoji)
-            .font(.system(size: NXType.title))
-            .frame(width: 30, height: 30)
-    }
-}
-
-/// Icon & Colour's way to any other emoji: typed or pasted into its field,
-/// or picked from Emoji & Symbols, which its button opens on the field. An
-/// emoji is the list's icon at once and the field empties for the next;
-/// whatever isn't one doesn't stay.
-private struct NXEmojiField: View {
-    let pick: (String) -> Void
-
-    @Environment(\.nextStyle) private var style
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: 4) {
-            TextField("Any emoji", text: $text, prompt: Text("Type or paste any emoji"))
-                .textFieldStyle(.plain)
-                .font(.system(size: NXType.body))
-                .foregroundStyle(NX.ink)
-                .focused($focused)
-                .accessibilityLabel("Any emoji")
-                .onChange(of: text) { _, typed in
-                    guard !typed.isEmpty else { return }
-                    text = ""
-                    if let emoji = ListIcon.emoji(in: typed) { pick(emoji) }
+    /// One icon's cell: the chosen one on a darker grey ringed in the ink,
+    /// as the phone's grid marks it.
+    private func cell<Content: View>(isOn: Bool, label: String, @ViewBuilder content: () -> Content,
+                                     pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            content()
+                .frame(width: 30, height: 30)
+                .overlay {
+                    if isOn { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(NX.ink, lineWidth: 1.5) }
                 }
-            Button {
-                focused = true
-                NSApp.orderFrontCharacterPalette(nil)
-            } label: {
-                Image(systemName: "face.smiling").font(.system(size: NXType.body, weight: .medium))
-            }
-            .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 6,
-                                            padding: EdgeInsets(top: 3, leading: 4, bottom: 3, trailing: 4),
-                                            foreground: NX.textTertiary, hoverForeground: NX.ink))
-            .help("Emoji & Symbols")
-            .accessibilityLabel("Emoji & Symbols")
         }
-        .padding(.leading, 9)
-        .padding(.trailing, 3)
-        .frame(height: 30)
-        // NXPanelField's look, whose focus this field needs for the button.
-        .background(NX.ink(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(focused ? style.focusRing : NX.border, lineWidth: focused ? 2 : 0.5))
-        .animation(.easeOut(duration: 0.12), value: focused)
+        .buttonStyle(NXHoverButtonStyle(hover: isOn ? NX.ink(0.16) : NX.hoverFill,
+                                        rest: isOn ? NX.chosenFill : .clear, radius: 7, padding: EdgeInsets()))
+        .help(label == "Ring" ? "Ring" : label)
+        .accessibilityLabel(label == "Ring" ? "Ring" : label)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
