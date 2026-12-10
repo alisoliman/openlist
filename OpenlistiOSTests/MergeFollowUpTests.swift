@@ -1,0 +1,309 @@
+//
+//  MergeFollowUpTests.swift
+//  OpenlistiOSTests
+//
+
+import CoreGraphics
+import Foundation
+import SwiftData
+import Testing
+@testable import OpenlistiOS
+
+/// Where the iPad's sidebar layout and the iPhone's milestone 2 meet:
+/// selection in the +'s place, the page's layers standing the keys down,
+/// the held row's menu, Search beside the sidebar, and Today's deadlines.
+@MainActor
+struct MergeFollowUpTests {
+    // MARK: Layers
+
+    /// Each of the page's own layers, the lifted row's list picker too,
+    /// has the keys and shortcuts stand back, and nothing else presents
+    /// over one of them.
+    @Test func everyLayerStandsTheKeysDown() {
+        let id = UUID()
+        let layers: [(String, (PhoneNavigator) -> Void)] = [
+            ("the date sheet", { $0.dateSheet = DateSheetRequest(ids: [id]) }),
+            ("Voice", { $0.voice = CaptureRequest() }),
+            ("Search", { $0.search = SearchRequest() }),
+            ("a lifted row", { $0.lift = PhoneLift(taskID: id, frame: .zero) }),
+            ("the lifted row's list picker", { $0.liftMovesTaskID = id }),
+        ]
+        #expect(!PhoneNavigator().layerIsUp)
+        for (name, raise) in layers {
+            let navigator = PhoneNavigator()
+            raise(navigator)
+            #expect(navigator.layerIsUp, "\(name) is a layer")
+        }
+    }
+
+    /// Voice, Search and the date sheet open only over the page: not over
+    /// the date sheet, Voice or the lifted row's list picker, which present
+    /// from the root as they do.
+    @Test func nothingPresentsOverAPresentedLayer() {
+        let id = UUID()
+        let presented: [(String, (PhoneNavigator) -> Void)] = [
+            ("the date sheet", { $0.dateSheet = DateSheetRequest(ids: [id]) }),
+            ("Voice", { $0.voice = CaptureRequest() }),
+            ("the list picker", { $0.liftMovesTaskID = id }),
+        ]
+        for (name, raise) in presented {
+            let navigator = PhoneNavigator()
+            raise(navigator)
+            let dateSheet = navigator.dateSheet, voice = navigator.voice
+            navigator.openSearch()
+            #expect(navigator.search == nil, "No Search over \(name)")
+            navigator.openVoice(CaptureRequest())
+            #expect(navigator.voice?.id == voice?.id, "No Voice over \(name)")
+            navigator.openDateSheet([UUID()])
+            #expect(navigator.dateSheet?.id == dateSheet?.id, "No date sheet over \(name)")
+        }
+        let free = PhoneNavigator()
+        free.openDateSheet([id])
+        #expect(free.dateSheet?.ids == [id])
+    }
+
+    /// A sheet asked for while the list picker is up waits for it to go,
+    /// as it does for any presented layer.
+    @Test func aSheetWaitsForTheListPicker() async {
+        let navigator = PhoneNavigator()
+        navigator.liftMovesTaskID = UUID()
+        navigator.open(.settings)
+        #expect(navigator.liftMovesTaskID == nil)
+        #expect(navigator.sheet == nil, "Not in the same frame as the picker going")
+        await navigator.waitingModalPresented()
+        #expect(navigator.sheet == .settings)
+    }
+
+    // MARK: Search beside the sidebar
+
+    /// Beside the iPad's sidebar, which has Search of its own, the ⋯ menus'
+    /// Search and the pull-down open the sidebar's Find page; the phone
+    /// pulls its Search down over the page.
+    @Test func searchBesideTheSidebarIsItsFindPage() {
+        let phone = PhoneNavigator()
+        phone.layoutChanged(usesSidebar: false)
+        phone.openSearch(query: "tour")
+        #expect(phone.search?.query == "tour")
+        #expect(phone.path(for: phone.tab).isEmpty)
+
+        let pad = PhoneNavigator()
+        pad.layoutChanged(usesSidebar: true)
+        pad.lift = PhoneLift(taskID: UUID(), frame: .zero)
+        pad.openSearch(query: "tour")
+        #expect(pad.search == nil)
+        #expect(pad.lift == nil)
+        #expect(pad.tab == .lists && pad.listsPath == [.find("tour")])
+        pad.openSearch(filter: .done)
+        #expect(pad.listsPath == [.find("done")])
+        #expect(PhoneNavigator.findQuery("tour", filter: .done) == "tour done")
+        #expect(PhoneNavigator.findQuery("tour", filter: .notes) == "tour")
+    }
+
+    // MARK: Selection on the iPad
+
+    /// The + gives a page's selection its place, as the dock does on a
+    /// phone, and comes back as it ends; a task's page with the whole
+    /// column has it away either way.
+    @Test func thePlusGoesWhileAPageSelects() {
+        let navigator = PhoneNavigator()
+        navigator.layoutChanged(usesSidebar: true)
+        #expect(PadPlus.isShown(navigator, selecting: false))
+        #expect(!PadPlus.isShown(navigator, selecting: true))
+        navigator.open(.taskDetail(UUID()))
+        #expect(!PadPlus.isShown(navigator, selecting: false), "A task's page has the whole column")
+        navigator.taskColumnChanged(fits: true)
+        navigator.pop()
+        navigator.open(.list(UUID()))
+        navigator.open(.taskDetail(UUID()))
+        #expect(navigator.showsTaskColumn)
+        #expect(PadPlus.isShown(navigator, selecting: false), "Beside a task column, the page's")
+        #expect(!PadPlus.isShown(navigator, selecting: true))
+        // The dock and Task detail's bar are the navigator's; selection is
+        // the shell's to add.
+        #expect(!navigator.showsScreenBar || navigator.topRoute?.taskID != nil)
+    }
+
+    /// The select bar sits over the main column with its foot level with
+    /// the +'s, and the tray 12 pt above it, centred over the page as the
+    /// bar is; else the tray keeps clear of the + or a task's bar.
+    @Test func theTrayRisesAboveTheSelectBar() {
+        #expect(PadLayout.selectBarBottom == PadLayout.plusBottom)
+        let selecting = PadLayout.trayPlace(selectBar: true, screenBar: nil, column: nil)
+        #expect(selecting.bottom == PadLayout.plusBottom + OLMetrics.dockHeight + 12)
+        #expect(selecting.trailing == 0)
+        let beside = PadLayout.trayPlace(selectBar: true, screenBar: nil, column: 420)
+        #expect(beside.trailing == 421, "Over the page beside a task column")
+        let plain = PadLayout.trayPlace(selectBar: false, screenBar: nil, column: nil)
+        #expect(plain == (PadLayout.plusTrailing + PadLayout.plusSize, PadLayout.plusBottom - 4))
+        let column = PadLayout.trayPlace(selectBar: false, screenBar: nil, column: 420)
+        #expect(column.trailing == 421 - PadLayout.margin + PadLayout.plusTrailing + PadLayout.plusSize)
+        #expect(PadLayout.trayPlace(selectBar: false, screenBar: 90, column: nil).bottom == 90)
+    }
+
+    /// The iPad's row (drag, keys, system menu) takes over from the phone's
+    /// lift only on a page of the sidebar's main column with its keys.
+    @Test func theIPadsRowAppliesOnlyInTheMainColumn() {
+        let keys = PadKeys()
+        #expect(PadTaskRow.applies(keys: keys, padPages: ["screen.today"]))
+        #expect(!PadTaskRow.applies(keys: nil, padPages: ["screen.today"]), "The phone has no keys")
+        #expect(!PadTaskRow.applies(keys: keys, padPages: []), "A task column's or a sheet's page")
+    }
+
+    /// A held row drags alone; while its page selects, it drags the
+    /// selection, picked into it if it can be.
+    @Test func aHeldRowDragsTheSelection() throws {
+        let phone = try TestPhone(seeded: true)
+        let selection = phone.env.selection
+        let piranesi = try #require(phone.task("Start Piranesi"))
+        let tap = try #require(phone.task("Fix the dripping bathroom tap"))
+        let scope = PhoneRoute.today.screenIdentifier
+        #expect(PadTaskRow.dragged(piranesi, selection: selection, scope: scope, isClosing: false) == [piranesi.id])
+        selection.begin(in: scope, with: tap.id)
+        #expect(PadTaskRow.dragged(tap, selection: selection, scope: scope, isClosing: false) == [tap.id])
+        #expect(PadTaskRow.dragged(piranesi, selection: selection, scope: scope, isClosing: false) == [tap.id, piranesi.id])
+        #expect(selection.ids == [tap.id, piranesi.id], "Picked as it's lifted")
+        #expect(PadTaskRow.dragged(piranesi, selection: selection, scope: "screen.list.other", isClosing: false) == [piranesi.id],
+                "Another page's selection isn't this row's")
+        let standup = try #require(phone.task("Standup notes"))
+        #expect(PadTaskRow.dragged(standup, selection: selection, scope: scope, isClosing: false) == [tap.id, piranesi.id],
+                "A done row isn't picked into it")
+    }
+
+    /// The key catcher looks at its window every second only while the
+    /// window is key and its scene in the foreground and active.
+    @Test func theCatcherRestsWhileItsSceneIsInactive() {
+        #expect(PadKeyCatcherView.keepsLooking(isKey: true, sceneIsInactive: false))
+        #expect(!PadKeyCatcherView.keepsLooking(isKey: true, sceneIsInactive: true))
+        #expect(!PadKeyCatcherView.keepsLooking(isKey: false, sceneIsInactive: false))
+    }
+
+    // MARK: Rows
+
+    /// A search result ticked is done at once, with the tray's Undo, as it
+    /// has no countdown to dwell on; one already dwelling is taken back.
+    @Test func aSearchResultTicksAtOnce() throws {
+        let phone = try TestPhone(seeded: true)
+        let actions = phone.env.actions
+        let piranesi = try #require(phone.task("Start Piranesi"))
+        SearchScreen.tick(piranesi, closing: false, actions: actions)
+        #expect(piranesi.isCompleted)
+        #expect(!actions.isClosing(piranesi.id))
+        #expect(phone.env.tray.message?.actionTitle == "Undo")
+        phone.env.tray.performAction()
+        #expect(!piranesi.isCompleted, "Undo opens it again")
+
+        let tap = try #require(phone.task("Fix the dripping bathroom tap"))
+        actions.complete([tap])
+        #expect(actions.isClosing(tap.id))
+        SearchScreen.tick(tap, closing: true, actions: actions)
+        #expect(!actions.isClosing(tap.id) && !tap.isCompleted, "A dwelling tick is taken back")
+    }
+
+    /// The held row's menu, on the phone's lift and the iPad's system menu
+    /// alike: Today, Tonight, Tomorrow and More, the task's own day on;
+    /// each day moves it, More opens the date sheet.
+    @Test func theHeldRowsMenuIsOneSetOfActions() throws {
+        let phone = try TestPhone(seeded: true)
+        let env = phone.env
+        let calendar = env.settings.calendar
+        let piranesi = try #require(phone.task("Start Piranesi"))
+        let actions = PhoneTaskQuickActions(task: piranesi, env: env)
+        #expect(actions.days.map(\.label) == ["Today", "Tonight", "Tomorrow", "More dates"])
+        #expect(actions.days.map(\.name) == ["Today", "Tonight", "Tmrw", "More"])
+        actions.choose(.tomorrow)
+        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: env.now)))
+        #expect(piranesi.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true)
+        #expect(actions.days.filter(\.isOn).map(\.kind) == [.tomorrow])
+        actions.choose(.tonight)
+        #expect(piranesi.isEvening)
+        #expect(actions.days.filter(\.isOn).map(\.kind) == [.tonight])
+        actions.choose(.more)
+        #expect(env.navigator.dateSheet?.ids == [piranesi.id])
+        env.navigator.dateSheet = nil
+
+        #expect(actions.flagTitle == (piranesi.isFlagged ? "Unflag" : "Flag"))
+        let flagged = piranesi.isFlagged
+        actions.toggleFlag()
+        #expect(piranesi.isFlagged == !flagged)
+        actions.moveToList()
+        #expect(env.navigator.liftMovesTaskID == piranesi.id)
+        #expect(actions.canCopyLink)
+        #expect(actions.trash())
+        #expect(piranesi.trashID != nil)
+    }
+
+    /// Beside the iPad's sidebar a deadline reads as the Mac's does, "Due
+    /// today"; the phone's row says "Today" by its flag.
+    @Test func theIPadSpellsADeadline() throws {
+        let phone = try TestPhone(seeded: true)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let tour = try #require(phone.task("Reserve the Nishiki market tour"))
+        let pad = try #require(PhoneTaskRow.trailing(for: tour, context: .today, spellsDeadline: true, now: now, calendar: calendar))
+        #expect(pad.symbol == "flag" && pad.tone == .deadline && pad.text == "Due today")
+        #expect(pad.accessibilityLabel == "Due today")
+        let phoneRow = try #require(PhoneTaskRow.trailing(for: tour, context: .today, now: now, calendar: calendar))
+        #expect(phoneRow.text == "Today" && phoneRow.accessibilityLabel == "Deadline Today")
+    }
+
+    /// The + says only what it does: the iPad's listens but doesn't drag.
+    @Test func thePlusHintSaysWhatItDoes() {
+        #expect(!OLCaptureButton.hint(says: true, drags: false).contains("drag"))
+        #expect(OLCaptureButton.hint(says: true, drags: true).contains("drag"))
+        #expect(!OLCaptureButton.hint(says: false, drags: false).contains("hold"))
+    }
+
+    // MARK: Today
+
+    /// A task whose deadline is today stays on Today moved to tomorrow, as
+    /// the artboards' "Due today" rows: on the phone's and iPad's Today, its
+    /// ring and the widgets' Today alike.
+    @Test func aDeadlineKeepsItsTaskOnToday() throws {
+        let phone = try TestPhone(seeded: true)
+        let env = phone.env
+        let calendar = env.settings.calendar
+        let tour = try #require(phone.task("Reserve the Nishiki market tour"))
+        env.actions.setWhen([tour], to: .tomorrow(now: env.now, calendar: calendar))
+        let tasks = try phone.container.mainContext.fetch(FetchDescriptor<Block>())
+            .filter { $0.isTask && phone.store.block(id: $0.id) != nil }
+        let agenda = TodayAgenda(tasks: tasks, now: env.now, calendar: calendar, order: .schedule)
+        #expect(agenda.planned.contains { $0.id == tour.id })
+        #expect(!agenda.overdue.contains { $0.id == tour.id })
+        #expect(TodayTasks(tasks: tasks, now: env.now, calendar: calendar).main.contains { $0.id == tour.id })
+    }
+
+    /// Beside the iPad's sidebar, Today keeps what's done today struck
+    /// through where it was, in the day's run or Tonight, and what was done
+    /// that was never the day's after the run; nothing's left to a fold.
+    @Test func theIPadsTodayKeepsDoneTasksInPlace() throws {
+        let phone = try TestPhone(seeded: true)
+        let env = phone.env
+        let calendar = env.settings.calendar
+        let now = env.now
+        let day = calendar.startOfDay(for: now)
+        let tap = try #require(phone.task("Fix the dripping bathroom tap"))
+        env.actions.complete([tap], settleNow: true)
+        let blocks = try phone.container.mainContext.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil }))
+        let library = NextLibrary(lists: phone.store.allLists(includeArchived: true), sections: phone.store.allSections(),
+                                  labels: phone.store.allLabels(), tasks: blocks.filter(\.isTask))
+        let outline: [BlockRow] = library.taskRowsInOutlineOrder(blocks: blocks)
+        let tasks: [Block] = outline.map { $0.block }
+        let agenda = TodayAgenda(tasks: tasks, on: day, now: now, calendar: calendar,
+                                 closing: env.actions.closing, order: .schedule)
+        let open: [UUID] = (agenda.overdue + agenda.due + agenda.planned).map { $0.id }
+        #expect(!open.contains(tap.id))
+        let run = TodayScreen.doneInPlace(outline: outline, agenda: agenda, day: day, now: now, calendar: calendar,
+                                          closing: env.actions.closing, slots: [:], excluding: nil, waiting: [])
+        let ids: [UUID] = run.main.map { $0.id }
+        // Where it was: among the late ones, after Reserve the tour.
+        let tour = try #require(phone.task("Reserve the Nishiki market tour"))
+        let tapIndex = try #require(ids.firstIndex(of: tap.id))
+        let tourIndex = try #require(ids.firstIndex(of: tour.id))
+        #expect(tapIndex == tourIndex + 1)
+        // Every open row is still there, in its order.
+        #expect(ids.filter { open.contains($0) } == open)
+        // Done today but never the day's (the fixture's two): after the run.
+        let done: [UUID] = agenda.doneToday.map { $0.id }.filter { $0 != tap.id }
+        #expect(Set(ids.suffix(done.count)) == Set(done))
+        #expect(Set(ids).count == ids.count)
+    }
+}

@@ -504,6 +504,109 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.inbox")
     }
 
+    /// ⋯ → Select tasks puts the page in selection: the + gives its place
+    /// to the select bar, over the main column and not the sidebar, its
+    /// foot level with where the + was; Done brings the + back.
+    func testSelectingPutsTheSelectBarInThePlusPlace() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        let today = app.waitForScreen("screen.today", timeout: 20)
+        let plus = app.buttons["pad.capture"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 5))
+        let plusFoot = plus.frame.maxY
+        app.pickFromMenu("today.options", "Select tasks")
+        XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Today selects from its menu")
+        XCTAssertTrue(plus.waitForNonExistence(timeout: 5), "The + gives the select bar its place")
+        let bar = app.descendants(matching: .any)["select.bar"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        let sidebarEdge = sidebar("find", in: app).frame.maxX
+        XCTAssertGreaterThan(bar.frame.minX, sidebarEdge, "Over the main column, clear of the sidebar")
+        XCTAssertEqual(bar.frame.midX, (today.frame.minX + app.frame.maxX) / 2, accuracy: 40,
+                       "Centred over the main column")
+        XCTAssertEqual(bar.frame.maxY, plusFoot, accuracy: 24, "Level with where the + was")
+        // A row picked, the bar acts on it.
+        app.buttons["Close out Q2 retro actions"].tap()
+        XCTAssertTrue(app.staticTexts["1 selected"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["select.Flag"].isEnabled)
+        app.buttons["select.done"].firstMatch.tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "The + is back as the selection ends")
+    }
+
+    /// A held row's menu on the iPad is the phone's lifted row's
+    /// (`PhoneLongPress`), as the system's: Today, Tonight, Tomorrow and
+    /// More…, Move to list…, Flag, Start focus, Copy link, Move to Trash.
+    func testAHeldRowsMenuIsTheLifts() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        let row = app.buttons["Close out Q2 retro actions"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.press(forDuration: 1.2)
+        for item in ["Today", "Tonight", "Tomorrow", "More…", "Move to list…", "Flag", "Start focus", "Copy link",
+                     "Move to Trash"] {
+            XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The menu offers \(item)")
+        }
+        XCTAssertFalse(app.buttons["Plan for today"].exists)
+        XCTAssertFalse(app.buttons["Start working"].exists)
+        app.buttons["Tomorrow"].firstMatch.tap()
+        XCTAssertTrue(app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Moved'")).firstMatch
+            .waitForExistence(timeout: 5), "Moved, with Undo")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "Tomorrow's now, off Today")
+
+        // More… opens the date sheet on it.
+        XCTAssertTrue(app.buttons["Complete Reserve the Nishiki market tour"].waitForExistence(timeout: 5))
+        app.buttons["Reserve the Nishiki market tour"].press(forDuration: 1.2)
+        app.buttons["More…"].firstMatch.tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5), "More… opens the date sheet")
+    }
+
+    /// ⋯ → Search beside the sidebar opens the sidebar's own Search, the
+    /// Find page, lit there, not the phone's Search over everything.
+    func testSearchFromTheMenuIsTheSidebarsFind() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        app.pickFromMenu("today.options", "Search")
+        app.waitForScreen("screen.find")
+        XCTAssertTrue(sidebar("find", in: app).isSelected)
+        XCTAssertFalse(app.screen("screen.search").exists)
+    }
+
+    /// Beside the sidebar Today follows the `Pad` artboard: what's done
+    /// today stays struck through on the page, with no Done today fold, and
+    /// a deadline reads "Due today"; a task due today by its deadline stays
+    /// on Today moved to tomorrow.
+    func testTodayKeepsDoneTasksAndDeadlinesAsThePadArtboard() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        XCTAssertTrue(app.buttons["Reopen Standup notes"].waitForExistence(timeout: 5), "Done today, on the page")
+        XCTAssertFalse(app.descendants(matching: .any)["today.done"].exists, "No Done today fold")
+        let deadline = app.buttons["task.due.Reserve the Nishiki market tour"]
+        XCTAssertTrue(deadline.waitForExistence(timeout: 5))
+        XCTAssertEqual(deadline.value as? String, "Due today")
+
+        app.buttons["Reserve the Nishiki market tour"].press(forDuration: 1.2)
+        app.buttons["Tomorrow"].firstMatch.tap()
+        XCTAssertTrue(app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Moved'")).firstMatch
+            .waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Complete Reserve the Nishiki market tour"].exists, "Its deadline keeps it on Today")
+        XCTAssertEqual(deadline.value as? String, "Due today")
+    }
+
     private func expectTitle(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields["detail.title"]
         let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: field)
