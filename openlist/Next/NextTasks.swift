@@ -160,7 +160,9 @@ private struct NXTasksPage: View {
         let lists = "\(listCount) \(listCount == 1 ? "list" : "lists")"
         return NXPage(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             NXScreenHeader(tile: .icon("checklist"), place: .olive, title: "Tasks",
-                           subtitle: "\(library.open.count) open across " + (library.inbox == nil ? lists : "Inbox and \(lists)"))
+                           subtitle: "\(library.open.count) open across " + (library.inbox == nil ? lists : "Inbox and \(lists)")) {
+                NXNewTaskButton()
+            }
             Group {
                 if queryMode {
                     NXTasksQueryBar(count: pool.count)
@@ -169,8 +171,10 @@ private struct NXTasksPage: View {
                 }
             }
             .zIndex(10)
+            NXNewTaskSlot()
             NXGroupsStack(groups: groups, options: NXRowOptions(showList: workbench.tasksGrouping != .list, now: now))
         }
+        .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
     }
 }
 

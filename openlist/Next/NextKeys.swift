@@ -289,6 +289,15 @@ final class NextKeyHandler {
 
         if navigator.isSearchOpen {
             guard !isComposing else { return false }
+            // Openlist's answer under the field: Esc puts it away first, and
+            // Return, with the results gone, waits for something typed.
+            if workbench.ask.isShown {
+                if key == Key.escape && flags.isEmpty {
+                    workbench.ask.dismiss()
+                    return true
+                }
+                if isEnter { return true }
+            }
             // Return before the results are in opens the first once they are.
             if isEnter, !workbench.commandPicksList, NXSearch.waitsForAnswer(overlays.search, workbench: workbench) {
                 overlays.pendingSearchOpen = NXSearch.options(workbench)
@@ -333,17 +342,12 @@ final class NextKeyHandler {
         // edit has changed more than its text, Undo takes the whole edit back.
         if flags == .command, chars == "z", isEditingText { workbench.document?.prepareForUndo() }
 
-        // Esc puts Today's answer card away wherever the keyboard is, once
-        // nothing above Today (the date panel, capture, search, a task's
-        // page), a G chord or an input method has a use for it, and no field
-        // is being edited. Its own selected text is read-only, so it counts
-        // as not editing; the composer's field dismisses it itself.
-        if key == Key.escape, flags.isEmpty, !isComposing, workbench.composerAsk.isShown,
-           navigator.route == .today || { if case .list = navigator.route { true } else { false } }(), !workbench.isTaskPageOpen, workbench.datePanel == nil, !workbench.captureOpen,
-           !navigator.isSearchOpen, !navigator.isCommandPaletteOpen,
-           !isEditingText || (responder as? NSTextView)?.isEditable == false {
-            workbench.composerAsk.dismiss()
-            return true
+        // The new-task row's title or note (MacNewTask): ↵ adds and opens
+        // the next row, ⇧↵ adds and opens the task, esc closes it, ⌘↓ and
+        // ⌘↑ go to the note and back, and lines pasted add a task each.
+        if isEditingText, !isComposing, workbench.shownNewTask != nil, let field = workbench.newTaskDraft.field,
+           let handled = handleNewTask(event, field: field, key: key, flags: flags, chars: chars, responder: responder) {
+            return handled
         }
 
         // Every other text field and the document editor keep their keys.
@@ -608,20 +612,19 @@ final class NextKeyHandler {
             workbench.document?.indent(workbench.targetIDs, outdent: shift)
             return true
         case Key.space:
-            // The focused task's details, beside the screen, show or hide, as
-            // Quick Look does. The page covers the rows, so Space waits for
-            // it to go back. With no row, Space does nothing, unless Full
-            // Keyboard Access has it press the control that has focus.
-            if let id = workbench.focusID, env.store.block(id: id)?.isTask == true {
-                // On a list page the task opens into its card (MacList).
-                if let document = workbench.document, document.shows(id) { workbench.toggleExpanded(id) }
-                else if !workbench.isTaskPageOpen { workbench.toggleDetails(id) }
+            // A new-task row where you are (MacNewTask): under the focused
+            // row, or at the top of the page. A page with no tasks to add
+            // among leaves Space to Full Keyboard Access's control, or nothing.
+            if !shift, !workbench.isTaskPageOpen, workbench.newTaskPlace() != nil {
+                workbench.newTask()
                 return true
             }
             return !NSApp.isFullKeyboardAccessEnabled
         case Key.escape:
-            // A list page's open card closes first.
-            if workbench.expandedTaskID != nil {
+            // The new-task row closes first, then a list page's open card.
+            if workbench.shownNewTask != nil {
+                workbench.closeNewTask()
+            } else if workbench.expandedTaskID != nil {
                 withAnimation(NXMotion.state(workbench.style)) { workbench.expandedTaskID = nil }
             }
             // The page goes back beside the screen first; the next Esc closes it.
@@ -777,6 +780,39 @@ final class NextKeyHandler {
                 workbench.fileCapture(open.id, into: others[digit - 1].id, when: nil, library: library)
             }
             return true
+        }
+        return nil
+    }
+
+    /// A key in the new-task row's fields, or nil to let the field have it.
+    private func handleNewTask(_ event: NSEvent, field: NXNewTaskDraft.Field, key: UInt16, flags: NSEvent.ModifierFlags,
+                               chars: String, responder: NSResponder?) -> Bool? {
+        let workbench = env.workbench
+        let draft = workbench.newTaskDraft
+        switch key {
+        case Key.enter, Key.keypadEnter:
+            // ⌥↩ is the note's own new line.
+            guard flags.isEmpty || flags == .shift else { return nil }
+            workbench.addNewTask(then: flags == .shift ? .details : .another)
+            return true
+        case Key.escape where flags.isEmpty:
+            workbench.closeNewTask()
+            return true
+        case Key.down where flags == .command, Key.up where flags == .command:
+            // ⌘↓ opens the note line and goes to it; ⌘↑ back to the title.
+            let toNote = key == Key.down
+            guard toNote != (field == .note) else { return true }
+            withAnimation(NXMotion.state(workbench.style)) { draft.captureAssist.writesNote = true }
+            draft.focusesNote = toNote
+            draft.focusRequest += 1
+            return true
+        default:
+            break
+        }
+        // ⌘V with more than one line copied: a task a line, where the row is.
+        if chars == "v", flags == .command, field == .title, let pasted = NSPasteboard.general.string(forType: .string),
+           CaptureLines.tasks(in: pasted) != nil {
+            return workbench.addNewTasks(pasted: pasted)
         }
         return nil
     }

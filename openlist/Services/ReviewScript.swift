@@ -14,7 +14,11 @@
 //  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "toggle <title>"
 //  (the task's checkbox, as a click on it does), "quick <words>" (Quick
-//  capture's panel, the words typed into it).
+//  capture's panel, the words typed into it), "new [<row title>|]<typed>"
+//  (the page's new-task row under that row, or at the top with no title,
+//  the words typed into it; "↵" or "⇧↵" at the end adds), "row <typed>"
+//  (more words typed into the open row, "↵" or "⇧↵" too) and "paste
+//  <line>/<line>" (lines pasted into the open new-task row).
 //
 
 #if DEBUG
@@ -86,6 +90,12 @@ enum ReviewScript {
                           let day = calendar.date(byAdding: .day, value: offset, to: monday),
                           let start = calendar.date(bySettingHour: time[0], minute: time[1], second: 0, of: day) else { continue }
                     env.workbench.reviewDrop = Workbench.ReviewDrop(taskID: task.id, start: start)
+                case "new":
+                    await newTask(argument, env: env)
+                case "row":
+                    await write(argument, env: env)
+                case "paste":
+                    env.workbench.addNewTasks(pasted: argument.replacingOccurrences(of: "/", with: "\n"))
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
@@ -95,6 +105,38 @@ enum ReviewScript {
                     break
                 }
             }
+        }
+    }
+
+    /// "[<row title>|]<typed>": the page's new-task row under the row of the
+    /// task with that title (at the top with none), the words typed into it
+    /// a key at a time, and a final "↵" or "⇧↵" pressed.
+    static func newTask(_ spec: String, env: AppEnvironment) async {
+        let pieces = spec.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let title = pieces.count > 1 ? pieces[0] : "", workbench = env.workbench
+        let kind = BlockKind.task.rawValue
+        let tasks = title.isEmpty ? [] : (try? env.store.context.fetch(FetchDescriptor<Block>(
+            predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
+        workbench.focusID = tasks.first(where: { $0.trashID == nil })?.id
+        workbench.newTask()
+        try? await Task.sleep(for: .milliseconds(600))
+        await write(pieces.last ?? "", env: env)
+    }
+
+    /// Words typed into the open new-task row a key at a time, and a final
+    /// "↵" or "⇧↵" pressed.
+    static func write(_ words: String, env: AppEnvironment) async {
+        let workbench = env.workbench
+        var typed = words
+        let next: NXNewTaskNext? = typed.hasSuffix("⇧↵") ? .details : typed.hasSuffix("↵") ? .another : nil
+        if typed.hasSuffix("⇧↵") { typed.removeLast(2) } else if typed.hasSuffix("↵") { typed.removeLast() }
+        for character in typed {
+            workbench.newTaskDraft.captureText.append(character)
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        if let next {
+            try? await Task.sleep(for: .milliseconds(400))
+            workbench.addNewTask(then: next)
         }
     }
 

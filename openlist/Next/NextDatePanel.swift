@@ -27,6 +27,9 @@ struct NXDatePanelRequest: Equatable {
     /// Its Deadline row is on: a day tapped or typed sets the deadline, not
     /// when the task is planned.
     var picksDeadline = false
+    /// For the new-task row's task, not yet added (`ids` is empty): what's
+    /// picked goes into its draft.
+    var forNewTask = false
 }
 
 /// The names anchors report their frames under.
@@ -92,6 +95,10 @@ extension Workbench {
         // A deadline is a day: Someday or no date sets none, and the panel stays.
         if request.picksDeadline, when.date == nil { return }
         closeDatePanel()
+        if request.forNewTask {
+            applyNewTaskDate(when, deadline: request.picksDeadline)
+            return
+        }
         // On the next turn, apart from the panel's closing transaction, so
         // the toast's own animated arrival isn't folded into it and lost.
         DispatchQueue.main.async { [weak self] in
@@ -107,7 +114,11 @@ extension Workbench {
     /// ⌫: no date, or no deadline while the Deadline row is on.
     func clearDatePanel() {
         guard let request = datePanel else { return }
-        if request.picksDeadline {
+        if request.forNewTask, request.picksDeadline {
+            closeDatePanel()
+            newTaskDraft.deadline = nil
+            newTaskDraft.focusRequest += 1
+        } else if request.picksDeadline {
             closeDatePanel()
             DispatchQueue.main.async { [weak self] in self?.setDeadline(request.ids, to: nil) }
         } else {
@@ -492,7 +503,7 @@ private struct NXDatePanel: View {
     /// deadline; tapped again, or with ×, it's off.
     private func deadline(task: Block?, now: Date) -> some View {
         let picking = request.picksDeadline
-        let day = task?.deadline
+        let day = request.forNewTask ? env.workbench.newTaskDraft.deadline : task?.deadline
         let value = picking ? "Pick a day" : day.map { TaskDeadline.label($0, now: now) } ?? "None"
         return HStack(spacing: 4) {
             Button { env.workbench.toggleDatePanelDeadline() } label: {

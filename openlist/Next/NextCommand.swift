@@ -6,7 +6,8 @@
 //  blurred window with the search field and esc; Tasks, with a ring to
 //  finish each and the matched words in bold; Notes; and what can be done
 //  with the selected task (Change date D, Plan for today P, Move to
-//  list… L). ↑↓ move the highlight, which slides; ↵ runs it; esc closes.
+//  list… L); and Ask Openlist for what's typed, whose answer shows here.
+//  ↑↓ move the highlight, which slides; ↵ runs it; esc closes.
 //
 
 import SwiftData
@@ -25,6 +26,8 @@ enum NXCommandItem: Identifiable, Equatable {
     case fileMeeting(UUID?, String)
     /// A command of the app's own, such as Record meeting.
     case command(NXAppCommand)
+    /// What's typed, asked of Openlist on this Mac (`NXAsk`).
+    case ask(String)
 
     var id: String {
         switch self {
@@ -33,6 +36,7 @@ enum NXCommandItem: Identifiable, Equatable {
         case let .moveTo(id, _): "move:\(id)"
         case let .fileMeeting(id, _): "file:\(id?.uuidString ?? "list")"
         case let .command(command): "command:\(command.rawValue)"
+        case .ask: "ask"
         }
     }
 }
@@ -125,15 +129,19 @@ enum NXCommandPanel {
         return sections(hits: NXSearch.hits(overlays.search, workbench: workbench), query: workbench.searchQuery,
                         picksList: workbench.commandPicksList, selectedCount: selected.count, unavailable: unavailable,
                         lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
-                        commands: [workbench.meeting.isActive ? .stopRecording : .recordMeeting, .changes], meetingFiling: filing)
+                        commands: [workbench.meeting.isActive ? .stopRecording : .recordMeeting, .changes], meetingFiling: filing,
+                        asks: AskOpenlist.isAvailable())
     }
 
     /// The sections for `hits` found for `query`, with `selectedCount` tasks
     /// selected on the page beneath, or in Move to list… the `lists` that
-    /// aren't the one the selected task is already in.
+    /// aren't the one the selected task is already in. Where Openlist
+    /// `asks`, what's typed can be asked: first when it reads as a question,
+    /// last otherwise.
     static func sections(hits: [SearchHit], query: String, picksList: Bool, selectedCount: Int,
                          unavailable: Set<NXCommandAction> = [], lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>,
-                         commands: [NXAppCommand] = [], meetingFiling: [(id: UUID, title: String)]? = nil) -> [NXCommandSection] {
+                         commands: [NXAppCommand] = [], meetingFiling: [(id: UUID, title: String)]? = nil,
+                         asks: Bool = false) -> [NXCommandSection] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if picksList {
             let choices = lists.filter { !currentListIDs.contains($0.id) || currentListIDs.count > 1 }
@@ -181,6 +189,10 @@ enum NXCommandPanel {
         if selectedCount > 0, !actions.isEmpty {
             sections.append(NXCommandSection(title: selectedCount == 1 ? "With the selected task" : "With the \(selectedCount) selected tasks",
                                              items: actions.map { .action($0) }))
+        }
+        if let offer = NXAsk.offer(needle, available: asks) {
+            let ask = NXCommandSection(title: "Openlist", items: [.ask(needle)])
+            if offer == .first { sections.insert(ask, at: 0) } else { sections.append(ask) }
         }
         return sections
     }
@@ -236,6 +248,9 @@ enum NXCommandPanel {
             case .stopRecording: workbench.meeting.stop()
             case .changes: workbench.showsChanges = true
             }
+        case let .ask(question):
+            // The answer takes the results' place, under the field.
+            workbench.ask.ask(question, tasks: NXAsk.askable(library))
         }
     }
 
@@ -247,6 +262,7 @@ enum NXCommandPanel {
         case let .moveTo(_, title): "Move to \(title)"
         case let .fileMeeting(id, title): id == nil ? title : "File in \(title)"
         case let .command(command): command.title
+        case let .ask(question): "Ask Openlist: \(question)"
         }
     }
 }
@@ -319,13 +335,29 @@ private struct NXCommandCard: View {
                     .font(.system(size: NXType.field))
                     .foregroundStyle(NX.ink)
                     .focused($focused)
-                    .onChange(of: workbench.searchQuery) { _, _ in workbench.searchIndex = 0 }
+                    .onChange(of: workbench.searchQuery) { _, typed in
+                        workbench.searchIndex = 0
+                        // Typing on moves on from the question: its answer, or the wait, goes.
+                        if let asked = workbench.ask.asked, typed.trimmingCharacters(in: .whitespacesAndNewlines) != asked.question {
+                            workbench.ask.dismiss()
+                        }
+                    }
                     .accessibilityLabel(workbench.commandPicksList ? "Move to list" : "Search")
                 NXCap("esc", height: 20)
             }
             .frame(height: 56)
             .padding(.horizontal, 16)
-            if !sections.isEmpty || !options.needle.isEmpty {
+            if let asked = workbench.ask.asked {
+                Rectangle().fill(NX.border).frame(height: 1)
+                NXAnswerCard(asked: asked, addInstead: {
+                    // Into a new-task row where you are, to add with ↵.
+                    let question = asked.question
+                    env.navigator.isSearchOpen = false
+                    DispatchQueue.main.async { workbench.newTask(text: question) }
+                }, dismiss: { workbench.ask.dismiss() })
+                    .padding(.top, 6)
+                    .transition(NXMotion.transition(.opacity.combined(with: .offset(y: 6)), style))
+            } else if !sections.isEmpty || !options.needle.isEmpty {
                 Rectangle().fill(NX.border).frame(height: 1).padding(.horizontal, 0)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -420,10 +452,12 @@ private struct NXCommandCard: View {
                   let first = NXCommandPanel.items(env: env, library: library, overlays: overlays).first else { return }
             NXCommandPanel.run(first, env: env, library: library, overlays: overlays)
         }
+        .animation(NXMotion.state(style), value: workbench.ask.asked)
         .onDisappear {
             session.cancel()
             overlays.pendingSearchOpen = nil
             workbench.commandPicksList = false
+            workbench.ask.dismiss()
         }
         .onAppear { DispatchQueue.main.async { focused = true } }
         .onChange(of: workbench.commandPicksList) { _, _ in focused = true }
@@ -539,6 +573,8 @@ private struct NXCommandRow: View {
             Image(systemName: action.symbol).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case let .command(command):
             Image(systemName: command.symbol).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
+        case .ask:
+            Image(systemName: "sparkle").font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         }
     }
 
@@ -549,6 +585,7 @@ private struct NXCommandRow: View {
         case let .moveTo(_, name): Text(Self.bolded(name, needle: env.workbench.searchQuery))
         case let .fileMeeting(id, name): Text(Self.bolded(id == nil ? name : "File in \(name)", needle: needle))
         case let .command(command): Text(Self.bolded(command.title, needle: needle))
+        case let .ask(question): Text("Ask Openlist  \(Text("“\(question)”").foregroundStyle(NX.textSecondary))")
         }
     }
 

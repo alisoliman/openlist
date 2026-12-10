@@ -39,10 +39,6 @@ private struct NXDocumentLines: View {
     @State private var contents = NXContentCache()
     /// The reveal whose line is lit, until it fades.
     @State private var litRevealID: UUID?
-    /// Lines started from the composer at the end, where Return on a
-    /// question asks Openlist instead.
-    @State private var composer = NXComposerLines()
-    @Environment(\.nextLibrary) private var library
     let list: TaskList
     let tasksOnly: Bool
 
@@ -82,46 +78,42 @@ private struct NXDocumentLines: View {
             tasksOnly: tasksOnly,
             roles: card.roles)
 
+        // The new-task row (MacNewTask), when it's open on this list.
+        let newTask = workbench.shownNewTask.flatMap { $0.place.followsRows && $0.place.listID == list.id ? $0 : nil }
         return LazyVStack(alignment: .leading, spacing: 1) {
-            ForEach(rows) { row in
-                if row.block.modelContext != nil, !row.block.isDeleted {
-                    NXDocumentRow(row: row, context: context)
-                        // The grip's drags land before, after or inside a line.
-                        .modifier(BlockDragAndDrop(
-                            row: row,
-                            isEnabled: list.sorting == .manual,
-                            holdsDrops: OutlinePolicy.holdsDrops(row),
-                            accent: style.accent,
-                            indicatorInset: 10,
-                            radius: 9,
-                            onMove: { ids, position in editor.move(ids, relativeTo: row, position: position) },
-                            onDropText: { text, position in editor.dropText(text, on: row.block, position: position) }))
-                        .id(row.id)
+            ForEach(NXDocumentItem.items(rows, card: newTask)) { item in
+                switch item {
+                case let .row(row):
+                    if row.block.modelContext != nil, !row.block.isDeleted {
+                        NXDocumentRow(row: row, context: context)
+                            // The grip's drags land before, after or inside a line.
+                            .modifier(BlockDragAndDrop(
+                                row: row,
+                                isEnabled: list.sorting == .manual,
+                                holdsDrops: OutlinePolicy.holdsDrops(row),
+                                accent: style.accent,
+                                indicatorInset: 10,
+                                radius: 9,
+                                onMove: { ids, position in editor.move(ids, relativeTo: row, position: position) },
+                                onDropText: { text, position in editor.dropText(text, on: row.block, position: position) }))
+                            .id(row.id)
+                    }
+                case let .card(_, depth):
+                    // Its ring over the lines' rings: 10 in, 18 across, 12 to the title.
+                    NXNewTaskCard(inset: 10 + CGFloat(depth) * 26)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            // Openlist's answer to a question typed into the composer, above it.
-            // The answer belongs to the page it was asked on; going elsewhere puts it away.
-            if let asked = workbench.composerAsk.asked {
-                NXAnswerCard(asked: asked, addInstead: {
-                    workbench.composerAsk.dismiss()
-                    addAsTask(asked.question)
-                }, dismiss: { workbench.composerAsk.dismiss() })
-                    .padding(.top, 10)
-                    .padding(.horizontal, 6)
-                    .transition(NXMotion.transition(.opacity.combined(with: .offset(y: 6)), style))
-            }
-            // The composer: a new line at the end, where "/" turns it into
-            // anything and a question asks Openlist.
-            NXDocumentAddRow(text: rows.isEmpty && !tasksOnly
-                             ? "Start typing — # for a heading, / to turn a line into anything"
-                             : AskOpenlist.isAvailable() ? "New task, or ask Openlist…" : "New task…") {
-                composer.adding = true
-                editor.appendTask()
-                composer.adding = false
+            // An empty document's first line, where "#" makes a heading and
+            // "/" turns it into anything; new tasks open in place (⌘N).
+            if rows.isEmpty && !tasksOnly && newTask == nil {
+                NXDocumentStartRow { editor.appendTask() }
             }
         }
         .padding(.top, 24)
-        .animation(NXMotion.state(style), value: workbench.composerAsk.isShown)
+        // The rows below part for the new-task row, and close up after it.
+        .animation(NXMotion.state(style), value: newTask?.place.after)
+        .animation(NXMotion.state(style), value: newTask == nil)
         // The open task's card: one raised white shape behind its lines.
         .backgroundPreferenceValue(NXListCardKey.self) { anchors in
             NXListCardBackground(anchors: anchors, depth: card.depth)
@@ -148,13 +140,6 @@ private struct NXDocumentLines: View {
             }
         }
         .onDisappear { if workbench.document === editor { workbench.document = nil } }
-        // N and ⌘N start the composer line, as a click on it does.
-        .onChange(of: workbench.composerFocusRequest) {
-            guard workbench.document === editor else { return }
-            composer.adding = true
-            editor.appendTask()
-            composer.adding = false
-        }
         .onChange(of: blocks.map(\.id)) { _, ids in contents.retain(Set(ids)) }
         // The line a search hit or link lands on lights up as the design's
         // fresh rows do, then fades, once search has stepped aside.
@@ -166,12 +151,6 @@ private struct NXDocumentLines: View {
             // The design's row background transition: 700ms ease.
             withAnimation(NX.ease(700)) { litRevealID = nil }
         }
-    }
-
-    /// "Add as task instead": the question, as a task at the list's end,
-    /// added as the composer adds one, with its Undo and log entry.
-    private func addAsTask(_ text: String) {
-        env.workbench.addFromComposer(text, toList: list.id)
     }
 
     /// The open task's card: its head and every line under it, each with
@@ -219,34 +198,14 @@ private struct NXDocumentLines: View {
         // What a line saved as it was written, the new task before it had
         // text, its title as typed, and the line itself if it went, is the
         // one entry the design logs for it, or none.
-        hooks.didEndLine = { [composer] ids in
-            workbench.noteLineWrites(ids)
-            // Once written, a composer's line is a line like any other.
-            composer.ids.subtract(ids)
-        }
-        hooks.didAddLine = { [composer] id in
-            // A line started from the composer is the composer's.
-            if composer.adding { composer.ids.insert(id) }
+        hooks.didEndLine = { ids in workbench.noteLineWrites(ids) }
+        hooks.didAddLine = { id in
             workbench.flash(\.fresh, [id], for: 1100)
             // A new task takes the focus, so the page brings it into view.
             if store.block(id: id)?.isTask == true { workbench.focusID = id }
         }
         // ⇧↩ on a task line writes its note in the details beside the list.
         hooks.editNote = { workbench.writeNote($0) }
-        // Return on a question in the composer asks Openlist instead of adding
-        // it, with Apple Intelligence here; the line gives way to the answer.
-        hooks.willReturn = { [composer, editor, library] id, text in
-            guard composer.ids.contains(id), editor.isWritingNewLine(id), store.block(id: id)?.isTask == true,
-                  NXComposerAsk.route(text, available: AskOpenlist.isAvailable()) == .ask else { return false }
-            workbench.composerAsk.ask(text.trimmingCharacters(in: .whitespacesAndNewlines), tasks: NXComposerAsk.askable(library))
-            // The line was only ever the question: it goes as if never typed,
-            // and the focus with it.
-            DispatchQueue.main.async {
-                if editor.discardNewLine(id), workbench.focusID == id { workbench.focusID = nil }
-                composer.ids.remove(id)
-            }
-            return true
-        }
         return hooks
     }
 
@@ -304,11 +263,34 @@ private struct NXDocumentLines: View {
     }
 }
 
-/// The lines started from the composer at the document's end.
-@MainActor
-private final class NXComposerLines {
-    var adding = false
-    var ids: Set<UUID> = []
+/// A line of the document, or the new-task row among them.
+private enum NXDocumentItem: Identifiable {
+    case row(BlockRow)
+    case card(NXNewTaskRow, depth: Int)
+
+    var id: String {
+        switch self {
+        case let .row(row): row.id.uuidString
+        case let .card(card, _): "new-\(card.id)"
+        }
+    }
+
+    /// `rows` with the card after the line it was opened on and the lines
+    /// under that one, or first when it opened at the top or its line
+    /// isn't drawn.
+    static func items(_ rows: [BlockRow], card: NXNewTaskRow?) -> [NXDocumentItem] {
+        var items = rows.map(NXDocumentItem.row)
+        guard let card else { return items }
+        guard let after = card.place.after, let index = rows.firstIndex(where: { $0.id == after }) else {
+            items.insert(.card(card, depth: 0), at: 0)
+            return items
+        }
+        let depth = rows[index].depth
+        var end = index + 1
+        while end < rows.count, rows[end].depth > depth { end += 1 }
+        items.insert(.card(card, depth: depth), at: end)
+        return items
+    }
 }
 
 /// What every line reads from its document in one pass.
@@ -1306,11 +1288,11 @@ private struct NXPopIn: ViewModifier {
 
 // MARK: - Add row and hints
 
-/// MacList's composer line: the + and "New task, or ask Openlist…"; a
-/// click adds a task line at the end and writes it.
-private struct NXDocumentAddRow: View {
-    let text: String
+/// An empty document's first line: the + and "Start typing — # for a
+/// heading, / to turn a line into anything"; a click starts it.
+private struct NXDocumentStartRow: View {
     let action: () -> Void
+    private let text = "Start typing — # for a heading, / to turn a line into anything"
     @State private var hovering = false
 
     var body: some View {

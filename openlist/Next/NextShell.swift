@@ -253,8 +253,8 @@ private struct NextMain: View {
                             }
                         }
                     }
-                    // Over Today's composer, on its own baseline.
-                    NXBottomBars(bottom: bare && route == .today ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
+                    // Over the hint line of a page that takes new tasks.
+                    NXBottomBars(bottom: !paged && workbench.newTaskPlace() != nil ? NXNewTaskHints.height + 10 : 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .allowsHitTesting(workbench.tray != nil || !workbench.selection.isEmpty)
                         .zIndex(35)
@@ -510,6 +510,11 @@ struct NXPageScroll<Content: View>: View {
             .onChange(of: workbench.focusID) { _, id in
                 guard let id, rowIDs.contains(id) else { return }
                 withAnimation(style.ease(180)) { proxy.scrollTo(id) }
+            }
+            // The new-task row stays in view as it opens and moves on (MacNewTask).
+            .onChange(of: workbench.shownNewTask?.place) { _, place in
+                guard place != nil else { return }
+                DispatchQueue.main.async { withAnimation(style.ease(180)) { proxy.scrollTo(NXNewTaskCard.scrollID) } }
             }
             .onChange(of: rowIDs) { old, ids in
                 workbench.visibleIDs = ids

@@ -3,18 +3,21 @@
 //  openlist
 //
 
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A list's commands, the same and in the same order wherever the list is
 /// right-clicked, as every task surface shares `NXTaskMenu`: the sidebar, a
 /// Lists card, a nested list's row and the list's own "…" menu. A native
 /// extra: the design has no list menus. A surface leaves out only what it
 /// can't do (Open, on the list's own page) and adds only its own: the
-/// sidebar's Rename in place, and the "…" menu's options for the page on
-/// show, after the list's presentation and hours. The Inbox, in the
-/// sidebar, has those a system list can: its presentation, hours, link,
-/// copy and export. The menu bar's List menu has the page's, for the list
-/// on show.
+/// sidebar's Rename in place, and the list's own page its options (Sort,
+/// Completed Tasks, Icon & Colour, Description, Cover), after the list's
+/// presentation and hours. The Inbox, in the sidebar, has those a system
+/// list can: its presentation, hours, link, share, copy and export. The
+/// menu bar's List menu has the page's, for the list on show; the page
+/// draws no toolbar of its own (owner, 2026-12-10).
 struct NXListMenu<Options: View>: View {
     enum Surface { case sidebar, gallery, page, childRow }
 
@@ -55,6 +58,7 @@ struct NXListMenu<Options: View>: View {
             }
         }
         options
+        if surface == .page { NXListPageOptions(list: list) }
         // Over an open capture, beside the sidebar, what would put a name
         // field, sheet, confirmation or save panel over the card stands down,
         // as File ▸'s items do, so the card keeps the keys and its draft.
@@ -81,6 +85,7 @@ struct NXListMenu<Options: View>: View {
         }
         Divider()
         CopyItemLinkButton(target: .list(list.id))
+        Button("Share…") { NXListShare.share(list, store: env.store) }
         // Native extras: the design has neither copy nor export.
         Button("Copy as Markdown", action: copyMarkdown)
         Button("Export as Markdown…") { workbench.exportMarkdown(list) }
@@ -142,6 +147,7 @@ struct NXListMenuUnavailable: View {
             Button("New Child List") {}
             Divider()
             Button("Copy Link") {}
+            Button("Share…") {}
             Button("Copy as Markdown") {}
             Button("Export as Markdown…") {}
             Divider()
@@ -154,6 +160,101 @@ struct NXListMenuUnavailable: View {
             Button("Delete List") {}
         }
         .disabled(true)
+    }
+}
+
+/// What a list page's List menu asks of the page on show, which only it
+/// can do: Icon & Colour beneath its tile, its description in place.
+enum NXListPageRequest: Equatable {
+    case appearance(UUID)
+    case describe(UUID)
+
+    var listID: UUID {
+        switch self {
+        case let .appearance(id), let .describe(id): id
+        }
+    }
+}
+
+/// The list page's own options: how it sorts and shows what's done, its
+/// icon and colour, description and cover.
+private struct NXListPageOptions: View {
+    @Environment(AppEnvironment.self) private var env
+    let list: TaskList
+
+    var body: some View {
+        let workbench = env.workbench
+        Divider()
+        Picker("Sort", selection: Binding(get: { list.sorting }, set: { workbench.setSorting($0, for: list) })) {
+            ForEach(ListSorting.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        Picker("Completed Tasks", selection: Binding(get: { list.completedVisibility }, set: { visibility in
+            // The list's new choice shows on it at once, over the Completed groups' last fold.
+            workbench.completedFold?.lapsed.insert(list.id)
+            workbench.setCompletedVisibility(visibility, for: list)
+        })) {
+            ForEach(TaskList.CompletedVisibility.allCases) { Text($0.title).tag($0) }
+        }
+        Divider()
+        // The Inbox keeps its own icon and colour.
+        if !list.isSystemInbox {
+            Button("Icon & Colour…") { workbench.listPageRequest = .appearance(list.id) }
+        }
+        Button(list.summary.isEmpty ? "Add Description" : "Edit Description") { workbench.listPageRequest = .describe(list.id) }
+        Menu("Cover") { coverItems }
+    }
+
+    /// The cover's own choices: a local image, how it shows, and removing it.
+    @ViewBuilder
+    private var coverItems: some View {
+        Button(list.coverFilename == nil ? "Add Cover from File…" : "Replace Cover from File…") {
+            Task {
+                guard let source = await Self.chooseCoverImage(for: list) else { return }
+                perform { try env.workbench.setCover(of: list, from: source) }
+            }
+        }
+        if list.coverFilename != nil {
+            Picker("Cover Display", selection: Binding(get: { list.coverPresentation }, set: { presentation in
+                perform { try env.workbench.setCoverPresentation(presentation, of: list) }
+            })) {
+                ForEach(ListCoverPresentation.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Button("Remove Cover", role: .destructive) { perform { try env.workbench.removeCover(of: list) } }
+        }
+    }
+
+    /// A cover change that fails says why in the window's notice, as its
+    /// Undo's failure does.
+    private func perform(_ operation: () throws -> Void) {
+        do { try operation() } catch { env.store.actionError = "The cover could not be changed. \(error.localizedDescription)" }
+    }
+
+    /// Asks for the image a list's cover should show.
+    private static func chooseCoverImage(for list: TaskList) async -> URL? {
+        let panel = NSOpenPanel()
+        panel.title = list.coverFilename == nil ? "Add list cover" : "Replace list cover"
+        panel.prompt = "Choose image"
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "Choose an image up to 20 MB and 40 megapixels. Openlist keeps its own copy."
+        guard await panel.nxRun() == .OK else { return nil }
+        return panel.url
+    }
+}
+
+/// Share…: the list as Markdown, to the share sheet's services, from the
+/// key window's top right, where its page's toolbar was.
+enum NXListShare {
+    @MainActor
+    static func share(_ list: TaskList, store: Store) {
+        guard let markdown = try? MarkdownExporter.markdown(for: list, store: store),
+              let view = NSApp.windows.first(where: \.isKeyWindow)?.contentView else { return }
+        let top = view.isFlipped ? 0 : view.bounds.height - 1
+        let rect = CGRect(x: view.bounds.maxX - 80, y: top, width: 1, height: 1)
+        NSSharingServicePicker(items: [markdown]).show(relativeTo: rect, of: view, preferredEdge: view.isFlipped ? .maxY : .minY)
     }
 }
 

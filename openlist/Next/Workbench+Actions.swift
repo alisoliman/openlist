@@ -1038,41 +1038,6 @@ extension Workbench {
     // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, shared with the
     // Quick Add panel.
 
-    /// Today's composer: what's typed, read as capture reads it, added for
-    /// today to the Inbox, with capture's Undo, tray and fresh row.
-    @discardableResult
-    func addFromComposer(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !captureOpen else { return false }
-        captureText = trimmed
-        captureListID = store.inboxList()?.id
-        captureForToday = true
-        captureLabelID = nil
-        spokenTasks = []
-        captureNote = ""
-        captureAssist = CaptureAssist()
-        let added = createFromCapture(keepOpen: true) != nil
-        // The capture card that would say why is closed: the window's notices say it.
-        if let notice = captureNotice {
-            captureNotice = nil
-            reportFailure(notice.text)
-        }
-        return added
-    }
-
-    /// File ▸ New Task… and N: on Today the composer takes the keyboard;
-    /// elsewhere capture opens.
-    func newTask() {
-        if navigator.route == .today, !isTaskPageOpen, !captureOpen {
-            composerFocusRequest += 1
-        } else if case .list = navigator.route, document != nil, !isTaskPageOpen, !captureOpen {
-            // A list's composer line, at the end of its document.
-            composerFocusRequest += 1
-        } else {
-            openCapture()
-        }
-    }
-
     @discardableResult
     func createFromCapture(keepOpen: Bool) -> Block? {
         completeCapture(addCapture(), keepOpen: keepOpen)
@@ -1158,7 +1123,7 @@ extension Workbench {
         registerCreationUndo(label, taskIDs: [id], opened: headings)
     }
 
-    private func registerCreationUndo(_ label: String, taskIDs ids: [UUID], opened headings: [UUID], using manager: UndoManager? = nil) {
+    func registerCreationUndo(_ label: String, taskIDs ids: [UUID], opened headings: [UUID], using manager: UndoManager? = nil) {
         let taken = CreationUndo()
         let fold: @MainActor (Store, Bool) -> Void = { store, folded in
             for heading in headings.compactMap({ store.block(id: $0) }) where BlockTree.sectionLevel(of: heading.kind) != nil {

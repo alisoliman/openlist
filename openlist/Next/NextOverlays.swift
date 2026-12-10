@@ -225,7 +225,7 @@ private struct NXAutofocus: ViewModifier {
 /// Reports how far the field editor over this view has scrolled its line
 /// sideways, which it does to keep the caret in view once the text is wider
 /// than the field, so a copy drawn over the field can follow it.
-private struct NXFieldScroll: NSViewRepresentable {
+struct NXFieldScroll: NSViewRepresentable {
     let changed: (CGFloat) -> Void
 
     func makeNSView(context: Context) -> ScrollReader {
@@ -583,7 +583,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     private func quickWash(_ kind: CaptureParse.Kind, segment: String) -> (fill: Color, text: Color) {
         switch kind {
         case .list:
-            let name = segment.drop { $0 == "@" }.lowercased()
+            let name = segment.drop { $0 == "@" || $0 == "#" }.lowercased()
             if let list = library.lists.first(where: { $0.displayTitle.lowercased() == name })
                 ?? library.lists.first(where: { $0.displayTitle.lowercased().hasPrefix(name) }) {
                 return (list.nxColor.opacity(0.12), NXListTone.text(list.displayAccentHex))
@@ -1208,17 +1208,30 @@ private struct NXVoiceFailureLine: View {
 /// Marks a capture token's runs so `NXTokenRenderer` can draw its chip. The
 /// segment tells one token from the next, since a token set in more than one
 /// font (a fallback for another script, say) arrives as several runs.
-private struct NXCaptureToken: TextAttribute {
+struct NXCaptureToken: TextAttribute {
     let segment: Int
     let tone: Color
     /// Quick capture's token: a rounded wash behind it, with no rule.
     var wash: Color? = nil
+    /// A new task's token (MacNewTask): a 1.5pt dotted rule under it, and
+    /// `wash` only while it's `fresh`, fading as the renderer's `washLevel` does.
+    var dotted = false
+    var fresh = false
 }
 
 /// Draws each token on a softly rounded tint with a 1.5pt rule along the
 /// inside of its bottom edge, behind the unchanged glyphs, so the tinted
 /// text still lines up with the field typed into underneath.
-private struct NXTokenRenderer: TextRenderer {
+struct NXTokenRenderer: TextRenderer {
+    /// How much of a fresh dotted token's wash shows: 1 as it's read, then
+    /// fading to none.
+    var washLevel: Double = 0
+
+    var animatableData: Double {
+        get { washLevel }
+        set { washLevel = newValue }
+    }
+
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         for line in layout {
             // One chip per token, across all of its runs.
@@ -1233,6 +1246,19 @@ private struct NXTokenRenderer: TextRenderer {
                 }
             }
             for (token, bounds) in chips {
+                if token.dotted {
+                    // MacNewTask's `border-bottom:1.5px dotted`, under the glyphs' box.
+                    if token.fresh, washLevel > 0, let wash = token.wash {
+                        context.fill(Path(roundedRect: bounds.insetBy(dx: -3, dy: -1), cornerRadius: 6, style: .continuous),
+                                     with: .color(wash.opacity(washLevel)))
+                    }
+                    var rule = Path()
+                    rule.move(to: CGPoint(x: bounds.minX + 0.75, y: bounds.maxY + 0.75))
+                    rule.addLine(to: CGPoint(x: bounds.maxX, y: bounds.maxY + 0.75))
+                    context.stroke(rule, with: .color(token.tone),
+                                   style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0, 3]))
+                    continue
+                }
                 if let wash = token.wash {
                     // MacCapture's `padding:2px 8px;border-radius:8px`, reaching into
                     // the spaces either side (a space at 20pt is about 5pt) while

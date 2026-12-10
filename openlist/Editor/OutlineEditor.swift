@@ -202,9 +202,6 @@ struct OutlineHooks {
     /// Shift-Return on a task, for a host that edits notes in place. `nil`
     /// leaves the key doing nothing there, as on the other lines.
     var editNote: ((UUID) -> Void)?
-    /// Return on a line with words, before the line splits: `true` takes the
-    /// key, as the host's composer does to ask Openlist a question typed there.
-    var willReturn: (_ id: UUID, _ text: String) -> Bool = { _, _ in false }
 }
 
 /// The editing half of the list document, under ``OutlinePolicy``'s rules.
@@ -720,7 +717,6 @@ final class OutlineEditor {
             return true
         }
 
-        if hooks.willReturn(block.id, content.string) { return true }
         let current = rows
         let index = current.firstIndex { $0.id == block.id }
         let showsSubtree = index.map { $0 + 1 < current.count && current[$0 + 1].depth > current[$0].depth } ?? false
@@ -930,20 +926,6 @@ final class OutlineEditor {
         }
     }
 
-    /// Takes back the line being written, a new one, as if nothing had been
-    /// typed: its words go, and the line with them, recording nothing in
-    /// Undo or the log. The host's composer does this when Return asks
-    /// Openlist a question rather than adds it. Any other line is left be.
-    /// Returns whether it went.
-    @discardableResult
-    func discardNewLine(_ id: UUID) -> Bool {
-        guard let edit = line, edit.blockID == id, edit.isNew, let block = env.store.block(id: id), block.isTask else { return false }
-        textStorage(editing: id)?.setAttributedString(NSAttributedString())
-        writeInLine(block) { env.store.setContent(block, attributed: NSAttributedString()) }
-        commitLine(removingEmpty: true, leaving: true)
-        return env.store.block(id: id) == nil
-    }
-
     /// Deletes a line, keeping what's under it where it shows, in a step of its own.
     func deleteLine(_ id: UUID) {
         guard let block = env.store.block(id: id), block.listID == document.listID else { return }
@@ -1054,10 +1036,6 @@ final class OutlineEditor {
 
     /// Whether a line is being written, whose typing the stack holds on top.
     var isWritingLine: Bool { line != nil }
-
-    /// Whether `id` is a line just added and being written for the first
-    /// time, not yet committed: what the host's composer may take back.
-    func isWritingNewLine(_ id: UUID) -> Bool { line.map { $0.blockID == id && $0.isNew } ?? false }
 
     /// The step the stack held under the line being written as the caret
     /// arrived, which Undo takes back when finishing the line registers none.

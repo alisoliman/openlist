@@ -110,11 +110,14 @@ final class Workbench {
     var todayFlaggedOnly = false
     /// Today leaves out what's done today.
     var todayHidesDone = false
-    /// Asks Today's composer to take the keyboard (⌘N on Today).
-    var composerFocusRequest = 0
-    /// A question asked in Today's composer and its answer, which Esc puts
-    /// away wherever the keyboard is.
-    let composerAsk = NXComposerAsk()
+    /// The new-task row open where you are (MacNewTask), and what it types
+    /// into, kept between rows (`NextNewTask`).
+    var newTaskRow: NXNewTaskRow?
+    @ObservationIgnored lazy var newTaskDraft = NXNewTaskDraft(store: store, settings: settings)
+    /// A question asked of Openlist in ⌘K, and its answer there (`NextAsk`).
+    let ask = NXAsk()
+    /// List ▸ Icon & Colour… or Add Description, for the list page on show.
+    var listPageRequest: NXListPageRequest?
     #if DEBUG
     /// The row a review script's pointer rests on, which Today's rows take
     /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
@@ -625,8 +628,8 @@ final class Workbench {
         tasksQueryFocused = false
         isTaskPageOpen = false
         endGoChord()
-        // Today's answer belongs to Today, and so does the model's work on it.
-        composerAsk.dismiss()
+        // The new-task row belongs to its page; what's written in it is kept.
+        closeNewTask()
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         if let openID = navigator.openTaskID,
@@ -912,7 +915,9 @@ final class Workbench {
     func resetLibrary() -> Bool {
         document?.commitLine()
         guard store.permanentlyResetLibrary() else { return false }
-        composerAsk.dismiss()
+        ask.dismiss()
+        newTaskRow = nil
+        newTaskDraft.clear()
         for completion in completions { completion.settleTask?.cancel() }
         completions = []
         for trash in trashes { trash.task?.cancel() }

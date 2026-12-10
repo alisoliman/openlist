@@ -348,48 +348,197 @@ let tomorrowNoon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: da
 check(NXTodayProgress.of(library().tasks, workbench: workbench, now: tomorrowNoon).done == 0,
       "past midnight, what was done yesterday no longer counts as today's")
 
-// MARK: - The composer's questions
+// MARK: - New task in place (MacNewTask)
 
-check(NXComposerAsk.route("what's due this week?", available: true) == .ask, "a question is asked")
-check(NXComposerAsk.route("Do I have anything tonight", available: true) == .ask, "an opening that asks is a question too")
-check(NXComposerAsk.route("Buy milk", available: true) == .add, "a task is added")
-check(NXComposerAsk.route("what's due this week?", available: false) == .add, "without Apple Intelligence, it's a task")
-check(NXComposerAsk.route("   ", available: true) == .nothing, "nothing typed does nothing")
-let ask = NXComposerAsk()
-ask.answerer = { question, _ in
-    try? await Task.sleep(for: .milliseconds(150))
-    return "Answered: \(question)"
-}
-ask.ask("what's due?", tasks: [])
-check(ask.isShown && ask.asked?.answer == nil, "it shows the wait at once")
-spin(0.4)
-check(ask.asked?.answer == "Answered: what's due?", "then the answer")
-ask.ask("what's late?", tasks: [])
-ask.dismiss()
-spin(0.4)
-check(!ask.isShown, "Esc, or typing on, cancels the question and its answer never lands")
-ask.ask("first?", tasks: [])
-ask.ask("second?", tasks: [])
-spin(0.4)
-check(ask.asked?.question == "second?" && ask.asked?.answer == "Answered: second?", "a new question replaces the last")
-ask.answerer = { _, _ in nil }
-ask.ask("unanswerable?", tasks: [])
-spin(0.1)
-check(ask.asked?.failed == true && ask.asked?.answer?.isEmpty == false, "no answer says so, quietly")
-
-// Leaving Today puts its answer away, and the model's work on it.
+let inbox = store.inboxList()!
+func roots(_ list: TaskList) -> [UUID] { store.children(of: nil, listID: list.id).map(\.id) }
 workbench.navigator.go(to: .today)
 workbench.routeDidChange()
-workbench.composerAsk.answerer = { question, _ in
-    try? await Task.sleep(for: .milliseconds(150))
-    return "Answered: \(question)"
-}
-workbench.composerAsk.ask("what's due?", tasks: [])
+workbench.drawnLibrary = library()
+today = model()
+workbench.visibleIDs = today.rowIDs
+let draft = workbench.newTaskDraft
+let friday = calendar.nextDate(after: day(0, from: now), matching: DateComponents(weekday: 6), matchingPolicy: .nextTime)!
+
+// At the top, with no row focused: the Inbox's first line, which Today lists first, for today.
+workbench.focusID = nil
+workbench.newTask()
+check(workbench.shownNewTask?.place.after == nil && workbench.shownNewTask?.place.spot == .start
+      && workbench.shownNewTask?.place.listID == inbox.id, "with no row focused, ⌘N opens the row at the top of Today")
+let firstRow = workbench.shownNewTask!.id
+draft.captureText = "Take the bins out"
+let bins = workbench.addNewTask(then: .another)!
+check(bins.displayTitle == "Take the bins out" && roots(inbox).first == bins.id, "↵ adds it as the Inbox's first line")
+check(calendar.isDate(bins.dueDate!, inSameDayAs: now) && !bins.includesTime, "for today, as Today's rows are")
+check(workbench.shownNewTask?.id == firstRow && workbench.shownNewTask?.place.after == bins.id && draft.isBlank,
+      "and the same row moves on, empty, under the task just added")
+check(undoManager.canUndo && workbench.log.first?.label == "Added to Inbox", "with its Undo and its line in Changes")
+check(workbench.tray == nil, "on show where it was added, the toast stays down")
+draft.captureText = "Call the landlord about the boiler fri 10am"
+check(draft.chips(now: now).map(\.kind) == [.day], "the typed day and time make one chip")
+let boiler = workbench.addNewTask(then: .another)!
+check(roots(inbox).prefix(2) == [bins.id, boiler.id] && boiler.displayTitle == "Call the landlord about the boiler",
+      "the next goes under it")
+check(boiler.includesTime && calendar.isDate(boiler.dueDate!, inSameDayAs: friday)
+      && calendar.component(.hour, from: boiler.dueDate!) == 10, "for the day and time it names")
+check(workbench.shownNewTask?.place.after == bins.id && workbench.tray?.destination?.label == "Show",
+      "off Today, the row stays where it was, and the toast offers Show")
+draft.captureText = "@Home tidy the shed"
+let shed = workbench.addNewTask(then: .another)!
+check(shed.listID == home.id && roots(home).last == shed.id, "a list typed takes it there, at that list's end")
+draft.captureText = "   "
+check(workbench.addNewTask(then: .another) == nil, "nothing typed adds nothing")
+draft.captureText = "fri 3pm"
+check(workbench.addNewTask(then: .another) == nil && draft.captureText == "fri 3pm", "nor do tokens alone, which stay")
+draft.clear()
+
+// Under a focused row: its list, straight after it, for today.
+let rows = model()
+workbench.visibleIDs = rows.rowIDs
+let onToday = rows.lines.first { !$0.task.isCompleted && $0.task.listID == home.id && $0.depth == 0 }!.task
+workbench.focusID = onToday.id
+workbench.newTask()
+var place = workbench.shownNewTask!.place
+check(place.after == onToday.id && place.listID == home.id && place.spot == .after(onToday.id) && !place.tonight,
+      "Space or ⌘N opens it under the focused row, in its list")
+draft.captureText = "Water the plants"
+let plants = workbench.addNewTask(then: .another)!
+check(roots(home).firstIndex(of: plants.id) == roots(home).firstIndex(of: onToday.id)! + 1, "the task goes right after that row")
+check(calendar.isDate(plants.dueDate!, inSameDayAs: now) && plants.listID == home.id, "for today")
+
+// In Tonight: for tonight; ⇧↵ adds it and opens its details.
+workbench.focusID = evening.id
+workbench.newTask()
+check(workbench.shownNewTask!.place.tonight, "under a row in Tonight, the task is for tonight")
+draft.captureText = "Read a chapter"
+let chapter = workbench.addNewTask(then: .details)!
+check(chapter.isEvening && calendar.isDate(chapter.dueDate!, inSameDayAs: now), "it's tonight's")
+check(workbench.shownNewTask == nil, "⇧↵ closes the row")
+spin(0.1)
+check(workbench.navigator.openTaskID == chapter.id, "and opens the task's details")
+undoManager.undo()
+check(store.block(id: chapter.id) == nil, "Undo takes the task back, as if never added")
+workbench.navigator.closeTask()
+
+// Esc: an empty row goes; what's written is kept for the next ⌘N.
+workbench.focusID = nil
+workbench.newTask()
+workbench.closeNewTask()
+check(workbench.shownNewTask == nil && draft.isBlank, "Esc closes an empty row")
+workbench.newTask()
+draft.captureText = "Half a thought"
+workbench.closeNewTask()
+check(workbench.shownNewTask == nil && draft.captureText == "Half a thought", "and keeps what's written")
+workbench.newTask()
+check(draft.captureText == "Half a thought", "for the next ⌘N")
 workbench.navigator.go(to: .lists)
 workbench.routeDidChange()
-spin(0.4)
-check(!workbench.composerAsk.isShown, "leaving Today dismisses its answer, and the answer never lands")
+check(workbench.newTaskRow == nil && draft.captureText == "Half a thought", "leaving the page closes the row, keeping it too")
+check(workbench.newTaskPlace() == nil, "Lists has no row to open: ⌘N there opens Quick capture")
 workbench.navigator.go(to: .today)
 workbench.routeDidChange()
+workbench.drawnLibrary = library()
+workbench.visibleIDs = model().rowIDs
+draft.clear()
+
+// Flag (!), Deadline, the day the panel picks, Repeat and the note.
+workbench.newTask()
+draft.captureText = "Pay the rent !"
+check(draft.isFlagged(draft.captureParse()), "a typed ! flags it")
+draft.toggleFlag()
+check(draft.captureText == "Pay the rent" && !draft.isFlagged(draft.captureParse()), "Flag takes a typed ! back out")
+draft.toggleFlag()
+check(draft.flagged, "and flags it again itself")
+workbench.openNewTaskDatePanel(deadline: true)
+check(workbench.datePanel?.forNewTask == true && workbench.datePanel?.picksDeadline == true && workbench.datePanel?.ids == [],
+      "Deadline opens the date panel in deadline mode, for the task still to be added")
+workbench.applyDatePanel(.day(friday))
+check(workbench.datePanel == nil && draft.deadline == friday, "a day picked there is its deadline")
+workbench.openNewTaskDatePanel(deadline: false)
+let monday = calendar.nextDate(after: day(0, from: now), matching: DateComponents(weekday: 2), matchingPolicy: .nextTime)!
+workbench.applyDatePanel(.day(monday))
+draft.recurrence = .weekly
+draft.captureNote = "Standing order, check it went"
+check(draft.chips(now: now).map(\.kind) == [.day, .repeatRule, .deadline], "chips for the day, the repeat and the deadline")
+let rent = workbench.addNewTask(then: .another)!
+check(rent.isFlagged && rent.deadline == friday && calendar.isDate(rent.dueDate!, inSameDayAs: monday)
+      && rent.recurrence?.frequency == .weekly && rent.note == "Standing order, check it went",
+      "↵ saves the flag, deadline, day, repeat and note the row set")
+check(!draft.flagged && draft.deadline == nil && draft.picked == nil && draft.recurrence == nil && draft.captureNote.isEmpty,
+      "and the next row starts clean")
+workbench.openNewTaskDatePanel(deadline: true)
+workbench.clearDatePanel()
+check(draft.deadline == nil && workbench.datePanel == nil, "⌫ in the panel clears the row's deadline")
+
+// #word: a label when there's one by that name, else the list of that name.
+_ = store.findOrCreateLabel(named: "errands")
+draft.captureText = "Pick up the dry cleaning #home #errands"
+let read = draft.captureParse()
+check(read.listID == home.id && read.labels == ["errands"], "#home names the Home list, #errands the label")
+check(draft.chips(now: now).map(\.kind) == [.list(home.id), .label], "chips for the list and the label")
+let cleaning = workbench.addNewTask(then: .another)!
+check(cleaning.listID == home.id && cleaning.labelIDs.count == 1 && cleaning.displayTitle == "Pick up the dry cleaning",
+      "and saves it in Home with the label")
+_ = store.findOrCreateLabel(named: "home")
+draft.captureText = "Fix the gate #home"
+check(draft.captureParse().listID == nil && draft.captureParse().labels == ["home"], "once a label is called home, #home is that label")
+draft.captureText = "Fix the gate @Home"
+check(draft.captureParse().listID == home.id, "and @Home stays the list")
+draft.clear()
+
+// Lines pasted: a task a line, in order, where the row is, as one Undo.
+workbench.focusID = onToday.id
+workbench.newTask()
+check(workbench.addNewTasks(pasted: "- Milk\n- Eggs\n- Bread"), "lines pasted are taken")
+let pasted = roots(home).filter { id in ["Milk", "Eggs", "Bread"].contains(store.block(id: id)?.displayTitle ?? "") }
+let anchorIndex = roots(home).firstIndex(of: onToday.id)!
+check(pasted.map { store.block(id: $0)!.displayTitle } == ["Milk", "Eggs", "Bread"]
+      && roots(home)[(anchorIndex + 1)...(anchorIndex + 3)].elementsEqual(pasted), "one task a line, in order, under the row")
+check(pasted.allSatisfy { calendar.isDate(store.block(id: $0)!.dueDate!, inSameDayAs: now) }, "each for today")
+check(workbench.shownNewTask?.place.after == pasted.last, "the row follows the last of them")
+check(!workbench.addNewTasks(pasted: "Just one line"), "a single line pastes as words")
+undoManager.undo()
+check(pasted.allSatisfy { store.block(id: $0) == nil }, "one Undo takes them all back")
+workbench.closeNewTask()
+
+// Every page's row: a list's top, the Inbox's end, the Calendar's day, a label's label.
+workbench.navigator.go(to: .list(home.id))
+workbench.routeDidChange()
+workbench.newTask()
+place = workbench.shownNewTask!.place
+check(place.spot == .start && place.listID == home.id && place.day == nil && place.followsRows, "a list's opens at its top")
+draft.captureText = "First thing"
+let first = workbench.addNewTask(then: .another)!
+check(roots(home).first == first.id && first.dueDate == nil, "and adds the list's first line, undated")
+workbench.navigator.go(to: .inbox)
+workbench.routeDidChange()
+workbench.newTask()
+place = workbench.shownNewTask!.place
+check(place.listID == inbox.id && place.spot == .end && !place.followsRows, "the Inbox's at the end, where a new capture lands")
+workbench.navigator.go(to: .calendar)
+workbench.routeDidChange()
+workbench.newTask()
+place = workbench.shownNewTask!.place
+check(place.listID == inbox.id && place.day.map { calendar.isDate($0, inSameDayAs: now) } == true, "the Calendar's, for the day in view")
+workbench.calendarAnchor = day(14, from: now)
+workbench.newTask()
+check(workbench.shownNewTask!.place.day.map { calendar.isDate($0, inSameDayAs: workbench.calendarStart(now: now)) } == true,
+      "in another week, its first day")
+workbench.calendarAnchor = nil
+let errands = store.allLabels().first { $0.name == "errands" }!
+workbench.navigator.go(to: .label(errands.id))
+workbench.routeDidChange()
+workbench.newTask()
+draft.captureText = "Post the parcel"
+let parcel = workbench.addNewTask(then: .another)!
+check(parcel.labelIDs == [errands.id] && parcel.listID == inbox.id, "a label's gives the task that label, in the Inbox")
+workbench.closeNewTask()
+
+// Today's toolbar items, now in the menus.
+workbench.navigator.go(to: .today)
+workbench.routeDidChange()
+workbench.drawnLibrary = library()
+check(Set(workbench.todayToPlan(now: now)) == Set(model().toPlan), "Task ▸ Fit Today into Calendar takes Today's tasks with no time")
+check(workbench.todayLate(now: now) == model().late, "and Move Late Tasks to Today its late ones")
 
 print("✅ \(checks) Today and date panel checks passed")

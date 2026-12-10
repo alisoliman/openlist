@@ -69,6 +69,11 @@ struct NXListPageHeader: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityAction(named: "Rename") { if !list.isSystemInbox { renaming = true } }
             }
+            // New task (⌘N), on the title's line at the right (MacNewTask).
+            if !list.isEffectivelyArchived {
+                Spacer(minLength: 12)
+                NXNewTaskButton()
+            }
         }
         .padding(.bottom, NextInboxScreen.titleOffset)
     }
@@ -78,47 +83,6 @@ struct NXListPageHeader: View {
         renaming = false
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty, name != list.title { env.workbench.renameList(list.id, to: name) }
-    }
-}
-
-// MARK: - Toolbar
-
-/// MacList's quiet glass toolbar: Share, Copy link and More.
-struct NXListPageToolbar<Options: View>: View {
-    @Environment(AppEnvironment.self) private var env
-    let list: TaskList
-    @ViewBuilder var options: () -> Options
-    @State private var shareFrame: CGRect = .zero
-
-    /// The list as Markdown, to the share sheet's services, from the button.
-    private func share() {
-        guard let markdown = try? MarkdownExporter.markdown(for: list, store: env.store),
-              let view = NSApp.windows.first(where: \.isKeyWindow)?.contentView else { return }
-        let rect = CGRect(x: shareFrame.minX, y: view.bounds.height - shareFrame.maxY, width: shareFrame.width, height: shareFrame.height)
-        NSSharingServicePicker(items: [markdown]).show(relativeTo: view.isFlipped ? shareFrame : rect, of: view, preferredEdge: .minY)
-    }
-
-    var body: some View {
-        HStack(spacing: 2) {
-            Button(action: share) {
-                Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.bar))
-            }
-            .buttonStyle(NXIconButtonStyle())
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { shareFrame = $0 }
-            .help("Share")
-            .accessibilityLabel("Share")
-            Button { env.copyLink(to: .list(list.id)) } label: {
-                Image(systemName: "link").font(.system(size: NXGlyph.bar))
-            }
-            .buttonStyle(NXIconButtonStyle())
-            .help("Copy link")
-            .accessibilityLabel("Copy link")
-            options()
-        }
-        .padding(4)
-        .nxGlass(radius: 14)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("List")
     }
 }
 

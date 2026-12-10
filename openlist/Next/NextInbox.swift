@@ -61,6 +61,9 @@ struct NextInboxScreen: View {
                     }
                 }
                 .animation(NXMotion.state(style), value: [captures.isEmpty, meetings == 0])
+                // A new capture joins the end, where the new-task row opens.
+                NXNewTaskSlot()
+                    .padding(.top, captures.isEmpty ? 18 : 4)
                 // Meetings' notes waiting to be filed (MacMeeting).
                 NXMeetingInboxCards()
                 if let inbox = library.inbox { NXInboxNotes(inboxID: inbox.id) }
@@ -75,6 +78,7 @@ struct NextInboxScreen: View {
             .padding(.bottom, 120)
         }
         .modifier(NXPageEntrance())
+        .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: NXShellMetrics.inset + NXShellMetrics.pageSide)
         // The first capture is open, as the page opens and as captures arrive
         // with none selected.
         .onAppear {
@@ -147,6 +151,7 @@ private struct NXInboxHeader: View {
                     .help("File every capture where it’s suggested")
                     .transition(.opacity)
                 }
+                NXNewTaskButton()
             }
             .animation(NXMotion.state(style), value: count > 0)
             Text(NextInboxScreen.countText(count, meetings: meetings))
@@ -518,6 +523,7 @@ struct NextInboxDocumentScreen: View {
                                                 foreground: NX.ink(0.45), hoverForeground: NX.ink))
                 .help("Show the captures to file")
                 .accessibilityLabel("Show the captures to file")
+                NXNewTaskButton()
             }
             NXDocumentOutline(list: inbox)
                 // The Turn into card draws over the Completed group.
@@ -529,5 +535,6 @@ struct NextInboxDocumentScreen: View {
                                                                     now: context.now))
             }
         }
+        .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
     }
 }

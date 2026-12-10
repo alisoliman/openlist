@@ -78,7 +78,7 @@ enum NX {
     /// iCloud's cloud once synced.
     static let synced = dynamic(light: 0x1F8F6A, dark: 0x4CC79D, increasedLight: 0x146B4E, increasedDark: 0x7EDDBB)
 
-    // Glass, only on what floats: toolbars, the composer, panels.
+    // Glass, only on what floats: toolbars, panels, toasts.
     static let glassFill = dynamicAlpha(light: (0xFFFFFF, 0.66), dark: (0x1C1C1E, 0.92),
                                         increasedLight: (0xFFFFFF, 0.92), increasedDark: (0x1C1C1E, 0.98))
     static let glassRim = dynamicAlpha(light: (0xFFFFFF, 0.8), dark: (0xFFFFFF, 0.06),
@@ -221,7 +221,7 @@ enum NXType {
     static let body: CGFloat = 13
     /// The 2030 pill, chip and event-line text, and the date panel's field.
     static let subhead: CGFloat = 14
-    /// A 2030 Today row's title, and the composer's field.
+    /// A 2030 Today row's title.
     static let row: CGFloat = 15
     /// A list's summary and the Inbox's "Everything's filed".
     static let lead: CGFloat = 16

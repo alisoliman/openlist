@@ -41,9 +41,11 @@ struct NextCalendarScreen: View {
                     .padding(.top, NXShellMetrics.pageTop + NXCalendarHeader.offset)
                     .padding(.leading, NXShellMetrics.pageSide)
                     .padding(.trailing, 28)
-                    .padding(.bottom, 20 + NXShellMetrics.inset)
+                    // The week clears the hint line at the page's foot.
+                    .padding(.bottom, NXNewTaskHints.height + 12)
                 }
                 .modifier(NXPageEntrance())
+                .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: 28)
                 if railShown {
                     NXCalendarRail(now: now)
                         .frame(width: NXCalendarRail.width)
@@ -181,6 +183,8 @@ private struct NXCalendarHeader: View {
                 step(1)
             }
             .animation(NXMotion.state(workbench.style), value: showsToday)
+            // New task (⌘N), for the day in view; its row opens in the rail.
+            NXNewTaskButton()
         }
         .padding(.bottom, Self.offset)
     }
@@ -866,6 +870,8 @@ private struct NXCalendarRail: View {
             }
             ScrollView {
                 LazyVStack(spacing: 6) {
+                    // The new-task row, for the day in view, ahead of what waits.
+                    NXNewTaskSlot(compact: true)
                     ForEach(tasks) { task in
                         NXUnplannedRow(task: task, planning: $planning)
                             .transition(NXMotion.row(style))

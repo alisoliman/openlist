@@ -128,7 +128,7 @@ struct MenuBarView: View {
         .padding(.bottom, 6)
     }
 
-    /// The design's add row (`NXAddRow`), opening Quick Add.
+    /// An add row with the dashed ring, opening Quick Add.
     private var captureRow: some View {
         Button {
             // Before the popover goes, so the card can wait for it to let go of the keyboard.

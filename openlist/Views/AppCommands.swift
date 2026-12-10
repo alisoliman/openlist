@@ -238,6 +238,11 @@ struct AppCommands: Commands {
                 .disabled(!plans)
             Button("Find a Slot") { act { env.workbench.fit($0) } }
                 .disabled(!plans)
+            // Today's own, as its toolbar's ⋯ had them: every task Today holds.
+            Button("Fit Today into Calendar") { besideCapture { env.workbench.fitToday() } }
+                .disabled(waits)
+            Button("Move Late Tasks to Today") { besideCapture { env.workbench.moveLateToToday() } }
+                .disabled(waits)
             Button("Start Focus") { act { env.workbench.openFocus(on: $0[0]) } }
                 .disabled(workTask(single) == nil)
             // As the row menu's, for the inspected task too, whose row may be
@@ -310,6 +315,16 @@ struct AppCommands: Commands {
             // Lists and Today show what's done in place, or not; Settings ›
             // General no longer has it (MacSettings).
             Toggle("Show Completed Tasks", isOn: Bindable(env.settings).showsCompletedTasks)
+            Divider()
+            // Today's view, as its toolbar had it, while Today is on show.
+            let onToday = !waits && env.navigator.route == .today
+            Toggle("Group Today by List", isOn: Bindable(env.workbench).groupsTodayByList)
+                .disabled(!onToday)
+            Toggle("Show Only Flagged on Today", isOn: Bindable(env.workbench).todayFlaggedOnly)
+                .disabled(!onToday)
+            Toggle("Show Done Today", isOn: Binding(get: { !env.workbench.todayHidesDone },
+                                                    set: { env.workbench.todayHidesDone = !$0 }))
+                .disabled(!onToday)
             Divider()
             Button("Today") { besideCapture { env.workbench.go(.today) } }
                 .keyboardShortcut("1", modifiers: .command)

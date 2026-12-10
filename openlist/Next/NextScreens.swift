@@ -140,12 +140,17 @@ struct NextListScreen: View {
                 .padding(.bottom, 120)
             }
             .modifier(NXPageEntrance())
-            NXListPageToolbar(list: list) {
-                NXListOptions(list: list, rename: { renaming = true }, editAppearance: { appearanceOpen = true }) { describing = true }
+            .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: NXShellMetrics.inset + NXShellMetrics.pageSide,
+                            shows: !list.isEffectivelyArchived)
+        }
+        // List ▸ Icon & Colour… and Add Description, from the menu bar.
+        .onChange(of: workbench.listPageRequest, initial: true) { _, request in
+            guard let request, request.listID == list.id else { return }
+            workbench.listPageRequest = nil
+            switch request {
+            case .appearance: appearanceOpen = true
+            case .describe: describing = true
             }
-            // MacList's `top:20px;right:28px` in the main column.
-            .padding(.top, NXShellMetrics.inset + 20)
-            .padding(.trailing, NXShellMetrics.inset + 28)
         }
         .onAppear {
             env.store.markOpened(list)
@@ -250,90 +255,6 @@ private struct NXListCover: View {
         }.value
         guard !Task.isCancelled else { return }
         image = decoded
-    }
-}
-
-/// The list header's options, the native extras the design has no place
-/// for: the list's own commands (`NXListMenu`), with the page's order,
-/// completed tasks, appearance, description and cover.
-private struct NXListOptions: View {
-    @Environment(AppEnvironment.self) private var env
-    let list: TaskList
-    /// Renames the list in its header, as a click on its title does.
-    let rename: () -> Void
-    /// Opens Icon & Colour beneath the list's tile.
-    let editAppearance: () -> Void
-    /// Starts the description under the header, or writes the one there.
-    let describe: () -> Void
-
-    var body: some View {
-        Menu {
-            NXListMenu(list: list, surface: .page, rename: rename) {
-                Picker("Sort", selection: Binding(get: { list.sorting }, set: { env.workbench.setSorting($0, for: list) })) {
-                    ForEach(ListSorting.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                Picker("Completed Tasks", selection: Binding(get: { list.completedVisibility }, set: { visibility in
-                    // The list's new choice shows on it at once, over the Completed groups' last fold.
-                    env.workbench.completedFold?.lapsed.insert(list.id)
-                    env.workbench.setCompletedVisibility(visibility, for: list)
-                })) {
-                    ForEach(TaskList.CompletedVisibility.allCases) { Text($0.title).tag($0) }
-                }
-                Divider()
-                // The Inbox keeps its own icon and colour.
-                if !list.isSystemInbox { Button("Icon & Colour…", action: editAppearance) }
-                Button(list.summary.isEmpty ? "Add Description" : "Edit Description", action: describe)
-                Menu("Cover") { coverItems }
-            }
-        } label: {
-            Image(systemName: "ellipsis").font(.system(size: NXGlyph.bar))
-        }
-        .menuStyle(.button)
-        .buttonStyle(NXIconButtonStyle())
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("More")
-        .accessibilityLabel("List options")
-    }
-
-    /// The cover's own choices: a local image, how it shows, and removing it.
-    @ViewBuilder
-    private var coverItems: some View {
-        Button(list.coverFilename == nil ? "Add Cover from File…" : "Replace Cover from File…") {
-            Task {
-                guard let source = await Self.chooseCoverImage(for: list) else { return }
-                perform { try env.workbench.setCover(of: list, from: source) }
-            }
-        }
-        if list.coverFilename != nil {
-            Picker("Cover Display", selection: Binding(get: { list.coverPresentation }, set: { presentation in
-                perform { try env.workbench.setCoverPresentation(presentation, of: list) }
-            })) {
-                ForEach(ListCoverPresentation.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-            Divider()
-            Button("Remove Cover", role: .destructive) { perform { try env.workbench.removeCover(of: list) } }
-        }
-    }
-
-    /// A cover change that fails says why in the window's notice, as its
-    /// Undo's failure does.
-    private func perform(_ operation: () throws -> Void) {
-        do { try operation() } catch { env.store.actionError = "The cover could not be changed. \(error.localizedDescription)" }
-    }
-
-    /// Asks for the image a list's cover should show.
-    private static func chooseCoverImage(for list: TaskList) async -> URL? {
-        let panel = NSOpenPanel()
-        panel.title = list.coverFilename == nil ? "Add list cover" : "Replace list cover"
-        panel.prompt = "Choose image"
-        panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.message = "Choose an image up to 20 MB and 40 megapixels. Openlist keeps its own copy."
-        guard await panel.nxRun() == .OK else { return nil }
-        return panel.url
     }
 }
 
@@ -501,12 +422,14 @@ private struct NXLabelPage: View {
         NXPage(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             NXScreenHeader(tile: .icon("tag.fill"), color: label.nxColor, title: "#\(label.name)",
                            subtitle: "\(open.count) open \(open.count == 1 ? "task" : "tasks") with this label",
-                           progress: (mine.filter(\.isCompleted).count, mine.count))
+                           progress: (mine.filter(\.isCompleted).count, mine.count)) { NXNewTaskButton() }
+            // A new task here takes the label, and opens at the top.
+            NXNewTaskSlot()
             // The design's 20s clock, so Completed's done-ago chips move on.
             TimelineView(.periodic(from: .now, by: 20)) { context in
                 NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
             }
-            NXAddRow(text: "Add a task")
         }
+        .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
     }
 }

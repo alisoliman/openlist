@@ -54,7 +54,7 @@ struct NXGround: View {
     }
 }
 
-/// Glass, only on what floats (the toolbar, the composer, the date panel):
+/// Glass, only on what floats (the toolbar, the date panel, toasts):
 /// white at 66% over a blur, a 1pt white rim, an inner top highlight and the
 /// raised shadow.
 struct NXGlass: ViewModifier {

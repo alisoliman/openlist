@@ -939,44 +939,6 @@ struct NXGroupView: View {
     private func toggle() { group.toggle(in: env.workbench) }
 }
 
-/// "Add to …" row that opens capture.
-struct NXAddRow: View {
-    @Environment(AppEnvironment.self) private var env
-    let text: String
-    var listID: UUID?
-    var forToday = false
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Circle()
-                .strokeBorder(NX.ink(0.24), style: StrokeStyle(lineWidth: 1.5, dash: [2.5, 2]))
-                .frame(width: 15, height: 15)
-            // 400 13/1.3, as the document's add row.
-            Text(text)
-                .font(.system(size: NXType.body))
-                .padding(.vertical, (NXType.body * 1.3 - NX.lineHeight(NXType.body)) / 2)
-            Spacer()
-        }
-        .foregroundStyle(hovering ? NX.textTertiary : NX.textQuaternary)
-        .padding(.vertical, 7)
-        .padding(.horizontal, 10)
-        .background(hovering ? NX.ink(0.035) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture(perform: open)
-        .pointerStyle(.horizontalText)
-        .help("New Task (N)")
-        .padding(.top, 8)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { open() }
-    }
-
-    private func open() { env.workbench.openCapture(listID: listID, forToday: forToday) }
-}
-
 /// Right-click actions for a row or the current selection.
 struct NXTaskMenu: View {
     @Environment(AppEnvironment.self) private var env

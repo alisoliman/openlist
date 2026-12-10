@@ -249,7 +249,7 @@ struct NXGoHint: View {
 struct NXBottomBars: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    /// The bars' baseline: 26pt up, or over Today's composer.
+    /// The bars' baseline: 26pt up, or over a page's new-task hint line.
     var bottom: CGFloat = 26
 
     var body: some View {
