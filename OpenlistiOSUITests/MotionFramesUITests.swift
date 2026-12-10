@@ -3,6 +3,7 @@
 //  OpenlistiOSUITests
 //
 
+import UIKit
 import XCTest
 
 /// Frame sequences of the motion PLAN.md asks to be checked on the running
@@ -67,8 +68,31 @@ final class MotionFramesUITests: XCTestCase {
         frames("plus-drop", since: start, for: 2.0)
     }
 
-    private func launch() -> XCUIApplication {
+    /// On an iPad's sidebar layout: ⋯ → Select tasks brings the select bar
+    /// up over the main column as the + shrinks away, and Done reverses it;
+    /// with Reduce Motion the two cross-fade.
+    func testPadSelectBarAndPlus() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "The sidebar is an iPad layout")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for reduces in [false, true] {
+            let app = launch(reducesMotion: reduces)
+            let name = reduces ? "pad-select-reduce-motion" : "pad-select"
+            app.buttons["today.options"].tap()
+            let select = app.buttons["Select tasks"].firstMatch
+            XCTAssertTrue(select.waitForExistence(timeout: 5))
+            var start = Date()
+            select.tap()
+            frames("\(name)-in", since: start, for: 1.0)
+            start = Date()
+            app.buttons["select.done"].firstMatch.tap()
+            frames("\(name)-out", since: start, for: 1.0)
+        }
+    }
+
+    private func launch(reducesMotion: Bool = false) -> XCUIApplication {
         let app = XCUIApplication.reviewSession()
+        if reducesMotion { app.launchArguments += ["-settings.reducesMotion", "YES"] }
         app.launch()
         app.waitForScreen("screen.today", timeout: 45)
         return app
