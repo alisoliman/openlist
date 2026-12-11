@@ -486,6 +486,9 @@ final class Workbench {
             collapsedGroups = Set((defaults?.stringArray(forKey: Self.sidebarFoldsKey) ?? []).filter(Self.isSidebarGroup))
         }
         watchWork()
+        // `didSet` doesn't run in init, and the windows hand back this same
+        // manager, so its Undo's name and state are watched from here.
+        observeUndo()
         // As Openlist quits, Focus is kept, to come back in the menu bar.
         focusQuitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
                                                                    queue: .main) { [weak self] _ in

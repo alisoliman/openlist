@@ -1134,6 +1134,17 @@ check(crumb(ring) == (other.id, nil) && crumb(loose) == (nil, nil) && release.id
 let fresh = Workbench(store: store, navigator: Navigator(defaults: nil), settings: AppSettings(defaults: defaults),
                       calendar: coordinator, defaults: nil)
 check(fresh.undoManager === fresh.sharedUndo, "a workbench undoes into its own shared manager from the start")
+// …and watches it from the start: setting the same manager again (as the
+// main window does) changes nothing, yet Undo's name and state still follow.
+let revisionBefore = fresh.undoRevision
+fresh.undoManager = fresh.sharedUndo
+fresh.sharedUndo.beginUndoGrouping()
+fresh.sharedUndo.registerUndo(withTarget: fresh) { _ in }
+fresh.sharedUndo.setActionName("Check")
+fresh.sharedUndo.endUndoGrouping()
+RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+check(fresh.undoRevision > revisionBefore, "a new workbench follows its shared Undo without being handed it again")
+fresh.sharedUndo.removeAllActions()
 func offscreenWindow() -> NSWindow {
     NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 200, height: 200), styleMask: [.titled, .closable],
              backing: .buffered, defer: true)
