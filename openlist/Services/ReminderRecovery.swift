@@ -7,7 +7,12 @@ import Observation
 final class ReminderRecovery {
     private(set) var intents: [UUID: ReminderIntent] = [:]
     private(set) var statuses: [UUID: ReminderStatus] = [:]
-    private(set) var authorization: ReminderAuthorization = .unknown
+    private(set) var authorization: ReminderAuthorization = .unknown {
+        didSet { if authorization == .authorized, oldValue != .authorized { onAuthorized?() } }
+    }
+    /// Notifications became allowed: at the prompt, or in System Settings
+    /// as the app reads them again.
+    @ObservationIgnored var onAuthorized: (() -> Void)?
     private(set) var recoveryError: String?
     private(set) var libraryReadError: String?
     let isSimulated: Bool

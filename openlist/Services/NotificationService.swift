@@ -36,6 +36,34 @@ final class NotificationService {
 
     private lazy var center = UNUserNotificationCenter.current()
     lazy var reminders: ReminderRecovery = {
+        let recovery = Self.makeReminders(center: { self.center })
+        watchAuthorization(of: recovery)
+        return recovery
+    }()
+    /// Deadlines' morning notices, set only while notifications are allowed.
+    lazy var deadlines = DeadlineNotices(
+        client: ReviewSession.identifier == nil && Bundle.main.bundleIdentifier != nil
+            ? SystemDeadlineNoticeClient(center: center) : nil,
+        defaults: ReviewSession.defaults)
+    private var hasRequestedAuthorization = false
+    private var categoryInstallation: Task<Void, Never>?
+
+    private init() {}
+
+    /// A service over these, for checks and tests that stand in for the OS.
+    init(reminders: ReminderRecovery, deadlines: DeadlineNotices) {
+        self.reminders = reminders
+        self.deadlines = deadlines
+        watchAuthorization(of: reminders)
+    }
+
+    /// Notifications allowed, at the prompt or in System Settings: the
+    /// deadlines' notices go out too.
+    private func watchAuthorization(of reminders: ReminderRecovery) {
+        reminders.onAuthorized = { [weak self] in self?.deadlines.refresh() }
+    }
+
+    private static func makeReminders(center: () -> UNUserNotificationCenter) -> ReminderRecovery {
         let limit = Self.pendingReminderLimit
         if ReviewSession.identifier != nil {
             if Bundle.main.object(forInfoDictionaryKey: "OpenlistReviewReminderSimulation") as? Bool == true {
@@ -44,14 +72,19 @@ final class NotificationService {
             }
             return ReminderRecovery(client: SystemReminderNotificationClient(center: nil, isEnabled: false), pendingLimit: limit)
         }
-        return ReminderRecovery(client: SystemReminderNotificationClient(center: center, isEnabled: true), pendingLimit: limit)
-    }()
-    private var hasRequestedAuthorization = false
-    private var categoryInstallation: Task<Void, Never>?
-    private var deadlineTask: Task<Void, Never>?
-    private var deadlineRevision = 0
+        return ReminderRecovery(client: SystemReminderNotificationClient(center: center(), isEnabled: true), pendingLimit: limit)
+    }
 
-    private init() {}
+    /// Returns once the reminders and deadline notices asked for so far have
+    /// reached the OS: before a notification's button, run in the
+    /// background, lets iOS suspend the app.
+    func waitUntilIdle() async {
+        for _ in 0..<20 {
+            await reminders.waitUntilIdle()
+            await deadlines.waitUntilIdle()
+            if !reminders.isRefreshing { return }
+        }
+    }
 
     /// Attaches the delegate that lets reminders show while the app is in
     /// front, makes a click on one open the task and runs its buttons, and
@@ -136,6 +169,7 @@ final class NotificationService {
     /// after bootstrap verifies inventory. Review sessions never touch the OS.
     func beginLibraryRestoreAtStartup() {
         reminders.resetForLibraryRestore()
+        deadlines.resetForLibraryRestore()
         if ReviewSession.identifier == nil {
             center.removeAllPendingNotificationRequests()
             center.removeAllDeliveredNotifications()
@@ -147,6 +181,7 @@ final class NotificationService {
     func resetForLibraryRestore() async {
         beginLibraryRestoreAtStartup()
         await reminders.waitUntilIdle()
+        await deadlines.waitUntilIdle()
     }
 
     // MARK: - Quiet calendar nudges
@@ -215,48 +250,11 @@ final class NotificationService {
 
     // MARK: - Deadline notices
 
-    /// Where the moments earlier passes set each deadline's notice for are
-    /// kept, so a deadline gets one notice and not one each morning.
-    static let deadlineScheduleKey = "notifications.deadlineNotices"
-
-    /// Sets the morning notices of the deadlines coming up (`DeadlineNotice
-    /// .plan`), as reminders go out: only while notifications are allowed,
-    /// never asking for them, and never in a review session. A notice whose
-    /// task is done, gone or without its deadline leaves Notification Center too.
-    func reconcileDeadlineNotices(_ subjects: [DeadlineNotice.Subject], now: Date = .now) {
-        guard ReviewSession.identifier == nil else { return }
-        let defaults = ReviewSession.defaults
-        let saved = (defaults.dictionary(forKey: Self.deadlineScheduleKey) as? [String: Double] ?? [:])
-            .mapValues { Date(timeIntervalSinceReferenceDate: $0) }
-        let plan = DeadlineNotice.plan(subjects, scheduled: saved, now: now)
-        if plan.scheduled != saved {
-            defaults.set(plan.scheduled.mapValues(\.timeIntervalSinceReferenceDate), forKey: Self.deadlineScheduleKey)
-        }
-        let open = Set(subjects.map(\.id))
-        deadlineRevision &+= 1
-        let revision = deadlineRevision
-        let previous = deadlineTask
-        deadlineTask = Task { [weak self] in
-            await previous?.value
-            guard let self, revision == deadlineRevision else { return }
-            await applyDeadlineNotices(plan.notices, open: open)
-        }
-    }
-
-    private func applyDeadlineNotices(_ notices: [DeadlineNotice], open: Set<UUID>) async {
-        switch await center.notificationSettings().authorizationStatus {
-        case .authorized, .provisional, .ephemeral: break
-        default: return
-        }
-        let pending = await center.pendingNotificationRequests().compactMap(Self.deadlineNotice(from:))
-        let delivered = await center.deliveredNotifications().map(\.request.identifier)
-            .filter { $0.hasPrefix(DeadlineNotice.prefix) }
-        let changes = DeadlineNotice.changes(desired: notices, pending: pending)
-        center.removePendingNotificationRequests(withIdentifiers: changes.remove)
-        center.removeDeliveredNotifications(withIdentifiers: delivered.filter { identifier in
-            UUID(uuidString: String(identifier.dropFirst(DeadlineNotice.prefix.count))).map { !open.contains($0) } ?? true
-        })
-        for notice in changes.add { try? await center.add(Self.request(for: notice)) }
+    /// Sets the morning notices of the deadlines coming up (`DeadlineNotices`),
+    /// as reminders go out: only while notifications are allowed, never
+    /// asking for them, and never in a review session.
+    func reconcileDeadlineNotices(_ subjects: [DeadlineNotice.Subject]) {
+        deadlines.reconcile(subjects)
     }
 
     static func request(for notice: DeadlineNotice) -> UNNotificationRequest {
@@ -265,7 +263,8 @@ final class NotificationService {
         content.body = notice.detail
         content.sound = .default
         content.categoryIdentifier = TaskNotificationCategory.deadline
-        content.userInfo = ["blockID": notice.id.uuidString, "occurrenceID": notice.occurrenceID.uuidString]
+        content.userInfo = ["blockID": notice.id.uuidString, "occurrenceID": notice.occurrenceID.uuidString,
+                            "deadlineKey": notice.key]
         // A moment, as a reminder's: in UTC, so travel doesn't move it.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -277,12 +276,13 @@ final class NotificationService {
     }
 
     /// A pending deadline notice as `request(for:)` made it.
-    private static func deadlineNotice(from request: UNNotificationRequest) -> DeadlineNotice? {
+    static func deadlineNotice(from request: UNNotificationRequest) -> DeadlineNotice? {
         guard request.identifier.hasPrefix(DeadlineNotice.prefix),
               let id = UUID(uuidString: String(request.identifier.dropFirst(DeadlineNotice.prefix.count))),
               let occurrence = (request.content.userInfo["occurrenceID"] as? String).flatMap(UUID.init(uuidString:)),
               let date = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() else { return nil }
-        return DeadlineNotice(id: id, occurrenceID: occurrence, title: request.content.title, detail: request.content.body, date: date)
+        return DeadlineNotice(id: id, occurrenceID: occurrence, title: request.content.title, detail: request.content.body, date: date,
+                              key: request.content.userInfo["deadlineKey"] as? String ?? "")
     }
 
     #if DEBUG
@@ -302,4 +302,39 @@ final class NotificationService {
         }
     }
     #endif
+}
+
+/// The OS's side of deadline notices.
+@MainActor
+struct SystemDeadlineNoticeClient: DeadlineNoticeClient {
+    let center: UNUserNotificationCenter
+
+    func isAuthorized() async -> Bool {
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: true
+        default: false
+        }
+    }
+
+    func pending() async -> [DeadlineNotice] {
+        await center.pendingNotificationRequests().compactMap(NotificationService.deadlineNotice(from:))
+    }
+
+    func delivered() async -> [String] {
+        await center.deliveredNotifications().map(\.request.identifier).filter { $0.hasPrefix(DeadlineNotice.prefix) }
+    }
+
+    func add(_ notice: DeadlineNotice) async throws {
+        try await center.add(NotificationService.request(for: notice))
+    }
+
+    func removePending(_ identifiers: [String]) {
+        guard !identifiers.isEmpty else { return }
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    func removeDelivered(_ identifiers: [String]) {
+        guard !identifiers.isEmpty else { return }
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+    }
 }

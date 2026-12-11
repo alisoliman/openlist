@@ -605,21 +605,34 @@ final class AppEnvironment {
     }
 
     /// A task notification's click or button (MacNotify): Done and the
-    /// Later menu's snoozes act from the notification (`Workbench.act`);
-    /// Pick a day… opens the window's date panel on the task; a click, or a
-    /// button on a task that's done, gone or on its next occurrence since,
-    /// opens the task in the window.
+    /// Later menu's snoozes act from the notification (`Workbench.act`),
+    /// leaving Openlist where it is, and do nothing to a task that's done,
+    /// gone or on its next occurrence since. Only a click, which opens the
+    /// task, and Pick a day…, which opens the window's date panel on it,
+    /// bring the window forward.
     func handleTaskNotification(_ response: TaskNotificationResponse) {
         bootstrap()
-        guard !workbench.act(on: response) else { return }
-        let picksDay = response.kind == .action(.pickDay)
-        if case .action = response.kind, !picksDay, store.block(id: response.taskID)?.isCompleted == true { return }
-        reminderNavigation.receive(response.taskID, then: picksDay ? { [workbench] id in
+        workbench.act(on: response)
+        guard let destination = Self.destination(of: response) else { return }
+        reminderNavigation.receive(response.taskID, then: destination == .pickDay ? { [workbench] id in
             guard let task = workbench.store.block(id: id), Workbench.isSchedulable(task) else { return }
             workbench.focusID = id
             workbench.openDatePanel([id], anchor: NXDatePanelAnchor.row(id))
         } : nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Where a task notification's response takes the window, if anywhere:
+    /// a click opens the task and Pick a day… its date panel; Done and the
+    /// snoozes, acted on or left alone, stay out of the way.
+    enum NotificationDestination: Equatable { case task, pickDay }
+
+    static func destination(of response: TaskNotificationResponse) -> NotificationDestination? {
+        switch response.kind {
+        case .open: .task
+        case .action(.pickDay): .pickDay
+        case .action: nil
+        }
     }
 
     func send(_ command: EditorCommand) {

@@ -241,16 +241,16 @@ extension Store {
                                                    isEvening: task.isEvening, remindsAt: date),
                     category: TaskNotificationCategory.reminder(at: date))
             }
-            NotificationService.shared.reconcileReminders(intents)
+            notifications.reconcileReminders(intents)
             let deadlines = try reader.fetch(FetchDescriptor<Block>(predicate: #Predicate {
                 $0.kindRaw == "task" && $0.deadline != nil && !$0.isCompleted && $0.trashID == nil
             }))
-            NotificationService.shared.reconcileDeadlineNotices(DeadlineNotice.subjects(deadlines) { task in
+            notifications.reconcileDeadlineNotices(DeadlineNotice.subjects(deadlines) { task in
                 guard let list = owningList(of: task), !list.isEffectivelyTrashed, !list.isEffectivelyArchived else { return nil }
                 return list.displayTitle
             })
         } catch {
-            NotificationService.shared.reminderReadFailed("Saved reminders could not be read. \(error.localizedDescription)")
+            notifications.reminderReadFailed("Saved reminders could not be read. \(error.localizedDescription)")
         }
     }
 

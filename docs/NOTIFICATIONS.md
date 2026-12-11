@@ -31,7 +31,8 @@ a repeating task's occurrence moves just this time, its series kept
 (`Store.applySnooze`). Each is one Undo step, and the app's toast says when it
 reminds you ("Reminds you today 11:00"). A button on a task that is done,
 gone, or a repeat that has moved on to its next occurrence since does nothing
-to it. The widgets and the iPhone's Live Activity take the change before a
+to it. Only a click and Pick a day… bring Openlist forward; Done and the
+snoozes leave it where it is. The widgets and the iPhone's Live Activity take the change before a
 background launch ends.
 
 macOS draws the buttons its own way: Done, with the rest in the system's
@@ -45,12 +46,16 @@ hour a day's own reminder goes off) two mornings before its deadline, or
 the first morning after that still to come when the deadline is set later,
 the deadline's own at the latest: "Due Sunday: Renew passport" over "Travel ·
 not planned yet", or the day it's planned for ("Travel · planned for
-tomorrow"). It has no buttons; a click opens the task. Once its morning has
-gone by it isn't set again; changing the deadline sets a new one, and a task
-done, deleted or archived takes its notice back (`DeadlineNotice`,
-`NotificationService.reconcileDeadlineNotices`). On iPhone, which keeps only
-an app's 64 soonest notifications, deadline notices keep 8 places and
-reminders the rest.
+tomorrow"). It has no buttons; a click opens the task. A notice's morning is
+kept once the OS has taken it, and once that morning has gone by it isn't set
+again; changing the deadline sets a new one, and a task done, deleted or
+archived takes its notice back (`DeadlineNotice`, `DeadlineNotices`). While
+notifications are off nothing is kept, so allowing them later still brings
+the next morning's notice. On iPhone, which keeps only an app's 64 soonest
+notifications, deadline notices keep 8 places and reminders the rest; one past
+those 8 is planned again as places free up. A notification's button run in
+the background returns only once the OS has the changed reminder and notices
+(`NotificationService.waitUntilIdle`).
 
 ## Planned work (Mac)
 

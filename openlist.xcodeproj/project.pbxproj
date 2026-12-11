@@ -176,6 +176,7 @@
 				Services/CalendarWeek.swift,
 				Services/CaptureDraft.swift,
 				Services/DateParser.swift,
+				Services/DeadlineNotices.swift,
 				Services/EditorCommand.swift,
 				Services/EditorUndo.swift,
 				Services/ExternalCalendarSource.swift,

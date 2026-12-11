@@ -249,8 +249,9 @@ final class PhoneEnvironment {
     /// that changes. Each is a step Undo takes back. A repeating task that
     /// has moved on to its next occurrence, or a task done or gone since,
     /// is left alone. The widgets and the Live Activity have taken the
-    /// change by the time it returns, as a button can launch the app in the
-    /// background just for this.
+    /// change by the time it returns, and the system its reminders and
+    /// deadline notices, as a button can launch the app in the background
+    /// just for this.
     func handleTaskNotification(_ response: TaskNotificationResponse) async {
         bootstrap()
         guard case let .action(action) = response.kind else { return links.openTask(response.taskID) }
@@ -265,6 +266,9 @@ final class PhoneEnvironment {
         }
         widgetPublisher.refreshNow(now: clock.now)
         liveActivity?.sync()
+        // The snoozed reminder added and a done task's notices taken back
+        // before iOS may suspend the app again.
+        await store.notifications.waitUntilIdle()
         await liveActivity?.settle()
     }
 

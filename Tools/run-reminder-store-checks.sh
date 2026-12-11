@@ -10,6 +10,6 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -o "$OUT/reminde
   openlist/Services/BlockTree.swift openlist/Services/RichTextCodec.swift openlist/Services/MediaStore.swift openlist/Services/EditorUndo.swift \
   openlist/Services/DateParser.swift openlist/Services/RegexCache.swift openlist/Services/RecurrenceEngine.swift \
   openlist/Services/ReminderNotificationClient.swift openlist/Services/ReminderRecovery.swift openlist/Services/ReminderNavigation.swift openlist/Services/Navigator.swift \
-  Tools/ReminderChecks/FakeClient.swift Tools/ReminderStoreChecks/Support.swift Tools/ReminderStoreChecks/main.swift
+  openlist/Services/DeadlineNotices.swift Tools/ReminderChecks/FakeClient.swift Tools/ReminderStoreChecks/Support.swift Tools/ReminderStoreChecks/main.swift
 "$OUT/reminder-store-checks" "$OUT/Library.store" write
 "$OUT/reminder-store-checks" "$OUT/Library.store" reopen

@@ -87,6 +87,7 @@ OpenlistiOS openlist Services/CalendarCoordinator.swift
 OpenlistiOS openlist Services/CalendarWeek.swift
 OpenlistiOS openlist Services/CaptureDraft.swift
 OpenlistiOS openlist Services/DateParser.swift
+OpenlistiOS openlist Services/DeadlineNotices.swift
 OpenlistiOS openlist Services/EditorCommand.swift
 OpenlistiOS openlist Services/EditorUndo.swift
 OpenlistiOS openlist Services/ExternalCalendarSource.swift

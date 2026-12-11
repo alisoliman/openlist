@@ -91,6 +91,8 @@ struct DeadlineNotice: Equatable, Sendable {
     /// "Travel · not planned yet", or the day it's planned for.
     let detail: String
     let date: Date
+    /// Its deadline's `key(for:)`, under which the moment it's set for is kept.
+    var key = ""
 
     /// The system's identifier for it, apart from the task's reminder's.
     var identifier: String { Self.prefix + id.uuidString }
@@ -131,13 +133,16 @@ struct DeadlineNotice: Equatable, Sendable {
     /// How many days before its deadline a notice comes, at the most.
     static let daysAhead = 2
 
-    /// The notices due, with the moments they were set for, keyed by
+    /// The notices due, and the moments to keep for them, keyed by
     /// `key(for:)`. Each deadline gets one, the morning `daysAhead` days
     /// before it (`MorningNotice.hour`), or the first morning after that
     /// still to come, the deadline's own at the latest; once its moment has
     /// gone by it isn't set again, so a deadline gets one notice, not one a
-    /// day. `scheduled` is what earlier passes set; the result keeps those
-    /// still to come and drops those whose deadline has gone.
+    /// day. `scheduled` is what earlier passes set and the OS took. Only the
+    /// soonest `limit` notices are admitted, and only they and the moments
+    /// already gone by are kept: a notice past the limit, or whose deadline
+    /// has gone, isn't recorded, so it's planned afresh next time. The
+    /// caller keeps a moment only once the OS has taken its notice.
     static func plan(_ subjects: [Subject], scheduled: [String: Date], now: Date, limit: Int? = pendingLimit,
                      calendar: Calendar = .current) -> (notices: [DeadlineNotice], scheduled: [String: Date]) {
         var kept: [String: Date] = [:]
@@ -149,8 +154,11 @@ struct DeadlineNotice: Equatable, Sendable {
             let key = key(for: subject, calendar: calendar)
             let moment: Date
             if let earlier = scheduled[key] {
-                kept[key] = earlier
-                guard earlier > now else { continue }
+                guard earlier > now else {
+                    // Gone off already: noticed, and never again.
+                    kept[key] = earlier
+                    continue
+                }
                 moment = earlier
             } else {
                 let mornings = (0...daysAhead).reversed().compactMap { back in
@@ -159,14 +167,14 @@ struct DeadlineNotice: Equatable, Sendable {
                 }
                 guard let first = mornings.first(where: { $0 > now }) else { continue }
                 moment = first
-                kept[key] = first
             }
             notices.append(DeadlineNotice(id: subject.id, occurrenceID: subject.occurrenceID,
                                           title: title(subject, on: moment, calendar: calendar),
-                                          detail: detail(subject, on: moment, calendar: calendar), date: moment))
+                                          detail: detail(subject, on: moment, calendar: calendar), date: moment, key: key))
         }
         notices.sort { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
         if let limit { notices = Array(notices.prefix(max(0, limit))) }
+        for notice in notices { kept[notice.key] = notice.date }
         return (notices, kept)
     }
 

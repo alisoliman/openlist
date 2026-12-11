@@ -1354,6 +1354,15 @@ undoManager.undo()
 spin(0.05)
 check(!landlord.isCompleted, "and Undo reopens it")
 
+// Only a click and Pick a day… bring the window forward; Done and the
+// snoozes stay in the notification, acted on or not.
+check(AppEnvironment.destination(of: respond(.done, on: bins, occurrence: UUID(), remindedAt: todayAt(19))) == nil
+      && AppEnvironment.destination(of: respond(.tomorrow, on: landlord, remindedAt: todayAt(10))) == nil,
+      "a stale or acted-on button leaves Openlist where it is")
+check(AppEnvironment.destination(of: TaskNotificationResponse(kind: .open, taskID: bins.id, occurrenceID: nil, remindedAt: nil)) == .task
+      && AppEnvironment.destination(of: respond(.pickDay, on: bins, remindedAt: todayAt(19))) == .pickDay,
+      "a click opens the task, and Pick a day… its date panel")
+
 // MARK: - The menu bar (MacMenuBar)
 
 check(NXMenuBarItem.timeLeft(artboardRound, at: .now) == "18:42", "during Focus the menu bar shows the time left: 18:42")

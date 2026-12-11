@@ -67,9 +67,16 @@ struct PhoneEnvironmentTests {
         let ten = try #require(calendar.date(bySettingHour: 10, minute: 0, second: 0, of: now))
         let task = try #require(phone.store.allLists().flatMap { phone.store.blocks(inList: $0.id) }
             .first { $0.isTask && !$0.isCompleted && $0.recurrence == nil })
+        // The OS's side in memory, to read back the moment the handler returns,
+        // as iOS may suspend a background launch then.
+        let reminders = TestReminderClient(), deadlines = TestDeadlineClient()
+        phone.store.notifications = NotificationService(
+            reminders: ReminderRecovery(client: reminders, now: { now }),
+            deadlines: DeadlineNotices(client: deadlines, defaults: phone.defaults, now: { now }))
         task.dueDate = ten
         task.includesTime = true
         task.reminderAt = nil
+        task.deadline = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now))
         phone.store.save()
         func response(_ action: TaskNotificationAction, occurrence: UUID? = nil) -> TaskNotificationResponse {
             TaskNotificationResponse(kind: .action(action), taskID: task.id, occurrenceID: occurrence ?? task.occurrenceID,
@@ -79,6 +86,8 @@ struct PhoneEnvironmentTests {
         let minute = try #require(calendar.dateInterval(of: .minute, for: now)?.start)
         #expect(task.reminderAt == minute.addingTimeInterval(3_600) && task.dueDate == ten,
                 "In 1 hour moves the reminder an hour on; the task keeps its time")
+        #expect(reminders.requests[task.id]?.date == minute.addingTimeInterval(3_600),
+                "the snoozed reminder is with the OS by the time the handler returns")
         phone.env.actions.undoLatest()
         #expect(task.reminderAt == nil, "Undo takes the snooze back")
         await phone.env.handleTaskNotification(response(.tomorrow))
@@ -86,8 +95,11 @@ struct PhoneEnvironmentTests {
                 "Tomorrow plans the task for tomorrow at the same time, which reminds")
         await phone.env.handleTaskNotification(response(.done, occurrence: UUID()))
         #expect(!task.isCompleted, "a button on an occurrence that has moved on leaves the task alone")
+        #expect(deadlines.notices["\(DeadlineNotice.prefix)\(task.id.uuidString)"] != nil, "(its deadline's notice set)")
         await phone.env.handleTaskNotification(response(.done))
         #expect(task.isCompleted, "Done completes it at once")
+        #expect(deadlines.notices.isEmpty && reminders.requests[task.id] == nil,
+                "and its deadline notice and reminder are gone from the OS by the time the handler returns")
         #expect(NotificationService.categories.map(\.identifier).sorted()
                 == [TaskNotificationCategory.deadline, TaskNotificationCategory.reminder, TaskNotificationCategory.eveningReminder].sorted(),
                 "the iPhone registers only the task categories: planned work's nudges are the Mac's")

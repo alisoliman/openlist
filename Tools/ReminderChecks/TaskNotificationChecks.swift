@@ -142,6 +142,8 @@ func runTaskNotificationChecks() async {
     check(capped.notices.count == 8 && capped.notices.map(\.title).first == "Due Sunday: Task 0"
           && capped.notices == capped.notices.sorted { $0.date < $1.date },
           "under the iPhone's limit only the soonest notices are set")
+    check(capped.scheduled.count == 8 && Set(capped.scheduled.keys) == Set(capped.notices.map(\.key)),
+          "and only they are recorded, so the ninth is planned again once a place frees up")
     let notice = early.notices[0]
     check(DeadlineNotice.changes(desired: [notice], pending: [notice]) == ([], []), "a notice already held is left as it is")
     let renamed = DeadlineNotice(id: notice.id, occurrenceID: notice.occurrenceID, title: "Due Sunday: Renew both passports",
@@ -158,4 +160,85 @@ func runTaskNotificationChecks() async {
     #if os(macOS)
     check(DeadlineNotice.pendingLimit == nil, "the Mac keeps every deadline notice")
     #endif
+
+    // Keeping them with the OS.
+    let suite = "openlist.deadline-notices-check.\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var moment = at(11, 8)
+    let client = FakeDeadlineClient()
+    client.authorized = false
+    let notices = DeadlineNotices(client: client, defaults: defaults, now: { moment })
+    notices.reconcile([passport])
+    await notices.waitUntilIdle()
+    check(client.adds.isEmpty && notices.scheduled.isEmpty,
+          "with notifications off, nothing is set and nothing is recorded as set")
+    moment = at(11, 9, 30)
+    client.authorized = true
+    notices.refresh()
+    await notices.waitUntilIdle()
+    let morning = calendar.date(bySettingHour: MorningNotice.hour, minute: 0, second: 0,
+                                of: calendar.date(byAdding: .day, value: 1, to: at(11, 0))!)!
+    check(client.adds.map(\.title) == ["Due tomorrow: Renew passport"] && client.adds.first?.date == morning
+          && notices.scheduled == [key: morning],
+          "allowed later that morning, the deadline still gets its notice, the next morning's")
+    notices.refresh()
+    await notices.waitUntilIdle()
+    check(client.adds.count == 1, "a notice the OS holds isn't added again")
+    var planner = passport
+    planner.id = UUID()
+    planner.title = "Book the ryokan"
+    client.addFailures = 1
+    notices.reconcile([passport, planner])
+    await notices.waitUntilIdle()
+    check(notices.scheduled[DeadlineNotice.key(for: planner, calendar: calendar)] == nil,
+          "a notice the OS turned down isn't recorded as set")
+    notices.refresh()
+    await notices.waitUntilIdle()
+    check(client.notices["openlist.deadline.\(planner.id.uuidString)"] != nil
+          && notices.scheduled[DeadlineNotice.key(for: planner, calendar: calendar)] != nil, "and is set at the next pass")
+    client.deliveredIDs = ["openlist.deadline.\(passport.id.uuidString)"]
+    notices.reconcile([planner])
+    await notices.waitUntilIdle()
+    check(client.notices["openlist.deadline.\(passport.id.uuidString)"] == nil && client.deliveredIDs.isEmpty,
+          "a task done or without its deadline takes its notice back, from Notification Center too")
+    client.holdNextAdd = true
+    var restored = passport
+    restored.id = UUID()
+    notices.reconcile([restored])
+    for _ in 0..<1000 where client.addContinuation == nil { await Task.yield() }
+    notices.resetForLibraryRestore()
+    client.releaseAdd()
+    await notices.waitUntilIdle()
+    check(notices.scheduled.isEmpty, "a library restore keeps no moment of the old library, even one set as it began")
+
+    // Waiting for both before a background launch ends.
+    let reminderClient = FakeReminderClient()
+    let deadlineClient = FakeDeadlineClient()
+    let service = NotificationService(reminders: ReminderRecovery(client: reminderClient, now: { moment }),
+                                      deadlines: DeadlineNotices(client: deadlineClient, defaults: defaults, now: { moment }))
+    defaults.removeObject(forKey: DeadlineNotices.scheduleKey)
+    let snoozed = ReminderIntent(id: UUID(), occurrenceID: UUID(), title: "Call the landlord about the boiler", listName: "Home",
+                                 date: at(11, 10, 30), inactiveReason: nil)
+    service.reconcileReminders([snoozed])
+    service.reconcileDeadlineNotices([passport])
+    await service.waitUntilIdle()
+    check(reminderClient.requests[snoozed.id] != nil && deadlineClient.notices.count == 1,
+          "once the service is idle, the snoozed reminder and the deadline notice are with the OS")
+
+    // Allowed later: the deadlines follow.
+    let laterReminders = FakeReminderClient()
+    laterReminders.permission = .notDetermined
+    let laterDeadlines = FakeDeadlineClient()
+    laterDeadlines.authorized = false
+    defaults.removeObject(forKey: DeadlineNotices.scheduleKey)
+    let later = NotificationService(reminders: ReminderRecovery(client: laterReminders, now: { moment }),
+                                    deadlines: DeadlineNotices(client: laterDeadlines, defaults: defaults, now: { moment }))
+    later.reconcileDeadlineNotices([passport])
+    await later.waitUntilIdle()
+    check(laterDeadlines.adds.isEmpty, "no deadline notice before notifications are allowed")
+    laterDeadlines.authorized = true
+    _ = await later.reminders.requestPermission()
+    await later.waitUntilIdle()
+    check(laterDeadlines.adds.count == 1, "allowing notifications sets the deadline notices waiting for it")
 }
