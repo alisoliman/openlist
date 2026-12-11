@@ -44,8 +44,9 @@ final class PhoneNavigator {
     /// "Openlist can't hear you" in Voice's place, with the request Type
     /// instead opens New task for (MacStates' Microphone off).
     var micOff: CaptureRequest?
-    /// "Changed on two devices", offered as Today or its task shows.
-    var conflict: SyncConflict.ID?
+    /// "Changed on two devices", offered as Today or its task shows: the
+    /// conflict's ID (`SyncConflict.ID`).
+    var conflict: UUID?
     /// Voice found the microphone turned down as it asked: "Openlist can't
     /// hear you" shows once Voice has gone.
     @ObservationIgnored var micOffAfterVoice: CaptureRequest?

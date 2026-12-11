@@ -7,28 +7,15 @@
 //  sync conflict.
 //
 
-import AVFoundation
 import SwiftUI
 import UIKit
 
 // MARK: - Microphone off
 
-/// Whether Openlist may use the microphone, before Voice opens: turned
-/// down or restricted, it can't listen until Settings allows it. A review
-/// session's `OpenlistMicrophone=off` stands in for a microphone turned down.
-enum MicrophoneAccess {
-    static var isOff: Bool {
-        #if DEBUG
-        if ReviewSession.identifier != nil, ProcessInfo.processInfo.environment["OpenlistMicrophone"] == "off" { return true }
-        #endif
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
-        case .denied, .restricted: return true
-        default: return false
-        }
-    }
-
-    /// Openlist's page in Settings, where the microphone is allowed.
-    static func openSettings() {
+/// Openlist's page in Settings, where the microphone and calendars are
+/// allowed.
+enum OpenlistSettingsPage {
+    static func open() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
     }
@@ -88,7 +75,7 @@ struct PhoneMicOffSheet: View {
         .buttonStyle(.olPill(.well, height: 50, block: true, font: .callout.weight(.semibold)))
         .accessibilityIdentifier("states.micOff.type")
         Button(StateWords.openSettings) {
-            MicrophoneAccess.openSettings()
+            OpenlistSettingsPage.open()
             dismiss()
         }
         .buttonStyle(.olPill(.ink, height: 50, block: true, font: .callout.weight(.semibold)))
@@ -150,7 +137,7 @@ struct PhoneCalendarAllow: View {
 
     private func allow() {
         let external = env.calendar.externalCalendars
-        guard external.access != .denied else { return MicrophoneAccess.openSettings() }
+        guard external.access != .denied else { return OpenlistSettingsPage.open() }
         asking = true
         Task {
             let allowed = await external.allow()
@@ -159,7 +146,7 @@ struct PhoneCalendarAllow: View {
                 env.haptics.play(.success)
                 withAnimation(style.fading(OLStyle.smooth)) { env.calendar.refreshCalendars(now: env.now) }
             } else if external.access == .denied {
-                MicrophoneAccess.openSettings()
+                OpenlistSettingsPage.open()
             }
         }
     }
