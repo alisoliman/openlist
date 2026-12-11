@@ -1010,19 +1010,6 @@ final class CalendarCoordinator {
         return (pausedWork.grant != nil, pausedWork.conflict)
     }
 
-    /// What the work in hand ran into, for the notch: running, or paused, as
-    /// it was when it paused, as its block reads.
-    var displayedWorkConflict: CalendarWorkConflict? {
-        activeSession != nil ? workConflict : pausedWorkNote?.conflict
-    }
-
-    /// The extra time the work in hand has been given, for the notch: running,
-    /// or paused, as it was when it paused.
-    var displayedWorkExtension: CalendarWorkExtension? {
-        guard activeSession == nil else { return workExtension }
-        return pausedWorkNote == nil ? nil : pausedWork?.grant
-    }
-
     /// Where paused work's block was: as it paused, or after a relaunch,
     /// where its last session ran.
     private func pausedSpan(of task: Block) -> (start: Date, end: Date)? {

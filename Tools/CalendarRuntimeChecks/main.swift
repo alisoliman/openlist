@@ -515,11 +515,9 @@ func checkSchedulingNudges() throws {
                 && drawn(okrs)?.end == date(14, 12) && drawn(okrs)?.isActive == false, "paused work keeps its grown slot, drawn as the work")
         check(planner.pausedWorkNote?.conflict?.kind == .breakTime && planner.pausedWorkNote?.extended == true,
               "paused work still runs into the break it ran into, and was extended, as the design's reads")
-        check(planner.workConflict == nil && planner.workExtension == nil && planner.displayedWorkConflict?.title == "Lunch"
-                && planner.displayedWorkExtension?.minutes == 30, "paused, the notch keeps what the work ran into and its extra time, as its block does")
+        check(planner.workConflict == nil && planner.workExtension == nil, "paused, nothing runs into anything now")
         planner.dismissResume()
         check(planner.pausedBlockID == nil && planner.pausedWorkNote == nil && drawn(okrs)?.end == date(14, 12), "stopped work leaves an ordinary slot where it ran")
-        check(planner.displayedWorkConflict == nil && planner.displayedWorkExtension == nil, "stopped work leaves the notch nothing to show")
     }
     do {
         // Once the work pauses, Undo still puts back what its extension moved,
@@ -539,16 +537,15 @@ func checkSchedulingNudges() throws {
         planner.pause(now: date(14, 11, 35))
         check(planner.workExtension == nil && planner.pausedWorkNote?.extended == true && planner.pausedWorkNote?.conflict == nil,
               "paused work reads extended, as it did while it ran")
-        check(planner.displayedWorkExtension?.minutes == 15 && planner.displayedWorkConflict == nil, "the paused notch keeps its +15m")
         check(planner.canUndoExtension(grant) && !planner.canRedoExtension(grant), "after a pause, Undo still offers the extension's moves")
         check(planner.undoExtension(grant, now: date(14, 11, 36)), "Undo after a pause takes the extension's moves back")
         check(slot.end == date(14, 11, 30) && next.start == date(14, 11, 30) && next.end == date(14, 11, 50)
                 && drawn(feedback)?.start == date(14, 11, 30), "Undo after a pause puts the slot and the moved task back")
-        check(planner.pausedBlockID == drawn(okrs)?.id && planner.pausedWorkNote?.extended == false && planner.displayedWorkExtension == nil,
-              "with its extension undone, paused work keeps its block and reads working again, and the notch drops its +15m")
+        check(planner.pausedBlockID == drawn(okrs)?.id && planner.pausedWorkNote?.extended == false,
+              "with its extension undone, paused work keeps its block and reads working again")
         check(!planner.canUndoExtension(grant) && planner.canRedoExtension(grant), "an undone extension's moves can be redone")
         check(planner.redoExtension(grant, now: date(14, 11, 37)) && slot.end == date(14, 11, 45) && next.start == date(14, 13)
-                && planner.pausedWorkNote?.extended == true && planner.displayedWorkExtension?.minutes == 15, "Redo after a pause moves them again")
+                && planner.pausedWorkNote?.extended == true, "Redo after a pause moves them again")
         // Another move since keeps the task where it now is.
         next.start = date(14, 15)
         next.end = date(14, 15, 20)
