@@ -385,10 +385,9 @@ struct AppCommands: Commands {
             // The Calendar's range, stepped as its header's arrows and Today
             // step it, while it's on show.
             let onCalendar = !waits && env.navigator.route == .calendar
-            let range = env.workbench.calendarRangeName
-            Button("Previous \(range)") { inMainWindow { env.workbench.stepCalendar(by: -1) } }
+            Button("Previous Week") { inMainWindow { env.workbench.stepCalendar(by: -1) } }
                 .disabled(!onCalendar)
-            Button("Next \(range)") { inMainWindow { env.workbench.stepCalendar(by: 1) } }
+            Button("Next Week") { inMainWindow { env.workbench.stepCalendar(by: 1) } }
                 .disabled(!onCalendar)
             Button("Jump to Today") { inMainWindow { env.workbench.calendarAnchor = nil } }
                 .disabled(!onCalendar || env.workbench.calendarShows(.now))

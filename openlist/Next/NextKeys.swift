@@ -250,13 +250,6 @@ final class NextKeyHandler {
             }
         }
 
-        // An open sentence-bar menu takes Esc before the details, the selection and the focus do.
-        if key == Key.escape && flags.isEmpty && !isComposing && workbench.tasksMenu != nil
-            && navigator.route == .tasks {
-            workbench.tasksMenu = nil
-            return true
-        }
-
         // Undo while a list document line is being written: once the line's
         // edit has changed more than its text, Undo takes the whole edit back.
         if flags == .command, chars == "z", isEditingText { workbench.document?.prepareForUndo() }

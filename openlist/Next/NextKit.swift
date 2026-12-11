@@ -605,19 +605,16 @@ struct NXHeaderTitle: View {
             // Long names wrap, as the design's header does, rather than truncate.
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, style.serifTitles ? NX.serifLeading(34, lineHeight: 1.05) : 0)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
 /// The header title's face, shared by the title and the field renaming it.
 private struct NXHeaderTitleType: ViewModifier {
-    @Environment(\.nextStyle) private var style
-
     func body(content: Content) -> some View {
         content
-            .font(style.serifTitles ? NX.serif(34) : .system(size: NXType.screenTitle, weight: .medium))
-            .kerning(style.serifTitles ? 0 : -1.056)
+            .font(.system(size: NXType.screenTitle, weight: .medium))
+            .kerning(-1.056)
             .foregroundStyle(NX.ink)
     }
 }
@@ -719,68 +716,6 @@ struct NXProgress: View {
         }
         .frame(width: 110, height: 4)
         .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
-    }
-}
-
-/// Today's progress as the phone's hero shows it: a ring in the honey's
-/// gradient with the done count at its centre in SF Rounded, over "of N",
-/// and beside it what's left and what's overdue. The ring fills from the
-/// top; the figure is the subject, the words say what it means.
-struct NXDayProgress: View {
-    @Environment(\.nextStyle) private var style
-    let done: Int
-    let total: Int
-    var overdue = 0
-
-    var body: some View {
-        let fraction = total > 0 ? Double(done) / Double(total) : 0
-        HStack(spacing: 14) {
-            ZStack {
-                Circle().stroke(NX.track, lineWidth: 6)
-                Circle()
-                    .trim(from: 0, to: max(0.001, fraction))
-                    .stroke(fraction >= 1 ? AnyShapeStyle(NX.green) : AnyShapeStyle(style.accentMark),
-                            style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .opacity(done > 0 ? 1 : 0)
-                VStack(spacing: 0) {
-                    Text("\(done)")
-                        .font(NX.figure(NXType.largeTitle))
-                        .foregroundStyle(style.accentText)
-                        .monospacedDigit()
-                        .contentTransition(NXMotion.number(style))
-                    Text("of \(total)")
-                        .font(.system(size: NXType.micro, weight: .semibold))
-                        .kerning(0.4)
-                        .textCase(.uppercase)
-                        .foregroundStyle(NX.textTertiary)
-                        .monospacedDigit()
-                }
-            }
-            .frame(width: 58, height: 58)
-            .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(total - done > 0 ? "\(total - done) to go" : "All done")
-                    .font(.system(size: NXType.headline, weight: .semibold))
-                    .foregroundStyle(NX.ink)
-                    .monospacedDigit()
-                    .contentTransition(NXMotion.number(style))
-                if overdue > 0 {
-                    Label("\(overdue) overdue", systemImage: "exclamationmark.circle.fill")
-                        .labelStyle(NXTightLabel())
-                        .font(.system(size: NXType.callout, weight: .semibold))
-                        .foregroundStyle(NX.redText)
-                } else {
-                    Text("\(done) done")
-                        .font(.system(size: NXType.callout, weight: .medium))
-                        .foregroundStyle(NX.textTertiary)
-                }
-            }
-            .fixedSize()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(done) of \(total) done")
-        .accessibilityValue(overdue > 0 ? "\(total - done) to go, \(overdue) overdue" : "\(total - done) to go")
     }
 }
 

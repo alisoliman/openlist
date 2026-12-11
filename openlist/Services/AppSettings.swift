@@ -29,27 +29,9 @@ final class AppSettings {
         }
     }
 
-    /// Where a brand-new task from ⌘N or quick capture is filed.
-    enum DefaultDestination: String, CaseIterable, Identifiable {
-        case inbox, today
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .inbox: "Inbox"
-            case .today: "Today (due today)"
-            }
-        }
-    }
-
     enum AfterVoiceCapture: String, CaseIterable, Identifiable {
         case reviewBeforeSaving, saveAutomatically
         var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .reviewBeforeSaving: "Review before saving"
-            case .saveAutomatically: "Save automatically"
-            }
-        }
     }
 
     /// Every device follows the system by default, as MacSettings draws
@@ -67,9 +49,6 @@ final class AppSettings {
     }
     var parsesNaturalLanguageDates: Bool {
         didSet { defaults.set(parsesNaturalLanguageDates, forKey: Key.naturalLanguage) }
-    }
-    var defaultDestination: DefaultDestination {
-        didSet { defaults.set(defaultDestination.rawValue, forKey: Key.defaultDestination) }
     }
     var afterVoiceCapture: AfterVoiceCapture {
         didSet { defaults.set(afterVoiceCapture.rawValue, forKey: Key.afterVoiceCapture) }
@@ -97,9 +76,6 @@ final class AppSettings {
     /// Open tasks in Spotlight and Siri's suggestions, indexed on this Mac only.
     var indexesTasksInSpotlight: Bool {
         didSet { defaults.set(indexesTasksInSpotlight, forKey: Key.spotlight) }
-    }
-    var confirmsBeforeDeletingLists: Bool {
-        didSet { defaults.set(confirmsBeforeDeletingLists, forKey: Key.confirmDelete) }
     }
     /// 1 = Sunday, 2 = Monday. Zero means follow the locale.
     var firstWeekday: Int {
@@ -132,15 +108,6 @@ final class AppSettings {
     var accent: NextAccent {
         didSet { defaults.set(accent.rawValue, forKey: Key.accent) }
     }
-    var density: NextDensity {
-        didSet { defaults.set(density.rawValue, forKey: Key.density) }
-    }
-    var serifTitles: Bool {
-        didSet { defaults.set(serifTitles, forKey: Key.serifTitles) }
-    }
-    var motion: NextMotion {
-        didSet { defaults.set(motion.rawValue, forKey: Key.motion) }
-    }
     /// Keeps state changes but drops bounces, rings and slides.
     var reducesMotion: Bool {
         didSet { defaults.set(reducesMotion, forKey: Key.reducesMotion) }
@@ -156,9 +123,6 @@ final class AppSettings {
     /// How long a finished task stays in place before it settles, 2–8 seconds.
     var undoDwellSeconds: Int {
         didSet { defaults.set(undoDwellSeconds, forKey: Key.undoDwell) }
-    }
-    var tasksFilterStyle: TasksFilterStyle {
-        didSet { defaults.set(tasksFilterStyle.rawValue, forKey: Key.tasksFilterStyle) }
     }
     /// The iPhone's Haptics setting: ticks, holds and selections answer with
     /// the system's feedback. Per device, like every setting here; the Mac
@@ -185,12 +149,10 @@ final class AppSettings {
             Key.quickCaptureHotKey: defaultQuickCaptureHotKey,
             Key.dockBadge: true,
             Key.spotlight: true,
-            Key.confirmDelete: true,
             Key.firstWeekday: 0,
             Key.mcpEnabled: false,
             Key.mcpAllowsWrites: false,
             Key.mcpPort: defaultMCPPort,
-            Key.serifTitles: false,
             Key.undoDwell: 5,
             Key.dailySnapshots: true,
             Key.haptics: true,
@@ -200,10 +162,6 @@ final class AppSettings {
         appearance = Appearance(rawValue: launchAppearance ?? defaults.string(forKey: Key.appearance) ?? "") ?? Self.defaultAppearance
         showsCompletedTasks = defaults.bool(forKey: Key.showsCompleted)
         parsesNaturalLanguageDates = defaults.bool(forKey: Key.naturalLanguage)
-        // Settings no longer offers where new tasks go or the question before
-        // deleting a list (MacSettings): what an older build saved gives way to
-        // the 2030 design's, the Inbox and asking.
-        defaultDestination = .inbox
         afterVoiceCapture = AfterVoiceCapture(rawValue: defaults.string(forKey: Key.afterVoiceCapture) ?? "") ?? .reviewBeforeSaving
         showsMenuBarExtra = defaults.bool(forKey: Key.menuBarExtra)
         quickCaptureHotKeyEnabled = defaults.bool(forKey: Key.quickCaptureHotKey)
@@ -213,7 +171,6 @@ final class AppSettings {
         voiceHoldsFn = defaults.bool(forKey: Key.voiceHoldsFn)
         showsDockBadge = defaults.bool(forKey: Key.dockBadge)
         indexesTasksInSpotlight = defaults.bool(forKey: Key.spotlight)
-        confirmsBeforeDeletingLists = true
         firstWeekday = defaults.integer(forKey: Key.firstWeekday)
         hasSeededSampleData = defaults.bool(forKey: Key.seeded)
         hasWelcomed = defaults.bool(forKey: Key.welcomed)
@@ -232,11 +189,6 @@ final class AppSettings {
             accent = savedAccent == .honey ? .lavender : savedAccent ?? .lavender
         }
         defaults.set(true, forKey: Key.usesLavenderPalette)
-        // Nor the older design's Display settings: their 2030 values, whatever
-        // was saved, so a saved one can't change a look no setting can change back.
-        density = .comfortable
-        serifTitles = false
-        motion = .restrained
         #if os(macOS)
         // The Mac's Settings no longer offers its own Reduce motion, which
         // only mirrored the system's (MacSettings): only a launch argument,
@@ -251,7 +203,6 @@ final class AppSettings {
         reducesMotion = defaults.bool(forKey: Key.reducesMotion)
         #endif
         undoDwellSeconds = min(8, max(2, defaults.integer(forKey: Key.undoDwell)))
-        tasksFilterStyle = .query
         playsHaptics = defaults.bool(forKey: Key.haptics)
     }
 
@@ -268,7 +219,6 @@ final class AppSettings {
         static let appearance = "settings.appearance"
         static let showsCompleted = "settings.showsCompleted"
         static let naturalLanguage = "settings.naturalLanguage"
-        static let defaultDestination = "settings.defaultDestination"
         static let afterVoiceCapture = "settings.afterVoiceCapture"
         static let menuBarExtra = "settings.menuBarExtra"
         static let quickCaptureHotKey = "settings.quickCaptureHotKey"
@@ -277,7 +227,6 @@ final class AppSettings {
         static let voiceHoldsFn = "settings.voiceHoldsFn"
         static let dockBadge = "settings.dockBadge"
         static let spotlight = "settings.spotlight"
-        static let confirmDelete = "settings.confirmDelete"
         static let firstWeekday = "settings.firstWeekday"
         static let seeded = "settings.hasSeededSampleData"
         static let welcomed = "settings.hasWelcomed"
@@ -286,12 +235,8 @@ final class AppSettings {
         static let mcpPort = "settings.mcpPort"
         static let accent = "settings.accent"
         static let usesLavenderPalette = "settings.usesLavenderPalette"
-        static let density = "settings.density"
-        static let serifTitles = "settings.serifTitles"
-        static let motion = "settings.motion"
         static let reducesMotion = "settings.reducesMotion"
         static let undoDwell = "settings.undoDwellSeconds"
-        static let tasksFilterStyle = "settings.tasksFilterStyle"
         static let dailySnapshots = "settings.dailySnapshots"
         static let haptics = "settings.haptics"
     }
@@ -366,22 +311,10 @@ enum NextAccent: String, CaseIterable, Identifiable {
     case lavender, honey, neutral, violet, blue, green, orange
     static var allCases: [NextAccent] { [.lavender, .neutral, .violet, .blue, .green, .orange] }
     var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .lavender: "Lavender"
-        case .honey: "Honey"
-        case .neutral: "Neutral"
-        case .violet: "Violet"
-        case .blue: "Blue"
-        case .green: "Green"
-        case .orange: "Orange"
-        }
-    }
-    /// The accent as 0xRRGGBB, which the widget snapshot carries. A hue's
-    /// `color` is built from it, so the widgets can never drift from the
-    /// app. Neutral's is the widgets' token for the ink
-    /// (`WidgetSnapshot.neutralAccentHex`), which they draw as their own ink
-    /// in each appearance; the retired Honey's is Neutral's.
+    /// The accent as 0xRRGGBB, which the widget snapshot carries, so the
+    /// widgets can never drift from the app. Neutral's is the light
+    /// appearance's ink, which they draw as their own ink in each appearance;
+    /// the retired Honey's is Neutral's.
     nonisolated var hex: UInt32 {
         switch self {
         case .lavender: 0x5E6AD2
@@ -392,80 +325,4 @@ enum NextAccent: String, CaseIterable, Identifiable {
         case .orange: 0xC2532B
         }
     }
-    /// Neutral (and the retired Honey) is the ink, near black on light paper
-    /// and near white on dark, as `NX.ink` and the phone's `OL.accent`; a hue
-    /// is one sRGB value in both appearances. Spelled out rather than
-    /// `Color(hex:)` or `NX`: the dev-isolation checks build these settings
-    /// without Shared/ListAccent.swift or the Mac's tokens.
-    var color: Color {
-        switch self {
-        case .neutral, .honey: return Self.ink
-        default:
-            return Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
-                         blue: Double(hex & 0xFF) / 255)
-        }
-    }
-
-    /// `NX.ink` and `OL.Pair.ink`: #1D1D1F, or #F5F5F7 in dark mode, black
-    /// and white with Increase Contrast.
-    private static let ink: Color = Self.dynamic(light: 0x17181B, dark: 0xF7F8F8,
-                                                 increasedLight: 0x000000, increasedDark: 0xFFFFFF)
-
-    static func dynamic(light: UInt32, dark: UInt32, increasedLight: UInt32? = nil, increasedDark: UInt32? = nil) -> Color {
-        let increasedLight = increasedLight ?? light, increasedDark = increasedDark ?? dark
-        func rgb(_ hex: UInt32) -> (CGFloat, CGFloat, CGFloat) {
-            (CGFloat((hex >> 16) & 0xFF) / 255, CGFloat((hex >> 8) & 0xFF) / 255, CGFloat(hex & 0xFF) / 255)
-        }
-        #if os(macOS)
-        return Color(nsColor: NSColor(name: nil) { appearance in
-            // As `NXContrast.match`: a look made for one appearance carries no
-            // high-contrast variant, so the system setting decides there.
-            let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
-                                                    .accessibilityHighContrastDarkAqua])
-            let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
-            let isIncreased = match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
-                || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-            let (r, g, b) = rgb(isDark ? (isIncreased ? increasedDark : dark) : (isIncreased ? increasedLight : light))
-            return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
-        })
-        #else
-        return Color(uiColor: UIColor { traits in
-            let increased = traits.accessibilityContrast == .high
-            let (r, g, b) = rgb(traits.userInterfaceStyle == .dark ? (increased ? increasedDark : dark)
-                                                                   : (increased ? increasedLight : light))
-            return UIColor(red: r, green: g, blue: b, alpha: 1)
-        })
-        #endif
-    }
-}
-
-enum NextDensity: String, CaseIterable, Identifiable {
-    case comfortable, compact
-    var id: String { rawValue }
-    var title: String { self == .comfortable ? "Comfortable" : "Compact" }
-}
-
-enum NextMotion: String, CaseIterable, Identifiable {
-    case restrained, expressive, playful
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .restrained: "Restrained"
-        case .expressive: "Expressive"
-        case .playful: "Playful"
-        }
-    }
-    var scale: Double {
-        switch self {
-        case .restrained: 0.6
-        case .expressive: 1
-        case .playful: 1.2
-        }
-    }
-}
-
-enum TasksFilterStyle: String, CaseIterable, Identifiable {
-    case query, sentence
-    var id: String { rawValue }
-    var title: String { self == .query ? "Query" : "Sentence" }
 }

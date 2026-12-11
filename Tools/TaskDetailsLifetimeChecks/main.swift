@@ -483,7 +483,7 @@ do {
         let style = NextStyle(accentChoice: choice)
         check(style.accent == NX.ink && style.onAccent == NX.onPrimary && style.accentHover == NX.primaryButtonHover
               && style.controlTint == NX.controlTint && style.selectedFill == NX.selectedFill && style.accentText == NX.ink,
-              "A saved \(choice.title) accent draws in the ink")
+              "A saved \(choice.rawValue) accent draws in the ink")
     }
     check(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
           || lightHex(NX.ground) == "#EEECE9" && lightHex(NX.textSecondary) == "#63656B"

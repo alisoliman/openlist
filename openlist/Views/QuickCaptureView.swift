@@ -362,8 +362,8 @@ final class QuickCaptureDraft: NXCaptureDraft {
     }
 
     /// A task with no date of its own is due today when the Today widget
-    /// asked for one, or while new tasks go to Today.
-    var captureForToday: Bool { dueToday || settings.defaultDestination == .today }
+    /// asked for one.
+    var captureForToday: Bool { dueToday }
 
     init(store: Store, settings: AppSettings, request: QuickCaptureRequest) {
         self.store = store

@@ -114,44 +114,15 @@ enum NX {
 
     // MARK: Type
 
-    /// Looked up once, after `registerFonts()` has run at launch.
-    private static let hasSerif = NSFont(name: "InstrumentSerif-Regular", size: 12) != nil
-
-    static func serif(_ size: CGFloat) -> Font {
-        hasSerif ? .custom("InstrumentSerif-Regular", size: size) : .system(size: size, design: .serif)
-    }
-
-    /// Half the difference between the design's CSS line box (`size × lineHeight`)
-    /// and the serif's line as SwiftUI lays it out (`serifLineHeight`).
-    /// Negative: the design packs Instrument Serif tighter than its metrics.
-    static func serifLeading(_ size: CGFloat, lineHeight: CGFloat) -> CGFloat {
-        guard let line = serifLineHeight(size) else { return 0 }
-        return (size * lineHeight - line) / 2
-    }
-
     /// Dashboard figures use the same sans as the headings, with tabular digits.
     static func figure(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight).monospacedDigit()
     }
 
-    /// Times, timers, hour labels and counters: SF at `size` with tabular
-    /// digits, so a ticking figure keeps its width without a third,
-    /// monospaced face (the owner's call, round 5; the phone's
-    /// `.monospacedDigit()`).
-    static func digits(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight).monospacedDigit()
-    }
-
     /// The monospaced face, for what is set in it on purpose: keyboard
-    /// keycaps and shortcuts, and code. Times take `digits`.
+    /// keycaps and shortcuts, and code. Times take `figure`.
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
-    }
-
-    /// Registers the bundled display face once per process.
-    static func registerFonts() {
-        guard let url = Bundle.main.url(forResource: "InstrumentSerif-Regular", withExtension: "ttf") else { return }
-        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }
 
     // MARK: Motion
@@ -251,9 +222,6 @@ enum NXType {
     static let focusTimer: CGFloat = 92
     /// A running session's clock, in SF Mono.
     static let timer: CGFloat = 28
-    /// A dashboard's hero figure, in SF Rounded as the phone's are: Today's
-    /// done count, Work's recorded minutes, Activity's count.
-    static let hero: CGFloat = 34
 }
 
 /// SF Symbol sizes drawn to fixed geometry, off the type scale: icons aren't
@@ -328,10 +296,8 @@ struct NextStyle: Equatable {
     var motion: Double = 0.6
     var slides = true
     var dwell: Double = 5
-    var compact = false
-    var serifTitles = false
 
-    var rowVerticalPadding: CGFloat { compact ? 3 : 5 }
+    var rowVerticalPadding: CGFloat { 5 }
     var accent: Color { NX.ink }
     var accentText: Color { NX.ink }
     var accentMark: Color { NX.ink }
@@ -339,7 +305,6 @@ struct NextStyle: Equatable {
     /// A filled ink button under the pointer, a step toward the ground.
     var accentHover: Color { NX.primaryButtonHover }
     var selectedFill: Color { NX.selectedFill }
-    var placeSelection: Color { NX.chosenFill }
     var chosenFill: Color { NX.chosenFill }
     var chosenText: Color { NX.ink }
     var controlTint: Color { NX.controlTint }
@@ -347,8 +312,6 @@ struct NextStyle: Equatable {
     var focusRing: Color { NX.ink }
     func ms(_ base: Double) -> Double { (base * motion).rounded() }
     func ease(_ base: Double) -> Animation { NX.ease(ms(base)) }
-    /// `transition`, or a fade where the style doesn't slide.
-    func slide(_ transition: AnyTransition) -> AnyTransition { slides ? transition : .opacity }
 }
 
 private struct NextStyleKey: EnvironmentKey {
@@ -387,7 +350,7 @@ extension NSColor {
 /// red or green doesn't. Its glyph wears `text`, the secondary ink (7:1 on
 /// the sidebar, as Finder's sidebar draws its glyphs in grey), and its
 /// page's tile and its capture chips sit in `wash`, a quiet well. Its row on
-/// show sits in the selection every place shares (`NextStyle.placeSelection`).
+/// show sits in the selection every place shares (`NextStyle.chosenFill`).
 /// The names stay from the honey palette's collection.
 struct NXPlaceColor {
     let text: Color
@@ -403,22 +366,8 @@ struct NXPlaceColor {
     static let amber = neutral
     /// Today and Activity.
     static let gold = neutral
-    /// Calendar.
-    static let straw = neutral
     /// Lists and Tasks.
     static let olive = neutral
-
-    @MainActor
-    static func of(_ route: AppRoute) -> NXPlaceColor? {
-        switch route {
-        case .today, .activity: gold
-        case .inbox: copper
-        case .lists, .tasks: olive
-        case .work: amber
-        case .calendar: straw
-        default: nil
-        }
-    }
 }
 
 // MARK: - A person's colour

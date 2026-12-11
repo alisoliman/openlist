@@ -186,11 +186,9 @@ struct NXPanelTitle: View {
 
     var body: some View {
         Text(text)
-            .font(style.serifTitles ? NX.serif(26) : .system(size: NXType.largeTitle, weight: .bold))
+            .font(.system(size: NXType.largeTitle, weight: .bold))
             .foregroundStyle(NX.ink)
             .fixedSize(horizontal: false, vertical: true)
-            // The design's 26px/1.1 line box, not the serif's taller metrics.
-            .padding(.vertical, style.serifTitles ? NX.serifLeading(26, lineHeight: 1.1) : 0)
             .accessibilityAddTraits(.isHeader)
     }
 }

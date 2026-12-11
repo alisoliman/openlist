@@ -397,19 +397,6 @@ extension Workbench {
         }
     }
 
-    func setPriority(_ id: UUID, _ priority: TaskPriority) {
-        guard let task = store.block(id: id) else { return }
-        let word = switch priority {
-        case .none: "none"
-        case .low: "low"
-        case .medium: "medium"
-        case .high: "high"
-        }
-        edit([task], label: "Priority \(word) · \(describe([task]))", icon: "flag", tone: .red, chip: false) { task in
-            store.setPriority(priority, for: task)
-        }
-    }
-
     func toggleLabel(_ id: UUID, labelID: UUID) {
         guard let task = store.block(id: id),
               let label = store.allLabels().first(where: { $0.id == labelID }) else { return }
@@ -1239,10 +1226,6 @@ extension Workbench {
         CalendarWeek.shows(day, count: calendarDays, from: calendarStart(now: now), calendar: settings.calendar)
     }
 
-    /// What a step of the Calendar's range covers, as its arrows and View ▸
-    /// Previous and Next name it: "Week", "3 Days" or "Day".
-    var calendarRangeName: String { calendarDays == 7 ? "Week" : calendarDays == 3 ? "3 Days" : "Day" }
-
     /// Steps the Calendar's range on or back by its own length, from its
     /// header's arrows and View ▸ Previous and Next.
     func stepCalendar(by direction: Int, now: Date = .now) {
@@ -1448,13 +1431,6 @@ extension Workbench {
     }
 
     var isWorkPaused: Bool { calendar.activeSession == nil && workTask != nil }
-
-    /// Time recorded on the notch's task occurrence, across every pause and
-    /// however each session was started.
-    func workElapsed(at now: Date = .now) -> Double {
-        guard let task = workTask else { return 0 }
-        return calendar.trackedMinutes(for: task, now: now) * 60
-    }
 
     func toggleWorkPause() {
         if calendar.activeSession != nil {

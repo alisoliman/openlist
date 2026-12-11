@@ -69,10 +69,9 @@ final class VoicePanel: NSObject, NSWindowDelegate {
         observe()
     }
 
-    /// From another app, as Quick capture files: into Inbox, due today
-    /// only while new tasks go to Today.
+    /// From another app, as Quick capture files: into the Inbox, with no day.
     static func anywhere(_ env: AppEnvironment) -> NXVoiceDraft.Destination {
-        NXVoiceDraft.Destination(listID: env.store.inboxList()?.id, forToday: env.settings.defaultDestination == .today)
+        NXVoiceDraft.Destination(listID: env.store.inboxList()?.id, forToday: false)
     }
 
     /// Starts listening for `trigger`, or answers it while listening (the

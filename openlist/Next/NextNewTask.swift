@@ -309,9 +309,7 @@ extension Workbench {
         case let .label(id):
             return NXNewTaskPlace(route: route, listID: inboxID, labelID: id)
         case .tasks:
-            // Into the one list the sentence picked, else the Inbox.
-            let listID = tasksListFilter.count == 1 ? tasksListFilter.first : nil
-            return NXNewTaskPlace(route: route, listID: listID.flatMap { store.list(id: $0) }.map(\.id) ?? inboxID)
+            return NXNewTaskPlace(route: route, listID: inboxID)
         default:
             return nil
         }

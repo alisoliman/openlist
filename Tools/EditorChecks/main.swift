@@ -3,10 +3,6 @@ import CoreText
 import SwiftData
 import SwiftUI
 
-// Register the bundled display serif as the app does at launch, before
-// anything resolves the editor's heading font.
-CTFontManagerRegisterFontsForURL(URL(fileURLWithPath: "Shared/Fonts/InstrumentSerif-Regular.ttf") as CFURL, .process, nil)
-
 var checks = 0
 func check(_ condition: @autoclosure () -> Bool, _ message: String) {
     precondition(condition(), message)
@@ -859,17 +855,17 @@ check(linkedLine.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSC
     && linkedLineEcho.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor === NXEditor.ink,
     "A link run keeps the shared ink in storage, however it was made")
 var accentedEditor = editor
-accentedEditor.accentColor = NXEditor.accentBlue
+accentedEditor.accentColor = NSColor.systemBlue
 let accentedView = BlockNSTextView(frame: .zero)
 accentedEditor.applyAccent(to: accentedView)
-check(accentedView.linkTextAttributes?[.foregroundColor] as? NSColor === NXEditor.accentBlue
-    && accentedView.insertionPointColor === NXEditor.accentBlue
+check(accentedView.linkTextAttributes?[.foregroundColor] as? NSColor === NSColor.systemBlue
+    && accentedView.insertionPointColor === NSColor.systemBlue
     && accentedView.linkTextAttributes?[.underlineStyle] as? Int == NSUnderlineStyle.single.rawValue,
     "Links and the caret take the chosen accent")
-accentedEditor.accentColor = NXEditor.accentGreen
+accentedEditor.accentColor = NSColor.systemGreen
 accentedEditor.applyAccent(to: accentedView)
-check(accentedView.linkTextAttributes?[.foregroundColor] as? NSColor === NXEditor.accentGreen
-    && accentedView.insertionPointColor === NXEditor.accentGreen,
+check(accentedView.linkTextAttributes?[.foregroundColor] as? NSColor === NSColor.systemGreen
+    && accentedView.insertionPointColor === NSColor.systemGreen,
     "Choosing another accent redraws links in it")
 let writtenTitle = RichTextCodec.restylingCompletion(of: RichTextCodec.decode(nil, plainText: "Written", kind: .task), kind: .task,
                                                      struck: true, dimsCompleted: false)

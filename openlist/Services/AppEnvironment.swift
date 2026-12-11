@@ -235,14 +235,13 @@ final class AppEnvironment {
 
     /// Clears the window for something arriving from outside it, so it lands
     /// where it can be seen and takes the keys: search and the palette close,
-    /// capture puts its draft aside as a click away does, the Work panel and
-    /// the Tasks bar's menu close, and a sheet waiting on an answer goes, as
+    /// capture puts its draft aside as a click away does, the Work panel
+    /// closes, and a sheet waiting on an answer goes, as
     /// its Cancel would.
     func prepareForArrival() {
         navigator.isSearchOpen = false
         navigator.isCommandPaletteOpen = false
         workbench.endGoChord()
-        workbench.tasksMenu = nil
         calendar.isWorkPanelPresented = false
         templateCopyRequest = nil
         listPendingMove = nil
@@ -867,17 +866,10 @@ extension AppEnvironment {
         }
     }
 
-    /// Sugar so views can write `app.route` instead of reaching through the navigator.
-    var route: AppRoute { navigator.route }
-
-    /// Deletes a list, asking first when the user has asked to be asked.
+    /// Deletes a list, asking first.
     func requestDeleteList(_ list: TaskList) {
         guard !list.isSystemInbox else { return }
-        if settings.confirmsBeforeDeletingLists {
-            listPendingDeletion = list
-        } else {
-            performDeleteList(list)
-        }
+        listPendingDeletion = list
     }
 
     /// Moves the list to Trash as one change with Undo in the tray, stepping

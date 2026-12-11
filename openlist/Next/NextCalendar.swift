@@ -63,8 +63,6 @@ struct NextCalendarScreen: View {
         .environment(drag)
         .environment(hidden)
         .onAppear {
-            // Seven days, as the design's Calendar always opens.
-            if workbench.calendarDays != 7 { workbench.calendarDays = 7 }
             withAnimation(NXMotion.panel(style)) { railShown = true }
         }
     }
@@ -209,7 +207,6 @@ private struct NXCalendarHeader: View {
 /// on a faint well, with what each day holds.
 private struct NXCalendarWeek: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     @Environment(NXCalendarDrag.self) private var drag
     let dates: [Date]
     let now: Date
@@ -1130,7 +1127,6 @@ private struct NXFreeTimeCard: View {
 private struct NXUnplannedRow: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    @Environment(\.colorScheme) private var scheme
     @Environment(NXCalendarDrag.self) private var drag
     let task: Block
     @Binding var planning: PlannedBlock?
@@ -1403,7 +1399,6 @@ private struct NXDayDrop: DropDelegate {
 /// The drop target round a day rows dragged in would be planned for: 1.5pt
 /// of ink, radius 9, as a list in the sidebar is outlined (MacDragSelect).
 private struct NXDayTargetRing: View {
-    @Environment(\.nextStyle) private var style
     let shown: Bool
     /// Its column, which also takes the raised wash.
     var fills = false

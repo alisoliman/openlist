@@ -202,12 +202,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     var libraryID: UUID?
     /// Shared with the extensions, which read the snapshot without loading
     /// AppSettings: ink, Openlist 2030's only accent, which widgets draw as
-    /// each appearance's ink (as `neutralAccentHex`).
+    /// each appearance's ink.
     nonisolated static let defaultAccentHex: UInt32 = 0x111214
     var accentHex: UInt32 = WidgetSnapshot.defaultAccentHex
-    /// `NextAccent.neutral.hex`, the light appearance's ink, spelled out for
-    /// the widget, which builds without the app's settings.
-    nonisolated static let neutralAccentHex: UInt32 = 0x17161A
     /// The app's light, dark or system preference for full-color widgets.
     /// System when a snapshot doesn't say: widgets follow the Home Screen
     /// and the desktop unless the app is set to one appearance.

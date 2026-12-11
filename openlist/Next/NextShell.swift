@@ -804,7 +804,7 @@ struct NXCentredEmpty: View {
                 .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .accessibilityHidden(true)
             Text(title)
-                .font(style.serifTitles ? NX.serif(28) : .system(size: NXType.display, weight: .medium))
+                .font(.system(size: NXType.display, weight: .medium))
                 .foregroundStyle(NX.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(detail)

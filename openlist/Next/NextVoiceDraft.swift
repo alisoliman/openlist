@@ -442,7 +442,7 @@ extension Workbench {
         let chosen = store.list(id: routeListID).flatMap { $0.isEffectivelyArchived ? nil : $0 }
         let labelID: UUID? = if case let .label(id) = navigator.route { id } else { nil }
         return NXVoiceDraft.Destination(listID: chosen?.id ?? store.inboxList()?.id,
-                                        forToday: navigator.route == .today || settings.defaultDestination == .today,
+                                        forToday: navigator.route == .today,
                                         labelID: labelID)
     }
 }

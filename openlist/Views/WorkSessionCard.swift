@@ -27,11 +27,9 @@ struct WorkSessionCard: View {
                     .kerning(0.74)
                     .textCase(.uppercase)
                     .foregroundStyle(NX.textTertiary)
-                // A task on its own is a title, in the serif as the iPhone's
-                // Working sets it, and the details and triage card here.
+                // A task on its own is a title.
                 Text(task.displayTitle)
-                    .font(style.serifTitles ? NX.serif(26) : .system(size: NXType.headline, weight: .semibold))
-                    .padding(.vertical, style.serifTitles ? NX.serifLeading(26, lineHeight: 1.1) : 0)
+                    .font(.system(size: NXType.headline, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
