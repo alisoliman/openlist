@@ -619,6 +619,8 @@ private struct NXTodayRuns: View {
         .animation(NXMotion.state(style), value: card?.place.after)
         .animation(NXMotion.state(style), value: allDone)
         .onChange(of: allDone) { _, done in if !done { showsDone = false } }
+        // A new day's Done today starts folded.
+        .onChange(of: Calendar.current.startOfDay(for: now)) { _, _ in showsDone = false }
     }
 
     /// Rows come down into place and leave sliding right as they fade, as

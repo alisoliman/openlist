@@ -569,6 +569,8 @@ final class Workbench {
         pageTitleScrolledAway = false
         focusID = nil
         selection = []
+        // Done today opens again folded, as it did when its state was the page's.
+        todayShowsDone = false
         // The new screen may already have published its rows.
         if visibleRoute != navigator.route { visibleIDs = [] }
         tasksQueryFocused = false

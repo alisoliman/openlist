@@ -788,7 +788,7 @@ struct NXNewTaskCard: View {
                     .symbolEffect(.bounce, value: flagged)
                     .symbolEffectsRemoved(!style.slides)
             }
-            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: flagged ? NX.deadline : NX.textTertiary))
+            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: flagged ? NX.ink : NX.textTertiary))
             .help(flagged ? "Unflag  !" : "Flag  !")
             .accessibilityLabel(flagged ? "Unflag" : "Flag")
             .accessibilityHint("Or type an exclamation mark in the title.")
