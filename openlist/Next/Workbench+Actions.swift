@@ -638,6 +638,22 @@ extension Workbench {
         selection = []
     }
 
+    /// Rows dropped on a Calendar day (MacDragSelect): planned for it, each
+    /// timed one keeping its time, as a day picked in the date panel, with
+    /// the toast's Undo.
+    func plan(_ ids: [UUID], forDay day: Date) {
+        if !setWhen(ids, to: .day(day), keepsTime: true).isEmpty { selection = [] }
+    }
+
+    /// L and the select bar's Move: ⌘K opens on Move to list… for the
+    /// selected tasks, or the focused one.
+    func pickListToMove() {
+        guard !targetTasks.isEmpty else { return }
+        document?.commitLine()
+        commandOpensMove = true
+        navigator.isSearchOpen = true
+    }
+
     /// A move's rows as its tray names them: tasks as `describe` does, and
     /// any other line by its text, or its kind where it has none.
     private func describeMoved(_ blocks: [Block]) -> String {

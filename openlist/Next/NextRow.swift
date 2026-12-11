@@ -210,9 +210,6 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                         NXChip(chip: chip, fresh: pops)
                     }
                 }
-                // It pops in with its own chipIn and goes at once, as the
-                // design's; the chips beside it jump to make room.
-                if selected { NXSelectionMark().transition(.identity) }
                 buttons()
             }
             .padding(.top, 1)
@@ -262,20 +259,22 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         }
         .background {
             let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-            // The focused and selected rows take the sidebar's selection
-            // fill, as a Mac list's selection does, not a raised card: grey
-            // whatever the accent, at once as the focus moves. A row that
-            // just arrived or came back eases its highlight out over 700ms on
-            // a layer of its own, as the design's, and the pointer's wash
-            // follows the pointer at once. Each animation covers only its
-            // colour, so a row that resizes in the same update never drags
-            // its background.
-            let chosen = (focused || selected) && !editing && !opened
-            let highlight = editing ? NX.ink(0.035) : !chosen && (fresh || restored) ? NX.highlightFill : Color.clear
+            // The focused row takes the sidebar's selection fill, as a Mac
+            // list's focus does, not a raised card; a selected row sits in
+            // the select well (MacDragSelect, radius 11). Both are grey
+            // whatever the accent. A row that just arrived or came back
+            // eases its highlight out over 700ms on a layer of its own, as
+            // the design's, and the pointer's wash follows the pointer at
+            // once. Each animation covers only its colour, so a row that
+            // resizes in the same update never drags its background.
+            let chosen = focused && !selected && !editing && !opened
+            let highlight = editing ? NX.ink(0.035) : !chosen && !selected && (fresh || restored) ? NX.highlightFill : Color.clear
             let washes = hovering && hoverFill && !editing && !focused && !selected && !fresh && !restored
             ZStack {
                 shape.animation(NX.ease(editing ? 180 : 700)) { $0.foregroundStyle(highlight) }
                 shape.animation(NX.ease(120)) { $0.foregroundStyle(chosen ? style.selectedFill : .clear) }
+                RoundedRectangle(cornerRadius: NXRowWell.radius, style: .continuous)
+                    .animation(NXMotion.hover) { $0.foregroundStyle(selected && !editing ? NX.selectedRow : .clear) }
                 shape.animation(NXMotion.hover) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
                 NXOpenRowBackground(radius: 9, shown: opened && !selected)
                     .animation(NXMotion.layout(style), value: opened)
@@ -320,10 +319,11 @@ extension NXTaskRowChrome where Buttons == EmptyView {
     }
 }
 
-/// Drags a whole row to a list in the sidebar, or to a line of the list
-/// document, in this library's own payload: never text a line could take in.
-/// A selected row takes the rows selected alongside it, in screen order, as
-/// a line's grip does and as every other action acts on the selection.
+/// Drags a whole row to a list in the sidebar, a day on the Calendar, or a
+/// line of the list document, in this library's own payload: never text a
+/// line could take in. A selected row takes the rows selected alongside it,
+/// in screen order, as a line's grip does and as every other action acts on
+/// the selection; what it lifts is `NXDragCard`.
 struct NXRowDrag: ViewModifier {
     @Environment(AppEnvironment.self) private var env
     let id: UUID
@@ -331,7 +331,12 @@ struct NXRowDrag: ViewModifier {
 
     func body(content: Content) -> some View {
         if isEnabled {
-            content.onDrag { NXBlockDrag.provider(for: draggedIDs, session: env.navigator.blockDragSessionID) }
+            // The card is drawn as the row is; the rows it carries are read
+            // as the drag starts.
+            let ids = draggedIDs
+            content.onDrag { NXBlockDrag.provider(for: draggedIDs, session: env.navigator.blockDragSessionID) } preview: {
+                NXDragCard(title: env.store.block(id: ids.first ?? id)?.displayTitle ?? "", count: ids.count)
+            }
         } else {
             content
         }
@@ -343,6 +348,66 @@ struct NXRowDrag: ViewModifier {
         let selected = workbench.selectedVisibleIDs
         return selected.contains(id) ? selected : [id]
     }
+}
+
+/// What a drag lifts (MacDragSelect): a white card turned 2° with the first
+/// task's ring and title and, when more go with it, their count in an ink
+/// badge and a second card peeking out behind. The rows stay in their places.
+struct NXDragCard: View {
+    static let width: CGFloat = 280
+    let title: String
+    let count: Int
+    /// A heading or text line a document's grip drags has no ring.
+    var isTask = true
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        ZStack {
+            if count > 1 {
+                shape.fill(NX.rowRaised)
+                    .opacity(0.6)
+                    // 0 6px 18px rgba(30,30,60,.12)
+                    .shadow(color: NX.raisedShadow, radius: 9, y: 6)
+                    .frame(width: Self.width, height: 42)
+                    .rotationEffect(.degrees(3))
+                    .offset(x: 8, y: 8)
+            }
+            HStack(spacing: 10) {
+                if isTask {
+                    Circle().strokeBorder(NX.openRing, lineWidth: 1.5).frame(width: 16, height: 16)
+                }
+                Text(title)
+                    .font(.system(size: NXType.subhead))
+                    .foregroundStyle(NX.ink)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if count > 1 {
+                    Text("\(count)")
+                        .font(.system(size: NXType.callout, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(NX.onPrimary)
+                        .padding(.horizontal, count > 9 ? 6 : 0)
+                        .frame(minWidth: 22, minHeight: 22)
+                        .background(NX.ink, in: Capsule())
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(width: Self.width, height: 42)
+            .background(NX.rowRaised, in: shape)
+            // 0 14px 34px rgba(30,30,60,.22)
+            .shadow(color: NX.dragShadow, radius: 17, y: 14)
+        }
+        .rotationEffect(.degrees(-2))
+        // Room for the turn and the shadow in the drag's image.
+        .padding(30)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(count > 1 ? "\(title) and \(count - 1) more" : title)
+    }
+}
+
+extension NX {
+    /// The lifted card's shadow, `0 14px 34px rgba(30,30,60,.22)`.
+    static let dragShadow = dynamicAlpha(light: (0x1E1E3C, 0.22), dark: (0x000000, 0.6))
 }
 
 /// The rows a drag carries, readable only by this app.
@@ -358,31 +423,9 @@ enum NXBlockDrag {
     }
 }
 
-/// The ink check a selected row shows, with the design's chipIn entrance.
-/// Selection stays grey whatever the accent, so it never reads as status.
-struct NXSelectionMark: View {
-    @Environment(\.nextStyle) private var style
-    @State private var shown = false
-
-    var body: some View {
-        // With Reduce Motion it only fades, as the chips do.
-        let risen = shown || !style.slides
-        RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(NX.ink)
-            .frame(width: 16, height: 16)
-            .overlay(Image(systemName: "checkmark").font(.system(size: NXGlyph.check, weight: .bold)).foregroundStyle(NX.onPrimary))
-            .scaleEffect(risen ? 1 : 0.85)
-            .offset(y: risen ? 0 : 3)
-            .opacity(shown ? 1 : 0)
-            .onAppear {
-                // Plays on insertion whether or not the selection change was
-                // animated, at the design's 180ms whatever the Motion setting.
-                withAnimation(NX.ease(180)) { shown = true }
-            }
-            // Read with the row's chips, where the check shows.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Selected")
-    }
+/// The select well a selected row sits in (MacDragSelect).
+enum NXRowWell {
+    static let radius: CGFloat = 11
 }
 
 /// Task text with an animated strike-through line.

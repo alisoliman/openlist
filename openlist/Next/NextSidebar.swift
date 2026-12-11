@@ -217,6 +217,9 @@ struct NextSidebar: View {
         } action: {
             workbench.go(item.route)
         }
+        // Rows held over Calendar open it, so they can be dropped on a day
+        // there (MacDragSelect).
+        .springLoadingBehavior(item.route == .calendar ? .enabled : .automatic)
         .accessibilityActions {
             if today { Button("Show Activity") { workbench.go(.activity) } }
         }
@@ -274,7 +277,7 @@ struct NextSidebar: View {
         let pulsing = inbox != nil && workbench.pulseListID == inbox?.id
         // Meetings' notes waiting to be filed count with the captures.
         let count = library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count
-        let row = NXSidebarRow(on: on, pulsing: pulsing, ring: inbox != nil && dropTargetID == inbox?.id ? NX.dropRing : nil,
+        let row = NXSidebarRow(on: on, pulsing: pulsing, target: inbox.map { isDropTarget($0.id) } ?? false,
                                title: "Inbox", help: "Inbox · ⌘2 or G then I",
                                value: count > 0 ? "\(count) to file" : "") {
             Image(systemName: "tray").font(.system(size: NXGlyph.row))
@@ -408,8 +411,8 @@ struct NextSidebar: View {
         let pulsing = workbench.pulseListID == list.id
         let count = library.openCount(in: list.id)
         let editing = renaming == .list(list.id)
-        let ring: Color? = dropTargetID == list.id ? NX.dropRing : pulsing ? NX.selectedRing : nil
-        NXSidebarRow(on: on, pulsing: pulsing, ring: ring, title: list.displayTitle,
+        NXSidebarRow(on: on, pulsing: pulsing, ring: pulsing ? NX.selectedRing : nil, target: isDropTarget(list.id),
+                     title: list.displayTitle,
                      value: "\(count) open \(count == 1 ? "task" : "tasks")", isEditing: editing) {
             NXListIcon(list: list)
                 .frame(width: 16)
@@ -480,6 +483,15 @@ struct NextSidebar: View {
               library.hierarchy.activeIDs.contains(id), library.hierarchy.parent(of: id) == nil,
               let list = library.list(id), !list.isSystemInbox else { return nil }
         return list
+    }
+
+    /// Rows or a list dragged over it: outlined in the ink as the drop
+    /// target (MacDragSelect), or as a review script holds them there.
+    private func isDropTarget(_ id: UUID) -> Bool {
+        #if DEBUG
+        if workbench.reviewLift?.listID == id { return true }
+        #endif
+        return dropTargetID == id
     }
 
     private func setDropTarget(_ id: UUID, _ targeted: Bool) {
@@ -607,6 +619,8 @@ private struct NXSidebarRow<Content: View>: View {
     let on: Bool
     let pulsing: Bool
     var ring: Color?
+    /// Under a drag that would drop here: white, outlined 1.5pt in the ink.
+    var target = false
     let title: String
     /// Said under the pointer, where the row has more to tell than its title.
     var help: String?
@@ -651,6 +665,15 @@ private struct NXSidebarRow<Content: View>: View {
                     .anchorPreference(key: NXSidebarSelectionKey.self, value: .bounds) { on ? $0 : nil }
                 .overlay {
                     shape.strokeBorder(ring ?? (on && contrast == .increased ? NX.ink(0.3) : .clear), lineWidth: 1)
+                }
+                .overlay {
+                    // Over the chosen row's well too, which it hides.
+                    ZStack {
+                        shape.fill(NX.rowRaised)
+                        shape.strokeBorder(NX.ink, lineWidth: 1.5)
+                    }
+                    .opacity(target ? 1 : 0)
+                    .animation(NXMotion.hover, value: target)
                 }
             }
             .contentShape(Rectangle())

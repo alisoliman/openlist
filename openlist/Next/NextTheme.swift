@@ -26,7 +26,7 @@ enum NX {
     /// Hairlines: the ink at 7%, as the rows' rules.
     static let border = ink(0.07)
     static let ink = Color(nsColor: NXEditor.ink)
-    /// The toast and the selection bar: the ink's pill, a raised grey in dark mode.
+    /// The toast and the G hint: the ink's pill, a raised grey in dark mode.
     static let inverse = dynamic(light: 0x111214, dark: 0x2A2B30, increasedLight: 0x000000, increasedDark: 0x3A3B41)
     static let primaryButton = ink
     static let primaryButtonHover = dynamic(light: 0x2A2B30, dark: 0xD9DADF, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
@@ -50,6 +50,10 @@ enum NX {
     static let well = ink(0.05)
     static let hoverFill = ink(0.05)
     static let selectedFill = ink(0.075)
+    /// A selected row's well (MacDragSelect): grey whatever the accent, a
+    /// step past the pointer's hover well so the two never read as one.
+    static let selectedRow = dynamicAlpha(light: (0x111214, 0.10), dark: (0xFFFFFF, 0.12),
+                                          increasedLight: (0x111214, 0.18), increasedDark: (0xFFFFFF, 0.22))
     /// A chosen place in the sidebar, and a pressed well.
     static let chosenFill = ink(0.12)
     static let highlightFill = ink(0.065)

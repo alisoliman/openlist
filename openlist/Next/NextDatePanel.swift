@@ -36,6 +36,8 @@ struct NXDatePanelRequest: Equatable {
 enum NXDatePanelAnchor {
     static func row(_ id: UUID) -> String { "row:\(id)" }
     static func chip(_ id: UUID) -> String { "chip:\(id)" }
+    /// The select bar's Date, which the panel rises from, centred over it.
+    static let selectBar = "select-bar"
 }
 
 /// A character typed while the panel's type box didn't have the keyboard.
@@ -231,7 +233,9 @@ struct NXDatePanelLayer: View {
         // A row's panel ends where the row does; a details chip's starts
         // where the chip does, into the card it's in.
         let fromStart = NXDatePanelAnchor.isInDetails(request.anchor)
-        let x = min(max(margin, fromStart ? local.minX : local.maxX - width), pane.width - width - margin)
+        let centred = request.anchor == NXDatePanelAnchor.selectBar
+        let x = min(max(margin, centred ? local.midX - width / 2 : fromStart ? local.minX : local.maxX - width),
+                    pane.width - width - margin)
         // Over a row's last 6pt, as the design's, or 6pt clear of a chip.
         let below = request.hangsFromRow ? local.maxY - 6 : local.maxY + 6
         let above = request.hangsFromRow ? local.minY - panelHeight + 6 : local.minY - panelHeight - 6

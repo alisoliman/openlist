@@ -821,7 +821,9 @@ struct NXTodayRow: View {
             ZStack {
                 shape.fill(!lifted && (fresh || restored) ? NX.highlightFill : .clear)
                     .animation(NX.ease(700), value: fresh || restored)
-                shape.fill(selected ? NX.selectedFill : .clear)
+                RoundedRectangle(cornerRadius: NXRowWell.radius, style: .continuous)
+                    .fill(selected ? NX.selectedRow : .clear)
+                    .animation(NXMotion.hover, value: selected)
                 shape.fill(open ? NX.rowRaised : lifted ? NX.rowHover : .clear)
                     .shadow(color: open ? NX.edgeShadow : .clear, radius: 1, y: 1)
                     .animation(NXMotion.hover, value: lifted)
@@ -861,7 +863,6 @@ struct NXTodayRow: View {
                     .transition(.opacity)
             } else {
                 meta(tools: tools)
-                if selected { NXSelectionMark() }
                 if tools {
                     Group {
                     // A done task's date stays as it was done.

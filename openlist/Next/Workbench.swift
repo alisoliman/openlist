@@ -116,6 +116,16 @@ final class Workbench {
         let start: Date
     }
     var reviewDrop: ReviewDrop?
+    /// Rows a review script holds up as a drag lifts them (MacDragSelect):
+    /// the card at a point in the window, over a list in the sidebar or a
+    /// Calendar day, which draw themselves as the drop target.
+    struct ReviewLift: Equatable {
+        var ids: [UUID]
+        var point: CGPoint
+        var listID: UUID?
+        var day: Date?
+    }
+    var reviewLift: ReviewLift?
     #endif
 
     // MARK: Row feedback
@@ -252,6 +262,8 @@ final class Workbench {
     var searchIncludesCompleted = false
     /// ⌘K's Move to list…: the panel lists the lists to move the selected task into.
     var commandPicksList = false
+    /// ⌘K opens straight into Move to list…, as L and the select bar's Move open it.
+    @ObservationIgnored var commandOpensMove = false
     /// The task a list page has opened into its white card (MacList), with
     /// its note and steps; nil with every row closed.
     var expandedTaskID: UUID?
@@ -649,9 +661,8 @@ final class Workbench {
         if navigator.openTaskID != nil { navigator.openTask(id) }
     }
 
-    /// As the design's toggleSel, the focus stays where it is: a ⌘-clicked
-    /// row takes the selected tint, not the focused card, and one clicked
-    /// off again leaves the keys nothing of its own to act on.
+    /// X on the focused row: in or out of the selection, the focus staying
+    /// where it is.
     func toggleSelection(_ id: UUID) {
         if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
     }
@@ -660,27 +671,22 @@ final class Workbench {
         selection = Set(visibleIDs)
     }
 
-    /// Like every selection change here, a plain change, as the design's: the
-    /// rows' checks go at once and their chips move back, while each row's
-    /// tint and ring ease out through their own animations.
+    /// Like every selection change here, a plain change: each row's well
+    /// eases out through its own animation, and the select bar leaves.
     func clearSelection() {
         guard !selection.isEmpty else { return }
         selection = []
     }
 
-    /// A plain click: focus, and follow along if the details are open.
+    /// A plain click: focus, and follow along if the details are open. ⌘
+    /// and ⇧ select instead (`RowSelectionClick`), the focus staying where
+    /// the selection began.
     func click(_ id: UUID, command: Bool, shift: Bool) {
         if closing[id] != nil { cancelClosing([id]); return }
-        // ⇧ selects the run from the focused row to this one, as a list on
-        // the Mac does, and the focus stays where the run began.
-        if shift, !command, let anchor = focusID.flatMap({ visibleIDs.firstIndex(of: $0) }),
-           let target = visibleIDs.firstIndex(of: id) {
+        if let selected = RowSelectionClick.selection(after: id, command: command, shift: shift, selected: selection,
+                                                      focus: focusID, visible: visibleIDs) {
             navigator.releaseRevealSelection()
-            selection.formUnion(visibleIDs[min(anchor, target)...max(anchor, target)])
-            return
-        }
-        if command || shift {
-            toggleSelection(id)
+            selection = selected
             return
         }
         clearSelection()

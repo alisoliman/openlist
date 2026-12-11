@@ -303,8 +303,11 @@ struct NXListTaskRow<Title: View>: View {
                 let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
                 ZStack {
                     shape.fill(fresh ? NX.highlightFill : .clear).animation(NX.ease(700), value: fresh)
-                    shape.fill(selected ? NX.selectedFill : (hovering || focused || open) && !opened ? NX.hoverWell : .clear)
+                    shape.fill(!selected && (hovering || focused || open) && !opened ? NX.hoverWell : .clear)
                         .animation(NXMotion.hover, value: hovering || focused)
+                    RoundedRectangle(cornerRadius: NXRowWell.radius, style: .continuous)
+                        .fill(selected ? NX.selectedRow : .clear)
+                        .animation(NXMotion.hover, value: selected)
                     NXOpenRowBackground(radius: 11, shown: opened && !selected)
                 }
             }

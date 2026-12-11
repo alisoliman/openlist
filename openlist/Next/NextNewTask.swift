@@ -983,17 +983,38 @@ struct NXNewTaskButton: View {
 /// The quiet line at the foot of a page that takes new tasks: "**Space**
 /// or **⌘N** opens a row where you are · **⌃Space** captures from any app ·
 /// paste lines for many tasks", 13pt secondary with the keys in the ink.
+/// While rows are selected it says how selecting and dropping work
+/// (MacDragSelect), risen over the select bar: the one line fades out as
+/// the other rises 12pt and fades in, or only fades with Reduce Motion.
 struct NXNewTaskHints: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     /// The line's room from the window's foot, which the toasts keep above.
     static let height: CGFloat = 16 + 20 + NXShellMetrics.inset
+    /// How far the select hint sits over the new-task line: MacDragSelect's
+    /// 84pt, clear of the select bar.
+    static let selectRise: CGFloat = 84
+    static let selectHint = "⌘-click or ⇧-click to select. Drop on a list to move, on a Calendar day to plan."
 
     var body: some View {
-        // As much of it as the page's column has room for, from the start.
-        ViewThatFits(in: .horizontal) {
-            line(3)
-            line(2)
-            line(1)
+        let selecting = NXSelectionBar.shows(env.workbench, navigator: env.navigator)
+        ZStack(alignment: .bottomLeading) {
+            // As much of it as the page's column has room for, from the start.
+            ViewThatFits(in: .horizontal) {
+                line(3)
+                line(2)
+                line(1)
+            }
+            .opacity(selecting ? 0 : 1)
+            .accessibilityHidden(selecting)
+            Text(Self.selectHint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .opacity(selecting ? 1 : 0)
+                .offset(y: -Self.selectRise + (selecting || !style.slides ? 0 : NXMotion.toastRise))
+                .accessibilityHidden(!selecting)
         }
+        .animation(NXMotion.state(style), value: selecting)
         .font(.system(size: NXType.body))
         .foregroundStyle(NX.textSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1075,11 +1096,19 @@ extension View {
 
 /// The ground the rows scrolled under the hint line fade into.
 private struct NXNewTaskHintsFade: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
+
     var body: some View {
+        // Over the select bar too, while the select hint is risen above it.
+        let selecting = NXSelectionBar.shows(env.workbench, navigator: env.navigator)
         LinearGradient(stops: [.init(color: NX.ground.opacity(0), location: 0),
                                .init(color: NX.ground, location: 0.45)],
                        startPoint: .top, endPoint: .bottom)
-            .frame(height: NXNewTaskHints.height + 44)
+            .frame(height: NXNewTaskHints.height + 44 + NXNewTaskHints.selectRise)
+            .scaleEffect(y: selecting ? 1 : (NXNewTaskHints.height + 44) / (NXNewTaskHints.height + 44 + NXNewTaskHints.selectRise),
+                         anchor: .bottom)
+            .animation(NXMotion.state(style), value: selecting)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

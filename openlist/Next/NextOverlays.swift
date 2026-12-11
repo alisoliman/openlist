@@ -119,7 +119,8 @@ struct NextOverlays: View {
             workbench.searchIndex = 0
             // ⌘K finds done tasks too, after the open ones.
             workbench.searchIncludesCompleted = true
-            workbench.commandPicksList = false
+            workbench.commandPicksList = workbench.commandOpensMove
+            workbench.commandOpensMove = false
             overlays.searchFocus = .field
             navigator.isCommandPaletteOpen = false
         }

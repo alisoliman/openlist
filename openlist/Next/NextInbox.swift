@@ -274,7 +274,8 @@ private struct NXInboxCapture: View {
         }
         .background {
             ZStack {
-                shape.fill(selected ? NX.selectedFill : .clear)
+                shape.fill(selected ? NX.selectedRow : .clear)
+                    .animation(NXMotion.hover, value: selected)
                 shape.fill(open ? NX.rowRaised : hovering && exit == nil ? NX.hoverWell : .clear)
                     .shadow(color: open ? NX.edgeShadow : .clear, radius: 1, y: 1)
                     .shadow(color: open ? NX.cardShadow : .clear, radius: 15, y: 10)
@@ -289,6 +290,8 @@ private struct NXInboxCapture: View {
         .opacity(exit == nil ? 1 : 0)
         .zIndex(open ? 2 : 0)
         .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
+        // Onto a list in the sidebar files it there; onto a Calendar day, plans it.
+        .modifier(NXRowDrag(id: id, isEnabled: exit == nil))
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.displayTitle)
