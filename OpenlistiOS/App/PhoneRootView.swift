@@ -106,12 +106,16 @@ private struct PhoneShell: View {
                 .symbolEffectsRemoved(style.reduceMotion)
         }
         // Voice (`PhoneVoice`), from holding the +.
-        .fullScreenCover(item: $navigator.voice) { request in
+        .fullScreenCover(item: $navigator.voice, onDismiss: navigator.voiceDismissed) { request in
             VoiceCaptureScreen(request: request, finished: { _ in navigator.voice = nil }, typeInstead: {
                 // New task for the same place, once Voice has gone.
                 var typed = request
                 typed.listens = false
                 navigator.open(.capture(typed))
+            }, microphoneOff: {
+                // Turned down as it asked: "Openlist can't hear you" instead.
+                navigator.micOffAfterVoice = request
+                navigator.voice = nil
             })
                 .environment(env)
                 .environment(\.phoneLibrary, library)
@@ -119,6 +123,8 @@ private struct PhoneShell: View {
                 .environment(\.appClock, env.clock)
                 .symbolEffectsRemoved(style.reduceMotion)
         }
+        // The microphone off and a sync conflict (MacStates).
+        .modifier(PhoneStatesPresenter())
         // The lifted row's Move to list….
         .sheet(item: Binding(get: { navigator.liftMovesTaskID.flatMap { env.store.block(id: $0) } },
                              set: { if $0 == nil { navigator.liftMovesTaskID = nil } })) { task in

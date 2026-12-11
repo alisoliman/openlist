@@ -62,6 +62,37 @@ final class ExternalCalendarSource {
         }
     }
 
+    /// Whether events can show (MacStates' Calendar not allowed yet).
+    enum Access: Equatable {
+        /// Connected with full access, or a review session's fixture.
+        case allowed
+        /// Not asked yet, or allowed by the system but not connected here:
+        /// Allow calendar asks, or connects.
+        case notYet
+        /// Turned down, restricted, or write-only, which can't read events:
+        /// Allow calendar opens Settings.
+        case denied
+    }
+
+    var access: Access {
+        if isFixture || isAuthorized { return .allowed }
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .denied, .restricted, .writeOnly: return .denied
+        default: return .notYet
+        }
+    }
+
+    /// Allow calendar: asks for access and connects this device's calendars,
+    /// or just connects them where access was given before. Returns whether
+    /// the calendar can show now; turned down, the caller opens Settings.
+    @discardableResult
+    func allow() async -> Bool {
+        guard access != .allowed else { return true }
+        guard access != .denied else { return false }
+        await requestAccess()
+        return access == .allowed
+    }
+
     /// A fixture's meetings edited, as in Calendar, for the checks. Like an
     /// edit there, it leaves `revision` alone until the calendars reload, so
     /// readers that keep what they read see it only then.

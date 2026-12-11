@@ -861,6 +861,12 @@ private struct NXCalendarRail: View {
             .compactMap { env.store.block(id: $0) }
         let tasks = (waiting + landing).sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
         VStack(alignment: .leading, spacing: 14) {
+            // Until Openlist may read the calendar, the week shows the tasks
+            // alone, and this asks for the events beside them.
+            if env.calendar.externalCalendars.access != .allowed {
+                NXCalendarAllow(compact: true)
+                    .transition(.opacity)
+            }
             NXFreeTimeCard(now: now, candidates: waiting)
             HStack {
                 Text("Not planned yet")

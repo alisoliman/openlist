@@ -41,6 +41,22 @@ screen's with its label. From another app they file into Inbox.
 - **The menu bar** shows a pulsing dot and a mic while it listens; a click
   stops.
 
+### With the microphone off
+
+When Openlist isn't allowed the microphone (turned down, or restricted),
+every route shows **Openlist can't hear you** in the card's place, with no
+pill: "Microphone access is off. Speech stays on this Mac either way."
+(MacStates; on iPhone it's a sheet, "…on this iPhone…", in Voice's place).
+**Type instead** opens the typed field of where voice was started, aimed at
+the same list and day: Quick capture from another app, the shortcut, fn,
+Siri, the control, the menu bar and Quick capture's own mic; the window's
+new-task row from ⌥⌘R, a mic in the window and the row's **Say it
+instead**. On iPhone it opens New task for the same place, or goes back to
+the field Capture's mic was pressed in. **Open Settings** opens System
+Settings › Privacy & Security › Microphone (on iPhone, Openlist's page in
+Settings). A microphone turned down at the first prompt shows the same, and
+so does **Record Meeting**'s indicator, with Open Settings.
+
 Listening stops when you pause (1.3 seconds once every word has settled),
 when you press Stop or the key again, let go of fn, or after 90 seconds;
 escape cancels. A hold of fn doesn't stop at a pause, only when it's let go
@@ -289,5 +305,7 @@ and `OpenlistVoiceFixturePace` (seconds a word) says the lines a word at a
 time, for recordings. These
 are honored only inside a Debug/Dev review session, and test UX and
 lifecycle, not recognition quality. On the Mac, `OpenlistOpenRoute=voice[:fn|shortcut|window|review|added|denied|settings]`
-opens the card on the artboard's tasks, and `OpenlistReviewScript`'s `voice
-stop|add|esc|undo|window|hover <row>|drop <row>` steps drive it (CONTRIBUTING.md).
+opens the card on the artboard's tasks (`denied`: Openlist can't hear you),
+and `OpenlistReviewScript`'s `voice stop|add|esc|undo|window|type|hover
+<row>|drop <row>` steps drive it (CONTRIBUTING.md). On iPhone,
+`OpenlistMicrophone=off` stands in for a microphone turned down.

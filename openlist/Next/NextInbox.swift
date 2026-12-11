@@ -63,6 +63,7 @@ struct NextInboxScreen: View {
                 .animation(NXMotion.state(style), value: [captures.isEmpty, meetings == 0])
                 // A new capture joins the end, where the new-task row opens.
                 NXNewTaskSlot(top: captures.isEmpty ? 18 : 4)
+                NXOfflineLine()
                 // Meetings' notes waiting to be filed (MacMeeting).
                 NXMeetingInboxCards()
                 if let inbox = library.inbox { NXInboxNotes(inboxID: inbox.id) }

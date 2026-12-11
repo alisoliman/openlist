@@ -55,6 +55,7 @@ final class VoicePanel: NSObject, NSWindowDelegate {
         let draft = NXVoiceDraft(store: env.store, settings: env.settings)
         draft.workbench = env.workbench
         draft.onListeningEnded = { FnHoldMonitor.shared.listeningEnded() }
+        draft.onTypeInstead = { [weak self] typing, destination in self?.typeInstead(typing, destination: destination) }
         self.draft = draft
         QuickCaptureHotKey.voice.onTrigger = { [weak self] in
             self?.start(.key(env.settings.voiceCaptureShortcut.display), destination: Self.anywhere(env))
@@ -78,10 +79,10 @@ final class VoicePanel: NSObject, NSWindowDelegate {
     /// key that started it stops it). Returns whether it started.
     @discardableResult
     func start(_ trigger: NXVoiceDraft.Trigger, destination: NXVoiceDraft.Destination, anchor: Anchor = .screen,
-               source: VoiceListener.Source = .capture) -> Bool {
+               typing: NXVoiceDraft.Typing = .quickCapture, source: VoiceListener.Source = .capture) -> Bool {
         guard let draft else { return false }
         let wasOpen = draft.isOpen && draft.added == nil
-        guard draft.start(trigger, destination: destination, source: source) else { return false }
+        guard draft.start(trigger, destination: destination, typing: typing, source: source) else { return false }
         if !wasOpen || panel?.isVisible != true { self.anchor = anchor }
         show()
         return true
@@ -93,7 +94,26 @@ final class VoicePanel: NSObject, NSWindowDelegate {
     func startInWindow(source: VoiceListener.Source = .capture, destination: NXVoiceDraft.Destination? = nil) {
         guard let env else { return }
         start(.key("⌥⌘R"), destination: destination ?? env.workbench.voiceDestination(),
-              anchor: Self.mainWindow().map { .window($0) } ?? .screen, source: source)
+              anchor: Self.mainWindow().map { .window($0) } ?? .screen, typing: .window, source: source)
+    }
+
+    /// Type instead, from "Openlist can't hear you": the typed field of
+    /// where voice was started. Quick capture over the app in front, aimed
+    /// at the list and day voice would have filed into; or the window's
+    /// new-task row where you are, with what it held. Nothing is given the
+    /// keyboard back as the card goes: the field takes it.
+    private func typeInstead(_ typing: NXVoiceDraft.Typing, destination: NXVoiceDraft.Destination) {
+        returnWindow = nil
+        returnTo = nil
+        switch typing {
+        case .quickCapture:
+            QuickCapturePanel.shared.show(QuickCaptureRequest(listID: destination.listID, dueToday: destination.forToday))
+        case .window:
+            guard let env else { return }
+            NSApp.activate()
+            Self.mainWindow()?.makeKeyAndOrderFront(nil)
+            env.workbench.newTask()
+        }
     }
 
     /// Openlist's own window (`WindowID.main`), never Settings or the

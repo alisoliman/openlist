@@ -41,6 +41,26 @@ final class PhoneNavigator {
     var dateSheet: DateSheetRequest?
     /// Voice (`PhoneVoice`) over everything, from holding the +.
     var voice: CaptureRequest?
+    /// "Openlist can't hear you" in Voice's place, with the request Type
+    /// instead opens New task for (MacStates' Microphone off).
+    var micOff: CaptureRequest?
+    /// "Changed on two devices", offered as Today or its task shows: the
+    /// conflict's ID (`SyncConflict.ID`).
+    var conflict: UUID?
+    /// Each conflict offer's number, and the last whose sheet came up: an
+    /// offer that never got there is given back (`OfferSyncConflict`).
+    @ObservationIgnored var conflictOffer = 0
+    @ObservationIgnored var conflictShownOffer = 0
+    /// Voice found the microphone turned down as it asked: "Openlist can't
+    /// hear you" shows once Voice has gone.
+    @ObservationIgnored var micOffAfterVoice: CaptureRequest?
+
+    /// Voice has gone: what it found, if anything, shows in its place.
+    func voiceDismissed() {
+        guard let request = micOffAfterVoice else { return }
+        micOffAfterVoice = nil
+        micOff = request
+    }
     /// Search over the page on show, pulled down from it (`PhoneSearch`).
     var search: SearchRequest?
     /// A row held down, lifted over the page with its menu (`PhoneLongPress`).
@@ -464,7 +484,12 @@ final class PhoneNavigator {
         guard !presents else { return }
         lift = nil
         search = nil
-        voice = request
+        // With the microphone off, Voice can't listen: it says so instead.
+        if MicrophoneAccess.isOff {
+            micOff = request
+        } else {
+            voice = request
+        }
     }
 
     /// Opens search over the page on show (`PhoneSearch`), unless something
@@ -495,7 +520,12 @@ final class PhoneNavigator {
     /// presents itself. Another can't present over it.
     private var presents: Bool {
         sheet != nil || cover != nil || dateSheet != nil || voice != nil || liftMovesTaskID != nil || hasPageDateSheet
+            || micOff != nil || conflict != nil
     }
+
+    /// Nothing is presented, searched or lifted: a sheet of its own, such
+    /// as a sync conflict, can be offered without interrupting anything.
+    var isQuiet: Bool { !presents && search == nil && lift == nil }
 
     /// Whether a held row can lift: nothing is presented and Search isn't
     /// up, under any of which the lift, drawn over the window, couldn't be
@@ -541,6 +571,8 @@ final class PhoneNavigator {
         liftMovesTaskID = nil
         search = nil
         voice = nil
+        micOff = nil
+        conflict = nil
         // Settings' own stack goes with its sheet, so it opens at its root.
         settingsPath = []
         arrivals += 1
@@ -594,6 +626,8 @@ final class PhoneNavigator {
         cover = nil
         dateSheet = nil
         voice = nil
+        micOff = nil
+        conflict = nil
         liftMovesTaskID = nil
         pendingModal = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))

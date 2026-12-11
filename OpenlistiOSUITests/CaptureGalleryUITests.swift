@@ -669,6 +669,41 @@ final class CaptureGalleryUITests: XCTestCase {
         return app
     }
 
+    // MARK: When things don't work (MacStates)
+
+    /// Voice with the microphone off: "Openlist can't hear you".
+    func test70_states_mic_off() {
+        let app = open("voice", environment: ["OpenlistMicrophone": "off"], screen: "states.micOff")
+        snap(app, settle: 0.8)
+    }
+
+    /// The Calendar page before the calendar is allowed.
+    func test71_states_calendar() {
+        let app = open("calendar", environment: ["OpenlistReviewMeetings": "NO"], screen: "states.calendar")
+        snap(app)
+    }
+
+    /// Today before the calendar is allowed, where its events would be.
+    func test72_states_calendar_today() {
+        let app = open("today", environment: ["OpenlistReviewMeetings": "NO"], screen: "states.calendar")
+        snap(app)
+    }
+
+    /// The Offline line under a list.
+    func test73_states_offline() {
+        let app = open("list:Reading", environment: ["OpenlistReviewOffline": "1"], screen: "states.offline")
+        snap(app)
+    }
+
+    /// "Changed on two devices", offered on Today, with a version picked.
+    func test74_states_conflict() {
+        let app = open("conflict", screen: "states.conflict")
+        snap(app, settle: 0.8)
+        app.buttons["states.conflict.local"].tap()
+        Thread.sleep(forTimeInterval: 0.6)
+        keep(XCUIScreen.main.screenshot(), as: shotName + "-picked")
+    }
+
     private func expect(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10) {
         require(element.waitForExistence(timeout: timeout), "\(what) did not appear")
     }

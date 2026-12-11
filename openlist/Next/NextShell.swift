@@ -47,6 +47,8 @@ struct NextShell: View {
             NXPageRoomReader(source: room, showsSidebar: showsSidebar, content: NextMain())
                 .overlay { NXDatePanelLayer() }
                 .overlay { NextOverlays(overlays: overlays) }
+                // A sync conflict waiting, offered over Today or its task.
+                .overlay { NXConflictLayer() }
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
                 .environment(\.nxTrafficLightsInset, showsSidebar || chrome.isFullScreen ? 0 : chrome.trailingEdge)
         }

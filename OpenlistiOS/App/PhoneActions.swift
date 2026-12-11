@@ -1042,6 +1042,17 @@ final class PhoneActions {
         if date != nil, store.persistenceError == nil { requestReminderPermissionIfNeeded(for: [task]) }
     }
 
+    /// A reminder snoozed from its notification (PhoneNotify): it moves to
+    /// in an hour, this evening or tomorrow, and the task's day with it when
+    /// that changes (`Store.applySnooze`), with Undo.
+    func snoozeReminder(_ task: Block, _ snooze: ReminderSnooze, remindedAt: Date) {
+        let now = clock.now, calendar = settings.calendar
+        let date = snooze.date(remindedAt: remindedAt, now: now, calendar: calendar)
+        edit([task], NXFormat.reminds(at: date, atDueTime: false, now: now), icon: "bell") { task in
+            store.applySnooze(task, remindAt: date, now: now, calendar: calendar)
+        }
+    }
+
     /// Flags tasks, or clears their flag (and any old priority with it).
     func setFlagged(_ flagged: Bool, for tasks: [Block]) {
         let open = tasks.filter(\.isTask)

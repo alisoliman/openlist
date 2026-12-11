@@ -362,6 +362,7 @@ private struct NXSettingsGroups: View {
 
     private func syncValue(_ state: ICloudSyncState) -> String {
         guard state.isEnabled else { return "Off" }
+        if state.isOffline { return "Offline" }
         if state.hasProblem { return "Needs attention" }
         if case .available = state.account {
             return state.title == "Syncing with iCloud" ? "Syncing…" : "Up to date"
@@ -370,6 +371,7 @@ private struct NXSettingsGroups: View {
     }
 
     private func syncHint(_ state: ICloudSyncState, now: Date) -> String {
+        if state.isOffline { return ICloudSyncState.offlineLine }
         guard state.isEnabled, case .available = state.account, !state.hasProblem else { return state.title }
         let last = [state.lastUpload, state.lastDownload].compactMap { $0 }.max()
         return last.map { "Last synced \(NXFormat.relative($0, now: now))" } ?? "Syncs privately through your Apple Account"

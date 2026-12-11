@@ -34,11 +34,15 @@
 //  "pick <title>", "select <title>" and "extend <title>" (a click, ⌘-click
 //  or ⇧-click on that task's row), "lift <x>,<y>[|<list title>|day:<n>]"
 //  (the selected or focused rows lifted as a drag lifts them, held at that
-//  point over the list or the day n days from today; "lift off" lets go)
+//  point over the list or the day n days from today; "lift off" lets go),
 //  "land" (dropped where they're held), "bardate" (the select bar's
 //  Date, its panel rising from the bar), "donefold" (Today's Done today
-//  fold opened or closed) and "rows-state" (the rows the page publishes,
-//  the selection and the focus, written to the session's temporary folder).
+//  fold opened or closed), "rows-state" (the rows the page publishes,
+//  the selection and the focus, written to the session's temporary folder)
+//  and "menubar open|close|add|field|esc", "menubar type <words>" and
+//  "menubar state <label>" (MacMenuBar's panel: its New task focused,
+//  typed into and added, Esc pressed in it, and whether it's open noted in
+//  menubar-state.txt in the temporary folder).
 //
 
 #if DEBUG
@@ -88,7 +92,8 @@ enum ReviewScript {
                     if !argument.isEmpty { QuickCapturePanel.shared.reviewType(argument) }
                 case "voice":
                     // MacVoice's card: "voice stop", "voice add", "voice esc",
-                    // "voice undo", "voice hover <row>" (its ×, from 0) or
+                    // "voice undo", "voice type" (Type instead, with the
+                    // microphone off), "voice hover <row>" (its ×, from 0) or
                     // "voice drop <row>".
                     guard let draft = VoicePanel.shared.draft else { continue }
                     let words = argument.split(separator: " ").map(String.init)
@@ -102,8 +107,13 @@ enum ReviewScript {
                     case "drop": if let row { draft.drop(row) }
                     // ⌥⌘R's route, over Openlist's window whatever else is open.
                     case "window": env.presentVoiceCapture()
+                    // Openlist can't hear you's Type instead.
+                    case "type": draft.typeInstead()
                     default: break
                     }
+                case "offline":
+                    // The Offline line coming and going: "offline on" or "offline off".
+                    env.sync.reviewOffline = argument != "off"
                 case "pane":
                     // The Settings window's pane, as its sidebar picks it.
                     env.workbench.settingsPane = NXSettingsTab(rawValue: argument)
@@ -230,6 +240,22 @@ enum ReviewScript {
                     env.workbench.reviewLift = nil
                     if let listID = held.listID { env.workbench.move(held.ids, to: listID) }
                     else if let day = held.day { env.workbench.plan(held.ids, forDay: day) }
+                case "menubar":
+                    // MacMenuBar's panel: "menubar open", "menubar close",
+                    // "menubar field" (its New task takes the keyboard),
+                    // "menubar type <words>", "menubar add", "menubar esc",
+                    // "menubar state <label>".
+                    let pieces = argument.split(separator: " ", maxSplits: 1).map(String.init)
+                    switch pieces.first ?? "" {
+                    case "open": NXMenuBarItem.shared.openPanel()
+                    case "close": NXMenuBarItem.shared.closePanel()
+                    case "type": await NXMenuBarItem.shared.reviewType(pieces.count > 1 ? pieces[1] : "")
+                    case "add": NXMenuBarItem.shared.reviewAdd()
+                    case "field": NXMenuBarItem.shared.reviewFocusField()
+                    case "esc": NXMenuBarItem.shared.reviewEscape()
+                    case "state": NXMenuBarItem.shared.reviewNoteState(pieces.count > 1 ? pieces[1] : "")
+                    default: break
+                    }
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(

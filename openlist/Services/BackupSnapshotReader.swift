@@ -89,15 +89,21 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
                     // without too: a library from before them lacks them,
                     // and the checks' fixtures pair an older Block with
                     // today's list.
+                    // The sync conflicts' edit stamps came after both: a
+                    // library without them is checked too, and one older
+                    // than 2030 never has them.
                     let predecessors = [-2, -1, 0, 1, 2].flatMap { predecessor in
-                        [(true, true), (true, false), (false, true), (false, false)].map { (predecessor, $0.0, $0.1) }
+                        [(true, true), (true, false), (false, true), (false, false)].flatMap { pair in
+                            (pair.0 ? [true] : [true, false]).map { (predecessor, pair.0, pair.1, $0) }
+                        }
                     }
-                    .filter { !($0.0 == -2 && !$0.1 && !$0.2) }
-                    let recognized = predecessors.contains { predecessor, lacks2030Fields, lacksMeetingFields in
+                    .filter { !($0.0 == -2 && !$0.1 && !$0.2 && !$0.3) }
+                    let recognized = predecessors.contains { predecessor, lacks2030Fields, lacksMeetingFields, lacksEditStamps in
                         guard let legacy = model.copy() as? NSManagedObjectModel else { return false }
                         for entity in legacy.entities where entity.name == "Block" || entity.name == "TaskList" {
                             entity.properties = entity.properties.filter {
-                                !(lacks2030Fields && entity.name == "Block" && Self.version6BlockFields.contains($0.name))
+                                !(lacksEditStamps && entity.name == "Block" && Self.editStampBlockFields.contains($0.name))
+                                    && !(lacks2030Fields && entity.name == "Block" && Self.version6BlockFields.contains($0.name))
                                     && !(lacksMeetingFields && entity.name == "TaskList" && Self.version7ListFields.contains($0.name))
                                     && !(predecessor >= -1 && entity.name == "TaskList" && $0.name == "parentListID")
                                     && !(predecessor >= 0 && entity.name == "TaskList" && ["coverFilename", "coverData", "coverMetadataData", "coverPresentationRaw"].contains($0.name))
@@ -151,6 +157,9 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
     /// them lacks.
     static let version6BlockFields: Set<String> = ["deadline", "somedayChosen", "eveningChosen", "sourceData"]
     static let version7ListFields: Set<String> = ["inboxWaitingSince", "meetingData"]
+    /// The Block fields sync conflicts added (`Block.lastEditDevice`,
+    /// `lastEditAt`), which a library saved before them lacks.
+    static let editStampBlockFields: Set<String> = ["lastEditDevice", "lastEditAt"]
 
     private func protectPrivateCopy(in directory: URL) throws {
         let manager = FileManager.default
@@ -329,6 +338,8 @@ extension BackupBlock {
         somedayChosen = try record.required("somedayChosen")
         eveningChosen = try record.required("eveningChosen")
         sourceData = try record.optional("sourceData")
+        lastEditDevice = try record.optional("lastEditDevice")
+        lastEditAt = try record.optional("lastEditAt")
         recurrenceData = try record.optional("recurrenceData")
         labelIDs = try record.required("labelIDs")
         note = try record.required("note")
@@ -509,6 +520,8 @@ extension BackupBlock {
         values["somedayChosen"] = somedayChosen
         values["eveningChosen"] = eveningChosen
         if let sourceData { values["sourceData"] = sourceData }
+        if let lastEditDevice { values["lastEditDevice"] = lastEditDevice }
+        if let lastEditAt { values["lastEditAt"] = lastEditAt }
         if let recurrenceData { values["recurrenceData"] = recurrenceData }
         values["labelIDs"] = labelIDs
         values["note"] = note

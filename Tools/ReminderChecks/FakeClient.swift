@@ -60,3 +60,29 @@ final class FakeReminderClient: ReminderNotificationClient {
     func releaseAuthorization() { authorizationContinuation?.resume(); authorizationContinuation = nil }
     func releasePermissionRequest() { permissionRequestContinuation?.resume(); permissionRequestContinuation = nil }
 }
+
+@MainActor
+final class FakeDeadlineClient: DeadlineNoticeClient {
+    var authorized = true
+    var notices: [String: DeadlineNotice] = [:]
+    var deliveredIDs: [String] = []
+    var adds: [DeadlineNotice] = []
+    var addFailures = 0
+    var holdNextAdd = false
+    var addContinuation: CheckedContinuation<Void, Never>?
+    func isAuthorized() async -> Bool { authorized }
+    func pending() async -> [DeadlineNotice] { Array(notices.values) }
+    func delivered() async -> [String] { deliveredIDs }
+    func add(_ notice: DeadlineNotice) async throws {
+        adds.append(notice)
+        if holdNextAdd {
+            holdNextAdd = false
+            await withCheckedContinuation { addContinuation = $0 }
+        }
+        if addFailures > 0 { addFailures -= 1; throw CocoaError(.fileWriteUnknown) }
+        notices[notice.identifier] = notice
+    }
+    func removePending(_ identifiers: [String]) { for id in identifiers { notices[id] = nil } }
+    func removeDelivered(_ identifiers: [String]) { deliveredIDs.removeAll { identifiers.contains($0) } }
+    func releaseAdd() { addContinuation?.resume(); addContinuation = nil }
+}

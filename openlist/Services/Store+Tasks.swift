@@ -206,36 +206,51 @@ extension Store {
 
     /// A fresh reader avoids exposing retained unsaved live model values to the
     /// OS. This also covers direct title/list edits, Undo, copies, and imports.
+    /// The deadlines' morning notices follow the same saved state.
     func refreshAllReminders() {
         do {
             let reader = ModelContext(context.container)
             reader.autosaveEnabled = false
             let lists = Dictionary(try reader.fetch(FetchDescriptor<TaskList>()).map { ($0.id, $0) }) { first, _ in first }
+            /// The list a task is in, through any merges, or nil when there's none.
+            func owningList(of task: Block) -> TaskList? {
+                var id = task.listID
+                var visited = Set<UUID>()
+                while let next = id, visited.insert(next).inserted, let list = lists[next] {
+                    if list.mergedIntoID == nil { return list }
+                    id = list.mergedIntoID
+                }
+                return nil
+            }
             // Only tasks that can carry a reminder: an explicit one, or a timed due date.
             let tasks = try reader.fetch(FetchDescriptor<Block>(predicate: #Predicate {
                 $0.kindRaw == "task" && ($0.reminderAt != nil || $0.includesTime)
             }))
             let intents = tasks.compactMap { task -> ReminderIntent? in
                 guard let date = task.reminderAt ?? (task.includesTime ? task.dueDate : nil) else { return nil }
-                var id = task.listID
-                var visited = Set<UUID>()
-                var owningList: TaskList?
-                while let next = id, visited.insert(next).inserted,
-                      let list = lists[next] {
-                    if list.mergedIntoID == nil { owningList = list; break }
-                    id = list.mergedIntoID
-                }
+                let owningList = owningList(of: task)
                 let reason: String? = task.isTrashed || owningList?.isEffectivelyTrashed == true ? "in Trash"
                     : task.isCompleted ? "task completed"
                     : owningList == nil ? "list unavailable"
                     : owningList?.isEffectivelyArchived == true ? "list archived" : nil
+                let listName = owningList?.displayTitle ?? ""
                 return ReminderIntent(id: task.id, occurrenceID: task.occurrenceID,
-                    title: task.displayTitle, listName: owningList?.displayTitle ?? "",
-                    date: date, inactiveReason: reason)
+                    title: task.displayTitle, listName: listName,
+                    date: date, inactiveReason: reason,
+                    detail: ReminderWording.detail(list: listName, due: task.dueDate, includesTime: task.includesTime,
+                                                   isEvening: task.isEvening, remindsAt: date),
+                    category: TaskNotificationCategory.reminder(at: date))
             }
-            NotificationService.shared.reconcileReminders(intents)
+            notifications.reconcileReminders(intents)
+            let deadlines = try reader.fetch(FetchDescriptor<Block>(predicate: #Predicate {
+                $0.kindRaw == "task" && $0.deadline != nil && !$0.isCompleted && $0.trashID == nil
+            }))
+            notifications.reconcileDeadlineNotices(DeadlineNotice.subjects(deadlines) { task in
+                guard let list = owningList(of: task), !list.isEffectivelyTrashed, !list.isEffectivelyArchived else { return nil }
+                return list.displayTitle
+            })
         } catch {
-            NotificationService.shared.reminderReadFailed("Saved reminders could not be read. \(error.localizedDescription)")
+            notifications.reminderReadFailed("Saved reminders could not be read. \(error.localizedDescription)")
         }
     }
 

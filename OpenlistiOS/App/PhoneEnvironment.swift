@@ -37,6 +37,8 @@ final class PhoneEnvironment {
     let settings: AppSettings
     let taskSwipes: TaskSwipePreferences
     let sync: ICloudSyncMonitor
+    /// Edits another device's wrote over, and those not yet gone up to iCloud.
+    let syncConflicts: SyncConflictLog
     let calendar: CalendarCoordinator
     let navigator: PhoneNavigator
     let actions: PhoneActions
@@ -105,6 +107,20 @@ final class PhoneEnvironment {
         self.settings = settings
         taskSwipes = TaskSwipePreferences(defaults: calendarDefaults)
         self.sync = sync
+        // Kept on this device; the tests' environments keep theirs in memory.
+        let container = context.container
+        let conflicts = SyncConflictLog(isWatching: sync.state.isEnabled,
+                                        fileURL: platform.installsProcessHooks ? SyncConflictLog.defaultURL : nil,
+                                        store: SyncConflictLog.storeIdentity(of: container))
+        syncConflicts = conflicts
+        store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
+        store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
+        store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
+        sync.onImported = { [weak conflicts] in
+            guard let conflicts, conflicts.isWatching else { return }
+            conflicts.readHistory(container)
+        }
         self.clock = clock
         self.libraryID = libraryID
         self.platform = platform
@@ -241,27 +257,37 @@ final class PhoneEnvironment {
     }
 
     private func installNotificationDelegate() {
-        notificationDelegate.onOpenTask = { [weak self] id in self?.links.openTask(id) }
-        notificationDelegate.onCalendarAction = { [weak self] action, _, taskID, occurrenceID in
-            self?.handleCalendarAction(action, taskID: taskID, occurrenceID: occurrenceID)
-        }
+        notificationDelegate.onTaskResponse = { [weak self] response in await self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
     }
 
-    /// A work nudge's buttons, for the occurrence it was about.
-    private func handleCalendarAction(_ action: String, taskID: UUID, occurrenceID: UUID) {
+    /// A task notification's click or button (PhoneNotify): a click opens
+    /// the task; Done completes it at once, as a widget's tick does; In 1
+    /// hour, This evening and Tomorrow move its reminder, and its day when
+    /// that changes. Each is a step Undo takes back. A repeating task that
+    /// has moved on to its next occurrence, or a task done or gone since,
+    /// is left alone. The widgets and the Live Activity have taken the
+    /// change by the time it returns, and the system its reminders and
+    /// deadline notices, as a button can launch the app in the background
+    /// just for this.
+    func handleTaskNotification(_ response: TaskNotificationResponse) async {
         bootstrap()
-        guard let task = store.block(id: taskID), task.isTask, task.occurrenceID == occurrenceID else {
-            return links.openTask(taskID)
-        }
-        switch action {
-        case NotificationService.calendarStartAction:
-            if calendar.start(task: task, now: clock.now) { navigator.show(.working) }
-        case NotificationService.calendarDoneAction:
+        guard case let .action(action) = response.kind else { return links.openTask(response.taskID) }
+        guard let task = store.block(id: response.taskID), task.isTask, !task.isCompleted, !task.isTrashed,
+              response.occurrenceID.map({ $0 == task.occurrenceID }) ?? true else { return }
+        if action == .done {
             actions.complete([task], settleNow: true)
-        default:
-            links.openTask(taskID)
+        } else if let snooze = action.snooze {
+            actions.snoozeReminder(task, snooze, remindedAt: response.remindedAt ?? clock.now)
+        } else {
+            return links.openTask(task.id)
         }
+        widgetPublisher.refreshNow(now: clock.now)
+        liveActivity?.sync()
+        // The snoozed reminder added and a done task's notices taken back
+        // before iOS may suspend the app again, for a few seconds at most.
+        await store.notifications.waitUntilIdle(timeout: .seconds(4))
+        await liveActivity?.settle()
     }
 
     /// Refreshes the widgets when something they show changes without a save:
@@ -306,6 +332,7 @@ final class PhoneEnvironment {
             }
         }
         store.refreshAllReminders()
+        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         navigator.inboxListID = store.inboxList()?.id
         settleWelcome()
         watchFirstImportForWelcome()
@@ -322,6 +349,9 @@ final class PhoneEnvironment {
         widgetPublisher.refreshNow(now: clock.now)
         links.storeReady()
         if platform.installsProcessHooks { TaskIntentHost.listsChanged() }
+        #if DEBUG
+        if platform.installsProcessHooks { NotificationService.shared.postReviewNotification(from: store) }
+        #endif
         if platform.installsProcessHooks {
             // Taps the extension queued while the app wasn't running.
             WidgetCommandProcessor.adoptEarlierQueue()
@@ -436,6 +466,10 @@ final class PhoneEnvironment {
             let today = TodayTasks(tasks: store.tasksInOutlineOrder(), now: clock.now, calendar: settings.calendar)
             let open = today.main + today.tonight
             for task in name == "last" ? open.dropLast() : open[...] { store.complete(task, now: clock.now) }
+            navigator.show(.today)
+        case "conflict":
+            // "Changed on two devices", offered on Today (MacStates).
+            syncConflicts.addReviewConflict(store: store, now: clock.now, calendar: settings.calendar)
             navigator.show(.today)
         case "list":
             if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {

@@ -1,8 +1,9 @@
 # Capture
 
 New tasks start in a capture: on the Mac, a new-task row where you are (⌘N,
-Space or a page's **+**, below), Quick Add floating over any app (⌃Space,
-the menu bar, a widget), the iPhone's Capture sheet (the dock's **+**), or by
+Space or a page's **+**, below), Quick Add floating over any app (⌃Space or
+a widget), the menu bar panel's **New task**, which adds to Today
+([The menu bar](MENU_BAR.md)), the iPhone's Capture sheet (the dock's **+**), or by
 voice ([Voice capture](VOICE_CAPTURE.md)). Each saves into the list it's
 aimed at, the Inbox unless a list's page opened it.
 

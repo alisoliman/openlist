@@ -250,15 +250,15 @@ struct ScreenLogicTests {
                                        closing: phone.env.actions.closing).count == 3)
     }
 
-    /// The fixture's calendar counts as connected; the device's own, never
-    /// connected in a review session, doesn't, and one connected but no
-    /// longer allowed is unavailable.
-    @Test func theCalendarsConnection() {
+    /// The fixture's calendar is allowed; the device's own, never connected
+    /// in a review session, isn't yet, and nor is one connected once with
+    /// no access since: "See your events next to your tasks" asks for it.
+    @Test func theCalendarsAccess() {
         let defaults = TestDefaults.make()
-        #expect(PhoneSchedule.connection(ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: [])) == .connected)
-        #expect(PhoneSchedule.connection(ExternalCalendarSource(defaults: defaults)) == .notConnected)
+        #expect(ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: []).access == .allowed)
+        #expect(ExternalCalendarSource(defaults: defaults).access != .allowed)
         defaults.set(true, forKey: "calendar.connected")
-        #expect(PhoneSchedule.connection(ExternalCalendarSource(defaults: defaults)) == .unavailable)
+        #expect(ExternalCalendarSource(defaults: defaults).access != .allowed)
     }
 
     /// `OpenlistReviewMeetings` gives a review session no calendar, or an

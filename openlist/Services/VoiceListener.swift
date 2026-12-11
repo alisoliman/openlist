@@ -27,6 +27,22 @@ enum VoiceCaptureFailure: Equatable {
     }
 }
 
+/// Whether Openlist may use the microphone, before voice opens: turned down
+/// or restricted, it can't listen until Settings allows it ("Openlist can't
+/// hear you"). A review session's `OpenlistMicrophone=off` stands in for a
+/// microphone turned down.
+enum MicrophoneAccess {
+    static var isOff: Bool {
+        #if DEBUG
+        if ReviewSession.identifier != nil, ProcessInfo.processInfo.environment["OpenlistMicrophone"] == "off" { return true }
+        #endif
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .denied, .restricted: return true
+        default: return false
+        }
+    }
+}
+
 /// Listens for a spoken capture with the system's on-device speech model:
 /// the words confirmed so far and the ones still being made out, until the
 /// speaker pauses or `stop()` is called. The words come from the microphone,

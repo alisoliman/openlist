@@ -8,6 +8,7 @@
 //  drawn as the artboard's page.
 //
 
+import AppKit
 import SwiftData
 import SwiftUI
 
@@ -23,6 +24,9 @@ final class NXMeetingSession {
         case recording(since: Date)
         case summarising
         case failed(String)
+        /// The microphone is off for Openlist: "Openlist can't hear you",
+        /// with Open Settings.
+        case microphoneOff
     }
 
     @ObservationIgnored private weak var workbench: Workbench?
@@ -59,7 +63,7 @@ final class NXMeetingSession {
 
     var isActive: Bool {
         switch phase {
-        case .idle, .failed: false
+        case .idle, .failed, .microphoneOff: false
         default: true
         }
     }
@@ -89,7 +93,10 @@ final class NXMeetingSession {
 
     /// Puts a failure away; notes that couldn't be saved go with it.
     func dismissFailure() {
-        guard case .failed = phase else { return }
+        switch phase {
+        case .failed, .microphoneOff: break
+        default: return
+        }
         unsaved = nil
         phase = .idle
     }
@@ -142,7 +149,7 @@ final class NXMeetingSession {
                     recorder.cancel()
                     return
                 case let .failed(failure):
-                    phase = .failed(failure.message)
+                    phase = failure == .microphoneDenied ? .microphoneOff : .failed(failure.message)
                     return
                 case .idle:
                     phase = .idle
@@ -215,6 +222,25 @@ struct NXMeetingIndicator: View {
                     Text("Summarising on this Mac…").font(.system(size: NXType.body, weight: .semibold))
                     NXIndeterminateBar().frame(width: 140, height: 3)
                 }
+            case .microphoneOff:
+                Image(systemName: "mic.slash").font(.system(size: NXGlyph.chip, weight: .semibold))
+                    .foregroundStyle(NX.textSecondary)
+                    .accessibilityHidden(true)
+                Text(StateWords.micOffTitle).font(.system(size: NXType.body, weight: .semibold))
+                Button(StateWords.openSettings) {
+                    if let url = NXMicOffCard.settingsURL { NSWorkspace.shared.open(url) }
+                    session.dismissFailure()
+                }
+                .font(.system(size: NXType.callout, weight: .semibold))
+                .buttonStyle(NXHoverButtonStyle(hover: NX.primaryButtonHover, rest: NX.primaryButton, radius: 14,
+                                                padding: EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12),
+                                                foreground: NX.onPrimary, hoverForeground: NX.onPrimary))
+                .help("Open Privacy & Security › Microphone in System Settings")
+                Button { session.dismissFailure() } label: {
+                    Image(systemName: "xmark").font(.system(size: NXGlyph.check, weight: .bold))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 24, radius: 12))
+                .accessibilityLabel("Dismiss")
             case let .failed(message):
                 Image(systemName: "exclamationmark.circle").font(.system(size: NXGlyph.chip, weight: .semibold))
                     .foregroundStyle(NX.deadline)
