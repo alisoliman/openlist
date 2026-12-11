@@ -506,7 +506,6 @@ struct OLTrayView: View {
     var dismiss: () -> Void = {}
     /// Whether VoiceOver hears it: only the tray in front of everything speaks.
     var announces = true
-    @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// How far it's being swiped down, which it follows; let go short of
     /// dismissing, it settles back.

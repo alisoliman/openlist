@@ -91,17 +91,6 @@ struct ListFigures: Equatable {
     var total = 0
     var late = 0
     var nextDue: Date?
-
-    /// The card's line, always one, by one rule: what's late first, then
-    /// the next due date, otherwise "Nothing due" ("All done" with nothing
-    /// open, "Empty" with nothing at all).
-    func note(now: Date, calendar: Calendar) -> OLListNote {
-        if late > 0 { return OLListNote(text: "\(late) late", tone: .late) }
-        if let nextDue { return OLListNote(text: "Next due \(CompactText.day(nextDue, now: now, calendar: calendar))") }
-        if total == 0 { return OLListNote(text: "Empty") }
-        if open == 0 { return OLListNote(text: "All done", tone: .done) }
-        return OLListNote(text: "Nothing due")
-    }
 }
 
 extension NextLibrary {

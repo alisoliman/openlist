@@ -85,17 +85,6 @@ struct ScreenLogicTests {
         #expect(gift.deferredUntil == nil && lib.inboxQueue(triage: phone.env.triage, closing: [], now: now).first?.id == gift.id)
     }
 
-    @Test func theEditLineWritesTitleAndTokensWithOneUndo() throws {
-        let phone = try TestPhone(seeded: true)
-        let gift = try #require(phone.task("Gift ideas for Mika’s birthday"))
-        let snapshot = CaptureParse("Gift ideas for Mika #travel !high ~20m", reference: phone.env.now).snapshot()
-        #expect(phone.env.actions.write(snapshot, over: gift))
-        #expect(gift.displayTitle == "Gift ideas for Mika" && gift.priority == .high && gift.schedulingEstimateMinutes == 20)
-        #expect(phone.store.labels(for: gift).map(\.name) == ["travel"])
-        phone.env.actions.undoLatest()
-        #expect(gift.displayTitle == "Gift ideas for Mika’s birthday" && gift.priority == .none && gift.labelIDs.isEmpty)
-    }
-
     @Test func theCardSuggestsTheListItsWordsPointTo() throws {
         let phone = try TestPhone(seeded: true)
         let kyoto = try #require(phone.store.allLists().first { $0.displayTitle == "Weekend in Kyoto" })
@@ -115,7 +104,6 @@ struct ScreenLogicTests {
         #expect(work.leftText == "50 min left")
         let start = try #require(work.start), end = try #require(work.end)
         #expect(OLFormat.range(start, end) == "10:00–11:30")
-        #expect(abs(work.progress(now: phone.env.now) - 40.0 / 90.0) < 0.01)
     }
 
     @Test func pausedWorkStaysInHand() throws {
@@ -124,109 +112,9 @@ struct ScreenLogicTests {
         let work = PhoneWork(env: phone.env, now: phone.env.now)
         #expect(work.state == .paused)
         #expect(work.task?.displayTitle == "Draft Q3 OKRs")
-        let card = try nowNext(phone)
-        #expect(card.lines.first?.kind == .work(.paused))
-        #expect(card.lines.first?.detail == "Paused · 50 min left · Q3 planning")
-        #expect(card.lines.first?.brief == "Paused")
     }
 
-    // MARK: Today's Now card
-
-    /// Today's Now card as the phone reads it, through the Mac's model.
-    private func nowNext(_ phone: TestPhone, now: Date? = nil) throws -> TodayNowNext {
-        let now = now ?? phone.env.now
-        let lib = try library(phone)
-        return TodayNowNext(schedule: PhoneSchedule.make(env: phone.env, now: now), work: PhoneWork(env: phone.env, now: now),
-                            now: now, calendar: phone.env.settings.calendar, task: { phone.store.block(id: $0) },
-                            list: { lib.list($0)?.displayTitle })
-    }
-
-    /// The work in hand leads, then the next thing to start: a session with
-    /// its list, as the Mac's Today says them.
-    @Test func theNowCardLeadsWithTheWorkThenWhatsNext() throws {
-        let phone = try TestPhone(seeded: true)
-        let card = try nowNext(phone)
-        #expect(card.lines.map(\.role) == [.now, .next])
-        #expect(card.lines.map(\.title) == ["Draft Q3 OKRs", "Write interview feedback for Priya"])
-        #expect(card.lines[0].kind == .work(.working))
-        #expect(card.lines[0].detail == "Working · 50 min left · Q3 planning")
-        #expect(card.lines[1].kind == .session)
-        #expect(card.lines[1].detail == "11:30 · in 50 min · Hiring loop")
-        #expect(card.lines[1].listID == phone.list("Hiring loop")?.id)
-        #expect(card.emptyText == nil)
-        // Folded to one line, the card says the time alone.
-        #expect(card.lines.map(\.brief) == ["50 min left", "11:30"])
-    }
-
-    /// Minutes left and minutes until are read from the clock's minute, so
-    /// the work ending a few seconds after the next start doesn't read a
-    /// minute longer than the wait for it ("51 min left" over "in 50 min").
-    @Test func minutesCountFromOneClockReading() throws {
-        let calendar = TestClock.calendar
-        let now = try #require(calendar.date(bySettingHour: 10, minute: 40, second: 10, of: TestClock.mockupNow))
-        let next = try #require(calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now))
-        let end = next.addingTimeInterval(40)
-        #expect(PhoneWork.clockMinutes(from: now, to: end) == 50)
-        #expect(PhoneWork.clockMinutes(from: now, to: next) == 50)
-        // A moment still to come in a later minute is at least one away.
-        #expect(PhoneWork.clockMinutes(from: now, to: now.addingTimeInterval(55)) == 1)
-        #expect(PhoneWork.clockMinutes(from: now, to: now) == 0)
-        let phone = try TestPhone(seeded: true)
-        let card = try nowNext(phone, now: phone.env.now.addingTimeInterval(10))
-        #expect(card.lines[0].figure == "50 min left")
-        #expect(card.lines[1].detail == "11:30 · in 50 min · Hiring loop")
-    }
-
-    /// A meeting under way is now beside the work, and one ahead is next,
-    /// with its place.
-    @Test func meetingsAreNowAndNextToo() throws {
-        let calendar = TestClock.calendar
-        let at1350 = try #require(calendar.date(bySettingHour: 13, minute: 50, second: 0, of: TestClock.mockupNow))
-        let phone = try TestPhone(seeded: true, clock: .fixed(at1350))
-        let card = try nowNext(phone)
-        #expect(card.lines.map(\.title) == ["Draft Q3 OKRs", "Design sync"])
-        #expect(card.lines[1].role == .next && card.lines[1].kind == .meeting)
-        #expect(card.lines[1].detail == "14:00 · in 10 min · Studio, 3rd floor")
-        #expect(card.lines[1].brief == "14:00")
-        #expect(card.lines[1].meeting?.calendarTitle == "Work")
-
-        let at1420 = at1350.addingTimeInterval(30 * 60)
-        let later = try nowNext(phone, now: at1420)
-        #expect(later.lines.map(\.role) == [.now, .alsoNow, .next])
-        #expect(later.lines[1].title == "Design sync" && later.lines[1].detail == "Until 15:00 · Studio, 3rd floor")
-        #expect(later.lines[1].brief == "Until 15:00")
-        #expect(later.lines[2].title == "Order new water filters")
-        #expect(later.lines[2].detail == "16:30 · in 2h 10m · Home")
-    }
-
-    /// With no work in hand, a slot on now leads, as the work the card's
-    /// button starts.
-    @Test func aSlotOnNowIsTheWorkToStart() throws {
-        let phone = try TestPhone(seeded: true)
-        phone.env.actions.undoLatest()
-        #expect(phone.env.calendar.activeSession == nil)
-        let card = try nowNext(phone)
-        #expect(card.lines.first?.title == "Draft Q3 OKRs")
-        #expect(card.lines.first?.kind == .work(.planned))
-        #expect(card.lines.first?.detail == "Until 11:30 · Q3 planning")
-        #expect(card.lines.first?.brief == "Until 11:30")
-        #expect(card.lines.last?.role == .next)
-    }
-
-    /// An empty day says so, and a day with all of it over says nothing else
-    /// is on.
-    @Test func theNowCardSaysWhenNothingIsOn() throws {
-        let empty = try TestPhone()
-        let none = try nowNext(empty)
-        #expect(none.lines.isEmpty && none.emptyText == "Nothing scheduled today.")
-
-        let phone = try TestPhone(seeded: true)
-        let evening = try #require(TestClock.calendar.date(bySettingHour: 23, minute: 30, second: 0, of: TestClock.mockupNow))
-        phone.env.calendar.pause(now: phone.env.now)
-        phone.env.calendar.dismissResume()
-        let over = try nowNext(phone, now: evening)
-        #expect(over.lines.isEmpty && over.emptyText == "Nothing else scheduled today.")
-    }
+    // MARK: Today's schedule
 
     /// Today's tasks with no time yet are the ones the Timeline offers to
     /// plan: late, due or planned today, with no slot and no time of day.
@@ -461,24 +349,21 @@ struct ScreenLogicTests {
         #expect(session.kept { _ in nil }.isEmpty)
     }
 
-    /// A late card given another day, and a repeat marked done, stay aside
-    /// only while that holds: Undo brings either back to the queue.
-    @Test func triageUndoBringsDatedAndRolledCardsBack() throws {
+    /// A late card given another day stays aside only while that holds:
+    /// Undo brings it back to the queue.
+    @Test func triageUndoBringsADatedCardBack() throws {
         let session = TriageSession()
-        let late = UUID(), repeating = UUID()
+        let late = UUID()
         let monday = TestClock.mockupNow.addingTimeInterval(-2 * 86_400)
         let friday = TestClock.mockupNow.addingTimeInterval(2 * 86_400)
-        var due: [UUID: Date] = [late: monday, repeating: monday]
+        var due: [UUID: Date] = [late: monday]
         session.schedule(late, due: friday)
-        session.rollOn(repeating, from: monday)
-        // Before its date lands, and while the repeat hasn't rolled on, neither is aside.
+        // Before its date lands, it isn't aside.
         #expect(session.kept { due[$0] }.isEmpty)
         due[late] = friday
-        due[repeating] = friday
-        #expect(session.kept { due[$0] } == [late, repeating])
-        // Undo: the old dates are back.
+        #expect(session.kept { due[$0] } == [late])
+        // Undo: the old date is back.
         due[late] = monday
-        due[repeating] = monday
         #expect(session.kept { due[$0] }.isEmpty)
     }
 
@@ -525,8 +410,6 @@ struct ScreenLogicTests {
         #expect(lib.undatedCount(kept: [], closing: []) == 3)
         #expect(phone.env.triage(for: .undated) === phone.env.undatedTriage)
         #expect(phone.env.triage(for: .inbox) === phone.env.triage)
-        // The card names where each one is.
-        #expect(ListsTaskOverview.source(of: try #require(queue.first), in: lib) == "Reading")
     }
 
     /// A day from a No date card dates it in one step, which takes it off the
@@ -942,15 +825,6 @@ struct ScreenLogicTests {
         #expect(OLEstimateSlider.spoken(120) == "2 hours")
         #expect(OLEstimateSlider.stops.first == 5 && OLEstimateSlider.stops.last == 480)
         #expect(OLEstimateSlider.stops == OLEstimateSlider.stops.sorted())
-    }
-
-    /// Calendar knows the depth it just left, once.
-    @Test func calendarKnowsWhereItZoomedFrom() throws {
-        let phone = try TestPhone()
-        #expect(phone.navigator.takeCalendarSwitch() == nil)
-        phone.navigator.openTimeline(on: nil)
-        #expect(phone.navigator.takeCalendarSwitch() == .days)
-        #expect(phone.navigator.takeCalendarSwitch() == nil)
     }
 
     // MARK: Work

@@ -133,24 +133,6 @@ struct OLLabelDot: View {
     }
 }
 
-extension Text {
-    /// A label inside a line of text: its dot, then its name, so it wraps
-    /// with the words around it. Give the line a plain accessibility label;
-    /// the dot is a symbol VoiceOver would name.
-    static func olLabel(_ name: String, color: Color) -> Text {
-        let dot = Text(Image(systemName: "circle.fill")).font(.system(size: 7)).baselineOffset(1.5).foregroundStyle(color)
-        return Text("\(dot) \(name)")
-    }
-
-    /// Labels as one line of text, each a dot and a name, a few spaces apart.
-    static func olLabels(_ labels: [(name: String, color: Color)]) -> Text {
-        labels.enumerated().reduce(Text(verbatim: "")) { line, item in
-            let label = olLabel(item.element.name, color: item.element.color)
-            return item.offset == 0 ? label : Text("\(line)   \(label)")
-        }
-    }
-}
-
 /// Chips that wrap onto more lines (`.chips`), 8 pt apart.
 nonisolated struct OLFlowLayout: Layout {
     var spacing: CGFloat = 8
@@ -209,23 +191,6 @@ nonisolated struct OLFlowLayout: Layout {
         }
         if !row.indices.isEmpty { rows.append(row) }
         return rows
-    }
-}
-
-/// Chips in one line that scroll sideways, edge to edge past the gutters:
-/// the capture sheet's destinations.
-struct OLChipScroller<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) { content }
-                .padding(.horizontal, OLMetrics.gutter)
-        }
-        .scrollIndicators(.hidden)
-        .padding(.horizontal, -OLMetrics.gutter)
     }
 }
 
@@ -334,68 +299,6 @@ struct OLSwitch: View {
             .olFeedback(.selection, trigger: isOn)
     }
 }
-
-// MARK: - View picker
-
-/// A quiet, full-width switch between a screen's views, with a complete
-/// 44-point target for each: Lists' Cards and Tasks, Triage's Inbox and No
-/// date. The view on show is raised out of the track (`OLPickedPart`), its
-/// name in bold ink; the others are muted. Each view's glyph goes before its
-/// name, except at accessibility text sizes.
-struct OLViewPicker<Value: Hashable>: View {
-    struct Option {
-        let value: Value
-        let title: String
-        let symbol: String
-        /// For UI tests: "lists.view.cards".
-        let identifier: String
-    }
-
-    /// What VoiceOver calls the switch: "Lists view".
-    let label: String
-    let options: [Option]
-    @Binding var selection: Value
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    init(_ label: String, options: [Option], selection: Binding<Value>) {
-        self.label = label
-        self.options = options
-        _selection = selection
-    }
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(options, id: \.value) { option in
-                let isOn = selection == option.value
-                Button {
-                    selection = option.value
-                } label: {
-                    HStack(spacing: 6) {
-                        if !dynamicTypeSize.isAccessibilitySize { Image(systemName: option.symbol) }
-                        Text(option.title)
-                    }
-                        .font(OLFont.segment(picked: isOn))
-                        .foregroundStyle(isOn ? OL.ink : OL.muted)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background { if isOn { OLPickedPart() } }
-                        .contentShape(.capsule)
-                        .contentShape(.hoverEffect, .capsule)
-                }
-                .buttonStyle(.plain)
-                .hoverEffect(.highlight)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-                .accessibilityIdentifier(option.identifier)
-            }
-        }
-        .padding(3)
-        .background(OL.sunken, in: .capsule)
-        .olFeedback(.selection, trigger: selection)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
-    }
-}
-
-// MARK: - View toggle
 
 // MARK: - C15 Estimate
 

@@ -33,7 +33,6 @@ extension View {
 struct PullToSearch: ViewModifier {
     @Binding var pull: CGFloat
     let open: (@MainActor () -> Void)?
-    @Environment(\.olStyle) private var style
 
     /// How far to pull before letting go searches.
     static let threshold: CGFloat = 48

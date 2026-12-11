@@ -215,33 +215,7 @@ struct ComponentGallery: View {
     // MARK: Cards
 
     private var cards: some View {
-        OLGroup("Now card · list cards · empty state") {
-            OLNowCard {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 10) {
-                        OLNowCardLine(role: .now, title: "Draft Q3 OKRs", detail: "Working · 50 min left · Q3 planning",
-                                      listColor: ListAccent.blue.color)
-                        OLIconButton("timer", label: "Open Working", kind: .accent, iconSize: 16) {}
-                    }
-                    OLNowCardLine(role: .next, title: "Design sync", detail: "14:00 · in 3h 20m · Studio, 3rd floor")
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-                Rectangle().fill(OL.line).frame(height: 1)
-                OLNowNote("4 tasks have no time yet", actionTitle: "Fit") {}
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-            }
-            // Folded to one line, as Today's chevron leaves it.
-            OLNowCard {
-                HStack(spacing: 0) {
-                    OLNowCardSummary(role: .next, title: "Design sync", time: "14:00")
-                    OLNowCardFold(isFolded: true) {}
-                        .padding(.trailing, -14)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-            }
+        OLGroup("List cards · empty state") {
             OLListGrid {
                 OLListCard(title: "Weekend in Kyoto", icon: "🗻", accent: .violet, detail: "7 open") {}
                 OLListCard(title: "Home", icon: "🏡", accent: .green, detail: "3 open") {}

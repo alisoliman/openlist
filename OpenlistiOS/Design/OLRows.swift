@@ -77,7 +77,6 @@ struct OLSettingsTile: View {
     }
 
     static func symbol(_ symbol: String) -> OLSettingsTile { OLSettingsTile(symbol: symbol) }
-    static func icon(_ icon: OLIcon) -> OLSettingsTile { OLSettingsTile(symbol: "", icon: icon) }
 }
 
 // MARK: - C16 Settings rows

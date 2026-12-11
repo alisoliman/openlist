@@ -24,8 +24,8 @@ final class ScreensUITests: XCTestCase {
         let app = launch()
         let tick = app.buttons["Complete Fix the dripping bathroom tap"]
         XCTAssertTrue(tick.waitForExistence(timeout: 5))
-        // The third late row starts under the dock, below the ring and the
-        // Now card, where a tap lands on the dock; the dock doesn't stop
+        // The third late row starts under the dock, below the ring and Up
+        // next, where a tap lands on the dock; the dock doesn't stop
         // XCUITest calling it hittable, so it's brought above the dock's top.
         revealTodayControl(tick, in: app)
         tick.tap()

@@ -39,7 +39,7 @@ struct OLIconButton: View {
         case plain
         /// No fill: top-bar icons.
         case bare
-        /// `accent` behind `onAccent`, the Now card's play and Working's pause.
+        /// `accent` behind `onAccent`, Working's pause.
         case accent
         /// Already done: `successSoft` behind `successText`.
         case ok

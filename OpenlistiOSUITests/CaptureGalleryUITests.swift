@@ -72,7 +72,7 @@ final class CaptureGalleryUITests: XCTestCase {
         var ticked = 0
         // Ticks whichever open task can be tapped: the last tick's message
         // stays up in UI tests and can cover the next row, low on Today
-        // under its ring and Now card, and a row leaving has no frame.
+        // under its ring and Up next, and a row leaving has no frame.
         var tries = 0
         while app.buttons.matching(unticked).count > 0, ticked < 25, tries < 50 {
             tries += 1

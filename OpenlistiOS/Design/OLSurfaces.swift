@@ -121,17 +121,6 @@ struct OLCard<Content: View>: View {
     }
 }
 
-/// Cards stacked the DNA's 10 pt apart, lazily.
-struct OLCardStack<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-
-    var body: some View {
-        LazyVStack(alignment: .leading, spacing: OLMetrics.cardGap) { content }
-    }
-}
-
 /// Half-width modules in pairs, as Weather's grid: two columns 10 pt apart,
 /// one at accessibility text sizes. A card that needs the width spans it by
 /// sitting outside the grid.
