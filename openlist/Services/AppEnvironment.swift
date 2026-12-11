@@ -297,7 +297,8 @@ final class AppEnvironment {
     /// "date:<title>|<typed>" with that typed into it) or
     /// "move:<title>|<typed>" (moved there, the toast up),
     /// "voice[:fn|shortcut|window|review|added|denied|settings]" (MacVoice),
-    /// "all-done[:last]" (Today with its tasks done, or all but the last), or
+    /// "all-done[:last|hide-done|flagged]" (Today with its tasks done, or all
+    /// but the last, or with Show Done Today off or only the flagged), or
     /// "empty-list[:<name>]" (a list just made, empty).
     private func openLaunchRoute(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
@@ -454,8 +455,12 @@ final class AppEnvironment {
             workbench.go(.list(list.id))
         case "all-done":
             // Today with everything on it done (PhoneAllDone on the Mac), the
-            // work under way stopped; "all-done:last" leaves its last task.
+            // work under way stopped; "all-done:last" leaves its last task,
+            // "all-done:hide-done" turns View ▸ Show Done Today off and
+            // "all-done:flagged" shows only the flagged.
             workbench.go(.today)
+            if name == "hide-done" { workbench.todayHidesDone = true }
+            if name == "flagged" { workbench.todayFlaggedOnly = true }
             Self.later(0.5) { [store, calendar] in
                 calendar.stopWorking()
                 calendar.dismissResume()

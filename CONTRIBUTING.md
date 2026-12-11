@@ -127,8 +127,8 @@ variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calenda
 `new-task:[<row title>|]<typed>` for Today's new-task row under that row (at
 the top with none) with the words typed into it, "↵" or "⇧↵" at the end
 adding, `quick-add`,
-`today-schedule`, `all-done[:last]` for Today with every task on it done (or
-all but the last, to tick), `empty-list[:<name>]` for a list just made with
+`today-schedule`, `all-done[:last|hide-done|flagged]` for Today with every task on it done (or
+all but the last, to tick, or with Show Done Today off or only the flagged), `empty-list[:<name>]` for a list just made with
 nothing in it, `date:<task title>[|<typed>]` for the date panel open on a
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
 the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
