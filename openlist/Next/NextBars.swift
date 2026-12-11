@@ -111,7 +111,6 @@ extension NX {
 /// pointer rests on it.
 struct NXTray: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     let message: TrayMessage
     /// The Undo it showed while it was the tray, kept as it leaves, so it
     /// fades as it was rather than redrawn narrower without it.

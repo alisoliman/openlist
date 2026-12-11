@@ -12,7 +12,6 @@ import SwiftUI
 struct NextToolbar: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    @Environment(\.nextLibrary) private var library
     @Environment(\.nxTrafficLightsInset) private var trafficLightsInset
     let crumb: String
     /// Over Today and the pages that draw their own title and +: no crumb,

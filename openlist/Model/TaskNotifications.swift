@@ -50,10 +50,6 @@ enum TaskNotificationCategory {
             ? [.inOneHour, .tomorrow] : [.inOneHour, .thisEvening, .tomorrow]
         return [.done] + snoozes + (picksDay ? [.pickDay] : [])
     }
-
-    static func isTaskReminder(_ category: String) -> Bool {
-        category == reminder || category == eveningReminder
-    }
 }
 
 /// The hour a day's own notices go off: a day without a time reminds at

@@ -173,7 +173,6 @@ struct NXTaskDetailsCard: View {
 struct NXTaskDetails: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    @Environment(\.nextLibrary) private var library
     @Environment(\.openURL) private var openURL
     let task: Block
     let place: NXDetailsPlace

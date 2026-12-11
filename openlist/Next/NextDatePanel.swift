@@ -259,7 +259,6 @@ private struct NXDatePanel: View {
     static let width: CGFloat = 348
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    @Environment(\.nextLibrary) private var library
     let request: NXDatePanelRequest
     @State private var typed = ""
     @FocusState private var fieldFocused: Bool

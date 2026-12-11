@@ -247,7 +247,6 @@ private struct NXListCover: View {
 /// place: a click starts, Return or clicking away commits, Esc cancels.
 private struct NXListDescription: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     let list: TaskList
     @Binding var editing: Bool
     @State private var draft = ""

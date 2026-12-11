@@ -945,7 +945,6 @@ private struct NXMeetingDetails: View {
 struct NXTodayScheduleColumn: View {
     let now: Date
     let toPlan: [UUID]
-    static let width: CGFloat = NXDay.column
 
     var body: some View {
         NXTodaySchedule(now: now, toPlan: toPlan)

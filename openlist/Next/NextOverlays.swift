@@ -14,8 +14,6 @@ final class NXOverlayState {
     @ObservationIgnored let search = SearchSession()
     /// Why the chosen result can't open, shown until the search changes.
     var searchUnavailable: String?
-    /// Which of the search card's two stops has the keyboard, which Tab moves.
-    var searchFocus: NXSearchFocus = .field
     /// The search Return was pressed on before its results arrived, with no
     /// listed row chosen: its first result opens once it's in.
     @ObservationIgnored var pendingSearchOpen: SearchOptions?
@@ -82,7 +80,6 @@ final class NXOverlayState {
 /// monitor drives their arrows, Return, Tab and Escape.
 struct NextOverlays: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     let overlays: NXOverlayState
 
     var body: some View {
@@ -121,15 +118,9 @@ struct NextOverlays: View {
             workbench.searchIncludesCompleted = true
             workbench.commandPicksList = workbench.commandOpensMove
             workbench.commandOpensMove = false
-            overlays.searchFocus = .field
             navigator.isCommandPaletteOpen = false
         }
     }
-}
-
-/// The search card's two stops, between which Tab moves.
-enum NXSearchFocus: Hashable {
-    case field, completed
 }
 
 /// The dim backdrop (click closes) and the popping card.
@@ -292,7 +283,6 @@ struct NXFieldScroll: NSViewRepresentable {
 /// `dictate`, a mic at the field's end hands over to voice capture
 /// (MacVoice), whose card and pill take the place of this one.
 struct NXCaptureCard<Draft: NXCaptureDraft>: View {
-    @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
     @Environment(\.colorScheme) private var scheme

@@ -390,13 +390,6 @@ extension Store {
         }
     }
 
-    func blockCount(for label: TaskLabel) -> Int {
-        let labelID = label.id
-        let descriptor = FetchDescriptor<Block>(predicate: #Predicate { !$0.isCompleted })
-        let all = (try? context.fetch(descriptor)) ?? []
-        return all.filter { !$0.isTrashed && $0.labelIDs.contains(labelID) }.count
-    }
-
     // MARK: - Moving between lists
 
     /// Moves a task (and its subtree) to the root of another list.

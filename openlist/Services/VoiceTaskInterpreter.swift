@@ -29,15 +29,6 @@ enum VoiceIntelligence: Equatable {
             return .unsupported
         }
     }
-
-    /// What the capture says about it, when it isn't helping.
-    var note: String? {
-        switch self {
-        case .available, .unsupported: nil
-        case .off: "Turn on Apple Intelligence to say several tasks at once."
-        case .notReady: "Apple Intelligence is getting ready; this reads as one task."
-        }
-    }
 }
 
 /// The to-dos Apple Intelligence heard: each one's title, the words said

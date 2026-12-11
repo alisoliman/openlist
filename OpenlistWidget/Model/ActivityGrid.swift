@@ -14,7 +14,6 @@ nonisolated struct ActivityCell: Equatable, Identifiable, Sendable {
     var isToday: Bool
 
     var id: Date { date }
-    var isFuture: Bool { count == nil }
     /// 0...4, the same bands as the Activity screen.
     var band: Int { ActivityGrid.band(count ?? 0) }
 }

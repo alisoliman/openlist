@@ -203,24 +203,6 @@ nonisolated final class MediaStore: @unchecked Sendable {
         }
     }
 
-    /// Copies a stored file under a fresh name.
-    ///
-    /// Duplicating a list must not leave two blocks pointing at one asset, or
-    /// deleting either would blank the other.
-    func duplicate(filename: String) -> String? {
-        let source = url(for: filename)
-        guard FileManager.default.fileExists(atPath: source.path) else { return nil }
-
-        let ext = source.pathExtension
-        let copyName = ext.isEmpty ? UUID().uuidString : "\(UUID().uuidString).\(ext)"
-        do {
-            try FileManager.default.copyItem(at: source, to: url(for: copyName))
-            return copyName
-        } catch {
-            return nil
-        }
-    }
-
     func image(named filename: String, data: Data? = nil) -> PlatformImage? {
         if let data { return PlatformImage(data: data) }
         return Self.loadImage(at: url(for: filename))

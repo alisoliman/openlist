@@ -324,7 +324,6 @@ private struct NXIndeterminateBar: View {
 struct NXMeetingPage: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    @Environment(\.nextLibrary) private var library
     let list: TaskList
     @State private var showsTranscript = false
     @State private var notes = ""
@@ -575,7 +574,6 @@ extension Workbench {
 /// "Meeting · 32 min · recorded on this Mac", its title, the summary, how
 /// many action items, File and Open.
 struct NXMeetingInboxCards: View {
-    @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Query(filter: TaskList.availablePredicate) private var lists: [TaskList]
 

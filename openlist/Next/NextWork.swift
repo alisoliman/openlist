@@ -359,7 +359,6 @@ private struct NXWorkDay: View {
 /// The day column's hours: their lines and labels, the rail of work
 /// recorded, the slots and the now line.
 private struct NXWorkDayGrid: View {
-    @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.displayScale) private var displayScale
     let sessions: [WorkSession]

@@ -348,7 +348,6 @@ enum NXFocusControl: Hashable {
 
 struct NextFocusPage: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     let focus: NXFocus
     @FocusState private var control: NXFocusControl?
 

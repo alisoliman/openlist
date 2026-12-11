@@ -120,11 +120,6 @@ enum NXEditor {
     /// The strike through completed task text.
     nonisolated static let strikeInk = inkColor(0.36)
 
-    nonisolated static let accentViolet = NSColor(srgbRed: 0x7C / 255, green: 0x4D / 255, blue: 0xF0 / 255, alpha: 1)
-    nonisolated static let accentBlue = NSColor(srgbRed: 0x2F / 255, green: 0x6F / 255, blue: 0xE0 / 255, alpha: 1)
-    nonisolated static let accentGreen = NSColor(srgbRed: 0x1F / 255, green: 0x8A / 255, blue: 0x6D / 255, alpha: 1)
-    nonisolated static let accentOrange = NSColor(srgbRed: 0xC2 / 255, green: 0x53 / 255, blue: 0x2B / 255, alpha: 1)
-
     /// `NX.ink` (#111214, #F4F4F6 in dark mode) at `alpha`.
     nonisolated static func inkColor(_ alpha: CGFloat) -> NSColor {
         inkColor(light: alpha, dark: alpha)

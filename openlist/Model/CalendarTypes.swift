@@ -176,14 +176,6 @@ enum TaskScheduleStatus: String, Codable, Sendable {
     case scheduled
     case cannotFitBeforeDeadline
     case outsidePlanningHorizon
-
-    var title: String {
-        switch self {
-        case .scheduled: "Scheduled"
-        case .cannotFitBeforeDeadline: "Cannot fit before deadline"
-        case .outsidePlanningHorizon: "Outside planning horizon"
-        }
-    }
 }
 
 /// The planner's rating of a task's deadline coverage. It stays inside the

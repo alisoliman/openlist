@@ -572,7 +572,6 @@ struct NXDetailsSteps: View {
 /// once done; deeper steps step in. A click on its words opens its details.
 private struct NXDetailsStepRow: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     let row: BlockRow
     let place: NXDetailsPlace
     @State private var hovering = false

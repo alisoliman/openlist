@@ -39,22 +39,6 @@ enum BlockKind: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    var subtitle: String {
-        switch self {
-        case .task: "Something to get done"
-        case .paragraph: "Plain text"
-        case .heading1: "Big section heading"
-        case .heading2: "Medium section heading"
-        case .heading3: "Small section heading"
-        case .bullet: "An unordered list"
-        case .numbered: "An ordered list"
-        case .quote: "Call out a quotation"
-        case .code: "Monospaced snippet"
-        case .divider: "Visually split content"
-        case .image: "Embed a picture"
-        }
-    }
-
     var symbol: String {
         switch self {
         case .task: "checkmark.square"

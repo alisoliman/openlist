@@ -172,12 +172,6 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
 
     // MARK: - Type
 
-    /// Times, counts and timers: SF with tabular digits, so a changing figure
-    /// keeps its width without a monospaced face.
-    func digits(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight).monospacedDigit()
-    }
-
     // MARK: - Colour maths
 
     static func rgb(_ hex: UInt32, _ opacity: Double = 1) -> Color {

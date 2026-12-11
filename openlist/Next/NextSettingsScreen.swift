@@ -618,23 +618,12 @@ private struct NXSettingLineTintsKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private struct NXSettingLineDividesKey: EnvironmentKey {
-    static let defaultValue = true
-}
-
 extension EnvironmentValues {
     /// Set within a settings line, whose own hover tint stands for its pills'
     /// and buttons', as the design's row does for its value pill.
     var nxSettingLineTints: Bool {
         get { self[NXSettingLineTintsKey.self] }
         set { self[NXSettingLineTintsKey.self] = newValue }
-    }
-
-    /// Whether a settings line draws the hairline above it: not the card's
-    /// first, whose top is the card's edge.
-    var nxSettingLineDivides: Bool {
-        get { self[NXSettingLineDividesKey.self] }
-        set { self[NXSettingLineDividesKey.self] = newValue }
     }
 }
 
