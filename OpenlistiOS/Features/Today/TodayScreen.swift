@@ -164,9 +164,6 @@ private struct TodayPage: View {
     @Environment(\.olStyle) private var style
     @State private var walk: [UUID] = []
     @State private var walkTotal = 0
-    /// The day's last task finished on this page: All done's ring fills
-    /// (`PhoneAllDone`), where a day opened already done shows it full.
-    @State private var allDoneFills = false
     /// Where All done starts on the page, which its room runs on from.
     @State private var allDoneTop: CGFloat = 0
 
@@ -289,7 +286,9 @@ private struct TodayPage: View {
             if allDone {
                 TodayAllDone(doneCount: completedCount,
                              tomorrowCount: TodayTasks.tomorrowCount(in: outline.map(\.block), now: now, calendar: calendar),
-                             fills: allDoneFills) {
+                             // Just finished, its ring fills; a day opened
+                             // already done shows it full.
+                             fills: TodayTasks.finishedJustNow(rows.doneToday.map(\.block), now: env.clock.now)) {
                     navigator.openTimeline(on: calendar.date(byAdding: .day, value: 1, to: day))
                 }
                 // In the middle of the room left on the page, as drawn,
@@ -373,8 +372,6 @@ private struct TodayPage: View {
         }
         // The day cleared: a moment worth feeling, once.
         .olFeedback(.success, trigger: clear) { old, new in !old && new }
-        // Finished here, All done's ring fills; taken back, it's gone.
-        .onChange(of: allDone) { _, done in allDoneFills = done }
         .task(id: historyWindow) { reloadHistory(historyWindow) }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in reloadHistory(historyWindow) }
         .onChange(of: env.remoteChangeCount) { reloadHistory(historyWindow) }

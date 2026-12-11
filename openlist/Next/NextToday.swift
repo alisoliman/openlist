@@ -499,8 +499,6 @@ private struct NXTodayRuns: View {
     @Environment(\.nextStyle) private var style
     let model: NXTodayModel
     let now: Date
-    /// The day's last task finished here: All done's ring fills.
-    @State private var allDoneFills = false
     /// Done today folded under All done, opened.
     @State private var showsDone = false
 
@@ -530,15 +528,21 @@ private struct NXTodayRuns: View {
             if allDone {
                 NXTodayAllDone(done: model.progress.done,
                                tomorrow: TodayTasks.tomorrowCount(in: library.tasks, now: now),
-                               fills: allDoneFills)
+                               // Just finished, its ring fills; a day opened
+                               // already done shows it full.
+                               fills: TodayTasks.finishedJustNow(library.tasks, now: .now))
                     .padding(.top, 72)
-                    .transition(.opacity)
+                    // Once the rows have folded away, so nothing's drawn over them.
+                    .transition(.asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
+                                            removal: .opacity))
                 let done = model.lines + model.tonight
                 if !done.isEmpty {
                     NXTodayDoneFold(count: done.count, open: $showsDone) {
                         rows(done, card: nil, atTop: false)
                     }
                     .padding(.top, 56)
+                    .transition(.asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
+                                            removal: .opacity))
                 }
             } else if model.lines.isEmpty && model.tonight.isEmpty && card == nil {
                 Text(workbench.todayFlaggedOnly ? "Nothing flagged for today." : "Nothing for today.")
@@ -587,10 +591,7 @@ private struct NXTodayRuns: View {
         .animation(NXMotion.state(style), value: card?.id)
         .animation(NXMotion.state(style), value: card?.place.after)
         .animation(NXMotion.state(style), value: allDone)
-        .onChange(of: allDone) { _, done in
-            allDoneFills = done
-            if !done { showsDone = false }
-        }
+        .onChange(of: allDone) { _, done in if !done { showsDone = false } }
     }
 
     private func rows(_ lines: [NXTodayLine], card: NXNewTaskRow?, atTop: Bool) -> some View {

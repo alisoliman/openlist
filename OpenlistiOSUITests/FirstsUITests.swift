@@ -51,7 +51,8 @@ final class FirstsUITests: XCTestCase {
         let green = app.buttons["newList.colour.green"]
         green.tap()
         XCTAssertTrue(green.isSelected)
-        XCTAssertTrue(create.isEnabled)
+        // ✓ fills once there's a name.
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: create)], timeout: 5)
         snap(app, "new-list")
         create.tap()
         app.waitForScreen("screen.list")

@@ -1150,6 +1150,20 @@ do {
     check(TodayTasks(tasks: [nextWeek], now: now).main.isEmpty && TodayTasks(tasks: [nextWeek], now: later).main.map(\.id) == [nextWeek.id],
           "Once its deadline has come, a task planned for later joins Today")
 
+    // All done's "Tomorrow has 4 tasks." (PhoneAllDone): what tomorrow's
+    // Today holds, Tonight's and a deadline coming due included, a task
+    // already Today's too, and nothing done or Someday.
+    let tomorrowEvening = task("Charge the camera") { $0.dueDate = at(1, 0); $0.isEvening = true }
+    let someday = task("Learn the tea ceremony") { $0.isSomeday = true }
+    let all = [movedOn, missed, tonightDue, somedayDue, ahead, doneDue, nextWeek, tomorrowEvening, someday]
+    check(TodayTasks.tomorrowCount(in: all, now: now, calendar: calendar)
+          == TodayTasks(tasks: all, now: at(1, 0), calendar: calendar).openCount
+          && TodayTasks.tomorrowCount(in: [ahead, tomorrowEvening, nextWeek, someday, doneDue], now: now, calendar: calendar) == 3,
+          "Tomorrow counts what its Today will hold: the flights, the camera and the visa forms' deadline")
+    check(TodayTasks.finishedJustNow([doneDue], now: at(0, 9, 0)) && !TodayTasks.finishedJustNow([doneDue], now: at(0, 10))
+          && !TodayTasks.finishedJustNow([ahead], now: now),
+          "All done's ring fills only as the last task finishes, not on a day opened already done")
+
     let agenda = TodayAgenda(tasks: [movedOn, missed, tonightDue, somedayDue, ahead, doneDue], now: now)
     check(titles(agenda.planned) == titles([movedOn, missed, somedayDue]) && titles(agenda.tonight) == titles([tonightDue]),
           "The phone's and widgets' agenda holds them too")

@@ -272,7 +272,16 @@ struct OLProgressGlyph: View {
     var drawsFrom: Double = 0
     var line: CGFloat?
     @Environment(\.olStyle) private var style
-    @State private var hasAppeared = false
+    /// Drawn in, or never to be: `drawsIn` counts only as it first shows.
+    @State private var hasAppeared: Bool
+
+    init(progress: Double, drawsIn: Bool = false, drawsFrom: Double = 0, line: CGFloat? = nil) {
+        self.progress = progress
+        self.drawsIn = drawsIn
+        self.drawsFrom = drawsFrom
+        self.line = line
+        _hasAppeared = State(initialValue: !drawsIn)
+    }
 
     var body: some View {
         GeometryReader { proxy in

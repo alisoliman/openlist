@@ -347,6 +347,14 @@ struct TodayTasks {
         return TodayTasks(tasks: tasks, now: tomorrow, calendar: calendar).openCount
     }
 
+    /// Whether the last of `done` was finished just now: All done's ring
+    /// fills only as the day's last task finishes (PhoneAllDone), and shows
+    /// full on a day opened already done.
+    static func finishedJustNow(_ done: [Block], now: Date) -> Bool {
+        guard let last = done.compactMap(\.completedAt).max() else { return false }
+        return abs(now.timeIntervalSince(last)) < 15
+    }
+
     /// The morning prompt's "N left from yesterday": open tasks whose
     /// when-date is an earlier day, which neither "Move all to today" nor
     /// "One by one" has moved yet (nor a selection for today), in the order
