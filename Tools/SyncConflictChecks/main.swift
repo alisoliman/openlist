@@ -21,16 +21,30 @@ import SwiftData
         let store: Store
         let log: SyncConflictLog
         let logURL: URL
+        /// Saves through the Store fail while this is on, as a full disk's do.
+        var failsSaves = false
 
         init(_ name: String, in folder: URL, watching: Bool = true) throws {
             let url = folder.appendingPathComponent("\(name).store")
-            container = try AppPersistence.open(at: url, iCloudUnavailableReason: "Simulated device").container
-            store = Store(context: container.mainContext)
+            let container = try AppPersistence.open(at: url, iCloudUnavailableReason: "Simulated device").container
+            self.container = container
+            var fails: () -> Bool = { false }
+            store = Store(context: container.mainContext) { context in
+                if fails() { throw CocoaError(.fileWriteNoPermission) }
+                try context.save()
+            }
             store.bootstrap()
             logURL = folder.appendingPathComponent("\(name)-SyncConflicts.json")
-            log = SyncConflictLog(device: name, isWatching: watching, fileURL: logURL)
+            log = SyncConflictLog(device: name, isWatching: watching, fileURL: logURL,
+                                  store: SyncConflictLog.storeIdentity(of: container))
             store.willCommit = { [log] in log.willCommit($0) }
+            store.didCommit = { [log] in log.didCommit($0) }
+            store.stampEdit = { [log] in log.stamp($0) }
+            fails = { [unowned self] in self.failsSaves }
         }
+
+        /// An export that started now has finished.
+        func exported() { log.exported(startedAt: Date(), container: container) }
 
         func task(_ id: UUID) -> Block? { store.block(id: id) }
     }
@@ -81,6 +95,13 @@ import SwiftData
         try nothingWatchedWithoutSync(in: folder.appendingPathComponent("unsynced"))
         try settling(in: folder.appendingPathComponent("settle"))
         try keptOnThisDevice(in: folder.appendingPathComponent("kept"))
+        try anImportBeforeTheExportIsStillFound(in: folder.appendingPathComponent("order"))
+        try anExpiredTokenReadsOnFromNow(in: folder.appendingPathComponent("expired"))
+        try anotherStoreStartsAfresh(in: folder.appendingPathComponent("restored"))
+        try aFailedSaveIsNotWatched(in: folder.appendingPathComponent("failed-save"))
+        try keepBothCopiesStepsLabelsAndSource(in: folder.appendingPathComponent("copy"))
+        try keepBothKeepsTheConflictWhenItCant(in: folder.appendingPathComponent("copy-fails"))
+        try aDeadlineClashIsAConflict(in: folder.appendingPathComponent("deadline"))
         try words()
         print("Sync conflict checks passed (\(count) checks)")
     }
@@ -95,7 +116,7 @@ import SwiftData
         let task = Block(kind: .task, text: "Call the landlord about the boiler", listID: inbox.id)
         mac.store.context.insert(task)
         mac.store.save()
-        mac.log.exported(startedAt: Date())
+        mac.exported()
         try sync(task.id, from: mac, to: phone)
         _ = phone.log.readHistory(phone.container)
         _ = mac.log.readHistory(mac.container)
@@ -112,7 +133,7 @@ import SwiftData
         theirs.when = TaskWhen(date: friday, includesTime: true)
         phone.store.save()
         check(theirs.lastEditDevice == "iPhone" && theirs.lastEditAt != nil, "A save stamps the device and time on the task it changes")
-        phone.log.exported(startedAt: Date())
+        phone.exported()
         check(phone.log.watchedTaskIDs.isEmpty, "An export finished after an edit stops watching it")
         // 09:43 on this Mac, not yet gone up: a longer title on Saturday.
         tick()
@@ -153,7 +174,7 @@ import SwiftData
         mac.store.setText("Mac's words", for: mac.task(id)!)
         mac.store.save()
         tick()
-        mac.log.exported(startedAt: Date())
+        mac.exported()
         tick()
         phone.store.setText("iPhone's words", for: phone.task(id)!)
         phone.store.save()
@@ -283,6 +304,182 @@ import SwiftData
         let later = Date().addingTimeInterval(SyncConflictLog.keptFor + 60)
         let expired = SyncConflictLog(device: "Mac", isWatching: true, fileURL: mac.logURL, now: later)
         check(expired.conflicts.isEmpty, "A conflict is kept for a few days, then let go")
+    }
+
+    /// An import lands, then an export that started after it finishes
+    /// before the remote change has been handled: the history is read first,
+    /// so the edit the import wrote over is still found.
+    @MainActor static func anImportBeforeTheExportIsStillFound(in folder: URL) throws {
+        let (mac, phone, id) = try pair(in: folder)
+        tick()
+        phone.store.setText("iPhone's words", for: phone.task(id)!)
+        phone.store.save()
+        tick()
+        mac.store.setText("Mac's words", for: mac.task(id)!)
+        mac.store.save()
+        tick()
+        try sync(id, from: phone, to: mac)
+        tick()
+        mac.exported()
+        check(mac.log.conflicts.count == 1 && mac.log.conflicts[0].local.title == "Mac's words",
+              "An export finishing before the remote change is handled still finds the overwritten edit")
+        check(mac.log.watchedTaskIDs.isEmpty, "…and nothing is left watched")
+    }
+
+    /// History pruned past the log's token: the read fails as expired, the
+    /// log reads on from now, and conflicts are found again after it.
+    @MainActor static func anExpiredTokenReadsOnFromNow(in folder: URL) throws {
+        let (mac, phone, id) = try pair(in: folder)
+        tick()
+        mac.store.setText("Something", for: mac.task(id)!)
+        mac.store.save()
+        mac.exported()
+        // History pruned up to now: the log's token is older than all that's left.
+        let pruner = ModelContext(mac.container)
+        let all = try pruner.fetchHistory(HistoryDescriptor<DefaultHistoryTransaction>())
+        let last = all.last!.token
+        var prune = HistoryDescriptor<DefaultHistoryTransaction>()
+        prune.predicate = #Predicate { $0.token <= last }
+        try pruner.deleteHistory(prune)
+        tick()
+        mac.store.setText("After pruning", for: mac.task(id)!)
+        mac.store.save()
+        check(mac.log.readHistory(mac.container).isEmpty, "A token history has pruned reads nothing, without failing")
+        let reread = SyncConflictLog(device: "Mac", isWatching: true, fileURL: mac.logURL,
+                                     store: SyncConflictLog.storeIdentity(of: mac.container))
+        check(reread.watchedTaskIDs == [id], "…keeps what it watches, and saves where it reads on from")
+        try makeConflict(mac: mac, phone: phone, id: id)
+        check(mac.log.conflicts.count == 1, "After an expired token, conflicts are found again")
+    }
+
+    /// A log saved for one store, opened for another (a restored library):
+    /// its token, edits and conflicts are let go.
+    @MainActor static func anotherStoreStartsAfresh(in folder: URL) throws {
+        let (mac, phone, id) = try pair(in: folder)
+        try makeConflict(mac: mac, phone: phone, id: id)
+        tick()
+        mac.store.setText("Watched", for: mac.task(id)!)
+        mac.store.save()
+        let same = SyncConflictLog(device: "Mac", isWatching: true, fileURL: mac.logURL,
+                                   store: SyncConflictLog.storeIdentity(of: mac.container))
+        check(same.conflicts.count == 1 && same.watchedTaskIDs == [id], "The same store keeps its log")
+        let restored = SyncConflictLog(device: "Mac", isWatching: true, fileURL: mac.logURL, store: UUID().uuidString)
+        check(restored.conflicts.isEmpty && restored.watchedTaskIDs.isEmpty,
+              "Another store (a restored library) starts with no conflicts or watched edits")
+        let again = SyncConflictLog(device: "Mac", isWatching: true, fileURL: mac.logURL, store: UUID().uuidString)
+        check(again.conflicts.isEmpty, "…and the reset is saved")
+        check(SyncConflictLog.storeIdentity(of: mac.container) != SyncConflictLog.storeIdentity(of: phone.container),
+              "Each store has its own identity")
+    }
+
+    /// An edit whose save fails isn't watched: it can't make a conflict.
+    @MainActor static func aFailedSaveIsNotWatched(in folder: URL) throws {
+        let (mac, phone, id) = try pair(in: folder)
+        tick()
+        mac.failsSaves = true
+        mac.store.setText("Never written", for: mac.task(id)!)
+        mac.store.save()
+        check(mac.store.persistenceError != nil, "The save failed")
+        check(mac.log.watchedTaskIDs.isEmpty, "A failed save watches nothing")
+        mac.failsSaves = false
+        mac.store.context.rollback()
+        tick()
+        phone.store.setText("iPhone's words", for: phone.task(id)!)
+        phone.store.save()
+        tick()
+        try sync(id, from: phone, to: mac)
+        check(mac.log.readHistory(mac.container).isEmpty, "…so an import after it isn't a conflict")
+        tick()
+        mac.store.setText("Written", for: mac.task(id)!)
+        mac.store.save()
+        check(mac.store.persistenceError == nil && mac.log.watchedTaskIDs == [id], "A save that's written is watched")
+    }
+
+    /// Keep both's copy is the task's: its steps, labels and source, made on
+    /// this device; the task keeps the version picked, the copy the other.
+    @MainActor static func keepBothCopiesStepsLabelsAndSource(in folder: URL) throws {
+        let (mac, phone, id) = try pair(in: folder)
+        let task = mac.task(id)!
+        let label = UUID()
+        task.labelIDs = [label]
+        task.sourceData = Data("{\"kind\":\"shareSheet\"}".utf8)
+        let step = Block(kind: .task, text: "A step", listID: task.listID, parentID: task.id, sortIndex: 1)
+        mac.store.context.insert(step)
+        mac.store.save()
+        mac.exported()
+        try makeConflict(mac: mac, phone: phone, id: id)
+        let conflict = mac.log.conflicts[0]
+        let inbox = mac.store.inboxList()!.id
+        let before = Set(mac.store.blocks(inList: inbox).map(\.id))
+        check(mac.log.settle(conflict.id, keeping: .remote, both: true, store: mac.store), "Keep both settles")
+        let made = mac.store.blocks(inList: inbox).filter { !before.contains($0.id) }
+        let copy = made.first { $0.parentID == nil }
+        check(copy?.text == "Mac's longer title" && copy?.note == "Mac's note", "The copy takes the other version")
+        check(copy?.labelIDs == [label] && copy?.sourceData == task.sourceData, "…keeps the task's labels and source")
+        check(made.contains { $0.parentID == copy?.id && $0.text == "A step" }, "…and its steps")
+        check(copy?.lastEditDevice == "Mac" && copy?.lastEditAt != nil, "A copy made here is stamped with this device")
+        check(mac.task(id)?.text == "iPhone's title", "The task keeps the version picked")
+    }
+
+    /// Keep both when the copy can't be made, or the choice can't be saved:
+    /// the conflict stays, with both versions, and says why.
+    @MainActor static func keepBothKeepsTheConflictWhenItCant(in folder: URL) throws {
+        let (mac, phone, id) = try pair(in: folder)
+        try makeConflict(mac: mac, phone: phone, id: id)
+        let conflict = mac.log.conflicts[0]
+        let task = mac.task(id)!
+        // No room for a copy after it: a sibling just after its place.
+        let neighbour = Block(kind: .task, text: "Neighbour", listID: task.listID, sortIndex: task.sortIndex.nextUp)
+        mac.store.context.insert(neighbour)
+        mac.store.save()
+        let count = mac.store.blocks(inList: task.listID!).count
+        check(!mac.log.settle(conflict.id, keeping: .remote, both: true, store: mac.store),
+              "Keep both reports that the copy couldn't be made")
+        check(mac.log.conflicts.count == 1 && mac.log.settleError != nil, "…keeps the conflict, with why")
+        check(mac.store.blocks(inList: task.listID!).count == count && mac.task(id)?.text == "iPhone's title",
+              "…and changes nothing")
+        // Room again, but the choice can't be saved.
+        neighbour.sortIndex = task.sortIndex + 10
+        mac.store.save()
+        mac.failsSaves = true
+        check(!mac.log.settle(conflict.id, keeping: .local, both: true, store: mac.store),
+              "Keep both reports a choice that couldn't be saved")
+        check(mac.log.conflicts.count == 1, "…and keeps the conflict, with this Mac's version")
+        mac.failsSaves = false
+        mac.store.context.rollback()
+        let reader = ModelContext(mac.container)
+        let saved = try reader.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })).first
+        check(saved?.text == "iPhone's title", "The task on disk still has the other version: neither is lost")
+    }
+
+    /// A deadline set differently on each device is a conflict too, and the
+    /// versions say "Due".
+    @MainActor static func aDeadlineClashIsAConflict(in folder: URL) throws {
+        let (mac, phone, id) = try pair(in: folder)
+        let day = Calendar.current.startOfDay(for: Date())
+        tick()
+        phone.task(id)!.deadline = day.addingTimeInterval(2 * 86_400)
+        phone.store.save()
+        tick()
+        mac.task(id)!.deadline = day.addingTimeInterval(4 * 86_400)
+        mac.store.save()
+        tick()
+        try syncDeadline(id, from: phone, to: mac)
+        let found = mac.log.readHistory(mac.container)
+        check(found.count == 1 && found[0].local.deadline == day.addingTimeInterval(4 * 86_400),
+              "A deadline written over is a conflict, with this Mac's deadline kept")
+        check(SyncConflictWords.day(found[0].local, now: Date()).contains("Due"), "The version says its deadline")
+    }
+
+    @MainActor static func syncDeadline(_ id: UUID, from: Device, to: Device) throws {
+        let importer = ModelContext(to.container)
+        importer.author = SyncConflictLog.importAuthor
+        let target = try importer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })).first!
+        target.deadline = from.task(id)!.deadline
+        target.lastEditDevice = from.task(id)!.lastEditDevice
+        target.lastEditAt = from.task(id)!.lastEditAt
+        try importer.save()
+        to.store.context.processPendingChanges()
     }
 
     @MainActor static func words() throws {

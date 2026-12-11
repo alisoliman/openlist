@@ -12,7 +12,15 @@ import OSLog
 @Observable
 @MainActor
 final class ICloudSyncMonitor {
-    var state: ICloudSyncState
+    var state: ICloudSyncState {
+        didSet { if state.isOffline != oldValue.isOffline { updateOffline() } }
+    }
+    /// Offline as the line shows it: going offline waits `offlineDelay`, so
+    /// a moment without the network doesn't flash it and announce it; coming
+    /// back is at once.
+    private(set) var showsOffline = false
+    @ObservationIgnored private var offlineTask: Task<Void, Never>?
+    @ObservationIgnored var offlineDelay: Duration = .milliseconds(1500)
     var pushRegistrationError: String?
     var startupWarning: String?
     @ObservationIgnored var onRemoteChange: (() -> Void)? {
@@ -21,6 +29,10 @@ final class ICloudSyncMonitor {
     /// Told when an export that started at the date given has gone through:
     /// every edit saved before then is in iCloud (`SyncConflictLog`).
     @ObservationIgnored var onExported: ((Date) -> Void)?
+    /// Told at once of a remote change or a finished import, without
+    /// `onRemoteChange`'s pause, so sync conflicts read history before an
+    /// export can follow.
+    @ObservationIgnored var onImported: (() -> Void)?
     #if DEBUG
     /// A review session's Offline (`OpenlistReviewOffline=1`), whose
     /// library never syncs.
@@ -35,7 +47,9 @@ final class ICloudSyncMonitor {
     private var accountChangedAt: Date?
     private let logger = Logger(subsystem: "solimanali.openlist", category: "iCloud")
 
-    init(unavailableReason: String?) {
+    /// `watchesNetwork` false leaves the network path to the caller, as the
+    /// checks do.
+    init(unavailableReason: String?, watchesNetwork: Bool = true) {
         state = ICloudSyncState(unavailableReason: unavailableReason)
         observers.append(NotificationCenter.default.addObserver(
             forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: .main
@@ -49,6 +63,7 @@ final class ICloudSyncMonitor {
             }
         })
         observe(.NSPersistentStoreRemoteChange) { monitor in
+            monitor.onImported?()
             monitor.scheduleRemoteRefresh()
         }
         observe(.CKAccountChanged) { monitor in
@@ -60,16 +75,32 @@ final class ICloudSyncMonitor {
             monitor.checkAccount()
             monitor.scheduleRemoteRefresh()
         }
-        watchNetwork()
+        if watchesNetwork { watchNetwork() }
     }
 
     /// Whether the quiet Offline line shows under the list: sync is on and
-    /// can't reach iCloud.
+    /// can't reach iCloud, for more than a moment.
     var isOffline: Bool {
         #if DEBUG
         if reviewOffline { return true }
         #endif
-        return state.isOffline
+        return showsOffline
+    }
+
+    private func updateOffline() {
+        guard state.isOffline else {
+            offlineTask?.cancel()
+            offlineTask = nil
+            if showsOffline { showsOffline = false }
+            return
+        }
+        guard !showsOffline, offlineTask == nil else { return }
+        offlineTask = Task { [weak self, offlineDelay] in
+            try? await Task.sleep(for: offlineDelay)
+            guard !Task.isCancelled, let self else { return }
+            offlineTask = nil
+            if state.isOffline { showsOffline = true }
+        }
     }
 
     /// Follows whether this device has a network path, while sync is on.
@@ -77,7 +108,9 @@ final class ICloudSyncMonitor {
         guard state.isEnabled else { return }
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
-            let reachable = path.status == .satisfied
+            // A connection made on demand (a VPN that dials when asked) is
+            // a path, not offline.
+            let reachable = path.status != .unsatisfied
             Task { @MainActor in
                 guard let self, self.state.isNetworkReachable != reachable else { return }
                 self.state.isNetworkReachable = reachable
@@ -98,6 +131,7 @@ final class ICloudSyncMonitor {
 
     isolated deinit {
         path?.cancel()
+        offlineTask?.cancel()
         refreshTask?.cancel()
         accountTask?.cancel()
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
@@ -122,6 +156,8 @@ final class ICloudSyncMonitor {
             do {
                 let status = try await CKContainer(identifier: ICloudConfiguration.containerIdentifier).accountStatus()
                 guard !Task.isCancelled, let self else { return }
+                // iCloud answered: with a path, it's reachable again.
+                state.networkRecovered()
                 switch status {
                 case .available: state.account = .available
                 case .noAccount: state.account = .signedOut
@@ -150,6 +186,7 @@ final class ICloudSyncMonitor {
         state.finish(event.operation, id: event.identifier, at: endDate, error: event.error, isTransient: event.isTransient,
                      isNetwork: event.isNetwork)
         if let error = event.error { logger.error("iCloud operation failed: \(error)") }
+        if event.operation == .download, event.error == nil { onImported?() }
         if event.operation == .upload, event.error == nil { onExported?(event.startDate) }
         if event.operation == .download, event.error == nil { scheduleRemoteRefresh() }
     }

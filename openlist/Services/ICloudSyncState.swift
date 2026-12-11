@@ -137,6 +137,14 @@ nonisolated struct ICloudSyncState {
         }
     }
 
+    /// The network is back and iCloud answered (the account check went
+    /// through): no longer offline, whether or not a transfer has gone
+    /// through yet.
+    mutating func networkRecovered() {
+        guard isNetworkReachable else { return }
+        networkFailing = false
+    }
+
     mutating func accountChanged() {
         account = .checking
         activeOperations = [:]

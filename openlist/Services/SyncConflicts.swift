@@ -18,13 +18,21 @@
 //  - History doesn't record exports. NSPersistentCloudKitContainer's export
 //    events do: once an export that started after a save finishes, the edit
 //    has gone up and an import after it is a later edit, not a conflict
-//    (`exported(startedAt:)`).
+//    (`exported(startedAt:container:)`, which reads the history first, so an
+//    import that landed before the export is still found).
+//  - A token history has pruned is refused; history from another store (a
+//    restored library) reads as nothing. The log resets on both, keyed by
+//    the store's identity.
+//  - What's compared is the title, the day (with its time, evening or
+//    Someday), the deadline and the note. The flag, labels and repeat
+//    aren't: two devices' changes to those still keep the last.
 //  - Neither history nor CloudKit says which device wrote a record, or
 //    when. Each save stamps the tasks it changes with this device's kind and
 //    the time (`Block.lastEditDevice`, `lastEditAt`), which sync carries, so
 //    the version that came in can say "iPhone · 09:41".
 //
 
+import CoreData
 import Foundation
 import Observation
 import SwiftData
@@ -41,6 +49,7 @@ nonisolated struct TaskVersion: Codable, Equatable, Sendable {
     var includesTime: Bool
     var somedayChosen: Bool
     var eveningChosen: Bool
+    var deadline: Date?
     /// "iPhone", "iPad" or "Mac"; nil when the version came from an
     /// Openlist that doesn't say.
     var device: String?
@@ -53,6 +62,7 @@ nonisolated struct TaskVersion: Codable, Equatable, Sendable {
         includesTime = block.includesTime
         somedayChosen = block.somedayChosen
         eveningChosen = block.eveningChosen
+        deadline = block.deadline
         self.device = device
         self.at = at
     }
@@ -63,10 +73,10 @@ nonisolated struct TaskVersion: Codable, Equatable, Sendable {
                  isSomeday: somedayChosen && dueDate == nil)
     }
 
-    /// Whether the title, day and note are the same as `other`'s, whoever
-    /// wrote them.
+    /// Whether the title, day, deadline and note are the same as `other`'s,
+    /// whoever wrote them.
     func sameContent(as other: TaskVersion) -> Bool {
-        title == other.title && note == other.note && when == other.when
+        title == other.title && note == other.note && when == other.when && deadline == other.deadline
     }
 
     /// Writes the title, day and note onto `block`, the title through the
@@ -79,6 +89,10 @@ nonisolated struct TaskVersion: Codable, Equatable, Sendable {
         }
         if block.when != when {
             block.when = when
+            block.touch()
+        }
+        if block.deadline != deadline {
+            block.deadline = deadline
             block.touch()
         }
     }
@@ -124,8 +138,8 @@ nonisolated enum SyncConflictWords {
     /// "Sat 12 · Evening", "Someday", "No date".
     static func day(_ version: TaskVersion, now: Date, calendar: Calendar = .current) -> String {
         let when = version.when
-        if when.isSomeday { return "Someday" }
-        guard let date = when.date else { return "No date" }
+        if when.isSomeday { return "Someday" + deadlineText(version, now: now, calendar: calendar) }
+        guard let date = when.date else { return "No date" + deadlineText(version, now: now, calendar: calendar) }
         let offset = TaskWhen.dayOffset(from: now, to: date, calendar: calendar)
         let formatter = DateFormatter()
         formatter.calendar = calendar
@@ -136,7 +150,13 @@ nonisolated enum SyncConflictWords {
         var text = formatter.string(from: date)
         if when.isEvening { text += " · Evening" }
         if when.includesTime { text += " · " + TaskWhen.clock(date, calendar: calendar) }
-        return text
+        return text + deadlineText(version, now: now, calendar: calendar)
+    }
+
+    /// " · Due Sun 13" after the day, when the version has a deadline.
+    private static func deadlineText(_ version: TaskVersion, now: Date, calendar: Calendar) -> String {
+        guard let deadline = version.deadline else { return "" }
+        return " · " + TaskDeadline.label(deadline, now: now, calendar: calendar)
     }
 
     /// VoiceOver's words for a version.
@@ -164,6 +184,9 @@ final class SyncConflictLog {
         didSet { if offered != oldValue { picked = nil } }
     }
     var picked: SyncConflict.Side?
+    /// Why the last Keep both or Keep selected couldn't be done; the
+    /// conflict stays, with both versions.
+    var settleError: String?
 
     /// The author of NSPersistentCloudKitContainer's import transactions.
     nonisolated static let importAuthor = "NSCloudKitMirroringDelegate.import"
@@ -179,7 +202,12 @@ final class SyncConflictLog {
     /// over an edit, and there's nothing to watch.
     var isWatching: Bool
     @ObservationIgnored private var pending: [UUID: TaskVersion] = [:]
+    /// What the save under way would add to `pending`, once it's written.
+    @ObservationIgnored private var staged: [UUID: TaskVersion] = [:]
     @ObservationIgnored private var token: DefaultHistoryToken?
+    /// The store the token, the edits watched and the conflicts belong to
+    /// (its NSStoreUUID): another one, a restored library, starts afresh.
+    @ObservationIgnored private let store: String?
     /// Where history is read from the first time, before there's a token.
     @ObservationIgnored private var since: Date
     @ObservationIgnored private let fileURL: URL?
@@ -189,22 +217,41 @@ final class SyncConflictLog {
         var pending: [UUID: TaskVersion]
         var token: DefaultHistoryToken?
         var since: Date
+        var store: String?
     }
 
-    /// `fileURL` nil keeps everything in memory only.
+    /// `fileURL` nil keeps everything in memory only. `store` is the
+    /// library's store identity (`storeIdentity(of:)`): a file saved for
+    /// another is let go.
     init(device: String = SyncConflictLog.currentDevice, isWatching: Bool, fileURL: URL? = SyncConflictLog.defaultURL,
-         now: Date = .now) {
+         store: String? = nil, now: Date = .now) {
         self.device = device
         self.isWatching = isWatching
         self.fileURL = fileURL
-        since = now
+        self.store = store
+        since = Date()
         if let fileURL, let data = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
-            conflicts = saved.conflicts
-            pending = saved.pending
-            token = saved.token
-            since = saved.since
+            if store == nil || saved.store == store {
+                conflicts = saved.conflicts
+                pending = saved.pending
+                token = saved.token
+                since = saved.since
+            } else {
+                // Another store's history, edits and tasks: a restored or
+                // replaced library. Its token would read nothing here.
+                persist()
+            }
         }
         prune(now: now)
+    }
+
+    /// The store's identity, NSStoreUUID from its metadata, which its
+    /// history transactions carry too; nil for one in memory.
+    nonisolated static func storeIdentity(of container: ModelContainer) -> String? {
+        guard let url = container.configurations.first?.url, FileManager.default.fileExists(atPath: url.path),
+              let metadata = try? NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: url)
+        else { return nil }
+        return metadata[NSStoreUUIDKey] as? String
     }
 
     /// `SyncConflicts.json` beside this device's private store files, apart
@@ -230,12 +277,13 @@ final class SyncConflictLog {
 
     // MARK: Watching this device's edits
 
-    /// Before a save on this device: stamps each task whose title, day or
-    /// note it changes with this device and `now`, and, where the task
-    /// already existed, notes what it now says, for an import to be checked
-    /// against until it has gone up. Reads what's saved from a second
-    /// context, so it sees what the save changes.
+    /// Before a save on this device: stamps each task whose title, day,
+    /// deadline or note it changes with this device and `now`, and, where the
+    /// task already existed, stages what it now says, which `didCommit` keeps
+    /// to check imports against until it has gone up. Reads what's saved from
+    /// a second context, so it sees what the save changes.
     func willCommit(_ context: ModelContext, now: Date = Date()) {
+        staged = [:]
         let tasks = (context.insertedModelsArray + context.changedModelsArray)
             .compactMap { $0 as? Block }
             .filter { $0.isTask && !$0.isDeleted }
@@ -245,26 +293,38 @@ final class SyncConflictLog {
         reader.autosaveEnabled = false
         let saved = (try? reader.fetch(FetchDescriptor<Block>(predicate: #Predicate { ids.contains($0.id) }))) ?? []
         let savedByID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var noted = false
         for task in tasks {
             let version = TaskVersion(task, device: device, at: now)
             if let original = savedByID[task.id] {
                 guard !version.sameContent(as: TaskVersion(original, device: nil, at: now)) else { continue }
-                if isWatching {
-                    pending[task.id] = version
-                    noted = true
-                }
+                if isWatching { staged[task.id] = version }
             }
-            if task.lastEditDevice != device { task.lastEditDevice = device }
-            task.lastEditAt = now
+            stamp(task, at: now)
         }
-        if noted { persist() }
+    }
+
+    /// The save `willCommit` saw has been written, or failed: only a written
+    /// edit is watched, so a save that failed can't make a conflict later.
+    func didCommit(_ written: Bool) {
+        defer { staged = [:] }
+        guard written, !staged.isEmpty else { return }
+        pending.merge(staged) { _, new in new }
+        persist()
+    }
+
+    /// Marks `task` as changed on this device at `now`, as a copy made here is.
+    func stamp(_ task: Block, at now: Date = Date()) {
+        if task.lastEditDevice != device { task.lastEditDevice = device }
+        task.lastEditAt = now
     }
 
     /// An export that started at `start` has finished: every edit saved
     /// before it has gone up, so an import that writes over it later is a
-    /// later edit, not a conflict.
-    func exported(startedAt start: Date) {
+    /// later edit, not a conflict. History is read first: an import that
+    /// landed before this, its remote change not yet handled, may have
+    /// written over one of them.
+    func exported(startedAt start: Date, container: ModelContainer?) {
+        if let container, isWatching { readHistory(container) }
         let before = pending.count
         pending = pending.filter { $0.value.at > start }
         if pending.count != before { persist() }
@@ -288,7 +348,19 @@ final class SyncConflictLog {
             let since = since
             descriptor.predicate = #Predicate { $0.timestamp > since }
         }
-        guard let transactions = try? context.fetchHistory(descriptor), !transactions.isEmpty else { return [] }
+        let transactions: [DefaultHistoryTransaction]
+        do {
+            transactions = try context.fetchHistory(descriptor)
+        } catch {
+            // A token history has since pruned (historyTokenExpired), or
+            // history that can't be read: read on from now rather than
+            // never again. What was watched stays watched.
+            token = nil
+            since = Date()
+            persist()
+            return []
+        }
+        guard !transactions.isEmpty else { return [] }
         var found: [SyncConflict] = []
         for transaction in transactions {
             token = transaction.token
@@ -339,17 +411,31 @@ final class SyncConflictLog {
         }
         let before = TaskVersion(task, device: task.lastEditDevice, at: task.lastEditAt ?? .now)
         var copyID: UUID?
-        store.batch {
-            conflict.version(side).apply(to: task, store: store)
-            if both {
-                let copy = store.duplicateBlock(task)
-                if copy.id != task.id {
-                    conflict.version(side == .local ? .remote : .local).apply(to: copy, store: store)
-                    copyID = copy.id
-                }
+        // The copy first, which saves itself with its steps, labels and
+        // source: it holds the task as it is, so if anything after fails,
+        // neither version is lost, and the conflict stays.
+        if both {
+            do {
+                copyID = try store.copyBlock(task, mode: .duplicate)
+            } catch {
+                settleError = "The task couldn’t be copied, so both versions are kept here. \(error.localizedDescription)"
+                return false
             }
         }
-        guard store.persistenceError == nil else { return false }
+        let copy = copyID.flatMap { store.block(id: $0) }
+        guard copyID == nil || copy != nil else {
+            settleError = "The copy couldn’t be found, so both versions are kept here."
+            return false
+        }
+        store.batch {
+            conflict.version(side).apply(to: task, store: store)
+            if let copy { conflict.version(side == .local ? .remote : .local).apply(to: copy, store: store) }
+        }
+        guard store.persistenceError == nil else {
+            settleError = "Your choice couldn’t be saved, so both versions are kept here."
+            return false
+        }
+        settleError = nil
         drop(id)
         if let undoManager {
             undoManager.registerUndo(withTarget: self) { log in
@@ -415,7 +501,7 @@ final class SyncConflictLog {
 
     private func persist() {
         guard let fileURL else { return }
-        let saved = Saved(conflicts: conflicts, pending: pending, token: token, since: since)
+        let saved = Saved(conflicts: conflicts, pending: pending, token: token, since: since, store: store)
         guard let data = try? JSONEncoder().encode(saved) else { return }
         try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: fileURL, options: .atomic)

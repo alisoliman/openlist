@@ -108,10 +108,17 @@ final class AppEnvironment {
         }
         calendar = CalendarCoordinator(store: store, externalCalendars: Self.reviewMeetings(), presence: Self.reviewPresence())
         mcp = MCPIntegration(store: store, settings: settings)
-        let conflicts = SyncConflictLog(isWatching: sync.state.isEnabled)
+        let container = context.container
+        let conflicts = SyncConflictLog(isWatching: sync.state.isEnabled, store: SyncConflictLog.storeIdentity(of: container))
         syncConflicts = conflicts
         store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
-        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0) }
+        store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
+        store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
+        sync.onImported = { [weak conflicts] in
+            guard let conflicts, conflicts.isWatching else { return }
+            conflicts.readHistory(container)
+        }
         mcp.calendar = MCPCalendarBridge(calendar: calendar, settings: settings)
         navigator = Navigator(defaults: ReviewSession.defaults)
         reminderNavigation = ReminderNavigation(navigator: navigator)
@@ -453,6 +460,10 @@ final class AppEnvironment {
         case "meeting-summarising":
             workbench.go(.today)
             Self.later(1) { [workbench] in workbench.meeting.review(.summarising) }
+        case "meeting-denied":
+            // Record Meeting with the microphone off: Openlist can't hear you.
+            workbench.go(.today)
+            Self.later(1) { [workbench] in workbench.meeting.review(.microphoneOff) }
         case "new-list":
             // A list just made and named, with steps suggested for it from a
             // stand-in for the model, as PhoneDraft on the Mac.
@@ -737,8 +748,6 @@ final class AppEnvironment {
     private func refreshAfterRemoteChange() {
         guard hasBootstrapped else { return }
         store.context.processPendingChanges()
-        // An import that wrote over an edit made here keeps it as a conflict.
-        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         store.prepareForSync()
         // A synced Inbox from another Mac can win the merge and take over.
         navigator.inboxListID = store.inboxList()?.id

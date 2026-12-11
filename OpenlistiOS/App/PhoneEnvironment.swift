@@ -106,11 +106,19 @@ final class PhoneEnvironment {
         taskSwipes = TaskSwipePreferences(defaults: calendarDefaults)
         self.sync = sync
         // Kept on this device; the tests' environments keep theirs in memory.
+        let container = context.container
         let conflicts = SyncConflictLog(isWatching: sync.state.isEnabled,
-                                        fileURL: platform.installsProcessHooks ? SyncConflictLog.defaultURL : nil)
+                                        fileURL: platform.installsProcessHooks ? SyncConflictLog.defaultURL : nil,
+                                        store: SyncConflictLog.storeIdentity(of: container))
         syncConflicts = conflicts
         store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
-        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0) }
+        store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
+        store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
+        sync.onImported = { [weak conflicts] in
+            guard let conflicts, conflicts.isWatching else { return }
+            conflicts.readHistory(container)
+        }
         self.clock = clock
         self.libraryID = libraryID
         self.platform = platform
@@ -416,8 +424,6 @@ final class PhoneEnvironment {
         guard hasBootstrapped else { return }
         remoteChangeCount += 1
         store.context.processPendingChanges()
-        // An import that wrote over an edit made here keeps it as a conflict.
-        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         // An account change can empty the local mirror; only bootstrap makes
         // an Inbox, and it's a no-op while one exists.
         if store.inboxList() == nil || store.defaultSection() == nil { store.bootstrap() }
