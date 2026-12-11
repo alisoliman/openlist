@@ -291,6 +291,13 @@ them.
   A flag on a row without a deadline is drawn in the secondary ink (its
   button in the ink): no artboard draws one, and red stays for deadlines,
   the only red in a row (decided in select and drag's review, 2026-12-11).
+  The rest of priority went in the sweep (2026-12-11): a list's Sort by
+  Priority is Flagged first (flagged tasks, an old priority among them, on
+  top, the rest in their order; the stored value is the same, so a saved
+  Priority sort opens this way), the planner and a shared due date order by
+  the flag, the `!` token washes in the ink like the other tokens, and
+  "not urgent", "no rush" or "low priority" said by voice leave a task
+  unflagged.
 - **Source**: new `Block.sourceData` (`TaskSource`: kind — shareSheet, voice,
   quickCapture, safari/browser, linear, slack, mail, meeting, agent — plus
   optional title and URL). Shown as "Share sheet · 2 h ago" in Inbox, as a
