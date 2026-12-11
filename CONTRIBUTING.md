@@ -136,11 +136,13 @@ runs `OpenlistiOSUITests/CaptureGalleryUITests` (skipped unless
 disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
 variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calendar`,
 `tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
-`task:<title>`, `details` (MacTask's list with its task's details card open;
+`task:<title>`, `card:<title>` (its list with the task open into its card),
+`nested:<title>` (that list with a child list and an archived one made in it),
+`details` (MacTask's list with its task's details card open;
 `details:closed` with the card closed), `search:<query>`, `actions`,
 `new-task:[<row title>|]<typed>` for Today's new-task row under that row (at
 the top with none) with the words typed into it, "↵" or "⇧↵" at the end
-adding, `quick-add`,
+adding, `quick-add[:<typed>]`,
 `today-schedule`, `all-done[:last|hide-done|flagged]` for Today with every task on it done (or
 all but the last, to tick, or with Show Done Today off or only the flagged), `empty-list[:<name>]` for a list just made with
 nothing in it, `date:<task title>[|<typed>]` for the date panel open on a
@@ -163,12 +165,20 @@ or the Inbox card, and `meeting-recording`, `meeting-summarising` or `meeting-de
 microphone off) for the recording indicator; `OpenlistReviewMeetings` = `week` in the copy's
 Info.plist gives the Calendar a week of meetings and striped busy time, and
 `NO` no calendar, for "See your events next to your tasks"; the launch
-variable `OpenlistReviewOffline=1` shows the Offline line under the lists),
+variable `OpenlistReviewOffline=1` shows the Offline line under the lists, and
+`OpenlistReviewBrowserPage=Safari|<title>|<URL>` is the page ⌥ attaches to
+Quick capture, with no browser or Automation prompt),
 so it needs Screen Recording but no keystrokes or Accessibility. To record
 motion, `OpenlistReviewScript` plays steps into the same review copy, such as
 `wait 5; key j; key d; key right; key 3; key cmd+z`, `click 89,181`,
+`move x,y`, `hold x,y` (a click held a third of a second), `type <words>` (a
+key at a time), `quick <words>` (Quick capture's panel, typed into),
 `hover <task title>`, `toggle <task title>`, `open <task title>` and `close` for its
-details card, `key space`, `zoom <hour height>`
+details card, `detach <task title>` for its task window, `window <task title>`
+(`window main` back) to send what follows to that window, `undo` and `redo`
+as Edit ▸ Undo sends them, `undo-state` for each window's Undo and Redo
+written to `openlist-undo-state.txt` in the app's temporary folder,
+`closewindow`, `key space`, `zoom <hour height>`
 for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
 over the Calendar (`drop off` ends it), `voice stop|add|esc|undo|window`, `voice hover <row>`
 and `voice drop <row>` for the voice card, `pane <name>` for a Settings pane,
@@ -303,10 +313,15 @@ screenshots (`xcrun simctl launch` passes them as `SIMCTL_CHILD_<name>`):
 | Variable | Effect |
 |---|---|
 | `OpenlistFixtureNow` | Pins the app's clock (`AppClock`) to an ISO 8601 moment; `2026-09-23T10:40:00` is the mockups' |
-| `OpenlistOpenRoute` | Opens a screen at launch: `today`, `timeline`, `inbox`, `lists`, `work`, `settings`, `trash`, `capture`, `voice` (Capture, listening), `working`, `triage`, `triage:undated` (its No date pass), `welcome` (First launch, over the fixture), `all-done[:last]` (Today with its tasks done, or all but the last), `activity`, `find:#travel`, `list:<title>`, `task:<title>`, `conflict` (Today offering "Changed on two devices") |
+| `OpenlistOpenRoute` | Opens a screen at launch: `today`, `calendar`, `timeline` (the Calendar's hours), `inbox`, `lists`, `settings`, `trash`, `capture`, `voice` (Capture, listening), `working`, `triage`, `triage:undated` (its No date pass), `welcome` (First launch, over the fixture), `all-done[:last]` (Today with its tasks done, or all but the last), `activity`, `find:#travel`, `list:<title>`, `task:<title>`, `conflict` (Today offering "Changed on two devices") |
 | `OpenlistReviewOffline` | `1` shows the Offline line under the lists, as when sync can't reach the network |
 | `OpenlistMicrophone` | `off` stands in for a microphone turned down: Voice shows "Openlist can't hear you" |
 | `OpenlistShowTray` | Shows its text in the tray, with Undo |
+| `OpenlistTraysStay=1` | Keeps the tray's messages up until they're dismissed, for screenshots |
+| `OpenlistMorning=1` | Lets the morning card (`PhoneMorning`) greet a review session, which it otherwise never does (also `-OpenlistMorning 1`) |
+| `OpenlistBusyDay=1` | Adds nine more meetings, 08:00 to 18:30, for Today's folded events |
+| `OpenlistStepSuggestions` | Suggested steps, `\|`-separated (`_` for a space), standing in for Apple Intelligence (also a launch argument) |
+| `OpenlistDocumentFixture=1`, `OpenlistInboxHierarchyFixture=1` | Add to a first launch's fixture two list documents with headings, notes and subtasks, or subtasks under an Inbox capture |
 | `OpenlistReviewMeetings` | The review calendar: `NO` leaves no calendar connected, `none` gives a connected calendar with nothing on it; otherwise the fixture's meetings |
 | `OpenlistCaptureText` | Types its text into the Capture sheet |
 | `OpenlistVoiceRecording` | A recording's path, which voice capture listens to in place of the microphone (the Mac's Dev and Debug builds too) |
@@ -325,11 +340,11 @@ time from `env.clock`, never `.now`.
 
 Screens read the library from `\.phoneLibrary`, the Mac's `NextLibrary` built
 once a render from the root's queries (`App/PhoneLibrary.swift`), and word rows
-through `PhoneTaskRow`. What's worked on now (Today's Now card, Working, the
+through `PhoneTaskRow`. What's worked on now (Today's Up next, Working, the
 timeline's working block and the Live Activity) is `PhoneWork`, read from the
 calendar coordinator. The rest of the day's schedule, what's on now and next,
 meetings included, comes from the Mac's `TodaySchedule` through
-`Features/Today/PhoneSchedule.swift`, which Today's Now card and the
+`Features/Today/PhoneSchedule.swift`, which Today's Up next and the
 Timeline both read. The widget extension draws Today, Inbox and Up next from
 the published snapshot with the Mac widgets' model, and the work Live Activity
 from `SharediOS/WorkActivity.swift`, which the app starts, updates and ends

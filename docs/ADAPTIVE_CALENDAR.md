@@ -61,16 +61,15 @@ fits each into the next free slot, as **Find a Slot** does. Planning shows on th
 schedule as it lands. Before Openlist may read the calendar, the schedule shows
 **See your events next to your tasks** instead (below).
 
-On a wide window the schedule is a column beside the task groups. On a narrow
-window it folds to its now and next lines above the groups, and **Schedule**
-unfolds the day's hours. `TodaySchedule` (in `openlist/Views`) picks the day, now and
-next out of `CalendarCoordinator.visibleBlocks` and the calendars' busy time; it
-never plans.
+The schedule slides in from the right as a column beside the tasks with
+View ▸ **Show Schedule** (⌥⌘S), and out again with Hide Schedule. `TodaySchedule`
+(in `openlist/Views`) picks the day, now and next out of
+`CalendarCoordinator.visibleBlocks` and the calendars' busy time; it never plans.
 
-On the iPhone, **Today** puts what's on now and next in a card above the tasks.
-Its chevron folds the card to one line, what's on now or next and when, or that
-nothing is, and a tap on that line opens it again. The card stays folded across
-launches.
+On the iPhone, as on the Mac, **Today** shows the day's events above the tasks
+and **Up next** under them: the work in hand ("Now · 50 min left", "Paused · …"),
+else the day's next planned session ("Next · 14:00 · 90 min"), with ▶ to focus
+on it.
 
 ## Available hours and meetings
 
