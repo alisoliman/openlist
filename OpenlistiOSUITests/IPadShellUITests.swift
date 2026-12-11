@@ -382,7 +382,12 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.list")
         let passports = app.buttons["Renew passports"]
         XCTAssertTrue(passports.waitForExistence(timeout: 5))
-        passports.press(forDuration: 1.2, thenDragTo: sidebar("today", in: app))
+        // Begin moving before a long hold opens the row's context menu,
+        // and pause over the destination so the drop target can engage.
+        passports.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.65,
+                   thenDragTo: sidebar("today", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                   withVelocity: .slow, thenHoldForDuration: 0.4)
         let today = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "“Renew passports” due today")).firstMatch
         XCTAssertTrue(today.waitForExistence(timeout: 8), "Dropped on Today, it's planned for today")
@@ -396,7 +401,9 @@ final class IPadShellUITests: XCTestCase {
         // Today's, far enough up that the held row lifts out of its menu,
         // and clear of the page's foot, where a drag scrolls the page.
         let day = app.descendants(matching: .any).matching(identifier: "calendar.day.0").firstMatch
-        ryokan.press(forDuration: 1.2, thenDragTo: day)
+        ryokan.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.65, thenDragTo: day.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                   withVelocity: .slow, thenHoldForDuration: 0.4)
         let dated = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "“Book the ryokan” due today")).firstMatch
         XCTAssertTrue(dated.waitForExistence(timeout: 8), "Dropped on a day, it's dated that day")
