@@ -41,7 +41,7 @@ rows selected alongside it.
 
 `Next/Workbench.swift` owns the row selection, focus and visible row order, a
 document's task lines included, and `RowSelectionClick` in
-`Model/BlockSelection.swift` what a ⌘- or ⇧-click does to it;
+`Next/NextRowSelection.swift` what a ⌘- or ⇧-click does to it;
 `Next/NextBars.swift` draws the select bar, `Next/NextRow.swift` the rows and
 the lifted card (`NXDragCard`), `Next/NextDocument.swift` a document line's
 clicks and grip, and `Next/NextCalendar.swift` a day taking dropped rows. `Model/BlockSelection.swift`, through
