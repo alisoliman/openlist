@@ -230,6 +230,7 @@
 				"Services/Store+When.swift",
 				Services/Store.swift,
 				Services/StoreLocation.swift,
+				Services/SyncConflicts.swift,
 				Services/SyncedTextDraft.swift,
 				Services/TaskIntents.swift,
 				Services/TaskQuery.swift,

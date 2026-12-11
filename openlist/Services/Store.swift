@@ -111,6 +111,10 @@ final class Store {
     /// Called after every successful save, so downstream caches — currently the
     /// widget snapshot — can refresh themselves.
     var onDidSave: (() -> Void)?
+    /// Called with the context just before each save writes it, while it
+    /// still holds what the save changes: sync conflicts note the edits
+    /// made here (`SyncConflictLog.willCommit`).
+    @ObservationIgnored var willCommit: ((ModelContext) -> Void)?
 
     init(context: ModelContext, commitContext: @escaping (ModelContext) throws -> Void = { try $0.save() }) {
         self.context = context
@@ -486,6 +490,7 @@ final class Store {
             // After staging, which holds what the lines saved last.
             let events = staged + endedLineActivity()
             for event in events { context.insert(event) }
+            willCommit?(context)
             do {
                 try commitContext(context)
             } catch {
