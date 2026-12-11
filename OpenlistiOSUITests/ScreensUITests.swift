@@ -84,7 +84,7 @@ final class ScreensUITests: XCTestCase {
             app.waitForScreenToClose("screen.working")
             app.waitForScreen("screen.today")
         }
-        XCTAssertTrue(app.staticTexts["All done for today."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["All done"].waitForExistence(timeout: 15))
         snap(app, "today-clear")
         app.dock("calendar").tap()
         app.waitForScreen("screen.calendar")
@@ -668,12 +668,12 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.lists", timeout: 20)
         snap(app, "lists")
         app.buttons["lists.new"].tap()
-        let name = app.alerts.textFields.firstMatch
+        let name = app.textFields["newList.name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         app.type("Garden", into: name)
-        app.alerts.buttons["Create"].tap()
+        app.buttons["newList.create"].tap()
         app.waitForScreen("screen.list")
-        XCTAssertTrue(app.staticTexts["Nothing here yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["list.newTask"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.dock("capture").label, "New task in Garden")
     }
 

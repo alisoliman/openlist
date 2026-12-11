@@ -115,10 +115,10 @@ private struct NXDocumentLines: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            // An empty document's first line, where "#" makes a heading and
-            // "/" turns it into anything; new tasks open in place (⌘N).
+            // An empty list (PhoneEmptyList, in the Mac's words): where its
+            // first task goes, which opens the new-task row there (⌘N).
             if rows.isEmpty && !tasksOnly && newTask == nil {
-                NXDocumentStartRow { editor.appendTask() }
+                NXEmptyListStart(archived: list.isEffectivelyArchived) { workbench.newTask() }
             }
         }
         .padding(.top, 24)
@@ -1294,38 +1294,68 @@ private struct NXPopIn: ViewModifier {
     }
 }
 
-// MARK: - Add row and hints
+// MARK: - An empty list
 
-/// An empty document's first line: the + and "Start typing — # for a
-/// heading, / to turn a line into anything"; a click starts it.
-private struct NXDocumentStartRow: View {
+/// An empty list, as PhoneEmptyList draws it in the Mac's words: a dashed
+/// ring and "New task" in the tertiary grey where the first task goes, a
+/// click opening the new-task row there; and under it, "Nothing here yet. /
+/// Press Space or ⌘N, or say it." Archived, only the words.
+private struct NXEmptyListStart: View {
+    var archived = false
     let action: () -> Void
-    private let text = "Start typing — # for a heading, / to turn a line into anything"
+    @Environment(\.nextStyle) private var style
+    /// Steps suggested for the list are on offer above, which say what's
+    /// here instead of the words.
+    @Environment(\.nxStepsOffered) private var stepsOffered
     @State private var hovering = false
+    @State private var shown = false
+
+    /// What the page says under the row.
+    static let message = "Nothing here yet.\nPress Space or ⌘N, or say it."
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "plus")
-                .font(.system(size: NXGlyph.row, weight: .medium))
-                .frame(width: 18)
-            Text(text).font(.system(size: NXType.row))
-            Spacer(minLength: 0)
+        VStack(spacing: 0) {
+            if !archived {
+                Button(action: action) {
+                    HStack(spacing: 12) {
+                        Circle()
+                            .strokeBorder(NX.textTertiary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                            .frame(width: 18, height: 18)
+                        Text("New task").font(.system(size: NXType.row))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(hovering ? NX.textSecondary : NX.textTertiary)
+                    .frame(height: NXListRowMetrics.row)
+                    .padding(.horizontal, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(NXPressable(.well(10)))
+                .onHover { hovering = $0 }
+                .animation(NXMotion.hover, value: hovering)
+                .help("New task  ⌘N")
+                .accessibilityLabel("New task")
+                .accessibilityHint("Opens a new task row here. Space or Command-N.")
+                .padding(.top, 2)
+            }
+            if !stepsOffered {
+                Text(archived ? "Nothing here yet." : Self.message)
+                    .font(.system(size: NXType.row))
+                    .foregroundStyle(NX.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, archived ? 40 : 120)
+            }
         }
-        .foregroundStyle(hovering ? NX.textSecondary : NX.textTertiary)
-        .frame(height: NXListRowMetrics.row)
-        .padding(.horizontal, 10)
-        .background(hovering ? NX.hoverWell : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .animation(NXMotion.hover, value: hovering)
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture(perform: action)
-        .pointerStyle(.horizontalText)
-        .padding(.top, 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { action() }
+        .opacity(shown ? 1 : 0)
+        .offset(y: shown || !style.slides ? 0 : 6)
+        .onAppear { withAnimation(NXMotion.panel(style)) { shown = true } }
     }
+}
+
+extension EnvironmentValues {
+    /// Steps are on offer for the list on show (`NXStepOfferCard`).
+    @Entry var nxStepsOffered = false
 }
 
 extension NX {
