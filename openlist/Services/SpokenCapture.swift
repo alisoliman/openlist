@@ -134,11 +134,13 @@ enum SpokenCapture {
             includesTime: schedule?.includesTime ?? false,
             recurrence: schedule?.recurrence,
             labels: labels,
-            priority: cues.priority ?? parse.priority ?? .none,
+            // Only urgency flags it (`flags`): "not urgent", "no rush" or a
+            // low priority leave the title, and the task unflagged.
+            priority: SpokenCapture.flags(cues.priority) ? .high : parse.isFlagged ? parse.priority ?? .none : .none,
             estimateMinutes: cues.estimateMinutes ?? parse.estimateMinutes ?? 0,
             isSomeday: schedule?.isSomeday ?? false,
             isEvening: schedule?.isEvening ?? false,
-            isFlagged: cues.priority != nil || parse.isFlagged,
+            isFlagged: SpokenCapture.flags(cues.priority) || parse.isFlagged,
             deadline: deadline.map { Calendar.current.startOfDay(for: $0) },
             source: .voice)
         return SpokenTask(snapshot: snapshot, listID: cues.listID)
@@ -186,6 +188,12 @@ enum SpokenCapture {
 
     private static let predicate = #"(?:(?:it'?s|it\s+is|this\s+is|that'?s|make\s+it|mark\s+it(?:\s+as)?|flag\s+it(?:\s+as)?)\s+)"#
     private static let intensifier = #"(?:(?:very|really|super|extremely|quite)\s+)"#
+
+    /// Whether what was said about a task's urgency flags it: urgent,
+    /// important, a high priority. Openlist has one flag and no levels, so
+    /// "not urgent", "no rush" and a low or medium priority are only taken
+    /// out of the title.
+    static func flags(_ priority: TaskPriority?) -> Bool { priority == .high }
 
     /// Low first, so "not urgent" is low rather than urgent.
     private static let priorityPatterns: [(TaskPriority, String)] = [

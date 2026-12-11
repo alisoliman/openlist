@@ -31,6 +31,17 @@ func runSpokenCorrectionChecks() async throws {
     check(day(amendment("No, actually make that Friday at 3")?.schedule?.date)?.hour == 15,
           "A time said with the day is its time, an afternoon one as spoken times are")
     check(amendment("make it urgent")?.priority == .high, "“make it urgent” flags it")
+    // Said after a task, "not urgent" or "no rush" takes the flag away rather
+    // than raising it.
+    var urgent = SpokenTask(snapshot: CaptureSnapshot(title: "Call the plumber"), listID: nil)
+    urgent.snapshot.isFlagged = true
+    urgent.snapshot.priority = .high
+    for said in ["Actually, it's not urgent.", "Actually, no rush.", "make it low priority"] {
+        let unflagged = amendment(said).map { $0.applied(to: urgent) }
+        check(unflagged.map { !$0.snapshot.isFlagged && $0.snapshot.priority == .none } == true, "“\(said)” unflags it")
+    }
+    let plain = SpokenTask(snapshot: CaptureSnapshot(title: "Call the plumber"), listID: nil)
+    check(amendment("make it urgent").map { $0.applied(to: plain).snapshot.isFlagged } == true, "and “make it urgent” flags it")
     check(day(amendment("make that due Friday")?.deadline)?.day == 25 && amendment("make that due Friday")?.schedule == nil,
           "“make that due Friday” sets its deadline, not its day")
     for drop in ["Scratch that.", "delete that", "Oh, scratch that", "Delete the last one.", "Never mind."] {

@@ -34,9 +34,12 @@ struct SpokenAmendment: Equatable {
         }
         if let deadline { task.snapshot.deadline = calendar.startOfDay(for: deadline) }
         if let listID { task.listID = listID }
+        // "Make it urgent" flags it; "actually, not urgent" or "no rush"
+        // takes the flag away (`SpokenCapture.flags`).
         if let priority {
-            task.snapshot.priority = priority
-            task.snapshot.isFlagged = true
+            let flags = SpokenCapture.flags(priority)
+            task.snapshot.priority = flags ? .high : .none
+            task.snapshot.isFlagged = flags
         }
         for label in labels where !task.snapshot.labels.contains(label) { task.snapshot.labels.append(label) }
         if let estimateMinutes { task.snapshot.estimateMinutes = estimateMinutes }

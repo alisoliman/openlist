@@ -190,8 +190,8 @@ What's read from the words said:
   errands label". A second label after *and* counts when it's one of yours.
 - **Flag**: "high priority", "it's urgent", "important" on its own,
   "ASAP". There are no priority levels: "low priority", "not urgent" and "no
-  rush" are taken out of the title too, and are kept as a low priority,
-  which also reads as the flag.
+  rush" are taken out of the title too, and leave the task unflagged; said
+  after a task ("actually, not urgent"), they take its flag away.
 - **Estimate**: "it takes 15 minutes", "about 2 hours", "an hour and a half".
   "In 15 minutes" is when, not how long.
 - **Deadline**: "due Sunday the 28th of February", "it's due tomorrow", "the

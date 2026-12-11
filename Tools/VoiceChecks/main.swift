@@ -81,11 +81,28 @@ do {
           "“the 3rd of October”, a spoken “2:30” in the afternoon, priority and hours")
 
     let dentist = heard("Book the dentist next Tuesday. It's urgent.")
-    check(dentist.snapshot.title == "Book the dentist" && dentist.snapshot.priority == .high
-          && day(dentist.snapshot.date)?.weekday == 3 && dentist.snapshot.date! > now, "“It's urgent” is high priority")
+    check(dentist.snapshot.title == "Book the dentist" && dentist.snapshot.isFlagged && dentist.snapshot.priority == .high
+          && day(dentist.snapshot.date)?.weekday == 3 && dentist.snapshot.date! > now, "“It's urgent” flags it")
 
-    check(heard("Pick up the dry cleaning, low priority.").snapshot.priority == .low, "Low priority")
-    check(heard("Renew the passport, it's not urgent.").snapshot.priority == .low, "“Not urgent” is low, not urgent")
+    // One flag, no levels: only urgency flags a task. Saying it isn't urgent
+    // leaves the title and the task unflagged, and saves no priority, which
+    // an older library would read as the flag.
+    for (said, title) in [("Pick up the dry cleaning, low priority.", "Pick up the dry cleaning"),
+                          ("Renew the passport, it's not urgent.", "Renew the passport"),
+                          ("Water the herbs, no rush.", "Water the herbs"),
+                          ("Sort the receipts. It's not important.", "Sort the receipts")] {
+        let task = heard(said)
+        check(task.snapshot.title == title && !task.snapshot.isFlagged && task.snapshot.priority == .none,
+              "“\(said)” is said without the flag: \(task.snapshot.title), flagged \(task.snapshot.isFlagged)")
+    }
+    for said in ["Call the plumber, urgent.", "Call the plumber, it's urgent.", "Call the plumber, high priority.",
+                 "Call the plumber, it's important."] {
+        let task = heard(said)
+        check(task.snapshot.title == "Call the plumber" && task.snapshot.isFlagged, "“\(said)” flags it")
+    }
+    check(heard("Call the plumber, urgent.").chips(now: now).contains { $0.label == "Flagged" }
+          && !heard("Water the herbs, no rush.").chips(now: now).contains { $0.id == "priority" },
+          "the voice card's flag chip comes only with the flag")
     check(heard("Call the bank ASAP.").snapshot.title == "Call the bank" && heard("Call the bank ASAP.").snapshot.priority == .high,
           "ASAP is high priority")
     check(heard("Add call grandma to Family.").listID == family.id && heard("Add call grandma to Family.").snapshot.title == "Call grandma",
