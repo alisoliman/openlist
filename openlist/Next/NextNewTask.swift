@@ -433,12 +433,17 @@ extension Workbench {
         return next
     }
 
-    /// Say it instead (fn): the row closes, what's typed kept for ⌘N, for
-    /// the voice card (`AppEnvironment.presentVoiceCapture`) to listen.
-    func sayNewTask() -> Bool {
-        guard shownNewTask != nil else { return false }
+    /// Say it instead (fn): the row closes, what's typed kept for ⌘N, and
+    /// the voice card files what it hears where the row's task would go:
+    /// its list, today when the row's for today, and the label page's
+    /// label. The voice card has no other day or evening to give a task.
+    func sayNewTask() -> NXVoiceDraft.Destination? {
+        guard let row = shownNewTask else { return nil }
         closeNewTask()
-        return true
+        let place = row.place
+        return NXVoiceDraft.Destination(listID: place.listID ?? store.inboxList()?.id,
+                                        forToday: place.day.map { Calendar.current.isDateInToday($0) } ?? false,
+                                        labelID: place.labelID)
     }
 
     /// The date panel for the row's task: its day, or with `deadline` its
@@ -823,7 +828,7 @@ struct NXNewTaskCard: View {
             .accessibilityLabel(inNote ? "Back to the title" : draft.writesNote ? "Go to the note" : "Add a note")
             .accessibilityHint(inNote ? "Command-Up Arrow" : "Command-Down Arrow")
 
-            Button { if workbench.sayNewTask() { env.presentVoiceCapture() } } label: {
+            Button { if let destination = workbench.sayNewTask() { env.presentVoiceCapture(for: destination) } } label: {
                 Image(systemName: "mic").font(.system(size: NXGlyph.row))
             }
             .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: NX.textTertiary))

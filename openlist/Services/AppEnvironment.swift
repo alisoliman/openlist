@@ -603,11 +603,12 @@ final class AppEnvironment {
     }
 
     /// File ▸ New Tasks by Voice… (⌥⌘R): the voice card and pill over the
-    /// window, listening for tasks to file on the page on show, which Apple
+    /// window, listening for tasks to file on the page on show, or where
+    /// `destination` says (the new-task row's Say it instead), which Apple
     /// Intelligence reads into separate tasks where it can; again while
     /// listening, stops.
-    func presentVoiceCapture() {
-        VoicePanel.shared.startInWindow()
+    func presentVoiceCapture(for destination: NXVoiceDraft.Destination? = nil) {
+        VoicePanel.shared.startInWindow(destination: destination)
     }
 
     /// Opens an Openlist link, whether a widget sent it or someone put it in

@@ -90,10 +90,10 @@ final class VoicePanel: NSObject, NSWindowDelegate {
     /// ⌥⌘R and File ▸ New Tasks by Voice… (`AppEnvironment.presentVoiceCapture`),
     /// and a mic in the window: over the main window, filing into the page
     /// on show; again while listening, stops.
-    func startInWindow(source: VoiceListener.Source = .capture) {
+    func startInWindow(source: VoiceListener.Source = .capture, destination: NXVoiceDraft.Destination? = nil) {
         guard let env else { return }
-        start(.key("⌥⌘R"), destination: env.workbench.voiceDestination(), anchor: Self.mainWindow().map { .window($0) } ?? .screen,
-              source: source)
+        start(.key("⌥⌘R"), destination: destination ?? env.workbench.voiceDestination(),
+              anchor: Self.mainWindow().map { .window($0) } ?? .screen, source: source)
     }
 
     /// Openlist's own window (`WindowID.main`), never Settings or the
