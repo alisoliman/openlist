@@ -151,7 +151,19 @@ func runVoiceWorkbenchChecks() async throws {
     draft.start(shortcut, destination: toHome, source: .fixtureFailure(.microphoneDenied))
     await settle()
     check(draft.failure == .microphoneDenied && draft.isOpen && !draft.isListening, "a denied microphone says so on the card")
-    draft.discard()
+    check(draft.isMicrophoneOff, "a denied microphone is \"Openlist can't hear you\" in the card's place")
+    // Type instead: the typed field of where voice started, aimed the same way.
+    var typedInstead: [(NXVoiceDraft.Typing, NXVoiceDraft.Destination)] = []
+    let typesInstead = draft.onTypeInstead
+    draft.onTypeInstead = { typedInstead.append(($0, $1)) }
+    draft.typeInstead()
+    check(!draft.isOpen && typedInstead.count == 1 && typedInstead[0].0 == .quickCapture && typedInstead[0].1 == toHome,
+          "Type instead from another app closes the card and opens Quick capture for the same list")
+    draft.start(.key("⌥⌘R"), destination: toHome, typing: .window, source: .fixtureFailure(.microphoneDenied))
+    await settle()
+    draft.typeInstead()
+    check(typedInstead.count == 2 && typedInstead[1].0 == .window, "Type instead from the window opens its new-task row")
+    draft.onTypeInstead = typesInstead
 
     // Each row's chips: its day (Today from Today), its list unless it's
     // the Inbox, its red deadline, labels and the flag.

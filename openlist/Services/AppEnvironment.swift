@@ -28,6 +28,8 @@ final class AppEnvironment {
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
     let mcp: MCPIntegration
+    /// Edits another device's wrote over, and those not yet gone up to iCloud.
+    let syncConflicts: SyncConflictLog
     /// Open tasks in Spotlight and Siri, while Settings says so.
     @ObservationIgnored private(set) lazy var spotlight = SpotlightIndex(store: store, settings: settings)
     let workbench: Workbench
@@ -106,6 +108,10 @@ final class AppEnvironment {
         }
         calendar = CalendarCoordinator(store: store, externalCalendars: Self.reviewMeetings(), presence: Self.reviewPresence())
         mcp = MCPIntegration(store: store, settings: settings)
+        let conflicts = SyncConflictLog(isWatching: sync.state.isEnabled)
+        syncConflicts = conflicts
+        store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
+        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0) }
         mcp.calendar = MCPCalendarBridge(calendar: calendar, settings: settings)
         navigator = Navigator(defaults: ReviewSession.defaults)
         reminderNavigation = ReminderNavigation(navigator: navigator)
@@ -296,7 +302,8 @@ final class AppEnvironment {
     /// "date:<title>" (Today, with the date panel open on that task's row,
     /// "date:<title>|<typed>" with that typed into it) or
     /// "move:<title>|<typed>" (moved there, the toast up), or
-    /// "voice[:fn|shortcut|window|review|added|denied|settings]" (MacVoice).
+    /// "voice[:fn|shortcut|window|review|added|denied|settings]" (MacVoice),
+    /// or "conflict" (Today offering MacStates' sync conflict).
     private func openLaunchRoute(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
         let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
@@ -375,6 +382,10 @@ final class AppEnvironment {
         case "today-schedule":
             workbench.go(.today)
             workbench.showsTodaySchedule = true
+        case "conflict":
+            // "Changed on two devices" on Today, as MacStates draws it.
+            syncConflicts.addReviewConflict(store: store)
+            workbench.go(.today)
         case "agent-review":
             // Today with an agent's changes to review, as MacAgentReview: three
             // tasks added and one moved, two minutes ago.
@@ -645,6 +656,7 @@ final class AppEnvironment {
             if store.persistenceError == nil { settings.hasSeededSampleData = true }
         }
         store.refreshAllReminders()
+        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         // Review fixtures never reach the Mac's own Spotlight.
         if ReviewSession.identifier == nil { spotlight.start() }
         navigator.inboxListID = store.inboxList()?.id
@@ -723,6 +735,8 @@ final class AppEnvironment {
     private func refreshAfterRemoteChange() {
         guard hasBootstrapped else { return }
         store.context.processPendingChanges()
+        // An import that wrote over an edit made here keeps it as a conflict.
+        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         store.prepareForSync()
         // A synced Inbox from another Mac can win the merge and take over.
         navigator.inboxListID = store.inboxList()?.id

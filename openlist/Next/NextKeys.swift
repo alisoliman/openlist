@@ -155,6 +155,9 @@ final class NextKeyHandler {
             return true
         }
 
+        // "Changed on two devices" over the window takes its keys first.
+        if env.syncConflicts.offered != nil, !flags.contains(.command) { return NXConflictKeys.handle(key, env: env) }
+
         // The date panel takes its keys first: Esc closes it; with its type
         // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
         if let panel = workbench.datePanel, NXDatePanelAnchor.shows(panel.anchor, inTaskWindowOf: nil),

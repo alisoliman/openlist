@@ -79,7 +79,8 @@ enum ReviewScript {
                     if !argument.isEmpty { QuickCapturePanel.shared.reviewType(argument) }
                 case "voice":
                     // MacVoice's card: "voice stop", "voice add", "voice esc",
-                    // "voice undo", "voice hover <row>" (its ×, from 0) or
+                    // "voice undo", "voice type" (Type instead, with the
+                    // microphone off), "voice hover <row>" (its ×, from 0) or
                     // "voice drop <row>".
                     guard let draft = VoicePanel.shared.draft else { continue }
                     let words = argument.split(separator: " ").map(String.init)
@@ -93,6 +94,8 @@ enum ReviewScript {
                     case "drop": if let row { draft.drop(row) }
                     // ⌥⌘R's route, over Openlist's window whatever else is open.
                     case "window": env.presentVoiceCapture()
+                    // Openlist can't hear you's Type instead.
+                    case "type": draft.typeInstead()
                     default: break
                     }
                 case "pane":

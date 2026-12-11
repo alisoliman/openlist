@@ -189,6 +189,7 @@ struct NXSyncGlyph: View {
     var body: some View {
         let state = env.sync.state
         let (symbol, color, label): (String, Color, String) = {
+            if env.sync.isOffline { return ("icloud.slash", NX.textSecondary, "Offline") }
             guard state.isEnabled else { return ("icloud.slash", NX.textTertiary, "Local only") }
             if state.hasProblem { return ("exclamationmark.icloud", NX.textSecondary, state.title) }
             switch state.account {
@@ -204,7 +205,8 @@ struct NXSyncGlyph: View {
             Image(systemName: symbol).font(.system(size: NXGlyph.bar, weight: .regular))
         }
         .buttonStyle(NXIconButtonStyle(foreground: color))
-        .help(state.isEnabled ? "\(label) with iCloud" : "Local only: iCloud sync is off")
+        .help(env.sync.isOffline ? ICloudSyncState.offlineLine
+              : state.isEnabled ? "\(label) with iCloud" : "Local only: iCloud sync is off")
         .accessibilityLabel(label)
     }
 }

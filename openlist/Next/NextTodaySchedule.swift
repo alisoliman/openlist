@@ -56,7 +56,6 @@ private struct NXTodaySchedule: View {
     let toPlan: [UUID]
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
-    @State private var connecting = false
     /// The meeting under the pointer, and the one whose details show once
     /// the pointer has rested on it.
     @State private var hoveredID: String?
@@ -68,8 +67,7 @@ private struct NXTodaySchedule: View {
     var body: some View {
         let workbench = env.workbench
         let schedule = makeSchedule()
-        let external = env.calendar.externalCalendars
-        let connected = external.isFixture || external.isAuthorized
+        let connected = env.calendar.externalCalendars.access == .allowed
         let showsEarlier = workbench.collapsedGroups.contains(Self.earlierGroup)
         // From an hour before now, or from the start of what's under way.
         let start = schedule.hours(showsEarlier: false)
@@ -83,7 +81,7 @@ private struct NXTodaySchedule: View {
                     holds(schedule.holds)
                 }
                 if schedule.isEmpty {
-                    empty(connected: connected, unavailable: external.isConnected && !connected)
+                    empty(connected: connected)
                 } else {
                     NXScheduleSummary(schedule: schedule, now: now)
                         .padding(.top, 4)
@@ -106,8 +104,10 @@ private struct NXTodaySchedule: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if !schedule.isEmpty {
                         day
+                        // Sessions alone: meetings would show with them.
                         if !connected {
-                            connectLine(unavailable: external.isConnected)
+                            NXCalendarAllow(width: NXDay.column)
+                                .padding(.top, 28)
                         }
                     }
                     if !toPlan.isEmpty {
@@ -268,71 +268,19 @@ private struct NXTodaySchedule: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Nothing today: said quietly, with a light way to connect a calendar
-    /// when none is.
-    private func empty(connected: Bool, unavailable: Bool) -> some View {
-        emptyColumn(connected: connected, unavailable: unavailable)
-    }
-
-    private func emptyColumn(connected: Bool, unavailable: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+    /// Nothing today, said quietly; before the calendar is allowed, the
+    /// state that asks for it (MacStates' Calendar not allowed yet).
+    @ViewBuilder private func empty(connected: Bool) -> some View {
+        if connected {
             Text("Nothing scheduled today.")
                 .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textTertiary)
-            if !connected {
-                Text(unavailable ? "Openlist can’t read your calendars. Allow access in System Settings to see your meetings here."
-                                 : "Connect a calendar to see your meetings beside your tasks.")
-                    .font(.system(size: NXType.callout))
-                    .foregroundStyle(NX.textQuaternary)
-                    .fixedSize(horizontal: false, vertical: true)
-                connectButton(unavailable: unavailable)
-                    .padding(.top, 4)
-            }
+                .padding(.horizontal, 10)
+                .padding(.top, 4)
+        } else {
+            NXCalendarAllow(width: NXDay.column)
+                .padding(.top, 24)
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 4)
-    }
-
-    /// Under a schedule of sessions alone: meetings would show with them.
-    private func connectLine(unavailable: Bool) -> some View {
-        HStack(spacing: 8) {
-            Text(unavailable ? "Calendars unavailable." : "No calendar connected.")
-                .font(.system(size: NXType.callout))
-                .foregroundStyle(NX.textQuaternary)
-            connectButton(unavailable: unavailable)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 10)
-        .padding(.top, 12)
-    }
-
-    /// Connects the Mac's calendars as Settings › Planning does, or, once
-    /// access was turned down, opens Settings, where the reason shows.
-    private func connectButton(unavailable: Bool) -> some View {
-        Button {
-            if unavailable {
-                env.workbench.go(.settings)
-                return
-            }
-            connecting = true
-            Task {
-                let external = env.calendar.externalCalendars
-                await external.requestAccess()
-                env.calendar.refreshCalendars()
-                connecting = false
-                // Turned down: Settings says why and how to allow it.
-                if !external.isAuthorized { env.workbench.go(.settings) }
-            }
-        } label: {
-            Text(unavailable ? "Open Settings" : connecting ? "Connecting…" : "Connect Calendars")
-                .padding(.vertical, (NXType.caption - NX.lineHeight(NXType.caption)) / 2)
-        }
-        .font(.system(size: NXType.caption, weight: .semibold))
-        .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.09), rest: NX.ink(0.05), radius: 6,
-                                        padding: EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 8),
-                                        foreground: NX.textSecondary, hoverForeground: NX.ink))
-        .disabled(connecting)
-        .help(unavailable ? "Open Settings" : "Read your Mac’s calendars, so meetings show here and Plan works around them")
     }
 
     /// The earlier part of the day, folded away until asked for.

@@ -35,8 +35,18 @@ struct NextCalendarScreen: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         NXCalendarHeader(dates: dates, now: now)
-                        NXCalendarWeek(dates: dates, now: now)
-                            .padding(.top, 22)
+                        // Until Openlist may read the calendar, the state
+                        // that asks for it; allowed, the week.
+                        if env.calendar.externalCalendars.access == .allowed {
+                            NXCalendarWeek(dates: dates, now: now)
+                                .padding(.top, 22)
+                                .transition(.opacity)
+                        } else {
+                            NXCalendarAllow()
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 120)
+                                .transition(.opacity)
+                        }
                     }
                     .padding(.top, NXShellMetrics.pageTop + NXCalendarHeader.offset)
                     .padding(.leading, NXShellMetrics.pageSide)

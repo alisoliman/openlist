@@ -158,8 +158,12 @@ nonisolated enum SyncConflictWords {
 final class SyncConflictLog {
     /// Conflicts waiting to be settled, oldest first.
     private(set) var conflicts: [SyncConflict] = []
-    /// What the sheet is showing now, offered as Today or the task shows.
-    var offered: SyncConflict.ID?
+    /// What the sheet is showing now, offered as Today or the task shows,
+    /// and the version picked on it.
+    var offered: SyncConflict.ID? {
+        didSet { if offered != oldValue { picked = nil } }
+    }
+    var picked: SyncConflict.Side?
 
     /// The author of NSPersistentCloudKitContainer's import transactions.
     nonisolated static let importAuthor = "NSCloudKitMirroringDelegate.import"
@@ -366,6 +370,41 @@ final class SyncConflictLog {
         if offered == id { offered = nil }
         persist()
     }
+
+    #if DEBUG
+    /// A review session's conflict, as MacStates draws it: "Call the landlord
+    /// about the boiler", on Today at 10:00 as the iPhone left it at 09:41,
+    /// over this device's "…and the window" for tomorrow at 09:43. The task
+    /// is added to `listTitle`'s list (Inbox when there's none) if missing.
+    func addReviewConflict(store: Store, listTitle: String = "Home", now: Date = .now, calendar: Calendar = .current) {
+        let title = "Call the landlord about the boiler"
+        let kind = BlockKind.task.rawValue
+        let today = calendar.startOfDay(for: now)
+        func at(_ hour: Int, _ minute: Int) -> Date {
+            calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today) ?? now
+        }
+        let existing = (try? store.context.fetch(FetchDescriptor<Block>(
+            predicate: #Predicate { $0.kindRaw == kind && $0.text == title && $0.trashID == nil })))?.first
+        let task: Block
+        if let existing {
+            task = existing
+        } else {
+            let list = store.allLists().first { $0.displayTitle == listTitle } ?? store.inboxList()
+            guard let list else { return }
+            task = store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: list.id))
+        }
+        task.when = TaskWhen(date: at(10, 0), includesTime: true)
+        task.lastEditDevice = "iPhone"
+        task.lastEditAt = at(9, 41)
+        store.save()
+        var mine = TaskVersion(task, device: device, at: at(9, 43))
+        mine.title = title + " and the window"
+        mine.dueDate = calendar.date(byAdding: .day, value: 1, to: today)
+        mine.includesTime = false
+        add(SyncConflict(taskID: task.id, local: mine, remote: TaskVersion(task, device: "iPhone", at: at(9, 41)),
+                         detectedAt: now))
+    }
+    #endif
 
     // MARK: Keeping
 
