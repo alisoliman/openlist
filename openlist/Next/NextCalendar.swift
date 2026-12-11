@@ -241,6 +241,10 @@ private struct NXCalendarWeek: View {
                 ForEach(dates, id: \.self) { date in
                     NXDayHead(date: date, now: now, calendar: calendar)
                         .frame(minWidth: NXCal.minColumn, maxWidth: .infinity)
+                        .overlay { NXDayTargetRing(shown: isDayTarget(date, calendar: calendar)) }
+                        .onDrop(of: [NXCalendarDrag.type], delegate: NXDayHeadDrop(date: date, drag: drag, workbench: env.workbench,
+                                                                                    session: env.navigator.blockDragSessionID,
+                                                                                    calendar: calendar))
                 }
             }
             HStack(alignment: .top, spacing: 0) {
@@ -259,6 +263,7 @@ private struct NXCalendarWeek: View {
                                         blocks: blocksByDay[day] ?? [], events: eventsByDay[day] ?? [], anchors: anchors)
                                 .frame(minWidth: NXCal.minColumn, maxWidth: .infinity)
                                 .frame(height: height)
+                                .overlay { NXDayTargetRing(shown: isDayTarget(date, calendar: calendar), fills: true) }
                         }
                     }
                 }
@@ -287,10 +292,19 @@ private struct NXCalendarWeek: View {
             drag.target = NXCalendarDrag.Target(day: calendar.startOfDay(for: held.start), start: held.start,
                                                 end: held.start.addingTimeInterval(TimeInterval(minutes * 60)), isOpen: true)
         }
+        // Rows a review script holds over a day, as a drag from a list holds them.
+        .onChange(of: env.workbench.reviewLift?.day, initial: true) { _, day in
+            drag.dayTarget = day.map { calendar.startOfDay(for: $0) }
+        }
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Zoom in") { env.workbench.zoomCalendar(by: 1) }
         .accessibilityAction(named: "Zoom out") { env.workbench.zoomCalendar(by: -1) }
+    }
+
+    /// Rows dragged in from elsewhere are over this day.
+    private func isDayTarget(_ date: Date, calendar: Calendar) -> Bool {
+        drag.dayTarget.map { calendar.isDate($0, inSameDayAs: date) } ?? false
     }
 
     private func span(_ calendar: Calendar) -> DateInterval? {
@@ -1234,6 +1248,9 @@ private final class NXCalendarDrag {
     }
     /// A block is over Not planned yet.
     var unplanning = false
+    /// The day rows dragged from a list, Today or the Inbox are over
+    /// (MacDragSelect), outlined in the ink: dropped, they're planned for it.
+    var dayTarget: Date?
 
     func begin(_ source: Source) {
         self.source = source
@@ -1269,6 +1286,23 @@ private final class NXCalendarDrag {
         source = nil
         target = nil
         unplanning = false
+        dayTarget = nil
+    }
+
+    /// Rows dragged in from elsewhere, dropped on `day`: planned for it, as
+    /// one change with its Undo, once the payload proves they're this
+    /// library's own.
+    func planDay(_ info: DropInfo, day: Date, workbench: Workbench, session: UUID) -> Bool {
+        dayTarget = nil
+        guard let provider = info.itemProviders(for: [Self.type]).first else { return false }
+        provider.loadDataRepresentation(forTypeIdentifier: DragPayload.blockTypeIdentifier) { data, _ in
+            let value = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+            Task { @MainActor in
+                guard case let .blocks(ids) = DragPayload.blockDrop(value, session: session) else { return }
+                workbench.plan(ids, forDay: day)
+            }
+        }
+        return true
     }
 }
 
@@ -1316,20 +1350,28 @@ private struct NXDayDrop: DropDelegate {
     let session: UUID
     let calendar: Calendar
 
-    func validateDrop(info: DropInfo) -> Bool { drag.source != nil }
+    /// What the Calendar lifted lands at a time; rows dragged in from a
+    /// list, Today or the Inbox plan the whole day.
+    func validateDrop(info: DropInfo) -> Bool { drag.source != nil || info.hasItemsConforming(to: [NXCalendarDrag.type]) }
 
     func dropEntered(info: DropInfo) { aim(info) }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         aim(info)
+        if drag.source == nil { return DropProposal(operation: NXDayTarget.isOpen(date, calendar: calendar) ? .move : .forbidden) }
         return DropProposal(operation: drag.target?.isOpen == false ? .forbidden : .move)
     }
 
     func dropExited(info: DropInfo) {
         if isHere(drag.target) { drag.target = nil }
+        if drag.dayTarget.map({ calendar.isDate($0, inSameDayAs: date) }) == true { drag.dayTarget = nil }
     }
 
     func performDrop(info: DropInfo) -> Bool {
+        if drag.source == nil {
+            guard NXDayTarget.isOpen(date, calendar: calendar) else { drag.end(); return false }
+            return drag.planDay(info, day: calendar.startOfDay(for: date), workbench: workbench, session: session)
+        }
         guard let target = drag.target, isHere(target), target.isOpen else {
             drag.end()
             return false
@@ -1342,7 +1384,11 @@ private struct NXDayDrop: DropDelegate {
     }
 
     private func aim(_ info: DropInfo) {
-        guard let source = drag.source else { return }
+        guard let source = drag.source else {
+            let day = calendar.startOfDay(for: date)
+            if drag.dayTarget != day { drag.dayTarget = NXDayTarget.isOpen(date, calendar: calendar) ? day : nil }
+            return
+        }
         let day = calendar.startOfDay(for: date)
         let minute = CalendarOverlapLayout.dropMinute(y: Double(info.location.y), hourHeight: Double(hourHeight), hours: range,
                                                       grab: source.grab, duration: source.minutes)
@@ -1351,6 +1397,64 @@ private struct NXDayDrop: DropDelegate {
                                            isOpen: start >= .now)
         if drag.unplanning { drag.unplanning = false }
         if drag.target != target { drag.target = target }
+    }
+}
+
+/// The drop target round a day rows dragged in would be planned for: 1.5pt
+/// of ink, radius 9, as a list in the sidebar is outlined (MacDragSelect).
+private struct NXDayTargetRing: View {
+    @Environment(\.nextStyle) private var style
+    let shown: Bool
+    /// Its column, which also takes the raised wash.
+    var fills = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        ZStack {
+            if fills { shape.fill(NX.rowRaised.opacity(0.5)) }
+            shape.strokeBorder(NX.ink, lineWidth: 1.5)
+        }
+        .padding(2)
+        .opacity(shown ? 1 : 0)
+        .animation(NXMotion.hover, value: shown)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A day rows can be planned for: today or later.
+enum NXDayTarget {
+    static func isOpen(_ date: Date, calendar: Calendar, now: Date = .now) -> Bool {
+        calendar.startOfDay(for: date) >= calendar.startOfDay(for: now)
+    }
+}
+
+/// A day's head taking rows dragged in from elsewhere, which plans them for
+/// the day, as its column does.
+private struct NXDayHeadDrop: DropDelegate {
+    let date: Date
+    let drag: NXCalendarDrag
+    let workbench: Workbench
+    let session: UUID
+    let calendar: Calendar
+
+    func validateDrop(info: DropInfo) -> Bool { drag.source == nil && info.hasItemsConforming(to: [NXCalendarDrag.type]) }
+
+    func dropEntered(info: DropInfo) {
+        drag.dayTarget = NXDayTarget.isOpen(date, calendar: calendar) ? calendar.startOfDay(for: date) : nil
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: NXDayTarget.isOpen(date, calendar: calendar) ? .move : .forbidden)
+    }
+
+    func dropExited(info: DropInfo) {
+        if drag.dayTarget.map({ calendar.isDate($0, inSameDayAs: date) }) == true { drag.dayTarget = nil }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard NXDayTarget.isOpen(date, calendar: calendar) else { drag.end(); return false }
+        return drag.planDay(info, day: calendar.startOfDay(for: date), workbench: workbench, session: session)
     }
 }
 

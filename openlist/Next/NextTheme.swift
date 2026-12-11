@@ -19,14 +19,15 @@ enum NX {
     static let paper = ground
     /// A card on the ground, and a sheet's or popover's background.
     static let card = dynamic(light: 0xFFFFFF, dark: 0x0E0F12, increasedLight: 0xFFFFFF, increasedDark: 0x16171B)
-    /// The inset sidebar card, white at 55% over the ground's lights.
-    static let sidebar = dynamicAlpha(light: (0xFFFFFF, 0.55), dark: (0xFFFFFF, 0.06),
+    /// The inset sidebar card, white at 55% over the ground's lights; white at
+    /// 5% on dark's black (MacTodayDark).
+    static let sidebar = dynamicAlpha(light: (0xFFFFFF, 0.55), dark: (0xFFFFFF, 0.05),
                                       increasedLight: (0xFFFFFF, 0.8), increasedDark: (0xFFFFFF, 0.1))
     static let surface = dynamic(light: 0xFFFFFF, dark: 0x1A1B1F, increasedLight: 0xFFFFFF, increasedDark: 0x222328)
     /// Hairlines: the ink at 7%, as the rows' rules.
     static let border = ink(0.07)
     static let ink = Color(nsColor: NXEditor.ink)
-    /// The toast and the selection bar: the ink's pill, a raised grey in dark mode.
+    /// The toast and the G hint: the ink's pill, a raised grey in dark mode.
     static let inverse = dynamic(light: 0x111214, dark: 0x2A2B30, increasedLight: 0x000000, increasedDark: 0x3A3B41)
     static let primaryButton = ink
     static let primaryButtonHover = dynamic(light: 0x2A2B30, dark: 0xD9DADF, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
@@ -50,6 +51,10 @@ enum NX {
     static let well = ink(0.05)
     static let hoverFill = ink(0.05)
     static let selectedFill = ink(0.075)
+    /// A selected row's well (MacDragSelect): grey whatever the accent, a
+    /// step past the pointer's hover well so the two never read as one.
+    static let selectedRow = dynamicAlpha(light: (0x111214, 0.10), dark: (0xFFFFFF, 0.12),
+                                          increasedLight: (0x111214, 0.18), increasedDark: (0xFFFFFF, 0.22))
     /// A chosen place in the sidebar, and a pressed well.
     static let chosenFill = ink(0.12)
     static let highlightFill = ink(0.065)
@@ -64,8 +69,8 @@ enum NX {
     static let textQuaternary = Color(nsColor: NXEditor.placeholderInk)
     /// Strong secondary words, #3A3C42.
     static let textStrong = dynamic(light: 0x3A3C42, dark: 0xD6D7DB, increasedLight: 0x1E1F23, increasedDark: 0xEDEEF1)
-    /// Icons in bars and on quiet buttons, #4A4C52.
-    static let icon = dynamic(light: 0x4A4C52, dark: 0xC4C6CC, increasedLight: 0x2A2C31, increasedDark: 0xE4E5E9)
+    /// Icons in bars and on quiet buttons, #4A4C52; #C9CBD1 in dark mode (MacTodayDark).
+    static let icon = dynamic(light: 0x4A4C52, dark: 0xC9CBD1, increasedLight: 0x2A2C31, increasedDark: 0xE4E5E9)
     static let openRing = dynamic(light: 0x9A9CA2, dark: 0x6B6E76, increasedLight: 0x5E6066, increasedDark: 0xA9ABB2)
     /// A day's busy dots in the date panel.
     static let busyDot = dynamic(light: 0xB4B6BB, dark: 0x55585F, increasedLight: 0x7D7F85, increasedDark: 0x8C8F96)

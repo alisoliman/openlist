@@ -40,6 +40,8 @@ check(TaskWhen.evening(of: at(2026, 9, 23)).label(now: wednesday) == "Tonight", 
 check(TaskWhen.day(at(2026, 9, 25), hour: 15).label(now: wednesday) == "Fri 25 · 15:00", "and a day with its time")
 check(TaskDeadline.label(at(2026, 9, 23), now: wednesday) == "Due today" && TaskDeadline.label(at(2026, 9, 25), now: wednesday) == "Due Fri",
       "a deadline's words")
+check(NXTodayRow.deadlineDay("Due today") == "Today" && NXTodayRow.deadlineDay("Due Fri") == "Fri"
+      && NXTodayRow.deadlineDay("Due 14 Dec") == "14 Dec", "Today's rows name only the day beside the flag: ⚑ Today (MacTodayDark)")
 
 // MARK: - The app
 
@@ -119,18 +121,36 @@ func model(hidesDone: Bool = false, flaggedOnly: Bool = false) -> NXTodayModel {
                              workbench: workbench, now: now, hidesDone: hidesDone, flaggedOnly: flaggedOnly)
 }
 var today = model()
-check(today.lines.map(\.task.displayTitle) == ["Late", "Due today", "Planned", "Done in place", "Done elsewhere"],
-      "one run in the list's order, done ones struck through where they were, what was done elsewhere after")
+check(today.lines.map(\.task.displayTitle) == ["Late", "Due today", "Planned"],
+      "one run in the list's order, of what's still to do")
+check(today.fold.map(\.task.displayTitle) == ["Done in place", "Done elsewhere"],
+      "what's done today goes into the Done today fold at the end, in the lists' order (MacTodayDark)")
+check(model(hidesDone: true).fold.isEmpty, "View ▸ Show Done Today off leaves the fold out")
 check(today.tonight.map(\.task.displayTitle) == ["Tonight"], "Tonight is its own quiet section")
 check(!today.lines.contains { [flagged.id, later.id].contains($0.task.id) }, "a flag or a later day doesn't put a task on Today")
 check(today.progress == (2, 6), "Today's progress counts what's done of everything it holds")
 check(NXTodayProgress.of(library().tasks, workbench: workbench, now: now) == (2, 6), "the sidebar's ring counts the same")
-check(model(hidesDone: true).lines.allSatisfy { !$0.task.isCompleted }, "View ▸ Show Done Today off leaves them out")
 check(today.doneToday.map(\.task.displayTitle) == ["Done in place", "Done elsewhere"]
       && model(hidesDone: true).doneToday.count == today.progress.done
       && model(flaggedOnly: true).doneToday.count == today.progress.done,
       "All done's Done today holds everything done today, whatever Show Done Today or the flagged filter leave out")
-check(today.rowIDs == (today.lines + today.tonight).map(\.id), "j and k walk the run, then Tonight")
+check(today.runIDs == (today.lines + today.tonight).map(\.id), "the run, then Tonight")
+check(today.drawnIDs(foldOpen: false, allDone: false) == today.runIDs, "j and k walk the run, then Tonight")
+check(today.drawnIDs(foldOpen: true, allDone: false) == (today.lines + today.tonight + today.fold).map(\.id),
+      "and the Done today fold while it's open, so its rows can be selected, ranged over and acted on")
+check(today.drawnIDs(foldOpen: false, allDone: true).isEmpty
+      && today.drawnIDs(foldOpen: true, allDone: true) == today.doneToday.map(\.id),
+      "all done, only the fold's rows, once it's open")
+// Grouped by list, the rows are walked as they're drawn: list by list, in
+// the groups' order (the sidebar's), whatever order the run had them in.
+let lateLine = today.lines.first { $0.id == late.id }!
+let otherLines = today.lines.filter { $0.id != late.id }
+let groups = [NXTodayListGroup(list: nil, lines: otherLines), NXTodayListGroup(list: home, lines: [lateLine])]
+let drawnGrouped: [UUID] = (otherLines + [lateLine] + today.tonight).map(\.id)
+check(today.drawnIDs(groups: groups, foldOpen: false, allDone: false) == drawnGrouped && drawnGrouped != today.runIDs,
+      "grouped by list, ⇧-click ranges over the rows as drawn, list by list, then Tonight, not in the run's order")
+check(today.drawnIDs(groups: groups, foldOpen: true, allDone: false) == drawnGrouped + today.fold.map(\.id),
+      "and the open fold after them")
 check(today.late == [late.id], "Task ▸ Move Late Tasks to Today moves the late ones")
 
 // MARK: - The flag
@@ -360,7 +380,7 @@ workbench.navigator.go(to: .today)
 workbench.routeDidChange()
 workbench.drawnLibrary = library()
 today = model()
-workbench.visibleIDs = today.rowIDs
+workbench.visibleIDs = today.runIDs
 let draft = workbench.newTaskDraft
 let friday = calendar.nextDate(after: day(0, from: now), matching: DateComponents(weekday: 6), matchingPolicy: .nextTime)!
 
@@ -398,7 +418,7 @@ draft.clear()
 
 // Under a focused row: its list, straight after it, for today.
 let rows = model()
-workbench.visibleIDs = rows.rowIDs
+workbench.visibleIDs = rows.runIDs
 let onToday = rows.lines.first { !$0.task.isCompleted && $0.task.listID == home.id && $0.depth == 0 }!.task
 workbench.focusID = onToday.id
 workbench.newTask()
@@ -435,14 +455,16 @@ workbench.closeNewTask()
 check(workbench.shownNewTask == nil && draft.captureText == "Half a thought", "and keeps what's written")
 workbench.newTask()
 check(draft.captureText == "Half a thought", "for the next ⌘N")
+workbench.todayShowsDone = true
 workbench.navigator.go(to: .lists)
 workbench.routeDidChange()
 check(workbench.newTaskRow == nil && draft.captureText == "Half a thought", "leaving the page closes the row, keeping it too")
+check(!workbench.todayShowsDone, "and folds Done today again, as a page's own fold would be")
 check(workbench.newTaskPlace() == nil, "Lists has no row to open: ⌘N there opens Quick capture")
 workbench.navigator.go(to: .today)
 workbench.routeDidChange()
 workbench.drawnLibrary = library()
-workbench.visibleIDs = model().rowIDs
+workbench.visibleIDs = model().runIDs
 draft.clear()
 
 // Flag (!), Deadline, the day the panel picks, Repeat and the note.
@@ -544,7 +566,7 @@ draft.clear()
 
 // ↵ from a daytime row with "tonight": the next row is Tonight's.
 workbench.drawnLibrary = library()
-workbench.visibleIDs = model().rowIDs
+workbench.visibleIDs = model().runIDs
 workbench.focusID = onToday.id
 workbench.newTask()
 draft.captureText = "Read a chapter tonight"
@@ -695,7 +717,7 @@ workbench.closeNewTask()
 // a task for tonight, and not after a task that went off the page.
 workbench.closeNewTask()
 workbench.drawnLibrary = library()
-workbench.visibleIDs = model().rowIDs
+workbench.visibleIDs = model().runIDs
 workbench.focusID = onToday.id
 workbench.newTask()
 check(workbench.addNewTasks(pasted: "Buy oat milk\nRead the paper tonight"), "two lines, the second for tonight")

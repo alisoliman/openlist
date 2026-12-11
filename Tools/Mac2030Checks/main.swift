@@ -1238,6 +1238,73 @@ NXFocus.Saved.write(NXFocus(taskID: lisbon.id, pomodoro: allRun), to: defaults)
 workbench.restoreFocus(from: workbench.savedFocus)
 check(workbench.focus == nil && workbench.savedFocus == nil, "kept Focus on a task that isn't the work is forgotten")
 
+// MARK: - Select and drag (MacDragSelect)
+
+workbench.dismissTray()
+let office = store.createList(title: "Office", icon: "🗂", accent: .blue, in: store.defaultSection())
+let lamp = task("Order a new desk lamp"), tickets = task("Expense the train tickets"), oldMonitor = task("Return the old monitor")
+let picked = [lamp.id, tickets.id, oldMonitor.id]
+workbench.visibleIDs = picked
+workbench.selection = []
+workbench.click(lamp.id, command: false, shift: false)
+check(workbench.focusID == lamp.id && workbench.selection.isEmpty && NXSelectionBar.selected(workbench).isEmpty,
+      "a click focuses a row, and no bar is up")
+workbench.click(tickets.id, command: true, shift: false)
+check(workbench.selection == [lamp.id, tickets.id] && NXSelectionBar.selected(workbench) == [lamp.id, tickets.id]
+      && NXSelectionBar.shows(workbench, navigator: workbench.navigator),
+      "⌘-clicking a second row selects it with the focused one, and the bar rises: 2 selected")
+workbench.click(oldMonitor.id, command: false, shift: true)
+check(NXSelectionBar.selected(workbench) == picked && workbench.targetIDs == picked && workbench.focusID == lamp.id,
+      "⇧-click extends to the run, the focus staying where it began")
+workbench.navigator.isCommandPaletteOpen = true
+check(!NXSelectionBar.shows(workbench, navigator: workbench.navigator), "the actions palette over it puts the bar away")
+workbench.navigator.isCommandPaletteOpen = false
+// L and the bar's Move: ⌘K, straight into Move to list….
+workbench.pickListToMove()
+check(workbench.navigator.isSearchOpen && workbench.commandOpensMove && workbench.selection.count == 3,
+      "Move opens ⌘K on Move to list…, the selection kept for it")
+workbench.navigator.isSearchOpen = false
+workbench.commandOpensMove = false
+// Dropped on a list in the sidebar: moved there, with Undo.
+workbench.separateUndoStep()
+workbench.move(NXSelectionBar.selected(workbench), to: office.id)
+check([lamp, tickets, oldMonitor].allSatisfy { $0.listID == office.id } && workbench.selection.isEmpty,
+      "dropped on a list, the rows move into it and the bar leaves")
+check(workbench.tray?.undoable == true, "with Undo in the tray")
+workbench.undoLast()
+spin(0.05)
+check([lamp, tickets, oldMonitor].allSatisfy { $0.listID == home.id }, "and Undo puts them back")
+// Dropped on a Calendar day: planned for it, a timed one keeping its time.
+workbench.dismissTray()
+let dropDay = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: .now))!
+store.setDueDate(calendar.date(bySettingHour: 9, minute: 30, second: 0, of: .now), includesTime: true, for: oldMonitor)
+workbench.selection = Set(picked)
+workbench.separateUndoStep()
+workbench.plan(picked, forDay: dropDay)
+check([lamp, tickets, oldMonitor].allSatisfy { $0.dueDate.map { calendar.isDate($0, inSameDayAs: dropDay) } == true }
+      && oldMonitor.includesTime && calendar.component(.hour, from: oldMonitor.dueDate!) == 9 && !lamp.includesTime,
+      "dropped on a Calendar day, they're planned for it, a timed one keeping its time")
+check(workbench.selection.isEmpty && workbench.tray?.undoable == true && workbench.tray?.text.hasPrefix("Moved to") == true,
+      "the bar leaves, and the toast says where, with Undo")
+workbench.undoLast()
+spin(0.05)
+check(lamp.dueDate == nil && tickets.dueDate == nil && oldMonitor.dueDate.map { calendar.isDateInToday($0) } == true
+      && oldMonitor.includesTime && calendar.component(.hour, from: oldMonitor.dueDate!) == 9
+      && calendar.component(.minute, from: oldMonitor.dueDate!) == 30,
+      "Undo takes the day back, the timed one to today at 09:30")
+check(NXDayTarget.isOpen(.now, calendar: calendar) && NXDayTarget.isOpen(dropDay, calendar: calendar)
+      && !NXDayTarget.isOpen(calendar.date(byAdding: .day, value: -1, to: .now)!, calendar: calendar),
+      "a day gone by takes no drop")
+// Flag and Delete act on the whole selection as one change.
+workbench.dismissTray()
+workbench.separateUndoStep()
+workbench.star(picked)
+check([lamp, tickets, oldMonitor].allSatisfy(\.isFlagged), "Flag flags them all")
+workbench.star(picked)
+check(![lamp, tickets, oldMonitor].contains(where: \.isFlagged), "and again unflags them")
+workbench.selection = []
+workbench.focusID = nil
+
 // MARK: - Icon & Colour
 
 // An older list's emoji is drawn as the ring: picking the ring again is no change.

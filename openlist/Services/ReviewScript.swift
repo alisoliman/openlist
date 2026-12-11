@@ -30,7 +30,15 @@
 //  <line>/<line>" (lines pasted into the open new-task row), "pastetext
 //  <line>/<line>" (lines pasted into the field being written, as Edit ▸
 //  Paste does, from a pasteboard of the script's own), "newtask
-//  date|deadline|say" (the open row's date panel, or its Say it instead)
+//  date|deadline|say" (the open row's date panel, or its Say it instead),
+//  "pick <title>", "select <title>" and "extend <title>" (a click, ⌘-click
+//  or ⇧-click on that task's row), "lift <x>,<y>[|<list title>|day:<n>]"
+//  (the selected or focused rows lifted as a drag lifts them, held at that
+//  point over the list or the day n days from today; "lift off" lets go),
+//  "land" (dropped where they're held), "bardate" (the select bar's
+//  Date, its panel rising from the bar), "donefold" (Today's Done today
+//  fold opened or closed), "rows-state" (the rows the page publishes,
+//  the selection and the focus, written to the session's temporary folder)
 //  and "menubar open|close|add|field|esc", "menubar type <words>" and
 //  "menubar state <label>" (MacMenuBar's panel: its New task focused,
 //  typed into and added, Esc pressed in it, and whether it's open noted in
@@ -40,6 +48,7 @@
 #if DEBUG
 import AppKit
 import SwiftData
+import SwiftUI
 
 @MainActor
 enum ReviewScript {
@@ -179,6 +188,19 @@ enum ReviewScript {
                     let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("openlist-undo-state.txt")
                     let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
                     try? (previous + lines.joined(separator: "\n") + "\n--\n").write(to: file, atomically: true, encoding: .utf8)
+                case "rows-state":
+                    // The rows the page publishes, the selection and the focus,
+                    // by title, into the session's temporary folder.
+                    let workbench = env.workbench
+                    let titles: @MainActor ([UUID]) -> String = { ids in
+                        ids.map { env.store.block(id: $0)?.displayTitle ?? "?" }.joined(separator: " | ")
+                    }
+                    let line = "route \(env.navigator.route)\nvisible \(titles(workbench.visibleIDs))\n"
+                        + "selected \(titles(workbench.selectedVisibleIDs)) (\(workbench.selection.count) in all)\n"
+                        + "focus \(titles(workbench.focusID.map { [$0] } ?? []))\n--\n"
+                    let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("openlist-rows-state.txt")
+                    let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+                    try? (previous + line).write(to: file, atomically: true, encoding: .utf8)
                 case "closewindow":
                     // The task window picked, or with none the main window.
                     (targetWindow ?? window)?.performClose(nil)
@@ -195,6 +217,29 @@ enum ReviewScript {
                         let manager = target?.undoManager
                         if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
                     }
+                case "pick", "select", "extend":
+                    // A click, ⌘-click or ⇧-click on the task's row.
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    if let task = tasks.first(where: { $0.trashID == nil }) {
+                        env.workbench.click(task.id, command: parts[0] == "select", shift: parts[0] == "extend")
+                    }
+                case "lift":
+                    lift(argument, env: env)
+                case "donefold":
+                    // Today's Done today fold opened or closed, as its button does.
+                    withAnimation(NXMotion.state(env.workbench.style)) { env.workbench.todayShowsDone.toggle() }
+                case "bardate":
+                    // The select bar's Date, as a click on it opens the panel
+                    // (a locked screen's window takes no first click).
+                    env.workbench.openSelectBarDatePanel(env.workbench.selectedVisibleIDs)
+                case "land":
+                    // Dropped where it's held: moved into the list, or planned for the day.
+                    guard let held = env.workbench.reviewLift else { continue }
+                    env.workbench.reviewLift = nil
+                    if let listID = held.listID { env.workbench.move(held.ids, to: listID) }
+                    else if let day = held.day { env.workbench.plan(held.ids, forDay: day) }
                 case "menubar":
                     // MacMenuBar's panel: "menubar open", "menubar close",
                     // "menubar field" (its New task takes the keyboard),
@@ -221,6 +266,31 @@ enum ReviewScript {
                 }
             }
         }
+    }
+
+    /// "<x>,<y>[|<list title>|day:<n>]": the selected rows, or the focused
+    /// one, held up at that point as a drag lifts them (or those already
+    /// held, moved there), over the list or the Calendar day n days from
+    /// today; "off" lets them go.
+    static func lift(_ spec: String, env: AppEnvironment) {
+        let workbench = env.workbench
+        let pieces = spec.split(separator: "|", maxSplits: 1).map(String.init)
+        let xy = (pieces.first ?? "").split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard xy.count == 2 else { workbench.reviewLift = nil; return }
+        // What's held stays held as it moves, onto another page too.
+        let ids = workbench.reviewLift?.ids
+            ?? (workbench.selectedVisibleIDs.isEmpty ? workbench.focusID.map { [$0] } ?? [] : workbench.selectedVisibleIDs)
+        guard !ids.isEmpty else { return }
+        var lift = Workbench.ReviewLift(ids: ids, point: CGPoint(x: xy[0], y: xy[1]))
+        if pieces.count > 1 {
+            let over = pieces[1]
+            if over.hasPrefix("day:"), let offset = Int(over.dropFirst(4)) {
+                lift.day = Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: .now))
+            } else {
+                lift.listID = env.store.allLists(includeArchived: false).first { $0.displayTitle == over }?.id
+            }
+        }
+        workbench.reviewLift = lift
     }
 
     /// "[<row title>|]<typed>": the page's new-task row under the row of the

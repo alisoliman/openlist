@@ -5,26 +5,18 @@
 
 import SwiftUI
 
-/// The dark floating bar that acts on a multi-selection.
+/// The select bar (MacDragSelect): a glass capsule at the foot of the page
+/// with "3 selected", whose count rolls, then Date (D), Move (L), Flag (!)
+/// and Delete (⌫), and esc, which clears the selection. It rises in on a
+/// spring as rows are selected and leaves as the selection clears
+/// (`NXBottomBars`).
 struct NXSelectionBar: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
 
-    /// How much of each button fits, e.g. beside the details card in a narrow window.
-    private enum Fit { case titles, icons }
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            bar(.titles)
-            bar(.icons)
-        }
-        .foregroundStyle(.white)
-        .padding(6)
-        .environment(\.colorScheme, .dark)
-        // Outside the dark scheme, so the surface follows the window's appearance.
-        .background(NX.inverse, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .shadow(color: NX.overlayShadow, radius: 20, y: 16)
-    }
+    /// The bar's foot, 44pt over the window's: MacDragSelect's 28pt in
+    /// the page's 16pt inset.
+    static let bottom: CGFloat = 44
 
     /// The selected rows the current screen shows, in screen order: what the
     /// bar counts and acts on, and whether it shows at all.
@@ -32,75 +24,85 @@ struct NXSelectionBar: View {
         workbench.visibleIDs.filter(workbench.selection.contains)
     }
 
-    private func bar(_ fit: Fit) -> some View {
+    /// Whether it's up: while rows on show are selected, and ⌘K's actions
+    /// palette isn't over them.
+    static func shows(_ workbench: Workbench, navigator: Navigator) -> Bool {
+        !selected(workbench).isEmpty && !navigator.isCommandPaletteOpen
+    }
+
+    var body: some View {
         let workbench = env.workbench
         // The buttons act on the rows the count was taken from, so the two
         // agree even if rows leave the screen before the bar is drawn again.
         let ids = Self.selected(workbench)
         let count = ids.count
-        return HStack(spacing: 2) {
-            Text("\(count)")
-                .font(.system(size: NXType.callout, weight: .bold))
+        let tasks = workbench.tasks(ids)
+        let flagged = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
+        HStack(spacing: 4) {
+            Text("\(count) selected")
+                .font(.system(size: NXType.subhead, weight: .semibold))
+                .foregroundStyle(NX.ink)
                 .monospacedDigit()
                 .contentTransition(NXMotion.number(style))
-                .frame(minWidth: 22, minHeight: 22)
-                .padding(.horizontal, count > 9 ? 6 : 0)
-                .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .padding(.trailing, fit == .icons ? 4 : 0)
-                .accessibilityLabel("\(count) selected")
-            if fit != .icons {
-                Text("selected")
-                    .font(.system(size: NXType.callout, weight: .medium))
-                    .padding(.leading, 6)
-                    .padding(.trailing, 10)
-                    .accessibilityHidden(true)
-            }
-            divider
-            barButton("Done", icon: "checkmark.circle", key: "E", fit: fit) { workbench.complete(ids) }
+                .animation(NXMotion.state(style), value: count)
+                .fixedSize()
+                .padding(.trailing, 8)
+                .accessibilityHidden(true)
             // Off when every task picked is done, whose date can't change.
-            let schedules = workbench.canSchedule(workbench.tasks(ids))
-            barButton("Today", icon: "calendar", key: "T", fit: fit) { workbench.schedule(ids, offset: 0) }
-                .disabled(!schedules)
-                .opacity(schedules ? 1 : 0.4)
-            barButton("Tomorrow", icon: "sun.horizon", key: "M", fit: fit) { workbench.schedule(ids, offset: 1) }
-                .disabled(!schedules)
-                .opacity(schedules ? 1 : 0.4)
-            barButton("Plan", icon: "calendar.badge.clock", key: "P", fit: fit) { workbench.plan(ids) }
-            barButton("Flag", icon: "flag", key: "F", fit: fit) { workbench.star(ids) }
-            barButton("Trash", icon: "trash", key: "⌫", hover: Color.white.opacity(0.14), fit: fit) {
-                workbench.trash(ids)
-            }
-            divider
-            Button { workbench.selection = [] } label: {
-                Image(systemName: "xmark").font(.system(size: NXType.callout, weight: .semibold))
-            }
-            .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.1), radius: 8,
-                                            padding: EdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7),
-                                            foreground: .white.opacity(0.7), hoverForeground: .white))
-            .help("Clear Selection (Esc)")
-            .accessibilityLabel("Clear selection")
+            barButton("Date", icon: "calendar", key: "D") { workbench.openSelectBarDatePanel(ids) }
+            .disabled(!workbench.canSchedule(tasks))
+            .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.selectBar))
+            barButton("Move", icon: "folder", key: "L") { workbench.pickListToMove() }
+            barButton(flagged ? "Unflag" : "Flag", icon: flagged ? "flag.fill" : "flag", key: "!") { workbench.star(ids) }
+            barButton("Delete", icon: "trash", key: "⌫") { workbench.trash(ids) }
+            Rectangle().fill(NX.ink(0.1)).frame(width: 1, height: 20).padding(.horizontal, 6)
+                .accessibilityHidden(true)
+            Button { workbench.clearSelection() } label: { NXCap("esc", height: 20) }
+                .buttonStyle(NXPressable(.dim))
+                .help("Clear selection  esc")
+                .accessibilityLabel("Clear selection")
+                .padding(.trailing, 10)
         }
+        .padding(.leading, 18)
+        .padding(.trailing, 6)
+        .frame(height: 48)
+        .background {
+            let shape = Capsule()
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(NX.selectBar)
+                shape.strokeBorder(NX.selectBarRim, lineWidth: 1)
+            }
+            .compositingGroup()
+            // 0 24px 64px rgba(30,30,60,.22)
+            .shadow(color: NX.selectBarShadow, radius: 32, y: 24)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(count) selected")
     }
 
-    private var divider: some View {
-        Rectangle().fill(.white.opacity(0.14)).frame(width: 1, height: 18).padding(.horizontal, 4)
-    }
-
-    private func barButton(_ title: String, icon: String, key: String, hover: Color = .white.opacity(0.1),
-                           fit: Fit, action: @escaping () -> Void) -> some View {
+    /// A 36pt round icon button in the ink, its key in its help.
+    private func barButton(_ title: String, icon: String, key: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: NXType.callout, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
-                if fit != .icons { Text(title).font(.system(size: NXType.callout, weight: .medium)) }
-            }
+            Image(systemName: icon)
+                .font(.system(size: NXGlyph.row, weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffectsRemoved(!style.slides)
         }
-        .buttonStyle(NXHoverButtonStyle(hover: hover, radius: 8,
-                                        padding: EdgeInsets(top: 7, leading: fit == .icons ? 7 : 9,
-                                                            bottom: 7, trailing: fit == .icons ? 7 : 9),
-                                        foreground: .white))
-        .help("\(title) (\(key))")
+        .buttonStyle(NXIconButtonStyle(size: 36, radius: 18, foreground: NX.ink))
+        .help("\(title)  \(key)")
         .accessibilityLabel(title)
     }
+}
+
+extension NX {
+    /// The select bar's glass: white at 92% (the dock's grey in dark mode),
+    /// its rim and its lift.
+    static let selectBar = dynamicAlpha(light: (0xFFFFFF, 0.92), dark: (0x1C1C1E, 0.92),
+                                        increasedLight: (0xFFFFFF, 1), increasedDark: (0x1C1C1E, 1))
+    static let selectBarRim = dynamicAlpha(light: (0xFFFFFF, 0.95), dark: (0xFFFFFF, 0.06),
+                                           increasedLight: (0x111214, 0.3), increasedDark: (0xFFFFFF, 0.3))
+    static let selectBarShadow = dynamicAlpha(light: (0x1E1E3C, 0.22), dark: (0x000000, 0.6))
 }
 
 /// The short-lived confirmation, the 2030 toast: a dark pill with what
@@ -155,7 +157,7 @@ struct NXTray: View {
         .padding(.leading, 18)
         .padding(.trailing, undoes || message.destination != nil ? 6 : 18)
         .onHover { workbench.holdTray($0, for: message.id) }
-        // Replaced by the selection bar under the pointer, it hears no exit.
+        // Replaced by the select bar under the pointer, it hears no exit.
         .onDisappear { workbench.holdTray(false, for: message.id) }
         .onAppear { undid = live }
         .onChange(of: live) { _, now in if current { undid = now } }
@@ -194,7 +196,7 @@ struct NXWidthCap: Layout {
 /// What G waits for, once it has waited a moment: each screen's key, in
 /// sidebar order, on the tray's dark surface. Typed straight on, a chord
 /// never shows it. Beside the details card or in a narrow window it drops its
-/// "Go to", then takes two lines, as the selection bar gives up its words.
+/// "Go to", then takes two lines.
 struct NXGoHint: View {
     static let stops: [(key: String, title: String)] = [
         ("I", "Inbox"), ("T", "Today"), ("C", "Calendar"), ("A", "Tasks"), ("L", "Lists"), ("H", "Activity"),
@@ -249,41 +251,46 @@ struct NXGoHint: View {
 struct NXBottomBars: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    /// The bars' baseline: 26pt up, or over a page's new-task hint line.
+    /// The tray's baseline: 26pt up, or over a page's new-task hint line.
     var bottom: CGFloat = 26
 
     var body: some View {
         let workbench = env.workbench
         // Like its count, the bar goes by the selected rows on screen.
         let hasSelection = !NXSelectionBar.selected(workbench).isEmpty
-        // Each bar sits on the 26pt baseline, as the design's `bottom:26px`,
-        // so a shorter tray doesn't move while a taller bar leaves.
+        // The select bar sits 44pt up, as MacDragSelect's `bottom:28px` in
+        // the page's 16pt inset, with the hint line risen over it
+        // (`NXNewTaskHints`); the tray on its own baseline, so a shorter
+        // tray doesn't move while the taller bar leaves.
         // The G hint rises above whichever bar is up rather than taking its
         // place, so the tray's Undo and drain carry on under it.
-        let showsSelection = hasSelection && !env.navigator.isCommandPaletteOpen
+        let showsSelection = NXSelectionBar.shows(workbench, navigator: env.navigator)
         let showsBar = showsSelection || workbench.tray != nil && !hasSelection
         VStack(spacing: 0) {
             if workbench.showsGoHint {
                 NXGoHint()
-                    .padding(.bottom, showsBar ? 10 : 0)
+                    .padding(.bottom, showsBar ? 10 : bottom)
                     .transition(barTransition)
             }
             ZStack(alignment: .bottom) {
                 if showsSelection {
-                    NXSelectionBar().transition(barTransition)
+                    NXSelectionBar()
+                        .padding(.bottom, NXSelectionBar.bottom)
+                        .transition(barTransition)
                 } else if let tray = workbench.tray, !hasSelection {
-                    NXTray(message: tray).transition(barTransition)
+                    NXTray(message: tray)
+                        .padding(.bottom, bottom)
+                        .transition(barTransition)
                 }
             }
         }
-        // The toast and the selection bar rise 12pt and fade in on a
-        // spring, and fade down as they go (`NXMotion`).
+        // The toast and the select bar rise 12pt and fade in on a spring,
+        // and fade down as they go (`NXMotion`).
         .animation(NXMotion.state(style), value: hasSelection)
         .animation(NXMotion.state(style), value: workbench.tray == nil)
         .animation(NX.ease(160), value: workbench.showsGoHint)
-        .padding(.bottom, bottom)
         // The tray rises and drains away without a sound, so VoiceOver hears
-        // each message, even one a selection bar keeps off screen.
+        // each message, even one a select bar keeps off screen.
         .onChange(of: workbench.tray?.id) {
             guard let tray = workbench.tray, NSApp.isActive else { return }
             let undo = tray.undoable && workbench.canUndo ? ". Undo with Command-Z" : ""

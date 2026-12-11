@@ -517,7 +517,8 @@ private struct NXLineGrip: View {
         .pointerStyle(.grabIdle)
         .onTapGesture { click() }
         .onDrag { provider() } preview: {
-            NXLineDragPreview(title: row.block.kind.isVoid ? row.block.kind.title : row.block.displayTitle, count: ids.count)
+            NXDragCard(title: row.block.kind.isVoid ? row.block.kind.title : row.block.displayTitle, count: ids.count,
+                       isTask: row.block.isTask)
         }
         .accessibilityHidden(true)
     }
@@ -546,35 +547,6 @@ private struct NXLineGrip: View {
             // leaves whatever holds the keys.
             NXDocumentEditing.leaveFields(env.workbench)
         }
-    }
-}
-
-/// What a dragged line looks like under the pointer: its text on a card,
-/// with a count of the rows moving with it.
-private struct NXLineDragPreview: View {
-    let title: String
-    let count: Int
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(.system(size: NXEditor.bodyPointSize))
-                .foregroundStyle(NX.ink)
-                .lineLimit(1)
-            if count > 1 {
-                Text("+\(count - 1)")
-                    .font(.system(size: NXType.caption, weight: .semibold))
-                    .foregroundStyle(NX.textTertiary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            }
-        }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 10)
-        .frame(maxWidth: 320, alignment: .leading)
-        .background(NX.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .nxCardShadow(radius: 9, drop: 0.12, y: 6, blur: 18)
     }
 }
 

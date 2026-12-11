@@ -178,10 +178,18 @@ for the Offline line coming and going,
 <typed>` for more typed into it, `paste <line>/<line>` for lines pasted into
 it, `pastetext <line>/<line>` for lines pasted into the field being
 written as Edit ▸ Paste does, `newtask date|deadline|say` for the open
-row's date panel or its Say it instead, or `menubar open|close|add|field|esc`,
-`menubar type <words>` and `menubar state <label>` for the menu bar's panel,
-its New task given the keyboard, typed into and added, Esc pressed in it, and
-whether it's open noted in `menubar-state.txt` in the app's temporary folder
+row's date panel or its Say it instead, `pick`, `select` and `extend <task
+title>` for a click, ⌘-click or ⇧-click on its row, `lift x,y|<list
+title>` or `lift x,y|day:<n>` to hold the selected rows up as a drag lifts
+them, over a sidebar list or the Calendar day n days from today (`lift off`
+lets go), `land` to drop them there, `bardate` for the select bar's
+Date panel, `donefold` to open or close Today's Done today fold,
+`rows-state` for the rows the page publishes, the selection and the focus
+written to `openlist-rows-state.txt` in the app's temporary folder, or
+`menubar open|close|add|field|esc`, `menubar type <words>` and `menubar
+state <label>` for the menu bar's panel, its New task given the keyboard,
+typed into and added, Esc pressed in it, and whether it's open noted in
+`menubar-state.txt` in the app's temporary folder
 (`openlist/Services/ReviewScript.swift`). Status items' windows can't be
 captured, so `OpenlistReviewMenuBarFrames=1` has a review session write the
 menu bar item as drawn, each time it's drawn, into `menubar-item/` in the

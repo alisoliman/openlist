@@ -565,12 +565,12 @@ final class NextKeyHandler {
             } else if workbench.expandedTaskID != nil {
                 withAnimation(NXMotion.state(workbench.style)) { workbench.expandedTaskID = nil }
             }
-            // The details card closes.
-            else if workbench.inspectedTaskID != nil { navigator.closeTask() }
+            // The select bar's esc clears the selection, before the details card closes.
             else if !workbench.selection.isEmpty {
                 workbench.clearSelection()
                 announce("Selection cleared")
             }
+            else if workbench.inspectedTaskID != nil { navigator.closeTask() }
             // With nothing else to let go, a line a search hit or link
             // revealed ends in place, as the design's search leaves nothing behind.
             else if workbench.focusID == nil, navigator.contentReveal != nil { navigator.finishReveal() }
@@ -629,8 +629,11 @@ final class NextKeyHandler {
         case "e": workbench.complete(ids)
         case "t": workbench.schedule(ids, offset: 0)
         case "m": workbench.schedule(ids, offset: 1)
-        case "f": workbench.star(ids)
+        // F, or the select bar's !, flags them.
+        case "f", "!": workbench.star(ids)
         case "p": workbench.plan(ids)
+        // L moves them, in ⌘K's Move to list….
+        case "l": workbench.pickListToMove()
         // D changes the date, in the date panel by the focused row; ⌫ trashes.
         case "d":
             // From the details card's date chip while the card has the keys,
@@ -657,7 +660,7 @@ final class NextKeyHandler {
     static func inboxActsOnCaptures(key: UInt16, chars: String) -> Bool {
         [Key.up, Key.down, Key.enter, Key.keypadEnter, Key.delete, Key.forwardDelete, Key.space].contains(key)
             || Int(chars).map { (0...9).contains($0) } == true
-            || ["j", "k", "e", "x", "d", "s", "t", "m", "f", "p"].contains(chars)
+            || ["j", "k", "e", "x", "d", "s", "t", "m", "f", "!", "p", "l"].contains(chars)
     }
 
     /// A key on the 2030 Inbox, or nil to let it go on as on any screen.
@@ -807,7 +810,7 @@ final class NextKeyHandler {
         announce(parts.joined(separator: ", "))
     }
 
-    /// The selection bar's count, as VoiceOver reads it there.
+    /// The select bar's count, as VoiceOver reads it there.
     private var selectedCount: String { "\(env.workbench.selectedVisibleIDs.count) selected" }
 
     /// Spoken at once over the last, so a held J reads only the row it
@@ -823,8 +826,8 @@ final class NextKeyHandler {
     ]
 
     /// The design's letter keys besides J/K: x, the row actions, N and G.
-    private static let actionKeys: Set<String> = ["x", "e", "t", "m", "f", "p", "d", "s", "n", "g", "r", "l"]
+    private static let actionKeys: Set<String> = ["x", "e", "t", "m", "f", "!", "p", "d", "s", "n", "g", "r", "l"]
 
     /// The letters that act on the focused, selected or inspected tasks.
-    private static let rowActions: Set<String> = ["e", "t", "m", "f", "p", "d"]
+    private static let rowActions: Set<String> = ["e", "t", "m", "f", "!", "p", "d", "l"]
 }

@@ -71,7 +71,10 @@ struct NextSettingsWindow: View {
                 .transition(.opacity)
         }
         .animation(NXMotion.fade, value: tab)
-        .frame(width: 960, height: 640)
+        // 640 tall, and down to the window's foot past the title bar's
+        // room it gives up, so no strip of the window's own grey shows under it.
+        .frame(width: 960)
+        .frame(minHeight: 640, idealHeight: 640, maxHeight: .infinity)
         .background(NX.settingsWindow)
         .ignoresSafeArea()
         .toolbar(removing: .title)
