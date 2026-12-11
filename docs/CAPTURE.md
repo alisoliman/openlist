@@ -44,9 +44,9 @@ instead**, voice capture for the same list and day. Keys:
 Each task added has its Undo and a line in Changes; the toast shows only when
 it went somewhere off the page (with **Show**). A quiet line at the foot of
 each page says "**Space** or **⌘N** opens a row where you are · **⌃Space**
-captures from any app · paste lines for many tasks". Ask Openlist, which the
-composer this replaces offered, is in ⌘K: it offers **Ask Openlist** for what's
-typed (first when it reads as a question) and answers in its panel, on this Mac.
+captures from any app · paste lines for many tasks". Ask Openlist is in ⌘K: it
+offers **Ask Openlist** for what's typed (first when it reads as a question)
+and answers in its panel, on this Mac.
 
 ## What the words say
 
@@ -58,7 +58,7 @@ field show what Add saves:
 | `friday 6pm`, `in 2 weeks`, `every monday` | The day, time and repeat, while Settings reads dates from text |
 | `#errands` | A label; one nobody has yet shows as **New #errands** before Add makes it. On the Mac, a `#word` no label goes by but a list does (`#home`, `#side-projects`) names that list |
 | `@Groceries`, `@Japan trip` | The list it goes to, in place of the one picked |
-| `!high`, `!med`, `!low` (`!3`–`!1`) | Priority |
+| `!` on its own | The flag; `!high`, `!med`, `!low` (`!3`–`!1`) flag it too, as there are no priority levels |
 | `~15m`, `~2h` | The estimate |
 
 An `@` names a list by its whole name, spaces and all, the longest name it can
@@ -82,9 +82,10 @@ the rest is still read: "Buy sun cream fri" is then due Friday.
 
 ## A note
 
-⌥↩ on the Mac, or the note button beside the field on either device, opens a
-note line under the title; on the Mac ⌥↩ goes back to the title. The note is
-saved with the task, without trailing space, and a capture put aside keeps it.
+On the Mac, **Add a note** or ⌘↓ in the new-task row opens a note line under
+the title (⌘↑ goes back), and in Quick Add ⌥↩ opens it and goes back; on the
+iPhone, the Capture sheet's note button. The note is saved with the task,
+without trailing space, and a capture put aside keeps it.
 
 ## Several at once
 
@@ -105,7 +106,8 @@ saved with the task, without trailing space, and a capture put aside keeps it.
   **Add to Openlist**. Quick Add opens with them as the title and a link as the
   note, to edit, aim and add; nothing is saved until Return.
 - **iPhone:** the Share sheet's **Add to Openlist** (`PhoneShare`) is a card
-  over the app that shared: a page becomes "Read: <its title>", text the
+  on the sheet iOS presents share extensions in (iOS ignores a full-screen
+  presentation, so the page behind doesn't show): a page becomes "Read: <its title>", text the
   words shared, to edit; a page's address shows under it and stays with the
   task as where it came from (Share sheet, with the page's title and link).
   Its chips choose the list (the Inbox until changed, from the lists the app
