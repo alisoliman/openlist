@@ -155,6 +155,7 @@ private struct PhoneShell: View {
             if ReviewSession.identifier == nil, MobileAppearance.publish(appearance.rawValue) {
                 WidgetCenter.shared.reloadAllTimelines()
             }
+            env.appearanceChanged()
         }
         .onAppear {
             Self.followSystemMotionAndHaptics(env.settings)

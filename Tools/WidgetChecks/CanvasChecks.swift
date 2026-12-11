@@ -117,6 +117,12 @@ func canvasChecks() {
     // The ring's proportions, the artboard's.
     check([44, 36, 18].map { RingGeometry(size: $0) } .map { [$0.radius, $0.pie] } == [[19, 30], [15, 22], [7, 8]],
           "the ring sits at r 19, 15 and 7 round pies of 30, 22 and 8, as the artboard's 44, 36 and 18")
+    // The Live Activity's rings (`PhoneLive`, `PhoneIsland`): 44 with a 2.6
+    // stroke, 36 with 2.4, both round a pie a stroke and a point inside.
+    let live = [RingGeometry(size: 44, lineWidth: 2.6), RingGeometry(size: 36, lineWidth: 2.4)]
+    check(abs(live[0].radius - 19.4) < 0.001 && abs(live[0].pie - 31.6) < 0.001
+          && abs(live[1].radius - 15.6) < 0.001 && abs(live[1].pie - 24.4) < 0.001,
+          "the Lock Screen's ring sits at r 19.4 round a pie of r 15.8, the island's at r 15.6 round 12.2")
 
     // A grey calendar's words stay grey.
     for grey: UInt32 in [0x8E8E93, 0x6E6A73, 0x8A8A8A] {

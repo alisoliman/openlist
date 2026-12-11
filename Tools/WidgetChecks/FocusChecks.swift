@@ -6,23 +6,26 @@ func focusChecks() {
     let now = WidgetSnapshot.canvasNow(calendar: calendar)
 
     let round2 = Pomodoro.at(recorded: 25 * 60 + 6 * 60 + 18, running: true, breakSince: nil, now: now)
-    check(round2.round == 2 && round2.phase == .focus && !round2.isPaused && round2.label == "Pomodoro 2 of 4",
+    check(round2.round == 2 && round2.phase == .focus && !round2.isPaused && round2.label == "Focus · round 2 of 4"
+          && round2.phaseName == "Focus" && round2.roundsReached == 2,
           "31 recorded minutes are the second round")
     check(Pomodoro.clock(round2.remaining(at: now)) == "18:42" && abs(round2.remainingFraction(at: now) - 1122.0 / 1500) < 0.0001,
           "with 18:42 of it left, as the artboard's Live Activity")
     check(round2.end == now.addingTimeInterval(1122) && round2.start == now.addingTimeInterval(-378),
           "its clock runs from where the round began to where it ends")
     let held = Pomodoro.at(recorded: 25 * 60 + 6 * 60 + 18, running: false, breakSince: nil, now: now)
-    check(held.isPaused && held.remaining(at: now.addingTimeInterval(600)) == 1122 && held.label == "Paused · 2 of 4",
+    check(held.isPaused && held.remaining(at: now.addingTimeInterval(600)) == 1122 && held.label == "Paused · round 2 of 4"
+          && held.phaseName == "Paused",
           "paused, the clock holds")
     let rest = Pomodoro.at(recorded: 50 * 60, running: false, breakSince: now.addingTimeInterval(-120), now: now)
     check(rest.phase == .rest && rest.round == 2 && !rest.isPaused && rest.remaining(at: now) == 180
-          && rest.label == "Break · then 3 of 4", "a pause for a break is the break's five minutes, running")
+          && rest.label == "Break · then round 3 of 4" && rest.phaseName == "Break" && rest.roundsReached == 2, "a pause for a break is the break's five minutes, running")
     check(Pomodoro.at(recorded: 50 * 60, running: false, breakSince: now.addingTimeInterval(-400), now: now).phase == .focus,
           "a break over is the next round, held")
     // Skip to break on the Mac before round one is done.
     let early = Pomodoro.at(recorded: 12 * 60, running: false, breakSince: now.addingTimeInterval(-60), now: now)
-    check(early.phase == .rest && early.round == 0 && early.remaining(at: now) == 240 && early.label == "Break · then 1 of 4",
+    check(early.phase == .rest && early.round == 0 && early.remaining(at: now) == 240 && early.label == "Break · then round 1 of 4"
+          && early.roundsReached == 0,
           "a break taken before round one's end is a break too")
     let resumed = Pomodoro.at(recorded: 12 * 60, running: false, breakSince: now.addingTimeInterval(-60), now: now.addingTimeInterval(300))
     check(resumed.phase == .focus && resumed.round == 1 && resumed.pausedRemaining == 13 * 60,
@@ -31,7 +34,7 @@ func focusChecks() {
     check(afterEarly.round == 1 && afterEarly.phase == .focus && afterEarly.pausedRemaining == 13 * 60
           && afterEarly.end == early.end.addingTimeInterval(13 * 60) && afterEarly.start == early.end.addingTimeInterval(-12 * 60),
           "the activity's own clock goes on to round one at 13:00, as `at` does, not at 25:00")
-    let earlyActivity = FocusActivityState(phase: .paused, title: "Draft", listLine: "", endsAt: early.end, startedAt: early.start,
+    let earlyActivity = FocusActivityState(phase: .paused, title: "Draft", endsAt: early.end, startedAt: early.start,
                                            pomodoro: early)
     check(earlyActivity.clock(at: early.end.addingTimeInterval(30)).pausedRemaining == 13 * 60,
           "so the Live Activity shows 13:00 once the break is over, with no update to correct it")

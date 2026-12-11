@@ -5,6 +5,8 @@
 
 import ActivityKit
 import Foundation
+import SwiftData
+import UIKit
 
 /// Keeps the work Live Activity in step with the calendar: one for the work
 /// in hand while it runs or is paused, none once it stops or is done.
@@ -17,6 +19,8 @@ final class PhoneLiveActivity {
     private let environment: () -> PhoneEnvironment?
     private var lastState: WorkActivityAttributes.ContentState?
     private var lastKey: String?
+    /// The window scene whose appearance the card follows.
+    private weak var watchedScene: UIWindowScene?
     /// Off until the calendar has bootstrapped. Before then no work is in
     /// hand yet, and a sync would end the activity of work still running.
     var isReady = false
@@ -50,7 +54,6 @@ final class PhoneLiveActivity {
         let work = PhoneWork(env: env, now: now)
         guard let task = work.task, work.state != .planned else { return endAll() }
         let key = "\(task.id.uuidString)|\(task.occurrenceID.uuidString)"
-        let list = env.store.list(id: task.listID)
         // The activity counts on the system clock; a review session's pinned
         // clock is carried over onto it.
         let shift = Date.now.timeIntervalSince(now)
@@ -62,14 +65,14 @@ final class PhoneLiveActivity {
         let state = WorkActivityAttributes.ContentState(
             phase: work.state == .working ? .working : .paused,
             title: task.displayTitle,
-            // The list's name alone: its emoji is no longer drawn.
-            listLine: list?.displayTitle ?? "",
             endsAt: pomodoro.end.addingTimeInterval(shift),
             startedAt: pomodoro.start.addingTimeInterval(shift),
             pausedMinutesLeft: pomodoro.pausedRemaining.map { Int(($0 / 60).rounded(.up)) },
             pomodoro: Pomodoro(round: pomodoro.round, phase: pomodoro.phase, start: pomodoro.start.addingTimeInterval(shift),
                                end: pomodoro.end.addingTimeInterval(shift), pausedRemaining: pomodoro.pausedRemaining,
-                               afterRestRemaining: pomodoro.afterRestRemaining))
+                               afterRestRemaining: pomodoro.afterRestRemaining),
+            todayFraction: Self.todayFraction(env: env, now: now),
+            prefersDark: prefersDark(env.settings.appearance))
         // The clocks run on the activity's own; only a change of task, phase,
         // round or pause, or a clock a minute off, is worth an update, while
         // the activity is still up (`FocusActivityState.needsUpdate`).
@@ -83,6 +86,43 @@ final class PhoneLiveActivity {
         let content = ActivityContent(state: state, staleDate: state.staleDate(at: Date.now))
         let attributes = WorkActivityAttributes(taskID: task.id.uuidString, occurrenceID: task.occurrenceID.uuidString)
         want(.show(content, attributes, key: key))
+    }
+
+    /// The card's appearance: the app's own, or the system's.
+    private func prefersDark(_ appearance: AppSettings.Appearance) -> Bool? {
+        switch appearance {
+        case .light: false
+        case .dark: true
+        case .system: systemIsDark()
+        }
+    }
+
+    /// Whether the system is in dark appearance, from the window scene (the
+    /// app's own appearance overrides only its windows), and a watch on it
+    /// so the card follows while the app runs. Away, the card catches up
+    /// the next time the app runs: as it opens, or for an activity's button.
+    private func systemIsDark() -> Bool? {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return nil }
+        if watchedScene !== scene {
+            watchedScene = scene
+            scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _) in
+                self?.sync()
+            }
+        }
+        return scene.traitCollection.userInterfaceStyle == .dark
+    }
+
+    /// What's done of Today, as the dock's Today ring counts it: the ring
+    /// the activity wears. Read only while work is in hand, at each save.
+    static func todayFraction(env: PhoneEnvironment, now: Date) -> Double {
+        let context = env.store.context
+        let lists = (try? context.fetch(FetchDescriptor<TaskList>(predicate: TaskList.availablePredicate))) ?? []
+        let tasks = (try? context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil && $0.kindRaw == "task" })))
+            ?? []
+        let library = NextLibrary(lists: lists, sections: [], labels: [], tasks: tasks)
+        let progress = TodayAgenda(tasks: library.tasks, closing: env.actions.closing, now: now,
+                                   calendar: env.settings.calendar).progress
+        return progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0
     }
 
     /// When `task`'s work paused for a break, if that's why it's paused: the

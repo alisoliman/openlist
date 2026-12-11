@@ -259,9 +259,10 @@ private struct TodayRingHold: ViewModifier {
 }
 
 /// A ring with a pie inside it, how far the day (or a list) has gone, as
-/// the canvas draws Today's tab and each list: a ring 2 pt thick (2.4 on a
-/// list's 30 pt title) round a pie that fills clockwise from the top, 3 pt
-/// inside it. The pie springs to a new share as tasks finish, and with
+/// the canvas draws Today's tab, each list and the app icon: a ring 2 pt
+/// thick (2.4 on a list's 30 pt title) inset by its width, round a pie that
+/// fills clockwise from the top and stops a ring's width and a point inside
+/// the ring's centre line. The pie springs to a new share as tasks finish, and with
 /// `drawsIn` fills from nothing the first time it shows. Takes its colour
 /// from the foreground style.
 struct OLProgressGlyph: View {
@@ -280,7 +281,7 @@ struct OLProgressGlyph: View {
                     .stroke(lineWidth: line)
                     .frame(width: radius * 2, height: radius * 2)
                 OLPie(share: drawsIn && !hasAppeared ? 0 : min(1, max(0, progress)))
-                    .frame(width: max(0, radius - 3) * 2, height: max(0, radius - 3) * 2)
+                    .frame(width: max(0, radius - line - 1) * 2, height: max(0, radius - line - 1) * 2)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
