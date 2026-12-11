@@ -1,9 +1,10 @@
 # Task activity
 
-Open a task's details: **Activity** lists this session's changes to it and where
-it was captured, and **Full history** below expands its saved changes, newest
-first, with local dates, times and the list each happened in. **Load older
-activity** adds 50 entries at a time. This query filters by the task's UUID
+Open a task's details: its **History** fold (open until you close it, on this
+Mac) lists where it was captured and its latest saved changes, newest first,
+each with when it happened and the list it happened in, such as "Moved to
+tomorrow by Claude". **Show all** lists every line loaded, and **Show older**
+adds 50 entries at a time. This query filters by the task's UUID
 before applying its limit, so it reaches history older than the recent events
 the Activity screen's **Changes** shows. Equal timestamps use the event UUID as a
 stable second ordering key.
@@ -14,7 +15,7 @@ specified), completion or reopening, and list moves. A recurring completion
 records the completed occurrence and resulting next occurrence in one entry.
 Children completed by a parent receive their own entries. Undo and Redo add
 truthful inverse/new entries; they do not erase the prior action. Labels,
-priority, and note differences are outside this timeline's new detail scope.
+the flag, and note differences are outside this timeline's new detail scope.
 
 A list document line's edit is one entry, as the design logs it. What the line
 saves to its task while it is written (the new task at Return, its title as

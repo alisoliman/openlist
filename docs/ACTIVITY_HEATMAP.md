@@ -1,7 +1,8 @@
 # Activity heatmap
 
-Open **Activity** in the sidebar, press **⌘6**, or choose it in the View menu or
-command palette to see the current calendar week and the previous 11 weeks. The
+Open **Activity** from Today's ring in the sidebar (or its menu's **Show
+Activity**), press **⌘7**, or choose it in the View menu or command palette to
+see the current calendar week and the previous 11 weeks (`MacActivity`). The
 grid follows the first-weekday preference and this Mac's current time zone. Each
 day is an accessibility button whose description carries its date, its numeric
 count, that history may be incomplete, and how many entries have missing or
@@ -10,8 +11,9 @@ lists and local times, and a title opens that task's details. Numbers remain
 visible in every coloured cell, so colour is never the only way to read the grid.
 The legend uses fixed bands: 1, 2–3, 4–6, and 7 or more recorded completions,
 defined once in `Shared/ActivityBand.swift` so the Activity widget shades a day
-the same way, and the card sums the range with the current streak. **Changes**, below, is the
-log of recent edits.
+the same way, and the card sums the range with the current streak. **Search
+finished tasks** on the day's card finds completions by their words. **Changes**,
+the log of recent edits, opens from View ▸ **Changes** or ⌘K.
 
 ## What counts
 
