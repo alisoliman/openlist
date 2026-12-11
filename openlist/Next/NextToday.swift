@@ -655,7 +655,7 @@ struct NXTodayAllDone: View {
             .accessibilityHidden(true)
             VStack(spacing: 0) {
                 Text("All done")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: NXType.largeTitle, weight: .bold))
                     .kerning(-0.22)
                     .foregroundStyle(NX.ink)
                     .accessibilityAddTraits(.isHeader)
