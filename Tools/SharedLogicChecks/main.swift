@@ -973,8 +973,7 @@ do {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     let fresh = AppSettings(defaults: defaults)
-    check(fresh.appearance == .system && fresh.accent == .lavender && !fresh.serifTitles && fresh.motion == .restrained,
-          "The default follows the system's appearance, lavender, with sans titles and restrained motion")
+    check(fresh.appearance == .system && fresh.accent == .lavender, "The default follows the system's appearance, with lavender")
     for previous in ["neutral", "honey"] {
         defaults.removeObject(forKey: "settings.usesLavenderPalette")
         defaults.set(previous, forKey: "settings.accent")
@@ -982,27 +981,18 @@ do {
     }
     for choice in [NextAccent.violet, .neutral] {
         fresh.accent = choice
-        check(AppSettings(defaults: defaults).accent == choice, "A \(choice.title) choice is kept on relaunch")
+        check(AppSettings(defaults: defaults).accent == choice, "A \(choice.rawValue) choice is kept on relaunch")
     }
     defaults.removeObject(forKey: "settings.usesLavenderPalette")
     fresh.accent = .blue
     fresh.appearance = .light
-    fresh.serifTitles = true
     let restored = AppSettings(defaults: defaults)
-    check(restored.accent == .blue && restored.appearance == .light && !restored.serifTitles,
-          "An upgrade preserves a selected hue and explicit appearance; an older build's serif titles give way")
-    // What Settings no longer offers comes back as the 2030 design has it,
-    // whatever an older build saved.
-    defaults.set("today", forKey: "settings.defaultDestination")
-    defaults.set(false, forKey: "settings.confirmDelete")
-    defaults.set("sentence", forKey: "settings.tasksFilterStyle")
-    defaults.set("compact", forKey: "settings.density")
-    defaults.set("playful", forKey: "settings.motion")
+    check(restored.accent == .blue && restored.appearance == .light,
+          "An upgrade preserves a selected hue and explicit appearance")
+    // The Mac's Settings no longer offers Reduce motion: what an older build
+    // saved gives way to the system's.
     defaults.set(true, forKey: "settings.reducesMotion")
-    let upgraded = AppSettings(defaults: defaults)
-    check(upgraded.defaultDestination == .inbox && upgraded.confirmsBeforeDeletingLists && upgraded.tasksFilterStyle == .query
-          && upgraded.density == .comfortable && upgraded.motion == .restrained && !upgraded.serifTitles && !upgraded.reducesMotion,
-          "Settings no longer offered read as the 2030 design's, not as an older build saved them")
+    check(!AppSettings(defaults: defaults).reducesMotion, "An older build's Reduce motion gives way to the system's")
     check((["YES", "yes", "1", "true", "TRUE", true] as [Any]).allSatisfy { AppSettings.launchReducesMotion($0) }
           && !([nil, "NO", "0", "", false] as [Any?]).contains { AppSettings.launchReducesMotion($0) },
           "Only a launch argument that says yes turns Reduce motion on")
@@ -1305,14 +1295,9 @@ do {
     check(parse.title == "Call notary about papers @Ho" && parse.listID == nil, "a half-typed list stays in the text")
     check(parse.schedule?.when == TaskWhen(date: calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 9))!, includesTime: true),
           "mon 9am is Monday at 09:00")
-    var british = Calendar(identifier: .gregorian)
-    british.locale = Locale(identifier: "en_GB")
-    check(parse.understood(now: saturday, calendar: british) == "Monday 7 December, 09:00", "the understood line under the title")
     let completion = CaptureParse.listCompletion(in: typed, lists: lists)
     check(completion?.query == "Ho" && completion?.matches == [home.id, office.id] && completion.map { String(typed[$0.range]) } == "@Ho",
           "@Ho offers Home and Home office")
-    check(completion.map { CaptureParse.completing($0, with: "Home", in: typed) } == "Call notary about papers mon 9am @Home ",
-          "choosing one completes the token")
     check(CaptureParse.listCompletion(in: "Plan @off", lists: lists)?.matches == [office.id], "a word inside a list's name matches")
     check(CaptureParse.listCompletion(in: "Email a@b", lists: lists) == nil && CaptureParse.listCompletion(in: "Plan @xyz", lists: lists) == nil,
           "no completion inside a word or for no list")
@@ -1335,8 +1320,7 @@ do {
     let hashed = CaptureParse("Call the landlord fri 10am #home", reference: saturday, lists: lists, labels: ["legal"])
     check(hashed.listID == home.id && hashed.listName == "Home" && hashed.labels.isEmpty && hashed.title == "Call the landlord",
           "#home names the Home list when no label is called home")
-    check(hashed.first(.list)?.raw == "#home" && hashed.chips(for: hashed.snapshot(), forToday: false, now: saturday).contains { $0.kind == .list },
-          "its token is the list's, and so is its chip")
+    check(hashed.first(.list)?.raw == "#home", "its token is the list's")
     let labelled = CaptureParse("File the deeds #home", reference: saturday, lists: lists, labels: ["Home"])
     check(labelled.listID == nil && labelled.labels == ["home"], "a label called home keeps #home a label")
     check(CaptureParse("Pack #travel @Home", lists: lists, labels: []).listID == home.id

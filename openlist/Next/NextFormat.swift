@@ -441,13 +441,6 @@ struct CaptureParse {
             isFlagged: isFlagged)
     }
 
-    /// When the text plans the task, in words, as PhoneCapture's understood
-    /// line shows it: "Monday 7 December, 09:00", "Tonight", "Someday"; nil
-    /// when it names no day.
-    func understood(now: Date = .now, calendar: Calendar = .current) -> String? {
-        schedule?.when?.description(now: now, calendar: calendar)
-    }
-
     // MARK: List completion
 
     /// The `@` word being typed and the lists it could name, as PhoneCapture
@@ -490,72 +483,6 @@ struct CaptureParse {
             return ListCompletion(range: at..<end, query: query, matches: matches)
         }
         return nil
-    }
-
-    /// `text` with the completion's `@` word replaced by `@name` and a space,
-    /// so typing carries on after it.
-    static func completing(_ completion: ListCompletion, with name: String, in text: String) -> String {
-        var result = text
-        let after = completion.range.upperBound < text.endIndex && text[completion.range.upperBound].isWhitespace
-        result.replaceSubrange(completion.range, with: "@" + name + (after ? "" : " "))
-        return result
-    }
-
-    /// The capture card's chips for `preview`, what this text saves, as the
-    /// design's capChips: each token's where it was typed, a typed day as
-    /// "Fri 25 · in 2 days", and Today first when the task is due today with
-    /// no day typed and `forToday`. A time or repeat typed alone shows no day,
-    /// unless the day it saves isn't today: a time already past, or a repeat's
-    /// first day, which the design never saves.
-    func chips(for preview: CaptureSnapshot, forToday: Bool, now: Date = .now) -> [CaptureChip] {
-        var chips: [CaptureChip] = []
-        var showsDay = false, showsTime = false, showsRepeat = false, showsPriority = false
-        let typesDay = first(.date) != nil
-        func day(_ date: Date) -> CaptureChip {
-            let label = NXFormat.typedDay(date, now: now)
-            return CaptureChip(id: "date-\(label)", kind: .day, label: label)
-        }
-        func impliedDay() {
-            guard !typesDay, !showsDay, let date = preview.date, NXFormat.dayOffset(date, now: now) != 0 else { return }
-            chips.append(day(date))
-            showsDay = true
-        }
-        for (index, mark) in marks.enumerated() {
-            let id = "\(index)-\(mark.kind.rawValue)-\(mark.raw.lowercased())"
-            switch mark.kind {
-            case .date:
-                guard !showsDay, let date = preview.date else { continue }
-                var chip = day(date)
-                chip.raw = mark.raw
-                chips.append(chip)
-                showsDay = true
-            case .time:
-                guard !showsTime, preview.includesTime, let date = preview.date else { continue }
-                impliedDay()
-                chips.append(CaptureChip(id: "time", kind: .time, label: NXFormat.clock(date), raw: mark.raw))
-                showsTime = true
-            case .repeatRule:
-                guard !showsRepeat, preview.recurrence != nil else { continue }
-                impliedDay()
-                chips.append(CaptureChip(id: "repeat", kind: .repeatRule, label: mark.raw, raw: mark.raw))
-                showsRepeat = true
-            case .label:
-                chips.append(CaptureChip(id: id, kind: .label, label: String(mark.raw.dropFirst()), raw: mark.raw))
-            case .priority:
-                // The first one, which is the one Return saves.
-                guard !showsPriority, let priority else { continue }
-                chips.append(CaptureChip(id: "priority", kind: .priority(priority), label: priority.title, raw: mark.raw))
-                showsPriority = true
-            case .estimate:
-                chips.append(CaptureChip(id: id, kind: .estimate, label: "\(mark.raw.dropFirst()) estimate", raw: mark.raw))
-            case .list:
-                chips.append(CaptureChip(id: "list", kind: .list, label: listName ?? String(mark.raw.dropFirst()), raw: mark.raw))
-            }
-        }
-        if forToday, !showsDay, let date = preview.date, NXFormat.dayOffset(date, now: now) == 0 {
-            chips.insert(CaptureChip(id: "date-Today", kind: .day, label: "Today", typed: false), at: 0)
-        }
-        return chips
     }
 }
 

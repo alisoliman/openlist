@@ -169,31 +169,9 @@ check(designWeek.title == "Offsite" && Calendar.current.component(.day, from: de
       "next week is next Monday")
 check(!(CaptureParse("Dinner tonight", reference: captureReference).schedule?.includesTime ?? true), "tonight has no time")
 
-// The card's chips follow the typed tokens, as the design's capChips.
-func chipLabels(_ text: String, forToday: Bool = false) -> [String] {
-    let parse = CaptureParse(text, reference: captureReference)
-    // As `snapshot(dueToday:)` makes it, on the reference day.
-    var preview = parse.snapshot()
-    if forToday, preview.date == nil { preview.date = NXFormat.day(offset: 0, now: captureReference) }
-    return parse.chips(for: preview, forToday: forToday, now: captureReference).map(\.label)
-}
 func captureDate(_ offset: Int) -> String {
     NXFormat.day(offset: offset, now: captureReference).formatted(.dateTime.weekday(.abbreviated).day())
 }
-/// A day's chip: its label, then its distance, or its date where the label
-/// already names the distance.
-func captureDay(_ offset: Int) -> String {
-    let date = NXFormat.day(offset: offset, now: captureReference)
-    let context = (-1...1).contains(offset) ? captureDate(offset) : NXFormat.relativeDay(date, now: captureReference)
-    return "\(NXFormat.dueLabel(date, now: captureReference)) · \(context)"
-}
-check(chipLabels("Pay deposit friday 6pm #travel ~15m") == [captureDay(2), "18:00", "travel", "15m estimate"],
-      "The design's example chips its tokens with the day's distance")
-check(chipLabels("#travel !high pay deposit friday 6pm") == ["travel", "High", captureDay(2), "18:00"],
-      "Chips come in the order the tokens were typed")
-check(chipLabels("Call mum today") == ["Today · \(captureDate(0))"]
-      && chipLabels("Call mum tomorrow") == ["Tomorrow · \(captureDate(1))"],
-      "A typed today or tomorrow gives its date, rather than naming its distance twice")
 check(NXFormat.typedDay(NXFormat.day(offset: -1, now: captureReference), now: captureReference)
       == "Yesterday · \(captureDate(-1))", "A typed yesterday gives its date too")
 check(NXFormat.relativeDay(NXFormat.day(offset: -1, now: captureReference), now: captureReference) == "yesterday"
@@ -207,25 +185,6 @@ check(NXFormat.relative(yesterdayMorning, now: thisEvening) == "yesterday",
 check(NXFormat.relative(thisEvening.addingTimeInterval(-3590), now: thisEvening) == "1 h ago"
       && NXFormat.relative(thisEvening.addingTimeInterval(-600), now: thisEvening) == "10 min ago",
       "Never \"60 min ago\"")
-check(chipLabels("Call mum 6pm") == ["18:00"], "A time alone shows only its time")
-check(chipLabels("Call mum 6pm", forToday: true) == ["Today", "18:00"], "Capture for Today leads with Today")
-check(chipLabels("Call mum", forToday: true) == ["Today"] && chipLabels("Call mum").isEmpty,
-      "Only capture for Today shows a day nobody typed")
-check(chipLabels("Call mum 9am") == [captureDay(1), "09:00"], "A time already past shows the day it saves")
-check(chipLabels("Stretch every day") == ["every day"], "A repeat starting today shows only the repeat")
-check(chipLabels("Standup every monday") == [captureDay(5), "every monday"],
-      "A repeat whose first day isn't today shows the day it saves")
-check(chipLabels("Plan friday #work", forToday: true) == [captureDay(2), "work"], "A typed day stands in for Today")
-// Only chips of typed tokens pop in, as the design's `fresh` capture chips: its Today is simply there.
-func chipsTyped(_ text: String, forToday: Bool = false) -> [Bool] {
-    let parse = CaptureParse(text, reference: captureReference)
-    var preview = parse.snapshot()
-    if forToday, preview.date == nil { preview.date = NXFormat.day(offset: 0, now: captureReference) }
-    return parse.chips(for: preview, forToday: forToday, now: captureReference).map(\.typed)
-}
-check(chipsTyped("Call mum 6pm", forToday: true) == [false, true], "Capture for Today's own Today chip isn't typed")
-check(chipsTyped("Call mum today", forToday: true) == [true] && chipsTyped("Call mum 9am") == [true, true],
-      "A typed day, and the day a typed time saves, come from typing")
 
 // An `@` names a list, the longest name it can be: it's tinted, filed into
 // and left out of the title. A name nobody has, or an address, stays text.
@@ -254,9 +213,6 @@ check(twoLists.listID == homeID && twoLists.title == "Plan and @Japan", "Only th
 let todayList = CaptureParse("Standup notes @Today", reference: captureReference, lists: [(id: todayListID, name: "Today")])
 check(todayList.listID == todayListID && todayList.schedule == nil, "A list's name is never read as a date")
 check(CaptureParse("Book flights @Japan trip").listID == nil, "Without lists to name, @ is text")
-let listChips = flights.chips(for: flights.snapshot(), forToday: false, now: captureReference)
-check(listChips.map(\.kind) == [.list, .day] && listChips[0].label == "Japan trip" && listChips[0].raw == "@Japan trip",
-      "The list token has its chip, in the order typed")
 
 // A token kept as text is read as plain words wherever it's typed.
 let sunCream = listed("Buy sun cream")
@@ -274,11 +230,6 @@ let keptPriority = listed("Say !high to Mika", literals: ["!high"])
 check(keptPriority.priority == nil && keptPriority.title == "Say !high to Mika", "So is a priority")
 let keptList = listed("Tidy @Home office", literals: [CaptureParse.literal("@Home")])
 check(keptList.listID == nil && keptList.title == "Tidy @Home office", "And a list")
-let designChips = design.chips(for: design.snapshot(), forToday: false, now: captureReference)
-check(designChips.map(\.raw) == ["friday", "6pm", "#travel", "~15m"], "Each typed chip knows the words that brought it")
-let todayChips = CaptureParse("Call mum 6pm", reference: captureReference).chips(
-    for: CaptureParse("Call mum 6pm", reference: captureReference).snapshot(dueToday: true), forToday: true, now: captureReference)
-check(todayChips.first?.raw == nil, "Today, which nothing typed, has no words to keep")
 
 // A capture's note goes with it, without trailing space.
 var noted = CaptureSnapshot(title: "Read the article")
