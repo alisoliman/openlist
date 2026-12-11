@@ -103,7 +103,7 @@ final class CaptureGalleryUITests: XCTestCase {
         }
         require(app.buttons.matching(unticked).count == 0, "Today still has open tasks after \(ticked) ticks")
         // Each tick dwells before its row goes.
-        _ = app.staticTexts["Today is clear"].waitForExistence(timeout: 15)
+        _ = app.staticTexts["All done"].waitForExistence(timeout: 15)
         // The last tick's Undo would cover the page.
         if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
             app.dismissTray()
@@ -546,6 +546,95 @@ final class CaptureGalleryUITests: XCTestCase {
         app.buttons["repeatMove.once"].tap()
         Thread.sleep(forTimeInterval: 2)
         snap(app, settle: 0.5)
+    }
+
+    // MARK: Firsts and ends
+
+    /// First launch (`PhoneWelcome`), once its lines have risen in.
+    func test50_welcome() {
+        snap(open("welcome", screen: "screen.welcome"), settle: 1.5)
+    }
+
+    /// Today with everything done (`PhoneAllDone`).
+    func test51_all_done() {
+        let app = open("all-done", screen: "screen.today")
+        expect(app.otherElements["today.allDone"], "All done")
+        snap(app)
+    }
+
+    /// New list over the keyboard, named and a colour picked (`PhoneNewList`).
+    func test52_new_list() {
+        let app = open("lists", screen: "screen.lists")
+        app.buttons["lists.new"].tap()
+        let name = app.textFields["newList.name"]
+        expect(name, "New list")
+        name.typeText("Garden")
+        app.buttons["newList.colour.green"].tap()
+        snap(app)
+    }
+
+    /// The list New list made, empty (`PhoneEmptyList`).
+    func test53_empty_list() {
+        let app = open("lists", screen: "screen.lists")
+        app.buttons["lists.new"].tap()
+        let name = app.textFields["newList.name"]
+        expect(name, "New list")
+        name.typeText("Garden")
+        app.buttons["newList.colour.green"].tap()
+        app.buttons["newList.create"].tap()
+        expect(app.buttons["list.newTask"], "The empty list's New task row")
+        snap(app)
+    }
+
+    /// The Share sheet's Add to Openlist over a page in Safari (`PhoneShare`):
+    /// `OPENLIST_SHARE_URL` names the page, a local one served for the
+    /// capture. Safari's own controls are found by their names; where one
+    /// isn't, its hierarchy is kept beside the shots.
+    func test54_share() {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.launch()
+        safari.open(URL(string: runner["OPENLIST_SHARE_URL"] ?? "https://example.com")!)
+        Thread.sleep(forTimeInterval: 3)
+        func first(_ queries: [XCUIElement], _ what: String) -> XCUIElement? {
+            for _ in 0..<10 {
+                if let found = queries.first(where: { $0.exists && $0.isHittable }) { return found }
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            keepHierarchy(safari, as: "hierarchy-\(what)")
+            return nil
+        }
+        let named = { (label: String) in safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR identifier == %@", label, label)).firstMatch }
+        var share = first([safari.buttons["Share"], named("ShareButton")], "share")
+        if share == nil, let more = first([safari.buttons["More"], named("MoreButton"), safari.buttons["Page Menu"], named("Tab Bar Menu")], "more") {
+            more.tap()
+            share = first([safari.buttons["Share"], safari.cells["Share"], named("Share")], "share-in-menu")
+        }
+        guard let share else { return require(false, "Safari's Share") }
+        share.tap()
+        // At the largest sizes the row of apps scrolls to reach it.
+        _ = safari.cells.matching(identifier: "shareCell").firstMatch.waitForExistence(timeout: 5)
+        for _ in 0..<5 where !named("Openlist").isHittable {
+            let screen = safari.frame
+            guard let app = safari.cells.matching(identifier: "shareCell").allElementsBoundByIndex
+                .first(where: { !$0.frame.isEmpty && screen.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) })
+            else { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -300, dy: 0)))
+        }
+        guard let openlist = first([safari.cells["Openlist"], safari.buttons["Openlist"], named("Openlist"),
+                                    safari.cells["Openlist Dev"], named("Openlist Dev")], "openlist") else {
+            return require(false, "Openlist in the share sheet")
+        }
+        openlist.tap()
+        let add = safari.descendants(matching: .any)["share.add"]
+        if !add.waitForExistence(timeout: 10) { keepHierarchy(safari, as: "hierarchy-card") }
+        snap(safari, settle: 1.5)
+    }
+
+    private func keepHierarchy(_ app: XCUIApplication, as name: String) {
+        guard let folder = runner["OPENLIST_CAPTURE_DIR"], !folder.isEmpty else { return }
+        try? app.debugDescription.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).txt"),
+                                        atomically: true, encoding: .utf8)
     }
 
     // MARK: Helpers

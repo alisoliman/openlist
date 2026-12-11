@@ -408,8 +408,9 @@ struct OLTaskChipRow<DueControl: View>: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     titleText
                     if showsFlag {
+                        // 11 pt at the default size, growing with the title.
                         Image(systemName: "flag.fill")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.caption2.weight(.semibold))
                             .foregroundStyle(OL.ink)
                             .accessibilityHidden(true)
                     }

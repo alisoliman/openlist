@@ -127,7 +127,9 @@ variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calenda
 `new-task:[<row title>|]<typed>` for Today's new-task row under that row (at
 the top with none) with the words typed into it, "↵" or "⇧↵" at the end
 adding, `quick-add`,
-`today-schedule`, `date:<task title>[|<typed>]` for the date panel open on a
+`today-schedule`, `all-done[:last|hide-done|flagged]` for Today with every task on it done (or
+all but the last, to tick, or with Show Done Today off or only the flagged), `empty-list[:<name>]` for a list just made with
+nothing in it, `date:<task title>[|<typed>]` for the date panel open on a
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
 the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
 (6:18 into round two) or to `<m:ss>`,
@@ -256,14 +258,16 @@ isolated store, media and defaults, with iCloud and system notifications off.
 | Dev | `solimanali.openlist.ios.dev` | `solimanali.openlist.ios.dev.widget` | `solimanali.openlist.ios.dev.share` |
 
 A review session's first launch seeds the library the iPhone mockups show
-(`OpenlistiOS/Fixtures/PhoneFixture.swift`), never outside one. Debug builds
+(`OpenlistiOS/Fixtures/PhoneFixture.swift`), never outside one. First launch
+(`PhoneWelcome`) shows once on a library with nothing in it but the Inbox, so
+never on the fixture unless `OpenlistOpenRoute` is `welcome`. Debug builds
 also read these launch variables in a review session, for UI tests and
 screenshots (`xcrun simctl launch` passes them as `SIMCTL_CHILD_<name>`):
 
 | Variable | Effect |
 |---|---|
 | `OpenlistFixtureNow` | Pins the app's clock (`AppClock`) to an ISO 8601 moment; `2026-09-23T10:40:00` is the mockups' |
-| `OpenlistOpenRoute` | Opens a screen at launch: `today`, `timeline`, `inbox`, `lists`, `work`, `settings`, `trash`, `capture`, `voice` (Capture, listening), `working`, `triage`, `triage:undated` (its No date pass), `activity`, `find:#travel`, `list:<title>`, `task:<title>` |
+| `OpenlistOpenRoute` | Opens a screen at launch: `today`, `timeline`, `inbox`, `lists`, `work`, `settings`, `trash`, `capture`, `voice` (Capture, listening), `working`, `triage`, `triage:undated` (its No date pass), `welcome` (First launch, over the fixture), `all-done[:last]` (Today with its tasks done, or all but the last), `activity`, `find:#travel`, `list:<title>`, `task:<title>` |
 | `OpenlistShowTray` | Shows its text in the tray, with Undo |
 | `OpenlistReviewMeetings` | The review calendar: `NO` leaves no calendar connected, `none` gives a connected calendar with nothing on it; otherwise the fixture's meetings |
 | `OpenlistCaptureText` | Types its text into the Capture sheet |

@@ -295,8 +295,11 @@ final class AppEnvironment {
     /// "details:closed" without it),
     /// "date:<title>" (Today, with the date panel open on that task's row,
     /// "date:<title>|<typed>" with that typed into it) or
-    /// "move:<title>|<typed>" (moved there, the toast up), or
-    /// "voice[:fn|shortcut|window|review|added|denied|settings]" (MacVoice).
+    /// "move:<title>|<typed>" (moved there, the toast up),
+    /// "voice[:fn|shortcut|window|review|added|denied|settings]" (MacVoice),
+    /// "all-done[:last|hide-done|flagged]" (Today with its tasks done, or all
+    /// but the last, or with Show Done Today off or only the flagged), or
+    /// "empty-list[:<name>]" (a list just made, empty).
     private func openLaunchRoute(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
         let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
@@ -449,6 +452,30 @@ final class AppEnvironment {
                 return ["Book flights", "Book a place to stay in Alfama", "Check passport validity", "Plan day trip to Sintra", "Pack"]
             }
             let list = store.createList(title: name.isEmpty ? "Lisbon trip" : name, icon: "✈️", accent: .pink)
+            workbench.go(.list(list.id))
+        case "all-done":
+            // Today with everything on it done (PhoneAllDone on the Mac), the
+            // work under way stopped; "all-done:last" leaves its last task,
+            // "all-done:hide-done" turns View ▸ Show Done Today off and
+            // "all-done:flagged" shows only the flagged.
+            workbench.go(.today)
+            if name == "hide-done" { workbench.todayHidesDone = true }
+            if name == "flagged" { workbench.todayFlaggedOnly = true }
+            Self.later(0.5) { [store, calendar] in
+                calendar.stopWorking()
+                calendar.dismissResume()
+                let today = TodayTasks(tasks: store.tasksInOutlineOrder(), now: .now)
+                let open = today.main + today.tonight
+                for task in name == "last" ? open.dropLast() : open[...] { store.complete(task, now: .now) }
+                store.save()
+            }
+        case "empty-list":
+            // A list just made with nothing in it (PhoneEmptyList on the Mac):
+            // "empty-list:<name>", Garden by default.
+            let list = store.createList(title: name.isEmpty ? "Garden" : name, icon: "📋", accent: .green)
+            // Made two hours ago, so no steps are on offer for it (PhoneDraft).
+            list.createdAt = .now.addingTimeInterval(-7200)
+            store.save()
             workbench.go(.list(list.id))
         case "calendar-free":
             // The Calendar with no work under way, so its card offers the free time.

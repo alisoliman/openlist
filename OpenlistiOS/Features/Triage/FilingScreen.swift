@@ -539,52 +539,73 @@ private struct FilingCard: View {
         .transition(.opacity)
     }
 
-    /// ‹ Snooze, "Tap to change", File ›.
+    /// ‹ Snooze, "Tap to change", File ›; where the words are too large for
+    /// all three, the hint goes rather than a word breaking.
     private func footer(canFile: Bool) -> some View {
-        HStack(spacing: 8) {
-            Menu {
-                Section("Snooze until") {
-                    ForEach(Store.snoozeDays(from: now, calendar: env.settings.calendar), id: \.title) { option in
-                        Button("\(option.title) · \(CompactText.day(option.day, now: now, calendar: env.settings.calendar))") {
-                            TriageDecider(env: env, mode: mode).snooze(task, until: option.day)
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
-                    Text("Snooze")
-                }
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-            } primaryAction: {
-                snooze()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                snoozeMenu
+                Spacer(minLength: 4)
+                Text("Tap to change")
+                    .foregroundStyle(OL.muted)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+                Spacer(minLength: 4)
+                fileButton(canFile: canFile)
             }
-            .foregroundStyle(OL.muted)
-            .accessibilityLabel("Snooze until tomorrow")
-            .accessibilityHint("Hold for other days")
-            .accessibilityIdentifier("triage.snooze")
-            Spacer(minLength: 4)
-            Text("Tap to change")
-                .foregroundStyle(OL.muted)
-                .accessibilityHidden(true)
-            Spacer(minLength: 4)
-            Button(action: file) {
-                HStack(spacing: 6) {
-                    Text("File").fontWeight(.semibold)
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
-                }
-                .foregroundStyle(canFile ? OL.ink : OL.muted)
-                .frame(minHeight: 44)
-                .contentShape(.rect)
+            HStack(spacing: 8) {
+                snoozeMenu
+                Spacer(minLength: 4)
+                fileButton(canFile: canFile)
             }
-            .buttonStyle(OLPressStyle())
-            .disabled(!canFile)
-            .accessibilityLabel("File")
-            .accessibilityIdentifier("triage.next")
         }
         .font(OLFont.meta)
         .padding(.top, 2)
         .overlay(alignment: .top) { Rectangle().fill(OL.rowLine).frame(height: 1).padding(.top, -12) }
+    }
+
+    /// ‹ Snooze: until tomorrow, or held, another day.
+    private var snoozeMenu: some View {
+        Menu {
+            Section("Snooze until") {
+                ForEach(Store.snoozeDays(from: now, calendar: env.settings.calendar), id: \.title) { option in
+                    Button("\(option.title) · \(CompactText.day(option.day, now: now, calendar: env.settings.calendar))") {
+                        TriageDecider(env: env, mode: mode).snooze(task, until: option.day)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
+                Text("Snooze")
+            }
+            .fixedSize()
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        } primaryAction: {
+            snooze()
+        }
+        .foregroundStyle(OL.muted)
+        .accessibilityLabel("Snooze until tomorrow")
+        .accessibilityHint("Hold for other days")
+        .accessibilityIdentifier("triage.snooze")
+    }
+
+    /// File ›, as suggested.
+    private func fileButton(canFile: Bool) -> some View {
+        Button(action: file) {
+            HStack(spacing: 6) {
+                Text("File").fontWeight(.semibold)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+            }
+            .fixedSize()
+            .foregroundStyle(canFile ? OL.ink : OL.muted)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(OLPressStyle())
+        .disabled(!canFile)
+        .accessibilityLabel("File")
+        .accessibilityIdentifier("triage.next")
     }
 }

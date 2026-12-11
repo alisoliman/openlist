@@ -7,18 +7,35 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// The Share sheet's Add to Openlist: what was shared, as a task to edit,
-/// with a link it came with as its note. Add leaves it for the app, which
-/// files it into the Inbox, or the list an `@` names, the next time it comes
-/// forward; the extension never opens the library itself.
+/// The Share sheet's Add to Openlist (`PhoneShare`): a card over the app it
+/// was opened from, which dims behind it. What was shared becomes the task,
+/// a page as "Read: <its title>", to edit; its address shows under it and
+/// stays with the task as where it came from. The list and day chips change
+/// where it goes (Inbox and Someday until changed). Add leaves it for the
+/// app, which files it the next time it comes forward; the extension never
+/// opens the library itself, and offers the lists the app last published
+/// for its widgets.
 final class ShareViewController: UIViewController {
     private let model = ShareModel()
 
+    override init(nibName: String?, bundle: Bundle?) {
+        super.init(nibName: nibName, bundle: bundle)
+        // The card floats over the app that shared, as drawn, rather than
+        // filling a sheet of its own.
+        modalPresentationStyle = .overFullScreen
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        modalPresentationStyle = .overFullScreen
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.backgroundColor = .clear
         let host = UIHostingController(rootView: ShareCaptureView(model: model, cancel: { [weak self] in self?.cancel() },
                                                                   add: { [weak self] in self?.add() }))
-        host.view.backgroundColor = OL.Pair.canvas.uiColor
+        host.view.backgroundColor = .clear
         addChild(host)
         host.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(host.view)
@@ -29,13 +46,14 @@ final class ShareViewController: UIViewController {
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         host.didMove(toParent: self)
+        model.lists = ShareModel.publishedLists()
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         Task { await model.load(items) }
     }
 
     private func add() {
         do {
-            try SharedCaptures.append([SharedCapture(text: model.title, note: model.note, url: model.link, pageTitle: model.pageTitle)])
+            try SharedCaptures.append([model.capture()])
             extensionContext?.completeRequest(returningItems: nil)
         } catch {
             model.failure = error is SharedCaptures.Unavailable ? error.localizedDescription
@@ -48,17 +66,39 @@ final class ShareViewController: UIViewController {
     }
 }
 
-/// What the Share sheet was given, read once: the words for a title, and a
-/// web link for the note.
+/// What the Share sheet was given, read once, and where it's to go.
 @Observable
 final class ShareModel {
+    /// The task's words: "Read: <page title>" for a page.
     var title = ""
-    var note = ""
     /// The web page shared and its title, kept as the task's source.
     private(set) var link: URL?
     private(set) var pageTitle: String?
+    /// The list it goes to, nil for the Inbox.
+    var listID: UUID?
+    var day: SharedCapture.Day = .someday
+    /// The lists to choose from, the Inbox first, as the app last published
+    /// them for its widgets; none in a build that can't reach them.
+    var lists: [WidgetSnapshot.ListSummary] = []
     var failure: String?
     var isLoading = true
+
+    /// The list chosen, nil for the Inbox.
+    var list: WidgetSnapshot.ListSummary? { listID.flatMap { id in lists.first { $0.id == id && !$0.isInbox } } }
+
+    /// Something to add: words, or a page that goes by its address.
+    var canAdd: Bool { !isLoading && (!title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || link != nil) }
+
+    /// The lists the app published to the App Group, Inbox first.
+    static func publishedLists() -> [WidgetSnapshot.ListSummary] {
+        let lists = WidgetSnapshotStore.read()?.lists ?? []
+        return lists.filter(\.isInbox) + lists.filter { !$0.isInbox }
+    }
+
+    func capture() -> SharedCapture {
+        SharedCapture(text: title.trimmingCharacters(in: .whitespacesAndNewlines), url: link, pageTitle: pageTitle,
+                      listID: list?.id, day: day)
+    }
 
     func load(_ items: [NSExtensionItem]) async {
         var words = items.compactMap { $0.attributedContentText?.string ?? $0.attributedTitle?.string }
@@ -73,7 +113,7 @@ final class ShareModel {
                 words = text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
-        // Text that is itself a web address is the note, the title left to write.
+        // Text that is itself a web address is the page, the title left to write.
         if link == nil, let address = URL(string: words), ["http", "https"].contains(address.scheme?.lowercased() ?? ""),
            !words.contains(where: \.isWhitespace) {
             link = address
@@ -83,8 +123,7 @@ final class ShareModel {
         pageTitle = items.compactMap { $0.attributedTitle?.string.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty } ?? (link != nil && !words.isEmpty ? words : nil)
         self.link = link
-        title = words
-        note = link?.absoluteString ?? ""
+        title = SharedCapture.title(words: words, pageTitle: pageTitle, hasLink: link != nil)
         isLoading = false
     }
 
@@ -97,62 +136,266 @@ final class ShareModel {
     }
 }
 
-/// The sheet: the task's words to edit, the link under them, Cancel and Add.
+/// The card (`PhoneShare`): Openlist's glyph, "Add to Openlist" and ×; the
+/// task in 20 pt semibold to edit; the page's address in a well with the
+/// link glyph; the list and day chips; and the ink Add. It rises from the
+/// bottom over the dimmed app as it opens.
 struct ShareCaptureView: View {
     @Bindable var model: ShareModel
     let cancel: () -> Void
     let add: () -> Void
-    @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var shown = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("New task", text: $model.title, axis: .vertical)
-                        .lineLimit(1...5)
-                        .focused($focused)
-                        .foregroundStyle(OL.ink)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(OL.surface, in: .rect(cornerRadius: 6))
-                        .olFieldBorder(focused: focused)
-                        .accessibilityIdentifier("share.title")
-                    if !model.note.isEmpty {
-                        Label(model.note, systemImage: "link")
-                            .font(.footnote)
-                            .foregroundStyle(OL.muted)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                    }
-                } footer: {
-                    if let failure = model.failure {
-                        Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(OL.danger)
-                    } else {
-                        Text("Goes to your Inbox the next time you open Openlist. A date, #label or @list in the words is read then too.")
-                            .foregroundStyle(OL.muted)
-                    }
-                }
-                .listRowBackground(OL.surface)
+        ZStack(alignment: .bottom) {
+            // The app behind, dimmed; a tap there puts the card away.
+            OL.Tint.scrim.color
+                .ignoresSafeArea()
+                .opacity(shown ? 1 : 0)
+                .onTapGesture(perform: cancel)
+                .accessibilityHidden(true)
+            ScrollView {
+                card
             }
-            .scrollContentBackground(.hidden)
-            .background(OL.canvas)
-            .toolbarBackground(OL.canvas, for: .navigationBar)
-            .navigationTitle("Add to Openlist")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add", action: add)
-                        .buttonStyle(.borderedProminent)
-                        .tint(OL.accent)
-                        .foregroundStyle(OL.onAccent)
-                        .disabled(model.isLoading || (model.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            && model.note.isEmpty))
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.bottom, for: .alignment)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .frame(maxWidth: 560)
+            .offset(y: shown || reduceMotion ? 0 : 420)
+            .opacity(shown ? 1 : 0)
+        }
+        .preferredColorScheme(MobileAppearance.preferredScheme)
+        .tint(OL.ink)
+        .onAppear {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .smooth(duration: 0.35)) { shown = true }
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                ShareAppGlyph()
+                Text("Add to Openlist")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(OL.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                Button(action: cancel) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(OL.icon)
+                        .frame(width: 32, height: 32)
+                        .background(OL.sunken, in: .circle)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(SharePress())
+                .padding(-6)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Cancel")
+                .accessibilityIdentifier("share.cancel")
+            }
+            TextField("New task", text: $model.title, prompt: Text("New task").foregroundStyle(OL.lineStrong),
+                      axis: .vertical)
+                .font(.title3.weight(.semibold))
+                .tracking(-0.2)
+                .lineSpacing(3)
+                .foregroundStyle(OL.ink)
+                .lineLimit(1...5)
+                .padding(.top, 18)
+                .accessibilityLabel("Task")
+                .accessibilityIdentifier("share.title")
+            if let link = model.link {
+                HStack(spacing: 10) {
+                    Image(systemName: "link")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(OL.muted)
+                    Text(Self.address(link))
+                        .font(.footnote)
+                        .foregroundStyle(OL.mutedStrong)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(Self.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.top, 12)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Link")
+                .accessibilityValue(link.absoluteString)
+                .accessibilityIdentifier("share.link")
+            }
+            ShareChips(model: model)
+                .padding(.top, 12)
+            if let failure = model.failure {
+                Label(failure, systemImage: "exclamationmark.circle")
+                    .font(.footnote)
+                    .foregroundStyle(OL.danger)
+                    .padding(.top, 12)
+                    .accessibilityIdentifier("share.failure")
+            }
+            Button(action: add) {
+                Text("Add")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(model.canAdd ? OL.onAccent : OL.muted)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(model.canAdd ? OL.accent : OL.sunken, in: .capsule)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(SharePress())
+            .disabled(!model.canAdd)
+            .keyboardShortcut(.return, modifiers: .command)
+            .padding(.top, 18)
+            .accessibilityIdentifier("share.add")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 18)
+        .background(OL.card, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
+        .padding(8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Add to Openlist")
+        .accessibilityAddTraits(.isModal)
+    }
+
+    /// The page's address without its scheme, as the artboard shows it.
+    static func address(_ url: URL) -> String {
+        var text = url.absoluteString
+        for scheme in ["https://", "http://"] where text.hasPrefix(scheme) { text.removeFirst(scheme.count) }
+        if text.hasPrefix("www.") { text.removeFirst(4) }
+        return text.hasSuffix("/") ? String(text.dropLast()) : text
+    }
+
+    /// The address's well, a step fainter than the chips'.
+    static let field = OLTint(light: 0x111214, 0.04, dark: 0xFFFFFF, 0.06, increased: 0.08, 0.12).color
+}
+
+/// Where the task goes: the list (the Inbox until changed) and the day
+/// (Someday until changed), each a chip that opens its choices; a choice
+/// made cross-fades into the chip.
+private struct ShareChips: View {
+    @Bindable var model: ShareModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The chips' 13 pt glyphs, growing with their words.
+    @ScaledMetric(relativeTo: .footnote) private var glyphSize: CGFloat = 13
+
+    var body: some View {
+        let list = model.list
+        // At the largest sizes they stack, rather than run off the card.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { chips(list) }
+            VStack(alignment: .leading, spacing: 8) { chips(list) }
+        }
+        .animation(reduceMotion ? .easeOut(duration: 0.18) : .snappy(duration: 0.3), value: "\(model.listID?.uuidString ?? "")\(model.day)")
+        .sensoryFeedback(.selection, trigger: "\(model.listID?.uuidString ?? "")\(model.day)")
+    }
+
+    @ViewBuilder private func chips(_ list: WidgetSnapshot.ListSummary?) -> some View {
+        Menu {
+            Picker("List", selection: $model.listID) {
+                Label("Inbox", systemImage: "tray").tag(UUID?.none)
+                ForEach(model.lists.filter { !$0.isInbox }) { list in
+                    Text(list.path).tag(UUID?.some(list.id))
+                }
+            }
+        } label: {
+            chip(list?.title ?? "Inbox") {
+                if let list {
+                    Circle()
+                        .stroke(OLColorPair.color(list.accentHex), lineWidth: 1.6)
+                        .padding(1)
+                } else {
+                    Image(systemName: "tray")
                 }
             }
         }
-        .tint(OL.accentText)
-        .preferredColorScheme(MobileAppearance.preferredScheme)
-        .onChange(of: model.isLoading) { _, loading in if !loading { focused = true } }
+        .buttonStyle(SharePress())
+        .accessibilityLabel("List")
+        .accessibilityValue(list?.title ?? "Inbox")
+        .accessibilityIdentifier("share.list")
+        Menu {
+            Picker("Day", selection: $model.day) {
+                ForEach(SharedCapture.Day.allCases, id: \.self) { day in
+                    Label(day.title, systemImage: day.symbol).tag(day)
+                }
+            }
+        } label: {
+            chip(model.day.title) { Image(systemName: "calendar") }
+        }
+        .buttonStyle(SharePress())
+        .accessibilityLabel("Day")
+        .accessibilityValue(model.day.title)
+        .accessibilityIdentifier("share.day")
+    }
+
+    /// A 28 pt chip on the well, its glyph before its word, in a 44 pt target.
+    private func chip(_ title: String, @ViewBuilder glyph: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            glyph()
+                .font(.caption.weight(.medium))
+                .frame(width: glyphSize, height: glyphSize)
+            Text(title)
+                .font(.footnote.weight(.medium))
+                .lineLimit(1)
+                .contentTransition(.opacity)
+        }
+        .foregroundStyle(OL.ink)
+        .padding(.horizontal, 10)
+        .frame(minHeight: 28)
+        .background(OL.sunken, in: .capsule)
+        .padding(.vertical, 8)
+        .contentShape(.rect)
+        .padding(.vertical, -8)
+    }
+}
+
+/// Openlist's mark on its tile, as the Home Screen shows it: the Today ring
+/// about two thirds full, in ink on paper.
+private struct ShareAppGlyph: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        // The icon's light appearance, or its dark one: light ink on black.
+        let dark = scheme == .dark
+        let ink = OLColorPair.color(dark ? 0xF4F4F6 : 0x111214)
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            context.stroke(Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12)),
+                           with: .color(ink), lineWidth: 1.5)
+            var pie = Path()
+            pie.move(to: center)
+            pie.addArc(center: center, radius: 3.5, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * 0.62),
+                       clockwise: false)
+            pie.closeSubpath()
+            context.fill(pie, with: .color(ink))
+        }
+        .frame(width: 15, height: 15)
+        .frame(width: 28, height: 28)
+        .background {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(LinearGradient(colors: dark ? [OLColorPair.color(0x1C1D20), .black] : [.white, OLColorPair.color(0xECEAE6)],
+                                     startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.18), radius: 1, y: 1)
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.black.opacity(0.06)))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The app's one press (`OLPressStyle`, which the extension doesn't
+/// build): 0.96 over 100 ms and back, only the lightening under Reduce
+/// Motion; disabled, it dims.
+private struct SharePress: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.6)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }

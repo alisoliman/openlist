@@ -263,24 +263,36 @@ private struct TodayRingHold: ViewModifier {
 /// thick (2.4 on a list's 30 pt title) inset by its width, round a pie that
 /// fills clockwise from the top and stops a ring's width and a point inside
 /// the ring's centre line. The pie springs to a new share as tasks finish, and with
-/// `drawsIn` fills from nothing the first time it shows. Takes its colour
-/// from the foreground style.
+/// `drawsIn` fills from nothing (or from `drawsFrom`) the first time it
+/// shows. A large ring (First launch's and All done's) gives its own `line`,
+/// as those artboards draw it. Takes its colour from the foreground style.
 struct OLProgressGlyph: View {
     let progress: Double
     var drawsIn = false
+    var drawsFrom: Double = 0
+    var line: CGFloat?
     @Environment(\.olStyle) private var style
-    @State private var hasAppeared = false
+    /// Drawn in, or never to be: `drawsIn` counts only as it first shows.
+    @State private var hasAppeared: Bool
+
+    init(progress: Double, drawsIn: Bool = false, drawsFrom: Double = 0, line: CGFloat? = nil) {
+        self.progress = progress
+        self.drawsIn = drawsIn
+        self.drawsFrom = drawsFrom
+        self.line = line
+        _hasAppeared = State(initialValue: !drawsIn)
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
-            let line = side <= 28 ? 2 : side * 0.08
+            let line = line ?? (side <= 28 ? 2 : side * 0.08)
             let radius = side / 2 - line
             ZStack {
                 Circle()
                     .stroke(lineWidth: line)
                     .frame(width: radius * 2, height: radius * 2)
-                OLPie(share: drawsIn && !hasAppeared ? 0 : min(1, max(0, progress)))
+                OLPie(share: min(1, max(0, drawsIn && !hasAppeared ? drawsFrom : progress)))
                     .frame(width: max(0, radius - line - 1) * 2, height: max(0, radius - line - 1) * 2)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)

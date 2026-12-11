@@ -246,11 +246,9 @@ struct ComponentGallery: View {
                 OLListCard(title: "Weekend in Kyoto", icon: "🗻", accent: .violet, detail: "7 open") {}
                 OLListCard(title: "Home", icon: "🏡", accent: .green, detail: "3 open") {}
                 OLListCard(title: "Hiring loop", icon: "🎯", accent: .pink, detail: "3 open") {}
-                OLNewListCard {}
             }
-            OLEmptyState(symbol: "sun.max", title: "Today is clear",
-                         message: "1 finished today. Nothing is overdue, due, planned or starred.",
-                         actionTitle: "Look at tomorrow") {}
+            // Today with everything done (`PhoneAllDone`).
+            TodayAllDone(doneCount: 7, tomorrowCount: 4, fills: false) {}
                 .padding(.vertical, 12)
         }
     }

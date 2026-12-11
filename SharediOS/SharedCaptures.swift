@@ -5,23 +5,62 @@
 
 import Foundation
 
-/// What the Share sheet's Add to Openlist hands the app: the words, and a
-/// link or other note to go with them.
+/// What the Share sheet's Add to Openlist hands the app: the words, the
+/// page they came from, and where the task goes.
 nonisolated struct SharedCapture: Codable, Equatable, Identifiable, Sendable {
+    /// The day the share sheet's chip picks, counted from when it was
+    /// shared.
+    enum Day: String, Codable, CaseIterable, Sendable {
+        case today, tonight, tomorrow, nextWeek, someday
+
+        var title: String {
+            switch self {
+            case .today: "Today"
+            case .tonight: "Tonight"
+            case .tomorrow: "Tomorrow"
+            case .nextWeek: "Next week"
+            case .someday: "Someday"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .today: "sun.max"
+            case .tonight: "moon"
+            case .tomorrow: "sunrise"
+            case .nextWeek: "calendar"
+            case .someday: "archivebox"
+            }
+        }
+    }
+
     var id = UUID()
     var text: String
+    /// A note to go with it: an older version's link.
     var note = ""
     var sharedAt = Date.now
     /// The page shared, and its title, which the task keeps as its source.
     /// Absent from shares queued by an older version.
     var url: URL?
     var pageTitle: String?
+    /// The list chosen, nil for the Inbox (or an `@list` in the words).
+    var listID: UUID?
+    /// The day chosen; nil from an older version, which left it to the words.
+    var day: Day?
+
+    /// The task a share makes (`PhoneShare`): a page as "Read: <its
+    /// title>" when only its title came with it; otherwise the words shared.
+    static func title(words: String, pageTitle: String?, hasLink: Bool) -> String {
+        guard hasLink, let pageTitle, !pageTitle.isEmpty, words.isEmpty || words == pageTitle else { return words }
+        return "Read: \(pageTitle)"
+    }
 }
 
 /// The shares waiting in the App Group for the app to file. The extension
 /// can't reach the library, which is the app's alone, so it only appends;
-/// the next time the app comes forward it takes them all and empties the
-/// file, each step coordinated with the other process.
+/// the app reads what's waiting, files each one, and takes each out of the
+/// file only once its task is saved, so a crash or the system ending the
+/// app midway loses nothing. Each step is coordinated with the other process.
 nonisolated enum SharedCaptures {
     static let fileName = "shared-captures.json"
 
@@ -52,16 +91,37 @@ nonisolated enum SharedCaptures {
         if let error = coordinationError ?? failure { throw error }
     }
 
-    /// Every share waiting, oldest first, with the file emptied in the same step.
-    static func takeAll(container: URL? = AppGroup.containerURL) -> [SharedCapture] {
+    /// Every share waiting, oldest first, left in the file until `remove`
+    /// takes it out.
+    static func pending(container: URL? = AppGroup.containerURL) -> [SharedCapture] {
         guard let url = url(in: container), FileManager.default.fileExists(atPath: url.path) else { return [] }
-        var taken: [SharedCapture] = []
+        var waiting: [SharedCapture] = []
         var coordinationError: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &coordinationError) { url in
-            taken = read(url)
-            try? FileManager.default.removeItem(at: url)
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { url in
+            waiting = read(url)
         }
-        return taken
+        return waiting
+    }
+
+    /// Takes the shares `ids` names out of the file, filed, leaving any the
+    /// extension added meanwhile; the file goes once nothing's left in it.
+    static func remove(_ ids: Set<UUID>, container: URL? = AppGroup.containerURL) throws {
+        guard !ids.isEmpty, let url = url(in: container), FileManager.default.fileExists(atPath: url.path) else { return }
+        var failure: Error?
+        var coordinationError: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &coordinationError) { url in
+            do {
+                let left = read(url).filter { !ids.contains($0.id) }
+                if left.isEmpty {
+                    try FileManager.default.removeItem(at: url)
+                } else {
+                    try JSONEncoder().encode(left).write(to: url, options: .atomic)
+                }
+            } catch {
+                failure = error
+            }
+        }
+        if let error = coordinationError ?? failure { throw error }
     }
 
     private static func read(_ url: URL) -> [SharedCapture] {

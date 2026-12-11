@@ -14,24 +14,24 @@ final class InteractionUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Create waits for a name. The new list's dimmed Select says why on a
-    /// tap, and its card says it's empty rather than all done.
+    /// ✓ waits for a name. The new list's page says it's empty rather than
+    /// all done, its dimmed Select says why on a tap, and its card says so.
     @MainActor
     func testNewListNeedsANameAndSaysItIsEmpty() {
         let app = launch("lists")
         app.buttons["lists.new"].tap()
-        let create = app.alerts.buttons["Create"]
+        let create = app.buttons["newList.create"]
         XCTAssertTrue(create.waitForExistence(timeout: 5))
-        XCTAssertFalse(create.isEnabled, "Create waits for a name")
-        let name = app.alerts.textFields.firstMatch
-        name.tap()
+        XCTAssertFalse(create.isEnabled, "✓ waits for a name")
+        let name = app.textFields["newList.name"]
         app.type("   ", into: name)
         XCTAssertFalse(create.isEnabled, "Spaces aren't a name")
         app.type("Garden", into: name)
         XCTAssertTrue(create.isEnabled)
         create.tap()
         app.waitForScreen("screen.list")
-        XCTAssertTrue(app.staticTexts["Empty"].waitForExistence(timeout: 5), "Not all done: there's nothing yet")
+        XCTAssertTrue(app.staticTexts["list.empty"].waitForExistence(timeout: 5), "Not all done: there's nothing yet")
+        XCTAssertFalse(app.staticTexts["All done"].exists)
         app.buttons["list.options"].tap()
         let select = app.buttons["Select tasks"]
         XCTAssertTrue(select.waitForExistence(timeout: 5))

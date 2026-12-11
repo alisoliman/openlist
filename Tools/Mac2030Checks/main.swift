@@ -390,6 +390,14 @@ check(log.review?.summary == "Claude added 1 task", "and the banner's count goes
 log.keep()
 check(log.review == nil && store.block(id: added.id) != nil, "Keep ends the review and keeps what was added")
 
+// MARK: - All done (PhoneAllDone on the Mac)
+
+check(NXTodayModel(progress: (done: 7, total: 7)).isAllDone && !NXTodayModel(progress: (done: 6, total: 7)).isAllDone
+      && !NXTodayModel(progress: (done: 0, total: 0)).isAllDone,
+      "Today is all done once every task it holds is, and not with none")
+check(NXTodayAllDone.tomorrowLine(4) == "Tomorrow has 4 tasks." && NXTodayAllDone.tomorrowLine(1) == "Tomorrow has 1 task."
+      && NXTodayAllDone.tomorrowLine(0) == nil, "it says what tomorrow holds, and nothing when it holds nothing")
+
 // MARK: - Suggested steps
 
 let offer = NXStepOffer()

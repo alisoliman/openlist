@@ -64,32 +64,6 @@ struct OLListCard: View {
     }
 }
 
-/// The dashed "+ New list" card.
-struct OLNewListCard: View {
-    var title = "New list"
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: "plus").font(.system(size: 20, weight: .regular))
-                Text(title).font(OLFont.note.weight(.semibold))
-            }
-            .foregroundStyle(OL.muted)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .frame(minHeight: 110)
-            .background {
-                RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous)
-                    .strokeBorder(OL.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-            }
-            .contentShape(.rect(cornerRadius: OLMetrics.cardRadius))
-            .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
-        }
-        // Lifts as the list cards beside it do.
-        .buttonStyle(OLPressStyle(hover: .lift))
-    }
-}
-
 /// Cards the DNA's 10 pt apart (`.lgrid`): adaptive columns normally, one at
 /// accessibility sizes.
 struct OLListGrid<Content: View>: View {
@@ -358,7 +332,7 @@ struct OLLoadingState: View {
     }
 }
 
-/// A screen with nothing to show (`Today is clear`): a 56 pt disc with the
+/// A screen with nothing to show (a task that's gone): a 56 pt disc with the
 /// screen's glyph, grey unless it means something (a list's colour, a done
 /// tick's green), a serif title, a line of text and an action. A
 /// `checkmark` is the design's own tick, 24 pt at a 2.4 stroke.

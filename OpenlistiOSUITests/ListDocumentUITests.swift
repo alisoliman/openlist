@@ -194,7 +194,7 @@ final class ListDocumentUITests: XCTestCase {
         app.waitForScreen("screen.list", timeout: 30)
         let note = app.staticTexts["Keep the train confirmation here."]
         reveal(note, in: app)
-        XCTAssertFalse(app.staticTexts["Nothing here yet"].exists, "Prose is document content even without tasks")
+        XCTAssertFalse(app.buttons["list.newTask"].exists, "Prose is document content even without tasks")
         app.buttons["list.options"].tap()
         XCTAssertTrue(app.buttons["Select tasks"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Select tasks"].isEnabled)
