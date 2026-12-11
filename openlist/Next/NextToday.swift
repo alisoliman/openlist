@@ -181,8 +181,8 @@ struct NXTodayView: View {
         model.tonight = all.tonight.filter { !reviewed.contains($0.id) }
         let showsSchedule = workbench.showsTodaySchedule
         // The + ends 28pt in from the page's edge (MacTodayDark), the window's
-        // inset with it while the schedule isn't beside it; past the
-        // measure, the room left over is the rows'.
+        // inset with it while the schedule isn't beside it; the rows stop at
+        // the measure, the room past them left empty.
         let trailing: CGFloat = showsSchedule ? 28 : NXShellMetrics.inset + 28
         return HStack(spacing: 0) {
             ZStack(alignment: .topTrailing) {
