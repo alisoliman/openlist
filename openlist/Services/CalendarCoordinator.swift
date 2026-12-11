@@ -911,7 +911,7 @@ final class CalendarCoordinator {
         return ScheduleTask(taskID: task.id, occurrenceID: task.occurrenceID, title: task.displayTitle,
             category: category, remainingMinutes: remainingMinutes(for: task, now: now, tracked: tracked), dueDate: due,
             selectedForToday: selected, isPlaced: isPlaced, earliestStart: task.deferredUntil,
-            priority: task.priorityRaw, keepTogether: task.keepsSessionsTogether)
+            priority: task.isFlagged ? 1 : 0, keepTogether: task.keepsSessionsTogether)
     }
 
     private func publish(_ next: CalendarPlan, now: Date) {
@@ -1117,7 +1117,7 @@ final class CalendarCoordinator {
                 $0.combine("task"); $0.combine(task.id); $0.combine(task.occurrenceID); $0.combine(task.listID)
                 $0.combine(task.isCompleted); $0.combine(task.schedulingEstimateMinutes); $0.combine(task.dueDate)
                 $0.combine(task.includesTime); $0.combine(task.selectedForDay); $0.combine(task.deferredUntil)
-                $0.combine(task.priorityRaw); $0.combine(task.keepsSessionsTogether); $0.combine(task.tracksAwayFromMac)
+                $0.combine(task.isFlagged); $0.combine(task.keepsSessionsTogether); $0.combine(task.tracksAwayFromMac)
             }
         }
         for list in store.allLists(includeArchived: true, includeWaitingMeetings: true) {

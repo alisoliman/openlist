@@ -290,16 +290,47 @@ func checkSchedulingNudges() throws {
         let planner = CalendarCoordinator(store: fixtureStore, defaults: defaults, externalCalendars: source)
         return (fixtureStore, planner, fixtureContainer)
     }
+    // Openlist has one flag, and a task an older version gave a priority
+    // reads as flagged however high it was: the planner takes flagged work
+    // first, then goes by occurrence. Each task gets an occurrence in the
+    // order the checks want them planned, a higher `priority` first, then
+    // as added.
+    var added = 0
     func add(_ title: String, to fixture: Store, minutes: Int = 30, priority: Int = 0, due: Date? = nil) -> Block {
         let result = Block(kind: .task, text: title, listID: fixture.inboxList()!.id)
         result.selectedForDay = date()
         result.schedulingEstimateMinutes = minutes
         result.priorityRaw = priority
+        added += 1
+        result.occurrenceID = UUID(uuidString: String(format: "%08X-0000-0000-0000-%012X", 9 - priority, added))!
         result.dueDate = due
         result.includesTime = due != nil
         fixture.context.insert(result)
         fixture.save()
         return result
+    }
+    do {
+        // The planner orders by the one flag: a starred task, and one an
+        // older version gave a priority, go before work without the flag,
+        // however their occurrences sort.
+        let (fixtureStore, planner, lifetime) = try fixture()
+        defer { withExtendedLifetime(lifetime) {} }
+        let plain = add("Unflagged", to: fixtureStore, minutes: 60)
+        plain.occurrenceID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let starred = add("Starred", to: fixtureStore, minutes: 60)
+        starred.isFlagged = true
+        starred.occurrenceID = UUID(uuidString: "FFFFFFFE-0000-0000-0000-000000000002")!
+        let older = add("Given a low priority by an older version", to: fixtureStore, minutes: 60, priority: TaskPriority.low.rawValue)
+        older.occurrenceID = UUID(uuidString: "FFFFFFFF-0000-0000-0000-000000000003")!
+        fixtureStore.save()
+        planner.bootstrap(now: date(14, 8, 59), monitorsEnabled: false)
+        func start(_ task: Block) -> Date { planner.plan.blocks.first { $0.taskID == task.id }?.start ?? .distantFuture }
+        check(start(starred) < start(older) && start(older) < start(plain) && start(plain) < .distantFuture,
+              "flagged work is planned first, an old priority counting as the flag, then the rest by occurrence")
+        starred.isFlagged = false
+        fixtureStore.save()
+        planner.storeDidChange(now: date(14, 9))
+        check(start(plain) < start(starred), "taking the flag away is a change the planner reads")
     }
     do {
         let (fixtureStore, planner, lifetime) = try fixture()
@@ -680,7 +711,7 @@ func checkSchedulingNudges() throws {
         planner.tick(now: date(14, 9, 29), checkClockGap: false)
         let grant = planner.workExtension!
         check(planner.canUndoExtension(grant) && !planner.canRedoExtension(grant), "a fresh extension can be undone")
-        next.priorityRaw = 1
+        next.isFlagged = false
         fixtureStore.save()
         planner.storeDidChange(now: date(14, 9, 31))
         check(planner.canUndoExtension(grant) && planner.undoExtension(grant, now: date(14, 9, 32)), "Undo after a material edit still takes the extension back")

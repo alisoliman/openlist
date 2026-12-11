@@ -9,9 +9,10 @@ func checkWorkCompanion() throws {
     let source = ExternalCalendarSource(defaults: preferences, fixtureBusyTimes: [])
     let planner = CalendarCoordinator(store: fixture, defaults: preferences, externalCalendars: source)
     let first = Block(kind: .task, text: "Prepare the plan", listID: fixture.inboxList()!.id)
-    first.selectedForDay = date(); first.schedulingEstimateMinutes = 30; first.priorityRaw = 3
+    // Flagged, so the planner takes it first.
+    first.selectedForDay = date(); first.schedulingEstimateMinutes = 30; first.isFlagged = true
     let second = Block(kind: .task, text: "Review the proposal", listID: first.listID)
-    second.selectedForDay = date(); second.schedulingEstimateMinutes = 30; second.priorityRaw = 2
+    second.selectedForDay = date(); second.schedulingEstimateMinutes = 30
     fixture.context.insert(first); fixture.context.insert(second); fixture.save()
     planner.bootstrap(now: date(), monitorsEnabled: false)
     let reference = WorkTaskReference(first)
@@ -60,7 +61,7 @@ func checkWorkCompanion() throws {
     check(planner.activeSession == nil, "a stale Start never creates a timer")
 
     // Start is never refused: outside the list's hours work records with no block to grow.
-    first.schedulingEstimateMinutes = 30; first.selectedForDay = date(); first.priorityRaw = 3
+    first.schedulingEstimateMinutes = 30; first.selectedForDay = date(); first.isFlagged = true
     fixture.clearCalendarHistory()
     planner.replan(now: date(14, 20))
     check(!planner.isWithinAvailability(reference, now: date(14, 20)), "the evening is outside Work hours")

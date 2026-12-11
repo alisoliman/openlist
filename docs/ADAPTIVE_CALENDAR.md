@@ -35,9 +35,9 @@ override, and **Use …** takes the length tasks like it took. An estimate is th
 the current occurrence, so previously recorded work reduces its remaining time.
 
 That plan first considers deadlines at risk, then work selected for today,
-then other upcoming deadlines. Earlier deadlines break ties, then a priority
-kept from an older library's tasks (there are no priority levels to set now),
-which also orders tasks selected for today. Flexible work uses available slots,
+then other upcoming deadlines. Earlier deadlines break ties, then the flag
+(a priority kept from an older library's task counts as it; there are no
+levels), which also orders tasks selected for today. Flexible work uses available slots,
 with overflow moving into later days. Work can split into sessions with a
 configurable **25-minute** minimum by default. Short tasks can use shorter slots.
 Turn on **Keep Sessions Together** (the details card’s **⋯ › Planning**) to
