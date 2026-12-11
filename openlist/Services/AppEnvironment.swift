@@ -582,11 +582,26 @@ final class AppEnvironment {
         notificationDelegate.onCalendarAction = { [weak calendarNotifications] action, identifier, taskID, occurrenceID in
             calendarNotifications?.handle(action: action, identifier: identifier, taskID: taskID, occurrenceID: occurrenceID)
         }
-        notificationDelegate.onOpenTask = { [weak self] id in
-            self?.reminderNavigation.receive(id)
-            NSApp.activate(ignoringOtherApps: true)
-        }
+        notificationDelegate.onTaskResponse = { [weak self] response in self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
+    }
+
+    /// A task notification's click or button (MacNotify): Done and the
+    /// Later menu's snoozes act from the notification (`Workbench.act`);
+    /// Pick a day… opens the window's date panel on the task; a click, or a
+    /// button on a task that's done, gone or on its next occurrence since,
+    /// opens the task in the window.
+    func handleTaskNotification(_ response: TaskNotificationResponse) {
+        bootstrap()
+        guard !workbench.act(on: response) else { return }
+        let picksDay = response.kind == .action(.pickDay)
+        if case .action = response.kind, !picksDay, store.block(id: response.taskID)?.isCompleted == true { return }
+        reminderNavigation.receive(response.taskID, then: picksDay ? { [workbench] id in
+            guard let task = workbench.store.block(id: id), Workbench.isSchedulable(task) else { return }
+            workbench.focusID = id
+            workbench.openDatePanel([id], anchor: NXDatePanelAnchor.row(id))
+        } : nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     func send(_ command: EditorCommand) {

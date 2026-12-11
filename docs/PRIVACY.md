@@ -40,8 +40,8 @@ diagnostics according to your device settings and its own policies.
 - **Calendars:** with permission, Openlist reads calendar events to show busy
   time and plan around it. It does not change your calendar events. Calendar
   information is used locally, including in the agenda widget.
-- **Notifications:** used for local task reminders and planning alerts. These
-  can show task details on your screen. Apple also delivers background iCloud
+- **Notifications:** used for local task reminders, deadline notices and
+  planning alerts. These can show task details on your screen. Apple also delivers background iCloud
   change notifications so the library can sync.
 
 You can revoke microphone, calendar and notification permissions in iPhone

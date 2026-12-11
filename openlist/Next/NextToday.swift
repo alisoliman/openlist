@@ -264,19 +264,7 @@ struct NXTodayView: View {
     }
 
     private func makeSchedule(now: Date) -> TodaySchedule {
-        let cal = Calendar.current
-        let day = cal.startOfDay(for: now)
-        let end = cal.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
-        let coordinator = env.calendar
-        let store = env.store
-        let closing = env.workbench.closing
-        return TodaySchedule(blocks: coordinator.visibleBlocks,
-                             busy: meetings.busyTimes(in: DateInterval(start: day, end: end), from: coordinator.externalCalendars),
-                             now: now, calendar: cal,
-                             title: { store.block(id: $0.taskID)?.displayTitle ?? $0.titleSnapshot ?? "Task" },
-                             isDone: { block in
-                                 block.isCompleted || store.block(id: block.taskID)?.isCompleted == true || closing[block.taskID] != nil
-                             })
+        NXUpNext.schedule(env: env, meetings: meetings, now: now)
     }
 }
 
@@ -377,8 +365,72 @@ extension NX {
 
 // MARK: - Up next
 
-/// What's next on the calendar: "Next · 14:00", its title and how long, and
-/// ▶ to start working on it. Work under way shows as Now, with Pause.
+/// Up next, as Today and the menu bar's panel say it: what's next on the
+/// calendar ("Next · 14:00", its title and how long), the work under way
+/// ("Now · until 15:30"), or with nothing planned the next task with a time
+/// today.
+struct NXUpNext {
+    var eyebrow: String
+    var title: String
+    var minutes: Int?
+    var taskID: UUID?
+    var working = false
+
+    @MainActor
+    static func make(schedule: TodaySchedule, tasks: [Block], workbench: Workbench, now: Date) -> NXUpNext? {
+        if let task = workbench.workTask {
+            let session = schedule.current.first(where: \.isActive)
+            return NXUpNext(eyebrow: session.map { "Now · until \(NXFormat.clock($0.end))" } ?? "Now",
+                            title: task.displayTitle, minutes: session.map { Int($0.end.timeIntervalSince($0.start) / 60) },
+                            taskID: task.id, working: true)
+        }
+        if let session = schedule.items.first(where: { $0.kind == .session && !$0.isDone && $0.end > now }) {
+            let started = session.start <= now
+            return NXUpNext(eyebrow: started ? "Now · until \(NXFormat.clock(session.end))" : "Next · \(NXFormat.clock(session.start))",
+                            title: session.title, minutes: Int(session.end.timeIntervalSince(session.start) / 60),
+                            taskID: session.taskID)
+        }
+        // With nothing planned, the next task with a time today.
+        let calendar = Calendar.current
+        let next = tasks.filter { task in
+            guard !task.isCompleted, task.trashID == nil, task.includesTime, let due = task.dueDate else { return false }
+            return calendar.isDate(due, inSameDayAs: now) && due > now && workbench.closing[task.id] == nil
+        }.min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+        guard let next, let due = next.dueDate else { return nil }
+        let estimate = next.schedulingEstimateMinutes
+        return NXUpNext(eyebrow: "Next · \(NXFormat.clock(due))", title: next.displayTitle, minutes: estimate > 0 ? estimate : nil,
+                        taskID: next.id)
+    }
+
+    /// Today's schedule as Up next reads it: the plan's blocks and the
+    /// day's busy time from `meetings`.
+    @MainActor
+    static func schedule(env: AppEnvironment, meetings: WidgetSnapshotSources.MeetingCache, now: Date) -> TodaySchedule {
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: now)
+        let end = cal.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
+        let coordinator = env.calendar
+        let store = env.store
+        let closing = env.workbench.closing
+        return TodaySchedule(blocks: coordinator.visibleBlocks,
+                             busy: meetings.busyTimes(in: DateInterval(start: day, end: end), from: coordinator.externalCalendars),
+                             now: now, calendar: cal,
+                             title: { store.block(id: $0.taskID)?.displayTitle ?? $0.titleSnapshot ?? "Task" },
+                             isDone: { block in
+                                 block.isCompleted || store.block(id: block.taskID)?.isCompleted == true || closing[block.taskID] != nil
+                             })
+    }
+
+    /// "90 min", "2 h", "2 h 30 min".
+    static func duration(_ minutes: Int) -> String {
+        guard minutes >= 120 else { return "\(minutes) min" }
+        let hours = minutes / 60, rest = minutes % 60
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+    }
+}
+
+/// Up next on Today: the eyebrow, its title and how long, and ▶ to start
+/// working on it. Work under way shows as Now, with Pause.
 private struct NXTodayUpNext: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
@@ -386,38 +438,8 @@ private struct NXTodayUpNext: View {
     let schedule: TodaySchedule
     let now: Date
 
-    private struct Item {
-        var eyebrow: String
-        var title: String
-        var minutes: Int?
-        var taskID: UUID?
-        var working = false
-    }
-
-    private var item: Item? {
-        let workbench = env.workbench
-        if let task = workbench.workTask {
-            let session = schedule.current.first(where: \.isActive)
-            return Item(eyebrow: session.map { "Now · until \(NXFormat.clock($0.end))" } ?? "Now",
-                        title: task.displayTitle, minutes: session.map { Int($0.end.timeIntervalSince($0.start) / 60) },
-                        taskID: task.id, working: true)
-        }
-        if let session = schedule.items.first(where: { $0.kind == .session && !$0.isDone && $0.end > now }) {
-            let started = session.start <= now
-            return Item(eyebrow: started ? "Now · until \(NXFormat.clock(session.end))" : "Next · \(NXFormat.clock(session.start))",
-                        title: session.title, minutes: Int(session.end.timeIntervalSince(session.start) / 60),
-                        taskID: session.taskID)
-        }
-        // With nothing planned, the next task with a time today.
-        let calendar = Calendar.current
-        let next = library.tasks.filter { task in
-            guard !task.isCompleted, task.trashID == nil, task.includesTime, let due = task.dueDate else { return false }
-            return calendar.isDate(due, inSameDayAs: now) && due > now && workbench.closing[task.id] == nil
-        }.min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
-        guard let next, let due = next.dueDate else { return nil }
-        let estimate = next.schedulingEstimateMinutes
-        return Item(eyebrow: "Next · \(NXFormat.clock(due))", title: next.displayTitle, minutes: estimate > 0 ? estimate : nil,
-                    taskID: next.id)
+    private var item: NXUpNext? {
+        NXUpNext.make(schedule: schedule, tasks: library.tasks, workbench: env.workbench, now: now)
     }
 
     var body: some View {
@@ -439,7 +461,7 @@ private struct NXTodayUpNext: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if let minutes = item.minutes, minutes > 0 {
-                        Text(NXTodayUpNext.duration(minutes))
+                        Text(NXUpNext.duration(minutes))
                             .font(.system(size: NXType.body))
                             .foregroundStyle(NX.textSecondary)
                             .lineLimit(1)
@@ -479,13 +501,6 @@ private struct NXTodayUpNext: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Up next")
         }
-    }
-
-    /// "90 min", "2 h", "2 h 30 min".
-    static func duration(_ minutes: Int) -> String {
-        guard minutes >= 120 else { return "\(minutes) min" }
-        let hours = minutes / 60, rest = minutes % 60
-        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
     }
 }
 

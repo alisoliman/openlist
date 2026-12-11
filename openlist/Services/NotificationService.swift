@@ -6,7 +6,8 @@
 import Foundation
 import UserNotifications
 
-/// Schedules local reminders for tasks that carry a time.
+/// Schedules local reminders for tasks that carry a time, and the morning
+/// notices of deadlines coming up.
 ///
 /// Requests are keyed by the task's id so rescheduling is idempotent: a task
 /// that moves date simply replaces its own pending request.
@@ -19,16 +20,16 @@ final class NotificationService {
     /// Registered by older builds only; kept so installing drops it.
     static let calendarOverrunCategory = "openlist.calendar.overrun"
     static let calendarHeadsUpCategory = "openlist.calendar.heads-up"
+    /// Planned work's Start focus; its Done is a reminder's (`TaskNotificationAction.done`).
     static let calendarStartAction = "openlist.calendar.start-task"
-    static let calendarDoneAction = "openlist.calendar.done-task"
     static let calendarLaterAction = "openlist.calendar.later"
-    static let calendarOpenPlanAction = "openlist.calendar.open-plan"
 
     /// iOS keeps only an app's 64 soonest pending local notifications and
-    /// drops the rest without a word. Calendar nudges are delivered at once,
-    /// so they never hold one of those places.
+    /// drops the rest without a word: deadline notices keep their few
+    /// (`DeadlineNotice.pendingLimit`) and reminders the rest. Calendar
+    /// nudges are delivered at once, so they never hold one of those places.
     #if os(iOS)
-    static let pendingReminderLimit: Int? = 64
+    static let pendingReminderLimit: Int? = 64 - (DeadlineNotice.pendingLimit ?? 0)
     #else
     static let pendingReminderLimit: Int? = nil
     #endif
@@ -46,29 +47,67 @@ final class NotificationService {
         return ReminderRecovery(client: SystemReminderNotificationClient(center: center, isEnabled: true), pendingLimit: limit)
     }()
     private var hasRequestedAuthorization = false
-    private var calendarCategoryInstallation: Task<Void, Never>?
+    private var categoryInstallation: Task<Void, Never>?
+    private var deadlineTask: Task<Void, Never>?
+    private var deadlineRevision = 0
 
     private init() {}
 
-    /// Attaches the delegate that lets reminders show while the app is in front
-    /// and makes a click on one open the task.
+    /// Attaches the delegate that lets reminders show while the app is in
+    /// front, makes a click on one open the task and runs its buttons, and
+    /// registers the buttons each kind of notification offers. Registering
+    /// posts nothing, so review sessions do it too, for the notifications a
+    /// simulator push delivers; a process with no bundle (a check suite) has
+    /// no notification center to register with.
     @MainActor
     func install(delegate: UNUserNotificationCenterDelegate) {
-        guard ReviewSession.identifier == nil else { return }
+        guard Bundle.main.bundleIdentifier != nil else { return }
         center.delegate = delegate
-        calendarCategoryInstallation = Task {
-            let start = UNNotificationAction(identifier: Self.calendarStartAction, title: "Start working", options: [.foreground])
-            let done = UNNotificationAction(identifier: Self.calendarDoneAction, title: "Complete task", options: [])
-            let later = UNNotificationAction(identifier: Self.calendarLaterAction, title: "Remind in 15 minutes", options: [])
-            let openPlan = UNNotificationAction(identifier: Self.calendarOpenPlanAction, title: "Open plan", options: [.foreground])
-            let categories: Set<UNNotificationCategory> = [
-                UNNotificationCategory(identifier: Self.calendarStartCategory, actions: [start, later, openPlan], intentIdentifiers: [], options: []),
-                UNNotificationCategory(identifier: Self.calendarHeadsUpCategory, actions: [done], intentIdentifiers: [], options: [])
-            ]
+        categoryInstallation = Task {
             let existing = await center.notificationCategories()
-            let unrelated = existing.filter { !Self.isCalendarCategory($0.identifier) }
-            center.setNotificationCategories(Set(unrelated).union(categories))
+            let ours = Self.categories
+            let unrelated = existing.filter { category in
+                !Self.isCalendarCategory(category.identifier) && !ours.contains { $0.identifier == category.identifier }
+            }
+            center.setNotificationCategories(Set(unrelated).union(ours))
         }
+    }
+
+    /// A reminder's Done and snoozes (the Mac's with Pick a day…, which
+    /// opens the app), a deadline notice with none, and on the Mac planned
+    /// work's Start focus, Done and In 15 minutes, worded as a reminder's.
+    static var categories: Set<UNNotificationCategory> {
+        func action(_ action: TaskNotificationAction) -> UNNotificationAction {
+            #if os(iOS)
+            // PhoneNotify draws a tick beside Done.
+            let icon = action == .done ? UNNotificationActionIcon(systemImageName: "checkmark") : nil
+            return UNNotificationAction(identifier: action.rawValue, title: action.title, options: [], icon: icon)
+            #else
+            return UNNotificationAction(identifier: action.rawValue, title: action.title,
+                                        options: action == .pickDay ? [.foreground] : [])
+            #endif
+        }
+        #if os(iOS)
+        let picksDay = false
+        #else
+        let picksDay = true
+        #endif
+        var categories: Set<UNNotificationCategory> = [
+            UNNotificationCategory(identifier: TaskNotificationCategory.deadline, actions: [], intentIdentifiers: [], options: [])
+        ]
+        for identifier in [TaskNotificationCategory.reminder, TaskNotificationCategory.eveningReminder] {
+            let actions = TaskNotificationCategory.actions(for: identifier, picksDay: picksDay).map(action)
+            categories.insert(UNNotificationCategory(identifier: identifier, actions: actions, intentIdentifiers: [], options: []))
+        }
+        #if os(macOS)
+        let start = UNNotificationAction(identifier: calendarStartAction, title: "Start focus", options: [.foreground])
+        let later = UNNotificationAction(identifier: calendarLaterAction, title: "In 15 minutes", options: [])
+        categories.insert(UNNotificationCategory(identifier: calendarStartCategory, actions: [start, action(.done), later],
+                                                 intentIdentifiers: [], options: []))
+        categories.insert(UNNotificationCategory(identifier: calendarHeadsUpCategory, actions: [action(.done)],
+                                                 intentIdentifiers: [], options: []))
+        #endif
+        return categories
     }
 
     // MARK: - Authorization
@@ -157,7 +196,7 @@ final class NotificationService {
     func postCalendarNudge(identifier: String, title: String, body: String,
                            category: String, taskID: UUID, occurrenceID: UUID) async -> Bool {
         guard ReviewSession.identifier == nil, !Task.isCancelled else { return false }
-        await calendarCategoryInstallation?.value
+        await categoryInstallation?.value
         guard !Task.isCancelled else { return false }
         let content = UNMutableNotificationContent()
         content.title = title
@@ -173,4 +212,76 @@ final class NotificationService {
         } catch { return false }
     }
 
+
+    // MARK: - Deadline notices
+
+    /// Where the moments earlier passes set each deadline's notice for are
+    /// kept, so a deadline gets one notice and not one each morning.
+    static let deadlineScheduleKey = "notifications.deadlineNotices"
+
+    /// Sets the morning notices of the deadlines coming up (`DeadlineNotice
+    /// .plan`), as reminders go out: only while notifications are allowed,
+    /// never asking for them, and never in a review session. A notice whose
+    /// task is done, gone or without its deadline leaves Notification Center too.
+    func reconcileDeadlineNotices(_ subjects: [DeadlineNotice.Subject], now: Date = .now) {
+        guard ReviewSession.identifier == nil else { return }
+        let defaults = ReviewSession.defaults
+        let saved = (defaults.dictionary(forKey: Self.deadlineScheduleKey) as? [String: Double] ?? [:])
+            .mapValues { Date(timeIntervalSinceReferenceDate: $0) }
+        let plan = DeadlineNotice.plan(subjects, scheduled: saved, now: now)
+        if plan.scheduled != saved {
+            defaults.set(plan.scheduled.mapValues(\.timeIntervalSinceReferenceDate), forKey: Self.deadlineScheduleKey)
+        }
+        let open = Set(subjects.map(\.id))
+        deadlineRevision &+= 1
+        let revision = deadlineRevision
+        let previous = deadlineTask
+        deadlineTask = Task { [weak self] in
+            await previous?.value
+            guard let self, revision == deadlineRevision else { return }
+            await applyDeadlineNotices(plan.notices, open: open)
+        }
+    }
+
+    private func applyDeadlineNotices(_ notices: [DeadlineNotice], open: Set<UUID>) async {
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: break
+        default: return
+        }
+        let pending = await center.pendingNotificationRequests().compactMap(Self.deadlineNotice(from:))
+        let delivered = await center.deliveredNotifications().map(\.request.identifier)
+            .filter { $0.hasPrefix(DeadlineNotice.prefix) }
+        let changes = DeadlineNotice.changes(desired: notices, pending: pending)
+        center.removePendingNotificationRequests(withIdentifiers: changes.remove)
+        center.removeDeliveredNotifications(withIdentifiers: delivered.filter { identifier in
+            UUID(uuidString: String(identifier.dropFirst(DeadlineNotice.prefix.count))).map { !open.contains($0) } ?? true
+        })
+        for notice in changes.add { try? await center.add(Self.request(for: notice)) }
+    }
+
+    static func request(for notice: DeadlineNotice) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.body = notice.detail
+        content.sound = .default
+        content.categoryIdentifier = TaskNotificationCategory.deadline
+        content.userInfo = ["blockID": notice.id.uuidString, "occurrenceID": notice.occurrenceID.uuidString]
+        // A moment, as a reminder's: in UTC, so travel doesn't move it.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        var components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: notice.date)
+        components.calendar = calendar
+        components.timeZone = calendar.timeZone
+        return UNNotificationRequest(identifier: notice.identifier, content: content,
+                                     trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
+    }
+
+    /// A pending deadline notice as `request(for:)` made it.
+    private static func deadlineNotice(from request: UNNotificationRequest) -> DeadlineNotice? {
+        guard request.identifier.hasPrefix(DeadlineNotice.prefix),
+              let id = UUID(uuidString: String(request.identifier.dropFirst(DeadlineNotice.prefix.count))),
+              let occurrence = (request.content.userInfo["occurrenceID"] as? String).flatMap(UUID.init(uuidString:)),
+              let date = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() else { return nil }
+        return DeadlineNotice(id: id, occurrenceID: occurrence, title: request.content.title, detail: request.content.body, date: date)
+    }
 }

@@ -168,6 +168,7 @@ final class ReminderRecovery {
     private func matches(_ pending: ReminderIntent, _ saved: ReminderIntent) -> Bool {
         pending.id == saved.id && pending.occurrenceID == saved.occurrenceID
             && pending.title == saved.title && pending.listName == saved.listName
+            && pending.body == saved.body && (pending.category ?? "") == (saved.category ?? "")
             && abs(pending.date.timeIntervalSince(saved.date)) < 1
     }
 

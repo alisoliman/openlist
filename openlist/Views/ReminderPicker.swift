@@ -167,7 +167,7 @@ struct ReminderPicker: View {
         guard let dueDate = block.dueDate else { return nil }
         let base = block.includesTime
             ? dueDate
-            : calendar.date(bySettingHour: 9, minute: 0, second: 0, of: dueDate) ?? dueDate
+            : calendar.date(bySettingHour: MorningNotice.hour, minute: 0, second: 0, of: dueDate) ?? dueDate
         return offset.date(from: base, calendar: calendar)
     }
 

@@ -239,27 +239,33 @@ final class PhoneEnvironment {
     }
 
     private func installNotificationDelegate() {
-        notificationDelegate.onOpenTask = { [weak self] id in self?.links.openTask(id) }
-        notificationDelegate.onCalendarAction = { [weak self] action, _, taskID, occurrenceID in
-            self?.handleCalendarAction(action, taskID: taskID, occurrenceID: occurrenceID)
-        }
+        notificationDelegate.onTaskResponse = { [weak self] response in await self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
     }
 
-    /// A work nudge's buttons, for the occurrence it was about.
-    private func handleCalendarAction(_ action: String, taskID: UUID, occurrenceID: UUID) {
+    /// A task notification's click or button (PhoneNotify): a click opens
+    /// the task; Done completes it at once, as a widget's tick does; In 1
+    /// hour, This evening and Tomorrow move its reminder, and its day when
+    /// that changes. Each is a step Undo takes back. A repeating task that
+    /// has moved on to its next occurrence, or a task done or gone since,
+    /// is left alone. The widgets and the Live Activity have taken the
+    /// change by the time it returns, as a button can launch the app in the
+    /// background just for this.
+    func handleTaskNotification(_ response: TaskNotificationResponse) async {
         bootstrap()
-        guard let task = store.block(id: taskID), task.isTask, task.occurrenceID == occurrenceID else {
-            return links.openTask(taskID)
-        }
-        switch action {
-        case NotificationService.calendarStartAction:
-            if calendar.start(task: task, now: clock.now) { navigator.show(.working) }
-        case NotificationService.calendarDoneAction:
+        guard case let .action(action) = response.kind else { return links.openTask(response.taskID) }
+        guard let task = store.block(id: response.taskID), task.isTask, !task.isCompleted, !task.isTrashed,
+              response.occurrenceID.map({ $0 == task.occurrenceID }) ?? true else { return }
+        if action == .done {
             actions.complete([task], settleNow: true)
-        default:
-            links.openTask(taskID)
+        } else if let snooze = action.snooze {
+            actions.snoozeReminder(task, snooze, remindedAt: response.remindedAt ?? clock.now)
+        } else {
+            return links.openTask(task.id)
         }
+        widgetPublisher.refreshNow(now: clock.now)
+        liveActivity?.sync()
+        await liveActivity?.settle()
     }
 
     /// Refreshes the widgets when something they show changes without a save:

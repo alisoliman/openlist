@@ -133,12 +133,14 @@ has replaced them, plans them afresh); work keeps recording, and the block is no
 grown again until Redo or the next start. Once the work stops (Pause, Stop or
 Done), Undo still puts the slot it grew and the placements it moved back, each
 one that is still where the extension left it. An optional
-background notification offers **Complete task** near the estimated finish.
+background notification offers **Done** near the estimated finish.
 Reaching an estimate never marks a task complete.
 
 Routine moves animate quietly. Background calendar nudges use silent macOS notifications
-when notification permission is available; the in-app work notch remains
-available without that permission. Clicking a nudge, or its **Open plan**, opens the
+when notification permission is available, worded as a task's reminder ("Home ·
+14:00 · 90 min", with **Start focus**, **Done** and **In 15 minutes**; see
+[Notifications](NOTIFICATIONS.md)); the in-app work notch remains
+available without that permission. Clicking a nudge opens the
 main window on the Calendar, again if it was closed, on the slot's day, whichever range
 it was stepped to, with the task's details open.
 

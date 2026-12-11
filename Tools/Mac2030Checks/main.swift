@@ -1280,4 +1280,78 @@ let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id
 check(pageEditor.windowUndoManager() === paletteEnv.workbench.undoManager && paletteEnv.workbench.undoManager === paletteEnv.workbench.sharedUndo,
       "a list page's edits go onto the app's one Undo, not the key window's")
 
+// MARK: - A task's notification (MacNotify)
+
+coordinator.stopWorking()
+coordinator.dismissResume()
+workbench.focus = nil
+let day = Calendar.current
+func todayAt(_ hour: Int, _ minute: Int = 0, _ second: Int = 0, days: Int = 0) -> Date {
+    let start = day.date(byAdding: .day, value: days, to: day.startOfDay(for: .now))!
+    return day.date(bySettingHour: hour, minute: minute, second: second, of: start)!
+}
+func respond(_ action: TaskNotificationAction, on task: Block, occurrence: UUID? = nil, remindedAt: Date) -> TaskNotificationResponse {
+    TaskNotificationResponse(kind: .action(action), taskID: task.id, occurrenceID: occurrence ?? task.occurrenceID,
+                             remindedAt: remindedAt)
+}
+let landlord = task("Call the landlord about the boiler")
+landlord.dueDate = todayAt(10)
+landlord.includesTime = true
+store.save()
+workbench.separateUndoStep()
+let tenAfterTen = todayAt(10, 0, 23)
+check(workbench.act(on: respond(.inOneHour, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen),
+      "In 1 hour acts from the notification")
+check(landlord.reminderAt == todayAt(11) && landlord.dueDate == todayAt(10) && landlord.includesTime,
+      "and moves the reminder to 11:00, the task staying planned for 10:00")
+check(workbench.tray?.text == "Reminds you today 11:00", "the toast says when it reminds you, with Undo")
+undoManager.undo()
+spin(0.05)
+check(landlord.reminderAt == nil, "which Undo takes back to the due time's reminder")
+workbench.separateUndoStep()
+check(workbench.act(on: respond(.tomorrow, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen),
+      "Tomorrow acts from the notification")
+check(landlord.dueDate == todayAt(10, days: 1) && landlord.includesTime && landlord.reminderAt == nil,
+      "and moves the plan to tomorrow at 10:00, whose own time reminds, as the day changed")
+undoManager.undo()
+spin(0.05)
+check(landlord.dueDate == todayAt(10), "Undo puts the day back")
+
+let filters = task("Buy filters for the boiler")
+filters.dueDate = day.startOfDay(for: .now)
+filters.reminderAt = todayAt(9)
+store.save()
+workbench.separateUndoStep()
+check(workbench.act(on: respond(.thisEvening, on: filters, remindedAt: todayAt(9)), now: todayAt(9, 1)),
+      "This evening acts from the notification")
+check(filters.reminderAt == todayAt(Tonight.hour) && filters.dueDate == day.startOfDay(for: .now) && !filters.isEvening,
+      "and reminds at the app's evening hour, the task still today's")
+check(workbench.act(on: respond(.tomorrow, on: filters, remindedAt: todayAt(Tonight.hour)), now: todayAt(Tonight.hour, 2)),
+      "Tomorrow from the evening's reminder")
+check(filters.reminderAt == todayAt(Tonight.hour, days: 1) && filters.dueDate == todayAt(0, days: 1),
+      "reminds tomorrow at 18:00 and plans the task for tomorrow")
+
+let bins = task("Put the bins out")
+bins.dueDate = todayAt(19)
+bins.includesTime = true
+bins.recurrence = Recurrence(frequency: .daily)
+store.save()
+let binsOccurrence = bins.occurrenceID
+check(workbench.act(on: respond(.tomorrow, on: bins, remindedAt: todayAt(19)), now: todayAt(19, 5)),
+      "a repeating task's Tomorrow acts")
+check(bins.dueDate == todayAt(19, days: 1) && bins.recurrence != nil && bins.occurrenceID == binsOccurrence,
+      "and moves just this time, the repeat kept")
+check(!workbench.act(on: respond(.done, on: bins, occurrence: UUID(), remindedAt: todayAt(19)), now: todayAt(19, 6))
+      && !bins.isCompleted, "a button on an occurrence that has moved on does nothing to the next one")
+check(!workbench.act(on: respond(.pickDay, on: bins, remindedAt: todayAt(19))), "Pick a day… is the window's, not acted here")
+
+workbench.separateUndoStep()
+check(workbench.act(on: respond(.done, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen) && landlord.isCompleted,
+      "Done completes the task at once, as a widget's tick does")
+check(!workbench.act(on: respond(.inOneHour, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen),
+      "a done task's snooze does nothing")
+undoManager.undo()
+spin(0.05)
+check(!landlord.isCompleted, "and Undo reopens it")
+
 print("✅ \(checks) Mac 2030 checks passed")

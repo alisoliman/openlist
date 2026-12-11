@@ -799,7 +799,7 @@ private struct DateSheetReminderMenu: View {
         let day = calendar.startOfDay(for: due ?? calendar.date(byAdding: .day, value: 1, to: now) ?? now)
         func morning(_ offset: Int) -> Date? {
             calendar.date(byAdding: .day, value: offset, to: day)
-                .flatMap { calendar.date(bySettingHour: 9, minute: 0, second: 0, of: $0) }
+                .flatMap { calendar.date(bySettingHour: MorningNotice.hour, minute: 0, second: 0, of: $0) }
         }
         if when?.includesTime == true, let due {
             options.append(("At \(TaskWhen.clock(due, calendar: calendar))", due))
