@@ -634,7 +634,10 @@ struct NXTodayRow: View {
         let id = task.id
         let closing = workbench.closing[id]
         let flying = workbench.flying.contains(id)
-        let focused = workbench.focusID == id || env.navigator.openTaskID == id
+        // Its details are on show beside the page (MacTask): white, ringed
+        // in the ink, 600 and set in 28pt.
+        let opened = env.navigator.openTaskID == id
+        let focused = workbench.focusID == id || opened
         let selected = workbench.selection.contains(id)
         let open = workbench.datePanel?.anchor == NXDatePanelAnchor.row(id)
         let fresh = workbench.fresh.contains(id)
@@ -642,7 +645,7 @@ struct NXTodayRow: View {
         let restored = workbench.restored.contains(id)
         let done = task.isCompleted
         let hovered = isHovered
-        let tools = (hovered || (focused && workbench.selection.isEmpty)) && !open
+        let tools = (hovered || (focused && workbench.selection.isEmpty && !opened)) && !open
         HStack(alignment: .top, spacing: 14) {
             // No priority levels in the 2030 design: the box says only done or open.
             NXCheckbox(filled: done || closing != nil, closing: closing, priority: .none, title: task.displayTitle,
@@ -653,7 +656,8 @@ struct NXTodayRow: View {
             .padding(.top, (Self.line - 20) / 2)
             NXStrikeText(text: task.displayTitle, struck: closing ?? done, closing: closing != nil,
                          dimmed: done && closing == nil, size: NXType.row,
-                         dimmedColor: NX.textSecondary, strikeColor: NX.textSecondary)
+                         dimmedColor: NX.textSecondary, strikeColor: NX.textSecondary,
+                         weight: opened ? .semibold : .regular)
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailing(open: open, tools: tools, selected: selected)
                 .frame(height: Self.line)
@@ -662,11 +666,11 @@ struct NXTodayRow: View {
                 .animation(NXMotion.state(style), value: open)
         }
         .padding(.vertical, (46 - Self.line) / 2)
-        .padding(.leading, 14 + CGFloat(min(depth, 4)) * 26)
+        .padding(.leading, 14 + CGFloat(min(depth, 4)) * 26 + (opened ? NXListRowMetrics.openInset : 0))
         .padding(.trailing, 8)
         .background {
             let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-            let lifted = open || ((hovered || focused) && !selected)
+            let lifted = open || ((hovered || focused) && !selected && !opened)
             ZStack {
                 shape.fill(!lifted && (fresh || restored) ? NX.highlightFill : .clear)
                     .animation(NX.ease(700), value: fresh || restored)
@@ -674,8 +678,10 @@ struct NXTodayRow: View {
                 shape.fill(open ? NX.rowRaised : lifted ? NX.rowHover : .clear)
                     .shadow(color: open ? NX.edgeShadow : .clear, radius: 1, y: 1)
                     .animation(NXMotion.hover, value: lifted)
+                NXOpenRowBackground(radius: 12, shown: opened && !selected && !open)
             }
         }
+        .animation(NXMotion.layout(style), value: opened)
         .contentShape(Rectangle())
         // A new row comes down into place, and a moved one flies off to the
         // left; with Reduce Motion both only fade.

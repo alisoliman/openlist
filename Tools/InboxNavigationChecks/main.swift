@@ -19,9 +19,9 @@ let inspectedInTasks = UUID()
 navigator.openTask(inspectedInTasks)
 navigator.setListViewMode(.document, for: listID)
 check(navigator.selection.isEmpty && navigator.openTaskID == inspectedInTasks,
-      "Switching a list's presentation clears stale document selection and keeps the inspector")
+      "Switching a list's presentation clears stale document selection and keeps the details open")
 navigator.closeTask()
-check(navigator.documentOwnsEditorCommands, "Closing the inspector keeps the list document's commands")
+check(navigator.documentOwnsEditorCommands, "Closing the details keeps the list document's commands")
 let otherListID = UUID()
 navigator.go(to: .list(otherListID))
 check(navigator.listViewMode(for: otherListID) == .document, "Other lists open as their document too")
@@ -41,9 +41,9 @@ navigator.openTask(UUID())
 navigator.setListViewMode(.document, for: inboxID)
 check(navigator.documentListID == inboxID && navigator.documentOwnsEditorCommands && navigator.selection.isEmpty
       && navigator.openTaskID != nil,
-      "The Inbox list's Document mode shows the Inbox as its Next document, and the inspector stays open")
+      "The Inbox list's Document mode shows the Inbox as its Next document, and the details stay open")
 navigator.openTask(UUID())
-check(navigator.documentListID == inboxID, "Inspector does not replace Inbox document ownership")
+check(navigator.documentListID == inboxID, "The details card does not replace Inbox document ownership")
 navigator.closeTask()
 check(navigator.documentListID == inboxID, "Closing details returns to Inbox editing")
 navigator.goBack()
@@ -69,7 +69,7 @@ triaging.openTask(triageInspected)
 triaging.showInboxTriage()
 check(triaging.listViewMode(for: triageInbox) == .tasks && !triaging.documentOwnsEditorCommands && triaging.documentListID == nil
       && triaging.selection.isEmpty && triaging.openTaskID == triageInspected,
-      "Triage turns the Inbox's document to triage for this visit, dropping its selection and keeping the inspector")
+      "Triage turns the Inbox's document to triage for this visit, dropping its selection and keeping the details open")
 let relaunched = Navigator(defaults: triageDefaults)
 relaunched.inboxListID = triageInbox
 relaunched.go(to: .inbox)
@@ -198,27 +198,27 @@ scrolling.replace(with: .inbox)
 check(scrolling.scrollOffset(for: .inbox) == nil && scrolling.takeScrollRestoration(for: .inbox) == nil,
       "A page that replaces a deleted one starts at the top")
 
-// The inspector belongs to the window: it stays open across screens and
+// The details belong to the window: it stays open across screens and
 // presentations, a route replaced included; only its task going closes it.
 let inspecting = Navigator()
 let inspected = UUID(), inspectedListID = UUID()
 inspecting.openTask(inspected)
 inspecting.go(to: .calendar)
-check(inspecting.openTaskID == inspected, "Going to another screen keeps the inspector on the same task")
+check(inspecting.openTaskID == inspected, "Going to another screen keeps the details on the same task")
 inspecting.goBack()
-check(inspecting.openTaskID == inspected, "Back keeps the inspector open")
+check(inspecting.openTaskID == inspected, "Back keeps the details open")
 inspecting.goForward()
-check(inspecting.openTaskID == inspected, "Forward keeps the inspector open")
+check(inspecting.openTaskID == inspected, "Forward keeps the details open")
 inspecting.go(to: .list(inspectedListID))
 inspecting.setListViewMode(.tasks, for: inspectedListID)
-check(inspecting.openTaskID == inspected, "A list's presentation is its document either way, so the inspector stays")
+check(inspecting.openTaskID == inspected, "A list's presentation is its document either way, so the details stay")
 let inspectingInbox = UUID()
 inspecting.inboxListID = inspectingInbox
 inspecting.go(to: .inbox)
 inspecting.setListViewMode(.document, for: inspectingInbox)
-check(inspecting.openTaskID == inspected, "The Inbox's document is the Next document too, so the inspector stays")
+check(inspecting.openTaskID == inspected, "The Inbox's document is the Next document too, so the details stay")
 inspecting.replace(with: .today)
-check(inspecting.openTaskID == inspected, "Stepping off a deleted list keeps a task from elsewhere in the inspector")
+check(inspecting.openTaskID == inspected, "Stepping off a deleted list keeps a task from elsewhere in the details")
 
 // A reminder, a link or a search hit on Inbox content lands on the Inbox, as
 // everywhere else, never on the Inbox drawn as an ordinary list page.
@@ -250,7 +250,7 @@ let taskReveal = try ContentReveal.resolve(.block(inboxTask.id), blocks: inboxBl
 revealing.reveal(taskReveal)
 check(revealing.route == .inbox && revealing.listViewMode(for: revealInbox.id) == .tasks
       && revealing.openTaskID == inboxTask.id && revealing.contentReveal == taskReveal && revealing.selection.isEmpty,
-      "An Inbox task opens in the inspector over the Inbox as this Mac shows it, with no line selected")
+      "An Inbox task opens in its details over the Inbox as this Mac shows it, with no line selected")
 revealing.go(to: .today)
 let inboxReveal = try ContentReveal.resolve(.list(revealInbox.id), blocks: inboxBlocks, lists: [revealInbox])
 revealing.reveal(inboxReveal)
@@ -273,7 +273,7 @@ revealing.go(to: .today)
 revealing.reveal(try ContentReveal.resolve(.block(otherTask.id), blocks: otherBlocks, lists: [otherList]))
 check(revealing.route == .list(otherList.id) && revealing.listViewMode(for: otherList.id) == .tasks
       && revealing.openTaskID == otherTask.id,
-      "A task reveal keeps its list's Tasks presentation and opens the task in the inspector")
+      "A task reveal keeps its list's Tasks presentation and opens the task in its details")
 revealing.go(to: .today)
 revealing.reveal(try ContentReveal.resolve(.list(otherList.id), blocks: otherBlocks, lists: [otherList]))
 check(revealing.route == .list(otherList.id) && revealing.listViewMode(for: otherList.id) == .tasks,
@@ -321,7 +321,7 @@ check(visiting.listViewMode(for: revealInbox.id) == .document && revisited.listV
       "Leaving it keeps the Inbox's saved Document, on show and after relaunch")
 
 // Where this Mac left the window, the page, never Settings, and the task the
-// inspector showed, is read as a navigator is made, and opened by the launch
+// details showed, is read as a navigator is made, and opened by the launch
 // only as far as the library still has it.
 let placeSuite = "openlist-place-checks-\(UUID().uuidString)"
 let placeDefaults = UserDefaults(suiteName: placeSuite)!

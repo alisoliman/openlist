@@ -49,6 +49,8 @@ struct openlistApp: App {
             _env = State(initialValue: environment)
             // Quick Add floats in a panel of its own rather than a scene.
             QuickCapturePanel.shared.install(env: environment, container: loaded.container)
+            // So does voice capture's card and pill, over any app.
+            VoicePanel.shared.install(env: environment, container: loaded.container)
             // Menu-bar-only launches must also migrate files and start sync,
             // and take ⌃Space, which needs no window.
             applicationDelegate.onDidLaunch = { [weak environment] in
@@ -141,6 +143,20 @@ struct openlistApp: App {
         }
         .menuBarExtraStyle(.window)
 
+        // A task's details in a window of their own (Open in new window).
+        WindowGroup("Task", id: WindowID.task, for: UUID.self) { $id in
+            if let env, let container {
+                NXTaskWindow(taskID: id)
+                    .environment(env)
+                    .modelContainer(container)
+                    .preferredColorScheme(env.settings.appearance.colorScheme)
+                    .environment(\.calendar, env.settings.calendar)
+            }
+        }
+        .commandsRemoved()
+        .defaultSize(width: 540, height: 760)
+        .windowResizability(.contentMinSize)
+
         // Beside the main window rather than over it, so a key can be tried
         // while its line is read; Help ▸ and ⌘/ show and hide it.
         UtilityWindow("Keyboard Shortcuts", id: WindowID.shortcuts) {
@@ -168,6 +184,7 @@ struct openlistApp: App {
 enum WindowID {
     static let main = "main"
     static let shortcuts = "shortcuts"
+    static let task = "task"
 }
 
 /// The window when the library can't open: no shell, tray or notices, just

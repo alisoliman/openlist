@@ -16,9 +16,10 @@ and plan your day with a calendar and desktop widgets.
   Share sheet on iPhone and iPad.
 - **Voice capture:** on-device dictation and Apple Intelligence turn spoken
   requests into tasks. Review them first, or choose automatic saving per device.
-  Hold the dock’s **+** or click the iPad or Mac toolbar mic. On the Mac, you
-  can also enable the configurable global voice shortcut (initially **⌃⇧⌥Space**,
-  off by default).
+  Hold the dock’s **+** or click the iPad toolbar mic. On the Mac, ⌥⌘R or the
+  toolbar mic, or from any app the configurable voice shortcut (initially
+  **⌃⇧⌥Space**) or holding **fn**, both off by default, show each task as it’s
+  heard; say “make that Friday” to fix the last one.
 - **Daily organization:** Inbox triage that suggests where each task goes,
   files and dates it in one step and snoozes it until a day; Today, search, and
   a calendar with time blocking and work sessions.

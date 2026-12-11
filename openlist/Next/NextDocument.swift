@@ -31,6 +31,17 @@ struct NXDocumentOutline: View {
     }
 }
 
+extension OutlineEditor {
+    /// A list page's editor: its edits go onto the app's one Undo, whichever
+    /// window has the keys as a line commits, or none (`NXSharedUndo`).
+    static func forPage(document: DocumentContext, sorting: ListSorting, env: AppEnvironment) -> OutlineEditor {
+        let editor = OutlineEditor(env: env, document: document, sorting: sorting)
+        let workbench = env.workbench
+        editor.windowUndoManager = { [weak workbench] in workbench?.undoManager }
+        return editor
+    }
+}
+
 private struct NXDocumentLines: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -48,7 +59,7 @@ private struct NXDocumentLines: View {
         let document = DocumentContext(listID: list.id)
         // SwiftUI keeps the first editor for the view's lifetime and drops the
         // one built on each later init. Building one only assigns its inputs.
-        _editor = State(initialValue: OutlineEditor(env: env, document: document, sorting: list.sorting))
+        _editor = State(initialValue: OutlineEditor.forPage(document: document, sorting: list.sorting, env: env))
         _fetched = OutlineEditor.blocksQuery(for: document)
     }
 
@@ -133,11 +144,6 @@ private struct NXDocumentLines: View {
         .preference(key: NXDocumentRowsKey.self, value: rows.filter(\.block.isTask).map(\.id))
         .onAppear {
             workbench.document = editor
-            // The inspector's Add subtask, once this list's document is on show.
-            if let id = workbench.pendingSubtaskParentID, env.store.block(id: id)?.listID == list.id {
-                workbench.pendingSubtaskParentID = nil
-                editor.appendSubtask(to: id)
-            }
         }
         .onDisappear { if workbench.document === editor { workbench.document = nil } }
         .onChange(of: blocks.map(\.id)) { _, ids in contents.retain(Set(ids)) }
@@ -167,7 +173,7 @@ private struct NXDocumentLines: View {
         return (roles, depth)
     }
 
-    /// Where the design's document defers to the workbench: the inspector,
+    /// Where the design's document defers to the workbench: the details card,
     /// focus and selection, Task-menu commands, and the change log with its
     /// names.
     private var hooks: OutlineHooks {
@@ -179,7 +185,7 @@ private struct NXDocumentLines: View {
             // As the design's startEdit: a task takes the focus, and the
             // selection clears. A closing task keeps closing: only a click
             // on it takes it back, which its text view hears first. The
-            // inspector stays where it is; a click beside the text, J/K or
+            // details card stays where it is; a click beside the text, J/K or
             // Return move it.
             workbench.clearSelection()
             workbench.focusID = block.isTask ? id : nil
@@ -397,7 +403,7 @@ private struct NXDocumentRow: View {
                         .transition(.opacity)
                 }
             }
-            // A note found on a line that isn't a task, which has no inspector.
+            // A note found on a line that isn't a task, which has no details.
             if revealed, context.reveal?.field == .note, !block.isTask, !block.note.isEmpty {
                 ContentRevealNote(text: block.note, query: context.reveal?.query ?? "", requestID: context.readyRevealID)
                     .id(ContentReveal.Anchor.blockNote(row.id))
@@ -630,7 +636,9 @@ private struct NXDocumentTask: View {
         }
         let closing = workbench.closing[id]
         let struck = closing ?? task.isCompleted
+        // An open card's head, and a row whose details are open, are semibold.
         let head = role == .head(last: true) || role == .head(last: false)
+            || (role == .plain && env.navigator.openTaskID == id && !editing)
         // An open card's title is drawn semibold, so its strike is measured so too.
         let strikeWidth = !struck || editing ? 0
             : head ? NXTextMeasure.usedWidth(of: NXLineText.semibold(context.contents.content(of: task, store: env.store)),
@@ -1053,7 +1061,7 @@ private struct NXLineText: View {
         }
         callbacks.onDoubleClick = {
             guard block.isTask else { return }
-            // Only the inspector opens, with the row focused for the keys, not
+            // Only the details card opens, with the row focused for the keys, not
             // the text a double-click selected, whose word doesn't stay marked.
             if let text = NSApp.keyWindow?.firstResponder as? BlockNSTextView {
                 text.setSelectedRange(NSRange(location: NSMaxRange(text.selectedRange()), length: 0))
@@ -1167,7 +1175,7 @@ enum NXDocumentEditing {
     /// A click on a line that takes no caret, a divider or image: as one on
     /// the page, it leaves any field holding the keys, a caption being
     /// written or the Tasks bar's query too, and the task focus, but it
-    /// keeps the inspector open.
+    /// keeps the details card open.
     @MainActor
     static func leaveFields(_ workbench: Workbench) {
         workbench.focusID = nil

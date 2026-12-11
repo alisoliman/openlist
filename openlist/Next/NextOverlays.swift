@@ -91,8 +91,12 @@ struct NextOverlays: View {
         ZStack(alignment: .top) {
             if workbench.captureOpen {
                 NXOverlayBackdrop(top: 96, close: { workbench.closeCapture(keepsDraft: true) }) {
-                    NXCaptureCard(draft: workbench, notice: workbench.captureNotice, voice: workbench.voice,
-                                  onVoiceSave: { [weak workbench] in workbench?.completeCapture($0, keepOpen: false) },
+                    NXCaptureCard(draft: workbench, notice: workbench.captureNotice,
+                                  dictate: { [env] in
+                                      // The card makes way for the voice card and pill, its draft kept.
+                                      workbench.closeCapture(keepsDraft: true)
+                                      env.presentVoiceCapture()
+                                  },
                                   add: { _ = workbench.createFromCapture(keepOpen: $0) })
                         .animation(style.ease(140), value: workbench.captureNotice)
                         .onChange(of: workbench.captureText) {
@@ -106,7 +110,7 @@ struct NextOverlays: View {
             }
         }
         // The design's fadeIn and popIn play at their own speeds whatever the
-        // Motion setting, which paces only rows, screens and the inspector.
+        // Motion setting, which paces only rows, screens and the details.
         .animation(NX.ease(140), value: workbench.captureOpen)
         .animation(NX.ease(140), value: navigator.isSearchOpen)
         .animation(NX.ease(140), value: navigator.isCommandPaletteOpen)
@@ -189,8 +193,8 @@ extension View {
 private struct NXAutofocus: ViewModifier {
     @FocusState private var focused: Bool
     var refocus: AnyHashable = 0
-    /// Puts the caret after the text a task heard by voice filled the field
-    /// with, where focusing a field selects all of it.
+    /// Puts the caret after the typed draft once rows pasted above it were
+    /// added, where focusing a field selects all of it.
     var caretAtEnd = false
 
     func body(content: Content) -> some View {
@@ -302,9 +306,9 @@ extension Workbench: NXCaptureDraft {}
 
 /// The design's capture card, over the main window or in the Quick Add panel.
 /// Its host handles Return, Tab and Escape; `add` is what Return and ⇧↩ do,
-/// offered to assistive technologies as the field's actions. With `voice`,
-/// a mic at the field's end listens for tasks said instead of typed: the
-/// card shows what it hears, then one task in the field or several as rows.
+/// offered to assistive technologies as the field's actions. With
+/// `dictate`, a mic at the field's end hands over to voice capture
+/// (MacVoice), whose card and pill take the place of this one.
 struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -312,9 +316,8 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     @Environment(\.colorScheme) private var scheme
     @Bindable var draft: Draft
     var notice: NXCaptureNotice?
-    var voice: VoiceCapture?
-    var managesVoiceLifecycle = true
-    var onVoiceSave: ((NXCaptureOutcome) -> Void)?
+    /// The mic and ⌥⌘R: say the tasks instead.
+    var dictate: (() -> Void)?
     var undoCapture: (() -> Void)?
     var add: ((_ keepOpen: Bool) -> Void)?
     /// Mac quick capture's card (MacCapture): a larger field with tokens in
@@ -338,19 +341,13 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let voice, voice.isActive {
-                NXVoicePanel(voice: voice, stop: toggleVoice)
-            } else if !draft.spokenTasks.isEmpty {
+            if !draft.spokenTasks.isEmpty {
                 heard
             } else {
                 typing(draft.captureParse())
             }
 
-            if let failure = voiceFailure {
-                NXVoiceFailureLine(failure: failure)
-                    .padding(EdgeInsets(top: 0, leading: 46, bottom: 12, trailing: 18))
-                    .transition(.opacity)
-            } else if let notice, notice.failed {
+            if let notice, notice.failed {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Image(systemName: "exclamationmark.triangle.fill").font(.system(size: NXType.caption, weight: .semibold))
                     Text(notice.text).fixedSize(horizontal: false, vertical: true)
@@ -362,7 +359,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             }
 
             if quick {
-                if let attachment, attachment.kind == .browser, draft.spokenTasks.isEmpty, voice?.isActive != true {
+                if let attachment, attachment.kind == .browser, draft.spokenTasks.isEmpty {
                     NXCaptureAttachment(source: attachment, detach: detach)
                         .padding(.horizontal, 10)
                         .padding(.bottom, 10)
@@ -381,7 +378,6 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         .frame(maxWidth: quick ? 680 : 600)
         .animation(NXMotion.state(style), value: attachment)
         .onChange(of: draft.captureText) {
-            voice?.dismissFailure()
             // A suggestion highlighted further down starts again from the top.
             if draft.captureAssist.completionIndex != 0 { draft.captureAssist.completionIndex = 0 }
         }
@@ -393,10 +389,6 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             if draft.captureAssist.focusesNote != focused { draft.captureAssist.focusesNote = focused }
         }
         .onChange(of: draft.spokenTasks.isEmpty) { _, empty in returnsFromRows = empty && !draft.captureText.isEmpty }
-        .onDisappear { if managesVoiceLifecycle { voice?.cancel() } }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            if managesVoiceLifecycle { voice?.applicationResignedActive() }
-        }
     }
 
     /// The field and the chips for what it saves.
@@ -416,7 +408,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: NXType.headline))
                     .foregroundStyle(.clear)
-                    .modifier(NXAutofocus(refocus: refocus, caretAtEnd: voice?.filledField == true || returnsFromRows))
+                    .modifier(NXAutofocus(refocus: refocus, caretAtEnd: returnsFromRows))
                     .accessibilityLabel("New task")
                     .accessibilityHint("Type the task. \(readsDates ? "A date, #label" : "A #label"), @list, !priority or ~estimate in the text is read as you type, as in \(example).")
                     .accessibilityIdentifier("capture.title")
@@ -452,8 +444,8 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             .buttonStyle(NXPressStyle())
             .help(writesNote ? "Back to the title (⌥↩)" : "Add a note (⌥↩)")
             .accessibilityLabel(writesNote ? "Back to the title" : "Add a note")
-            if voice != nil {
-                Button(action: toggleVoice) {
+            if let dictate {
+                Button(action: dictate) {
                     Image(systemName: "mic")
                         .font(.system(size: NXType.body, weight: .medium))
                         .foregroundStyle(NX.ink(0.45))
@@ -516,7 +508,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                     .font(.system(size: NXType.field))
                     .kerning(-0.2)
                     .foregroundStyle(.clear)
-                    .modifier(NXAutofocus(refocus: refocus, caretAtEnd: voice?.filledField == true || returnsFromRows))
+                    .modifier(NXAutofocus(refocus: refocus, caretAtEnd: returnsFromRows))
                     .accessibilityLabel("New task")
                     .accessibilityHint("Type the task. \(readsDates ? "A date, " : "")@list, #label or ! for the flag in the text is read as you type.")
                     .accessibilityIdentifier("capture.title")
@@ -541,8 +533,8 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             .frame(height: 30)
             .background { NXFieldScroll { scroll = $0 } }
             .clipped()
-            if voice != nil {
-                Button(action: toggleVoice) {
+            if let dictate {
+                Button(action: dictate) {
                     Image(systemName: "mic").font(.system(size: NXGlyph.bar))
                 }
                 .buttonStyle(NXIconButtonStyle(size: 40, radius: 20))
@@ -693,17 +685,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         draft.captureAssist.focusesNote.toggle()
     }
 
-    // MARK: Voice
-
-    private func toggleVoice() {
-        voice?.toggle(for: draft, lists: library.lists, labels: library.labels, onSave: onVoiceSave)
-    }
-
-    private var voiceFailure: VoiceCaptureFailure? {
-        if case let .failed(failure) = voice?.phase { failure } else { nil }
-    }
-
-    /// The tasks heard, each with what it saves and where it goes when that
+    /// The tasks waiting as rows, pasted as lines, each with what it saves and where it goes when that
     /// isn't the lit destination, and a way to leave one out.
     private var heard: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -746,12 +728,6 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                     .accessibilityLabel("Leave out “\(task.snapshot.title)”")
                 }
                 .accessibilityElement(children: .combine)
-            }
-            if voice?.usedIntelligence == true {
-                Label("Read by Apple Intelligence", systemImage: "apple.intelligence")
-                    .font(.system(size: NXType.caption, weight: .medium))
-                    .foregroundStyle(NX.textQuaternary)
-                    .padding(.leading, 28)
             }
         }
         .padding(EdgeInsets(top: 16, leading: 18, bottom: 14, trailing: 18))
@@ -827,17 +803,10 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
 
     /// What Return and Escape do now, as each phase takes them.
     private var hint: String {
-        if let voice, voice.isActive {
-            switch voice.phase {
-            case .listening: return "↩ done · esc cancel"
-            case .understanding: return voice.canSkipReading ? "↩ skip" : ""
-            default: return "esc cancel"
-            }
-        }
         let heard = draft.spokenTasks.count
         if heard > 0 { return "↩ add \(heard == 1 ? "task" : "\(heard) tasks") · esc close" }
         if draft.captureCompletion() != nil { return "↑↓ choose · ⇥ or ↩ complete · esc hide" }
-        return voice == nil ? "⇥ destination · ↩ add · ⇧↩ add another" : "⇥ destination · ↩ add · ⌥⌘R speak"
+        return dictate == nil ? "⇥ destination · ↩ add · ⇧↩ add another" : "⇥ destination · ↩ add · ⌥⌘R speak"
     }
 
     /// Whether Settings reads dates from typed text, which the ghost and the
@@ -1087,123 +1056,6 @@ private struct NXCaptureSuggestions: View {
     }
 }
 
-/// Voice capture at work on the capture card: a mic that swells with the
-/// voice, the words heard so far (those still being made out paler), and
-/// what it's doing, with its stop button.
-private struct NXVoicePanel: View {
-    @Environment(\.nextStyle) private var style
-    let voice: VoiceCapture
-    let stop: () -> Void
-
-    var body: some View {
-        let listener = voice.listener
-        HStack(alignment: .top, spacing: 11) {
-            ZStack {
-                Circle()
-                    .fill(style.accentMark.opacity(0.16))
-                    .frame(width: 17 + 12 * listener.level, height: 17 + 12 * listener.level)
-                Image(systemName: "mic.fill")
-                    .font(.system(size: NXType.micro, weight: .semibold))
-                    .foregroundStyle(style.accentMark)
-            }
-            .frame(width: 17, height: 17)
-            .padding(.top, 3)
-            .animation(.linear(duration: 0.08), value: listener.level)
-            .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 6) {
-                words(listener)
-                    .font(.system(size: NXType.headline))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                status
-                    .font(.system(size: NXType.caption, weight: .medium))
-                    .foregroundStyle(NX.textTertiary)
-                if let note = voice.intelligence.note {
-                    Text(note)
-                        .font(.system(size: NXType.caption))
-                        .foregroundStyle(NX.textQuaternary)
-                }
-            }
-
-            // Done while listening; while what was said is read, Skip takes
-            // it the plain way at once, as Return and Escape do.
-            let reading = voice.phase == .understanding
-            Button(action: stop) {
-                Image(systemName: voice.phase == .listening ? "stop.circle.fill" : reading ? "forward.end.circle.fill" : "xmark.circle.fill")
-                    .font(.system(size: NXType.title))
-                    .foregroundStyle(voice.phase == .listening ? style.accent : NX.ink(0.3))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(NXPressStyle())
-            .disabled(reading && !voice.canSkipReading)
-            .help(voice.phase == .listening ? "Done (↩)" : reading ? "Skip Apple Intelligence" : "Stop")
-            .accessibilityLabel(voice.phase == .listening ? "Done speaking" : reading ? "Skip Apple Intelligence" : "Stop")
-        }
-        .padding(EdgeInsets(top: 16, leading: 18, bottom: 14, trailing: 18))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Voice capture")
-    }
-
-    private func words(_ listener: VoiceListener) -> Text {
-        guard !listener.transcript.isEmpty else {
-            return Text(voice.phase == .listening ? "Say a task, or several…" : "")
-                .foregroundStyle(NX.textQuaternary)
-        }
-        let settled = Text(verbatim: listener.confirmed).foregroundStyle(voice.phase == .understanding ? NX.textTertiary : NX.ink)
-        let guess = Text(verbatim: listener.tentative).foregroundStyle(NX.textQuaternary)
-        return Text("\(settled)\(guess)")
-    }
-
-    @ViewBuilder private var status: some View {
-        switch voice.phase {
-        case .preparing(nil):
-            Text("Getting ready…")
-        case let .preparing(progress?):
-            Text("Downloading speech recognition · \(Int(progress * 100))%")
-        case .understanding:
-            if voice.intelligence == .available {
-                Label("Reading with Apple Intelligence…", systemImage: "apple.intelligence")
-            } else {
-                Text("Reading…")
-            }
-        default:
-            Text("Listening · pause when you’re done")
-        }
-    }
-}
-
-extension VoiceCapture {
-    /// Return or Escape while Apple Intelligence reads what was said, in the
-    /// window's capture or Quick Add's: the words are taken the plain way at
-    /// once and wait for review, as the card's Skip takes them.
-    func skipReadingForReview() {
-        guard canSkipReading else { return }
-        preserveForReview()
-        skipReading()
-    }
-}
-
-/// Why voice capture didn't listen, with the way to let it where there is one.
-private struct NXVoiceFailureLine: View {
-    let failure: VoiceCaptureFailure
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: "mic.slash.fill").font(.system(size: NXType.caption, weight: .semibold))
-            Text(failure.message).fixedSize(horizontal: false, vertical: true)
-            if failure == .microphoneDenied,
-               let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
-                Button("Open Settings") { NSWorkspace.shared.open(settings) }
-                    .buttonStyle(.link)
-            }
-        }
-        .font(.system(size: NXType.caption, weight: .medium))
-        .foregroundStyle(failure == .nothingHeard ? NX.textTertiary : NX.redText)
-    }
-}
-
 /// Marks a capture token's runs so `NXTokenRenderer` can draw its chip. The
 /// segment tells one token from the next, since a token set in more than one
 /// font (a fallback for another script, say) arrives as several runs.
@@ -1320,7 +1172,7 @@ enum NXSearch {
         workbench.searchIndex == 0 && isAnswering(session, workbench: workbench)
     }
 
-    /// Tasks open in the inspector on their Next screen and lists on theirs.
+    /// Tasks open in their details on their Next screen and lists on theirs.
     /// Notes, headings, summaries and archived content are revealed in the
     /// list's document, as the app's search always has, for the visit only:
     /// the list's saved presentation stays (`Navigator.reveal`). A listed
@@ -1562,13 +1414,8 @@ enum NXPalette {
         all += [
             NXCommand(id: "details", icon: "sidebar.right", label: "Open Details", key: "↩", needsTarget: true, navigates: true,
                       run: act { workbench.inspect($0[0]) }),
-            NXCommand(id: "page", icon: workbench.isTaskPageOpen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                      label: workbench.isTaskPageOpen ? "Collapse Details" : "Expand Details", key: "⇧⌘↩",
-                      needsTarget: true, navigates: true,
-                      run: act { ids in
-                          if !workbench.isTaskPageOpen, env.navigator.openTaskID != ids[0] { workbench.inspect(ids[0]) }
-                          workbench.toggleTaskPage()
-                      }),
+            NXCommand(id: "window", icon: "macwindow", label: "Open in New Window", key: "⇧⌘↩",
+                      needsTarget: true, navigates: true, run: act { workbench.openInWindow($0[0]) }),
             NXCommand(id: "date", icon: "calendar", label: "Change Date…", key: "D", needsTarget: true, schedules: true,
                       run: act { ids in
                           let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]

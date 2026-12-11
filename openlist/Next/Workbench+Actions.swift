@@ -282,7 +282,7 @@ extension Workbench {
     }
 
     /// Whether `task`'s date can be changed: an open task's. A done task has
-    /// no date to change, as the date panel and the inspector's Due say
+    /// no date to change, as the date panel and the schedule popover's Due say
     /// (`doneTaskSchedule`).
     static func isSchedulable(_ task: Block) -> Bool { task.isTask && !task.isCompleted }
 
@@ -484,9 +484,9 @@ extension Workbench {
         flash(\.freshChip, [id], for: 700)
     }
 
-    // MARK: Inspector text
+    // MARK: Details text
 
-    /// The inspector's title and note, written as the list document writes
+    /// The details card's title and note, written as the list document writes
     /// a line: one Undo step, logged with the design's name and no tray.
     /// `task` may be in Trash, where what was typed goes with it, no step.
     func setTitle(_ text: String, of task: Block) {
@@ -516,14 +516,7 @@ extension Workbench {
                                  didRegister: { self.logEdit(label, ids: [id]) }, change)
     }
 
-    /// The inspector's Duration, five minutes shorter or longer.
-    func setEstimate(_ id: UUID, delta: Int) {
-        guard let task = store.block(id: id) else { return }
-        let current = task.schedulingEstimateMinutes > 0 ? task.schedulingEstimateMinutes : defaultEstimate
-        store.setTaskEstimate(min(DurationText.maximumMinutes, max(5, current + delta)), for: task)
-    }
-
-    /// The inspector's Duration, as typed there.
+    /// The details' estimate, as picked or typed there.
     func setEstimate(_ id: UUID, minutes: Int) {
         guard let task = store.block(id: id), minutes > 0 else { return }
         store.setTaskEstimate(min(DurationText.maximumMinutes, minutes), for: task)
@@ -531,7 +524,7 @@ extension Workbench {
 
     // MARK: Files
 
-    /// Files kept with a task in the inspector's Files, a native extra, as
+    /// Files kept with a task in its details, as
     /// one change the tray can undo, as taking one off is: Undo takes them
     /// off again. Those that can't be read are named in one red card,
     /// however many, and only the files kept are counted; with none kept,
@@ -595,7 +588,7 @@ extension Workbench {
         }
     }
 
-    /// A file taken off its task in the inspector's Files, a native extra, as
+    /// A file taken off its task in its details, as
     /// one change the tray can undo, so nothing is lost there for good: Undo
     /// puts the file back, its bytes and all.
     func removeAttachment(_ attachment: Attachment) {
@@ -673,7 +666,7 @@ extension Workbench {
 
     /// Use as Template…'s copy of a task: its subtasks, notes and files, reset
     /// to start again, right after it, as one change the tray can undo. The
-    /// copy opens in the inspector, ready for a new date.
+    /// copy opens in its details, ready for a new date.
     func copyAsTemplate(_ id: UUID, keepingRecurrence: Bool) throws {
         document?.commitLine()
         guard let task = store.block(id: id), task.isTask, let listID = task.listID else { throw CopyError.unavailable }
@@ -759,7 +752,7 @@ extension Workbench {
         // A row still in its dwell goes to Trash instead of completing.
         cancelClosing(taskIDs, restoresWork: false)
         // The Undo the tray offers is on the stack from the start, as a step of
-        // its own after the line or inspector draft saved for it; the rows fly
+        // its own after the line or details draft saved for it; the rows fly
         // out before the Store writes the trash.
         separateUndoStep()
         beginTrash(taskIDs, label: "Moved \(describe(tasks)) to Trash")
@@ -1152,10 +1145,10 @@ extension Workbench {
         })
     }
 
-    /// Tasks voice capture added, from the window's card or Quick Add's:
-    /// one Undo that takes them all back, one line in Changes, the fresh rows
-    /// and each list's pulse. Quick Add's card says what it added, so its
-    /// tray stays down.
+    /// Tasks added together, by voice (`NXVoiceDraft`), Siri, or lines
+    /// pasted into a capture card: one Undo that takes them all back, one
+    /// line in Changes, the fresh rows and each list's pulse. The voice card
+    /// and Quick Add say what they added, so their tray stays down.
     func didAddSpoken(_ blocks: [Block], opened: [UUID], showsTray: Bool = true, using manager: UndoManager? = nil) {
         guard !blocks.isEmpty else { return }
         let lists = Set(blocks.map(\.listID))
@@ -1177,12 +1170,8 @@ extension Workbench {
     /// It aims at the list on show, or the one asked for, only while that
     /// list takes tasks, as Quick Add's does: on an archived list's page, or
     /// one left in Trash, it aims at Inbox, so a chip is always lit.
-    /// With `listens`, it starts listening for tasks to be said.
-    func openCapture(listID: UUID? = nil, forToday: Bool? = nil, listens: Bool = false) {
-        guard !captureOpen else {
-            if listens, !voice.isActive { toggleVoice() }
-            return
-        }
+    func openCapture(listID: UUID? = nil, forToday: Bool? = nil) {
+        guard !captureOpen else { return }
         if gPressedAt != nil { endGoChord() }
         let routeListID: UUID? = if case let .list(id) = navigator.route { id } else { nil }
         // A draft a click away put aside comes back on the page it was
@@ -1210,19 +1199,13 @@ extension Workbench {
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         withAnimation(style.ease(260)) { captureOpen = true }
-        if listens { toggleVoice() }
     }
 
     /// Closes capture. A saved task is done with the draft; Escape, a click
     /// away, or search or the palette taking its place, `keepsDraft` for the
     /// next capture on this page for a few minutes, as Quick Add keeps its
-    /// own, tasks heard by voice included.
+    /// own, rows pasted included.
     func closeCapture(keepsDraft: Bool = false) {
-        if keepsDraft, voice.isActive {
-            voice.preserveForReview()
-            voice.stop()
-            return
-        }
         stashedCapture = keepsDraft && hasCaptureDraft
             ? StashedCapture(text: captureText, listID: captureListID, forToday: captureForToday, labelID: captureLabelID,
                              route: navigator.route, at: .now, spokenTasks: spokenTasks, note: captureNote,
@@ -1231,16 +1214,7 @@ extension Workbench {
         captureOpen = false
         clearCaptureText()
         captureNotice = nil
-        voice.cancel()
         spokenTasks = []
-    }
-
-    /// Voice capture on the window's card, its mic and ⌥⌘R: starts
-    /// listening, or stops and reads what was said.
-    func toggleVoice() {
-        voice.toggle(for: self, lists: store.allLists(), labels: store.allLabels()) { [weak self] outcome in
-            self?.completeCapture(outcome, keepOpen: false)
-        }
     }
 
     // MARK: Inbox triage
@@ -1484,7 +1458,7 @@ extension Workbench {
         calendar.replan()
     }
 
-    /// The inspector's Defer work: the task's remaining work waits for `day`
+    /// The details' Defer Work: the task's remaining work waits for `day`
     /// and its slots come off the calendar, one step with the tray and Undo.
     /// Work on it, running or paused, stops and leaves the notch; Undo puts
     /// the slots and the task's day back, and the work, paused, to resume.

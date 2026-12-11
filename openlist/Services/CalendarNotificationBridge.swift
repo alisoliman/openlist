@@ -20,7 +20,7 @@ final class CalendarNotificationBridge {
     private let workbench: Workbench
     private let service: NotificationService
     /// Opens the main window again if it was closed, as a reminder's click
-    /// does: the Calendar and the inspector a click opens are that window's.
+    /// does: the Calendar and the details a click opens are that window's.
     var openMainWindow: (() -> Void)?
     /// Clears the window before the Calendar shows there, as every arrival
     /// from outside it does. The app installs it.

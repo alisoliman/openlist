@@ -53,7 +53,7 @@ Control Center, the menu bar, the Lock Screen and the Action button.
   forward. Calendar opens on today's range, whichever range it was left on; Triage
   shows the Inbox as triage for that visit, and Inbox follows this Mac's choice.
   A task or list link lands as an item link does: a task opens on its list with
-  its row focused and the inspector open, and the folded parents and done lines
+  its row focused and its details card open, and the folded parents and done lines
   on its path show for the visit, since widgets list subtasks and completed
   tasks the page may be hiding. Quick Add opens the floating Quick Add card over
   the app you are in, on the widget's list, without waiting for the main window.

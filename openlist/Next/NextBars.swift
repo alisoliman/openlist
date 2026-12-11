@@ -10,7 +10,7 @@ struct NXSelectionBar: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
 
-    /// How much of each button fits, e.g. beside the inspector in a narrow window.
+    /// How much of each button fits, e.g. beside the details card in a narrow window.
     private enum Fit { case titles, icons }
 
     var body: some View {
@@ -193,7 +193,7 @@ struct NXWidthCap: Layout {
 
 /// What G waits for, once it has waited a moment: each screen's key, in
 /// sidebar order, on the tray's dark surface. Typed straight on, a chord
-/// never shows it. Beside the inspector or in a narrow window it drops its
+/// never shows it. Beside the details card or in a narrow window it drops its
 /// "Go to", then takes two lines, as the selection bar gives up its words.
 struct NXGoHint: View {
     static let stops: [(key: String, title: String)] = [

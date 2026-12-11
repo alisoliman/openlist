@@ -31,8 +31,12 @@ diagnostics according to your device settings and its own policies.
   language model helps turn your words into tasks. Required models may download
   from Apple. Openlist does not save an audio recording or a separate transcript;
   the task text you choose to add becomes part of your library. Voice capture
-  defaults to review; choosing **After voice capture ▸ Save automatically** in
-  Settings saves recognized tasks when listening finishes on that device.
+  defaults to review; choosing **Save spoken tasks without review** (Mac) or
+  **After voice capture ▸ Save automatically** (iPhone) in Settings saves
+  recognized tasks when listening finishes on that device.
+- **Input Monitoring (Mac):** asked for only if you turn on **Hold fn to
+  talk**, to see the fn (🌐) key held in other apps. Openlist listens only
+  for fn going down and up; it doesn't record, change or block other keys.
 - **Calendars:** with permission, Openlist reads calendar events to show busy
   time and plan around it. It does not change your calendar events. Calendar
   information is used locally, including in the agenda widget.

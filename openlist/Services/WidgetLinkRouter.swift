@@ -137,7 +137,7 @@ final class WidgetLinkRouter {
     }
 
     /// Lands on a list or a task as an item link does (`LocalLinkNavigation`):
-    /// a task's row focused with the inspector open, and the folded parents
+    /// a task's row focused with its details open, and the folded parents
     /// and done lines on its path shown for the visit, since a widget lists
     /// subtasks and completed tasks the page may be hiding.
     private func reveal(_ destination: SearchDestination) {

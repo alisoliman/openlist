@@ -123,15 +123,25 @@ struct NextSettingsWindow: View {
 }
 
 /// The window without its title bar: its traffic lights sit over the
-/// sidebar, as the design draws them.
+/// sidebar, as the design draws them. It undoes from the app's one Undo
+/// (`NXSharedUndo`), so ⌘Z takes back a label changed in its Labels pane.
 private struct NXSettingsWindowChrome: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Probe() }
+    @Environment(AppEnvironment.self) private var env
+
+    func makeNSView(context: Context) -> NSView {
+        let probe = Probe()
+        probe.sharedUndo = env.workbench.sharedUndo
+        return probe
+    }
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class Probe: NSView {
+        weak var sharedUndo: UndoManager?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
+            if let sharedUndo { NXSharedUndo.share(sharedUndo, with: window) }
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.styleMask.insert(.fullSizeContentView)
@@ -209,6 +219,7 @@ private struct NXSettingsGroups: View {
                     }
                     NXQuickCaptureSetting()
                     NXVoiceShortcutSetting()
+                    NXFnHoldSetting()
                     NXSettingToggle(label: "Save spoken tasks without review", hint: "",
                                     isOn: Binding(get: { settings.afterVoiceCapture == .saveAutomatically },
                                                   set: { settings.afterVoiceCapture = $0 ? .saveAutomatically : .reviewBeforeSaving }))
@@ -829,7 +840,7 @@ struct NXSettingDetail<Content: View>: View {
             .padding(.vertical, 4)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NX.inspector, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(NX.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.border))
             .padding(.horizontal, 14)
             .padding(.bottom, 14)

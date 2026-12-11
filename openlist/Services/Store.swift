@@ -59,7 +59,7 @@ final class Store {
     // Undo can restore the original attachment and image contents as well.
     var isRecordingEditorEdit = false
     var editorMediaBackups: [String: Data] = [:]
-    /// Structural Undo may remove the task currently open in the inspector.
+    /// Structural Undo may remove the task currently open in its details.
     @ObservationIgnored var onEditorBlocksRemoved: ((Set<UUID>) -> Void)?
     var persistenceError: String? {
         didSet { persistenceErrorIsRetryable = persistenceError != nil }

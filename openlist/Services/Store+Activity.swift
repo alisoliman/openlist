@@ -232,14 +232,14 @@ extension Store {
     }
 
     /// Task history is independent of `recentActivity`, which Changes reads.
-    /// Used by the checks: pages of the same history the inspector's `@Query`
+    /// Used by the checks: pages of the same history the details' `@Query`
     /// shows, through `taskActivityDescriptor`.
     func taskActivity(for taskID: UUID, limit: Int = 50, offset: Int = 0) throws -> [ActivityEvent] {
         try context.fetch(Self.taskActivityDescriptor(for: taskID, excluding: Array(uncommittedActivityIDs),
                                                       limit: limit, offset: offset))
     }
 
-    /// A task's saved history, newest first: the query the inspector's Full
+    /// A task's saved history, newest first: the query the details' History
     /// history runs and `taskActivity` fetches. What `excluded` names (the
     /// uncommitted events of a failed save) goes before the limit applies,
     /// so it can't use up a page.

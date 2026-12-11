@@ -1588,37 +1588,17 @@ check(BlockTree.enclosingSections(of: otherHeading.id, in: sectionRows) == [oute
     && BlockTree.enclosingSections(of: nextTopHeading.id, in: sectionRows).isEmpty,
     "A heading sits only in the sections of higher-level headings")
 
-// The inspector's Add subtask writes a line at the end of the task's subtasks.
-let addList = store.createList(title: "Add subtask")
+// A list to drag lines about in.
+let addList = store.createList(title: "Drags")
 let addDocument = DocumentContext(listID: addList.id)
 let addEditor = OutlineEditor(env: outlineEnv, document: addDocument)
 var addRecorded: [(edit: OutlineEdit, name: String)] = []
 addEditor.hooks.didRecordEdit = { addRecorded.append(($0, $1)) }
-func addRows() -> [BlockRow] { addEditor.visibleRows(in: store.blocks(inList: addList.id)) }
-func addRow(_ block: Block) -> BlockRow { addRows().first { $0.id == block.id }! }
-let foldingHeading = store.appendBlock(kind: .heading1, text: "Before we go", to: addDocument)
+func addRow(_ block: Block) -> BlockRow { addEditor.visibleRows(in: store.blocks(inList: addList.id)).first { $0.id == block.id }! }
 let ryokan = store.appendBlock(kind: .task, text: "Book the ryokan", to: addDocument)
 let compare = store.insertChild(kind: .task, text: "Compare Gion", of: ryokan, at: .last)
 let annex = store.insertChild(kind: .task, text: "Ask about the annex", of: compare, at: .last)
 store.save()
-store.setCollapsed(true, for: ryokan)
-store.setCollapsed(true, for: foldingHeading)
-check(!addRows().contains { $0.id == ryokan.id }, "The task starts folded away under its heading")
-addEditor.appendSubtask(to: ryokan.id)
-let added = addEditor.focus.blockID.flatMap { store.block(id: $0) }
-check(added?.kind == .task && added?.parentID == compare.id
-    && store.children(of: compare.id, listID: addList.id).last?.id == added?.id
-    && addRows().firstIndex { $0.id == added?.id } == addRows().firstIndex { $0.id == annex.id }.map { $0 + 1 }
-    && addRows().first { $0.id == added?.id }?.depth == 2,
-    "Add subtask puts a task line, with the caret, after the task's last line and at its depth, as the design's Return there")
-check(!ryokan.isCollapsed && !foldingHeading.isCollapsed && addRows().contains { $0.id == added?.id },
-    "The task and the heading folding it open, so the new line shows")
-addEditor.actions(for: addRow(added!)).onChange(NSAttributedString(string: "Pay the deposit"))
-addEditor.commitLine()
-check(addRecorded.last?.edit == .added(added!.id) && added?.text == "Pay the deposit", "The new subtask is one added line")
-let annexChildren = store.children(of: annex.id, listID: addList.id).count
-addEditor.appendSubtask(to: annex.id)
-check(store.children(of: annex.id, listID: addList.id).count == annexChildren, "A task two levels down takes no subtask")
 
 // Drags follow the design's nesting rules.
 let heading = store.appendBlock(kind: .heading1, text: "On the ground", to: addDocument)
@@ -1649,36 +1629,6 @@ let unmoved = store.children(of: nil, listID: addList.id).map(\.id)
 addEditor.move([pass.id], relativeTo: addRow(heading), position: .before)
 check(store.children(of: nil, listID: addList.id).map(\.id) == unmoved && addRecorded.count == recordedMoves,
     "A drop that changes nothing records nothing")
-
-// Add subtask on a task with none makes its first; a last line past two
-// levels, or under a line that holds no tasks, has the new one step up.
-let depthList = store.createList(title: "Add subtask depth")
-let depthDocument = DocumentContext(listID: depthList.id)
-let depthEditor = OutlineEditor(env: outlineEnv, document: depthDocument)
-func depthRows() -> [BlockRow] { depthEditor.visibleRows(in: store.blocks(inList: depthList.id)) }
-func depthAdded() -> Block? { depthEditor.focus.blockID.flatMap { store.block(id: $0) } }
-let yen = store.appendBlock(kind: .task, text: "Exchange yen", to: depthDocument)
-let older = store.appendBlock(kind: .task, text: "Older outline", to: depthDocument)
-let olderOne = store.insertChild(kind: .task, text: "One", of: older, at: .last)
-let olderTwo = store.insertChild(kind: .task, text: "Two", of: olderOne, at: .last)
-let olderThree = store.insertChild(kind: .task, text: "Three", of: olderTwo, at: .last)
-let noted = store.appendBlock(kind: .task, text: "Noted", to: depthDocument)
-let nestedText = store.insertChild(kind: .paragraph, text: "Nested text", of: noted, at: .last)
-let underText = store.insertChild(kind: .task, text: "Under the text", of: nestedText, at: .last)
-store.save()
-depthEditor.appendSubtask(to: yen.id)
-check(depthAdded()?.parentID == yen.id, "A task with no subtasks gets its first")
-depthEditor.commitLine()
-depthEditor.appendSubtask(to: older.id)
-check(depthAdded()?.parentID == olderOne.id && depthRows().firstIndex { $0.id == depthAdded()?.id }
-        == depthRows().firstIndex { $0.id == olderThree.id }.map { $0 + 1 },
-    "After a line deeper than two levels, the new subtask goes no deeper than two")
-depthEditor.commitLine()
-depthEditor.appendSubtask(to: noted.id)
-check(depthAdded()?.parentID == noted.id && depthRows().firstIndex { $0.id == depthAdded()?.id }
-        == depthRows().firstIndex { $0.id == underText.id }.map { $0 + 1 },
-    "After a line under text, the new subtask goes beside the text, under a task")
-depthEditor.commitLine()
 
 // A search hit shows through the heading folding it away.
 let revealList = store.createList(title: "Reveal")

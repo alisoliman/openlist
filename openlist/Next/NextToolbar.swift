@@ -26,7 +26,7 @@ struct NextToolbar: View {
         @Bindable var calendar = env.calendar
         // The sidebar is the way back, as the 2030 pages draw no Back; ⌘[
         // still goes back anywhere.
-        let drilled = workbench.isTaskPageOpen || env.navigator.route.isDrilledIn
+        let drilled = env.navigator.route.isDrilledIn
         // The page's large title says where you are; the crumb repeats it only
         // once it scrolls away, or to show the path to a page drilled into.
         let showsCrumb = !bare && (drilled || workbench.pageTitleScrolledAway)
@@ -73,10 +73,10 @@ struct NextToolbar: View {
                 .accessibilityLabel("Actions")
 
                 // Named as File ▸ New Tasks by Voice…, which it does.
-                toolButton(icon: "mic", help: "New Tasks by Voice (⌥⌘R)") { workbench.openCapture(listens: true) }
+                toolButton(icon: "mic", help: "New Tasks by Voice (⌥⌘R)") { env.presentVoiceCapture() }
                 .fixedSize()
                 .accessibilityLabel("New Tasks by Voice")
-                .accessibilityHint("Opens voice capture and starts listening.")
+                .accessibilityHint("Listens for tasks to add to this page.")
                 .accessibilityIdentifier("toolbar.voice")
             }
             // The buttons keep their room; the crumb truncates first, down to its floor.

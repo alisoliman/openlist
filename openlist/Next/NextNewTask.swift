@@ -323,7 +323,7 @@ extension Workbench {
     func newTask(text: String? = nil) {
         guard !captureOpen else { return }
         if gPressedAt != nil { endGoChord() }
-        guard !isTaskPageOpen, let place = newTaskPlace() else {
+        guard let place = newTaskPlace() else {
             QuickCapturePanel.shared.show(text.map { QuickCaptureRequest(text: $0) })
             return
         }
@@ -433,19 +433,12 @@ extension Workbench {
         return next
     }
 
-    /// Say it instead (fn): voice capture for the row's list and day,
-    /// through the window's voice route; what's typed is kept for ⌘N.
-    func sayNewTask() {
-        guard let row = shownNewTask else { return }
+    /// Say it instead (fn): the row closes, what's typed kept for ⌘N, for
+    /// the voice card (`AppEnvironment.presentVoiceCapture`) to listen.
+    func sayNewTask() -> Bool {
+        guard shownNewTask != nil else { return false }
         closeNewTask()
-        listenForNewTask(at: row.place)
-    }
-
-    /// The window's voice route, listening for tasks for `place`'s list and
-    /// day: the one call to change when that route does.
-    private func listenForNewTask(at place: NXNewTaskPlace) {
-        openCapture(listID: place.listID, forToday: place.day.map { Calendar.current.isDateInToday($0) } ?? false,
-                    listens: true)
+        return true
     }
 
     /// The date panel for the row's task: its day, or with `deadline` its
@@ -830,7 +823,7 @@ struct NXNewTaskCard: View {
             .accessibilityLabel(inNote ? "Back to the title" : draft.writesNote ? "Go to the note" : "Add a note")
             .accessibilityHint(inNote ? "Command-Up Arrow" : "Command-Down Arrow")
 
-            Button { workbench.sayNewTask() } label: {
+            Button { if workbench.sayNewTask() { env.presentVoiceCapture() } } label: {
                 Image(systemName: "mic").font(.system(size: NXGlyph.row))
             }
             .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: NX.textTertiary))

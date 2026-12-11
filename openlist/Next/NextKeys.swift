@@ -125,7 +125,7 @@ final class NextKeyHandler {
         let isComposing = (responder as? NSTextInputClient)?.hasMarkedText() == true
         let isEnter = key == Key.enter || key == Key.keypadEnter
 
-        // After Return, Backspace, Tab, Add subtask or a line turning into
+        // After Return, Backspace, Tab or a line turning into
         // another kind, the list document's caret is on its way to a line,
         // and after ⇧↩ or Edit Note the details' note is about to take the keyboard. Keys
         // typed meanwhile wait for it, in order, rather than type into the
@@ -157,7 +157,8 @@ final class NextKeyHandler {
 
         // The date panel takes its keys first: Esc closes it; with its type
         // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
-        if workbench.datePanel != nil, let handled = handleDatePanel(event, key: key, flags: flags,
+        if let panel = workbench.datePanel, NXDatePanelAnchor.shows(panel.anchor, inTaskWindowOf: nil),
+           let handled = handleDatePanel(event, key: key, flags: flags,
                                                                      isEditingText: isEditingText) {
             return handled
         }
@@ -203,19 +204,19 @@ final class NextKeyHandler {
             // Edit ▸ Search would close capture and drop the draft. Only ⌘K,
             // whose palette replaces capture in the design too, gets past it.
             if flags == .command && chars == "f" { return true }
-            // ⌥⌘R speaks tasks, or stops listening and reads them.
+            // ⌥⌘R says the tasks instead: the voice card takes the card's place.
             if flags == [.command, .option] && chars == "r" {
-                workbench.toggleVoice()
+                workbench.closeCapture(keepsDraft: true)
+                env.presentVoiceCapture()
                 return true
             }
             // The card's Return, Tab and Escape are its field's, as the
             // design binds them to its input: a name being written in the
             // sidebar beside it keeps its own.
             if isEditingText && overlays.editsSidebarField() { return false }
-            let voice = workbench.voice
             // ⌘V with more than one line copied: a task a line, as rows to
             // add together; ⇧⌘V pastes them into the field as one line.
-            if chars == "v", flags == .command || flags == [.command, .shift], !voice.isActive,
+            if chars == "v", flags == .command || flags == [.command, .shift],
                !workbench.captureAssist.focusesNote, let pasted = NSPasteboard.general.string(forType: .string),
                CaptureLines.tasks(in: pasted) != nil {
                 if flags == .command {
@@ -226,14 +227,14 @@ final class NextKeyHandler {
                 return true
             }
             // ⌥↩ opens the note line, and goes between it and the title.
-            if isEnter && flags == .option && !voice.isActive && workbench.spokenTasks.isEmpty {
+            if isEnter && flags == .option && workbench.spokenTasks.isEmpty {
                 workbench.captureAssist.writesNote = true
                 workbench.captureAssist.focusesNote.toggle()
                 return true
             }
             // The token being typed has its suggestions: ↑ and ↓ move through
             // them, Tab and Return take one, and Escape puts them away.
-            if !voice.isActive, workbench.spokenTasks.isEmpty, !workbench.captureAssist.focusesNote,
+            if workbench.spokenTasks.isEmpty, !workbench.captureAssist.focusesNote,
                flags.isEmpty || flags == .shift, let completion = workbench.captureCompletion() {
                 switch key {
                 case Key.up, Key.down:
@@ -250,12 +251,6 @@ final class NextKeyHandler {
                 }
             }
             if isEnter && !flags.contains(.command) {
-                // While listening, Return is done speaking; while what was
-                // said is read, it skips Apple Intelligence.
-                if voice.isActive {
-                    if voice.phase == .listening { voice.stop() } else { voice.skipReadingForReview() }
-                    return true
-                }
                 _ = workbench.createFromCapture(keepOpen: flags.contains(.shift))
                 return true
             }
@@ -263,18 +258,10 @@ final class NextKeyHandler {
                 workbench.cycleCaptureDestination(by: flags.contains(.shift) ? -1 : 1, among: library.lists.map(\.id))
                 return true
             }
-            // Escape skips the reading, keeping what was said, or stops
-            // listening; otherwise it closes the card, its draft and the
-            // tasks heard put aside for the next capture on this page, as a
-            // click away puts them.
+            // Escape closes the card, its draft and the rows pasted put aside
+            // for the next capture on this page, as a click away puts them.
             if key == Key.escape {
-                if voice.phase == .understanding {
-                    voice.skipReadingForReview()
-                } else if voice.isActive {
-                    voice.cancel()
-                } else {
-                    workbench.closeCapture(keepsDraft: true)
-                }
+                workbench.closeCapture(keepsDraft: true)
                 return true
             }
             return false
@@ -331,7 +318,7 @@ final class NextKeyHandler {
             }
         }
 
-        // An open sentence-bar menu takes Esc before the inspector, the selection and the focus do.
+        // An open sentence-bar menu takes Esc before the details, the selection and the focus do.
         if key == Key.escape && flags.isEmpty && !isComposing && workbench.tasksMenu != nil
             && navigator.route == .tasks {
             workbench.tasksMenu = nil
@@ -355,6 +342,14 @@ final class NextKeyHandler {
         // So do controls and views outside the shell's own hosting view, such
         // as pickers and date fields.
         if isForeign(responder) { return false }
+
+        // ⌘↩ completes the task the details card shows, or reopens it, as
+        // its footer says, while its row or the card has the keys.
+        if flags == .command, isEnter, workbench.selection.isEmpty, let open = workbench.inspectedTaskID,
+           workbench.detailsHaveKeys || workbench.focusID == nil || workbench.focusID == open {
+            workbench.toggleCompletion([open])
+            return true
+        }
 
         if flags == .command {
             switch chars {
@@ -434,21 +429,19 @@ final class NextKeyHandler {
     private static let unrepeated: Set<UInt16> = [Key.delete, Key.forwardDelete, Key.enter, Key.keypadEnter,
                                                   Key.space, Key.tab, Key.escape]
 
-    /// Whether the list document is moving its caret, or opening to write a
-    /// subtask, or the details' note is about to take the keyboard, and keys
-    /// should wait for where they're going.
+    /// Whether the list document is moving its caret, or the details' note
+    /// is about to take the keyboard, and keys should wait for where they're
+    /// going.
     private func isAwaitingKeyboard(in window: NSWindow) -> Bool {
         let workbench = env.workbench
         if workbench.document?.isMovingCaret == true { return true }
-        if workbench.pendingSubtaskParentID != nil, let requested = workbench.subtaskRequestedAt,
-           Date.now.timeIntervalSince(requested) < 0.4 { return true }
         guard let requested = workbench.noteWritingRequestedAt, !Self.isWritingNote(in: window) else { return false }
         return Date.now.timeIntervalSince(requested) < 0.4
     }
 
     /// The details' note has the keyboard.
     private static func isWritingNote(in window: NSWindow) -> Bool {
-        (window.firstResponder as? NXInspectorTextView)?.role == .note
+        (window.firstResponder as? NXTaskTextView)?.role == .note
     }
 
     /// ↑/↓ move `index`, Return runs the current item, Escape closes, and Tab
@@ -533,7 +526,7 @@ final class NextKeyHandler {
         guard event.buttonNumber == 3 || event.buttonNumber == 4, let window = view?.window, event.window === window,
               window.attachedSheet == nil, NSApp.modalWindow == nil, !env.workbench.captureOpen else { return false }
         if event.buttonNumber == 3 {
-            if env.workbench.canGoBack { env.workbench.goBack() }
+            if env.navigator.canGoBack { env.navigator.goBack() }
         } else if env.navigator.canGoForward {
             env.navigator.goForward()
         }
@@ -590,10 +583,10 @@ final class NextKeyHandler {
             // A row already open in the details is written in: in its line in
             // the list on show, else in the details' title.
             if let id = workbench.focusID, id == navigator.openTaskID, workbench.selection.isEmpty {
-                if !workbench.isTaskPageOpen, let document = workbench.document, document.shows(id) {
+                if let document = workbench.document, document.shows(id) {
                     document.edit(id)
                 } else {
-                    NXInspectorFields.writeShownTitle()
+                    NXTaskFields.writeShownTitle()
                 }
                 return true
             }
@@ -615,7 +608,7 @@ final class NextKeyHandler {
             // A new-task row where you are (MacNewTask): under the focused
             // row, or at the top of the page. A page with no tasks to add
             // among leaves Space to Full Keyboard Access's control, or nothing.
-            if !shift, !workbench.isTaskPageOpen, workbench.newTaskPlace() != nil {
+            if !shift, workbench.newTaskPlace() != nil {
                 workbench.newTask()
                 return true
             }
@@ -627,8 +620,7 @@ final class NextKeyHandler {
             } else if workbench.expandedTaskID != nil {
                 withAnimation(NXMotion.state(workbench.style)) { workbench.expandedTaskID = nil }
             }
-            // The page goes back beside the screen first; the next Esc closes it.
-            else if workbench.inspectedTaskID != nil, workbench.isTaskPageOpen { workbench.toggleTaskPage() }
+            // The details card closes.
             else if workbench.inspectedTaskID != nil { navigator.closeTask() }
             else if !workbench.selection.isEmpty {
                 workbench.clearSelection()
@@ -696,6 +688,13 @@ final class NextKeyHandler {
         case "p": workbench.plan(ids)
         // D changes the date, in the date panel by the focused row; ⌫ trashes.
         case "d":
+            // From the details card's date chip while the card has the keys,
+            // or its task's row isn't on the page.
+            if let open = workbench.inspectedTaskID, ids == [open],
+               workbench.detailsHaveKeys || !workbench.visibleIDs.contains(open) {
+                workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.details(open), byKey: true, hangsFromRow: false)
+                return true
+            }
             let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
             workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
         // On the Inbox, snoozed until tomorrow, or with ⇧ until next week:

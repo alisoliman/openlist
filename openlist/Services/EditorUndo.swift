@@ -234,7 +234,7 @@ final class EditorEditSession {
     /// The touched blocks and their attachments as the edit itself last left
     /// them. Whatever differs from these when the edit next writes, or ends,
     /// something else changed meanwhile, like a completion settling or a
-    /// date picked in the inspector, and the edit's Undo leaves it alone.
+    /// date picked in the details card, and the edit's Undo leaves it alone.
     fileprivate var expected: [UUID: EditorBlockRecord]
     fileprivate var expectedAttachments: [UUID: EditorAttachmentRecord]
     /// What the edit's line has saved to its tasks, which saved history leaves
