@@ -2,8 +2,8 @@
 
 Say tasks instead of typing them. Capture listens with the system's on-device
 speech model, and Apple Intelligence reads what was said into separate tasks,
-each filed into the list it names with its day, time, repeat, labels, priority
-and estimate. Nothing said leaves the device.
+each filed into the list it names with its day, time, repeat, labels, flag,
+deadline and estimate. Nothing said leaves the device.
 
 ## Where to start it
 
@@ -189,8 +189,9 @@ What's read from the words said:
 - **Labels**: "tag it travel", "tagged travel", "hashtag errands", "with the
   errands label". A second label after *and* counts when it's one of yours.
 - **Flag**: "high priority", "it's urgent", "important" on its own,
-  "ASAP"; "low priority", "not urgent", "no rush" (kept as a priority,
-  which reads as the flag).
+  "ASAP". There are no priority levels: "low priority", "not urgent" and "no
+  rush" are taken out of the title too, and are kept as a low priority,
+  which also reads as the flag.
 - **Estimate**: "it takes 15 minutes", "about 2 hours", "an hour and a half".
   "In 15 minutes" is when, not how long.
 - **Deadline**: "due Sunday the 28th of February", "it's due tomorrow", "the

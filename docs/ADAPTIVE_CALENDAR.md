@@ -1,11 +1,12 @@
 # Adaptive calendar
 
 Openlist plans task sessions around available hours and the busy time in connected
-macOS calendars. Open **Calendar** in the sidebar or press **⌘3**. The **Day**,
-**3 days** and **Week** control shows the same schedule at different scales, and
-the arrows beside it step back or on by that range; **Today** returns to the range
-around today. Browsing another range does not change the rolling plan. The
-current time has a marker, and movement respects Reduce Motion.
+macOS calendars. Open **Calendar** in the sidebar or press **⌘5**. It shows seven
+days (`MacCalendar`); the arrows in its header (View ▸ **Previous Week** and
+**Next Week**) step a week back or on, and **Today** returns to the week around
+today. A pinch, or ⌘+ and ⌘−, zooms its hours. Browsing another week does not
+change the rolling plan. The current time has a marker, and movement respects
+Reduce Motion.
 
 ## Put work into the plan
 
@@ -20,11 +21,11 @@ the calendar. Undated backlog stays unscheduled until selected, deferred to a da
 or placed. A selection that overruns its day carries forward until the task is
 completed or deselected.
 
-Planning intent is separate from **Due**, **Star**, and reminders. Selecting a task
+Planning intent is separate from **Due**, the flag, and reminders. Selecting a task
 for today does not manufacture a deadline. Due dates still work as they did
 before: a date without a time permits work through the end of that local day; a
-date with a time is an exact cutoff. Existing starred work remains in Today but
-starring alone does not automatically put it on the calendar.
+date with a time is an exact cutoff. Flagging a task puts it neither on Today
+nor on the calendar.
 
 The default estimate is **30 minutes**. Give a task its own **Estimate** from
 the **+** in its details card, or its estimate chip once it has one: pick a
@@ -34,8 +35,9 @@ override, and **Use …** takes the length tasks like it took. An estimate is th
 the current occurrence, so previously recorded work reduces its remaining time.
 
 That plan first considers deadlines at risk, then work selected for today,
-then other upcoming deadlines. Earlier deadlines and task priority break ties;
-priority orders tasks selected for today. Flexible work uses available slots,
+then other upcoming deadlines. Earlier deadlines break ties, then a priority
+kept from an older library's tasks (there are no priority levels to set now),
+which also orders tasks selected for today. Flexible work uses available slots,
 with overflow moving into later days. Work can split into sessions with a
 configurable **25-minute** minimum by default. Short tasks can use shorter slots.
 Turn on **Keep Sessions Together** (the details card’s **⋯ › Planning**) to
@@ -124,20 +126,21 @@ are shown rather than represented as a successfully connected calendar.
 
 ## Work must be explicitly started
 
-A calendar block is a plan, not a running timer. Click **Start Working** in task
-details, choose **Task → Start Working**, or use **Start** on Calendar’s
-**Planned now** banner. Starting always records, even outside the list’s
+A calendar block is a plan, not a running timer. Click **▶ Focus** in the
+task's details card or Today's **Up next**, choose **Task → Start Focus** or
+**Work → Start Selected Task**, or use **Start** on the Calendar's **Free until**
+card. Starting always records, even outside the list’s
 available hours or during a meeting: hours and busy time shape the plan and its
 warnings, not whether work may start. Starting another task switches straight away, and the
-tray offers Undo. While work records, the toolbar’s work notch keeps **Done** and
-**Stop** available on every page.
+tray offers Undo. While work records, Today's **Up next**, Focus, the menu bar's
+panel and the **Work** menu keep Pause, **Done** and **Stop** within reach on
+every page.
 
-Click the work notch’s title or choose **Work → Show Work** to open the Work
-panel. **Pause** saves the current segment for later resumption; **Stop** saves
+Choose **Work → Show Work** to open the Work panel. **Pause** saves the current segment for later resumption; **Stop** saves
 it and ends work without completing the task. Suggestions never start a timer
 or open the panel automatically.
 
-While a placed slot runs, the **Planned now** banner offers one-click **Start**.
+While a placed slot runs, Today's **Up next** offers one-click **▶**.
 A slot that goes by without it stays where it was drawn, marked **carried
 forward**, and nothing else on the calendar moves; the task is listed under **Not
 planned yet** again once that week is over. Missed time is never logged as work.
@@ -160,13 +163,13 @@ Reaching an estimate never marks a task complete.
 Routine moves animate quietly. Background calendar nudges use silent macOS notifications
 when notification permission is available, worded as a task's reminder ("Home ·
 14:00 · 90 min", with **Start focus**, **Done** and **In 15 minutes**; see
-[Notifications](NOTIFICATIONS.md)); the in-app work notch remains
-available without that permission. Clicking a nudge opens the
+[Notifications](NOTIFICATIONS.md)); Today's Up next and the Work menu
+remain available without that permission. Clicking a nudge opens the
 main window on the Calendar, again if it was closed, on the slot's day, whichever range
 it was stepped to, with the task's details open.
 
 When a meeting or a break leaves the working block no more room, work keeps
-recording and the work notch names what it is running into. The end of available
+recording and the Work panel names what it is running into. The end of available
 hours only stops the block growing, as the planner never places work past it. A
 placement it runs over with no room left that day stays where it is, beside the
 running work. **Defer Work…** (the details card’s **⋯ › Planning**) pauses work, removes that occurrence’s placements, and
@@ -197,7 +200,7 @@ planned time…** moves a placed block to another start, as long as it is: its s
 lists what the new time would overlap on the calendar (**Move anyway** keeps the
 overlap), and the move is pinned the same way, one change with Undo in the tray.
 None of these changes the task’s due date or picks it for today, so a placed task
-shows in Today only when it is due by today, picked for today or starred.
+shows in Today only when it is due by today or picked for today.
 
 Drag and drop does the same on the grid. Drag a block to another time or day and
 it moves there, as long as it is, as **Move planned time…** moves it; drag a task
