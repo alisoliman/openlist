@@ -60,6 +60,12 @@ extension Workbench {
         datePanel = NXDatePanelRequest(ids: ids, anchor: anchor, byKey: byKey, hangsFromRow: hangsFromRow)
     }
 
+    /// The select bar's Date: the panel on the selected rows, rising from
+    /// the bar, centred over the button.
+    func openSelectBarDatePanel(_ ids: [UUID]) {
+        openDatePanel(ids, anchor: NXDatePanelAnchor.selectBar, hangsFromRow: false)
+    }
+
     /// Closes it, shrinking back into what opened it.
     func closeDatePanel() {
         guard datePanel != nil else { return }

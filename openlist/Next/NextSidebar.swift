@@ -218,8 +218,8 @@ struct NextSidebar: View {
             workbench.go(item.route)
         }
         // Rows held over Calendar open it, so they can be dropped on a day
-        // there (MacDragSelect).
-        .springLoadingBehavior(item.route == .calendar ? .enabled : .automatic)
+        // there (MacDragSelect); Today stays where it is.
+        .springLoadingBehavior(item.route == .calendar ? .enabled : .disabled)
         .accessibilityActions {
             if today { Button("Show Activity") { workbench.go(.activity) } }
         }
@@ -292,11 +292,14 @@ struct NextSidebar: View {
             workbench.go(.inbox)
         }
         if let inbox {
-            row.dropDestination(for: NXSidebarRowDrop.self) { items, _ in
-                dropRows(items.map(\.value), on: inbox.id)
-            } isTargeted: { setDropTarget(inbox.id, $0) }
-            // The Inbox's list commands, those a system list has.
-            .contextMenu { NXListMenu(list: inbox, surface: .sidebar) }
+            row
+                // A drop target, never opened by a drag held over it.
+                .springLoadingBehavior(.disabled)
+                .dropDestination(for: NXSidebarRowDrop.self) { items, _ in
+                    dropRows(items.map(\.value), on: inbox.id)
+                } isTargeted: { setDropTarget(inbox.id, $0) }
+                // The Inbox's list commands, those a system list has.
+                .contextMenu { NXListMenu(list: inbox, surface: .sidebar) }
         } else {
             row
         }
@@ -433,6 +436,9 @@ struct NextSidebar: View {
         }
         // Never as text, which a document line would take in.
         .onDrag { DragPayload.list.provider(for: list.id) }
+        // A drop target: rows held over it move into it when let go, and
+        // never open it on the way.
+        .springLoadingBehavior(.disabled)
         // Past three levels the title keeps its room.
         .padding(.leading, CGFloat(min(depth, 3)) * 14)
         .contextMenu { NXListMenu(list: list, surface: .sidebar, rename: { startRename(.list(list.id), draft: list.title) }) }

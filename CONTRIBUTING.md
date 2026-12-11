@@ -160,7 +160,8 @@ row's date panel or its Say it instead, `pick`, `select` and `extend <task
 title>` for a click, ⌘-click or ⇧-click on its row, `lift x,y|<list
 title>` or `lift x,y|day:<n>` to hold the selected rows up as a drag lifts
 them, over a sidebar list or the Calendar day n days from today (`lift off`
-lets go), or `land` to drop them there
+lets go), `land` to drop them there, or `bardate` for the select bar's
+Date panel
 (`openlist/Services/ReviewScript.swift`). Both apps
 open on the same library and moment: the Mac's review sample
 (`openlist/Services/SampleData.swift`) is the iPhone fixture's

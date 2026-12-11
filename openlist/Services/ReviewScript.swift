@@ -35,7 +35,8 @@
 //  or ⇧-click on that task's row), "lift <x>,<y>[|<list title>|day:<n>]"
 //  (the selected or focused rows lifted as a drag lifts them, held at that
 //  point over the list or the day n days from today; "lift off" lets go)
-//  and "land" (dropped where they're held).
+//  "land" (dropped where they're held) and "bardate" (the select bar's
+//  Date, its panel rising from the bar).
 //
 
 #if DEBUG
@@ -200,6 +201,10 @@ enum ReviewScript {
                     }
                 case "lift":
                     lift(argument, env: env)
+                case "bardate":
+                    // The select bar's Date, as a click on it opens the panel
+                    // (a locked screen's window takes no first click).
+                    env.workbench.openSelectBarDatePanel(env.workbench.selectedVisibleIDs)
                 case "land":
                     // Dropped where it's held: moved into the list, or planned for the day.
                     guard let held = env.workbench.reviewLift else { continue }

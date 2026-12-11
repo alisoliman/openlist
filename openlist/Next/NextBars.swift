@@ -49,9 +49,7 @@ struct NXSelectionBar: View {
                 .padding(.trailing, 8)
                 .accessibilityHidden(true)
             // Off when every task picked is done, whose date can't change.
-            barButton("Date", icon: "calendar", key: "D") {
-                workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.selectBar, hangsFromRow: false)
-            }
+            barButton("Date", icon: "calendar", key: "D") { workbench.openSelectBarDatePanel(ids) }
             .disabled(!workbench.canSchedule(tasks))
             .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.selectBar))
             barButton("Move", icon: "folder", key: "L") { workbench.pickListToMove() }
