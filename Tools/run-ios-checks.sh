@@ -18,10 +18,10 @@ PART1=(ScreensUITests TaskSwipeUITests ListAppearanceUITests LaunchTests)
 PART2=(InteractionUITests PaperAppearanceUITests CaptureTriageUITests TaskDueMenuUITests TaskDetailContextUITests ShellUITests
     ListsTasksUITests)
 PART4=(IPadShellUITests)
-# Tools/capture-screens.sh's gallery and the motion frames, which skip
-# themselves unless asked to capture; a skipped test would fail the check
-# below, so no part runs them.
-CAPTURE=(CaptureGalleryUITests MotionFramesUITests)
+# Tools/capture-screens.sh's gallery, the motion frames and the system's
+# notifications, which skip themselves unless asked to capture; a skipped
+# test would fail the check below, so no part runs them.
+CAPTURE=(CaptureGalleryUITests MotionFramesUITests NotificationCaptureUITests)
 SELECT=()
 BUNDLES="OpenlistiOSTests OpenlistiOSUITests"
 DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro

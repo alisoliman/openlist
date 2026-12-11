@@ -284,4 +284,22 @@ final class NotificationService {
               let date = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() else { return nil }
         return DeadlineNotice(id: id, occurrenceID: occurrence, title: request.content.title, detail: request.content.body, date: date)
     }
+
+    #if DEBUG
+    /// Review sessions: posts `OpenlistReviewNotify`'s notification
+    /// (`Store.reviewNotification`) from a launch variable or the app's
+    /// Info.plist, asking for permission first. The only notification a
+    /// review session ever posts.
+    func postReviewNotification(from store: Store) {
+        guard ReviewSession.identifier != nil, Bundle.main.bundleIdentifier != nil,
+              let spec = ProcessInfo.processInfo.environment["OpenlistReviewNotify"]
+                ?? Bundle.main.object(forInfoDictionaryKey: "OpenlistReviewNotify") as? String,
+              let request = store.reviewNotification(spec) else { return }
+        Task {
+            _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+            await categoryInstallation?.value
+            try? await center.add(request)
+        }
+    }
+    #endif
 }

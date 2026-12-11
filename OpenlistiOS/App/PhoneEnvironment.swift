@@ -324,6 +324,9 @@ final class PhoneEnvironment {
         widgetPublisher.refreshNow(now: clock.now)
         links.storeReady()
         if platform.installsProcessHooks { TaskIntentHost.listsChanged() }
+        #if DEBUG
+        if platform.installsProcessHooks { NotificationService.shared.postReviewNotification(from: store) }
+        #endif
         if platform.installsProcessHooks {
             // Taps the extension queued while the app wasn't running.
             WidgetCommandProcessor.adoptEarlierQueue()

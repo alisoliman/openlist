@@ -689,6 +689,7 @@ final class AppEnvironment {
         if let taskID = place.taskID { navigator.openTask(taskID) }
         #if DEBUG
         openLaunchRoute()
+        NotificationService.shared.postReviewNotification(from: store)
         // Keys and pointer moves for recording motion (Services/ReviewScript.swift).
         if ReviewSession.identifier != nil, let script = ProcessInfo.processInfo.environment["OpenlistReviewScript"] {
             ReviewScript.run(script, env: self)
