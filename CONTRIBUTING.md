@@ -152,8 +152,9 @@ over the Calendar (`drop off` ends it), `voice stop|add|esc|undo|window`, `voice
 and `voice drop <row>` for the voice card, `pane <name>` for a Settings pane,
 `new [<row title>|]<typed>` for the page's new-task row typed into, `row
 <typed>` for more typed into it, `paste <line>/<line>` for lines pasted into
-it, or `pastetext <line>/<line>` for lines pasted into the field being
-written as Edit ▸ Paste does
+it, `pastetext <line>/<line>` for lines pasted into the field being
+written as Edit ▸ Paste does, or `newtask date|deadline|say` for the open
+row's date panel or its Say it instead
 (`openlist/Services/ReviewScript.swift`). Both apps
 open on the same library and moment: the Mac's review sample
 (`openlist/Services/SampleData.swift`) is the iPhone fixture's

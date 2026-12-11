@@ -27,9 +27,10 @@
 //  (the page's new-task row under that row, or at the top with no title,
 //  the words typed into it; "↵" or "⇧↵" at the end adds), "row <typed>"
 //  (more words typed into the open row, "↵" or "⇧↵" too), "paste
-//  <line>/<line>" (lines pasted into the open new-task row) and "pastetext
+//  <line>/<line>" (lines pasted into the open new-task row), "pastetext
 //  <line>/<line>" (lines pasted into the field being written, as Edit ▸
-//  Paste does, from a pasteboard of the script's own).
+//  Paste does, from a pasteboard of the script's own) and "newtask
+//  date|deadline|say" (the open row's date panel, or its Say it instead).
 //
 
 #if DEBUG
@@ -125,6 +126,13 @@ enum ReviewScript {
                     await write(argument, env: env)
                 case "paste":
                     env.workbench.addNewTasks(pasted: argument.replacingOccurrences(of: "/", with: "\n"))
+                case "newtask":
+                    // The open row's date panel, its deadline's, or its Say it instead.
+                    switch argument {
+                    case "date", "deadline": env.workbench.openNewTaskDatePanel(deadline: argument == "deadline")
+                    case "say": if let destination = env.workbench.sayNewTask() { env.presentVoiceCapture(for: destination) }
+                    default: break
+                    }
                 case "pastetext":
                     let pasteboard = NSPasteboard(name: NSPasteboard.Name("solimanali.openlist.review-script"))
                     pasteboard.clearContents()
