@@ -161,6 +161,7 @@ final class AppEnvironment {
         store.onDidSave = { [weak widgetPublisher, weak calendar] in
             widgetPublisher?.scheduleRefresh()
             calendar?.storeDidChange()
+            NXMenuBarItem.shared.storeDidChange()
         }
         sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
         installNotificationDelegate()
@@ -484,33 +485,21 @@ final class AppEnvironment {
                 calendar.stopWorking()
                 calendar.dismissResume()
             }
-        case "focus":
-            // Focus on that task, its work recorded to 6 min 18 s into its
-            // second round, or to "<title>|<m:ss>".
-            let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
-            let title = pieces.first ?? name
-            let clock = pieces.count > 1 ? pieces[1].split(separator: ":").compactMap { Double($0) } : [31, 18]
-            let recorded = clock.count == 2 ? clock[0] * 60 + clock[1] : 31 * 60 + 18
-            let kind = BlockKind.task.rawValue
-            let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
-                predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
-            guard let task = tasks.first(where: { $0.trashID == nil }) else { break }
+        case "menubar":
+            // MacMenuBar: the panel open under the item; "menubar:focus" with
+            // Focus on Draft Q3 OKRs shrunk to the menu bar, its time left
+            // beside the ring.
             workbench.go(.today)
-            let id = task.id
-            // Once the sample's work under way has been taken up.
-            Self.later(4) { [workbench, calendar, store] in
-                workbench.openFocus(on: id)
-                // All of that time on the running session: the sample's
-                // earlier work on it counts for nothing.
-                let now = Date.now
-                guard let session = calendar.activeSession, session.taskID == id else { return }
-                for earlier in store.workSessions(taskID: id) where earlier.id != session.id && earlier.endedAt != nil {
-                    earlier.correctedMinutes = 0
-                }
-                session.startedAt = now.addingTimeInterval(-recorded)
-                store.save()
-                workbench.syncFocusWithWork(now: now)
+            // Quick capture's shortcut on, as the panel's ⌃Space cap says it
+            // is; a review session still never takes the real one.
+            settings.quickCaptureHotKeyEnabled = true
+            if name == "focus" {
+                reviewFocus("Draft Q3 OKRs")
+                Self.later(5.5) { [workbench] in workbench.shrinkFocus() }
             }
+            Self.later(name == "focus" ? 7 : 2.5) { NXMenuBarItem.shared.openPanel() }
+        case "focus":
+            reviewFocus(name)
         case "date", "move":
             let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
             let kind = BlockKind.task.rawValue, title = pieces.first ?? ""
@@ -532,6 +521,35 @@ final class AppEnvironment {
             }
         default:
             break
+        }
+    }
+
+    /// Focus on a task, its work recorded to 6 min 18 s into its second
+    /// round, or to "<title>|<m:ss>".
+    private func reviewFocus(_ name: String) {
+        let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
+        let title = pieces.first ?? name
+        let clock = pieces.count > 1 ? pieces[1].split(separator: ":").compactMap { Double($0) } : [31, 18]
+        let recorded = clock.count == 2 ? clock[0] * 60 + clock[1] : 31 * 60 + 18
+        let kind = BlockKind.task.rawValue
+        let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
+            predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
+        guard let task = tasks.first(where: { $0.trashID == nil }) else { return }
+        workbench.go(.today)
+        let id = task.id
+        // Once the sample's work under way has been taken up.
+        Self.later(4) { [workbench, calendar, store] in
+            workbench.openFocus(on: id)
+            // All of that time on the running session: the sample's
+            // earlier work on it counts for nothing.
+            let now = Date.now
+            guard let session = calendar.activeSession, session.taskID == id else { return }
+            for earlier in store.workSessions(taskID: id) where earlier.id != session.id && earlier.endedAt != nil {
+                earlier.correctedMinutes = 0
+            }
+            session.startedAt = now.addingTimeInterval(-recorded)
+            store.save()
+            workbench.syncFocusWithWork(now: now)
         }
     }
 
@@ -609,11 +627,39 @@ final class AppEnvironment {
         notificationDelegate.onCalendarAction = { [weak calendarNotifications] action, identifier, taskID, occurrenceID in
             calendarNotifications?.handle(action: action, identifier: identifier, taskID: taskID, occurrenceID: occurrenceID)
         }
-        notificationDelegate.onOpenTask = { [weak self] id in
-            self?.reminderNavigation.receive(id)
-            NSApp.activate(ignoringOtherApps: true)
-        }
+        notificationDelegate.onTaskResponse = { [weak self] response in self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
+    }
+
+    /// A task notification's click or button (MacNotify): Done and the
+    /// Later menu's snoozes act from the notification (`Workbench.act`),
+    /// leaving Openlist where it is, and do nothing to a task that's done,
+    /// gone or on its next occurrence since. Only a click, which opens the
+    /// task, and Pick a day…, which opens the window's date panel on it,
+    /// bring the window forward.
+    func handleTaskNotification(_ response: TaskNotificationResponse) {
+        bootstrap()
+        workbench.act(on: response)
+        guard let destination = Self.destination(of: response) else { return }
+        reminderNavigation.receive(response.taskID, then: destination == .pickDay ? { [workbench] id in
+            guard let task = workbench.store.block(id: id), Workbench.isSchedulable(task) else { return }
+            workbench.focusID = id
+            workbench.openDatePanel([id], anchor: NXDatePanelAnchor.row(id))
+        } : nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Where a task notification's response takes the window, if anywhere:
+    /// a click opens the task and Pick a day… its date panel; Done and the
+    /// snoozes, acted on or left alone, stay out of the way.
+    enum NotificationDestination: Equatable { case task, pickDay }
+
+    static func destination(of response: TaskNotificationResponse) -> NotificationDestination? {
+        switch response.kind {
+        case .open: .task
+        case .action(.pickDay): .pickDay
+        case .action: nil
+        }
     }
 
     func send(_ command: EditorCommand) {
@@ -686,6 +732,7 @@ final class AppEnvironment {
         if let taskID = place.taskID { navigator.openTask(taskID) }
         #if DEBUG
         openLaunchRoute()
+        NotificationService.shared.postReviewNotification(from: store)
         // Keys and pointer moves for recording motion (Services/ReviewScript.swift).
         if ReviewSession.identifier != nil, let script = ProcessInfo.processInfo.environment["OpenlistReviewScript"] {
             ReviewScript.run(script, env: self)
@@ -701,9 +748,7 @@ final class AppEnvironment {
         calendar.bootstrap()
         // Focus as it was when Openlist last quit, paused in the menu bar,
         // once the calendar knows the work it was on; its clock shows there
-        // whether or not the window opens.
-        NXFocusStatusItem.shared.openMainWindow = { [weak self] in self?.openMainWindow() }
-        NXFocusStatusItem.shared.watch(workbench)
+        // beside the Today ring whether or not the window opens (`NXMenuBarItem`).
         workbench.restoreFocus(from: workbench.savedFocus)
         // After the calendar, so the first snapshot has the day's plan and the
         // work the last run left paused.
@@ -755,6 +800,7 @@ final class AppEnvironment {
         navigator.inboxListID = store.inboxList()?.id
         store.refreshAllReminders()
         calendar.storeDidChange()
+        NXMenuBarItem.shared.storeDidChange()
         // Another device's work on Focus's task, recorded or paused.
         workbench.syncFocusWithWork()
         widgetPublisher.refreshNow()

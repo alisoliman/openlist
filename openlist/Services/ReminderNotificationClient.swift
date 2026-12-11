@@ -41,8 +41,10 @@ struct SystemReminderNotificationClient: ReminderNotificationClient {
             // Legacy UUID requests are included, so they can be replaced or
             // canceled without touching calendar nudges or unrelated requests.
             let date = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? .distantPast
+            let category = request.content.categoryIdentifier
             return ReminderIntent(id: id, occurrenceID: occurrence, title: request.content.title,
-                listName: info["listName"] as? String ?? "", date: date, inactiveReason: nil)
+                listName: info["listName"] as? String ?? "", date: date, inactiveReason: nil,
+                detail: request.content.body, category: category.isEmpty ? nil : category)
         }
     }
 
@@ -61,7 +63,10 @@ struct SystemReminderNotificationClient: ReminderNotificationClient {
         content.title = intent.title
         content.body = intent.body
         content.sound = .default
-        content.userInfo = ["blockID": intent.id.uuidString, "occurrenceID": intent.occurrenceID.uuidString, "listName": intent.listName]
+        if let category = intent.category { content.categoryIdentifier = category }
+        // Tomorrow snoozes to the next day at this clock time.
+        content.userInfo = ["blockID": intent.id.uuidString, "occurrenceID": intent.occurrenceID.uuidString, "listName": intent.listName,
+                            "remindsAt": intent.date.timeIntervalSinceReferenceDate]
         // Persisted Date is an absolute instant, including across travel/DST.
         // An explicit UTC calendar avoids reinterpretation in a new time zone.
         var calendar = Calendar(identifier: .gregorian)

@@ -51,6 +51,9 @@ struct openlistApp: App {
             QuickCapturePanel.shared.install(env: environment, container: loaded.container)
             // So does voice capture's card and pill, over any app.
             VoicePanel.shared.install(env: environment, container: loaded.container)
+            // The menu bar's Today ring and its panel (MacMenuBar), AppKit's
+            // own, so the window's scenes don't redraw with it.
+            NXMenuBarItem.shared.install(env: environment, container: loaded.container)
             // Menu-bar-only launches must also migrate files and start sync,
             // and take ⌃Space, which needs no window.
             applicationDelegate.onDidLaunch = { [weak environment] in
@@ -131,18 +134,6 @@ struct openlistApp: App {
             }
         }
 
-        MenuBarExtra("Openlist", systemImage: "checkmark.circle", isInserted: menuBarBinding) {
-            if let env, let container {
-                // Its motion is the Next style's, which follows Reduce Motion.
-                MenuBarView()
-                    .environment(env)
-                    .modelContainer(container)
-                    .environment(\.calendar, env.settings.calendar)
-                    .preferredColorScheme(env.settings.appearance.colorScheme)
-            }
-        }
-        .menuBarExtraStyle(.window)
-
         // A task's details in a window of their own (Open in new window).
         WindowGroup("Task", id: WindowID.task, for: UUID.self) { $id in
             if let env, let container {
@@ -171,13 +162,6 @@ struct openlistApp: App {
         .commandsRemoved()
         .defaultSize(width: 820, height: 640)
         .windowResizability(.contentSize)
-    }
-
-    private var menuBarBinding: Binding<Bool> {
-        Binding(
-            get: { env?.settings.showsMenuBarExtra ?? false },
-            set: { env?.settings.showsMenuBarExtra = $0 }
-        )
     }
 }
 

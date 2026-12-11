@@ -6,16 +6,59 @@
 import Foundation
 import UserNotifications
 
+/// What a task notification's button or click asks for, parsed from the
+/// system's response so the apps' handlers see no notification types.
+struct TaskNotificationResponse: Equatable {
+    enum Kind: Equatable {
+        /// A click on it: open the task.
+        case open
+        case action(TaskNotificationAction)
+    }
+
+    let kind: Kind
+    let taskID: UUID
+    /// The occurrence it was about: a repeating task that has moved on to
+    /// its next is left alone.
+    let occurrenceID: UUID?
+    /// When the reminder went off, whose clock time Tomorrow keeps.
+    let remindedAt: Date?
+
+    /// The response a task notification's click or button sends, or nil
+    /// for a dismissal or a button this build doesn't know.
+    init?(action: String, userInfo: [AnyHashable: Any], deliveredAt: Date) {
+        guard let taskID = (userInfo["blockID"] as? String).flatMap(UUID.init(uuidString:)) else { return nil }
+        if action == UNNotificationDefaultActionIdentifier {
+            kind = .open
+        } else if let known = TaskNotificationAction(rawValue: action) {
+            kind = .action(known)
+        } else {
+            return nil
+        }
+        self.taskID = taskID
+        occurrenceID = (userInfo["occurrenceID"] as? String).flatMap(UUID.init(uuidString:))
+        remindedAt = (userInfo["remindsAt"] as? Double).map(Date.init(timeIntervalSinceReferenceDate:)) ?? deliveredAt
+    }
+
+    init(kind: Kind, taskID: UUID, occurrenceID: UUID?, remindedAt: Date?) {
+        self.kind = kind
+        self.taskID = taskID
+        self.occurrenceID = occurrenceID
+        self.remindedAt = remindedAt
+    }
+}
+
 /// Handles reminders that arrive while the app is running.
 ///
 /// Without a delegate, macOS suppresses a notification whose app is frontmost —
 /// so a reminder set for a task you are looking at would never appear — and a
 /// click on a delivered one does nothing. This does both jobs: it asks the
-/// system to show reminders anyway, and routes a click to the task.
+/// system to show reminders anyway, and routes a click or a button to the task.
 @MainActor
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
-    /// Called with the tapped task's id, on the main actor.
-    var onOpenTask: ((UUID) -> Void)?
+    /// A task notification's click or button (a reminder's Done or snooze,
+    /// a deadline notice's click), on the main actor; the app has acted by
+    /// the time it returns, so a background launch can end.
+    var onTaskResponse: ((TaskNotificationResponse) async -> Void)?
     /// Action id, notification identity, task id and occurrence id. The bridge
     /// validates these against the live nudge before performing an action.
     var onCalendarAction: ((String, String, UUID, UUID) -> Void)?
@@ -36,19 +79,17 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let info = response.notification.request.content.userInfo
-        guard
-            let raw = info["blockID"] as? String,
-            let id = UUID(uuidString: raw)
-        else { return }
-        if NotificationService.isCalendarCategory(response.notification.request.content.categoryIdentifier) {
+        let content = response.notification.request.content
+        let info = content.userInfo
+        if NotificationService.isCalendarCategory(content.categoryIdentifier) {
             guard ReviewSession.identifier == nil,
-                  let rawOccurrence = info["occurrenceID"] as? String,
-                  let occurrenceID = UUID(uuidString: rawOccurrence) else { return }
+                  let id = (info["blockID"] as? String).flatMap(UUID.init(uuidString:)),
+                  let occurrenceID = (info["occurrenceID"] as? String).flatMap(UUID.init(uuidString:)) else { return }
             onCalendarAction?(response.actionIdentifier, response.notification.request.identifier, id, occurrenceID)
             return
         }
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-        onOpenTask?(id)
+        guard let parsed = TaskNotificationResponse(action: response.actionIdentifier, userInfo: info,
+                                                    deliveredAt: response.notification.date) else { return }
+        await onTaskResponse?(parsed)
     }
 }

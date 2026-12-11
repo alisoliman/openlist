@@ -1288,4 +1288,167 @@ let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id
 check(pageEditor.windowUndoManager() === paletteEnv.workbench.undoManager && paletteEnv.workbench.undoManager === paletteEnv.workbench.sharedUndo,
       "a list page's edits go onto the app's one Undo, not the key window's")
 
+// MARK: - A task's notification (MacNotify)
+
+coordinator.stopWorking()
+coordinator.dismissResume()
+workbench.focus = nil
+let day = Calendar.current
+func todayAt(_ hour: Int, _ minute: Int = 0, _ second: Int = 0, days: Int = 0) -> Date {
+    let start = day.date(byAdding: .day, value: days, to: day.startOfDay(for: .now))!
+    return day.date(bySettingHour: hour, minute: minute, second: second, of: start)!
+}
+func respond(_ action: TaskNotificationAction, on task: Block, occurrence: UUID? = nil, remindedAt: Date) -> TaskNotificationResponse {
+    TaskNotificationResponse(kind: .action(action), taskID: task.id, occurrenceID: occurrence ?? task.occurrenceID,
+                             remindedAt: remindedAt)
+}
+let landlord = task("Call the landlord about the boiler")
+landlord.dueDate = todayAt(10)
+landlord.includesTime = true
+store.save()
+workbench.separateUndoStep()
+let tenAfterTen = todayAt(10, 0, 23)
+check(workbench.act(on: respond(.inOneHour, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen),
+      "In 1 hour acts from the notification")
+check(landlord.reminderAt == todayAt(11) && landlord.dueDate == todayAt(10) && landlord.includesTime,
+      "and moves the reminder to 11:00, the task staying planned for 10:00")
+check(workbench.tray?.text == "Reminds you today 11:00", "the toast says when it reminds you, with Undo")
+undoManager.undo()
+spin(0.05)
+check(landlord.reminderAt == nil, "which Undo takes back to the due time's reminder")
+workbench.separateUndoStep()
+check(workbench.act(on: respond(.tomorrow, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen),
+      "Tomorrow acts from the notification")
+check(landlord.dueDate == todayAt(10, days: 1) && landlord.includesTime && landlord.reminderAt == nil,
+      "and moves the plan to tomorrow at 10:00, whose own time reminds, as the day changed")
+undoManager.undo()
+spin(0.05)
+check(landlord.dueDate == todayAt(10), "Undo puts the day back")
+
+let filters = task("Buy filters for the boiler")
+filters.dueDate = day.startOfDay(for: .now)
+filters.reminderAt = todayAt(9)
+store.save()
+workbench.separateUndoStep()
+check(workbench.act(on: respond(.thisEvening, on: filters, remindedAt: todayAt(9)), now: todayAt(9, 1)),
+      "This evening acts from the notification")
+check(filters.reminderAt == todayAt(Tonight.hour) && filters.dueDate == day.startOfDay(for: .now) && !filters.isEvening,
+      "and reminds at the app's evening hour, the task still today's")
+check(workbench.act(on: respond(.tomorrow, on: filters, remindedAt: todayAt(Tonight.hour)), now: todayAt(Tonight.hour, 2)),
+      "Tomorrow from the evening's reminder")
+check(filters.reminderAt == todayAt(Tonight.hour, days: 1) && filters.dueDate == todayAt(0, days: 1),
+      "reminds tomorrow at 18:00 and plans the task for tomorrow")
+
+let bins = task("Put the bins out")
+bins.dueDate = todayAt(19)
+bins.includesTime = true
+bins.recurrence = Recurrence(frequency: .daily)
+store.save()
+let binsOccurrence = bins.occurrenceID
+check(workbench.act(on: respond(.tomorrow, on: bins, remindedAt: todayAt(19)), now: todayAt(19, 5)),
+      "a repeating task's Tomorrow acts")
+check(bins.dueDate == todayAt(19, days: 1) && bins.recurrence != nil && bins.occurrenceID == binsOccurrence,
+      "and moves just this time, the repeat kept")
+check(!workbench.act(on: respond(.done, on: bins, occurrence: UUID(), remindedAt: todayAt(19)), now: todayAt(19, 6))
+      && !bins.isCompleted, "a button on an occurrence that has moved on does nothing to the next one")
+check(!workbench.act(on: respond(.pickDay, on: bins, remindedAt: todayAt(19))), "Pick a day… is the window's, not acted here")
+
+workbench.separateUndoStep()
+check(workbench.act(on: respond(.done, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen) && landlord.isCompleted,
+      "Done completes the task at once, as a widget's tick does")
+check(!workbench.act(on: respond(.inOneHour, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen),
+      "a done task's snooze does nothing")
+undoManager.undo()
+spin(0.05)
+check(!landlord.isCompleted, "and Undo reopens it")
+
+// Only a click and Pick a day… bring the window forward; Done and the
+// snoozes stay in the notification, acted on or not.
+check(AppEnvironment.destination(of: respond(.done, on: bins, occurrence: UUID(), remindedAt: todayAt(19))) == nil
+      && AppEnvironment.destination(of: respond(.tomorrow, on: landlord, remindedAt: todayAt(10))) == nil,
+      "a stale or acted-on button leaves Openlist where it is")
+check(AppEnvironment.destination(of: TaskNotificationResponse(kind: .open, taskID: bins.id, occurrenceID: nil, remindedAt: nil)) == .task
+      && AppEnvironment.destination(of: respond(.pickDay, on: bins, remindedAt: todayAt(19))) == .pickDay,
+      "a click opens the task, and Pick a day… its date panel")
+
+// MARK: - The menu bar (MacMenuBar)
+
+check(NXMenuBarItem.timeLeft(artboardRound, at: .now) == "18:42", "during Focus the menu bar shows the time left: 18:42")
+let runningRound = Pomodoro.at(recorded: 31 * 60 + 18, running: true, breakSince: nil, now: .now)
+check(NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: runningRound), at: .now)
+      && !NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: artboardRound), at: .now) && !NXMenuBarItem.ticks(nil, at: .now),
+      "its clock ticks each second only while Focus runs, not while it's paused")
+check(!NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: allRun), at: .now),
+      "nor once its rounds have run down to 0:00")
+func ringAlpha(_ image: NSImage, _ x: CGFloat, _ y: CGFloat) -> CGFloat {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 60, pixelsHigh: 60, bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    image.draw(in: NSRect(x: 0, y: 0, width: 60, height: 60))
+    NSGraphicsContext.restoreGraphicsState()
+    return rep.colorAt(x: Int(x * 4), y: Int((15 - y) * 4))?.alphaComponent ?? 0
+}
+let menuRing = NXMenuBarItem.ringImage(fraction: 0.44)
+check(menuRing.isTemplate && menuRing.size == NSSize(width: 15, height: 15), "the item is a 15pt template the menu bar inks")
+check(ringAlpha(menuRing, 7.5, 13) > 0.5 && ringAlpha(menuRing, 9, 7.5) > 0.5 && ringAlpha(menuRing, 6, 7.5) < 0.1,
+      "the ring, its pie filled from twelve o'clock clockwise: the right of the centre at 44%, not the left")
+check(ringAlpha(NXMenuBarItem.ringImage(fraction: 0), 9, 7.5) < 0.1 && ringAlpha(NXMenuBarItem.ringImage(fraction: 1), 6, 7.5) > 0.5,
+      "empty at the day's start, full once Today is done")
+
+let soon = task("Draft the excellence proposal")
+soon.dueDate = Date.now.addingTimeInterval(3_600)
+soon.includesTime = day.isDate(soon.dueDate!, inSameDayAs: .now)
+soon.schedulingEstimateMinutes = 90
+for title in ["Book Lisbon flights", "Reply to Manar about the documents", "Ship OpenRay 0.9 notes", "Pair hallway Zigbee sensor",
+              "Water the plants", "Pay the electricity bill", "Order a new kettle"] {
+    let row = task(title)
+    row.dueDate = day.startOfDay(for: .now)
+}
+store.save()
+let allTasks = (try? store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil && $0.kindRaw == "task" }))) ?? []
+let emptySchedule = TodaySchedule(blocks: [], busy: [], now: .now, calendar: day, title: { _ in "" }, isDone: { _ in false })
+let panel = NXMenuBarContent.make(tasks: allTasks, lists: store.allLists(), sections: store.allSections(), schedule: emptySchedule,
+                                  workbench: workbench, now: .now)
+if soon.includesTime {
+    check(panel.upNext?.taskID == soon.id && panel.upNext?.minutes == 90 && panel.upNext?.eyebrow.hasPrefix("Next · ") == true,
+          "Up next is the next task with a time today, with how long it takes")
+    check(!panel.rows.contains { $0.id == soon.id }, "and isn't listed again among the rows")
+}
+check(panel.rows.count == NXMenuBarPanel.rowLimit && panel.more > 0 && panel.rows.allSatisfy { !$0.isCompleted },
+      "the panel lists Today's open rows up to its limit and counts the rest")
+check(panel.fraction >= 0 && panel.fraction < 1, "its ring is Today's progress")
+let timedRow = task("Pay the ryokan deposit")
+timedRow.dueDate = todayAt(18)
+timedRow.includesTime = true
+check(NXMenuBarPanel.openLabel(timedRow) == "Open Pay the ryokan deposit, 18:00" && NXMenuBarPanel.openLabel(soon).hasPrefix("Open Draft"),
+      "VoiceOver hears a row's time with its title")
+
+let menuBar = NXMenuBarItem.shared
+menuBar.install(env: paletteEnv, container: container)
+paletteEnv.settings.showsMenuBarExtra = true
+for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
+check(menuBar.isShown, "Show in menu bar puts the Today ring there")
+menuBar.openPanel()
+for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
+check(menuBar.isPanelOpen && menuBar.hasPanelContent, "a click opens its panel")
+menuBar.reviewFocusField()
+menuBar.reviewEscape()
+spin(0.3)
+check(!menuBar.isPanelOpen, "Esc closes it while New task has the keyboard")
+menuBar.openPanel()
+for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
+paletteEnv.settings.showsMenuBarExtra = false
+for _ in 0..<10 where menuBar.isShown { spin(0.1) }
+check(!menuBar.isShown, "and turning it off takes it away")
+check(!menuBar.hasPanelContent, "the open panel with it, its queries and clock let go")
+paletteEnv.workbench.focus = NXFocus(taskID: soon.id, pomodoro: artboardRound, shrunk: true)
+for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
+check(menuBar.isShown, "Focus shrunk to the menu bar keeps it there, setting off or not")
+check(!menuBar.isTicking, "paused, as Focus kept from the last launch is, it shows its time without ticking")
+paletteEnv.workbench.focus = nil
+// A loaded runner can take a moment to deliver the change.
+for _ in 0..<10 where menuBar.isShown { spin(0.1) }
+check(!menuBar.isShown, "until Focus ends")
+
 print("✅ \(checks) Mac 2030 checks passed")

@@ -15,6 +15,11 @@ let container = try ModelContainer(for: schema, configurations: [ModelConfigurat
 let store = Store(context: container.mainContext)
 func all() throws -> [Block] { try store.context.fetch(FetchDescriptor<Block>()) }
 func policy() throws -> InboxPolicy { InboxPolicy(lists: try store.context.fetch(FetchDescriptor<TaskList>())) }
+/// The open tasks Inbox owns.
+func openInInbox() throws -> Int {
+    let policy = try policy()
+    return try all().filter { policy.includes($0) && $0.isTask && !$0.isCompleted }.count
+}
 let oldPayload = Data(#"{"version":50,"included":true}"#.utf8)
 
 if phase == "verify-failure" {
@@ -55,7 +60,7 @@ for record in original {
     check(BackupBlock(store.block(id: record.id)!) == record, "Opening old library never rewrites content or metadata")
 }
 check(Block(kind: .task).inboxMembershipData == nil, "New captures do not create legacy metadata")
-check(try policy().openCount(all()) == 2, "Badge counts only open tasks owned by Inbox")
+check(try openInInbox() == 2, "Inbox holds only the open tasks it owns")
 check(try policy().includes(store.block(id: id(3))!), "Inbox contains standalone notes")
 let inbox = store.inboxList()!
 let project = store.list(id: id(2))!
@@ -95,7 +100,7 @@ manager.endUndoGrouping()
 check(try !policy().includes(task), "Filing immediately removes the task from Inbox")
 check(task.id == originalID && task.note == originalNote && task.labelIDs == labels, "Filing preserves identity and metadata")
 check(descendants.allSatisfy { $0.listID == project.id && $0.parentID == task.id }, "Filing moves the complete branch")
-check(try policy().openCount(all()) == 1, "Filing updates the badge")
+check(try openInInbox() == 1, "Filing takes the task out of Inbox's count")
 manager.undo()
 check(try policy().includes(task), "Native Undo returns the item to Inbox")
 check(descendants.allSatisfy { $0.listID == inbox.id }, "Undo returns the whole branch")

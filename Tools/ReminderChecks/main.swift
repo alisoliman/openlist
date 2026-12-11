@@ -181,6 +181,25 @@ review.reconcile([intent()]); await review.waitUntilIdle()
 check(review.authorization == .unavailable && review.statuses.values.allSatisfy { $0 == .unavailable }, "Review build never claims real OS acceptance")
 check(NotificationService.isCalendarCategory(NotificationService.calendarStartCategory), "Calendar category namespace retained")
 
+// A changed line under the title is a changed request: the OS's is replaced.
+let wordingClient = FakeReminderClient()
+let wording = ReminderRecovery(client: wordingClient, now: { clock })
+var worded = intent()
+worded.detail = "Home · 10:00"
+worded.category = TaskNotificationCategory.reminder
+wording.reconcile([worded]); await wording.waitUntilIdle()
+var reworded = worded
+reworded.detail = "Home · 11:00"
+wording.reconcile([reworded]); await wording.waitUntilIdle()
+check(wordingClient.adds.count == 2 && wordingClient.requests[worded.id]?.detail == "Home · 11:00"
+      && wording.statuses[worded.id] == .accepted, "A reminder whose time line changes is replaced, not kept as it was")
+var recategorised = reworded
+recategorised.category = TaskNotificationCategory.eveningReminder
+wording.reconcile([recategorised]); await wording.waitUntilIdle()
+check(wordingClient.adds.count == 3 && wordingClient.requests[worded.id]?.category == TaskNotificationCategory.eveningReminder,
+      "A reminder that moves into the evening is posted again with the evening's buttons")
+await runTaskNotificationChecks()
+
 let simulationSuite = "openlist.reminder.simulation-check.\(UUID())"
 let simulationDefaults = UserDefaults(suiteName: simulationSuite)!
 defer { simulationDefaults.removePersistentDomain(forName: simulationSuite) }

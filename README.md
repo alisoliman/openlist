@@ -10,7 +10,7 @@ and plan your day with a calendar and desktop widgets.
   images, attachments, and child lists.
 - **Task planning:** due dates, reminders, repeating tasks, labels, priorities,
   and reusable templates.
-- **Quick capture:** a global shortcut, menu bar access, natural-language
+- **Quick capture:** a global shortcut, the menu bar's Today panel, natural-language
   dates such as “tomorrow at 6pm,” `@list` and `#label` with suggestions, notes,
   pasted lists as a task a line, Services ▸ Add to Openlist on the Mac and the
   Share sheet on iPhone and iPad.

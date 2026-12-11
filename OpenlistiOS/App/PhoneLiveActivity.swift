@@ -152,6 +152,11 @@ final class PhoneLiveActivity {
         }
     }
 
+    /// Returns once the updates asked for so far have reached the system.
+    func settle() async {
+        while let updating { await updating.value }
+    }
+
     /// Whether the activity for `key` is on show, rather than ended or dismissed.
     private static func isLive(_ wanted: String) -> Bool {
         Activity<WorkActivityAttributes>.activities.contains {

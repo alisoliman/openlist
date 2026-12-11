@@ -32,6 +32,9 @@ struct DocumentContext: Hashable {
 final class Store {
     let context: ModelContext
     @ObservationIgnored private let commitContext: (ModelContext) throws -> Void
+    /// Where the saved reminders and deadline notices go: the app's one
+    /// service, or a test's own.
+    @ObservationIgnored var notifications = NotificationService.shared
 
     /// Suppresses activity logging during bulk work such as seeding samples.
     var isLoggingSuspended = false
