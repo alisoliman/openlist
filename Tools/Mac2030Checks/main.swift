@@ -1518,4 +1518,10 @@ paletteEnv.workbench.focus = nil
 for _ in 0..<10 where menuBar.isShown { spin(0.1) }
 check(!menuBar.isShown, "until Focus ends")
 
+// A typed token's wash in the new-task row and Quick capture: the flag's `!`
+// in the ink's fainter well like a label's, never the deadline's red.
+check(NXTokenWash(.priority) == .faint && NXTokenWash(.label) == .faint && NXTokenWash(.estimate) == .faint
+      && NXTokenWash(.date) == .well && NXTokenWash(.time) == .well && NXTokenWash(.repeatRule) == .well
+      && NXTokenWash(.list) == .list, "the flag's token washes as the other tokens do, in the ink")
+
 print("✅ \(checks) Mac 2030 checks passed")

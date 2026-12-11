@@ -721,17 +721,17 @@ struct NXNewTaskCard: View {
         return groups
     }
 
-    /// A token's wash as it's read: a list's in its own colour, a day or
-    /// time in the ink's well, a flag in the deadline's wash, the rest fainter.
+    /// A token's wash as it's read (`NXTokenWash`): a list's in its own
+    /// colour, a day or time in the ink's well, the rest, the flag among
+    /// them, fainter.
     private func wash(_ kind: CaptureParse.Kind, parse: CaptureParse) -> Color {
         let ink = scheme == .dark ? Color.white : Color(red: 17 / 255, green: 18 / 255, blue: 20 / 255)
-        switch kind {
+        switch NXTokenWash(kind) {
         case .list:
             if let list = parse.listID.flatMap({ library.list($0) }) { return list.nxColor.opacity(0.16) }
             return ink.opacity(0.08)
-        case .date, .time, .repeatRule: return ink.opacity(0.1)
-        case .priority: return Color(red: 194 / 255, green: 54 / 255, blue: 47 / 255).opacity(scheme == .dark ? 0.22 : 0.1)
-        default: return ink.opacity(0.08)
+        case .well: return ink.opacity(0.1)
+        case .faint: return ink.opacity(0.08)
         }
     }
 
@@ -1112,3 +1112,18 @@ private struct NXNewTaskHintsFade: View {
     }
 }
 
+/// How a token typed into the new-task row or Quick capture is washed: a
+/// list in its own colour, a day, time or repeat in the ink's well, and the
+/// rest, the flag among them, in a fainter well of the ink. Red is a
+/// deadline's alone, and no typed token is one.
+enum NXTokenWash: Equatable {
+    case list, well, faint
+
+    init(_ kind: CaptureParse.Kind) {
+        switch kind {
+        case .list: self = .list
+        case .date, .time, .repeatRule: self = .well
+        case .label, .priority, .estimate: self = .faint
+        }
+    }
+}

@@ -432,19 +432,19 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
         }
     }
 
-    /// A token's wash and words in quick capture: a list in its own colour,
-    /// a day or time in the ink's well, the rest a fainter well.
+    /// A token's wash and words in quick capture (`NXTokenWash`), as the
+    /// new-task row's: a list in its own colour, a day or time in the ink's
+    /// well, the rest, the flag among them, a fainter well.
     private func quickWash(_ kind: CaptureParse.Kind, listID: UUID?) -> (fill: Color, text: Color) {
-        switch kind {
+        switch NXTokenWash(kind) {
         case .list:
             // The list the token named, `@Travel` or `#side-projects` alike.
             if let list = library.list(listID) {
                 return (list.nxColor.opacity(0.12), NXListTone.text(list.displayAccentHex))
             }
             return (well(0.08), NX.ink)
-        case .date, .time, .repeatRule: return (well(0.12), NX.ink)
-        case .priority: return (Color(red: 194 / 255, green: 54 / 255, blue: 47 / 255).opacity(scheme == .dark ? 0.2 : 0.08), NX.deadline)
-        default: return (well(0.08), NX.ink)
+        case .well: return (well(0.12), NX.ink)
+        case .faint: return (well(0.08), NX.ink)
         }
     }
 
@@ -711,21 +711,14 @@ extension NXChipModel {
             } else {
                 NXChipModel(id: chip.id, label: "New #\(chip.label)", icon: "plus", tone: .neutral)
             }
-        case let .priority(priority):
-            NXChipModel(id: chip.id, label: chip.label, icon: "flag.fill", tone: priorityTone(priority),
-                        fill: priority == .high)
+        case .priority:
+            NXChipModel(id: chip.id, label: chip.label, icon: "flag.fill", tone: .neutral)
         case .estimate: NXChipModel(id: chip.id, label: chip.label, icon: "timer", tone: .place(.amber))
         case .list:
             NXChipModel(id: chip.id, label: chip.label, glyph: library.lists.first { $0.displayTitle == chip.label })
         }
         model.raw = chip.raw
         return model
-    }
-
-    /// In the ink, with the rows' flag: High a step darker, never the
-    /// lateness red.
-    private static func priorityTone(_ priority: TaskPriority) -> NXTone {
-        priority == .high ? .accent : .neutral
     }
 }
 
