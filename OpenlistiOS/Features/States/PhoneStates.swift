@@ -249,8 +249,7 @@ struct PhoneConflictSheet: View {
         OLFittedSheet {
             VStack(alignment: .leading, spacing: 0) {
                 OLSheetTitle(SyncConflictWords.title)
-                    .onAppear { env.navigator.conflictSheetIsUp = true }
-                    .onDisappear { env.navigator.conflictSheetIsUp = false }
+                    .onAppear { env.navigator.conflictShownOffer = env.navigator.conflictOffer }
                     .padding(.top, 30)
                 VStack(spacing: 10) {
                     ForEach(conflict.sides, id: \.self) { side in
@@ -391,24 +390,23 @@ struct OfferSyncConflict: ViewModifier {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
             let navigator = env.navigator
-            // Not over the navigator's own layers, nor over a sheet a page
-            // presents itself (a task's Flag and labels, Repeat, Plan at).
-            guard isShown, navigator.conflict == nil, navigator.isQuiet, !Self.windowIsCovered else { return }
+            // Not over the navigator's own layers, nor over anything presented
+            // anywhere in the window: a page's own sheet (a task's Flag and
+            // labels, Repeat, Plan at), or one from an iPad's column.
+            guard isShown, navigator.conflict == nil, navigator.isQuiet,
+                  !PadWindowState.isPresenting(in: PadWindowState.keyWindow) else { return }
+            // Each offer its own number: only this one, never shown, is given
+            // back, so a later offer's sheet is never taken from under it.
+            navigator.conflictOffer &+= 1
+            let offer = navigator.conflictOffer
             navigator.conflict = conflict.id
             // A presentation that couldn't happen gives the offer back, so a
-            // later one can.
-            try? await Task.sleep(for: .milliseconds(1_200))
-            if navigator.conflict == conflict.id, !navigator.conflictSheetIsUp { navigator.conflict = nil }
+            // later one can; a sheet still on its way gets its time.
+            try? await Task.sleep(for: .seconds(3))
+            if navigator.conflictOffer == offer, navigator.conflictShownOffer != offer, navigator.conflict == conflict.id {
+                navigator.conflict = nil
+            }
         }
-    }
-
-    /// Whether anything is presented over the key window's root: any sheet
-    /// or cover, the navigator's or a page's own.
-    static var windowIsCovered: Bool {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
     }
 }
 

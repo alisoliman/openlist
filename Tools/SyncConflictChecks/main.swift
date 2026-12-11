@@ -103,6 +103,7 @@ import SwiftData
         try keepBothKeepsTheConflictWhenItCant(in: folder.appendingPathComponent("copy-fails"))
         try aDeadlineClashIsAConflict(in: folder.appendingPathComponent("deadline"))
         try aLargeImportReadsQuickly(in: folder.appendingPathComponent("large"))
+        try anIdleStretchIsNotReadBack(in: folder.appendingPathComponent("idle"))
         try words()
         print("Sync conflict checks passed (\(count) checks)")
     }
@@ -507,6 +508,32 @@ import SwiftData
         print("An import of 3,000 changed tasks over one watched edit read in \(Int(read * 1_000)) ms")
         check(found.count == 1 && found[0].local.title == "Mine", "The one edit written over is found among 3,000 changes")
         check(read < 2, "…in under two seconds on a loaded Mac (\(Int(read * 1_000)) ms)")
+    }
+
+    /// A long idle stretch of imports and saves with nothing watched, then
+    /// an edit: the read starts at the edit, and an import of that task from
+    /// before it isn't taken for one written over it.
+    @MainActor static func anIdleStretchIsNotReadBack(in folder: URL) throws {
+        let (mac, phone, id) = try pair(in: folder)
+        mac.exported()
+        for round in 0..<40 {
+            phone.store.setText("iPhone round \(round)", for: phone.task(id)!)
+            phone.store.save()
+            try sync(id, from: phone, to: mac)
+            mac.log.readHistory(mac.container)
+        }
+        check(mac.log.watchedTaskIDs.isEmpty && mac.log.conflicts.isEmpty, "Forty imports with nothing watched make nothing")
+        tick()
+        mac.store.setText("Mac's edit after it all", for: mac.task(id)!)
+        mac.store.save()
+        check(mac.log.readHistory(mac.container).isEmpty, "The imports before the edit aren't written over it")
+        check(mac.log.lastReadCount <= 2, "…and aren't read back: the read starts at the edit (\(mac.log.lastReadCount) read)")
+        check(mac.log.watchedTaskIDs == [id], "The edit stays watched")
+        tick()
+        phone.store.setText("iPhone after the edit", for: phone.task(id)!)
+        phone.store.save()
+        try sync(id, from: phone, to: mac)
+        check(mac.log.readHistory(mac.container).count == 1, "An import after the edit is still found")
     }
 
     @MainActor static func syncDeadline(_ id: UUID, from: Device, to: Device) throws {

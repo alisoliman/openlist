@@ -274,6 +274,8 @@ final class SyncConflictLog {
 
     /// The edits made here that haven't gone up yet, for the checks.
     var watchedTaskIDs: Set<UUID> { Set(pending.keys) }
+    /// How many history transactions the last read fetched, for the checks.
+    @ObservationIgnored private(set) var lastReadCount = 0
 
     // MARK: Watching this device's edits
 
@@ -342,10 +344,10 @@ final class SyncConflictLog {
         // Nothing watched, as after most saves once they've gone up and
         // through a whole first sync: no import can write over anything. Read
         // on from now next time, rather than fetch what's passed.
-        guard !pending.isEmpty else {
+        guard let earliest = pending.values.map(\.at).min() else {
+            since = now
             if token != nil {
                 token = nil
-                since = Date()
                 persist()
             }
             return []
@@ -356,8 +358,10 @@ final class SyncConflictLog {
         if let token {
             descriptor.predicate = #Predicate { $0.token > token }
         } else {
-            let since = since
-            descriptor.predicate = #Predicate { $0.timestamp > since }
+            // From the earliest edit watched, never further back: what came
+            // before it can't have written over it, however long the idle
+            // stretch before was.
+            descriptor.predicate = #Predicate { $0.timestamp >= earliest }
         }
         let transactions: [DefaultHistoryTransaction]
         do {
@@ -367,10 +371,11 @@ final class SyncConflictLog {
             // history that can't be read: read on from now rather than
             // never again. What was watched stays watched.
             token = nil
-            since = Date()
+            since = now
             persist()
             return []
         }
+        lastReadCount = transactions.count
         guard !transactions.isEmpty else { return [] }
         // The tasks watched, in one fetch, by their store identifiers: an
         // import's changes are looked up, not fetched one by one.
