@@ -6,8 +6,10 @@
 //  editor of its own, which sees every change before it's made, typed,
 //  pasted, dropped or ⌥↩ alike. Two lines or more coming in at once add a
 //  task each and leave the title as it was; a line break with no more than
-//  one line comes in as a space. The editor is the title's alone, so what's
-//  cleared from its undo steps touches no other field.
+//  one line comes in as a space. The editor is the title's alone, with an
+//  Undo of its own for what's typed, apart from the app's one Undo
+//  (`NXSharedUndo`), which ⌘Z in the title reaches once its typing is
+//  undone: a paste's tasks come back from there.
 //
 
 import AppKit
@@ -34,6 +36,35 @@ enum NXNewTaskTitleEdit: Equatable {
 final class NXNewTaskTitleEditor: NSTextView {
     /// Lines that came in at once, which the row adds as tasks.
     var onLines: ((String) -> Void)?
+    /// What's typed in the title, undone in it.
+    let typingUndo = UndoManager()
+
+    override var undoManager: UndoManager? { typingUndo }
+
+    /// The manager ⌘Z works on here: the title's typing while there is
+    /// some, then the window's, the app's one Undo.
+    private func manager(redoing: Bool) -> UndoManager? {
+        (redoing ? typingUndo.canRedo : typingUndo.canUndo) ? typingUndo : window?.undoManager
+    }
+
+    @objc func undo(_ sender: Any?) { manager(redoing: false)?.undo() }
+
+    @objc func redo(_ sender: Any?) { manager(redoing: true)?.redo() }
+
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)):
+            let manager = manager(redoing: false)
+            item.title = manager?.undoMenuItemTitle ?? "Undo"
+            return manager?.canUndo == true
+        case #selector(redo(_:)):
+            let manager = manager(redoing: true)
+            item.title = manager?.redoMenuItemTitle ?? "Redo"
+            return manager?.canRedo == true
+        default:
+            return super.validateMenuItem(item)
+        }
+    }
 
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard let replacementString else { return super.shouldChangeText(in: affectedCharRange, replacementString: nil) }

@@ -579,12 +579,7 @@ titleEditor.isFieldEditor = true
 titleEditor.allowsUndo = true
 var linesIn: [String] = []
 titleEditor.onLines = { linesIn.append($0) }
-final class TitleUndo: NSObject, NSTextViewDelegate {
-    let manager = UndoManager()
-    func undoManager(for view: NSTextView) -> UndoManager? { manager }
-}
-let titleUndo = TitleUndo()
-titleEditor.delegate = titleUndo
+let titleUndo = titleEditor.typingUndo
 func pasteboard(_ text: String) -> NSPasteboard {
     let board = NSPasteboard(name: NSPasteboard.Name("openlist.today-checks.\(UUID().uuidString)"))
     board.clearContents()
@@ -602,7 +597,7 @@ titleEditor.setSelectedRange(NSRange(location: 4, length: 0))
 titleEditor.readSelection(from: pasteboard("eggs\n"), type: .string)
 spin(0.1)
 check(titleEditor.string == "Buy eggs " && linesIn.isEmpty, "a single line pasted with its break joins the title")
-titleUndo.manager.removeAllActions()
+titleUndo.removeAllActions()
 titleEditor.string = "Milk"
 titleEditor.setSelectedRange(NSRange(location: 0, length: 4))
 titleEditor.readSelection(from: pasteboard("Milk\nEggs"), type: .string)
@@ -614,12 +609,11 @@ titleEditor.setSelectedRange(NSRange(location: 5, length: 0))
 titleEditor.readSelection(from: pasteboard("Bread\nButter"), type: .string)
 spin(0.1)
 check(titleEditor.string == "Shop " && linesIn.last == "Bread\nButter", "so do lines dropped in")
-check(titleEditor.undoManager === titleUndo.manager && !titleUndo.manager.canUndo,
+check(titleEditor.undoManager === titleUndo && !titleUndo.canUndo,
       "and the field keeps no Undo step for lines it didn't take")
 titleEditor.insertText("x", replacementRange: titleEditor.selectedRange())
 spin(0.1)
-check(titleUndo.manager.canUndo, "where words it takes have theirs")
-titleEditor.delegate = nil
+check(titleUndo.canUndo && titleUndo !== undoManager, "where words it takes have theirs, on the title's own Undo")
 workbench.focusID = onToday.id
 workbench.newTask()
 draft.captureText = "Buy "
