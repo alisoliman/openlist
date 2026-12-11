@@ -727,7 +727,7 @@ check(CalendarFreeTime.workingHours(AvailabilityProfile(weekly: [2: [Availabilit
 let waitingNotes = store.createMeeting(from: heard, deviceID: nil)!
 check(!store.allLists().contains { $0.id == waitingNotes.id } && store.allLists(includeWaitingMeetings: true).contains { $0.id == waitingNotes.id },
       "meetings' notes waiting in the Inbox aren't lists, unless asked for")
-check(!workbench.captureLists.contains { $0.id == waitingNotes.id }, "so capture's @ and voice's lists don't offer them")
+check(!workbench.newTaskDraft.captureLists.contains { $0.id == waitingNotes.id }, "so the new-task row's @ and voice's lists don't offer them")
 check(store.meetingsWaitingInInbox().contains { $0.id == waitingNotes.id }, "while the Inbox has them")
 
 // MARK: - Spotlight

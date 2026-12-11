@@ -626,6 +626,67 @@ undoManager.undo()
 check(!roots(home).contains { store.block(id: $0)?.displayTitle == "Milk" }, "and one Undo takes them back")
 draft.clear()
 
+// The title's own Undo: what's typed is undone in it, then ⌘Z reaches the
+// app's Undo, and ⇧⌘Z comes back last in, first out.
+let undoWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 80), styleMask: [.titled], backing: .buffered,
+                          defer: true)
+final class SharedUndoDelegate: NSObject, NSWindowDelegate {
+    let manager = UndoManager()
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { manager }
+}
+let sharedUndoDelegate = SharedUndoDelegate()
+undoWindow.delegate = sharedUndoDelegate
+let ownTitle = NXNewTaskTitleEditor(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+ownTitle.isFieldEditor = true
+ownTitle.allowsUndo = true
+undoWindow.contentView?.addSubview(ownTitle)
+var sharedSteps: [String] = []
+sharedUndoDelegate.manager.registerUndo(withTarget: sharedUndoDelegate) { _ in sharedSteps.append("undid paste") }
+sharedUndoDelegate.manager.setActionName("Paste")
+spin(0.05)
+ownTitle.insertText("Call Sam", replacementRange: NSRange(location: 0, length: 0))
+spin(0.05)
+check(ownTitle.typingUndo.canUndo && sharedUndoDelegate.manager.canUndo, "typing is on the title's Undo, the paste on the app's")
+ownTitle.undo(nil)
+check(ownTitle.string.isEmpty && sharedSteps.isEmpty, "⌘Z takes the typing back first")
+ownTitle.undo(nil)
+check(sharedSteps == ["undid paste"] && !ownTitle.typingUndo.canRedo, "then the app's step, and the typing's Redo goes")
+ownTitle.insertText("New words", replacementRange: NSRange(location: 0, length: 0))
+spin(0.05)
+check(!ownTitle.validateMenuItem(NSMenuItem(title: "Redo", action: #selector(NXNewTaskTitleEditor.redo(_:)), keyEquivalent: "")),
+      "once something is typed, ⇧⌘Z has nothing older to bring back")
+ownTitle.forgetTyping()
+check(!ownTitle.typingUndo.canUndo, "words changed from outside the title leave it no history to replay")
+
+// Say it instead: the voice card files what it hears for the row's day and evening.
+workbench.focusID = nil
+workbench.newTask()
+var spoken = Workbench.voiceDestination(for: workbench.shownNewTask!.place, inbox: inbox.id)
+check(spoken.listID == inbox.id && spoken.forToday && spoken.day.map { calendar.isDate($0, inSameDayAs: now) } == true && !spoken.isEvening,
+      "a Today row's voice files for today")
+let tonightPlace = NXNewTaskPlace(route: .today, tonight: true, listID: home.id, day: day(0, from: now))
+spoken = Workbench.voiceDestination(for: tonightPlace, inbox: inbox.id)
+let heardTonight = store.saveSpokenTasks([SpokenTask(snapshot: CaptureSnapshot(title: "Read the paper"))], destinationID: spoken.listID,
+                                         undatedDay: spoken.undatedDay(now: now), undatedEvening: spoken.isEvening)
+check(heardTonight.saved.first.map { $0.isEvening && calendar.isDate($0.dueDate!, inSameDayAs: now) } == true,
+      "a Tonight row's voice files for tonight")
+let fridayPlace = NXNewTaskPlace(route: .calendar, listID: inbox.id, day: friday)
+spoken = Workbench.voiceDestination(for: fridayPlace, inbox: inbox.id)
+let heardFriday = store.saveSpokenTasks([SpokenTask(snapshot: CaptureSnapshot(title: "Water the ferns")),
+                                         SpokenTask(snapshot: CaptureSnapshot(title: "Call the bank", date: monday))],
+                                        destinationID: spoken.listID, undatedDay: spoken.undatedDay(now: now))
+check(heardFriday.saved.first?.dueDate == friday && heardFriday.saved.last?.dueDate == monday,
+      "the Calendar's day in view for what's said with no day; a day said wins")
+var somedaySnapshot = CaptureSnapshot(title: "Read a book")
+somedaySnapshot.isSomeday = true
+let heardSomeday = store.saveSpokenTasks([SpokenTask(snapshot: somedaySnapshot)], destinationID: inbox.id,
+                                         undatedDay: day(0, from: now), undatedEvening: true)
+check(heardSomeday.saved.first.map { $0.dueDate == nil && $0.isSomeday && !$0.isEvening } == true,
+      "a task said for someday stays someday, whatever the row's day")
+for block in heardTonight.saved + heardFriday.saved + heardSomeday.saved { store.context.delete(block) }
+store.save()
+workbench.closeNewTask()
+
 // Lines pasted from a daytime row follow what's on show: into Tonight with
 // a task for tonight, and not after a task that went off the page.
 workbench.closeNewTask()

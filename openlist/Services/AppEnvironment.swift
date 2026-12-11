@@ -227,7 +227,6 @@ final class AppEnvironment {
     func prepareForArrival() {
         navigator.isSearchOpen = false
         navigator.isCommandPaletteOpen = false
-        if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
         workbench.endGoChord()
         workbench.tasksMenu = nil
         calendar.isWorkPanelPresented = false

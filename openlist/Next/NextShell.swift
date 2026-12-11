@@ -169,20 +169,19 @@ struct NextShell: View {
 
 /// The sidebar's share of an overlay's dimming: the same scrim as the main
 /// pane's, fading with it, where a click closes the overlay as one on the
-/// main pane's does (capture keeps its draft).
+/// main pane's does.
 private struct NXSidebarScrim: View {
     @Environment(AppEnvironment.self) private var env
 
     var body: some View {
-        let workbench = env.workbench, navigator = env.navigator
+        let navigator = env.navigator
         // ⌘K's panel dims the whole window itself (`NXCommandLayer`).
-        let open = workbench.captureOpen || navigator.isCommandPaletteOpen
+        let open = navigator.isCommandPaletteOpen
         ZStack {
             if open {
                 NX.scrim
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
                         navigator.isCommandPaletteOpen = false
                     }
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))

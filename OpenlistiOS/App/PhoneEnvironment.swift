@@ -477,6 +477,11 @@ final class PhoneEnvironment {
 
     // MARK: Scene phases
 
+    /// The app's appearance changed: the Focus card on the Lock Screen takes it.
+    func appearanceChanged() {
+        liveActivity?.sync()
+    }
+
     /// The scene came to the front: reminders reconciled with the system's,
     /// widget taps made while suspended applied, and the snapshot refreshed.
     /// (The sync monitor checks the account and imports on its own.)

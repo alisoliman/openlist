@@ -331,14 +331,25 @@ distribution is not automated yet.
 ### App icon
 
 The default app icon is `openlist/Openlist.icon`, an editable Icon Composer
-document that draws the Today ring the app draws for Today's tab and each
-list (`OLProgressGlyph`): an ink ring and a 40% progress wedge, each an SVG
-layer of its own. Open it in Icon Composer to adjust the artwork, background,
-and glass effects. Keep the layers as filled outlines: `actool` fills stroked
-SVG circles. Both Debug and Release select `Openlist` as their app icon; Xcode
-compiles its default, dark, tinted and clear appearances. Local `Dev` selects
+document that draws the 2030 `AppIcon` artboard: the Today ring the app draws
+for Today's tab and each list (`OLProgressGlyph`), about two thirds full. On
+the 1024 canvas the ring's outer radius is 268 and its inner 232, and the 62%
+wedge, from twelve o'clock clockwise, reaches 208 with its corners rounded 8;
+each is an SVG layer of its own. The background runs #FFFFFF to #ECEAE6 at
+160° under an ink (#111214) glyph; dark runs #1C1D20 to #000 under #F4F4F6, and
+tinted #3A3B40 to #1C1D20 under #C9CBD1. Open it in Icon Composer to adjust
+the artwork, background, and glass effects. Keep the layers as filled
+outlines: `actool` fills stroked SVG circles. Icon Composer draws one artwork
+at every size, so at 16 points the ring and wedge read as one disc with a
+notch, where the artboard holds the ring at 1.5 points and drops the wedge. Both Debug and
+Release select `Openlist` as their app icon; Xcode compiles its default,
+dark, tinted and clear appearances. Local `Dev` selects
 `openlist/OpenlistDev.icon`, which turns the wedge blue and adds a separate
-**DEV** capsule and label.
+**DEV** capsule and label over the ring's foot. To check a change, render
+each appearance with `ictool` (inside Icon Composer.app), for example
+`ictool openlist/Openlist.icon --export-image --output-file out.png --platform
+iOS --rendition Dark --width 1024 --height 1024 --scale 1`, at 1024 and down
+to 16.
 
 ## Releases
 

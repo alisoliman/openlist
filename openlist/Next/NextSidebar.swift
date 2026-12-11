@@ -337,7 +337,6 @@ struct NextSidebar: View {
         .contextMenu {
             if !showsHeader, let section {
                 Button("Rename Section…") { startRename(.section(section.id), draft: section.title) }
-                    .disabled(workbench.captureOpen)
                 Button("New List in Section") { workbench.createList(in: section) }
             }
         }
@@ -359,9 +358,7 @@ struct NextSidebar: View {
                 .background(dropTargetID == section.id ? NX.selectedFill : .clear,
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .contextMenu {
-                    // Its name field would take the keys from an open capture's card.
                     Button("Rename Section…") { startRename(.section(section.id), draft: section.title) }
-                        .disabled(workbench.captureOpen)
                     Button("New List in Section") { workbench.createList(in: section) }
                     if !section.isDefault {
                         Divider()

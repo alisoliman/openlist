@@ -59,15 +59,10 @@ struct NXListMenu<Options: View>: View {
         }
         options
         if surface == .page { NXListPageOptions(list: list) }
-        // Over an open capture, beside the sidebar, what would put a name
-        // field, sheet, confirmation or save panel over the card stands down,
-        // as File ▸'s items do, so the card keeps the keys and its draft.
-        let keepsCapture = workbench.captureOpen
         if !list.isSystemInbox {
             Divider()
-            if let rename { Button("Rename List…", action: rename).disabled(keepsCapture) }
+            if let rename { Button("Rename List…", action: rename) }
             Button("Move List…") { env.listPendingMove = list }
-                .disabled(keepsCapture)
             // The sidebar section it's filed in, as a drag there files it: a
             // top-level list's, that's still in use.
             if !archived, library.hierarchy.parent(of: list.id) == nil, !library.sections.isEmpty {
@@ -89,12 +84,10 @@ struct NXListMenu<Options: View>: View {
         // Native extras: the design has neither copy nor export.
         Button("Copy as Markdown", action: copyMarkdown)
         Button("Export as Markdown…") { workbench.exportMarkdown(list) }
-            .disabled(keepsCapture)
         if !list.isSystemInbox {
             Divider()
             Button("Duplicate") { workbench.duplicateList(list) }
             Button("Use as Template…") { env.templateCopyRequest = TemplateCopyRequest(source: .list(list.id)) }
-                .disabled(keepsCapture)
             Divider()
             // Nested lists show under their parent, so only top-level ones can be pinned.
             if !archived && library.hierarchy.parent(of: list.id) == nil {
@@ -105,7 +98,7 @@ struct NXListMenu<Options: View>: View {
             }
             Divider()
             Button("Delete List", role: .destructive) { env.requestDeleteList(list) }
-                .disabled(keepsCapture && env.settings.confirmsBeforeDeletingLists)
+                
         }
     }
 

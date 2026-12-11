@@ -280,8 +280,10 @@ struct NXVoiceChip: Identifiable, Equatable {
                             isSomeday: snapshot.isSomeday)
         if when.hasDay || when.isSomeday {
             chips.append(NXVoiceChip(id: "day", kind: .day, text: when.label(now: now)))
-        } else if draft.destination.forToday {
-            chips.append(NXVoiceChip(id: "day", kind: .day, text: "Today"))
+        } else if let day = draft.destination.undatedDay(now: now) {
+            // What a task said with no day gets: today, tonight, the row's day.
+            let undated = TaskWhen(date: day, isEvening: draft.destination.isEvening)
+            chips.append(NXVoiceChip(id: "day", kind: .day, text: undated.label(now: now)))
         }
         // The Inbox is where a task said with no list goes: no chip says so.
         if let list = draft.list(for: row), !list.isSystemInbox {

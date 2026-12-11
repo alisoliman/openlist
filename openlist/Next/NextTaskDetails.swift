@@ -272,7 +272,7 @@ struct NXTaskDetails: View {
             load()
             let env = env
             // The note's `/` menu takes its own clicks, as the cards do.
-            clicks.install { env.workbench.captureOpen || env.navigator.isSearchOpen || env.navigator.isCommandPaletteOpen
+            clicks.install { env.navigator.isSearchOpen || env.navigator.isCommandPaletteOpen
                 || noteSlash != nil }
             if place == .card {
                 let workbench = env.workbench

@@ -259,13 +259,13 @@ private struct TodayRingHold: ViewModifier {
 }
 
 /// A ring with a pie inside it, how far the day (or a list) has gone, as
-/// the canvas draws Today's tab and each list: a ring 2 pt thick (2.4 on a
-/// list's 30 pt title) round a pie that fills clockwise from the top, 3 pt
-/// inside it. The pie springs to a new share as tasks finish, and with
+/// the canvas draws Today's tab, each list and the app icon: a ring 2 pt
+/// thick (2.4 on a list's 30 pt title) inset by its width, round a pie that
+/// fills clockwise from the top and stops a ring's width and a point inside
+/// the ring's centre line. The pie springs to a new share as tasks finish, and with
 /// `drawsIn` fills from nothing (or from `drawsFrom`) the first time it
 /// shows. A large ring (First launch's and All done's) gives its own `line`,
-/// the pie then a little further in, as those artboards draw it. Takes its
-/// colour from the foreground style.
+/// as those artboards draw it. Takes its colour from the foreground style.
 struct OLProgressGlyph: View {
     let progress: Double
     var drawsIn = false
@@ -288,14 +288,12 @@ struct OLProgressGlyph: View {
             let side = min(proxy.size.width, proxy.size.height)
             let line = line ?? (side <= 28 ? 2 : side * 0.08)
             let radius = side / 2 - line
-            // Inside the ring's inner edge by 2 pt, 3.5 on First launch's 120.
-            let pie = self.line == nil ? radius - 3 : radius - line / 2 - max(2, side * 0.03)
             ZStack {
                 Circle()
                     .stroke(lineWidth: line)
                     .frame(width: radius * 2, height: radius * 2)
                 OLPie(share: min(1, max(0, drawsIn && !hasAppeared ? drawsFrom : progress)))
-                    .frame(width: max(0, pie) * 2, height: max(0, pie) * 2)
+                    .frame(width: max(0, radius - line - 1) * 2, height: max(0, radius - line - 1) * 2)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }

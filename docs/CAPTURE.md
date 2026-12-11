@@ -92,7 +92,8 @@ saved with the task, without trailing space, and a capture put aside keeps it.
   ticked done (`[x]`, ✓) are left out. Add (Return on the Mac) adds them all,
   with one Undo, and what was typed stays in the field. A single line pastes as
   words; on the Mac ⇧⌘V pastes lines as one.
-- **Add another.** On the Mac ⇧↩ adds and keeps the card. On the iPhone Return
+- **Add another.** On the Mac, ↵ in the new-task row adds and opens the next
+  row under it; in Quick Add ⇧↩ adds it and opens it in Openlist. On the iPhone Return
   adds and clears the field for the next task, aimed at the same list, saying in
   the sheet what it added, with Undo; **Add** adds and closes, and **Done**
   closes once the field is empty.

@@ -321,7 +321,6 @@ extension Workbench {
     /// instead": a new-task row where you are, or, on a page with nowhere
     /// to put one, Quick capture. `text` is written into it.
     func newTask(text: String? = nil) {
-        guard !captureOpen else { return }
         if gPressedAt != nil { endGoChord() }
         guard let place = newTaskPlace() else {
             QuickCapturePanel.shared.show(text.map { QuickCaptureRequest(text: $0) })
@@ -435,15 +434,18 @@ extension Workbench {
 
     /// Say it instead (fn): the row closes, what's typed kept for ⌘N, and
     /// the voice card files what it hears where the row's task would go:
-    /// its list, today when the row's for today, and the label page's
-    /// label. The voice card has no other day or evening to give a task.
+    /// its list, its day (tonight in Tonight, the Calendar's day in view)
+    /// unless a day is said, and the label page's label.
     func sayNewTask() -> NXVoiceDraft.Destination? {
         guard let row = shownNewTask else { return nil }
         closeNewTask()
-        let place = row.place
-        return NXVoiceDraft.Destination(listID: place.listID ?? store.inboxList()?.id,
-                                        forToday: place.day.map { Calendar.current.isDateInToday($0) } ?? false,
-                                        labelID: place.labelID)
+        return Self.voiceDestination(for: row.place, inbox: store.inboxList()?.id)
+    }
+
+    static func voiceDestination(for place: NXNewTaskPlace, inbox: UUID?) -> NXVoiceDraft.Destination {
+        NXVoiceDraft.Destination(listID: place.listID ?? inbox,
+                                 forToday: place.day.map { Calendar.current.isDateInToday($0) } ?? false,
+                                 labelID: place.labelID, day: place.day, isEvening: place.tonight)
     }
 
     /// The date panel for the row's task: its day, or with `deadline` its

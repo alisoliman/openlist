@@ -63,10 +63,9 @@ Decisions this plan makes where the canvas changes an earlier call:
   code, hand, bell, flag). The ring is the default; a picked symbol replaces
   it, in the list colour. Emoji stay in the data (sync) but are no longer
   drawn or offered. The Inbox draws the tray symbol in ink on a faint well.
-- **App icon** (`Openlist.icon`, no artboard draws one): the Today ring, an ink
-  ring and a 40% wedge on paper (light ink on near-black in dark), so the Home
-  Screen, tab bar and widgets share one mark. The Dev icon adds a blue
-  wedge and a DEV capsule.
+- **App icon** (`Openlist.icon`): the Today ring, so the Home Screen, tab bar
+  and widgets share one mark, drawn as `AppIcon` (item 58) draws it. The Dev
+  icon adds a blue wedge and a DEV capsule.
 
 ## Tokens
 

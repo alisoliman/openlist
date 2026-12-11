@@ -49,19 +49,6 @@ struct ChangeEntry: Identifiable, Equatable {
     var batch: Int
 }
 
-/// A capture draft put aside by a click away, to come back on the same page.
-struct StashedCapture {
-    var text: String
-    var listID: UUID?
-    var forToday: Bool
-    var labelID: UUID?
-    var route: AppRoute
-    var at: Date
-    var spokenTasks: [SpokenTask] = []
-    var note = ""
-    var assist = CaptureAssist()
-}
-
 /// Interaction state for the Next interface.
 ///
 /// Models live in SwiftData; this holds only what the design animates or
@@ -258,23 +245,6 @@ final class Workbench {
     var settingsHours: AvailabilityCategory?
     /// A pane asked of the Settings window, which it opens on.
     var settingsPane: NXSettingsTab?
-    var captureOpen = false
-    var captureText = ""
-    /// What a capture closed by a click away held, all it was aimed at, the
-    /// page it was on, and when.
-    @ObservationIgnored var stashedCapture: StashedCapture?
-    var captureListID: UUID?
-    var captureForToday = false
-    /// The label screen capture opened on; the new task gets that label.
-    var captureLabelID: UUID?
-    /// Why Return couldn't add the capture, on its card until the text changes.
-    var captureNotice: NXCaptureNotice?
-    /// Tasks pasted as lines on the capture card, which Return adds.
-    var spokenTasks: [SpokenTask] = []
-    /// The note written under the capture's task.
-    var captureNote = ""
-    /// The capture's note line, the words it keeps as text, and its suggestions.
-    var captureAssist = CaptureAssist()
     var paletteQuery = ""
     var paletteIndex = 0
     var searchQuery = ""
