@@ -224,10 +224,7 @@ private struct TodayPage: View {
             // Before the calendar is allowed, where its events would be
             // (⋯'s Show events and Settings › Events on Today hide it too).
             if showsEvents, !loading, env.calendar.externalCalendars.access != .allowed {
-                PhoneCalendarAllow()
-                    .padding(.horizontal, OLMetrics.contentInset)
-                    .padding(.vertical, 22)
-                    .background(OL.Tint.settingsCard.color, in: .rect(cornerRadius: 22, style: .continuous))
+                PhoneCalendarAllow(compact: true)
                     .padding(.top, 14)
                     .transition(.opacity)
             }

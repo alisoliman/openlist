@@ -69,14 +69,15 @@ final class ExternalCalendarSource {
         /// Not asked yet, or allowed by the system but not connected here:
         /// Allow calendar asks, or connects.
         case notYet
-        /// Turned down, or restricted: Allow calendar opens Settings.
+        /// Turned down, restricted, or write-only, which can't read events:
+        /// Allow calendar opens Settings.
         case denied
     }
 
     var access: Access {
         if isFixture || isAuthorized { return .allowed }
         switch EKEventStore.authorizationStatus(for: .event) {
-        case .denied, .restricted: return .denied
+        case .denied, .restricted, .writeOnly: return .denied
         default: return .notYet
         }
     }

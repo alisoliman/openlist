@@ -519,6 +519,10 @@ final class PhoneNavigator {
             || micOff != nil || conflict != nil
     }
 
+    /// Nothing is presented, searched or lifted: a sheet of its own, such
+    /// as a sync conflict, can be offered without interrupting anything.
+    var isQuiet: Bool { !presents && search == nil && lift == nil }
+
     /// Whether a held row can lift: nothing is presented and Search isn't
     /// up, under any of which the lift, drawn over the window, couldn't be
     /// seen or put down.

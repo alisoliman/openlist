@@ -38,16 +38,21 @@ private struct CalendarDaysPage: View {
         let calendar = env.settings.calendar
         let today = calendar.startOfDay(for: now)
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
-        let shown = days.map { CalendarDay(day: $0, today: today, now: now, env: env, library: library, meetings: meetings) }
-            .filter { $0.isToday || !$0.isEmpty || showsSidebar }
+        let week = days.map { CalendarDay(day: $0, today: today, now: now, env: env, library: library, meetings: meetings) }
+        let shown = week.filter { $0.isToday || !$0.isEmpty || showsSidebar }
         let taskIDs = shown.flatMap { $0.tasks.map(\.id) }
+        // Before the calendar is allowed, the days show their tasks under a
+        // card asking for the events; with nothing on any of them, the
+        // state alone, as the page has nothing else to show.
+        let allowed = env.calendar.externalCalendars.access == .allowed
+        let onlyAsks = !allowed && !showsSidebar && week.allSatisfy(\.isEmpty)
         OLScreen(identifier: PhoneRoute.calendar.screenIdentifier, mode: .dashboard) {
             // Only + ("New time block"), as PhoneCalendar draws it: pulling
             // the page down searches and a left swipe selects, and VoiceOver
             // has both as the title's actions.
             OLPageBar {
                 // On the iPad's sidebar layout the toolbar's + adds.
-                if !showsSidebar {
+                if !showsSidebar && !onlyAsks {
                     OLRoundButton("plus", label: "New time block", identifier: "calendar.new") {
                         navigator.open(.capture(CaptureRequest(dueToday: true)))
                     }
@@ -55,28 +60,35 @@ private struct CalendarDaysPage: View {
             }
             OLPageTitle("Calendar")
                 .accessibilityAction(named: "Search") { navigator.openSearch() }
-                .accessibilityAction(named: "Select tasks") {
-                    env.selection.begin(in: PhoneRoute.calendar.screenIdentifier)
+                .accessibilityActions {
+                    if !onlyAsks {
+                        Button("Select tasks") { env.selection.begin(in: PhoneRoute.calendar.screenIdentifier) }
+                    }
                 }
-            Text("Next 7 days · pinch for hours")
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .padding(.horizontal, OLMetrics.contentInset)
-                .padding(.top, 4)
-                .accessibilityHidden(true)
+            if !onlyAsks {
+                Text("Next 7 days · pinch for hours")
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 4)
+                    .accessibilityHidden(true)
+            }
         } content: {
-            // Until Openlist may read the calendar, the state that asks for
-            // it; allowed, the days.
-            if env.calendar.externalCalendars.access == .allowed {
-                ForEach(shown) { day in
-                    section(day, calendar: calendar)
-                        .padding(.top, 8)
-                }
-            } else {
+            if onlyAsks {
                 PhoneCalendarAllow()
                     .padding(.top, 72)
                     .padding(.horizontal, OLMetrics.contentInset)
                     .transition(.opacity)
+            } else {
+                if !allowed {
+                    PhoneCalendarAllow(compact: true)
+                        .padding(.top, 14)
+                        .transition(.opacity)
+                }
+                ForEach(shown) { day in
+                    section(day, calendar: calendar)
+                        .padding(.top, 8)
+                }
             }
         }
         .environment(\.olRowDensity, .calendar)

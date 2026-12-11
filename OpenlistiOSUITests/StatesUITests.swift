@@ -50,13 +50,16 @@ final class StatesUITests: XCTestCase {
         XCTAssertFalse(app.screen("states.micOff").exists)
     }
 
-    /// With no calendar allowed, the Calendar page and Today ask for it.
+    /// With no calendar allowed, the Calendar page and Today ask for it,
+    /// and the Calendar still shows its days and their tasks.
     func testTheCalendarAsksBeforeShowingEvents() {
         let app = launch("calendar", ["OpenlistReviewMeetings": "NO"])
         XCTAssertTrue(app.screen("screen.calendar").waitForExistence(timeout: 30))
         XCTAssertTrue(app.screen("states.calendar").waitForExistence(timeout: 5), "Calendar asks for the calendar")
         XCTAssertTrue(app.staticTexts["See your events next to your tasks"].exists)
         XCTAssertTrue(app.buttons["states.allowCalendar"].exists)
+        XCTAssertTrue(app.buttons["calendar.day.0"].exists, "The days still show, with their tasks")
+        XCTAssertTrue(app.buttons["calendar.new"].exists, "…and the page's + still adds")
         app.dock("today").tap()
         XCTAssertTrue(app.screen("screen.today").waitForExistence(timeout: 10))
         XCTAssertTrue(app.screen("states.calendar").waitForExistence(timeout: 5), "Today asks where its events would be")

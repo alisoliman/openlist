@@ -44,11 +44,13 @@ struct NXStateButton: View {
 
     let title: String
     var kind: Kind = .quiet
+    var height: CGFloat = 36
     let action: () -> Void
 
-    init(_ title: String, kind: Kind = .quiet, action: @escaping () -> Void) {
+    init(_ title: String, kind: Kind = .quiet, height: CGFloat = 36, action: @escaping () -> Void) {
         self.title = title
         self.kind = kind
+        self.height = height
         self.action = action
     }
 
@@ -58,8 +60,8 @@ struct NXStateButton: View {
                 .font(.system(size: NXType.body, weight: kind == .primary ? .semibold : .medium))
                 .foregroundStyle(kind == .primary ? NX.onPrimary : NX.ink)
                 .lineLimit(1)
-                .padding(.horizontal, 16)
-                .frame(height: 36)
+                .padding(.horizontal, height < 36 ? 14 : 16)
+                .frame(height: height)
                 .background(kind == .primary ? NX.primaryButton : NX.ink(0.06), in: Capsule())
                 .contentShape(Capsule())
         }
@@ -118,31 +120,77 @@ struct NXMicOffCard: View {
 
 // MARK: - Calendar not allowed yet
 
-/// The empty state where events would show before Openlist may read the
-/// calendar: four grey blocks, what it's for, and Allow calendar, which
-/// asks, then shows the calendar; turned down before, it opens System
-/// Settings › Privacy & Security › Calendars.
+/// Where events would show before Openlist may read the calendar: four
+/// grey blocks, what it's for, and Allow calendar, which asks, then shows
+/// the calendar; turned down before the tap (or write-only), it opens
+/// System Settings › Privacy & Security › Calendars. In full where there's
+/// nothing else to show; `compact`, a card beside what is, such as the
+/// Calendar's rail.
 struct NXCalendarAllow: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     var width: CGFloat = 380
+    var compact = false
     @State private var asking = false
     @State private var shown = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 6) {
-                ForEach(Array(StateWords.calendarBlocks.enumerated()), id: \.offset) { index, block in
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(NX.ink(block.opacity))
-                        .frame(width: 44, height: block.height)
-                        // The blocks settle in one after another.
-                        .scaleEffect(y: shown || !style.slides ? 1 : 0.6, anchor: .top)
-                        .opacity(shown ? 1 : 0)
-                        .animation(NXMotion.state(style).delay(style.slides ? Double(index) * 0.05 : 0), value: shown)
-                }
+        if compact { card } else { full }
+    }
+
+    private func blocks(scale: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 6 * scale) {
+            ForEach(Array(StateWords.calendarBlocks.enumerated()), id: \.offset) { index, block in
+                RoundedRectangle(cornerRadius: max(3, 8 * scale), style: .continuous)
+                    .fill(NX.ink(block.opacity))
+                    .frame(width: 44 * scale, height: block.height * scale)
+                    // The blocks settle in one after another.
+                    .scaleEffect(y: shown || !style.slides ? 1 : 0.6, anchor: .top)
+                    .opacity(shown ? 1 : 0)
+                    .animation(NXMotion.state(style).delay(style.slides ? Double(index) * 0.05 : 0), value: shown)
             }
-            .accessibilityHidden(true)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// The card: small blocks, the words, and Allow calendar, in a well.
+    private var card: some View {
+        HStack(alignment: .top, spacing: 14) {
+            blocks(scale: 0.34)
+                .padding(.top, 3)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(StateWords.calendarTitle)
+                    .font(.system(size: NXType.body, weight: .semibold))
+                    .foregroundStyle(NX.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(StateWords.calendarDetail)
+                    .font(.system(size: NXType.callout))
+                    .foregroundStyle(NX.textSecondary)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                NXStateButton(asking ? "Asking…" : StateWords.allowCalendar, kind: .primary, height: 30, action: allow)
+                    .disabled(asking)
+                    .padding(.top, 9)
+                    .help(help)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .background(NX.ink(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .onAppear { shown = true }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var help: String {
+        env.calendar.externalCalendars.access == .denied
+            ? "Open Privacy & Security › Calendars in System Settings"
+            : "Let Openlist read your calendars’ busy time"
+    }
+
+    private var full: some View {
+        VStack(spacing: 0) {
+            blocks(scale: 1)
             Text(StateWords.calendarTitle)
                 .font(.system(size: NXType.row, weight: .semibold))
                 .foregroundStyle(NX.ink)
@@ -158,15 +206,15 @@ struct NXCalendarAllow: View {
             NXStateButton(asking ? "Asking…" : StateWords.allowCalendar, kind: .primary, action: allow)
                 .disabled(asking)
                 .padding(.top, 14)
-                .help(env.calendar.externalCalendars.access == .denied
-                      ? "Open Privacy & Security › Calendars in System Settings"
-                      : "Let Openlist read your calendars’ busy time")
+                .help(help)
         }
         .frame(width: width)
         .onAppear { shown = true }
         .accessibilityElement(children: .contain)
     }
 
+    /// Asks, unless the answer was already no: then Settings, where it can
+    /// be changed. A no just given to the prompt is left at that.
     private func allow() {
         let external = env.calendar.externalCalendars
         guard external.access != .denied else { return Self.openSettings() }
@@ -174,11 +222,7 @@ struct NXCalendarAllow: View {
         Task {
             let allowed = await external.allow()
             asking = false
-            if allowed {
-                withAnimation(NXMotion.panel(style)) { env.calendar.refreshCalendars() }
-            } else if external.access == .denied {
-                Self.openSettings()
-            }
+            if allowed { withAnimation(NXMotion.panel(style)) { env.calendar.refreshCalendars() } }
         }
     }
 
@@ -251,6 +295,13 @@ struct NXConflictCard: View {
                     }
                 }
                 .padding(.top, 12)
+                if let error = env.syncConflicts.settleError {
+                    Text(error)
+                        .font(.system(size: NXType.callout, weight: .medium))
+                        .foregroundStyle(NX.deadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+                }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
                     NXStateButton("Keep both") { NXConflictKeys.settle(env: env, style: style, both: true) }
@@ -266,6 +317,11 @@ struct NXConflictCard: View {
         .animation(NXMotion.state(style), value: selected)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(SyncConflictWords.title)
+        // Over the window, it's what VoiceOver reads, and it says so.
+        .accessibilityAddTraits(.isModal)
+        .onAppear {
+            AccessibilityNotification.Announcement("\(SyncConflictWords.title). Pick a version to keep.").post()
+        }
     }
 
     private func version(_ side: SyncConflict.Side, now: Date, showsNote: Bool) -> some View {
@@ -328,7 +384,9 @@ enum NXConflictKeys {
         case 126: pick(-1, in: conflict, log: log)
         case 125: pick(1, in: conflict, log: log)
         case 36, 76: if log.picked != nil { settle(env: env, style: env.workbench.style, both: false) }
-        case 53: log.offered = nil
+        case 53:
+            log.settleError = nil
+            log.offered = nil
         case 48: return false
         default: break
         }
@@ -352,10 +410,12 @@ enum NXConflictKeys {
         let workbench = env.workbench
         let undo = workbench.undoManager
         if let undo { workbench.separateUndoStep(using: undo) }
+        var settled = false
         withAnimation(NXMotion.state(style)) {
-            _ = log.settle(id, keeping: side, both: both, store: env.store, undoManager: undo)
+            settled = log.settle(id, keeping: side, both: both, store: env.store, undoManager: undo)
         }
-        log.offered = nil
+        // Not settled: the card stays, saying why, with both versions.
+        if settled { log.offered = nil }
     }
 }
 
@@ -405,6 +465,7 @@ struct NXConflictLayer: View {
     }
 
     private func close() {
+        env.syncConflicts.settleError = nil
         env.syncConflicts.offered = nil
     }
 }

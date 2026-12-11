@@ -106,8 +106,8 @@ private struct NXTodaySchedule: View {
                         day
                         // Sessions alone: meetings would show with them.
                         if !connected {
-                            NXCalendarAllow(width: NXDay.column)
-                                .padding(.top, 28)
+                            NXCalendarAllow(width: NXDay.column, compact: true)
+                                .padding(.top, 24)
                         }
                     }
                     if !toPlan.isEmpty {

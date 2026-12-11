@@ -53,7 +53,6 @@ struct PhoneMicOffSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.top, 30)
-                .accessibilityElement(children: .combine)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { buttons }
                     VStack(spacing: 10) { buttons }
@@ -85,29 +84,78 @@ struct PhoneMicOffSheet: View {
 
 // MARK: - Calendar not allowed yet
 
-/// The empty state where events would show before Openlist may read the
-/// calendar: four grey blocks, what it's for, and Allow calendar, which
-/// asks, then shows the calendar; turned down before, it opens Settings.
+/// Where events would show before Openlist may read the calendar: four grey
+/// blocks, what it's for, and Allow calendar, which asks, then shows the
+/// calendar; turned down before the tap (or write-only), it opens Settings.
+/// In full where there's nothing else to show; `compact`, a card above what
+/// is, as Calendar's days and Today's rows.
 struct PhoneCalendarAllow: View {
+    var compact = false
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
     @State private var asking = false
     @State private var shown = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 6) {
-                ForEach(Array(StateWords.calendarBlocks.enumerated()), id: \.offset) { index, block in
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(OLTint(light: 0x111214, block.opacity, dark: 0xFFFFFF, block.opacity + 0.01,
-                                     increased: block.opacity * 2, (block.opacity + 0.01) * 2).color)
-                        .frame(width: 44, height: block.height)
-                        .scaleEffect(y: shown || style.reduceMotion ? 1 : 0.6, anchor: .top)
-                        .opacity(shown ? 1 : 0)
-                        .animation(style.fading(OLStyle.snappy).delay(style.reduceMotion ? 0 : Double(index) * 0.05), value: shown)
-                }
+        Group {
+            if compact { card } else { full }
+        }
+        .onAppear { shown = true }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("states.calendar")
+    }
+
+    private func blocks(scale: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 6 * scale) {
+            ForEach(Array(StateWords.calendarBlocks.enumerated()), id: \.offset) { index, block in
+                RoundedRectangle(cornerRadius: max(3, 8 * scale), style: .continuous)
+                    .fill(OLTint(light: 0x111214, block.opacity, dark: 0xFFFFFF, block.opacity + 0.01,
+                                 increased: block.opacity * 2, (block.opacity + 0.01) * 2).color)
+                    .frame(width: 44 * scale, height: block.height * scale)
+                    .scaleEffect(y: shown || style.reduceMotion ? 1 : 0.6, anchor: .top)
+                    .opacity(shown ? 1 : 0)
+                    .animation(style.fading(OLStyle.snappy).delay(style.reduceMotion ? 0 : Double(index) * 0.05), value: shown)
             }
-            .accessibilityHidden(true)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var hint: String {
+        env.calendar.externalCalendars.access == .denied
+            ? "Opens Openlist’s page in Settings" : "Lets Openlist read your calendars’ busy time"
+    }
+
+    /// The card: small blocks, the words, and Allow calendar.
+    private var card: some View {
+        HStack(alignment: .top, spacing: 14) {
+            blocks(scale: 0.4)
+                .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(StateWords.calendarTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(OL.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(StateWords.calendarDetail)
+                    .font(.footnote)
+                    .foregroundStyle(OL.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(asking ? "Asking…" : StateWords.allowCalendar, action: allow)
+                    .buttonStyle(.olPill(.ink, height: 36, font: .footnote.weight(.semibold)))
+                    .disabled(asking)
+                    .padding(.top, 9)
+                    .accessibilityHint(hint)
+                    .accessibilityIdentifier("states.allowCalendar")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(16)
+        .background(OL.Tint.settingsCard.color, in: .rect(cornerRadius: 20, style: .continuous))
+    }
+
+    private var full: some View {
+        VStack(spacing: 0) {
+            blocks(scale: 1)
             Text(StateWords.calendarTitle)
                 .font(.headline)
                 .foregroundStyle(OL.ink)
@@ -124,17 +172,15 @@ struct PhoneCalendarAllow: View {
                 .buttonStyle(.olPill(.ink, height: 44, font: .subheadline.weight(.semibold)))
                 .disabled(asking)
                 .padding(.top, 16)
-                .accessibilityHint(env.calendar.externalCalendars.access == .denied
-                                   ? "Opens Openlist’s page in Settings" : "Lets Openlist read your calendars’ busy time")
+                .accessibilityHint(hint)
                 .accessibilityIdentifier("states.allowCalendar")
         }
         .frame(maxWidth: 340)
         .frame(maxWidth: .infinity)
-        .onAppear { shown = true }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("states.calendar")
     }
 
+    /// Asks, unless the answer was already no: then Settings, where it can
+    /// be changed. A no just given to the prompt is left at that.
     private func allow() {
         let external = env.calendar.externalCalendars
         guard external.access != .denied else { return OpenlistSettingsPage.open() }
@@ -142,12 +188,9 @@ struct PhoneCalendarAllow: View {
         Task {
             let allowed = await external.allow()
             asking = false
-            if allowed {
-                env.haptics.play(.success)
-                withAnimation(style.fading(OLStyle.smooth)) { env.calendar.refreshCalendars(now: env.now) }
-            } else if external.access == .denied {
-                OpenlistSettingsPage.open()
-            }
+            guard allowed else { return }
+            env.haptics.play(.success)
+            withAnimation(style.fading(OLStyle.smooth)) { env.calendar.refreshCalendars(now: env.now) }
         }
     }
 }
@@ -213,6 +256,14 @@ struct PhoneConflictSheet: View {
                     }
                 }
                 .padding(.top, 16)
+                if let error = env.syncConflicts.settleError {
+                    Label(error, systemImage: "exclamationmark.circle")
+                        .font(OLFont.meta)
+                        .foregroundStyle(OL.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 12)
+                        .accessibilityIdentifier("states.conflict.error")
+                }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { buttons }
                     VStack(spacing: 10) { buttons }
@@ -293,25 +344,39 @@ struct PhoneConflictSheet: View {
     private func settle(both: Bool) {
         guard let side = selected ?? (both ? .remote : nil) else { return }
         let undo = env.actions.sceneUndoManager
-        if env.syncConflicts.settle(conflict.id, keeping: side, both: both, store: env.store, undoManager: undo) {
-            env.haptics.play(.success)
-            _ = env.tray.show(both ? "Kept both" : "Kept the selected version", icon: "checkmark.circle", seconds: 4,
-                          action: undo?.canUndo == true ? { undo?.undo() } : nil)
+        // Not settled: the sheet stays, saying why, with both versions.
+        guard env.syncConflicts.settle(conflict.id, keeping: side, both: both, store: env.store, undoManager: undo) else {
+            env.haptics.play(.error)
+            return
         }
+        env.haptics.play(.success)
+        _ = env.tray.show(both ? "Kept both" : "Kept the selected version", icon: "checkmark.circle", seconds: 4,
+                          action: undo?.canUndo == true ? { undo?.undo() } : nil)
         env.navigator.conflict = nil
         dismiss()
     }
 }
 
 /// Offers a waiting sync conflict as Today shows, or its task's page: the
-/// root presents it (`PhoneNavigator.conflict`).
+/// root presents it (`PhoneNavigator.conflict`). Also as the app comes back
+/// to the front on it, and as a conflict is found while it's on show, but
+/// never over another sheet, Voice, search or a lifted row.
 struct OfferSyncConflict: ViewModifier {
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.scenePhase) private var scenePhase
     /// The task whose page this is; nil on Today, which offers any.
     var taskID: UUID?
+    @State private var isShown = false
 
     func body(content: Content) -> some View {
-        content.onAppear(perform: offer)
+        content
+            .onAppear {
+                isShown = true
+                offer()
+            }
+            .onDisappear { isShown = false }
+            .onChange(of: scenePhase) { _, phase in if phase == .active, isShown { offer() } }
+            .onChange(of: env.syncConflicts.conflicts.map(\.id)) { if isShown { offer() } }
     }
 
     private func offer() {
@@ -323,7 +388,7 @@ struct OfferSyncConflict: ViewModifier {
         // Once whatever is opening has settled.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
-            guard env.navigator.conflict == nil, env.navigator.sheet == nil, env.navigator.voice == nil else { return }
+            guard isShown, env.navigator.conflict == nil, env.navigator.isQuiet else { return }
             env.navigator.conflict = conflict.id
         }
     }
@@ -361,7 +426,7 @@ struct PhoneStatesPresenter: ViewModifier {
                     .environment(\.appClock, env.clock)
             }
             .sheet(item: Binding(get: { env.syncConflicts.conflict(id: navigator.conflict) },
-                                 set: { if $0 == nil { navigator.conflict = nil } })) { conflict in
+                                 set: { if $0 == nil { navigator.conflict = nil; env.syncConflicts.settleError = nil } })) { conflict in
                 PhoneConflictSheet(conflict: conflict)
                     .environment(env)
                     .environment(\.phoneLibrary, library)

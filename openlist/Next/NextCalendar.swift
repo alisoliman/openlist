@@ -35,18 +35,8 @@ struct NextCalendarScreen: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         NXCalendarHeader(dates: dates, now: now)
-                        // Until Openlist may read the calendar, the state
-                        // that asks for it; allowed, the week.
-                        if env.calendar.externalCalendars.access == .allowed {
-                            NXCalendarWeek(dates: dates, now: now)
-                                .padding(.top, 22)
-                                .transition(.opacity)
-                        } else {
-                            NXCalendarAllow()
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 120)
-                                .transition(.opacity)
-                        }
+                        NXCalendarWeek(dates: dates, now: now)
+                            .padding(.top, 22)
                     }
                     .padding(.top, NXShellMetrics.pageTop + NXCalendarHeader.offset)
                     .padding(.leading, NXShellMetrics.pageSide)
@@ -857,6 +847,12 @@ private struct NXCalendarRail: View {
             .compactMap { env.store.block(id: $0) }
         let tasks = (waiting + landing).sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
         VStack(alignment: .leading, spacing: 14) {
+            // Until Openlist may read the calendar, the week shows the tasks
+            // alone, and this asks for the events beside them.
+            if env.calendar.externalCalendars.access != .allowed {
+                NXCalendarAllow(compact: true)
+                    .transition(.opacity)
+            }
             NXFreeTimeCard(now: now, candidates: waiting)
             HStack {
                 Text("Not planned yet")
