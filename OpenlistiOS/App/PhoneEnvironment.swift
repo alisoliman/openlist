@@ -267,8 +267,8 @@ final class PhoneEnvironment {
         widgetPublisher.refreshNow(now: clock.now)
         liveActivity?.sync()
         // The snoozed reminder added and a done task's notices taken back
-        // before iOS may suspend the app again.
-        await store.notifications.waitUntilIdle()
+        // before iOS may suspend the app again, for a few seconds at most.
+        await store.notifications.waitUntilIdle(timeout: .seconds(4))
         await liveActivity?.settle()
     }
 

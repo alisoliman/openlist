@@ -76,14 +76,18 @@ final class NotificationService {
     }
 
     /// Returns once the reminders and deadline notices asked for so far have
-    /// reached the OS: before a notification's button, run in the
-    /// background, lets iOS suspend the app.
-    func waitUntilIdle() async {
-        for _ in 0..<20 {
-            await reminders.waitUntilIdle()
-            await deadlines.waitUntilIdle()
-            if !reminders.isRefreshing { return }
+    /// reached the OS, true, before a notification's button run in the
+    /// background lets iOS suspend the app; or after `timeout`, false, so a
+    /// notification center that stalls can't hold the app past its time.
+    @discardableResult
+    func waitUntilIdle(timeout: Duration = .seconds(4)) async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while reminders.isRefreshing || deadlines.isBusy {
+            if clock.now >= deadline || Task.isCancelled { return false }
+            try? await Task.sleep(for: .milliseconds(20))
         }
+        return true
     }
 
     /// Attaches the delegate that lets reminders show while the app is in

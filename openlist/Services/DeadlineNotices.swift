@@ -32,8 +32,13 @@ final class DeadlineNotices {
     private let defaults: UserDefaults
     private let now: () -> Date
     private var subjects: [DeadlineNotice.Subject] = []
+    /// Whether `subjects` came from the library: before its first read, an
+    /// empty list isn't the truth, and nothing is set or taken back.
+    private var hasSnapshot = false
     private var revision = 0
     private var task: Task<Void, Never>?
+    /// Passes asked for and not yet finished.
+    private var passesInFlight = 0
 
     /// Where the moments notices were set for are kept, so a deadline gets
     /// one notice and not one each morning.
@@ -55,8 +60,12 @@ final class DeadlineNotices {
     /// list in use, in place of the last ones.
     func reconcile(_ subjects: [DeadlineNotice.Subject]) {
         self.subjects = subjects
+        hasSnapshot = true
         refresh()
     }
+
+    /// Whether a pass is under way or waiting.
+    var isBusy: Bool { passesInFlight > 0 }
 
     /// Another pass over the same deadlines: as notifications are allowed,
     /// say, or the app comes forward.
@@ -64,9 +73,12 @@ final class DeadlineNotices {
         guard client != nil else { return }
         revision &+= 1
         let revision = revision, previous = task
+        passesInFlight += 1
         task = Task { [weak self] in
             await previous?.value
-            guard let self, revision == self.revision else { return }
+            guard let self else { return }
+            defer { passesInFlight -= 1 }
+            guard revision == self.revision else { return }
             await pass(revision)
         }
     }
@@ -84,11 +96,13 @@ final class DeadlineNotices {
     func resetForLibraryRestore() {
         revision &+= 1
         subjects = []
+        // The restored library has none yet: what it reads next is the truth.
+        hasSnapshot = true
         defaults.removeObject(forKey: Self.scheduleKey)
     }
 
     private func pass(_ revision: Int) async {
-        guard let client, await client.isAuthorized(), revision == self.revision else { return }
+        guard hasSnapshot, let client, await client.isAuthorized(), revision == self.revision else { return }
         let saved = scheduled
         let plan = DeadlineNotice.plan(subjects, scheduled: saved, now: now())
         let pending = await client.pending()
@@ -110,6 +124,10 @@ final class DeadlineNotices {
                 // Not taken: planned again next time.
                 kept[notice.key] = nil
             }
+            // Superseded while the OS took it, by a newer pass or a library
+            // restore that has taken the old notices away: this one goes
+            // too, before the next pass, which waits for this one, runs.
+            guard revision == self.revision else { return client.removePending([notice.identifier]) }
         }
         guard revision == self.revision else { return }
         defaults.set(kept.mapValues(\.timeIntervalSinceReferenceDate), forKey: Self.scheduleKey)

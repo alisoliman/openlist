@@ -53,9 +53,11 @@ archived takes its notice back (`DeadlineNotice`, `DeadlineNotices`). While
 notifications are off nothing is kept, so allowing them later still brings
 the next morning's notice. On iPhone, which keeps only an app's 64 soonest
 notifications, deadline notices keep 8 places and reminders the rest; one past
-those 8 is planned again as places free up. A notification's button run in
-the background returns only once the OS has the changed reminder and notices
-(`NotificationService.waitUntilIdle`).
+those 8 is planned again as places free up. Until the library has been read,
+no pass sets or takes back a notice. A notification's button run in the
+background returns once the OS has the changed reminder and notices, or after
+four seconds if the OS stalls (`NotificationService.waitUntilIdle`). A library
+restore takes the old notices away, one the OS takes while it begins included.
 
 ## Planned work (Mac)
 

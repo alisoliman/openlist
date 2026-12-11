@@ -208,9 +208,24 @@ func runTaskNotificationChecks() async {
     notices.reconcile([restored])
     for _ in 0..<1000 where client.addContinuation == nil { await Task.yield() }
     notices.resetForLibraryRestore()
+    // The service takes every request away as the restore begins.
+    client.notices.removeAll()
     client.releaseAdd()
     await notices.waitUntilIdle()
     check(notices.scheduled.isEmpty, "a library restore keeps no moment of the old library, even one set as it began")
+    check(client.notices.isEmpty, "and an old notice the OS took after the restore began is taken away again")
+
+    // Before the library's first read, nothing is taken for the truth.
+    let unread = FakeDeadlineClient()
+    let held = DeadlineNotice(id: passport.id, occurrenceID: passport.occurrenceID, title: "Due Sunday: Renew passport",
+                              detail: "Travel · not planned yet", date: at(11, 9), key: key)
+    unread.notices[held.identifier] = held
+    defaults.set([key: at(11, 9).timeIntervalSinceReferenceDate], forKey: DeadlineNotices.scheduleKey)
+    let unreadNotices = DeadlineNotices(client: unread, defaults: defaults, now: { moment })
+    unreadNotices.refresh()
+    await unreadNotices.waitUntilIdle()
+    check(unread.notices[held.identifier] != nil && unreadNotices.scheduled == [key: at(11, 9)],
+          "a pass before the library is read, as notifications become allowed, keeps the notices and mornings it has")
 
     // Waiting for both before a background launch ends.
     let reminderClient = FakeReminderClient()
@@ -222,9 +237,20 @@ func runTaskNotificationChecks() async {
                                  date: at(11, 10, 30), inactiveReason: nil)
     service.reconcileReminders([snoozed])
     service.reconcileDeadlineNotices([passport])
-    await service.waitUntilIdle()
-    check(reminderClient.requests[snoozed.id] != nil && deadlineClient.notices.count == 1,
+    let settled = await service.waitUntilIdle()
+    check(settled && reminderClient.requests[snoozed.id] != nil && deadlineClient.notices.count == 1,
           "once the service is idle, the snoozed reminder and the deadline notice are with the OS")
+    // A notification center that stalls: the wait gives up in time.
+    reminderClient.holdNextAdd = true
+    let stalled = ReminderIntent(id: UUID(), occurrenceID: UUID(), title: "Order new water filters", listName: "Home",
+                                 date: at(11, 16, 30), inactiveReason: nil)
+    service.reconcileReminders([snoozed, stalled])
+    let clock = ContinuousClock(), started = clock.now
+    let finished = await service.waitUntilIdle(timeout: .milliseconds(300))
+    check(!finished && clock.now - started < .seconds(2), "a stalled request lets the handler go after its few moments")
+    reminderClient.releaseAdd()
+    let answered = await service.waitUntilIdle()
+    check(answered && reminderClient.requests[stalled.id] != nil, "and the service settles once the OS answers")
 
     // Allowed later: the deadlines follow.
     let laterReminders = FakeReminderClient()
