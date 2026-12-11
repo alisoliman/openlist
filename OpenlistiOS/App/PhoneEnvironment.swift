@@ -380,7 +380,8 @@ final class PhoneEnvironment {
     /// for screenshots and UI tests. A place ("today", "lists", "calendar",
     /// "timeline" for Calendar's hours, "inbox"),
     /// a modal ("settings", "trash", "capture", "voice", "working", "triage",
-    /// "triage:undated"), "activity", "find:#travel", or a list or task by
+    /// "triage:undated"), "welcome" (First launch), "all-done[:last]" (Today with its
+    /// tasks done, or all but the last), "activity", "find:#travel", or a list or task by
     /// its title ("list:Weekend in Kyoto", "task:Draft Q3 OKRs").
     /// `OpenlistShowTray` puts its text in the tray, with Undo, for a
     /// screenshot of it.
@@ -406,6 +407,17 @@ final class PhoneEnvironment {
         case "working": navigator.show(.working)
         case "capture": navigator.open(.capture(CaptureRequest()))
         case "voice": navigator.open(.capture(CaptureRequest(listens: true)))
+        // First launch, over whatever library the session has.
+        case "welcome": showsWelcome = true
+        case "all-done":
+            // Today with everything on it done (`PhoneAllDone`), the work
+            // under way stopped; "all-done:last" leaves its last task to tick.
+            calendar.stopWorking(now: clock.now)
+            calendar.dismissResume()
+            let today = TodayTasks(tasks: store.tasksInOutlineOrder(), now: clock.now, calendar: settings.calendar)
+            let open = today.main + today.tonight
+            for task in name == "last" ? open.dropLast() : open[...] { store.complete(task, now: clock.now) }
+            navigator.show(.today)
         case "list":
             if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {
                 navigator.show(list.isSystemInbox ? .inbox : .list(list.id))

@@ -548,6 +548,44 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app, settle: 0.5)
     }
 
+    // MARK: Firsts and ends
+
+    /// First launch (`PhoneWelcome`), once its lines have risen in.
+    func test50_welcome() {
+        snap(open("welcome", screen: "screen.welcome"), settle: 1.5)
+    }
+
+    /// Today with everything done (`PhoneAllDone`).
+    func test51_all_done() {
+        let app = open("all-done", screen: "screen.today")
+        expect(app.otherElements["today.allDone"], "All done")
+        snap(app)
+    }
+
+    /// New list over the keyboard, named and a colour picked (`PhoneNewList`).
+    func test52_new_list() {
+        let app = open("lists", screen: "screen.lists")
+        app.buttons["lists.new"].tap()
+        let name = app.textFields["newList.name"]
+        expect(name, "New list")
+        name.typeText("Garden")
+        app.buttons["newList.colour.green"].tap()
+        snap(app)
+    }
+
+    /// The list New list made, empty (`PhoneEmptyList`).
+    func test53_empty_list() {
+        let app = open("lists", screen: "screen.lists")
+        app.buttons["lists.new"].tap()
+        let name = app.textFields["newList.name"]
+        expect(name, "New list")
+        name.typeText("Garden")
+        app.buttons["newList.colour.green"].tap()
+        app.buttons["newList.create"].tap()
+        expect(app.buttons["list.newTask"], "The empty list's New task row")
+        snap(app)
+    }
+
     // MARK: Helpers
 
     /// Swipes up past the end of any of the fixture's pages, at any text size.

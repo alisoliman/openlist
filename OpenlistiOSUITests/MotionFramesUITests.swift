@@ -90,11 +90,65 @@ final class MotionFramesUITests: XCTestCase {
         }
     }
 
-    private func launch(reducesMotion: Bool = false) -> XCUIApplication {
-        let app = XCUIApplication.reviewSession()
+    /// First launch: the ring fills to two thirds and the lines rise in one
+    /// after another; Start hands over to Today. With Reduce Motion, fades.
+    func testWelcomeAppearsAndHandsOver() throws {
+        for reduces in [false, true] {
+            let suffix = reduces ? "-reduce-motion" : ""
+            let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "welcome"])
+            if reduces { app.launchArguments += ["-settings.reducesMotion", "YES"] }
+            app.launch()
+            let start = Date()
+            frames("welcome-in\(suffix)", since: start, for: 2.0)
+            XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 10))
+            let tap = Date()
+            app.buttons["welcome.start"].tap()
+            frames("welcome-start\(suffix)", since: tap, for: 1.0)
+        }
+    }
+
+    /// The day's last task finished: after its undo window it slides away,
+    /// and All done's ring fills as its words rise in.
+    func testAllDoneFillsAsTheLastTaskFinishes() throws {
+        for reduces in [false, true] {
+            let app = launch(route: "all-done:last", reducesMotion: reduces)
+            let tick = app.buttons["Complete Pay the ryokan deposit"]
+            XCTAssertTrue(tick.waitForExistence(timeout: 10))
+            let start = Date()
+            tick.tap()
+            Thread.sleep(forTimeInterval: 4.2)
+            frames(reduces ? "all-done-reduce-motion" : "all-done", since: start, for: 2.5)
+        }
+    }
+
+    /// New list: the sheet comes up over the keyboard, the ring under a
+    /// picked colour slides to it, and ✓ fills once there's a name; the
+    /// empty list it opens fades its row and words in.
+    func testNewListAndTheEmptyListItOpens() throws {
+        for reduces in [false, true] {
+            let suffix = reduces ? "-reduce-motion" : ""
+            let app = launch(route: "lists", screen: "screen.lists", reducesMotion: reduces)
+            var start = Date()
+            app.buttons["lists.new"].tap()
+            frames("new-list-in\(suffix)", since: start, for: 1.0)
+            let name = app.textFields["newList.name"]
+            XCTAssertTrue(name.waitForExistence(timeout: 5))
+            name.typeText("Garden")
+            start = Date()
+            app.buttons["newList.colour.pink"].tap()
+            frames("new-list-colour\(suffix)", since: start, for: 0.8)
+            start = Date()
+            app.buttons["newList.create"].tap()
+            frames("empty-list-in\(suffix)", since: start, for: 1.5)
+        }
+    }
+
+    private func launch(route: String? = nil, screen: String = "screen.today",
+                        reducesMotion: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication.reviewSession(environment: route.map { ["OpenlistOpenRoute": $0] } ?? [:])
         if reducesMotion { app.launchArguments += ["-settings.reducesMotion", "YES"] }
         app.launch()
-        app.waitForScreen("screen.today", timeout: 45)
+        app.waitForScreen(screen, timeout: 45)
         return app
     }
 
