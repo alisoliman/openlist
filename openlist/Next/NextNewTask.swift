@@ -321,7 +321,6 @@ extension Workbench {
     /// instead": a new-task row where you are, or, on a page with nowhere
     /// to put one, Quick capture. `text` is written into it.
     func newTask(text: String? = nil) {
-        guard !captureOpen else { return }
         if gPressedAt != nil { endGoChord() }
         guard let place = newTaskPlace() else {
             QuickCapturePanel.shared.show(text.map { QuickCaptureRequest(text: $0) })

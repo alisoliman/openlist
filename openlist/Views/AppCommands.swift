@@ -30,20 +30,14 @@ struct AppCommands: Commands {
         // A done task has no date to change: the date items are off when
         // every target is done, as the date panel refuses them.
         let schedules = env.workbench.canSchedule(tasks)
-        // What acts on the window stands down over an open capture, as the
-        // design's keys do, rather than close it and drop the draft or change
-        // the page under it: Settings…, New List and New Section, Export,
-        // Search, the View items and the Work items are off while the window
-        // is key, and from elsewhere those that show something there only
-        // bring the window and its draft forward. Under a sheet they stand
-        // down too, New Task… and Actions… with them, so nothing changes
-        // behind the question the sheet asks.
-        let keepsCapture = env.isMainWindowKey && env.workbench.captureOpen
-        let waits = keepsCapture || env.mainWindowHasSheet
+        // What acts on the window stands down under a sheet, New Task… and
+        // Actions… with it, so nothing changes behind the question the sheet
+        // asks.
+        let waits = env.mainWindowHasSheet
 
         CommandMenu("Work") {
             // With the window closed, its toolbar shows the panel once it's up.
-            Button("Show Work") { besideCapture { env.calendar.showWork(); env.showsWorkPanelOnOpen = true } }
+            Button("Show Work") { inMainWindow { env.calendar.showWork(); env.showsWorkPanelOnOpen = true } }
                 .disabled(waits)
             // As Task ▸ Start Working, the palette's and the row menu's: the
             // notch shows the work, and a failure the tray.
@@ -90,11 +84,11 @@ struct AppCommands: Commands {
                 if meeting.isActive { meeting.stop() } else { meeting.start() }
             }
 
-            Button("New List") { besideCapture(newList) }
+            Button("New List") { inMainWindow(newList) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(waits)
 
-            Button("New Section") { besideCapture { env.workbench.createSection() } }
+            Button("New Section") { inMainWindow { env.workbench.createSection() } }
                 .keyboardShortcut("n", modifiers: [.command, .option])
                 .disabled(waits)
 
@@ -118,7 +112,7 @@ struct AppCommands: Commands {
                 .disabled(!env.isMainWindowKey || waits || shownListID == nil)
             // Trash's Hold to Empty Trash, for the keyboard, asking first as
             // a click on it does. Off with nothing in Trash.
-            Button("Empty Trash…") { besideCapture { env.confirmsEmptyingTrash = true } }
+            Button("Empty Trash…") { inMainWindow { env.confirmsEmptyingTrash = true } }
                 .disabled(waits || !hasTrash)
         }
 
@@ -126,7 +120,7 @@ struct AppCommands: Commands {
         CommandGroup(after: .textEditing) {
             Divider()
             // ⌘K, as the sidebar's Search field says; ⌘F still finds too.
-            Button("Search") { besideCapture { env.navigator.isSearchOpen = true } }
+            Button("Search") { inMainWindow { env.navigator.isSearchOpen = true } }
                 .keyboardShortcut("k", modifiers: .command)
                 .disabled(waits)
             // Settings › General no longer has it (MacSettings): beside the
@@ -205,13 +199,13 @@ struct AppCommands: Commands {
             Button(single.map { $0.note.isEmpty } ?? true ? "Add Note" : "Edit Note") {
                 if let single { env.workbench.writeNote(single.id) }
             }
-                .disabled(single == nil || keepsCapture || env.workbench.isWritingDetailsNote)
+                .disabled(single == nil || env.workbench.isWritingDetailsNote)
             // The task the details show, or the one target, in a window of its own.
             Button("Open in New Window") {
                 if let id = env.workbench.inspectedTaskID ?? single?.id { env.workbench.openInWindow(id) }
             }
                 .keyboardShortcut(.return, modifiers: [.command, .shift])
-                .disabled(!env.isMainWindowKey || keepsCapture || (env.workbench.inspectedTaskID == nil && single == nil))
+                .disabled(!env.isMainWindowKey || (env.workbench.inspectedTaskID == nil && single == nil))
 
             Divider()
 
@@ -238,9 +232,9 @@ struct AppCommands: Commands {
             Button("Find a Slot") { act { env.workbench.fit($0) } }
                 .disabled(!plans)
             // Today's own, as its toolbar's ⋯ had them: every task Today holds.
-            Button("Fit Today into Calendar") { besideCapture { env.workbench.fitToday() } }
+            Button("Fit Today into Calendar") { inMainWindow { env.workbench.fitToday() } }
                 .disabled(waits)
-            Button("Move Late Tasks to Today") { besideCapture { env.workbench.moveLateToToday() } }
+            Button("Move Late Tasks to Today") { inMainWindow { env.workbench.moveLateToToday() } }
                 .disabled(waits)
             Button("Start Focus") { act { env.workbench.openFocus(on: $0[0]) } }
                 .disabled(workTask(single) == nil)
@@ -325,50 +319,50 @@ struct AppCommands: Commands {
                                                     set: { env.workbench.todayHidesDone = !$0 }))
                 .disabled(!onToday)
             Divider()
-            Button("Today") { besideCapture { env.workbench.go(.today) } }
+            Button("Today") { inMainWindow { env.workbench.go(.today) } }
                 .keyboardShortcut("1", modifiers: .command)
                 .disabled(waits)
-            Button("Inbox") { besideCapture { env.workbench.go(.inbox) } }
+            Button("Inbox") { inMainWindow { env.workbench.go(.inbox) } }
                 .keyboardShortcut("2", modifiers: .command)
                 .disabled(waits)
-            Button("Lists") { besideCapture { env.workbench.go(.lists) } }
+            Button("Lists") { inMainWindow { env.workbench.go(.lists) } }
                 .keyboardShortcut("3", modifiers: .command)
                 .disabled(waits)
-            Button("Work") { besideCapture { env.workbench.go(.work) } }
+            Button("Work") { inMainWindow { env.workbench.go(.work) } }
                 .keyboardShortcut("4", modifiers: .command)
                 .disabled(waits)
-            Button("Calendar") { besideCapture { env.workbench.go(.calendar) } }
+            Button("Calendar") { inMainWindow { env.workbench.go(.calendar) } }
                 .keyboardShortcut("5", modifiers: .command)
                 .disabled(waits)
-            Button("Tasks") { besideCapture { env.workbench.go(.tasks) } }
+            Button("Tasks") { inMainWindow { env.workbench.go(.tasks) } }
                 .keyboardShortcut("6", modifiers: .command)
                 .disabled(waits)
-            Button("Activity") { besideCapture { env.workbench.go(.activity) } }
+            Button("Activity") { inMainWindow { env.workbench.go(.activity) } }
                 .keyboardShortcut("7", modifiers: .command)
                 .disabled(waits)
             // Every change saved, which Activity's page no longer draws.
-            Button("Changes") { besideCapture { env.workbench.showsChanges = true } }
+            Button("Changes") { inMainWindow { env.workbench.showsChanges = true } }
                 .disabled(waits)
-            Button("Trash") { besideCapture { env.workbench.go(.trash) } }
+            Button("Trash") { inMainWindow { env.workbench.go(.trash) } }
                 .disabled(waits)
 
             Divider()
 
-            Button("Back") { besideCapture { env.navigator.goBack() } }
+            Button("Back") { inMainWindow { env.navigator.goBack() } }
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(waits || !env.navigator.canGoBack)
-            Button("Forward") { besideCapture { env.navigator.goForward() } }
+            Button("Forward") { inMainWindow { env.navigator.goForward() } }
                 .keyboardShortcut("]", modifiers: .command)
                 .disabled(waits || !env.navigator.canGoForward)
 
             Divider()
 
-            Button(env.workbench.showsSidebar ? "Hide Sidebar" : "Show Sidebar") { besideCapture { env.workbench.toggleSidebar() } }
+            Button(env.workbench.showsSidebar ? "Hide Sidebar" : "Show Sidebar") { inMainWindow { env.workbench.toggleSidebar() } }
                 .keyboardShortcut("\\", modifiers: .command)
                 .disabled(waits)
             // Today's schedule slides in from the right, and out again.
             Button(env.workbench.showsTodaySchedule ? "Hide Schedule" : "Show Schedule") {
-                besideCapture {
+                inMainWindow {
                     if env.navigator.route != .today { env.workbench.go(.today) }
                     // Today's page slides its rail in on its own spring.
                     env.workbench.showsTodaySchedule.toggle()
@@ -381,7 +375,7 @@ struct AppCommands: Commands {
             // they open on the one target, as Task ▸ Open Details does.
             let showsDetails = env.workbench.inspectedTaskID != nil
             Button(showsDetails ? "Hide Details" : "Show Details") {
-                if env.workbench.inspectedTaskID == nil { env.send(.openDetails) } else { besideCapture { env.navigator.closeTask() } }
+                if env.workbench.inspectedTaskID == nil { env.send(.openDetails) } else { inMainWindow { env.navigator.closeTask() } }
             }
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .disabled(showsDetails ? waits : single == nil || env.workbench.isWritingDetailsNote)
@@ -392,11 +386,11 @@ struct AppCommands: Commands {
             // step it, while it's on show.
             let onCalendar = !waits && env.navigator.route == .calendar
             let range = env.workbench.calendarRangeName
-            Button("Previous \(range)") { besideCapture { env.workbench.stepCalendar(by: -1) } }
+            Button("Previous \(range)") { inMainWindow { env.workbench.stepCalendar(by: -1) } }
                 .disabled(!onCalendar)
-            Button("Next \(range)") { besideCapture { env.workbench.stepCalendar(by: 1) } }
+            Button("Next \(range)") { inMainWindow { env.workbench.stepCalendar(by: 1) } }
                 .disabled(!onCalendar)
-            Button("Jump to Today") { besideCapture { env.workbench.calendarAnchor = nil } }
+            Button("Jump to Today") { inMainWindow { env.workbench.calendarAnchor = nil } }
                 .disabled(!onCalendar || env.workbench.calendarShows(.now))
             // The Calendar's hours, as a pinch zooms them.
             Button("Zoom In") { env.workbench.zoomCalendar(by: 1) }
@@ -439,7 +433,7 @@ struct AppCommands: Commands {
     /// `RootView.handleGlobalCommand` does; a list document on its own, the
     /// line being written first.
     private var taskTargetIDs: [UUID] {
-        guard env.isMainWindowKey, !env.workbench.captureOpen, !env.navigator.isCommandPaletteOpen,
+        guard env.isMainWindowKey, !env.navigator.isCommandPaletteOpen,
               !env.navigator.isSearchOpen, !env.mainWindowHasSheet else { return [] }
         guard let active = env.activeDocument else { return env.workbench.targetIDs }
         // Only the document that claimed them runs the commands.
@@ -476,7 +470,7 @@ struct AppCommands: Commands {
     }
 
     private var hasBlockSelection: Bool {
-        guard !env.workbench.captureOpen, !env.navigator.isCommandPaletteOpen else { return false }
+        guard !env.navigator.isCommandPaletteOpen else { return false }
         if env.navigator.selection.count == 1, env.navigator.selection.contains(where: { env.store.block(id: $0) != nil }) {
             return true
         }
@@ -511,17 +505,9 @@ struct AppCommands: Commands {
     }
 
     /// The Settings window. With the main window key, NextKeyMonitor takes
-    /// ⌘, before the menu does. From elsewhere, over a capture left open in
-    /// the main window, it only brings the window and its draft forward, as
-    /// New Task… does.
+    /// ⌘, before the menu does.
     private func showSettings() {
-        besideCapture { env.workbench.go(.settings) }
-    }
-
-    /// As `inMainWindow`, but over a capture open there it only brings the
-    /// window and its draft forward: what `body` does would act under the card.
-    private func besideCapture(_ body: () -> Void) {
-        inMainWindow { if !env.workbench.captureOpen { body() } }
+        inMainWindow { env.workbench.go(.settings) }
     }
 
     /// Runs `body` in the main window, opening it again if it was closed, and

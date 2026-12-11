@@ -167,9 +167,8 @@ final class NextKeyHandler {
             navigator.isCommandPaletteOpen = false
             return true
         }
-        // ⌘F, Search's key before ⌘K took it, still finds, except over
-        // capture, whose draft Search would drop.
-        if flags == .command && chars == "f" && !workbench.captureOpen && !isEditingText {
+        // ⌘F, Search's key before ⌘K took it, still finds.
+        if flags == .command && chars == "f" && !isEditingText {
             navigator.isCommandPaletteOpen = false
             navigator.isSearchOpen = true
             return true
@@ -179,7 +178,7 @@ final class NextKeyHandler {
         // and Esc lets it go before it closes anything else.
         if workbench.gPressedAt != nil {
             if !(flags.isEmpty || flags == .shift) || isEditingText
-                || workbench.captureOpen || navigator.isCommandPaletteOpen || navigator.isSearchOpen {
+                || navigator.isCommandPaletteOpen || navigator.isSearchOpen {
                 workbench.endGoChord()
             } else if key == Key.escape {
                 let pending = workbench.awaitsGoKey
@@ -189,82 +188,12 @@ final class NextKeyHandler {
         }
 
         // The Settings window, wherever focus is and over search or the
-        // palette. An open capture keeps its draft, as the design's keys
-        // stand down while it's open.
+        // palette.
         if flags == .command && chars == "," {
-            guard !workbench.captureOpen else { return true }
             overlays.willNavigate()
             if workbench.tasksQueryFocused { blurQuery(window) }
             workbench.go(.settings)
             return true
-        }
-
-        if workbench.captureOpen {
-            guard !isComposing else { return false }
-            // Edit ▸ Search would close capture and drop the draft. Only ⌘K,
-            // whose palette replaces capture in the design too, gets past it.
-            if flags == .command && chars == "f" { return true }
-            // ⌥⌘R says the tasks instead: the voice card takes the card's place.
-            if flags == [.command, .option] && chars == "r" {
-                workbench.closeCapture(keepsDraft: true)
-                env.presentVoiceCapture()
-                return true
-            }
-            // The card's Return, Tab and Escape are its field's, as the
-            // design binds them to its input: a name being written in the
-            // sidebar beside it keeps its own.
-            if isEditingText && overlays.editsSidebarField() { return false }
-            // ⌘V with more than one line copied: a task a line, as rows to
-            // add together; ⇧⌘V pastes them into the field as one line.
-            if chars == "v", flags == .command || flags == [.command, .shift],
-               !workbench.captureAssist.focusesNote, let pasted = NSPasteboard.general.string(forType: .string),
-               CaptureLines.tasks(in: pasted) != nil {
-                if flags == .command {
-                    workbench.takePasted(pasted)
-                } else {
-                    (responder as? NSTextView)?.insertText(Self.oneLine(pasted), replacementRange: (responder as? NSTextView)?.selectedRange() ?? NSRange(location: NSNotFound, length: 0))
-                }
-                return true
-            }
-            // ⌥↩ opens the note line, and goes between it and the title.
-            if isEnter && flags == .option && workbench.spokenTasks.isEmpty {
-                workbench.captureAssist.writesNote = true
-                workbench.captureAssist.focusesNote.toggle()
-                return true
-            }
-            // The token being typed has its suggestions: ↑ and ↓ move through
-            // them, Tab and Return take one, and Escape puts them away.
-            if workbench.spokenTasks.isEmpty, !workbench.captureAssist.focusesNote,
-               flags.isEmpty || flags == .shift, let completion = workbench.captureCompletion() {
-                switch key {
-                case Key.up, Key.down:
-                    workbench.moveCompletion(by: key == Key.down ? 1 : -1, in: completion)
-                    return true
-                case Key.tab, Key.enter, Key.keypadEnter:
-                    if let option = workbench.highlightedOption(in: completion) { workbench.complete(with: option, in: completion) }
-                    return true
-                case Key.escape:
-                    workbench.dismissCompletion()
-                    return true
-                default:
-                    break
-                }
-            }
-            if isEnter && !flags.contains(.command) {
-                _ = workbench.createFromCapture(keepOpen: flags.contains(.shift))
-                return true
-            }
-            if key == Key.tab {
-                workbench.cycleCaptureDestination(by: flags.contains(.shift) ? -1 : 1, among: library.lists.map(\.id))
-                return true
-            }
-            // Escape closes the card, its draft and the rows pasted put aside
-            // for the next capture on this page, as a click away puts them.
-            if key == Key.escape {
-                workbench.closeCapture(keepsDraft: true)
-                return true
-            }
-            return false
         }
 
         if navigator.isCommandPaletteOpen {
@@ -531,10 +460,10 @@ final class NextKeyHandler {
     }
 
     /// A mouse's back and forward buttons step through the history, as ⌘[
-    /// and ⌘] do, and stand down where those do: over capture or a sheet.
+    /// and ⌘] do, and stand down where those do: under a sheet.
     private func stepHistory(for event: NSEvent) -> Bool {
         guard event.buttonNumber == 3 || event.buttonNumber == 4, let window = view?.window, event.window === window,
-              window.attachedSheet == nil, NSApp.modalWindow == nil, !env.workbench.captureOpen else { return false }
+              window.attachedSheet == nil, NSApp.modalWindow == nil else { return false }
         if event.buttonNumber == 3 {
             if env.navigator.canGoBack { env.navigator.goBack() }
         } else if env.navigator.canGoForward {

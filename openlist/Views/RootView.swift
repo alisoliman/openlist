@@ -226,7 +226,7 @@ struct RootView: View {
     /// or open task, and this route not already settled.
     private func mayClearFocus(on route: AppRoute) -> Bool {
         focusClearedFor != route
-            && !env.navigator.isSearchOpen && !env.navigator.isCommandPaletteOpen && !env.workbench.captureOpen
+            && !env.navigator.isSearchOpen && !env.navigator.isCommandPaletteOpen
             && env.navigator.openTaskID == nil
     }
 
@@ -238,7 +238,7 @@ struct RootView: View {
     private func releaseUnaskedFocus(in window: NSWindow) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak window] in
             guard let window, window === NSApp.keyWindow, window.attachedSheet == nil,
-                  env.navigator.contentReveal == nil, !env.workbench.captureOpen,
+                  env.navigator.contentReveal == nil,
                   let text = window.firstResponder as? NSTextView, !text.isFieldEditor else { return }
             if text is BlockNSTextView, env.workbench.document?.focus.token != 0 { return }
             window.makeFirstResponder(nil)

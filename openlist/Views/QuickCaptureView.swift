@@ -34,7 +34,7 @@ struct QuickCaptureView: View {
         VStack(spacing: 18) {
             NXCaptureCard<QuickCaptureDraft>(draft: draft, notice: draft.notice, dictate: { dictate(.click) },
                           undoCapture: undo, add: { add(opening: $0) },
-                          quick: true, ringProgress: todayProgress, attachment: draft.attachedSource,
+                          ringProgress: todayProgress, attachment: draft.attachedSource,
                           detach: { draft.detachPage() })
                 .padding(8)
                 .frame(width: 680)
