@@ -518,7 +518,7 @@ final class WidgetSnapshotPublisher {
                 $0.combine(block.id); $0.combine(block.parentID); $0.combine(block.sortIndex); $0.combine(block.kindRaw)
                 guard block.isTask else { return }
                 $0.combine(block.createdAt); $0.combine(block.isCompleted); $0.combine(block.dueDate)
-                $0.combine(block.includesTime); $0.combine(block.priorityRaw)
+                $0.combine(block.includesTime); $0.combine(block.isFlagged)
                 if sorting == .alphabetical { $0.combine(block.displayTitle) }
             }
         }

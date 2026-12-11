@@ -20,7 +20,7 @@ for that place:
 | A list (or the Inbox as a document) | under the focused line, past the lines under it, or at the top | that list, right after the line, at its level (else its first line) |
 | Inbox | at the end of the captures, where a new one lands | the Inbox |
 | Calendar | at the top of Not planned yet | the Inbox, for the day in view (today while the week shows it, else its first day) |
-| A label, Tasks | at the top | the Inbox (Tasks: the one list its sentence picked), with the label |
+| A label, Tasks | at the top | the Inbox, with the label |
 
 Lists, Activity, Trash, Work, Settings and a meeting's notes have no rows to add
 among: ⌘N there opens Quick Add. The title reads tokens as every capture does,
