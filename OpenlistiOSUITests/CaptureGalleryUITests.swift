@@ -103,7 +103,7 @@ final class CaptureGalleryUITests: XCTestCase {
         }
         require(app.buttons.matching(unticked).count == 0, "Today still has open tasks after \(ticked) ticks")
         // Each tick dwells before its row goes.
-        _ = app.staticTexts["Today is clear"].waitForExistence(timeout: 15)
+        _ = app.staticTexts["All done"].waitForExistence(timeout: 15)
         // The last tick's Undo would cover the page.
         if app.otherElements.matching(identifier: "tray").allElementsBoundByIndex.contains(where: \.isHittable) {
             app.dismissTray()

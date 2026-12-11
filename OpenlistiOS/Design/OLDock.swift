@@ -262,25 +262,31 @@ private struct TodayRingHold: ViewModifier {
 /// the canvas draws Today's tab and each list: a ring 2 pt thick (2.4 on a
 /// list's 30 pt title) round a pie that fills clockwise from the top, 3 pt
 /// inside it. The pie springs to a new share as tasks finish, and with
-/// `drawsIn` fills from nothing the first time it shows. Takes its colour
-/// from the foreground style.
+/// `drawsIn` fills from nothing (or from `drawsFrom`) the first time it
+/// shows. A large ring (First launch's and All done's) gives its own `line`,
+/// the pie then a little further in, as those artboards draw it. Takes its
+/// colour from the foreground style.
 struct OLProgressGlyph: View {
     let progress: Double
     var drawsIn = false
+    var drawsFrom: Double = 0
+    var line: CGFloat?
     @Environment(\.olStyle) private var style
     @State private var hasAppeared = false
 
     var body: some View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
-            let line = side <= 28 ? 2 : side * 0.08
+            let line = line ?? (side <= 28 ? 2 : side * 0.08)
             let radius = side / 2 - line
+            // Inside the ring's inner edge by 2 pt, 3.5 on First launch's 120.
+            let pie = self.line == nil ? radius - 3 : radius - line / 2 - max(2, side * 0.03)
             ZStack {
                 Circle()
                     .stroke(lineWidth: line)
                     .frame(width: radius * 2, height: radius * 2)
-                OLPie(share: drawsIn && !hasAppeared ? 0 : min(1, max(0, progress)))
-                    .frame(width: max(0, radius - 3) * 2, height: max(0, radius - 3) * 2)
+                OLPie(share: min(1, max(0, drawsIn && !hasAppeared ? drawsFrom : progress)))
+                    .frame(width: max(0, pie) * 2, height: max(0, pie) * 2)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
