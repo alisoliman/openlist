@@ -48,7 +48,7 @@ extension Store {
         let tasks = (try? context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
         guard let task = tasks.first(where: { $0.trashID == nil && !$0.isCompleted }) else { return nil }
         let listName = list(id: task.listID)?.displayTitle ?? ""
-        let soon = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+        let soon = UNTimeIntervalNotificationTrigger(timeInterval: 6, repeats: false)
         if isDeadline {
             guard let subject = DeadlineNotice.subjects([task], listName: { _ in listName }).first else { return nil }
             let notice = DeadlineNotice(id: task.id, occurrenceID: task.occurrenceID,

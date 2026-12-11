@@ -60,8 +60,7 @@ final class NotificationCaptureUITests: XCTestCase {
         keep("notify-deadline")
     }
 
-    /// The app in a fresh review session that posts `spec`'s notification,
-    /// with notifications allowed at SpringBoard's prompt.
+    /// The app in a fresh review session that posts `spec`'s notification.
     private func launch(notifying spec: String) -> XCUIApplication {
         let app = XCUIApplication.reviewSession(now: nil, environment: ["OpenlistReviewNotify": spec])
         if let appearance = runner["OPENLIST_CAPTURE_APPEARANCE"], !appearance.isEmpty {
@@ -72,16 +71,32 @@ final class NotificationCaptureUITests: XCTestCase {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", size]
         }
         app.launch()
-        let allow = springboard.buttons["Allow"]
-        if allow.waitForExistence(timeout: 20) { allow.tap() }
         return app
     }
 
-    /// The banner whose words include `text`, once it has come in.
+    /// The notification whose words include `text`: its banner, with
+    /// notifications allowed at SpringBoard's prompt if it asks, or once
+    /// the banner has gone, its place in Notification Center.
     private func notification(containing text: String) -> XCUIElement {
-        let banner = springboard.otherElements.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 20), "The notification for \(text) arrives")
-        return banner
+        let match = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let allow = springboard.buttons["Allow"]
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline {
+            if allow.exists { allow.tap() }
+            if match.exists { return match }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCUIDevice.shared.press(.home)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.005))
+            .press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)))
+        if !match.waitForExistence(timeout: 10) {
+            let tree = XCTAttachment(string: springboard.debugDescription)
+            tree.name = "springboard"
+            tree.lifetime = .keepAlways
+            add(tree)
+            XCTFail("The notification for \(text) arrives")
+        }
+        return match
     }
 
     private func keep(_ name: String) {
