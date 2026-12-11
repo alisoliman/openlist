@@ -139,6 +139,7 @@ extension NextTasksScreen {
 private struct NXTasksPage: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nextStyle) private var style
     let tasks: [Block]
 
     var body: some View {
@@ -160,7 +161,9 @@ private struct NXTasksPage: View {
         let lists = "\(listCount) \(listCount == 1 ? "list" : "lists")"
         return NXPage(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             NXScreenHeader(tile: .icon("checklist"), place: .olive, title: "Tasks",
-                           subtitle: "\(library.open.count) open across " + (library.inbox == nil ? lists : "Inbox and \(lists)"))
+                           subtitle: "\(library.open.count) open across " + (library.inbox == nil ? lists : "Inbox and \(lists)")) {
+                NXNewTaskButton()
+            }
             Group {
                 if queryMode {
                     NXTasksQueryBar(count: pool.count)
@@ -169,8 +172,11 @@ private struct NXTasksPage: View {
                 }
             }
             .zIndex(10)
+            NXNewTaskSlot()
             NXGroupsStack(groups: groups, options: NXRowOptions(showList: workbench.tasksGrouping != .list, now: now))
         }
+        .nxPartsForNewTask(workbench, style: style)
+        .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
     }
 }
 

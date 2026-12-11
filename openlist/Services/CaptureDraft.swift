@@ -58,10 +58,11 @@ extension NXCaptureDraft {
     }
 
     /// The capture text read as the card tints it and Return saves it, with
-    /// dates only while Settings reads them from typed text.
+    /// dates only while Settings reads them from typed text. A `#word` is a
+    /// label when one goes by that name, else the list it names, if any.
     func captureParse() -> CaptureParse {
         CaptureParse(captureText, parsesDates: settings.parsesNaturalLanguageDates, lists: captureLists,
-                     literals: captureAssist.literals)
+                     labels: store.allLabels().map(\.name), literals: captureAssist.literals)
     }
 
     /// What Return saves, which the capture card's chips preview. A task with

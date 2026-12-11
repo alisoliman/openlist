@@ -23,7 +23,14 @@
 //  session's temporary folder), "closewindow" (the task window picked, or
 //  the main window, closed), "quick <words>" (Quick capture's panel, the
 //  words typed into it), "voice stop|add|esc|undo|window", "voice hover
-//  <row>" and "voice drop <row>" (MacVoice's card).
+//  <row>" and "voice drop <row>" (MacVoice's card), "new [<row title>|]<typed>"
+//  (the page's new-task row under that row, or at the top with no title,
+//  the words typed into it; "↵" or "⇧↵" at the end adds), "row <typed>"
+//  (more words typed into the open row, "↵" or "⇧↵" too), "paste
+//  <line>/<line>" (lines pasted into the open new-task row), "pastetext
+//  <line>/<line>" (lines pasted into the field being written, as Edit ▸
+//  Paste does, from a pasteboard of the script's own) and "newtask
+//  date|deadline|say" (the open row's date panel, or its Say it instead).
 //
 
 #if DEBUG
@@ -113,6 +120,24 @@ enum ReviewScript {
                           let day = calendar.date(byAdding: .day, value: offset, to: monday),
                           let start = calendar.date(bySettingHour: time[0], minute: time[1], second: 0, of: day) else { continue }
                     env.workbench.reviewDrop = Workbench.ReviewDrop(taskID: task.id, start: start)
+                case "new":
+                    await newTask(argument, env: env)
+                case "row":
+                    await write(argument, env: env)
+                case "paste":
+                    env.workbench.addNewTasks(pasted: argument.replacingOccurrences(of: "/", with: "\n"))
+                case "newtask":
+                    // The open row's date panel, its deadline's, or its Say it instead.
+                    switch argument {
+                    case "date", "deadline": env.workbench.openNewTaskDatePanel(deadline: argument == "deadline")
+                    case "say": if let destination = env.workbench.sayNewTask() { env.presentVoiceCapture(for: destination) }
+                    default: break
+                    }
+                case "pastetext":
+                    let pasteboard = NSPasteboard(name: NSPasteboard.Name("solimanali.openlist.review-script"))
+                    pasteboard.clearContents()
+                    pasteboard.setString(argument.replacingOccurrences(of: "/", with: "\n"), forType: .string)
+                    ((targetWindow ?? window)?.firstResponder as? NSTextView)?.readSelection(from: pasteboard, type: .string)
                 case "open":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
@@ -149,8 +174,17 @@ enum ReviewScript {
                     (targetWindow ?? window)?.performClose(nil)
                     targetTitle = nil
                 case "undo", "redo":
-                    let manager = (targetWindow ?? window)?.undoManager
-                    if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
+                    // As Edit ▸ Undo sends it: to what has the keys first (the
+                    // new-task title's own typing), else the window's.
+                    let target = targetWindow ?? window
+                    let action = Selector(("\(parts[0]):"))
+                    if let responder = target?.firstResponder, responder !== target,
+                       responder.responds(to: action) {
+                        _ = responder.tryToPerform(action, with: nil)
+                    } else {
+                        let manager = target?.undoManager
+                        if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
+                    }
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
@@ -160,6 +194,38 @@ enum ReviewScript {
                     break
                 }
             }
+        }
+    }
+
+    /// "[<row title>|]<typed>": the page's new-task row under the row of the
+    /// task with that title (at the top with none), the words typed into it
+    /// a key at a time, and a final "↵" or "⇧↵" pressed.
+    static func newTask(_ spec: String, env: AppEnvironment) async {
+        let pieces = spec.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let title = pieces.count > 1 ? pieces[0] : "", workbench = env.workbench
+        let kind = BlockKind.task.rawValue
+        let tasks = title.isEmpty ? [] : (try? env.store.context.fetch(FetchDescriptor<Block>(
+            predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
+        workbench.focusID = tasks.first(where: { $0.trashID == nil })?.id
+        workbench.newTask()
+        try? await Task.sleep(for: .milliseconds(600))
+        await write(pieces.last ?? "", env: env)
+    }
+
+    /// Words typed into the open new-task row a key at a time, and a final
+    /// "↵" or "⇧↵" pressed.
+    static func write(_ words: String, env: AppEnvironment) async {
+        let workbench = env.workbench
+        var typed = words
+        let next: NXNewTaskNext? = typed.hasSuffix("⇧↵") ? .details : typed.hasSuffix("↵") ? .another : nil
+        if typed.hasSuffix("⇧↵") { typed.removeLast(2) } else if typed.hasSuffix("↵") { typed.removeLast() }
+        for character in typed {
+            workbench.newTaskDraft.captureText.append(character)
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        if let next {
+            try? await Task.sleep(for: .milliseconds(400))
+            workbench.addNewTask(then: next)
         }
     }
 

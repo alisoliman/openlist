@@ -6,7 +6,7 @@
 import Foundation
 import FoundationModels
 
-/// A task as the composer's questions see it: a read-only copy, so the model
+/// A task as Ask Openlist's questions see it: a read-only copy, so the model
 /// can only look. The caller makes them from the library on the main actor.
 nonisolated struct AskableTask: Sendable, Equatable {
     var title: String
@@ -24,11 +24,11 @@ nonisolated struct AskableTask: Sendable, Equatable {
     var isDone: Bool { completedAt != nil }
 }
 
-/// Answers questions typed into the composer ("New task, or ask Openlist…"),
-/// such as "what's due this week?", with the on-device model reading the
-/// library through one read-only tool. Nothing leaves the device and nothing
-/// is changed; without Apple Intelligence there's no answer and the text can
-/// be added as a task instead.
+/// Answers questions asked in ⌘K ("Ask Openlist"), such as "what's due this
+/// week?", with the on-device model reading the library through one
+/// read-only tool. Nothing leaves the device and nothing is changed; without
+/// Apple Intelligence ⌘K doesn't offer to ask, and an answer can still be
+/// added as a task instead.
 @MainActor
 final class AskOpenlist {
     let locale: Locale

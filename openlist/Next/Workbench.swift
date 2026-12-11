@@ -49,19 +49,6 @@ struct ChangeEntry: Identifiable, Equatable {
     var batch: Int
 }
 
-/// A capture draft put aside by a click away, to come back on the same page.
-struct StashedCapture {
-    var text: String
-    var listID: UUID?
-    var forToday: Bool
-    var labelID: UUID?
-    var route: AppRoute
-    var at: Date
-    var spokenTasks: [SpokenTask] = []
-    var note = ""
-    var assist = CaptureAssist()
-}
-
 /// Interaction state for the Next interface.
 ///
 /// Models live in SwiftData; this holds only what the design animates or
@@ -110,11 +97,14 @@ final class Workbench {
     var todayFlaggedOnly = false
     /// Today leaves out what's done today.
     var todayHidesDone = false
-    /// Asks Today's composer to take the keyboard (⌘N on Today).
-    var composerFocusRequest = 0
-    /// A question asked in Today's composer and its answer, which Esc puts
-    /// away wherever the keyboard is.
-    let composerAsk = NXComposerAsk()
+    /// The new-task row open where you are (MacNewTask), and what it types
+    /// into, kept between rows (`NextNewTask`).
+    var newTaskRow: NXNewTaskRow?
+    @ObservationIgnored lazy var newTaskDraft = NXNewTaskDraft(store: store, settings: settings)
+    /// A question asked of Openlist in ⌘K, and its answer there (`NextAsk`).
+    let ask = NXAsk()
+    /// List ▸ Icon & Colour… or Add Description, for the list page on show.
+    var listPageRequest: NXListPageRequest?
     #if DEBUG
     /// The row a review script's pointer rests on, which Today's rows take
     /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
@@ -255,23 +245,6 @@ final class Workbench {
     var settingsHours: AvailabilityCategory?
     /// A pane asked of the Settings window, which it opens on.
     var settingsPane: NXSettingsTab?
-    var captureOpen = false
-    var captureText = ""
-    /// What a capture closed by a click away held, all it was aimed at, the
-    /// page it was on, and when.
-    @ObservationIgnored var stashedCapture: StashedCapture?
-    var captureListID: UUID?
-    var captureForToday = false
-    /// The label screen capture opened on; the new task gets that label.
-    var captureLabelID: UUID?
-    /// Why Return couldn't add the capture, on its card until the text changes.
-    var captureNotice: NXCaptureNotice?
-    /// Tasks pasted as lines on the capture card, which Return adds.
-    var spokenTasks: [SpokenTask] = []
-    /// The note written under the capture's task.
-    var captureNote = ""
-    /// The capture's note line, the words it keeps as text, and its suggestions.
-    var captureAssist = CaptureAssist()
     var paletteQuery = ""
     var paletteIndex = 0
     var searchQuery = ""
@@ -338,16 +311,6 @@ final class Workbench {
         clearSelection()
         inspect(id)
         noteWritingRequest = id
-    }
-
-    /// Space: shows the focused task's details beside the screen, or hides
-    /// them again, as Quick Look does in Finder.
-    func toggleDetails(_ id: UUID) {
-        if navigator.openTaskID == id {
-            navigator.closeTask()
-        } else {
-            inspect(id)
-        }
     }
 
     /// View ▸ Hide Sidebar, kept on this Mac. The shell also folds the
@@ -596,8 +559,8 @@ final class Workbench {
         if visibleRoute != navigator.route { visibleIDs = [] }
         tasksQueryFocused = false
         endGoChord()
-        // Today's answer belongs to Today, and so does the model's work on it.
-        composerAsk.dismiss()
+        // The new-task row belongs to its page; what's written in it is kept.
+        closeNewTask()
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         if let openID = navigator.openTaskID,
@@ -862,7 +825,9 @@ final class Workbench {
     func resetLibrary() -> Bool {
         document?.commitLine()
         guard store.permanentlyResetLibrary() else { return false }
-        composerAsk.dismiss()
+        ask.dismiss()
+        newTaskRow = nil
+        newTaskDraft.clear()
         for completion in completions { completion.settleTask?.cancel() }
         completions = []
         for trash in trashes { trash.task?.cancel() }

@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// The 52pt bar over the main pane: crumb, undo, Actions and New Task. It
+/// The 52pt bar over the main pane: crumb, undo, Actions and voice. It
 /// also presents the Work panel, whatever opens it: the Work menu or a
 /// notification. Work under way shows where the 2030 design puts it: Today's
 /// Up next, the Calendar's card, Focus and its menu-bar clock.
@@ -15,7 +15,7 @@ struct NextToolbar: View {
     @Environment(\.nextLibrary) private var library
     @Environment(\.nxTrafficLightsInset) private var trafficLightsInset
     let crumb: String
-    /// Over Today, which draws its own title and floating toolbar: no crumb,
+    /// Over Today and the pages that draw their own title and +: no crumb,
     /// buttons or rule, only Show Sidebar and the drag strip.
     var bare = false
 
@@ -61,7 +61,7 @@ struct NextToolbar: View {
 
             if !bare { HStack(spacing: 6) {
                 // Every button here is a symbol alone, named under the pointer
-                // and to VoiceOver; New Task's + is the one in a pill.
+                // and to VoiceOver. New Task's + is each page's own (MacNewTask).
                 if let undo = workbench.undoLabel {
                     undoButton(undo)
                         // The design's fadeIn, 200ms ease, as it shows; it goes at
@@ -71,21 +71,6 @@ struct NextToolbar: View {
                 toolButton(icon: "bolt", help: "Actions (⇧⌘K)") { env.navigator.isCommandPaletteOpen.toggle() }
                 .fixedSize()
                 .accessibilityLabel("Actions")
-
-                Button { workbench.openCapture() } label: {
-                    Image(systemName: "plus").font(.system(size: NXType.caption, weight: .bold))
-                        .frame(height: NX.lineHeight(NXType.callout))
-                }
-                // A soft ink pill, not the filled accent: it's there on every
-                // screen, so a filled one would compete with each one's own
-                // primary action. It deepens under the pointer. The same +
-                // on every page.
-                .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.1), rest: NX.ink(0.06), radius: 8,
-                                                padding: EdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10),
-                                                foreground: NX.ink, hoverForeground: NX.ink))
-                .fixedSize()
-                .help("New Task (N)")
-                .accessibilityLabel("New Task")
 
                 // Named as File ▸ New Tasks by Voice…, which it does.
                 toolButton(icon: "mic", help: "New Tasks by Voice (⌥⌘R)") { env.presentVoiceCapture() }
@@ -103,7 +88,7 @@ struct NextToolbar: View {
         .frame(height: 52)
         .background(alignment: .top) {
             // Over Today the strip is the bar's top 38pt, above the page's
-            // floating toolbar, so the window drags from its top with the
+            // header and its +, so the window drags from its top with the
             // sidebar hidden too.
             Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture())
                 .frame(height: bare ? 38 : nil)

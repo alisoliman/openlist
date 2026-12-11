@@ -169,24 +169,6 @@ struct NXTaskDetailsCard: View {
     }
 }
 
-/// A page's floating toolbar steps aside while the details card is open
-/// beside the page, as MacTask draws the page: the card's ⋯ and the
-/// keys still reach the task, and the toolbar comes back as the card closes.
-struct NXHiddenBesideDetails: ViewModifier {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
-
-    func body(content: Content) -> some View {
-        let hidden = env.workbench.inspectedTaskID != nil
-        content
-            .opacity(hidden ? 0 : 1)
-            .allowsHitTesting(!hidden)
-            .accessibilityHidden(hidden)
-            // Back once the card has slid away.
-            .animation(hidden ? NXMotion.state(style) : NXMotion.state(style).delay(0.25), value: hidden)
-    }
-}
-
 /// One task's details, in the card or in a window of their own.
 struct NXTaskDetails: View {
     @Environment(AppEnvironment.self) private var env
@@ -290,7 +272,7 @@ struct NXTaskDetails: View {
             load()
             let env = env
             // The note's `/` menu takes its own clicks, as the cards do.
-            clicks.install { env.workbench.captureOpen || env.navigator.isSearchOpen || env.navigator.isCommandPaletteOpen
+            clicks.install { env.navigator.isSearchOpen || env.navigator.isCommandPaletteOpen
                 || noteSlash != nil }
             if place == .card {
                 let workbench = env.workbench

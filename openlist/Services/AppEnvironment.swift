@@ -227,7 +227,6 @@ final class AppEnvironment {
     func prepareForArrival() {
         navigator.isSearchOpen = false
         navigator.isCommandPaletteOpen = false
-        if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
         workbench.endGoChord()
         workbench.tasksMenu = nil
         calendar.isWorkPanelPresented = false
@@ -287,9 +286,10 @@ final class AppEnvironment {
     /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
     /// "task:<title>" (its list with the task's details), "card:<title>" (its
     /// list with the task open into its card), "nested:<title>" (with a list
-    /// and an archived list made inside it), "compose:<title>|<typed>" (typed
-    /// into its composer line, "↵" at the end for Return), "search:<query>",
-    /// "actions" (the palette), "new-task:<text>", "quick-add" ("quick-add:<text>" typed), "today-schedule"
+    /// and an archived list made inside it), "search:<query>",
+    /// "actions" (the palette), "new-task:[<row title>|]<typed>" (Today's
+    /// new-task row under that row, or at the top, with the words typed into
+    /// it; "↵" or "⇧↵" at the end adds), "quick-add" ("quick-add:<text>" typed), "today-schedule"
     /// (Today with its schedule shown),
     /// "details" (MacTask's list, its task open in the details card;
     /// "details:closed" without it),
@@ -330,25 +330,6 @@ final class AppEnvironment {
             archived.isArchived = true
             store.save()
             workbench.go(.list(parent.id))
-        case "compose":
-            // "compose:<list title>|<typed>": the list's composer line, typed
-            // into a key at a time; a final "↵" presses Return there.
-            let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
-            guard let list = store.allLists().first(where: { $0.displayTitle == pieces.first }) else { break }
-            workbench.go(.list(list.id))
-            let typed = pieces.count > 1 ? pieces[1] : ""
-            Self.later(1.2) { [workbench] in workbench.composerFocusRequest += 1 }
-            Self.later(1.8) {
-                let returns = typed.hasSuffix("↵")
-                func field() -> NSTextView? {
-                    (NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain })?.firstResponder as? NSTextView
-                }
-                for character in returns ? String(typed.dropLast()) : typed {
-                    field()?.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
-                    try? await Task.sleep(for: .milliseconds(80))
-                }
-                if returns { field()?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
-            }
         case "card":
             // The task's list, with the task open into its card (MacList).
             let kind = BlockKind.task.rawValue
@@ -377,8 +358,8 @@ final class AppEnvironment {
         case "actions":
             navigator.isCommandPaletteOpen = true
         case "new-task":
-            workbench.openCapture()
-            Self.later(1) { [workbench] in workbench.captureText = name }
+            workbench.go(.today)
+            Self.later(1.2) { [self] in await ReviewScript.newTask(name, env: self) }
         case "quick-add":
             // Once the window is up, so the card opens in front of it;
             // "quick-add:<text>" types that into it.
@@ -621,11 +602,12 @@ final class AppEnvironment {
     }
 
     /// File ▸ New Tasks by Voice… (⌥⌘R): the voice card and pill over the
-    /// window, listening for tasks to file on the page on show, which Apple
+    /// window, listening for tasks to file on the page on show, or where
+    /// `destination` says (the new-task row's Say it instead), which Apple
     /// Intelligence reads into separate tasks where it can; again while
     /// listening, stops.
-    func presentVoiceCapture() {
-        VoicePanel.shared.startInWindow()
+    func presentVoiceCapture(for destination: NXVoiceDraft.Destination? = nil) {
+        VoicePanel.shared.startInWindow(destination: destination)
     }
 
     /// Opens an Openlist link, whether a widget sent it or someone put it in

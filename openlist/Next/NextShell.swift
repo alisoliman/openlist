@@ -169,20 +169,19 @@ struct NextShell: View {
 
 /// The sidebar's share of an overlay's dimming: the same scrim as the main
 /// pane's, fading with it, where a click closes the overlay as one on the
-/// main pane's does (capture keeps its draft).
+/// main pane's does.
 private struct NXSidebarScrim: View {
     @Environment(AppEnvironment.self) private var env
 
     var body: some View {
-        let workbench = env.workbench, navigator = env.navigator
+        let navigator = env.navigator
         // ⌘K's panel dims the whole window itself (`NXCommandLayer`).
-        let open = workbench.captureOpen || navigator.isCommandPaletteOpen
+        let open = navigator.isCommandPaletteOpen
         ZStack {
             if open {
                 NX.scrim
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
                         navigator.isCommandPaletteOpen = false
                     }
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
@@ -208,8 +207,7 @@ private struct NextMain: View {
     var body: some View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
         // Today, the Calendar, Activity, the Inbox and the lists (a meeting's
-        // notes among them) draw their own title and toolbar, from the
-        // window's top.
+        // notes among them) draw their own title and +, from the window's top.
         let route = env.navigator.route
         let bare = route == .today || route == .calendar || route == .activity
             || (route == .inbox && !env.navigator.documentOwnsEditorCommands)
@@ -232,8 +230,8 @@ private struct NextMain: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .clipped()
                     }
-                    // Over Today's composer, on its own baseline.
-                    NXBottomBars(bottom: bare && route == .today ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
+                    // Over the hint line of a page that takes new tasks.
+                    NXBottomBars(bottom: workbench.newTaskPlace() != nil ? NXNewTaskHints.height + 10 : 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .allowsHitTesting(workbench.tray != nil || !workbench.selection.isEmpty)
                         .zIndex(35)
@@ -496,6 +494,11 @@ struct NXPageScroll<Content: View>: View {
             .onChange(of: workbench.focusID) { _, id in
                 guard let id, rowIDs.contains(id) else { return }
                 withAnimation(style.ease(180)) { proxy.scrollTo(id) }
+            }
+            // The new-task row stays in view as it opens and moves on (MacNewTask).
+            .onChange(of: workbench.shownNewTask?.place) { _, place in
+                guard place != nil else { return }
+                DispatchQueue.main.async { withAnimation(style.ease(180)) { proxy.scrollTo(NXNewTaskCard.scrollID) } }
             }
             .onChange(of: rowIDs) { old, ids in
                 workbench.visibleIDs = ids

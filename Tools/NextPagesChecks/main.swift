@@ -6,7 +6,7 @@ import SwiftData
 // Workbench: filing a capture as suggested or into another list, snoozing
 // and trashing it, File all, each one Undo step that Undo and Redo play
 // back exactly, and a filing that's refused leaving no step and no toast;
-// ⌘K's sections, an empty match and Move to list…; and the page Quick
+// ⌘K's sections, an empty match, Move to list… and Ask Openlist; and the page Quick
 // capture attaches, takes off and keeps as the source of what it adds.
 
 var checks = 0
@@ -167,14 +167,6 @@ check(notary.listID == work.id && workbench.tray?.text == "Filed to Work", "with
 workbench.undoManager = undoManager
 _ = try store.moveSelection([notary.id], to: inbox.id)
 
-// The list composer's "Add as task instead": a task at the list's end, with its Undo.
-check(workbench.addFromComposer("Buy stamps", toList: home.id), "Add as task instead adds the question as a task")
-let stamps = try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.text == "Buy stamps" })).first
-check(stamps?.listID == home.id && undoManager.canUndo && workbench.tray != nil, "in the list, with its Undo and toast")
-undoManager.undo()
-let stampsLeft = try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.text == "Buy stamps" && $0.trashID == nil }))
-check(stampsLeft.isEmpty, "and its Undo takes it away")
-
 // MARK: - File all as suggested
 
 let before = Dictionary(uniqueKeysWithValues: [boiler, notary, gift].map { ($0.id, $0.listID) })
@@ -267,6 +259,51 @@ let doneOnly = NXCommandPanel.sections(hits: [], query: "", picksList: false, se
 check(doneOnly.first?.items == [.action(.moveToList)], "a done task alone is offered no date and no plan, only a list")
 check(NXCommandPanel.sections(hits: [], query: "date", picksList: false, selectedCount: 1, unavailable: [.changeDate],
                               lists: lists, currentListIDs: []).isEmpty, "and words that name its date find nothing to do")
+// MARK: - Ask Openlist, in ⌘K (in place of the composer)
+
+check(NXAsk.offer("what's due this week?", available: true) == .first, "a question is offered first")
+check(NXAsk.offer("Do I have anything tonight", available: true) == .first, "an opening that asks is a question too")
+check(NXAsk.offer("Buy milk", available: true) == .last, "anything else typed can be asked too, last")
+check(NXAsk.offer("what's due this week?", available: false) == nil, "without Apple Intelligence, nothing is offered")
+check(NXAsk.offer("   ", available: true) == nil, "nor with nothing typed")
+let question = NXCommandPanel.sections(hits: [hit("What's due at the bank", "circle")], query: "what's due this week?",
+                                       picksList: false, selectedCount: 1, lists: lists, currentListIDs: [], asks: true)
+check(question.first?.title == "Openlist" && question.first?.items == [.ask("what's due this week?")],
+      "⌘K offers Ask Openlist first for a question, above what it found")
+let words = NXCommandPanel.sections(hits: [hit("Buy milk", "circle")], query: "milk", picksList: false, selectedCount: 1,
+                                    lists: lists, currentListIDs: [], asks: true)
+check(words.first?.title == "Tasks" && words.last?.items == [.ask("milk")], "and last for other words, after the task commands")
+check(!NXCommandPanel.sections(hits: [], query: "what's due?", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [],
+                               asks: false).contains { $0.title == "Openlist" }, "without Apple Intelligence ⌘K doesn't offer it")
+check(NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: lists, currentListIDs: [], asks: true).isEmpty,
+      "nor with nothing typed")
+check(NXCommandPanel.spoken(.ask("what's due?")) == "Ask Openlist: what's due?", "VoiceOver hears what it asks")
+
+let ask = workbench.ask
+ask.answerer = { question, _ in
+    try? await Task.sleep(for: .milliseconds(150))
+    return "Answered: \(question)"
+}
+ask.ask("what's due?", tasks: [])
+check(ask.isShown && ask.asked?.answer == nil, "the panel shows the wait at once")
+spin(0.4)
+check(ask.asked?.answer == "Answered: what's due?", "then the answer")
+ask.ask("what's late?", tasks: [])
+ask.dismiss()
+spin(0.4)
+check(!ask.isShown, "Esc, typing on or closing ⌘K cancels the question, and its answer never lands")
+ask.ask("first?", tasks: [])
+ask.ask("second?", tasks: [])
+spin(0.4)
+check(ask.asked?.question == "second?" && ask.asked?.answer == "Answered: second?", "a new question replaces the last")
+ask.answerer = { _, _ in nil }
+ask.ask("unanswerable?", tasks: [])
+spin(0.1)
+check(ask.asked?.failed == true && ask.asked?.answer?.isEmpty == false, "no answer says so, quietly")
+ask.dismiss()
+let askable = NXAsk.askable(library())
+check(askable.contains { $0.title == boiler.displayTitle && $0.list == "Inbox" }, "the model reads a copy of the open tasks and their lists")
+
 let moveTo = NXCommandPanel.sections(hits: [], query: "", picksList: true, selectedCount: 1, lists: lists, currentListIDs: [home.id])
 check(moveTo.first?.items == [.moveTo(work.id, "Work"), .moveTo(inbox.id, "Inbox")], "Move to list… leaves out the list it's in")
 let movedToWork = NXCommandPanel.sections(hits: [], query: "wo", picksList: true, selectedCount: 1, lists: lists, currentListIDs: [home.id])

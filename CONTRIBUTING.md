@@ -123,7 +123,10 @@ disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
 variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calendar`,
 `tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
 `task:<title>`, `details` (MacTask's list with its task's details card open;
-`details:closed` with the card closed), `search:<query>`, `actions`, `new-task:<text>`, `quick-add`,
+`details:closed` with the card closed), `search:<query>`, `actions`,
+`new-task:[<row title>|]<typed>` for Today's new-task row under that row (at
+the top with none) with the words typed into it, "↵" or "⇧↵" at the end
+adding, `quick-add`,
 `today-schedule`, `date:<task title>[|<typed>]` for the date panel open on a
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
 the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
@@ -146,7 +149,12 @@ motion, `OpenlistReviewScript` plays steps into the same review copy, such as
 details card, `key space`, `zoom <hour height>`
 for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
 over the Calendar (`drop off` ends it), `voice stop|add|esc|undo|window`, `voice hover <row>`
-and `voice drop <row>` for the voice card, or `pane <name>` for a Settings pane
+and `voice drop <row>` for the voice card, `pane <name>` for a Settings pane,
+`new [<row title>|]<typed>` for the page's new-task row typed into, `row
+<typed>` for more typed into it, `paste <line>/<line>` for lines pasted into
+it, `pastetext <line>/<line>` for lines pasted into the field being
+written as Edit ▸ Paste does, or `newtask date|deadline|say` for the open
+row's date panel or its Say it instead
 (`openlist/Services/ReviewScript.swift`). Both apps
 open on the same library and moment: the Mac's review sample
 (`openlist/Services/SampleData.swift`) is the iPhone fixture's

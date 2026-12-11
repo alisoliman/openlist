@@ -1027,105 +1027,9 @@ extension Workbench {
 
     // MARK: Capture
 
-    // Reading and saving the draft (`captureParse`, `capturePreview`,
-    // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, shared with the
-    // Quick Add panel.
-
-    /// Today's composer: what's typed, read as capture reads it, added for
-    /// today to the Inbox, with capture's Undo, tray and fresh row.
-    @discardableResult
-    func addFromComposer(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !captureOpen else { return false }
-        captureText = trimmed
-        captureListID = store.inboxList()?.id
-        captureForToday = true
-        captureLabelID = nil
-        spokenTasks = []
-        captureNote = ""
-        captureAssist = CaptureAssist()
-        let added = createFromCapture(keepOpen: true) != nil
-        // The capture card that would say why is closed: the window's notices say it.
-        if let notice = captureNotice {
-            captureNotice = nil
-            reportFailure(notice.text)
-        }
-        return added
-    }
-
-    /// File ▸ New Task… and N: on Today the composer takes the keyboard;
-    /// elsewhere capture opens.
-    func newTask() {
-        if navigator.route == .today, !captureOpen {
-            composerFocusRequest += 1
-        } else if case .list = navigator.route, document != nil, !captureOpen {
-            // A list's composer line, at the end of its document.
-            composerFocusRequest += 1
-        } else {
-            openCapture()
-        }
-    }
-
-    @discardableResult
-    func createFromCapture(keepOpen: Bool) -> Block? {
-        completeCapture(addCapture(), keepOpen: keepOpen)
-    }
-
-    @discardableResult
-    func completeCapture(_ outcome: NXCaptureOutcome, keepOpen: Bool) -> Block? {
-        // The task goes at the end of its list's document, where the add row
-        // sits, wherever it was captured from, as the design's does. A folded
-        // heading it goes under opens, and folds again on Undo.
-        let block: Block, opened: [UUID]
-        switch outcome {
-        case .untitled:
-            return nil
-        case let .failed(notice):
-            // On the card, as Quick Add's says it: the tray would pass dimmed
-            // under the capture's backdrop.
-            captureNotice = notice
-            AccessibilityNotification.Announcement(notice.text).post()
-            return nil
-        case let .saved(saved, headings):
-            block = saved
-            opened = headings
-        case let .savedSeveral(blocks, headings, failure):
-            didAddSpoken(blocks, opened: headings)
-            onScheduleReminders?(blocks.map(\.id))
-            if let failure {
-                captureNotice = failure
-                AccessibilityNotification.Announcement(failure.text).post()
-            } else if !keepOpen, !hasCaptureDraft {
-                closeCapture()
-            }
-            return blocks.last
-        }
-        captureNotice = nil
-        onScheduleReminders?([block.id])
-        let list = store.list(id: block.listID)
-        let here: Bool = {
-            switch navigator.route {
-            case .inbox: list?.isSystemInbox == true
-            case let .list(id): id == block.listID
-            case .today: block.isDueOnOrBeforeToday || isPlanned(block)
-            case let .label(id): block.labelIDs.contains(id)
-            case .tasks: true
-            default: false
-            }
-        }()
-        let name = list?.displayTitle ?? "Inbox"
-        registerCreationUndo("Added to \(name)", taskID: block.id, opened: opened)
-        snap("Added to \(name)", icon: "plus.circle", tone: .accent, ids: [block.id],
-             destination: here || list == nil ? nil : TrayDestination(label: "Show", route: route(for: list!)))
-        flash(\.fresh, [block.id], for: 1200)
-        pulse(list: block.listID)
-        // The document on show lets go of the rows it drew without the task.
-        if navigator.documentListID == block.listID, document?.document.listID == block.listID {
-            document?.unfold(toShow: block.id)
-        }
-        if keepOpen { clearCaptureText() } else { closeCapture() }
-        return block
-    }
+    // Reading and saving a capture draft (`captureParse`, `capturePreview`,
+    // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, the Quick Add
+    // panel's; new tasks in the window are the new-task row's (`NextNewTask`).
 
     /// A task Quick Add saved, over this window or another app, taken in as
     /// the window's own capture is: a window Undo entry that takes it back and
@@ -1151,7 +1055,7 @@ extension Workbench {
         registerCreationUndo(label, taskIDs: [id], opened: headings)
     }
 
-    private func registerCreationUndo(_ label: String, taskIDs ids: [UUID], opened headings: [UUID], using manager: UndoManager? = nil) {
+    func registerCreationUndo(_ label: String, taskIDs ids: [UUID], opened headings: [UUID], using manager: UndoManager? = nil) {
         let taken = CreationUndo()
         let fold: @MainActor (Store, Bool) -> Void = { store, folded in
             for heading in headings.compactMap({ store.block(id: $0) }) where BlockTree.sectionLevel(of: heading.kind) != nil {
@@ -1195,61 +1099,6 @@ extension Workbench {
         snap(label, icon: "plus.circle", tone: .accent, ids: blocks.map(\.id), undoable: undoable, showsTray: showsTray, using: target)
         flash(\.fresh, blocks.map(\.id), for: 1200)
         for listID in lists { pulse(list: listID) }
-    }
-
-    /// Opens capture for the current screen. `forToday: true` makes an undated
-    /// task due today; otherwise Today and the New tasks setting decide. On a
-    /// label screen the task gets that label. Nothing opens it again over its
-    /// own draft, as in the design, whose keys stand down while it's open:
-    /// File ▸ New Task… (⌘N) there keeps the text and destination typed.
-    /// It aims at the list on show, or the one asked for, only while that
-    /// list takes tasks, as Quick Add's does: on an archived list's page, or
-    /// one left in Trash, it aims at Inbox, so a chip is always lit.
-    func openCapture(listID: UUID? = nil, forToday: Bool? = nil) {
-        guard !captureOpen else { return }
-        if gPressedAt != nil { endGoChord() }
-        let routeListID: UUID? = if case let .list(id) = navigator.route { id } else { nil }
-        // A draft a click away put aside comes back on the page it was
-        // written on, all selected, so typing replaces it, and aimed where it
-        // was, as Quick Add resumes its own. Anywhere else capture starts
-        // afresh, aimed at the page it opens on.
-        let stash = stashedCapture.flatMap { stash in
-            Date.now.timeIntervalSince(stash.at) < QuickCapturePanel.keptDraftLifetime && stash.route == navigator.route
-                && (listID == nil || listID == stash.listID) ? stash : nil
-        }
-        stashedCapture = nil
-        let chosen = store.list(id: listID ?? stash?.listID ?? routeListID).flatMap { $0.isEffectivelyArchived ? nil : $0 }
-        captureListID = chosen?.id ?? store.inboxList()?.id
-        captureNotice = nil
-        captureForToday = forToday == true || (stash?.forToday
-            ?? (navigator.route == .today || settings.defaultDestination == .today))
-        if let stash { captureLabelID = stash.labelID }
-        else if case let .label(id) = navigator.route { captureLabelID = id } else { captureLabelID = nil }
-        captureText = stash?.text ?? ""
-        spokenTasks = stash?.spokenTasks ?? []
-        captureNote = stash?.note ?? ""
-        // The title has the keyboard again, whatever had it when it was put aside.
-        captureAssist = stash?.assist ?? CaptureAssist()
-        captureAssist.focusesNote = false
-        navigator.isCommandPaletteOpen = false
-        navigator.isSearchOpen = false
-        withAnimation(style.ease(260)) { captureOpen = true }
-    }
-
-    /// Closes capture. A saved task is done with the draft; Escape, a click
-    /// away, or search or the palette taking its place, `keepsDraft` for the
-    /// next capture on this page for a few minutes, as Quick Add keeps its
-    /// own, rows pasted included.
-    func closeCapture(keepsDraft: Bool = false) {
-        stashedCapture = keepsDraft && hasCaptureDraft
-            ? StashedCapture(text: captureText, listID: captureListID, forToday: captureForToday, labelID: captureLabelID,
-                             route: navigator.route, at: .now, spokenTasks: spokenTasks, note: captureNote,
-                             assist: captureAssist)
-            : nil
-        captureOpen = false
-        clearCaptureText()
-        captureNotice = nil
-        spokenTasks = []
     }
 
     // MARK: Inbox triage

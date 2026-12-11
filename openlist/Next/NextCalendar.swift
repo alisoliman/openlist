@@ -41,9 +41,11 @@ struct NextCalendarScreen: View {
                     .padding(.top, NXShellMetrics.pageTop + NXCalendarHeader.offset)
                     .padding(.leading, NXShellMetrics.pageSide)
                     .padding(.trailing, 28)
-                    .padding(.bottom, 20 + NXShellMetrics.inset)
+                    // The week clears the hint line at the page's foot.
+                    .padding(.bottom, NXNewTaskHints.height + 12)
                 }
                 .modifier(NXPageEntrance())
+                .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: 28)
                 // A task's details card takes the rail's side of the page
                 // while it’s open; the rail slides back as it closes.
                 if railShown, workbench.inspectedTaskID == nil {
@@ -183,6 +185,8 @@ private struct NXCalendarHeader: View {
                 step(1)
             }
             .animation(NXMotion.state(workbench.style), value: showsToday)
+            // New task (⌘N), for the day in view; its row opens in the rail.
+            NXNewTaskButton()
         }
         .padding(.bottom, Self.offset)
     }
@@ -868,6 +872,8 @@ private struct NXCalendarRail: View {
             }
             ScrollView {
                 LazyVStack(spacing: 6) {
+                    // The new-task row, for the day in view, ahead of what waits.
+                    NXNewTaskSlot(compact: true)
                     ForEach(tasks) { task in
                         NXUnplannedRow(task: task, planning: $planning)
                             .transition(NXMotion.row(style))
@@ -883,6 +889,7 @@ private struct NXCalendarRail: View {
                 }
                 .padding(.bottom, 8)
                 .animation(NXMotion.state(style), value: tasks.map(\.id))
+                .nxPartsForNewTask(env.workbench, style: style)
             }
             // Each of Plan's rows goes as its block comes in, 140 ms apart,
             // or all in one fade with Reduce Motion. A new queue, or none,

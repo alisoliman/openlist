@@ -237,8 +237,11 @@ struct CaptureParse {
     /// `lists` are those an `@` token can name, by the names they show.
     /// `literals` are tokens, as typed, to read as plain words wherever they
     /// appear (`literal(_:)`): the writer's way out of a word read wrongly.
+    /// With `labels`, the names of the labels there are, a `#word` naming no
+    /// label but one of `lists` names that list, as MacNewTask's `#home`
+    /// does; without them every `#word` is a label.
     init(_ text: String, parsesDates: Bool = true, reference: Date = .now,
-         lists: [(id: UUID, name: String)] = [], literals: Set<String> = []) {
+         lists: [(id: UUID, name: String)] = [], labels: [String]? = nil, literals: Set<String> = []) {
         self.text = text
         var marks: [Mark] = []
         for (kind, regex) in Self.patterns {
@@ -255,6 +258,13 @@ struct CaptureParse {
             marks.append(Mark(kind: .list, range: found.range, raw: String(text[found.range])))
             listID = found.id
             listName = found.name
+        } else if let labels, let index = marks.firstIndex(where: { mark in
+            mark.kind == .label && Self.listNamed(mark.raw, among: lists, unlessLabel: labels) != nil
+        }), let list = Self.listNamed(marks[index].raw, among: lists, unlessLabel: labels) {
+            // `#home`: the first `#word` that's no label's name but a list's.
+            marks[index].kind = .list
+            listID = list.id
+            listName = list.name
         }
         var schedule: ParsedSchedule?
         if parsesDates {
@@ -368,6 +378,23 @@ struct CaptureParse {
             }
         }
         return nil
+    }
+
+    /// The list a `#word` token names, when no label goes by that word: a
+    /// list's name, ignoring case and accents, its spaces written as the
+    /// word's `-` or `_` ("#side-projects").
+    private static func listNamed(_ raw: String, among lists: [(id: UUID, name: String)],
+                                  unlessLabel labels: [String]) -> (id: UUID, name: String)? {
+        func fold(_ text: String) -> String {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        }
+        let word = fold(String(raw.dropFirst()))
+        guard !word.isEmpty, !labels.contains(where: { fold($0) == word }) else { return nil }
+        return lists.first { list in
+            let name = fold(list.name.trimmingCharacters(in: .whitespaces))
+            return name == word || name.replacingOccurrences(of: " ", with: "-") == word
+                || name.replacingOccurrences(of: " ", with: "_") == word
+        }
     }
 
     func first(_ kind: Kind) -> Mark? { marks.first { $0.kind == kind } }

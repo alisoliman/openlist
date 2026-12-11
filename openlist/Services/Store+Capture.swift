@@ -34,13 +34,25 @@ struct CaptureSnapshot {
     var source: TaskSource?
 }
 
+/// Where in its list's document a capture without a heading goes.
+enum CaptureSpot: Equatable {
+    /// At the end, where capture always adds.
+    case end
+    /// The document's first line, as a new task opened at the top of a page.
+    case start
+    /// Straight after this line and what's under it, at its level, as a new
+    /// task opened under a row; at the end when that line isn't in the list.
+    case after(UUID)
+}
+
 extension Store {
     /// Save a capture atomically. Failure rolls back only this capture;
     /// existing editor changes are flushed before starting the transaction.
     /// A heading places the task after its own rows, before any subheading.
-    /// Without a heading, capture appends to the document and opens its end.
+    /// Without a heading, capture goes where `spot` says: by default it
+    /// appends to the document and opens its end.
     func saveCapture(_ snapshot: CaptureSnapshot, destinationID: UUID?, selectedForDay: Date? = nil,
-                     headingID: UUID? = nil, calendar: Calendar = .current) throws -> Block {
+                     headingID: UUID? = nil, spot: CaptureSpot = .end, calendar: Calendar = .current) throws -> Block {
         guard !snapshot.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw CaptureError.emptyTitle
         }
@@ -68,6 +80,13 @@ extension Store {
                 let anchor = directRows.last(where: { $0.parentID == nil }) ?? heading
                 block = insertBlock(kind: .task, after: anchor)
                 folded = heading.isCollapsed ? [heading] : []
+            } else if case let .after(id) = spot, let anchor = self.block(id: id), anchor.listID == destination.id,
+                      anchor.trashID == nil {
+                folded = []
+                block = insertBlock(kind: .task, after: anchor)
+            } else if spot == .start, let first = children(of: nil, listID: destination.id).first {
+                folded = []
+                block = insertBlock(kind: .task, before: first)
             } else {
                 folded = foldedSections(atEndOf: destination.id)
                 block = appendBlock(kind: .task, to: DocumentContext(listID: destination.id))

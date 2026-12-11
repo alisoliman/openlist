@@ -167,9 +167,8 @@ final class NextKeyHandler {
             navigator.isCommandPaletteOpen = false
             return true
         }
-        // ⌘F, Search's key before ⌘K took it, still finds, except over
-        // capture, whose draft Search would drop.
-        if flags == .command && chars == "f" && !workbench.captureOpen && !isEditingText {
+        // ⌘F, Search's key before ⌘K took it, still finds.
+        if flags == .command && chars == "f" && !isEditingText {
             navigator.isCommandPaletteOpen = false
             navigator.isSearchOpen = true
             return true
@@ -179,7 +178,7 @@ final class NextKeyHandler {
         // and Esc lets it go before it closes anything else.
         if workbench.gPressedAt != nil {
             if !(flags.isEmpty || flags == .shift) || isEditingText
-                || workbench.captureOpen || navigator.isCommandPaletteOpen || navigator.isSearchOpen {
+                || navigator.isCommandPaletteOpen || navigator.isSearchOpen {
                 workbench.endGoChord()
             } else if key == Key.escape {
                 let pending = workbench.awaitsGoKey
@@ -189,82 +188,12 @@ final class NextKeyHandler {
         }
 
         // The Settings window, wherever focus is and over search or the
-        // palette. An open capture keeps its draft, as the design's keys
-        // stand down while it's open.
+        // palette.
         if flags == .command && chars == "," {
-            guard !workbench.captureOpen else { return true }
             overlays.willNavigate()
             if workbench.tasksQueryFocused { blurQuery(window) }
             workbench.go(.settings)
             return true
-        }
-
-        if workbench.captureOpen {
-            guard !isComposing else { return false }
-            // Edit ▸ Search would close capture and drop the draft. Only ⌘K,
-            // whose palette replaces capture in the design too, gets past it.
-            if flags == .command && chars == "f" { return true }
-            // ⌥⌘R says the tasks instead: the voice card takes the card's place.
-            if flags == [.command, .option] && chars == "r" {
-                workbench.closeCapture(keepsDraft: true)
-                env.presentVoiceCapture()
-                return true
-            }
-            // The card's Return, Tab and Escape are its field's, as the
-            // design binds them to its input: a name being written in the
-            // sidebar beside it keeps its own.
-            if isEditingText && overlays.editsSidebarField() { return false }
-            // ⌘V with more than one line copied: a task a line, as rows to
-            // add together; ⇧⌘V pastes them into the field as one line.
-            if chars == "v", flags == .command || flags == [.command, .shift],
-               !workbench.captureAssist.focusesNote, let pasted = NSPasteboard.general.string(forType: .string),
-               CaptureLines.tasks(in: pasted) != nil {
-                if flags == .command {
-                    workbench.takePasted(pasted)
-                } else {
-                    (responder as? NSTextView)?.insertText(Self.oneLine(pasted), replacementRange: (responder as? NSTextView)?.selectedRange() ?? NSRange(location: NSNotFound, length: 0))
-                }
-                return true
-            }
-            // ⌥↩ opens the note line, and goes between it and the title.
-            if isEnter && flags == .option && workbench.spokenTasks.isEmpty {
-                workbench.captureAssist.writesNote = true
-                workbench.captureAssist.focusesNote.toggle()
-                return true
-            }
-            // The token being typed has its suggestions: ↑ and ↓ move through
-            // them, Tab and Return take one, and Escape puts them away.
-            if workbench.spokenTasks.isEmpty, !workbench.captureAssist.focusesNote,
-               flags.isEmpty || flags == .shift, let completion = workbench.captureCompletion() {
-                switch key {
-                case Key.up, Key.down:
-                    workbench.moveCompletion(by: key == Key.down ? 1 : -1, in: completion)
-                    return true
-                case Key.tab, Key.enter, Key.keypadEnter:
-                    if let option = workbench.highlightedOption(in: completion) { workbench.complete(with: option, in: completion) }
-                    return true
-                case Key.escape:
-                    workbench.dismissCompletion()
-                    return true
-                default:
-                    break
-                }
-            }
-            if isEnter && !flags.contains(.command) {
-                _ = workbench.createFromCapture(keepOpen: flags.contains(.shift))
-                return true
-            }
-            if key == Key.tab {
-                workbench.cycleCaptureDestination(by: flags.contains(.shift) ? -1 : 1, among: library.lists.map(\.id))
-                return true
-            }
-            // Escape closes the card, its draft and the rows pasted put aside
-            // for the next capture on this page, as a click away puts them.
-            if key == Key.escape {
-                workbench.closeCapture(keepsDraft: true)
-                return true
-            }
-            return false
         }
 
         if navigator.isCommandPaletteOpen {
@@ -276,6 +205,15 @@ final class NextKeyHandler {
 
         if navigator.isSearchOpen {
             guard !isComposing else { return false }
+            // Openlist's answer under the field: Esc puts it away first, and
+            // Return, with the results gone, waits for something typed.
+            if workbench.ask.isShown {
+                if key == Key.escape && flags.isEmpty {
+                    workbench.ask.dismiss()
+                    return true
+                }
+                if isEnter { return true }
+            }
             // Return before the results are in opens the first once they are.
             if isEnter, !workbench.commandPicksList, NXSearch.waitsForAnswer(overlays.search, workbench: workbench) {
                 overlays.pendingSearchOpen = NXSearch.options(workbench)
@@ -320,16 +258,12 @@ final class NextKeyHandler {
         // edit has changed more than its text, Undo takes the whole edit back.
         if flags == .command, chars == "z", isEditingText { workbench.document?.prepareForUndo() }
 
-        // Esc puts Today's answer card away wherever the keyboard is, once
-        // nothing above Today (the date panel, capture or search), a G chord or an input method has a use for it, and no field
-        // is being edited. Its own selected text is read-only, so it counts
-        // as not editing; the composer's field dismisses it itself.
-        if key == Key.escape, flags.isEmpty, !isComposing, workbench.composerAsk.isShown,
-           navigator.route == .today || { if case .list = navigator.route { true } else { false } }(), workbench.datePanel == nil, !workbench.captureOpen,
-           !navigator.isSearchOpen, !navigator.isCommandPaletteOpen,
-           !isEditingText || (responder as? NSTextView)?.isEditable == false {
-            workbench.composerAsk.dismiss()
-            return true
+        // The new-task row's title or note (MacNewTask): ↵ adds and opens
+        // the next row, ⇧↵ adds and opens the task, esc closes it, ⌘↓ and
+        // ⌘↑ go to the note and back, and lines pasted add a task each.
+        if isEditingText, !isComposing, workbench.shownNewTask != nil, let field = workbench.newTaskDraft.field,
+           let handled = handleNewTask(event, field: field, key: key, flags: flags, chars: chars, responder: responder) {
+            return handled
         }
 
         // Every other text field and the document editor keep their keys.
@@ -412,6 +346,16 @@ final class NextKeyHandler {
         }
         // Nothing else reaches the rows behind it.
         return true
+    }
+
+    /// Whether VoiceOver and Full Keyboard Access's focus is on a control
+    /// Space presses: a button, checkbox, pop-up or menu button, radio
+    /// button or disclosure.
+    static func focusesControl() -> Bool {
+        guard let element = NSApp.accessibilityFocusedUIElement as? NSAccessibilityProtocol else { return false }
+        let pressed: Set<NSAccessibility.Role> = [.button, .checkBox, .popUpButton, .menuButton, .radioButton,
+                                                  .disclosureTriangle]
+        return pressed.contains(element.accessibilityRole() ?? .unknown)
     }
 
     /// Lines pasted as one: each line's words, a space between.
@@ -516,10 +460,10 @@ final class NextKeyHandler {
     }
 
     /// A mouse's back and forward buttons step through the history, as ⌘[
-    /// and ⌘] do, and stand down where those do: over capture or a sheet.
+    /// and ⌘] do, and stand down where those do: under a sheet.
     private func stepHistory(for event: NSEvent) -> Bool {
         guard event.buttonNumber == 3 || event.buttonNumber == 4, let window = view?.window, event.window === window,
-              window.attachedSheet == nil, NSApp.modalWindow == nil, !env.workbench.captureOpen else { return false }
+              window.attachedSheet == nil, NSApp.modalWindow == nil else { return false }
         if event.buttonNumber == 3 {
             if env.navigator.canGoBack { env.navigator.goBack() }
         } else if env.navigator.canGoForward {
@@ -600,20 +544,22 @@ final class NextKeyHandler {
             workbench.document?.indent(workbench.targetIDs, outdent: shift)
             return true
         case Key.space:
-            // The focused task's details, beside the screen, show or hide, as
-            // Quick Look does. The page covers the rows, so Space waits for
-            // it to go back. With no row, Space does nothing, unless Full
-            // Keyboard Access has it press the control that has focus.
-            if let id = workbench.focusID, env.store.block(id: id)?.isTask == true {
-                // On a list page the task opens into its card (MacList).
-                if let document = workbench.document, document.shows(id) { workbench.toggleExpanded(id) }
-                else { workbench.toggleDetails(id) }
+            // A control Full Keyboard Access has focused takes Space itself.
+            if NSApp.isFullKeyboardAccessEnabled, Self.focusesControl() { return false }
+            // A new-task row where you are (MacNewTask): under the focused
+            // row, or at the top of the page; never a second while one is
+            // open, whose buttons keep the keyboard. A page with no tasks to
+            // add among leaves Space to nothing.
+            if !shift, workbench.shownNewTask == nil, workbench.newTaskPlace() != nil {
+                workbench.newTask()
                 return true
             }
             return !NSApp.isFullKeyboardAccessEnabled
         case Key.escape:
-            // A list page's open card closes first.
-            if workbench.expandedTaskID != nil {
+            // The new-task row closes first, then a list page's open card.
+            if workbench.shownNewTask != nil {
+                workbench.closeNewTask()
+            } else if workbench.expandedTaskID != nil {
                 withAnimation(NXMotion.state(workbench.style)) { workbench.expandedTaskID = nil }
             }
             // The details card closes.
@@ -774,6 +720,42 @@ final class NextKeyHandler {
             if others.indices.contains(digit - 1) {
                 workbench.fileCapture(open.id, into: others[digit - 1].id, when: nil, library: library)
             }
+            return true
+        }
+        return nil
+    }
+
+    /// A key in the new-task row's fields, or nil to let the field have it.
+    private func handleNewTask(_ event: NSEvent, field: NXNewTaskDraft.Field, key: UInt16, flags: NSEvent.ModifierFlags,
+                               chars: String, responder: NSResponder?) -> Bool? {
+        let workbench = env.workbench
+        let draft = workbench.newTaskDraft
+        switch key {
+        case Key.enter, Key.keypadEnter:
+            // ⌥↩ is the note's own new line.
+            guard flags.isEmpty || flags == .shift else { return nil }
+            workbench.addNewTask(then: flags == .shift ? .details : .another)
+            return true
+        case Key.escape where flags.isEmpty:
+            workbench.closeNewTask()
+            return true
+        case Key.down where flags == .command, Key.up where flags == .command:
+            // ⌘↓ opens the note line and goes to it; ⌘↑ back to the title.
+            let toNote = key == Key.down
+            guard toNote != (field == .note) else { return true }
+            withAnimation(NXMotion.state(workbench.style)) { draft.captureAssist.writesNote = true }
+            draft.focusesNote = toNote
+            draft.focusRequest += 1
+            return true
+        default:
+            break
+        }
+        // ⇧⌘V pastes lines into the title as one, as Quick capture's. Any
+        // other paste, drop or ⌥↩ is the title's own field editor's to read
+        // (`NXNewTaskTitleEditor`): lines add a task each.
+        if chars == "v", flags == [.command, .shift], field == .title, let editor = responder as? NSTextView,
+           let pasted = NSPasteboard.general.string(forType: .string), CaptureLines.tasks(in: pasted) != nil {
+            editor.insertText(Self.oneLine(pasted), replacementRange: editor.selectedRange())
             return true
         }
         return nil

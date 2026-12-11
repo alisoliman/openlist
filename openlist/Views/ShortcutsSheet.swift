@@ -29,7 +29,7 @@ struct ShortcutsSheet: View {
     /// document's line keys (OutlineEditor), and the menus.
     private var groups: [Group] { [
         Group(title: "Everywhere", shortcuts: [
-            Shortcut(keys: "N", action: "New task"),
+            Shortcut(keys: "Space  ⌘N  N", action: "New task: a row where you are, or Quick add where there's none"),
             Shortcut(keys: "⌘K  /  ⌘F", action: "Search"),
             Shortcut(keys: "⇥", action: "In search, go to Include completed and back"),
             Shortcut(keys: "G then I T C A L H", action: "Go to Inbox, Today, Calendar, Tasks, Lists, Activity"),
@@ -59,7 +59,6 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "S  ⇧S", action: "In the Inbox, snooze until tomorrow, next week"),
             Shortcut(keys: "D", action: "Change the date: type, or 1–7 for the next days, arrows and ↩, ⌫ clears, D or Esc closes"),
             Shortcut(keys: "⌫", action: "Move to Trash"),
-            Shortcut(keys: "Space", action: "Open or close the task's card, in a list"),
             Shortcut(keys: "⇥  ⇧⇥", action: "Nest or lift the rows, in a list"),
             Shortcut(keys: "←  →", action: "Fold or unfold a task's subtasks, in a list"),
             Shortcut(keys: "Esc", action: "Collapse or close details, clear selection or focus, leave Settings"),
@@ -77,8 +76,29 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "Space", action: "In Focus, pause or go on"),
             Shortcut(keys: "Esc", action: "Shrink Focus to the menu bar"),
         ]),
-        Group(title: "Capture", shortcuts: [
-            Shortcut(keys: "N  ⌘N", action: "New task"),
+        Group(title: "New task row", shortcuts: [
+            Shortcut(keys: "Space  ⌘N  +", action: "Open a row under the focused row, or at the top"),
+            Shortcut(keys: "↩", action: "Add, and open the next row"),
+            Shortcut(keys: "⇧↩", action: "Add, and open the task"),
+            Shortcut(keys: "⌘↓  ⌘↑", action: "Write a note, and back to the title"),
+            Shortcut(keys: "⌘V", action: "Paste lines as a task each"),
+            Shortcut(keys: "⇧⌘V", action: "Paste lines as one"),
+            Shortcut(keys: "Esc", action: "Close the row; what's written waits for the next"),
+            Shortcut(keys: "friday 6pm", action: "Day and time", readsDates: true),
+            Shortcut(keys: "every monday", action: "Repeat", readsDates: true),
+            Shortcut(keys: "#word", action: "A label of that name, else the list of that name"),
+            Shortcut(keys: "@list", action: "Add to a list"),
+            Shortcut(keys: "!", action: "Flag"),
+            Shortcut(keys: "~15m", action: "Estimate"),
+        ]),
+        Group(title: "Today and lists, from the menus", shortcuts: [
+            Shortcut(keys: "View menu", action: "Group Today by list, show only flagged, show done today"),
+            Shortcut(keys: "Task menu", action: "Fit Today into Calendar, move late tasks to today"),
+            Shortcut(keys: "List menu", action: "Share, sort, completed tasks, icon & colour, description, cover"),
+        ]),
+        // Quick add's card and the window's voice capture read the same words
+        // as the new task row.
+        Group(title: "Quick add and voice", shortcuts: [
             Shortcut(keys: "↩", action: "Add"),
             Shortcut(keys: "⇧↩", action: "Add another"),
             Shortcut(keys: "⇥ ⇧⇥", action: "Change destination"),
@@ -93,12 +113,6 @@ struct ShortcutsSheet: View {
                      action: "Say tasks from anywhere (opt-in in Settings)"),
             Shortcut(keys: "Hold fn", action: "Say tasks from anywhere, until let go (opt-in in Settings)"),
             Shortcut(keys: "↩  Esc", action: "On the voice card, add every task, or discard them"),
-            Shortcut(keys: "friday 6pm", action: "Due date and time", readsDates: true),
-            Shortcut(keys: "every monday", action: "Repeat", readsDates: true),
-            Shortcut(keys: "#label", action: "Attach a label"),
-            Shortcut(keys: "@list", action: "Add to a list"),
-            Shortcut(keys: "!high", action: "Priority"),
-            Shortcut(keys: "~15m", action: "Estimate"),
         ]),
         // Only the design's prefixes turn a line as it's typed, and a line
         // keeps its text as typed: dates and labels are read in capture.
@@ -134,7 +148,7 @@ struct ShortcutsSheet: View {
         Group(title: "Task menu", shortcuts: [
             Shortcut(keys: "⌘D", action: "Mark as done, or reopen"),
             Shortcut(keys: "⌘↩", action: "Open details"),
-            Shortcut(keys: "⇧⌘↩", action: "Expand details to the whole window, or collapse them"),
+            Shortcut(keys: "⇧⌘↩", action: "Open the task in a window of its own"),
             Shortcut(keys: "⇧⌘T  ⇧⌘M", action: "Due today, tomorrow"),
             Shortcut(keys: "⇧⌘D", action: "Add due date"),
             Shortcut(keys: "⌥⇧⌘D", action: "Clear due date"),
