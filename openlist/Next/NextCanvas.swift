@@ -96,15 +96,20 @@ struct NXProgressRing: View {
     var size: CGFloat = 16
 
     var body: some View {
-        // The design's ring: r 6 of 16 with a 2pt stroke, and a pie of r 3.
-        let scale = size / 16
+        // The canvas's rule for every ring, the app icon's too (the iPhone's
+        // `OLProgressGlyph`): a 2pt stroke (8% of larger rings) inset by its
+        // width, round a pie a stroke and a point inside its centre line.
+        // At 16: r 6 round a pie of r 3; at 34, the list page's, r 14.3 round 10.6.
+        let line: CGFloat = size <= 28 ? 2 : size * 0.08
+        let radius = size / 2 - line
+        let pie = max(0, radius - line - 1)
         ZStack {
             Circle()
-                .stroke(color, lineWidth: 2 * scale)
-                .frame(width: 12 * scale, height: 12 * scale)
+                .stroke(color, lineWidth: line)
+                .frame(width: radius * 2, height: radius * 2)
             NXPie(fraction: min(1, max(0, progress)))
                 .fill(color)
-                .frame(width: 6 * scale, height: 6 * scale)
+                .frame(width: pie * 2, height: pie * 2)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
