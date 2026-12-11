@@ -24,7 +24,7 @@ struct ListPageScreen: View {
     @State private var showsDone: Bool?
     @State private var renaming = false
     @State private var name = ""
-    @State private var namesChild = false
+    @State private var makesChild = false
     @State private var editsAppearance = false
     @State private var activeSection: UUID?
     @State private var sectionDrafts: [UUID: String] = [:]
@@ -161,13 +161,8 @@ struct ListPageScreen: View {
             Button("Rename") { if let list { env.actions.rename(list, to: name) } }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .alert("New list inside", isPresented: $namesChild) {
-            TextField("Name", text: $name)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") {
-                if let list, let child = env.actions.createList(named: name, under: list) { navigator.open(.list(child.id)) }
-            }
-            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .sheet(isPresented: $makesChild) {
+            if let list { NewListSheet(parent: list, lists: library.lists) { navigator.open(.list($0.id)) } }
         }
         .sheet(isPresented: $editsAppearance) {
             if let list { ListAppearanceSheet(list: list) }
@@ -175,7 +170,7 @@ struct ListPageScreen: View {
         // Somewhere else taking the screen takes its questions with it.
         .onChange(of: env.navigator.arrivals) {
             renaming = false
-            namesChild = false
+            makesChild = false
             editsAppearance = false
             activeSection = nil
         }
@@ -315,10 +310,7 @@ struct ListPageScreen: View {
             }
             .pickerStyle(.menu)
             if !list.isSystemInbox {
-                Button("New list inside", systemImage: "plus.square.on.square") {
-                    name = ""
-                    namesChild = true
-                }
+                Button("New list inside", systemImage: "plus.square.on.square") { makesChild = true }
                 Divider()
                 // Gone to Trash, its page goes back to where it came from.
                 ListMenuItems(list: list) { env.navigator.pop() }

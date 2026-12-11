@@ -509,14 +509,14 @@ final class PhoneActions {
 
     // MARK: Lists
 
-    /// A new list: "Created “Garden”" with Undo, which takes it back out
-    /// while nothing has been put in it. Each new list gets the next colour.
+    /// A new list in `accent` (New list's pick, `NewListSheet`): "Created
+    /// “Garden”" with Undo, which takes it back out while nothing has been
+    /// put in it. Without one, a list inside another wears its parent's
+    /// colour and any other New list's suggestion.
     @discardableResult
-    func createList(named title: String, under parent: TaskList? = nil) -> TaskList? {
+    func createList(named title: String, under parent: TaskList? = nil, accent: ListAccent? = nil) -> TaskList? {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
-        let accents: [ListAccent] = [.violet, .green, .amber, .blue, .pink, .teal, .orange, .indigo]
-        let count = store.allLists(includeArchived: true).count { !$0.isSystemInbox }
         let list: TaskList
         if let parent {
             guard let child = store.createChildList(in: parent) else {
@@ -525,9 +525,11 @@ final class PhoneActions {
                 return nil
             }
             store.rename(child, to: name)
+            if let accent, accent != child.accent { store.setAppearance(icon: nil, accent: accent, for: child) }
             list = child
         } else {
-            list = store.createList(title: name, icon: "📋", accent: accents[count % accents.count])
+            let colour = accent ?? NewListSheet.suggestedColour(besides: store.allLists(includeArchived: true))
+            list = store.createList(title: name, icon: "📋", accent: colour)
         }
         let id = list.id
         let changes = Self.makeUndoManager()
