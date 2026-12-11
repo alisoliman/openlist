@@ -677,7 +677,13 @@ let heardFriday = store.saveSpokenTasks([SpokenTask(snapshot: CaptureSnapshot(ti
                                         destinationID: spoken.listID, undatedDay: spoken.undatedDay(now: now))
 check(heardFriday.saved.first?.dueDate == friday && heardFriday.saved.last?.dueDate == monday,
       "the Calendar's day in view for what's said with no day; a day said wins")
-for block in heardTonight.saved + heardFriday.saved { store.context.delete(block) }
+var somedaySnapshot = CaptureSnapshot(title: "Read a book")
+somedaySnapshot.isSomeday = true
+let heardSomeday = store.saveSpokenTasks([SpokenTask(snapshot: somedaySnapshot)], destinationID: inbox.id,
+                                         undatedDay: day(0, from: now), undatedEvening: true)
+check(heardSomeday.saved.first.map { $0.dueDate == nil && $0.isSomeday && !$0.isEvening } == true,
+      "a task said for someday stays someday, whatever the row's day")
+for block in heardTonight.saved + heardFriday.saved + heardSomeday.saved { store.context.delete(block) }
 store.save()
 workbench.closeNewTask()
 

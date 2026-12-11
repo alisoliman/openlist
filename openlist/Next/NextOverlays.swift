@@ -549,13 +549,6 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
     /// Whether the note line shows: opened, or holding a note.
     private var writesNote: Bool { draft.captureAssist.writesNote || !draft.captureNote.isEmpty }
 
-    /// The note button and ⌥↩: opens the note line and gives it the
-    /// keyboard, or gives the keyboard back to the title.
-    private func toggleNote() {
-        draft.captureAssist.writesNote = true
-        draft.captureAssist.focusesNote.toggle()
-    }
-
     /// The tasks waiting as rows, pasted as lines, each with what it saves and where it goes when that
     /// isn't the lit destination, and a way to leave one out.
     private var heard: some View {

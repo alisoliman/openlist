@@ -561,7 +561,8 @@ extension Store {
             let named = task.listID.flatMap { list(id: $0) }.flatMap { $0.isEffectivelyArchived ? nil : $0 }
             let destination = named?.id ?? destinationID
             var snapshot = task.snapshot
-            if snapshot.date == nil, let undatedDay {
+            // A task said for someday stays there; the row's day is for the rest.
+            if snapshot.date == nil, !snapshot.isSomeday, let undatedDay {
                 snapshot.date = calendar.startOfDay(for: undatedDay)
                 snapshot.includesTime = false
                 snapshot.isEvening = undatedEvening
