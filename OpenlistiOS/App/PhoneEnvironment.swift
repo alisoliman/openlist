@@ -371,8 +371,7 @@ final class PhoneEnvironment {
     /// a copy from every device.
     static func mayReceiveFixture(_ store: Store, syncEnabled: Bool, reviewSession: String?, hasSeeded: Bool) -> Bool {
         guard !syncEnabled, reviewSession != nil, !hasSeeded else { return false }
-        return store.allLists(includeArchived: true, includeWaitingMeetings: true).allSatisfy(\.isSystemInbox)
-            && (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0
+        return isNewLibrary(store)
     }
 
     #if DEBUG

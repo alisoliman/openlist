@@ -30,7 +30,8 @@ struct PhoneWelcome: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                OLProgressGlyph(progress: Self.ringShare, drawsIn: true, line: 5)
+                // Under Reduce Motion it's there filled, rather than popping full.
+                OLProgressGlyph(progress: Self.ringShare, drawsIn: !style.reduceMotion, line: 5)
                     .foregroundStyle(OL.ink)
                     .frame(width: 120, height: 120)
                     .frame(maxWidth: .infinity)

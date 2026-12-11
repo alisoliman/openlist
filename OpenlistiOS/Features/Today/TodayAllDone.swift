@@ -25,13 +25,14 @@ struct TodayAllDone: View {
     var body: some View {
         let rises = fills && !style.reduceMotion
         VStack(spacing: 0) {
-            OLProgressGlyph(progress: 1, drawsIn: fills,
+            OLProgressGlyph(progress: 1, drawsIn: fills && !style.reduceMotion,
                             drawsFrom: doneCount > 0 ? Double(doneCount - 1) / Double(doneCount) : 0, line: 4)
                 .foregroundStyle(OL.ink)
                 .frame(width: 96, height: 96)
             VStack(spacing: 0) {
                 Text("All done")
                     .font(.title2.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
                     .tracking(-0.22)
                     .foregroundStyle(OL.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -39,6 +40,7 @@ struct TodayAllDone: View {
                 if let line = Self.tomorrowLine(tomorrowCount) {
                     Text(line)
                         .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(OL.muted)
                         .contentTransition(.numericText(value: Double(tomorrowCount)))
                         .padding(.top, 6)
@@ -55,6 +57,8 @@ struct TodayAllDone: View {
             .offset(y: shown || !rises ? 0 : 10)
         }
         .frame(maxWidth: .infinity)
+        // Clear of what's above and below it, when the words fill the page.
+        .padding(.vertical, 16)
         .padding(.horizontal, OLMetrics.contentInset)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("today.allDone")
@@ -71,8 +75,6 @@ struct TodayAllDone: View {
 
     /// Done today's fold under it, which the room it's centred in leaves out.
     static let foldRoom: CGFloat = 50
-    /// It never gets less than its own height and some air.
-    static let leastHeight: CGFloat = 300
 
     /// "Tomorrow has 4 tasks.", "Tomorrow has 1 task.", or no line.
     static func tomorrowLine(_ count: Int) -> String? {

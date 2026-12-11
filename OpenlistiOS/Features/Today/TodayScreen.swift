@@ -164,8 +164,10 @@ private struct TodayPage: View {
     @Environment(\.olStyle) private var style
     @State private var walk: [UUID] = []
     @State private var walkTotal = 0
-    /// Where All done starts on the page, which its room runs on from.
+    /// Where All done starts on the page, and how tall the page's view of
+    /// it is: its room runs from there to Done today at the foot.
     @State private var allDoneTop: CGFloat = 0
+    @State private var pageHeight: CGFloat = 0
 
     var body: some View {
         let navigator = env.navigator
@@ -292,9 +294,13 @@ private struct TodayPage: View {
                     navigator.openTimeline(on: calendar.date(byAdding: .day, value: 1, to: day))
                 }
                 // In the middle of the room left on the page, as drawn,
-                // Done today at its foot.
-                .containerRelativeFrame(.vertical, alignment: .center) { height, _ in
-                    max(TodayAllDone.leastHeight, height - allDoneTop - TodayAllDone.foldRoom)
+                // Done today at its foot; never less than its words need.
+                .frame(maxWidth: .infinity, minHeight: max(0, pageHeight - allDoneTop - TodayAllDone.foldRoom))
+                .background(alignment: .top) {
+                    Color.clear
+                        .containerRelativeFrame(.vertical)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { pageHeight = $0 }
+                        .accessibilityHidden(true)
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(OLScreenTitleMark.space)).minY } action: {
                     allDoneTop = $0
@@ -321,7 +327,9 @@ private struct TodayPage: View {
                         .padding(.top, saysClear ? 12 : runGap)
                 }
             }
-            if !run.tonight.isEmpty {
+            // Beside the iPad's sidebar, Tonight's done rows go into Done
+            // today with the rest once all is done.
+            if !run.tonight.isEmpty, !allDone {
                 OLQuietHeader("Tonight", symbol: "moon")
                     .padding(.top, 14)
                     .accessibilityIdentifier("today.tonight")

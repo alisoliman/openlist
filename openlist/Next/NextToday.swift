@@ -42,6 +42,9 @@ struct NXTodayModel {
     var late: [UUID] = []
 
     var rowIDs: [UUID] { (lines + tonight).map(\.id) }
+    /// Everything on the day done (PhoneAllDone): its rows fold away under
+    /// All done.
+    var isAllDone: Bool { progress.total > 0 && progress.done == progress.total }
 
     /// Today from the model (`TodayTasks`): every open task planned for
     /// today or an earlier day, selected for today, or with a deadline today
@@ -195,7 +198,8 @@ struct NXTodayView: View {
         let trailing = margin + max(0, pageWidth - NXShellMetrics.pageSide - margin - Self.measure)
         return HStack(spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                NXPageScroll(rowIDs: model.rowIDs) {
+                // All done, the rows are folded away and the keys leave them be.
+                NXPageScroll(rowIDs: model.isAllDone && workbench.shownNewTask == nil ? [] : model.rowIDs) {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         // The + (⌘N) on the title's line at the right (MacNewTask).
@@ -523,7 +527,7 @@ private struct NXTodayRuns: View {
         let atTop = card != nil && !anchored
         // Everything on the day done (PhoneAllDone, in the Mac's layout): the
         // full ring in the run's place, and the done rows folded under it.
-        let allDone = card == nil && model.progress.total > 0 && model.progress.done == model.progress.total
+        let allDone = card == nil && model.isAllDone
         VStack(alignment: .leading, spacing: 0) {
             if allDone {
                 NXTodayAllDone(done: model.progress.done,
