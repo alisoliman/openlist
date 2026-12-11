@@ -463,6 +463,9 @@ final class AppEnvironment {
             // Focus on Draft Q3 OKRs shrunk to the menu bar, its time left
             // beside the ring.
             workbench.go(.today)
+            // Quick capture's shortcut on, as the panel's ⌃Space cap says it
+            // is; a review session still never takes the real one.
+            settings.quickCaptureHotKeyEnabled = true
             if name == "focus" {
                 reviewFocus("Draft Q3 OKRs")
                 Self.later(5.5) { [workbench] in workbench.shrinkFocus() }

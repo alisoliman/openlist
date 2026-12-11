@@ -1,6 +1,6 @@
 import Foundation
 
-/// The same ownership rule powers Inbox, its badge, the menu bar and widgets.
+/// The same ownership rule powers Inbox, its count and the widgets.
 /// Legacy queue selections never pull filed content back into Inbox.
 struct InboxPolicy {
     let inboxIDs: Set<UUID>
@@ -13,10 +13,6 @@ struct InboxPolicy {
 
     func includes(_ block: Block) -> Bool {
         !block.isTrashed && block.listID.map(inboxIDs.contains) == true
-    }
-
-    func openCount(_ blocks: [Block]) -> Int {
-        blocks.filter { includes($0) && $0.isTask && !$0.isCompleted }.count
     }
 
     /// A task snoozed from triage, or deferred to a later day, waits out of

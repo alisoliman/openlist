@@ -326,7 +326,12 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
               let button = item?.button, button.bounds.width > 0 else { return }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("menubar-item", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        guard let rep = button.bitmapImageRepForCachingDisplay(in: button.bounds) else { return }
+        // At three times its points, to be read beside the artboard's.
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(button.bounds.width * 3),
+                                         pixelsHigh: Int(button.bounds.height * 3), bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+                                         bitsPerPixel: 0) else { return }
+        rep.size = button.bounds.size
         button.cacheDisplay(in: button.bounds, to: rep)
         let stamp = String(format: "%04d-%.3f", reviewFrame, Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000))
         reviewFrame += 1
@@ -430,8 +435,8 @@ private struct NXMenuBarRoot: View {
     }
 }
 
-/// MacMenuBar's panel: 340 wide, radius 18, on white .92 glass with its rim
-/// and shadow.
+/// MacMenuBar's panel: 340 wide, radius 18, on the panels' glass (white,
+/// or #0E0F12 in dark) with its rim and shadow.
 struct NXMenuBarPanel: View {
     /// Room round the card for its shadow, which the window's clear margin holds.
     static let shadowMargin: CGFloat = 40
@@ -512,7 +517,7 @@ struct NXMenuBarPanel: View {
             let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
             ZStack {
                 shape.fill(.ultraThinMaterial)
-                shape.fill(NX.voiceCard)
+                shape.fill(NX.panel)
                 shape.strokeBorder(NX.panelRim, lineWidth: 1)
             }
             .shadow(color: NX.commandShadow, radius: 32, y: 24)
@@ -753,6 +758,7 @@ extension Workbench {
 /// "+ New task" with its ⌃Space cap: Return adds what's typed to Today,
 /// read as capture reads it, and the row comes in above.
 private struct NXMenuBarNewTask: View {
+    @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Bindable var draft: NXMenuBarDraft
     let add: () -> Void
@@ -764,7 +770,9 @@ private struct NXMenuBarNewTask: View {
                 Image(systemName: "plus").font(.system(size: 12, weight: .medium))
                     .foregroundStyle(NX.textSecondary)
                     .accessibilityHidden(true)
-                TextField("New task", text: $draft.captureText)
+                // The placeholder in the secondary ink, as drawn.
+                TextField("New task", text: $draft.captureText,
+                          prompt: Text("New task").foregroundStyle(NX.textSecondary))
                     .textFieldStyle(.plain)
                     .font(.system(size: NXType.subhead))
                     .foregroundStyle(NX.ink)
@@ -773,7 +781,7 @@ private struct NXMenuBarNewTask: View {
                     .accessibilityLabel("New task for Today")
                 // The key only while it opens capture from any app: off, or
                 // held by another app, it would promise a key that does nothing.
-                if QuickCaptureHotKey.shared.isRegistered {
+                if capturesFromAnyApp {
                     NXCap("⌃Space", height: 20)
                         .help("Quick capture from any app  ⌃Space")
                 }
@@ -794,6 +802,15 @@ private struct NXMenuBarNewTask: View {
             }
         }
         .animation(NXMotion.state(style), value: draft.failure)
+    }
+
+    /// ⌃Space opens Quick capture from any app. A review session never
+    /// takes the real shortcut, so there the setting stands for it.
+    private var capturesFromAnyApp: Bool {
+        #if DEBUG
+        if ReviewSession.identifier != nil { return env.settings.quickCaptureHotKeyEnabled }
+        #endif
+        return QuickCaptureHotKey.shared.isRegistered
     }
 }
 
