@@ -168,7 +168,7 @@ func runTaskNotificationChecks() async {
     var moment = at(11, 8)
     let client = FakeDeadlineClient()
     client.authorized = false
-    let notices = DeadlineNotices(client: client, defaults: defaults, now: { moment })
+    let notices = DeadlineNotices(client: client, defaults: defaults, now: { moment }, calendar: { calendar })
     notices.reconcile([passport])
     await notices.waitUntilIdle()
     check(client.adds.isEmpty && notices.scheduled.isEmpty,
@@ -221,7 +221,7 @@ func runTaskNotificationChecks() async {
                               detail: "Travel · not planned yet", date: at(11, 9), key: key)
     unread.notices[held.identifier] = held
     defaults.set([key: at(11, 9).timeIntervalSinceReferenceDate], forKey: DeadlineNotices.scheduleKey)
-    let unreadNotices = DeadlineNotices(client: unread, defaults: defaults, now: { moment })
+    let unreadNotices = DeadlineNotices(client: unread, defaults: defaults, now: { moment }, calendar: { calendar })
     unreadNotices.refresh()
     await unreadNotices.waitUntilIdle()
     check(unread.notices[held.identifier] != nil && unreadNotices.scheduled == [key: at(11, 9)],
@@ -231,7 +231,7 @@ func runTaskNotificationChecks() async {
     let reminderClient = FakeReminderClient()
     let deadlineClient = FakeDeadlineClient()
     let service = NotificationService(reminders: ReminderRecovery(client: reminderClient, now: { moment }),
-                                      deadlines: DeadlineNotices(client: deadlineClient, defaults: defaults, now: { moment }))
+                                      deadlines: DeadlineNotices(client: deadlineClient, defaults: defaults, now: { moment }, calendar: { calendar }))
     defaults.removeObject(forKey: DeadlineNotices.scheduleKey)
     let snoozed = ReminderIntent(id: UUID(), occurrenceID: UUID(), title: "Call the landlord about the boiler", listName: "Home",
                                  date: at(11, 10, 30), inactiveReason: nil)
@@ -259,7 +259,7 @@ func runTaskNotificationChecks() async {
     laterDeadlines.authorized = false
     defaults.removeObject(forKey: DeadlineNotices.scheduleKey)
     let later = NotificationService(reminders: ReminderRecovery(client: laterReminders, now: { moment }),
-                                    deadlines: DeadlineNotices(client: laterDeadlines, defaults: defaults, now: { moment }))
+                                    deadlines: DeadlineNotices(client: laterDeadlines, defaults: defaults, now: { moment }, calendar: { calendar }))
     later.reconcileDeadlineNotices([passport])
     await later.waitUntilIdle()
     check(laterDeadlines.adds.isEmpty, "no deadline notice before notifications are allowed")
